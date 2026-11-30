@@ -855,6 +855,17 @@ class Preview(PenMixin, _Surface):
         self.frame_rect = frame.rect
         self.update()
 
+    def canvas_image(self):
+        """The frame shown without what lies round the canvas, or None (also when only a part of the canvas is drawn)."""
+        img = self.image()
+        if img is None or self.frame_rect is not None:
+            return None
+        if not self.margin:
+            return img
+        mx = round(img.width() * self.margin / (1 + 2 * self.margin))
+        my = round(img.height() * self.margin / (1 + 2 * self.margin))
+        return img.copy(mx, my, img.width() - 2 * mx, img.height() - 2 * my)
+
     def image(self):
         """The frame shown as a QImage (read back from the GPU when it is a texture), or None."""
         if self.img is not None or self.frame is None:

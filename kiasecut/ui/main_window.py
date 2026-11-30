@@ -1088,6 +1088,8 @@ class MainWindow(QMainWindow):
         self.player = Player(self)
         self.sound_meter = MeterWorker(lambda: self.proj, self.cache_dir, self)     # (聲音轉數值, measured behind the editing)
         self.sound_meter.changed.connect(self.on_sound_measured)
+        self.thumb_waiting = {}                          # project file -> hand its thumbnail over to be drawn (draw_thumbnail)
+        self.sound_meter.busy.connect(lambda on: on or QTimer.singleShot(0, self, self._thumbnails_ready))   # (a moment later: it may start again at once)
         self.sound_meter.busy.connect(lambda on: on and self.statusBar().showMessage("分析聲音中…", 4000))
         self.player.worker.set_render_width(max(self.render_w.values()))     # (what the preview reported while the window was built)
         self.player.worker.set_rate(self.rate_box.currentData())     # (the 播放速度 used last time)
@@ -1939,7 +1941,9 @@ class MainWindow(QMainWindow):
             self.open_project()
 
     def thumbnail_from_frame(self):
-        """The frame the preview shows becomes the project's thumbnail."""
+        """The frame the preview shows becomes the project's thumbnail: drawn afresh, whole and
+        without what is there for editing; while the preview is locked (nothing is computed then),
+        the picture it is frozen on, as it is."""
         if not self.proj or not self.path:
             QMessageBox.information(self, "專案縮圖", "先儲存專案，才能替它做縮圖。")
             return
@@ -1947,12 +1951,22 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "專案縮圖", f"這個專案有「{project.THUMBNAIL}」靜態複合片段，縮圖會用它的畫面。\n"
                                                     f"要改用目前的畫面，先把它改名或刪掉。")
             return
-        try:
-            thumbnail.save_image(self.preview.image(), self.path)
-        except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "專案縮圖", str(exc))
+        said = "已把目前的畫面設為專案縮圖"
+        if self.preview_lock.on:
+            try:
+                thumbnail.save_image(self.preview.canvas_image(), self.path)
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "專案縮圖", str(exc))
+                return
+            self.statusBar().showMessage(said, 4000)
             return
-        self.statusBar().showMessage("已把目前的畫面設為專案縮圖", 4000)
+        view = self.snapshot()
+        view["selected"] = []                          # (空物體 show only while selected)
+        view.pop("matte_preview", None)
+        view.pop("thumbs", None)
+        if self.player.worker.playing:
+            self.statusBar().showMessage("停止播放後存成縮圖", 4000)
+        self.draw_thumbnail(view, self.pos, self.path, said)
 
     def open_tool(self, kind):
         """工具: the cubic-bezier editor, the palette or the batch cropper, in a window of its own (one of each)."""
@@ -2056,21 +2070,69 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "專案縮圖", "先儲存專案，才能替它做縮圖。")
             return
         thumbnail.turn_on(self.path)
-        self.update_thumbnail()
-        self.statusBar().showMessage(f"已用「{project.THUMBNAIL}」的畫面當專案縮圖", 4000)
+        self.update_thumbnail(said=f"已用「{project.THUMBNAIL}」的畫面當專案縮圖")
 
-    def update_thumbnail(self):
+    def update_thumbnail(self, said=None):
         """After a save: draw the _thumbnail static compound (if any) into the thumbnail."""
         try:
-            done = thumbnail.update(self.proj, self.path, self._thumb_video)
+            what = thumbnail.wanted(self.proj, self.path)
+            if what == "compound":
+                self.draw_thumbnail(thumbnail.compound_view(self.proj, project.thumbnail_compound(self.proj)), 0,
+                                    self.path, said, compound=True)
         except Exception as exc:                          # a thumbnail must never spoil a save
             self.statusBar().showMessage(f"縮圖沒有更新：{exc}", 6000)
             return
-        if done == "not static":
+        if what == "not static":
             self.statusBar().showMessage(f"「{project.THUMBNAIL}」不是靜態複合片段，沒有拿來做縮圖", 6000)
 
+    def draw_thumbnail(self, view, frame, path, said=None, compound=False):
+        """Have frame `frame` of view drawn into the thumbnail of the project file path, on the
+        preview's render thread; said: the status bar's words once it is saved. What follows a
+        sound is waited for while it is being measured."""
+        cache, worker = self.cache_dir(), self.player.worker
+
+        def job(renderer):
+            video = renderexport._Video(view["fps"], *thumbnail.draw_size(view))
+            why = None
+            try:
+                img = thumbnail.draw(renderer, view, frame, video, cache)
+                if compound and thumbnail.is_off(path):
+                    return                             # (taken away while it was waiting)
+                thumbnail.save_image(img, path)
+            except Exception as exc:
+                why = str(exc)
+            finally:
+                video.close()
+            try:
+                self.taskCall.emit(self._thumbnail_drawn, (why, said))
+            except RuntimeError:                       # (the window is gone)
+                pass
+
+        self.thumb_waiting[path] = lambda: worker.queue_side(("thumbnail", path), job)
+        meter = self.sound_meter
+        if soundmeter.wanted(self.proj) and not meter.running and (meter.timer.isActive() or soundmeter.plan(self.proj).stale()):
+            meter.timer.stop()
+            meter.look()                               # (now, rather than once the edits have rested)
+        self._thumbnails_ready()
+
+    def _thumbnails_ready(self):
+        """Hand over the thumbnails that were waiting for a sound to be measured, once none is."""
+        if self.sound_meter.running and soundmeter.wanted(self.proj or {}):
+            return
+        waiting, self.thumb_waiting = self.thumb_waiting, {}
+        for path, submit in waiting.items():
+            if path == self.path:                      # (another project's sound is no longer measured)
+                submit()
+
+    def _thumbnail_drawn(self, result):
+        why, said = result
+        if why is not None:
+            self.statusBar().showMessage(f"縮圖沒有更新：{why}", 8000)
+        elif said:
+            self.statusBar().showMessage(said, 4000)
+
     def _thumb_video(self, path, us, w, h):
-        """Video pictures for drawing a thumbnail (from the media engine)."""
+        """Video pictures for drawing a layer thumbnail (from the media engine)."""
         try:
             if getattr(self, "_thumb_engine", None) is None:
                 self._thumb_engine = EngineClient(1920, 1080)

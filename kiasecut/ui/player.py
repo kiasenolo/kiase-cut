@@ -169,6 +169,8 @@ class Worker(QObject):
         self._times = collections.deque(maxlen=RECENT)
         self._shown_at = collections.deque()        # when the last pictures were shown while playing
         self.drop_request = None    # "all": forget the RAM preview, "here": draw the picture stopped at again
+        self.side = {}              # key -> job(renderer): pictures drawn for something other than the preview (queue_side)
+        self.side_busy = False
         self.locked = False         # 預覽鎖定: no picture is computed
         self.exporting = False      # a video is being exported: no picture is computed, none kept
 
@@ -247,6 +249,30 @@ class Worker(QObject):
             if not self.playing and self.drop_request is None:
                 self.drop_request = "here"
                 self.cv.notify()
+
+    def queue_side(self, key, job):
+        """Have job(renderer) run on this thread, between two of the preview's pictures: a picture
+        drawn for something else (the project's thumbnail) by the preview's own renderer, so the
+        interface does not wait and no second one is made. One waiting under the same key is
+        replaced. While playing or exporting it waits; the program closing runs what waits."""
+        with self.cv:
+            self.side[key] = job
+            self.cv.notify()
+
+    def side_pending(self):
+        return bool(self.side) or self.side_busy
+
+    def _side_due(self):
+        return bool(self.side) and not (self.playing or self.exporting)
+
+    def _run_side(self, jobs):
+        for job in jobs:
+            try:
+                with gpu.ui_lock:
+                    job(self.renderer)
+            except Exception as exc:
+                self.failed.emit(f"{type(exc).__name__}: {exc}")
+        self.side_busy = False
 
     def set_locked(self, on):
         """預覽鎖定: while on, no picture is computed. Off again, the frame at the playhead is drawn at once."""
@@ -368,7 +394,7 @@ class Worker(QObject):
         while True:
             with self.cv:
                 while not (self.quit or self.new_view or self.want is not None or self.playing
-                           or was_playing or self.cache_cfg is not None or self.drop_request):
+                           or was_playing or self.cache_cfg is not None or self.drop_request or self._side_due()):
                     later = self.prefetch or self.rough or self.fill_pending
                     if later and not self.cv.wait(PREFETCH_REST_S):
                         break                           # resting there: stream ahead, the picture at its size, frames drawn ahead (below)
@@ -376,6 +402,9 @@ class Worker(QObject):
                         self.cv.wait()
                 if self.quit:
                     break
+                jobs = []
+                if self._side_due():
+                    jobs, self.side, self.side_busy = list(self.side.values()), {}, True
                 cfg, self.cache_cfg = self.cache_cfg, None
                 drop, self.drop_request = self.drop_request, None
                 if drop == "here" and not self.playing and self.want is None and self.view is not None:
@@ -396,6 +425,8 @@ class Worker(QObject):
                     self._forget(drop)
                 except Exception as exc:
                     self.failed.emit(f"{type(exc).__name__}: {exc}")
+            if jobs:
+                self._run_side(jobs)
             if rest:
                 if self.rough and self.view is not None:        # (a drag's smaller picture: now at its size)
                     try:
@@ -467,6 +498,8 @@ class Worker(QObject):
                 with self.cv:
                     self.playing = False
         self._stop_sink(sink)
+        self.side, jobs = {}, list(self.side.values())          # (a save just before closing)
+        self._run_side(jobs)
         self.readers.close()
         if self.engine:
             self.engine.close()
@@ -698,7 +731,7 @@ class Worker(QObject):
 
     def _busy(self):
         return bool(self.quit or self.new_view or self.want is not None or self.playing or self.cache_cfg is not None
-                    or self.drop_request)
+                    or self.drop_request or self._side_due())
 
     def _fill_ahead(self):
         """While the playhead rests: draw the frames after it that are not kept yet (inside the time selection when
@@ -927,6 +960,7 @@ class Player(QObject):
         self.thread.start()
 
     def shutdown(self):
+        more = self.worker.side_pending()
         self.worker.stop()
         self.thread.quit()
-        self.thread.wait(5000)
+        self.thread.wait(60000 if more else 5000)

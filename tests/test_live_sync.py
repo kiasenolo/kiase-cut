@@ -329,10 +329,30 @@ class Recording(Base):
         self.assertTrue(self.win.sync.recording)
         self.assertEqual(self.clip()["transform"]["x"]["keys"], self.was)
         self.play_at(0.8)
-        self.win.sync.last_change -= 1.0
+        self.win.sync.last_change -= 2.0
         self.win.sync.poll()
         self.assertFalse(self.win.sync.recording)
         self.assertAlmostEqual(self.x(int(0.7 * S)), 0.9, places=3)
+
+    def test_a_slow_wheels_notches_are_one_recording(self):
+        """Notches 1 s apart: the value must not run back to the old curve between them."""
+        self.play_at(0.2)
+        s = self.field()
+        for i in range(3):
+            wheel(s, 1)
+            want = s.value()
+            self.play_at(0.2 + 0.3 * (i + 1))
+            self.win.sync.last_change -= 1.0            # (a second goes by before the next notch)
+            self.win.sync.poll()
+            self.win.inspector._flush()
+            self.win._playing_props()
+            self.assertTrue(self.win.sync.recording)
+            self.assertAlmostEqual(s.value(), want)
+            self.assertAlmostEqual(self.shown(), want)
+        self.win.sync.last_change -= 1.0
+        self.win.sync.poll()
+        self.assertFalse(self.win.sync.recording)
+        self.assertEqual(len(self.win.history.undo_stack), 1)
 
     def test_stopping_ends_it_and_later_changes_are_plain_edits(self):
         self.play_at(0.5)

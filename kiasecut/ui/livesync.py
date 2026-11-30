@@ -14,7 +14,8 @@ from PySide6.QtCore import QObject, QTimer
 
 from .. import curves, edit, liveedit, project, rack
 
-PAUSE_S = 0.5                      # this long without a change: let go (the wheel and typing have no release)
+PAUSE_S = 1.5                      # this long without a change: let go (the wheel and typing have no release; a slow
+#                                    wheel's notches stay one recording - at 0.5 each one ran back to the old curve)
 POLL_MS = 30
 DONE_S = 1.0                       # how long a source's late commit of what was just recorded is known as that
 

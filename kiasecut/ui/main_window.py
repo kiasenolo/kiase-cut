@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
 
 from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, keybatch, layouts, lfo, library, lights, mesh, models, parenting, project, recovery,
                mapping, nodegraph, rack, racklinks, render, renderexport, sysmem, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
+from .. import liveedit
 from ..client import EngineClient
 from ..importers import jianying
 from .audio_page import AudioPage
@@ -67,6 +68,7 @@ from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
 from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, sashtouch, softdrag, touch, wheel
+from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
 from .meter import MeterPanel
@@ -300,6 +302,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.resize(1600, 940)
         QTimer.singleShot(6000, self.make_wiki_demos)
+        self.sync = LiveSync(self)       # the values being changed right now (livesync.py)
         self.proj = None
         self.history = None
         self.path = None
@@ -440,7 +443,7 @@ class MainWindow(QMainWindow):
         self.preview.penToggled.connect(lambda on: self.pen_btn.setChecked(on))
         self.preview.movesLive.connect(self.live_moves)
         self.preview.dupLive.connect(self.live_dup)
-        self.preview.grabCancelled.connect(lambda: (self.rebuild(), self.refresh_inspector()))
+        self.preview.grabCancelled.connect(lambda: self.cancel_live("preview"))
         self.preview.dupCommitted.connect(self.on_preview_dup)
         self.preview.textEdited.connect(lambda cid, words: self.on_text_edited([cid], {"content": words}))
         self.preview.sourceTextEdited.connect(lambda cid, eid, nid, words: self.fx_each(
@@ -504,7 +507,7 @@ class MainWindow(QMainWindow):
         mask_scroll.setWidgetResizable(True)
         ins.keyJump.connect(self.jump_key)
         ins.liveEdited.connect(self.on_live_edit)
-        ins.liveCancelled.connect(self.rebuild)
+        ins.liveCancelled.connect(lambda: self.cancel_live("panel"))
         ins.speedChosen.connect(lambda ids, v: self.apply_each("速度", edit.set_speed, ids, v))
         ins.lengthChosen.connect(lambda ids, us: self.apply_each("目標長度", edit.set_duration_by_speed, ids, us))
         ins.speedCurveChosen.connect(lambda ids, pts: self.apply_each(
@@ -527,6 +530,7 @@ class MainWindow(QMainWindow):
         ins.alignRequested.connect(lambda how: self.align_or_space("對齊", self.preview.align_moves(how)))
         ins.spacingRequested.connect(lambda gap: self.align_or_space("間距", self.preview.space_moves(gap)))
         mp.liveEdited.connect(self.on_live_edit)
+        mp.liveCancelled.connect(lambda: self.cancel_live("panel"))
         scroll = QScrollArea()
         scroll.setWidget(self.inspector)
         scroll.setWidgetResizable(True)
@@ -579,6 +583,8 @@ class MainWindow(QMainWindow):
         nd.nodeSelected.connect(self.on_node_selected)
         nd.saveRequested.connect(self.save_node_preset)
         nd.paramEdited.connect(lambda eid, key, v: self.node_clip() and self.on_fx_param_edited([self.node_clip()], "fx:" + eid, key, v))
+        nd.liveCancelled.connect(lambda: self.cancel_live("panel"))
+        nd.synced = True                       # (the clips it is shown carry the values being changed)
         nd.paramLive.connect(lambda eid, group, key, v: self.node_clip() and self.on_fx_live_edit([self.node_clip()], group, key, v))
         nd.placeEdited.connect(lambda eid, nid, key, v: self.node_clip() and self.on_fx_param_edited(
             [self.node_clip()], f"fxsrc:{eid}:{nid}", key, v))
@@ -629,7 +635,7 @@ class MainWindow(QMainWindow):
         ef.menu_extender = self.number_menu
         ef.keyToggled.connect(self.on_key_toggled)
         ef.liveEdited.connect(self.on_fx_live_edit)
-        ef.liveCancelled.connect(self.rebuild)
+        ef.liveCancelled.connect(lambda: self.cancel_live("panel"))
         ef.backdropChosen.connect(self.on_backdrop_chosen)
         ef.docRequested.connect(self.show_filter_doc)
         ef.revealFilter.connect(self.reveal_path)
@@ -1095,6 +1101,8 @@ class MainWindow(QMainWindow):
         w.levels.connect(self.meter.bars.feed)
         w.cacheChanged.connect(self.timeline.set_cached)
         self.apply_ram_cache()
+        for panel in (self.inspector, self.mask_panel, self.effects):    # (no edit while the mouse is still down)
+            panel.held = lambda: self.held_down()
         self.props_timer = QTimer(self)             # while playing: the selection's panels a few times a second
         self.props_timer.setSingleShot(True)
         self.props_timer.setInterval(PLAYING_PROPS_MS)
@@ -2183,6 +2191,7 @@ class MainWindow(QMainWindow):
     def save_project(self, save_as=False):
         if not self.proj:
             return False
+        self.settle()
         if not self.path:
             if not self.new_location_for_unsaved():
                 return False
@@ -2242,6 +2251,10 @@ class MainWindow(QMainWindow):
             workspace.ensure_layout(self.root)
         if not library.lib(proj)["items"]:
             library.add_from_project(proj)         # media already used, e.g. after a draft import
+        self.sync.clear()
+        for panel in (self.inspector, self.mask_panel, self.effects):
+            panel.timer.stop()
+            panel.pending.clear()
         self.proj = proj
         fonts.use_map(self.font_map_here())          # before anything draws its texts
         self.history = edit.History(proj)
@@ -2580,9 +2593,11 @@ class MainWindow(QMainWindow):
         except edit.EditError as exc:
             self.statusBar().showMessage(f"{label}：{exc}", 4000)
             self.timeline.update()
+            self.rebuild()                              # (a live value let go for this edit is no longer drawn)
             return None
         except Exception as exc:                       # a file that cannot be read, say
             self.statusBar().showMessage(f"{label}失敗：{exc}", 6000)
+            self.rebuild()
             return None
         if self.path_ids and not self.editing_static():  # content may outgrow the compound
             node = self.container()
@@ -2639,10 +2654,12 @@ class MainWindow(QMainWindow):
             self.audio_page.refresh()
 
     def do_undo(self):
+        self.settle()                                   # (what is still being typed is what is taken back)
         if self.history and (label := self.history.undo()):
             self.after_edit(f"已復原：{label}")
 
     def do_redo(self):
+        self.settle()                                   # (what is still being typed is what is taken back)
         if self.history and (label := self.history.redo()):
             self.after_edit(f"已重做：{label}")
 
@@ -2990,6 +3007,8 @@ class MainWindow(QMainWindow):
     def on_param_edited(self, ids, group, key, value):
         """A value typed in the inspector: set on every selected clip (each at its own
         playhead time, so keyframed ones get or edit the keyframe there)."""
+        if self.take_commit(self.live_items(ids, group, key, value), "panel"):
+            return
         label = ("調整效果" if group.startswith("fx") else "調整素材" if group == "asset" else
                  "調整元件參數" if group == "params" else "調整" + self.PARAM_LABELS.get((group, key), "遮罩"))
         times = self.key_times(ids)
@@ -3107,6 +3126,7 @@ class MainWindow(QMainWindow):
         of the other selected clips change with them."""
         every = [(cid, *ch) for ch in changes] + self.curve_batch(cid, changes)
         if final:
+            self.sync.release([(c_id, g, k) for c_id, g, k, _keys, _keep in every])
             def set_all(level):
                 for c_id, g, k, keys, keep in every:
                     if keys:
@@ -3118,16 +3138,9 @@ class MainWindow(QMainWindow):
             label = "刪除關鍵幀" if all(not ch[2] for ch in changes) else "編輯曲線"
             self.apply(label + (f"（另 {n} 個片段）" if n else ""), set_all)
             return
-        view = self.snapshot(resolve=False)
-        by_id = {}
-        for c_id, g, k, keys, keep in every:
-            by_id.setdefault(c_id, []).append((g, k, keys, keep))
-        for tr in project.all_tracks(view["tracks"]):
-            for c in tr["clips"]:
-                for g, k, keys, keep in by_id.get(c["id"], ()):
-                    group_holder(c, g, create=True)[k] = {"keys": keys} if keys else keep
-        pathfollow.resolve(view)
-        self.player.worker.set_view(view, self.cache_dir())
+        self.sync.hold_whole([(c_id, g, k, {"keys": keys} if keys else keep) for c_id, g, k, keys, keep in every], "curves")
+        self.push_view()
+        self.show_held()
 
     def _batch_clips(self, cid):
         """(clip cid, [the other selected clips]) of the open level, for 批量."""
@@ -3208,8 +3221,9 @@ class MainWindow(QMainWindow):
             self.inspector.set_path_choices(pathfollow.candidates(self.container()["tracks"]))
             self.inspector.set_parent_choices(self.parent_choices(self.timeline.selected_ids, self.timeline.selected_id))
         starts = edit.abs_starts(self.container()) if self.proj else {}
-        clips, t = [self.placed(c, starts) for c in self.timeline.selected_clips_primary_first()], self.playhead_us()
-        times = self.key_times([c["id"] for c in clips])
+        picked, t = self.timeline.selected_clips_primary_first(), self.playhead_us()
+        times = self.key_times([c["id"] for c in picked])
+        clips = [self.placed(self.sync.holds.clip(c, times[c["id"]]), starts) for c in picked]
         if self.proj is not None:                            # (the lists the panels choose from, made once for all of them)
             images, videos, comps, tracks = self.mask_images(), self.mask_videos(), self.mask_compounds(), self.mask_tracks()
         if self.proj is not None and any(c.get("viz") for c in clips):       # (what an Audio Visualizer can listen to)
@@ -3233,6 +3247,8 @@ class MainWindow(QMainWindow):
             self.inspector.set_images(images)                      # (a component's picture parameters)
         self.mask_panel.show_clips(clips, t, self.fps)
         kept = self._nodes_kept(clips)
+        if kept is not None:
+            kept = self.sync.holds.clip(kept, self.clip_time(kept["id"]))
         shown = self._nodes_shared(clips)
         at = clips[0] if shown else kept
         self.nodes.sound_start = edit.find(self.view(), at["id"])[1]["start_us"] if at else 0     # (on its own level's timeline)
@@ -3360,6 +3376,8 @@ class MainWindow(QMainWindow):
         """A drag of the clip or its mask on the canvas: one edit (keyframed values get or
         edit their keyframe at the playhead)."""
         t = self.clip_time(cid)
+        if self.take_commit(self.canvas_items(cid, group, values), "preview"):
+            return
         if group == "mask" or group.startswith("fxmask:"):
             label = "遮罩路徑" if "paths" in values else "遮罩"
         elif group.startswith("place:"):
@@ -3464,6 +3482,8 @@ class MainWindow(QMainWindow):
     def on_preview_moves(self, moves):
         """Several clips dragged together on the canvas ({clip id: {x, y}}): one edit."""
         times = self.clip_times(moves)
+        if self.take_commit(self.move_items(moves), "preview"):
+            return
 
         def set_all(level):
             by = {c["id"]: c for tr in project.all_tracks(level["tracks"]) for c in tr["clips"]}
@@ -3730,7 +3750,8 @@ class MainWindow(QMainWindow):
     def show_rack(self):
         """Keep the rack panel in step with the project and the playhead."""
         if self.proj and self.panels["rack"].isVisible():
-            self.rack_panel.fill(self.proj, self.playhead_us())
+            t = self.playhead_us()
+            self.rack_panel.fill(self.sync.holds.rack_root(self.proj, t), t)
 
     def ask_rack_name(self, kind="number"):
         """The name of a new global parameter of kind, asked for now ("" : given up, or not usable)."""
@@ -3771,6 +3792,9 @@ class MainWindow(QMainWindow):
             return
         t = self.playhead_us()
         if action == "value":
+            if self.take_commit([(liveedit.RACK, rid, "value", arg)], "rack"):
+                self.show_rack()
+                return
             self.apply_root("調整全局參數", edit.set_rack_value, rid, arg, t, merge=("rack", rid, round(t)))
         elif action == "key":
             self.apply_root("全局參數關鍵幀", edit.toggle_rack_key, rid, t)
@@ -4410,6 +4434,7 @@ class MainWindow(QMainWindow):
 
     def on_preview_dup(self, moves):
         """Alt+drag on the canvas: copies of the clips, put where they were dragged (one edit)."""
+        self.sync.holds.dups = {}
         new = self.apply_root("複製並移動", lambda root: edit.duplicate_moved(
             root, self.container(root), list(moves), moves=moves, t_of=self.clip_time))
         self._select_new(new)
@@ -5334,8 +5359,17 @@ class MainWindow(QMainWindow):
         self.player.worker.set_view(view, self.cache_dir())
 
     def preview_view(self):
-        """The open level for the preview: the clips that follow a path placed on it."""
-        return pathfollow.resolved(self.view()) if self.proj else None
+        """The open level for the preview: the clips that follow a path placed on it, and the
+        values being changed where they are (so its handles are on what is drawn)."""
+        if not self.proj:
+            return None
+        view = self.view()
+        if self.sync.holds.values:
+            tracks = self.sync.holds.tracks(view["tracks"], self.clip_time)
+            if tracks is not view["tracks"]:
+                view = dict(view, tracks=tracks)
+            view = self.sync.holds.rack_root(view, self.playhead_us())
+        return pathfollow.resolved(view)
 
     def refresh_inspector(self):
         sel = self.timeline.selected
@@ -5345,7 +5379,8 @@ class MainWindow(QMainWindow):
             self._empties_shown = shown
             self.rebuild()
         self.show_selection_props()
-        self.curves.set_clip(sel, self.clip_time(sel["id"]) if sel else 0, self.fps)
+        shown_sel = self.sync.holds.clip(sel, self.clip_time(sel["id"])) if sel else None
+        self.curves.set_clip(shown_sel, self.clip_time(sel["id"]) if sel else 0, self.fps)
         self.curves.set_links(*self.curve_links(sel))
         self.preview.set_scene(self.preview_view(), self.playhead_us(),
                                sel["id"] if sel else None, self.timeline.selected_ids)
@@ -5401,6 +5436,9 @@ class MainWindow(QMainWindow):
         Its 參考 tracks show and sound (editing): an export's copy leaves them out."""
         v = pickle.loads(pickle.dumps(self.view(), pickle.HIGHEST_PROTOCOL))
         v["play_fps"], v["fps"], v["editing"] = self.proj["fps"], self.fps, True
+        self.sync.holds.apply(v)                        # (what is being changed: every view has it)
+        if self.sync.holds.dups:
+            self._add_dups(v, self.sync.holds.dups)
         v["meter_generation"] = soundmeter.generation()       # (new numbers: the RAM preview's frames are old)
         if self.audio_page_open():
             v["meter_channels"] = True
@@ -5463,6 +5501,7 @@ class MainWindow(QMainWindow):
     def on_matte_offset(self, cid, t_off):
         """編輯區域 dragged on the timeline: a mask's part, or a colour source's."""
         g = self.matte_group
+        self.sync.release([(cid, g, "t_off")])
         if g == "mask":
             self.apply("編輯區域", edit.set_mask_offset, cid, t_off)
         else:
@@ -5584,41 +5623,136 @@ class MainWindow(QMainWindow):
         w.set_view(self.snapshot(), self.cache_dir())
         self.xml = True
 
+    # -- values being changed (livesync.py): every source goes through here ------------------------
+    def held_down(self):
+        """Whether the change being made is still held: the mouse button, or a G / R / S grab."""
+        preview = getattr(self, "preview", None)
+        return bool(QApplication.mouseButtons() & Qt.LeftButton) or \
+            bool(preview is not None and (preview.drag or {}).get("modal"))
+
+    def push_view(self):
+        """The renderer draws the project with the values being changed."""
+        self.player.worker.set_view(self.snapshot(), self.cache_dir())
+
+    def show_held(self):
+        """The canvas handles follow at once; the panels a moment later (a drag's ticks come
+        faster than all of them can be shown again)."""
+        sel = self.timeline.selected
+        self.preview.set_scene(self.preview_view(), self.playhead_us(),
+                               sel["id"] if sel else None, self.timeline.selected_ids)
+        if not self.props_timer.isActive():
+            self.props_timer.start()
+
+    def take_commit(self, items, source):
+        """A source is about to make its edit of items: unless the sync takes care of it (True),
+        they are let go, for the caller to write them."""
+        if self.sync.commit(items, source):
+            self.push_view()
+            self.show_held()
+            return True
+        self.sync.release([i[:3] for i in items])
+        return False
+
+    def cancel_live(self, source):
+        """A change given up (Esc in a colour picker, a grab put back): as the project has it."""
+        self.sync.cancel(source)
+        if source == "preview":
+            self.sync.holds.dups = {}
+        self.rebuild()
+        self.refresh_inspector()
+        self.show_rack()
+
+    def flush_live_panels(self):
+        """The edits the panels still hold back for a pause are made now."""
+        for panel in (self.inspector, self.mask_panel, self.effects):
+            panel._flush()
+
+    def settle(self):
+        """Whatever is being changed becomes an edit now (before an undo, a save, a jump)."""
+        self.flush_live_panels()
+
+    def live_items(self, ids, group, key, value):
+        """[(clip id, group, key, value)] of a value changed in a panel for clips ids, with what
+        圓角 and scale linking change along with it."""
+        level, times, out = self.container(), self.key_times(ids), []
+        for cid in ids:
+            try:
+                c = edit.find(level, cid)[1]
+            except edit.EditError:
+                continue
+            if group == "asset" and not c.get("asset"):
+                continue
+            vals = {key: value}
+            if group == "transform" and key in ("scale", "scale_y") + project.CORNERS:
+                holder = self.sync.holds.clip(c, times[cid]).get("transform") or {}
+                vals = edit.with_linked_radius(holder, edit.with_linked_scale(holder, vals, times[cid]))
+            out += [(cid, group, k, v) for k, v in vals.items()]
+        return out
+
+    def canvas_items(self, cid, group, values):
+        """The same of a drag on the canvas: {key: value} of clip cid's group ("multi": of
+        several groups), as the clip's own numbers."""
+        level, t, out = self.container(), self.clip_time(cid), []
+        c = self.sync.holds.clip(edit.find(level, cid)[1], t)
+        for g, vals in (values.items() if group == "multi" else [(group, values)]):
+            if g == "transform":
+                vals = self.own_numbers(level, cid, t, vals)
+                holder = c.get("transform") or {}
+                vals = edit.with_linked_radius(holder, edit.with_linked_scale(holder, vals, t))
+            out += [(cid, g, k, v) for k, v in vals.items()]
+        return out
+
+    def move_items(self, moves):
+        """The same of several clips dragged together ({clip id: {x, y}}): a parent first, so
+        its bound children are placed against where it is being put."""
+        level, times = self.container(), self.clip_times(moves)
+        by = {c["id"]: c for tr in project.all_tracks(level["tracks"]) for c in tr["clips"]}
+        holds, out = liveedit.Holds(), []
+        holds.values.update(self.sync.holds.values)
+        for cid, vals in sorted(moves.items(), key=lambda kv: len(parenting.chain(by[kv[0]], by)) if kv[0] in by else 0):
+            if cid not in by:
+                continue
+            if by[cid].get("parent"):
+                shown = dict(level, tracks=holds.tracks(level["tracks"], self.clip_time))
+                vals = self.own_numbers(shown, cid, times[cid], vals)
+            for k, v in vals.items():
+                holds.set((cid, "transform", k), v, "preview")
+                out.append((cid, "transform", k, v))
+        return out
+
     def live_params(self, cid, group, values):
-        """While a clip or its mask is dragged on the canvas: draw it so without editing yet
-        (a keyframed value shows as if its key held the new value)."""
-        view = self.snapshot(resolve=False)
-        parts = list(values.items()) if group == "multi" else [(group, values)]
-        for c in project.walk_clips(view["tracks"]):
-            if c["id"] == cid:
-                for i, (g, vals) in enumerate(parts):
-                    holder = group_holder(c, g, create=True)
-                    if g == "transform":
-                        vals = self.own_numbers(self.container(), cid, self.clip_time(cid), vals)
-                        vals = edit.with_linked_scale(holder, vals, self.clip_time(cid))
-                        parts[i] = (g, vals)
-                    holder.update(vals)
-        pathfollow.resolve(view)
-        self.player.worker.set_view(view, self.cache_dir())
+        """While a clip or its mask is dragged on the canvas: draw it so without editing yet."""
+        items = self.canvas_items(cid, group, values)
+        self.sync.change(items, "preview")
+        self.push_view()
+        parts = {}
+        for _cid, g, k, v in items:
+            parts.setdefault(g, {})[k] = v
         for panel in (self.inspector, self.mask_panel, self.effects):   # the numbers follow the drag
-            for g, vals in parts:
+            for g, vals in parts.items():
                 panel.show_live(cid, g, vals)
+        self.show_held()
 
     def live_moves(self, moves):
         """While several clips are dragged on the canvas: draw them there without editing yet."""
-        view = self.snapshot(resolve=False)
-        for c in project.walk_clips(view["tracks"]):
-            if c["id"] in moves:
-                group_holder(c, "transform", create=True).update(moves[c["id"]])
-        pathfollow.resolve(view)
-        self.player.worker.set_view(view, self.cache_dir())
-        for cid, vals in moves.items():
+        items = self.move_items(moves)
+        self.sync.change(items, "preview")
+        self.push_view()
+        parts = {}
+        for cid, _g, k, v in items:
+            parts.setdefault(cid, {})[k] = v
+        for cid, vals in parts.items():
             self.inspector.show_live(cid, "transform", vals)
+        self.show_held()
 
     def live_dup(self, moves):
         """While copies are Alt-dragged on the canvas: the clips stay, their copies are drawn
         moved, on top of everything (not an edit yet)."""
-        view = self.snapshot(resolve=False)
+        self.sync.holds.dups = dict(moves)
+        self.push_view()
+
+    @staticmethod
+    def _add_dups(view, moves):
         copies = []
         for c in project.walk_clips(view["tracks"]):
             if c["id"] in moves:
@@ -5626,24 +5760,15 @@ class MainWindow(QMainWindow):
                 copies.append(dup)
         audio_at = next((i for i, t in enumerate(view["tracks"]) if t["kind"] == "audio"), len(view["tracks"]))
         view["tracks"].insert(audio_at, {"id": "~copies", "kind": "video", "name": "", "clips": copies})
-        pathfollow.resolve(view)
-        self.player.worker.set_view(view, self.cache_dir())
 
     def on_live_edit(self, ids, group, key, value):
         """A value being typed or scrubbed in the inspector: the preview shows it at once
         (the edit itself follows after a short pause)."""
         if key in ("scale_link", "flip_h", "flip_v", "radius_link"):
             return                                  # (drawn when the edit is made)
-        view = self.snapshot(resolve=False)
-        for c in project.walk_clips(view["tracks"]):
-            if c["id"] in ids and (group != "asset" or c.get("asset")):
-                holder = group_holder(c, group, create=True)
-                if group == "transform":
-                    holder.update(edit.with_linked_radius(holder, edit.with_linked_scale(holder, {key: value}, self.clip_time(c["id"]))))
-                else:
-                    holder[key] = value
-        pathfollow.resolve(view)
-        self.player.worker.set_view(view, self.cache_dir())
+        self.sync.change(self.live_items(ids, group, key, value), "panel")
+        self.push_view()
+        self.show_held()
 
     @Slot(object, object)
     def _task_call(self, fn, arg):
@@ -5736,6 +5861,8 @@ class MainWindow(QMainWindow):
     def _playing_props(self):
         if self.proj is not None and self.timeline.selected is not None:
             self.show_selection_props()
+        if self.sync.holds.values:
+            self.show_rack()
 
     def set_play_rate(self, rate):
         """播放速度 of the preview (remembered for the next time)."""
@@ -5765,6 +5892,7 @@ class MainWindow(QMainWindow):
         """Space: play, or stop - where playback is, or (播放模式 回到開始處) back where it began."""
         if self.proj is None or (self.editing_static() and not self.player.worker.playing):
             return
+        self.settle()                              # (what is being changed is an edit before playback starts or stops)
         w = self.player.worker
         if not w.playing:                          # (the player's own state: the UI's lags a moment)
             self.play_from = self.pos
@@ -5865,6 +5993,7 @@ class MainWindow(QMainWindow):
 
     def seek(self, frame, follow=True):
         if self.proj is not None:
+            self.settle()                            # (at the time they were made)
             self.follow = follow
             if self.player.worker.playing:
                 self.player.worker.set_playing(False)
@@ -7428,6 +7557,8 @@ class MainWindow(QMainWindow):
         targets = self.fx_targets(ids, group)
         if not targets:
             return
+        if self.take_commit([(cid, g, key, value) for cid, g in targets], "panel"):
+            return
         times = self.clip_times([cid for cid, _g in targets])
 
         def each(level):
@@ -7438,12 +7569,9 @@ class MainWindow(QMainWindow):
 
     def on_fx_live_edit(self, ids, group, key, value):
         """An effect's value being typed or scrubbed: the preview shows it at once, on each clip."""
-        targets = dict(self.fx_targets(ids, group))
-        view = self.snapshot()
-        for c in project.walk_clips(view["tracks"]):
-            if c["id"] in targets:
-                group_holder(c, targets[c["id"]], create=True)[key] = value
-        self.player.worker.set_view(view, self.cache_dir())
+        self.sync.change([(cid, g, key, value) for cid, g in self.fx_targets(ids, group)], "panel")
+        self.push_view()
+        self.show_held()
 
     def on_backdrop_chosen(self, ids, on, hide):
         """套用至背景 / 隱藏本體 for clips ids (a filter clip has none)."""

@@ -27,7 +27,7 @@ from PySide6.QtGui import QAction, QBrush, QColor, QCursor, QFont, QKeySequence,
 from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboBox, QFrame, QPlainTextEdit, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QLineEdit, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel,
                                QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget, QWidgetAction)
 
-from .. import assets, curves, dynamic, fx, gizmos, menugroups, nodegraph as ng, nodemenu, soundmeter
+from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, soundmeter
 from . import appevents, motion, touch, viewglide
 from .groupmenu import GroupMenu
 from .searchbox import SearchBox
@@ -2385,6 +2385,7 @@ class NodeEditor(QWidget):
     unshareRequested = Signal(str)                          # effect id: this clip's use of a VFX Node becomes a copy of its own
     paramEdited = Signal(str, str, object)                  # effect id, "<node>.<parameter>", value
     paramLive = Signal(str, str, str, object)               # effect id, group ("fx:<id>" / "fxsrc:<id>:<node>"), key, value: still being changed
+    liveCancelled = Signal()                                # a colour being picked was given up
     placeEdited = Signal(str, str, str, object)             # effect id, node id, where it sits (cx / cy / w / h / rotation), value
     soundChosen = Signal(str, str, str, str)                # effect id, 聲音來源 node, level (timeline / compound) id, channel id
     meterEdited = Signal(str, str, dict)                    # effect id, 電平 → 數值 node, {some of soundmeter.DEFAULTS' keys: value}
@@ -2407,6 +2408,7 @@ class NodeEditor(QWidget):
         self._selected = ""
         self.params, self.sources, self.t = {}, {}, 0         # what the fields show: the effect's, at clip time t
         self._scrub = None                                   # the field being scrubbed: (node, row, cell, value)
+        self.synced = False                                  # the clips shown carry the values being changed (the main window's: livesync.py)
         self.edit_finish = None                              # ends the number box being typed in: finish(keep)
         self.edit_proxy = None                                # the text box of a number being typed
         lay = QVBoxLayout(self)
@@ -2775,7 +2777,7 @@ class NodeEditor(QWidget):
         # The editor's own copies: a field dragged or typed in is written here so it shows at once, and reaches the project
         # through the signals - written into the project's own, the undo history's "before" would already hold the new value.
         # (While a field is held, the same effect shown again keeps what the drag has put there.)
-        if self._scrub is None or was != (clip.get("id"), e["id"]):
+        if self._scrub is None or self.synced or was != (clip.get("id"), e["id"]):
             self.params = dict(e["params"])
             self.sources = {k: dict(v) for k, v in (e.get("sources") or {}).items()}
         gsig = json.dumps(e["graph"])
@@ -2956,10 +2958,10 @@ class NodeEditor(QWidget):
         place = getattr(q, "place", False)
         if place:
             src = self.sources.get(nid)
-            if src is not None and not curves.is_animated(src.get(q.name)):
-                src[q.name] = new
+            if src is not None:
+                src[q.name] = liveedit.with_value(src.get(q.name), self.t, new)
         else:
-            self.params[key] = new if not curves.is_animated(self.params.get(key)) else self.params[key]
+            self.params[key] = liveedit.with_value(self.params.get(key), self.t, new)
         self.view.viewport().update()
         if not final:
             self._scrub = (nid, row, cell, new[cell] if isinstance(new, list) else new)   # (a vector's one cell, not the whole list)
@@ -3090,7 +3092,8 @@ class NodeEditor(QWidget):
         c = list(colour) + [1.0] * 4
         start = qcolor("#%02x%02x%02x" % tuple(int(round(max(0, min(1, x)) * 255)) for x in c[:3]))
         start.setAlphaF(max(0.0, min(1.0, c[3])))
-        col = pick_color(self, start, "顏色", live=(lambda c: live(rgba(c))) if live else None)
+        col = pick_color(self, start, "顏色", live=(lambda c: live(rgba(c))) if live else None,
+                         cancel=self.liveCancelled.emit if live else None)
         if col is not None:
             done(rgba(col))
 

@@ -183,7 +183,8 @@ class EffectsPanel(QWidget):
         self.widgets = {}
         self.pending = {}
         self.timer = QTimer(self, singleShot=True, interval=DEBOUNCE_MS)
-        self.timer.timeout.connect(self._flush)
+        self.timer.timeout.connect(self._paused)
+        self.held = lambda: False        # whether the mouse is still down on a change (the window says)
         self.collapsed = set()                      # effect ids folded to their head row (this session)
         self.panel_open = {}                        # (effect id, @panel name): open (this session)
         self.param_rows = {}                        # (effect id, param name): its row (greyed when @enable says)
@@ -1320,6 +1321,13 @@ class EffectsPanel(QWidget):
         self._flush()
         if self.clip_id:
             signal.emit([self.clip_id] if signal is self.keyToggled else list(self.ids), *args)
+
+    def _paused(self):
+        """No change for a moment: make the edit, unless the value is still held."""
+        if self.held():
+            self.timer.start()
+        else:
+            self._flush()
 
     def _flush(self):
         self.timer.stop()

@@ -164,13 +164,11 @@ class RackRow(QWidget):
     def show_value(self, v):
         """Show the parameter's own value at the playhead (a field being typed in is left alone)."""
         if self.kind in rack.DRIVEN:
-            if not self.spin.hasFocus():
-                self.spin.show_value(float(v))
+            self.spin.show_value(float(v))               # (a number box keeps what is being typed: SpinBox.busy)
         elif self.kind in rack.SIZES:
             self.vector = list(v)
             for s, x in zip(self.spins, v):
-                if not s.hasFocus():
-                    s.show_value(float(x))
+                s.show_value(float(x))
         elif self.kind == "bool":
             self.check.setChecked(bool(v))
         elif self.kind == "menu":

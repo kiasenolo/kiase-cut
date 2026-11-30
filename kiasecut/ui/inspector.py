@@ -308,7 +308,14 @@ class SpinBox(QDoubleSpinBox):
     def minimumSizeHint(self):
         return self._hint(super().minimumSizeHint())
 
+    def busy(self):
+        """Whether the user is on the number right now: scrubbing it, or part way through typing one."""
+        return bool(self._scrub and self._scrub["moved"]) or \
+            self.editing and self.lineEdit().isModified()          # (leaving the field ends `editing`)
+
     def show_value(self, v):
+        if self.busy():
+            return                                       # (never written over from outside meanwhile)
         self.blockSignals(True)
         self.mixed = self._typed = False
         self.setValue(v)
@@ -316,6 +323,8 @@ class SpinBox(QDoubleSpinBox):
         self.lineEdit().setText(self.textFromValue(self.value()))
 
     def show_mixed(self):
+        if self.busy():
+            return
         self.mixed, self._typed = True, False
         self.lineEdit().setText("--")
 
@@ -335,6 +344,7 @@ class SpinBox(QDoubleSpinBox):
 
     def _finished(self):
         self.editing = False
+        self.lineEdit().setModified(False)               # (typing is over: values from outside show again)
         # typing the very number hidden behind "--" changes no value, so valueChanged is
         # silent: report it here
         if self._typed:
@@ -442,7 +452,8 @@ class Inspector(QWidget):
         self.widgets = {}
         self.pending = {}
         self.timer = QTimer(self, singleShot=True, interval=DEBOUNCE_MS)
-        self.timer.timeout.connect(self._flush)
+        self.timer.timeout.connect(self._paused)
+        self.held = lambda: False        # whether the mouse is still down on a change (the window says)
         self._build(None)
 
     # -- form -----------------------------------------------------------------------------------
@@ -2667,6 +2678,13 @@ class Inspector(QWidget):
                          cancel=self.liveCancelled.emit, anchor=self.widgets[key])
         if col is not None:
             self._queue("text*", key, [col.redF(), col.greenF(), col.blueF(), col.alphaF()][:n])
+            self._flush()
+
+    def _paused(self):
+        """No change for a moment: make the edit, unless the value is still held."""
+        if self.held():
+            self.timer.start()
+        else:
             self._flush()
 
     def _flush(self):

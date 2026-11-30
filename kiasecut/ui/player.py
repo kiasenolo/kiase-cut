@@ -26,6 +26,7 @@ picture there needs are started and PREFETCH_S of them decoded into memory
 (videoreader.Readers.prefetch), so pressing play right after does not stall on ffmpeg starting;
 the sound is decoded per clip when the project is set (audiomix), so it is ready already.
 """
+import collections
 import math
 import os
 import sys
@@ -56,6 +57,13 @@ HEARD_AHEAD_S = 0.5         # the sound displays' clock runs on from the last pi
 CACHE_SHARE = 0.25          # RAM 預覽快取: the share of the system's memory its frames may take (設定)
 CACHE_BAR_S = 0.1           # the timeline's bar of kept frames is sent at most this often
 INPUT_REST_S = 0.4          # drawing ahead waits until the user has left the mouse and the keys alone this long
+FPS_SPAN_S = 1.0            # the rate really played is counted over the pictures of this long
+FPS_FIRST_S = 0.4           # ... and said once this much of it has been seen
+RECENT = 60                 # frames drawn whose times the status bar's mean and slowest are of
+
+# the picture shown last, for the status bar: took: seconds it took to draw (of a kept one, what it took back then; None:
+# not known), cached: it came out of the RAM preview, w / h: the canvas's size it was drawn at, gpu: by the GPU
+FrameStat = collections.namedtuple("FrameStat", "took cached w h gpu")
 
 
 def cache_limit(share=CACHE_SHARE):
@@ -147,6 +155,14 @@ class Worker(QObject):
         self.input_at = 0.0         # when the user last pressed, dragged, wheeled or typed (user_input)
         self.bar_at = 0.0           # when the timeline's bar was last sent
         self.bar_sent = None
+        # what the status bar reads (plain values, written here and read on the UI thread whenever it likes: no signals)
+        self.stat = None            # FrameStat of the picture shown last
+        self.recent = None          # (how many, mean, slowest) seconds of the frames drawn lately
+        self.real_fps = None        # pictures a second really shown while playing
+        self.filling = None         # (frame, how many gone through, of how many) while drawing ahead
+        self._times = collections.deque(maxlen=RECENT)
+        self._shown_at = collections.deque()        # when the last pictures were shown while playing
+        self.drop_request = None    # "all": forget the RAM preview, "here": draw the picture stopped at again
 
     # called from the UI thread -----------------------------------------------------------
     def set_view(self, view, cache_dir):
@@ -210,6 +226,19 @@ class Worker(QObject):
         with self.cv:
             self.cache_cfg = (bool(on), bool(idle), float(share))
             self.cv.notify()
+
+    def clear_cache(self):
+        """Forget every frame of the RAM preview."""
+        with self.cv:
+            self.drop_request = "all"
+            self.cv.notify()
+
+    def recompute_frame(self):
+        """Draw the frame stopped at again from nothing (its kept picture and the node effects' kept ones go)."""
+        with self.cv:
+            if not self.playing and self.drop_request is None:
+                self.drop_request = "here"
+                self.cv.notify()
 
     def user_input(self):
         """The mouse or a key is at work: drawing ahead holds off (it takes the interpreter's lock for most of each
@@ -295,7 +324,7 @@ class Worker(QObject):
         while True:
             with self.cv:
                 while not (self.quit or self.new_view or self.want is not None or self.playing
-                           or was_playing or self.cache_cfg is not None):
+                           or was_playing or self.cache_cfg is not None or self.drop_request):
                     later = self.prefetch or self.rough or self.fill_pending
                     if later and not self.cv.wait(PREFETCH_REST_S):
                         break                           # resting there: stream ahead, the picture at its size, frames drawn ahead (below)
@@ -304,6 +333,9 @@ class Worker(QObject):
                 if self.quit:
                     break
                 cfg, self.cache_cfg = self.cache_cfg, None
+                drop, self.drop_request = self.drop_request, None
+                if drop == "here" and not self.playing and self.want is None and self.view is not None:
+                    self.want = self.pos
                 rest = not (self.new_view or self.want is not None or self.playing or was_playing)
                 new, self.new_view = self.new_view, None
                 want, self.want = self.want, None
@@ -315,6 +347,11 @@ class Worker(QObject):
                 self.cache.set_limit(cache_limit(cfg[2]) if cfg[0] else 0)
                 self.fill_pending = True
                 self._send_bar(force=True)
+            if drop:
+                try:
+                    self._forget(drop)
+                except Exception as exc:
+                    self.failed.emit(f"{type(exc).__name__}: {exc}")
             if rest:
                 if self.rough and self.view is not None:        # (a drag's smaller picture: now at its size)
                     try:
@@ -353,6 +390,7 @@ class Worker(QObject):
                 if playing != was_playing or want is not None or moved_output or new_rate:
                     self.heard = None                           # (the clock starts over: nothing to count from yet)
                 if playing != was_playing:
+                    self._restart_fps()
                     if playing:
                         sink, out = self._start_sink(sink)
                         self.t0 = time.monotonic()
@@ -366,6 +404,7 @@ class Worker(QObject):
                     self.stateChanged.emit(playing)
                 elif playing and (want is not None or moved_output or new_rate):
                     # a jump while playing, another sound device or speed: sound and clock start over
+                    self._restart_fps()
                     sink, out = self._start_sink(sink)
                     self.t0 = time.monotonic()
                     self.shown_n = self.audio_n = 0
@@ -387,6 +426,38 @@ class Worker(QObject):
         self.readers.close()
         if self.engine:
             self.engine.close()
+
+    def _forget(self, what):
+        if what == "all":
+            self.cache.clear()
+            self.fill_pending = True
+        else:
+            self.cache.forget(self.pos)
+            graphs = getattr(self.renderer, "graph_cache", None)
+            if graphs is not None:
+                with gpu.ui_lock, self.renderer.gl.ctx:
+                    graphs.clear()
+        self._send_bar(force=True)
+
+    def _timed(self, took):
+        """A frame was drawn in `took` seconds."""
+        self._times.append(took)
+        self.recent = (len(self._times), sum(self._times) / len(self._times), max(self._times))
+
+    def _restart_fps(self):
+        self._shown_at.clear()
+        self.real_fps = None
+
+    def _count_fps(self, now):
+        """A picture was shown at `now` while playing: the rate over the last FPS_SPAN_S (over the last two
+        pictures when they are further apart than that)."""
+        at = self._shown_at
+        at.append(now)
+        while len(at) > 2 and now - at[1] >= FPS_SPAN_S:
+            at.popleft()
+        span = now - at[0]
+        if span >= FPS_FIRST_S:
+            self.real_fps = (len(at) - 1) / span
 
     def _prefetch(self):
         """Seek prefetch: the playhead rests after a jump - start the video streams it shows from
@@ -485,7 +556,7 @@ class Worker(QObject):
         key = self._cache_key(w, h, margin, region)
         kept = self.cache.get(pos, key) if key is not None else None
         self.asked = []
-        shown = img = None
+        shown = img = took = None
         self.readers.next_frame()
         with gpu.ui_lock:                                # (the layer list renders thumbnails on the UI thread: never both at once)
             if kept is not None:
@@ -496,6 +567,7 @@ class Worker(QObject):
                     except Exception:
                         shown = None
             else:
+                began = time.monotonic()                     # (without the wait for the lock)
                 if self._shared():
                     try:
                         shown = self.renderer.render_gpu(v, pos, w, h, margin, region)
@@ -505,8 +577,18 @@ class Worker(QObject):
                 if shown is None:
                     img = self.renderer.render(v, pos, w, h, margin=margin, region=region) if margin or region else self.renderer.render(v, pos, w, h)
                     img.setText("margin", repr(margin))          # (the preview needs to know where the canvas is in it)
+                took = time.monotonic() - began              # (both wait for the GPU to be done)
+                if img is not None:
+                    img.setText("took", repr(took))
                 if key is not None:
-                    self.cache.put(pos, key, img if shown is None else self.renderer.read_frame(shown), self._low_memory)
+                    keep = img if shown is None else self.renderer.read_frame(shown)
+                    keep.setText("took", repr(took))
+                    self.cache.put(pos, key, keep, self._low_memory)
+        if kept is not None:
+            took = self._took_of(kept)
+        else:
+            self._timed(took)
+        self.stat = FrameStat(took, kept is not None, w, h, isinstance(self.renderer, glrender.GLRenderer))
         if shown is not None:
             self.textureReady.emit(shown, pos)
         else:
@@ -519,6 +601,14 @@ class Worker(QObject):
             self.failed.emit("；".join(dict.fromkeys(self.renderer.errors)))
             self.renderer.errors.clear()
         self._send_bar()
+
+    @staticmethod
+    def _took_of(img):
+        """The seconds a kept picture took to draw, or None."""
+        try:
+            return float(img.text("took"))
+        except ValueError:
+            return None
 
     @staticmethod
     def _low_memory(more=0):
@@ -545,7 +635,8 @@ class Worker(QObject):
             self.cacheChanged.emit(bar)
 
     def _busy(self):
-        return bool(self.quit or self.new_view or self.want is not None or self.playing or self.cache_cfg is not None)
+        return bool(self.quit or self.new_view or self.want is not None or self.playing or self.cache_cfg is not None
+                    or self.drop_request)
 
     def _fill_ahead(self):
         """While the playhead rests: draw the frames after it that are not kept yet (inside the time selection when
@@ -571,22 +662,27 @@ class Worker(QObject):
             order += range(here - (here - lo) // step * step, here, step)
         asked, self.asked = self.asked, []                  # (the video pictures the frame shown asked for stay what is streamed ahead)
         try:
-            for p in order:
+            for i, p in enumerate(order):
                 if self._busy() or self._input_going():
                     return                                   # (still pending: on from here when it rests again)
                 if self.cache.has(p, key):
                     continue
                 if not self.cache.room_for(w * h * 4) or self._low_memory(w * h * 4):
                     break                                    # (what the system has left too: never drop kept frames to draw ahead)
+                self.filling = (p, i, len(order))
                 self.readers.next_frame()
                 with gpu.ui_lock:
+                    began = time.monotonic()
                     img = self.renderer.render(self.view, p, w, h, margin=margin) if margin else self.renderer.render(self.view, p, w, h)
+                    took = time.monotonic() - began
                 img.setText("margin", repr(margin))
+                img.setText("took", repr(took))
                 self.renderer.errors.clear()                 # (they show when the frame itself is shown)
                 self.cache.put(p, key, img)                  # (no halving when memory runs short: drawing ahead stops above)
                 self._send_bar()
         finally:
             self.asked = asked
+            self.filling = None
         self.fill_pending = False
         self._send_bar(force=True)
 
@@ -727,6 +823,7 @@ class Worker(QObject):
         self._show(self.pos)
         took = time.monotonic() - began
         self.took = took if not self.took else 0.7 * self.took + 0.3 * took
+        self._count_fps(began + took)
         if len(PLAY_SCALES) > 1:                            # (pictures that cannot keep up are drawn smaller, and at their size again once they could)
             each = step / fps                               # seconds a picture is shown
             if self.took > 1.2 * each:

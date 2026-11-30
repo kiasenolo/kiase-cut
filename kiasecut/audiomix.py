@@ -136,6 +136,7 @@ class Mixer:
         self.sources = []
         self.lock = threading.Lock()
         self.queue = []
+        self.decoding = False                 # one source is being decoded now
         self.thread = None
         self.master = 1.0                     # the project's master volume
 
@@ -169,15 +170,22 @@ class Mixer:
             self.thread = threading.Thread(target=self._decode_all, daemon=True)
             self.thread.start()
 
+    def pending(self):
+        """How many sources' sound is still to be read."""
+        with self.lock:
+            return len(self.queue) + self.decoding
+
     def _decode_all(self):
         while True:
             with self.lock:
+                self.decoding = False
                 if not self.queue:
                     return
                 s = self.queue.pop(0)
                 if s.dkey() in self.decoded:
                     s.pcm, s.offset = self.decoded[s.dkey()]
                     continue
+                self.decoding = True
             try:
                 pcm, offset = self._decode(s)
             except Exception:                           # silent for now; the next set_view tries again...

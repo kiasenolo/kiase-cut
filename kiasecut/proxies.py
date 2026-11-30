@@ -31,6 +31,7 @@ _lock = threading.Lock()
 _wanted = {}                  # path -> True (queued or made) / False (not worth it, or failed)
 _queue = []                   # [(path, out, info, lines)]
 _running = [False]
+_making = [0]                 # 1 while one is being made
 
 
 def key(path):
@@ -85,10 +86,12 @@ def command(path, out, fps, lines, matrix):
 def _work():
     while True:
         with _lock:
+            _making[0] = 0
             if not _queue:
                 _running[0] = False
                 return
             path, out, inf, lines = _queue.pop(0)
+            _making[0] = 1
         part = out + ".part"
         try:
             if not worth(inf, path):                     # (looked at here: the preview does not wait for ffprobe)
@@ -134,6 +137,12 @@ def request(proxy_dir, path, inf):
             _running[0] = True
             threading.Thread(target=_work, daemon=True).start()
     return None
+
+
+def pending():
+    """How many proxies are being made or wait to be."""
+    with _lock:
+        return len(_queue) + _making[0]
 
 
 def busy():

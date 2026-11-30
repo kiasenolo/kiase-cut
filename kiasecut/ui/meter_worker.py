@@ -21,6 +21,7 @@ class MeterWorker(QObject):
         self.project_of, self.cache_of = project_of, cache_of
         self.problems = {}                  # parameter id -> why it cannot be measured
         self.running = None                 # (thread, plan, cancel event)
+        self.progress = None                # of the one running, 0..1 (None: not said yet); written by its thread
         self.waiting = False                # asked again while running: look once more when done
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -64,10 +65,14 @@ class MeterWorker(QObject):
                 self.changed.emit()
             return
         cancel, cache = threading.Event(), self.cache_of()
+        self.progress = None
+
+        def on_progress(f):
+            self.progress = f
 
         def work():
             try:
-                found = soundmeter.run(todo, cache, cancel.is_set)
+                found = soundmeter.run(todo, cache, cancel.is_set, on_progress)
             except soundmeter.Cancelled:
                 found = None
             except Exception as exc:                # (said in the rows; the next edit tries again)

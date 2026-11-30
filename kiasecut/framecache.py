@@ -281,6 +281,12 @@ class FrameCache:
             self.bytes -= self.frames.pop(pos)[2]
             self.changed = True
 
+    def forget(self, pos):
+        """Forget frame pos's picture: with it, in a still stretch, the frame that stands for the stretch."""
+        span = self._span(pos)
+        self.drop(*(span if span else (pos, pos + 1)))
+        self._reps.pop(span, None)
+
     def get(self, pos, geometry):
         p = self._kept(pos, geometry)
         if p is None:

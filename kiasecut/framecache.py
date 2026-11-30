@@ -18,7 +18,8 @@ The project itself is the view of its top level, so what it only stores (NOT_DRA
 the media library) is left out: the time spent is written every few seconds.
 
 Still stretches (stillspans.py): where nothing on the level changes with time every frame is the same picture, so one
-frame kept there stands for the whole stretch - it is green at once, and drawing ahead passes over it.
+frame kept there stands for the whole stretch - it is green at once, and drawing ahead passes over it. When the frame
+that stands for one is dropped by an edit next to it, it is moved to a frame of the stretch the edit left alone.
 """
 import bisect
 import collections
@@ -194,8 +195,7 @@ class FrameCache:
                 a, b = self.clips.get(cid), clips.get(cid)
                 if a != b or self.on_track.get(cid) in moved or on_track.get(cid) in moved:
                     spans += [s[:2] for s in (a, b) if s is not None]
-            for lo, hi in spans:
-                self.drop(lo - PAD, hi + PAD)
+            self._drop_spans([(lo - PAD, hi + PAD) for lo, hi in spans])
         self.whole, self.clips, self.order, self.on_track = whole, clips, order, on_track
         try:
             from . import render, stillspans
@@ -203,6 +203,43 @@ class FrameCache:
         except Exception:                     # (a project it cannot read: every frame is drawn)
             still = []
         self.set_still(still)
+
+    def _drop_spans(self, dirty):
+        """Forget the frames in the spans [(lo, hi)] an edit changed. A frame that stood for a still stretch (the old
+        view's) reaching out of them is moved out first: the rest of the stretch is the picture it was."""
+        if not dirty:
+            return
+        merged = []
+        for lo, hi in sorted(dirty):
+            if merged and lo <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], hi)
+            else:
+                merged.append([lo, hi])
+        starts = [lo for lo, _hi in merged]
+
+        def inside(pos):
+            i = bisect.bisect_right(starts, pos) - 1
+            return i >= 0 and pos < merged[i][1]
+
+        def clean(first, end):
+            """A frame of [first, end) that no edit touched, or None."""
+            p = first
+            while p < end:
+                i = bisect.bisect_right(starts, p) - 1
+                if i < 0 or p >= merged[i][1]:
+                    return p
+                p = merged[i][1]
+            return None
+
+        for pos in [p for p in self.frames if inside(p)]:
+            span = self._span(pos)
+            to = clean(*span) if span else None
+            kept = self.frames.pop(pos)
+            if to is not None and to not in self.frames:
+                self.frames[to] = kept
+            else:
+                self.bytes -= kept[2]
+            self.changed = True
 
     def set_still(self, spans):
         """The frames [(first, end)] that are each one picture (see the module's text)."""

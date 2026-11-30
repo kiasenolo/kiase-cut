@@ -173,6 +173,55 @@ class Invalidation(unittest.TestCase):
         fc.set_view(w)
         self.assertEqual(len(fc.frames), 100)
 
+    def test_the_picture_of_a_still_stretch_outlasts_an_edit_next_to_it(self):
+        """One frame stands for a still stretch, usually its first one - right after the clip before, within the frame
+        dropped round that clip: editing it took the whole next stretch out of the RAM preview."""
+        still = lambda cid, a, d: dict(shape(cid, a, d), transform={"x": 0.0, "y": 0.0, "scale": 0.5, "opacity": 1.0})
+        v = view()
+        v["tracks"] = [{"id": "t1", "kind": "video", "clips": [still("a", 0, 2), still("b", 2, 6), still("c", 8, 2)]}]
+        fc = framecache.FrameCache(1 << 30)
+        fc.set_view(v)
+        for p in range(100):
+            fc.put(p, "g", pic())
+        self.assertEqual(len(fc.frames), 3)
+        self.assertEqual(framecache.runs(fc.positions("g")), [(0, 100)])
+        w = copy.deepcopy(v)
+        w["tracks"][0]["clips"][0]["transform"]["x"] = 0.2
+        fc.set_view(w)
+        self.assertEqual(framecache.runs(fc.positions("g")), [(20, 100)])
+        self.assertEqual(fc.bytes, 2 * pic().sizeInBytes())
+        x = copy.deepcopy(w)
+        x["tracks"][0]["clips"][2]["transform"]["x"] = 0.2             # c: its first frame is next to b's last
+        fc.set_view(x)
+        self.assertEqual(framecache.runs(fc.positions("g")), [(20, 80)])
+
+    def test_a_compound_named_by_a_clip_counts_as_part_of_it(self):
+        v = view()
+        v["compounds"] = {"k1": {"width": 320, "height": 180, "tracks": []}}
+        v["tracks"][0]["clips"][1]["mask"] = {"kind": "compound", "compound_id": "k1"}
+        fc = filled(v)
+        w = copy.deepcopy(v)
+        w["compounds"]["k1"]["tracks"].append({"id": "x", "kind": "video", "clips": []})
+        fc.set_view(w)
+        self.assertEqual(set(range(100)) - set(fc.frames), set(range(49, 81)))
+
+    def test_markers_and_audio_do_not_drop_pictures_but_a_visualizer_hears_the_sound(self):
+        def audio(w):
+            w["tracks"].append({"id": "t9", "kind": "audio", "clips": [{"id": "s", "type": "audio", "start_us": 0, "duration_us": S,
+                                                                        "media": {"path": "x.wav"}}]})
+        v = view()
+        v["tracks"].append({"id": "t9", "kind": "audio", "clips": []})
+        fc = filled(v)
+        w = copy.deepcopy(v)
+        w["markers"] = [{"t": 1}]
+        w["tracks"][3]["clips"].append({"id": "s", "type": "audio", "start_us": 0, "duration_us": S, "media": {"path": "x.wav"}})
+        fc.set_view(w)
+        self.assertEqual(len(fc.frames), 100)
+        v["tracks"][1]["clips"][0]["viz"] = {"kind": "bars"}
+        fc = filled(v)
+        fc.set_view(copy.deepcopy(w) | {"tracks": [*copy.deepcopy(v["tracks"][:3]), w["tracks"][3]]})
+        self.assertEqual(set(range(100)) - set(fc.frames), set(range(19, 41)))
+
 
 class Memory(unittest.TestCase):
     def test_the_least_recently_used_go_first_and_drawing_ahead_stops_when_full(self):

@@ -385,6 +385,7 @@ class AssetTests(unittest.TestCase):
 
     def test_a_model_file_dropped_in_is_imported_onto_the_timeline(self):
         import types
+        from unittest import mock
         from kiasecut import mesh3d
         from kiasecut.ui.assets_panel import AssetsPanel
         from kiasecut.ui.inspector import Inspector
@@ -396,7 +397,7 @@ class AssetTests(unittest.TestCase):
             empty = assets.make(assets.get("empty.small"), "#ffffff", "#000000", 1920, 1080)
             level, said = proj(), []
             h = types.SimpleNamespace(
-                ensure_project=lambda: True, root="r", assets=AssetsPanel(), new_asset=lambda ident: (empty, "e.png"),
+                ensure_project=lambda: True, root="r", status=mock.MagicMock(), assets=AssetsPanel(), new_asset=lambda ident: (empty, "e.png"),
                 asset_media_dir=lambda: d, view=lambda: {"tracks": [], "camera": {"on": True}},
                 statusBar=lambda: types.SimpleNamespace(showMessage=lambda text, *a: said.append(text)),
                 run_task=lambda work, done, failed, progress=None: done(work(lambda p: None)),

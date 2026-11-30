@@ -77,37 +77,101 @@ class Invalidation(unittest.TestCase):
         fc.set_view(w)
         self.assertEqual(set(range(100)) - set(fc.frames), set(range(0, 41)))
 
-    def test_the_canvas_or_the_tracks_drop_everything(self):
+    def test_the_canvas_the_rack_or_the_camera_drop_everything(self):
         self.assertEqual(self.kept_after(lambda w: w.update(width=640)), set())
-        self.assertEqual(self.kept_after(lambda w: w["tracks"][1].update(hidden=True)), set())
-        self.assertEqual(self.kept_after(lambda w: w["tracks"].reverse()), set())
+        self.assertEqual(self.kept_after(lambda w: w.update(rack=[{"id": "p", "name": "a", "value": 1.0}])), set())
+        self.assertEqual(self.kept_after(lambda w: w.update(camera={"on": True})), set())
+        self.assertEqual(self.kept_after(lambda w: w.update(font_map={"linux": {"a": "b"}})), set())
 
-    def test_a_compound_named_by_a_clip_counts_as_part_of_it(self):
+    def lost(self, edit):
+        return set(range(100)) - self.kept_after(edit)
+
+    def test_what_the_project_only_stores_drops_nothing(self):
+        """At the top level the view is the project itself: its time spent (written every few seconds), the saved view
+        (every save and autosave) and the media library cleared the whole RAM preview at the next edit."""
+        def edit(w):
+            w.update(info={"time_spent_s": 12.5}, view={"vzoom": 2}, library={"items": [{"id": "x"}]},
+                     compound_folders=[{"id": "f"}], vfx_nodes={"v": {}}, open_component={"tracks": []},
+                     meter_channels=True, master_gain=0.5, buses=[{"id": "bus"}], master={"gain": 0.2})
+        self.assertEqual(self.lost(edit), set())
+
+    def test_the_order_of_the_keys_does_not_matter(self):
+        """An undo puts the project's keys (and may put a clip's strings and dicts) back differently."""
+        def edit(w):
+            for k in list(w)[:3]:
+                w[k] = w.pop(k)
+            c = w["tracks"][0]["clips"][0]
+            shared = c["transform"]["opacity"]
+            c["transform"]["opacity"] = {"keys": [list(r) for r in shared["keys"]]}
+            c["name"] = "".join(c["name"])
+            for t in w["tracks"]:
+                t["kind"] = t.pop("kind")
+        self.assertEqual(self.lost(edit), set())
+
+    def test_one_object_or_two_equal_ones_are_the_same_clip(self):
         v = view()
-        v["compounds"] = {"k1": {"width": 320, "height": 180, "tracks": []}}
-        v["tracks"][0]["clips"][1]["mask"] = {"kind": "compound", "compound_id": "k1"}
+        word = "".join(["sha", "red"])
+        v["tracks"][0]["clips"][0].update(p=word, q=word)
+        fc = filled(v)
+        w = copy.deepcopy(v)
+        w["tracks"][0]["clips"][0].update(p="".join(["sha", "red"]), q="".join(["shar", "ed"]))
+        fc.set_view(w)
+        self.assertEqual(len(fc.frames), 100)
+
+    def test_a_track_only_drops_what_it_changes_in_the_picture(self):
+        self.assertEqual(self.lost(lambda w: w["tracks"][1].update(name="x", locked=True, color="#fff")), set())
+        self.assertEqual(self.lost(lambda w: w["tracks"][1].update(muted=True, solo=True, gain=0.5)), set())
+        self.assertEqual(self.lost(lambda w: w["tracks"].append({"id": "a1", "kind": "audio", "clips": [], "gain": 2})), set())
+        self.assertEqual(self.lost(lambda w: w["tracks"].insert(0, {"id": "t0", "kind": "video", "clips": []})), set())
+        self.assertEqual(self.lost(lambda w: w["tracks"][1].update(hidden=True)), set(range(19, 41)))     # c: 2 - 4 s
+
+    def test_a_clip_on_a_new_track_drops_its_own_frames(self):
+        def edit(w):
+            c = w["tracks"][1]["clips"].pop()
+            w["tracks"].insert(0, {"id": "t0", "kind": "video", "name": "n", "clips": [c]})
+        self.assertEqual(self.lost(edit), set(range(19, 41)))
+
+    def test_tracks_put_in_another_order_drop_the_moved_ones_clips(self):
+        def to_the_top(w):
+            w["tracks"].insert(0, w["tracks"].pop(1))                   # t2 (c) goes under t1 -> over it
+        self.assertEqual(self.lost(to_the_top), set(range(19, 41)))
+        self.assertEqual(self.lost(lambda w: w["tracks"].insert(0, w["tracks"].pop(2))), set(range(100)))   # bg moved
+
+    def test_a_camera_object_anywhere_changes_every_frame(self):
+        def edit(w):
+            w["tracks"][1]["clips"].append(shape("cam", 8, 1, camera={"fov": 40}))
+        from kiasecut import camera
+        self.assertTrue(camera.is_clip(shape("cam", 8, 1, camera={"fov": 40})))
+        self.assertEqual(self.lost(edit), set(range(100)))
+
+    def test_the_mask_preview_shows_on_its_clip_alone(self):
+        self.assertEqual(self.lost(lambda w: w.update(matte_preview={"clip": "c", "opacity": 0.5})), set(range(19, 41)))
+
+    def test_a_new_measurement_of_a_sound_drops_only_who_hears_it(self):
+        """meter_generation went into what every frame depends on: any new measurement cleared everything."""
+        def listening(gen, rack=()):
+            v = view()
+            v["tracks"][0]["clips"][1]["effects"] = [{"id": "e", "filter": "graph", "params": {},
+                                                      "graph": {"nodes": {"n": {"type": "soundlevel"}}}}]
+            v.update(meter_generation=gen, rack=list(rack))
+            return v
+        fc = filled(listening(1))
+        fc.set_view(listening(2))
+        self.assertEqual(set(range(100)) - set(fc.frames), set(range(49, 81)))          # b hears: 5 - 8 s
+        heard = [{"id": "p", "name": "a", "kind": "number", "sound": {"level": "t9"}}]  # (an expression anywhere may
+        fc = filled(listening(1, heard))                                                # read it)
+        fc.set_view(listening(2, heard))
+        self.assertEqual(len(fc.frames), 0)
+
+    def test_compound_k1_is_not_named_by_a_clip_of_k12(self):
+        v = view()
+        v["compounds"] = {"k1": {"tracks": []}, "k12": {"tracks": []}}
+        v["tracks"][0]["clips"][1]["mask"] = {"kind": "compound", "compound_id": "k12"}
         fc = filled(v)
         w = copy.deepcopy(v)
         w["compounds"]["k1"]["tracks"].append({"id": "x", "kind": "video", "clips": []})
         fc.set_view(w)
-        self.assertEqual(set(range(100)) - set(fc.frames), set(range(49, 81)))
-
-    def test_markers_and_audio_do_not_drop_pictures_but_a_visualizer_hears_the_sound(self):
-        def audio(w):
-            w["tracks"].append({"id": "t9", "kind": "audio", "clips": [{"id": "s", "type": "audio", "start_us": 0, "duration_us": S,
-                                                                        "media": {"path": "x.wav"}}]})
-        v = view()
-        v["tracks"].append({"id": "t9", "kind": "audio", "clips": []})
-        fc = filled(v)
-        w = copy.deepcopy(v)
-        w["markers"] = [{"t": 1}]
-        w["tracks"][3]["clips"].append({"id": "s", "type": "audio", "start_us": 0, "duration_us": S, "media": {"path": "x.wav"}})
-        fc.set_view(w)
         self.assertEqual(len(fc.frames), 100)
-        v["tracks"][1]["clips"][0]["viz"] = {"kind": "bars"}
-        fc = filled(v)
-        fc.set_view(copy.deepcopy(w) | {"tracks": [*copy.deepcopy(v["tracks"][:3]), w["tracks"][3]]})
-        self.assertEqual(set(range(100)) - set(fc.frames), set(range(19, 41)))
 
 
 class Memory(unittest.TestCase):

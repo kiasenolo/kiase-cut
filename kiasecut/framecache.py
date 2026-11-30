@@ -8,23 +8,39 @@ held under a limit (a share of the system's memory, 設定), the least recently 
 system runs short.
 
 What an edit changes: every new project state (set_view) is compared with the last one, clip by clip. Each clip
-of the open level has a signature - the clip as it is (pickled), with the compounds it names, which track it is
-on, and for an 空物體 whether it is selected; an Audio Visualizer's also has the sound's - and only the frames
-from the start to the end of the clips that were added, removed or changed are dropped. Anything else that
-draws every frame (the size, the frame rate, the tracks themselves, the parameter rack, the filters' files)
-drops them all.
+of the open level has a signature - the clip as it is (pickled), with the compounds it names, what its track says
+about the picture, and for an 空物體 whether it is selected, for the clip the 遮罩 tab previews that preview; an
+Audio Visualizer's also has the sound's, and a clip with a node that hears a sound which measurement is out - and
+only the frames from the start to the end of the clips that were added, removed or changed are dropped (and of
+those on tracks put in another order). Anything else that draws every frame (the size, the frame rate, the camera,
+the first or last 相機 object, the parameter rack, the filters' files) drops them all.
+The project itself is the view of its top level, so what it only stores (NOT_DRAWN: the time spent, the saved view,
+the media library) is left out: the time spent is written every few seconds.
 
 Still stretches (stillspans.py): where nothing on the level changes with time every frame is the same picture, so one
 frame kept there stands for the whole stretch - it is green at once, and drawing ahead passes over it.
 """
 import bisect
 import collections
+import difflib
 import hashlib
+import io
+import json
 import pickle
+import re
 
 US = 1_000_000
 PAD = 1                                   # frames dropped round a changed clip's own
 GLOBAL_SKIP = ("tracks", "compounds", "markers", "guides", "selected", "thumbs", "duration_us")
+# kept in the project, never read to draw a frame. (vfx_nodes: every effect that uses one holds its graph itself.
+# open_component: the open level's own dict, for the timeline. meter_channels: how the sound is mixed for the meters.)
+NOT_DRAWN = ("library", "info", "view", "compound_folders", "vfx_nodes", "open_component", "meter_channels")
+SOUND_KEYS = ("master_gain", "buses", "master")      # heard only: what an Audio Visualizer shows has them
+PER_CLIP = ("matte_preview", "meter_generation")     # part of the signatures of the clips they show on
+TRACK_UI = ("clips", "name", "locked", "color")
+TRACK_SOUND = ("muted", "solo", "gain")
+# the node types that read a measured sound (nodegraph.hears), as they are in a pickled clip
+HEARING = (b"soundlevel", b"waveform", b"spectrum")
 FREE_CHECK = 30                           # frames kept between two looks at the system's free memory
 
 
@@ -33,52 +49,110 @@ def _digest(data):
 
 
 def _blob(obj):
-    return pickle.dumps(obj, pickle.HIGHEST_PROTOCOL)
+    """The bytes of obj for a signature: the same for the same content, whichever of its strings and dicts are one
+    object (no memo: an undo makes new ones)."""
+    out = io.BytesIO()
+    pickler = pickle.Pickler(out, pickle.HIGHEST_PROTOCOL)
+    pickler.fast = True
+    try:
+        pickler.dump(obj)
+    except (ValueError, RecursionError):              # (something that holds itself)
+        return pickle.dumps(obj, pickle.HIGHEST_PROTOCOL)
+    return out.getvalue()
+
+
+def _canon(obj):
+    """_blob() that does not mind the order of a dict's keys either (an undo puts the project's in another)."""
+    try:
+        return json.dumps(obj, sort_keys=True, default=repr).encode()
+    except (TypeError, ValueError):
+        return _blob(obj)
 
 
 def signatures(view, generation=0):
-    """(signature of what every frame depends on, {clip id: (first frame, end frame, signature)}) of a view."""
+    """(signature of what every frame depends on, {clip id: (first frame, end frame, signature)}, the ids of the
+    picture tracks in order, {clip id: its track's id}) of a view."""
     fps = float(view.get("fps") or 30.0)
     compounds = view.get("compounds") or {}
-    comp_blobs, comp_sigs = {}, {}
+    comp_blobs, comp_sigs, comp_parts = {}, {}, {}
 
     def comp_sig(cid, seen=()):
+        """(signature, the pickles) of compound cid and those it names."""
         if cid in comp_sigs:
-            return comp_sigs[cid]
+            return comp_sigs[cid], comp_parts[cid]
         blob = comp_blobs.get(cid)
         if blob is None:
             blob = comp_blobs[cid] = _blob(compounds[cid])
-        parts = [blob] + [comp_sig(k, seen + (cid,)) for k in _named(blob, compounds) if k != cid and k not in seen]
-        sig = comp_sigs[cid] = _digest(b"".join(parts))
-        return sig
+        inner = [comp_sig(k, seen + (cid,)) for k in _named(blob, compounds) if k != cid and k not in seen]
+        sig = comp_sigs[cid] = _digest(b"".join([blob] + [i[0] for i in inner]))
+        comp_parts[cid] = [blob] + [b for i in inner for b in i[1]]
+        return sig, comp_parts[cid]
 
     tracks = view.get("tracks") or []
-    audio = _digest(_blob([t for t in tracks if t.get("kind") == "audio"]))
+    heard = [t for t in tracks if t.get("kind") == "audio"]
+    flags = [(t.get("id"), {k: t[k] for k in TRACK_SOUND if k in t}) for t in tracks if t.get("kind") != "audio"]
+    audio = _digest(_blob(heard) + _canon((flags, {k: view.get(k) for k in SOUND_KEYS})))
     selected = [str(s) for s in view.get("selected") or ()]
-    rest = {k: v for k, v in view.items() if k not in GLOBAL_SKIP}
-    layout = [{k: v for k, v in t.items() if k != "clips"} for t in tracks]
-    whole = _digest(_blob((rest, layout, generation)))
-    clips = {}
+    preview = view.get("matte_preview")
+    rest = {k: v for k, v in view.items() if k not in GLOBAL_SKIP + NOT_DRAWN + SOUND_KEYS + PER_CLIP}
+    metered = view.get("meter_generation")
+    # a global parameter that follows a sound can be read by anything (an expression, a link, a mapping): all of it
+    rack_hears = any(isinstance(p, dict) and p.get("sound") for p in view.get("rack") or ())
+    try:
+        from . import camera
+        scene = camera.has_clips(tracks)              # (a 相機 object anywhere makes the whole level a scene)
+    except Exception:
+        scene = None
+    whole = _digest(_canon((rest, scene, metered if rack_hears else None, generation)))
+    clips, order, on_track = {}, [], {}
     for tr in tracks:
         if tr.get("kind") == "audio":                 # (heard, not seen: what a visualizer shows of it is in its own signature)
             continue
+        order.append(tr.get("id"))
+        about = _canon({k: v for k, v in tr.items() if k not in TRACK_UI + TRACK_SOUND})
         for c in tr.get("clips") or []:
             blob = _blob(c)
-            parts = [blob, str(tr.get("id")).encode()]
-            parts += [comp_sig(k) for k in _named(blob, compounds)]
+            named = [comp_sig(k) for k in _named(blob, compounds)]
+            blobs = [blob] + [b for n in named for b in n[1]]
+            parts = [blob, about] + [n[0] for n in named]
             if b"empty" in blob:                      # (an 空物體 shows while it is selected)
                 parts += [s.encode() for s in selected if s.encode() in blob]
-            if b"viz" in blob:
+            if preview and any(_holds(b, preview.get("clip")) for b in blobs):
+                parts.append(_canon(preview))
+            if any(b"viz" in b for b in blobs):
                 parts.append(audio)
+            if metered and any(w in b for b in blobs for w in HEARING):
+                parts.append(str(metered).encode())
             lo = round(c.get("start_us", 0) * fps / US)
             hi = round((c.get("start_us", 0) + c.get("duration_us", 0)) * fps / US)
-            clips[c.get("id") or id(c)] = (lo, hi, _digest(b"".join(parts)))
-    return whole, clips
+            key = c.get("id") or id(c)
+            clips[key] = (lo, hi, _digest(b"".join(parts)))
+            on_track[key] = tr.get("id")
+    return whole, clips, order, on_track
 
 
 def _named(blob, compounds):
-    """The compounds whose ids a pickled clip mentions."""
-    return [k for k in compounds if isinstance(k, str) and k.encode() in blob]
+    """The compounds whose ids a pickled clip mentions (k1 is not mentioned by k12)."""
+    return [k for k in compounds if isinstance(k, str) and k.encode() in blob
+            and re.search(re.escape(k.encode()) + rb"(?![0-9])", blob)]
+
+
+def _holds(blob, s):
+    """Whether the (short) string s is one of the strings of a pickle: SHORT_BINUNICODE, its length, its bytes."""
+    data = str(s).encode()
+    return len(data) < 256 and b"\x8c" + bytes([len(data)]) + data in blob
+
+
+def _reordered(before, after):
+    """The tracks that changed places between two orders: all but a longest run of them that kept theirs."""
+    both = set(before) & set(after)
+    a, b = [t for t in before if t in both], [t for t in after if t in both]
+    if a == b:
+        return set()
+    kept = set()
+    for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+        kept.update(a[m.a:m.a + m.size])
+    return both - kept
 
 
 class FrameCache:
@@ -90,6 +164,7 @@ class FrameCache:
         self.bytes = 0
         self.whole = None
         self.clips = {}
+        self.order, self.on_track = [], {}
         self.changed = True                   # what is kept changed since the last look (the timeline's bar)
         self.puts = 0
         self.still = []                       # [(first, end)] frames of the view's still stretches (stillspans.py)
@@ -109,18 +184,19 @@ class FrameCache:
 
     def set_view(self, view, generation=0):
         """Drop what a new project state changes (see the module's text)."""
-        whole, clips = signatures(view, generation)
+        whole, clips, order, on_track = signatures(view, generation)
         if whole != self.whole:
             self.clear()
         else:
+            moved = _reordered(self.order, order)
             spans = []
             for cid in set(clips) | set(self.clips):
                 a, b = self.clips.get(cid), clips.get(cid)
-                if a != b:
+                if a != b or self.on_track.get(cid) in moved or on_track.get(cid) in moved:
                     spans += [s[:2] for s in (a, b) if s is not None]
             for lo, hi in spans:
                 self.drop(lo - PAD, hi + PAD)
-        self.whole, self.clips = whole, clips
+        self.whole, self.clips, self.order, self.on_track = whole, clips, order, on_track
         try:
             from . import render, stillspans
             still = stillspans.frame_spans(view, render.frame_count(view))

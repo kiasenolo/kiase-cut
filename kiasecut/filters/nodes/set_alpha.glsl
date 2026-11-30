@@ -12,7 +12,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 vec4 effect(vec2 uv) {
-    vec4 c = unpremultiply(src(uv)), m = input_alpha_img(uv);
-    float k = has_input_alpha_img() ? clamp(dot(m.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0) : clamp(alpha, 0.0, 1.0);
-    return premultiply(vec4(c.rgb, type == 0 ? c.a * k : k));
+    vec4 m = input_alpha_img(uv);
+    float k = has_input_alpha_img() ? dot(m.rgb, vec3(0.2126, 0.7152, 0.0722)) : alpha;       // (not held to 0 - 1: Blender's is not)
+    if (type == 0) return src(uv) * k;                        // 套用遮罩, as Blender's: all four (premultiplied) times it
+    return premultiply(vec4(unpremultiply(src(uv)).rgb, k));
 }

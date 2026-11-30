@@ -13,8 +13,8 @@
 // SPDX-FileCopyrightText: Blender Studio / Blender Foundation (original, CC0); KiaseCut
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
-vec3 lin_to_srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow(max((c + 0.055) / 1.055, 0.0), vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 lin_to_srgb(vec3 c) { c = limit8(c); return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 
 vec3 rgb2hsv(vec3 c) {
     vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -52,7 +52,7 @@ vec4 effect(vec2 uv) {
     hsv.z = mix(v, o, clamp(luminance, 0.0, 1.0));
     vec3 rgb = hsv2rgb(hsv);
 
-    float a = clamp(s.a, 0.0, 1.0);
-    rgb = a > 0.0 ? lin_to_srgb(rgb / a) * a : vec3(0.0);
-    return vec4(min(rgb, vec3(a)), a);
+    float a = limit8(s.a);
+    rgb = a != 0.0 ? lin_to_srgb(rgb / a) * a : vec3(0.0);
+    return vec4(out8_ ? min(rgb, vec3(a)) : rgb, a);
 }

@@ -17,8 +17,8 @@
 // SPDX-FileCopyrightText: Blender Studio / Blender Foundation (original, CC0); KiaseCut
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
-vec3 lin_to_srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow(max((c + 0.055) / 1.055, 0.0), vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 lin_to_srgb(vec3 c) { c = limit8(c); return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 
 vec4 effect(vec2 uv) {
     // Blender's image coordinates: the long side -1..1; the box is the picture's own shape times size

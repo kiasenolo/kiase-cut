@@ -20,8 +20,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // (Blender's code is GPL-2.0-or-later.)
 
-vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
-vec3 lin_to_srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow(max((c + 0.055) / 1.055, 0.0), vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 lin_to_srgb(vec3 c) { c = limit8(c); return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 
 // linear, premultiplied, bilinear in linear light as Blender samples (the card would blend the sRGB values);
 // nothing outside the picture (Blender leaves it empty: the edge texels blend with nothing)
@@ -40,9 +40,9 @@ vec4 lin(vec2 p) {
 }
 
 vec4 encode(vec4 c) {
-    float a = clamp(c.a, 0.0, 1.0);
-    vec3 rgb = a > 0.0 ? lin_to_srgb(c.rgb / a) * a : vec3(0.0);
-    return vec4(min(rgb, vec3(a)), a);
+    float a = limit8(c.a);
+    vec3 rgb = a != 0.0 ? lin_to_srgb(c.rgb / a) * a : vec3(0.0);
+    return vec4(out8_ ? min(rgb, vec3(a)) : rgb, a);
 }
 
 // Blender's hash (Jenkins lookup3, gpu_shader_common_hash) for the jitter

@@ -109,5 +109,5 @@ vec4 effect(vec2 uv) {
     // an average of many grains is nearly grey: spread it by how many different ones went in
     float many = total * total / max(squares, 1e-6) * min(1.0, step_px / grain);
     float f = 0.5 + (sum / max(total, 1e-6) - 0.5) * sqrt(max(many, 1.0)) * 0.75;
-    return vec4(vec3(clamp(f, 0.0, 1.0)), 1.0);
+    return vec4(vec3(limit8(f)), 1.0);
 }

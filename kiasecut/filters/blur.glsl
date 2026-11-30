@@ -61,8 +61,8 @@ float kern(float t) {
     return mitchell_(t * GAUSSFAC);
 }
 
-vec3 to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
-vec3 to_enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 to_lin(vec3 c) { return mix(c / 12.92, pow(max((c + 0.055) / 1.055, 0.0), vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 to_enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 
 // (premultiplied) the picture at uv: nothing outside it when the bounds are extended
 vec4 tap(vec2 uv) {
@@ -73,8 +73,8 @@ vec4 tap(vec2 uv) {
 }
 
 vec4 result(vec4 s) {
-    float a = clamp(s.a, 0.0, 1.0);
-    vec3 rgb = max(s.rgb, 0.0);                  // (not held to the alpha or to 1: a node's picture can be brighter)
+    float a = limit8(s.a);
+    vec3 rgb = s.rgb;                            // (not held to the alpha, to 0 or to 1: a node's picture can be brighter, or negative)
     if (linear_light && a > 0.0) rgb = to_enc(rgb / a) * a;
     return vec4(rgb, a);
 }

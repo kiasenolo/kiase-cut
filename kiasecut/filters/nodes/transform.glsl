@@ -17,11 +17,16 @@ vec4 cubic_tap(vec2 q) {                            // (Catmull-Rom over the 16 
     vec2 t2 = t * t, t3 = t2 * t;
     vec2 w0 = -0.5 * t3 + t2 - 0.5 * t, w1 = 1.5 * t3 - 2.5 * t2 + 1.0, w2 = -1.5 * t3 + 2.0 * t2 + 0.5 * t, w3 = 0.5 * t3 - 0.5 * t2;
     vec2 ws[4] = vec2[4](w0, w1, w2, w3);
-    vec4 acc = vec4(0.0);
+    vec4 acc = vec4(0.0), lo = vec4(0.0), hi = vec4(1.0);
     for (int y = 0; y < 4; y++)
-        for (int x = 0; x < 4; x++)
-            acc += src((i + vec2(float(x) - 1.0, float(y) - 1.0) + 0.5) / px) * ws[x].x * ws[y].y;
-    return vec4(max(acc.rgb, 0.0), clamp(acc.a, 0.0, 1.0));      // (the overshoot of the curve is cut below 0 and in the alpha, not in the colour: a number can be more than 1)
+        for (int x = 0; x < 4; x++) {
+            vec4 tap = src((i + vec2(float(x) - 1.0, float(y) - 1.0) + 0.5) / px);
+            lo = min(lo, tap);
+            hi = max(hi, tap);
+            acc += tap * ws[x].x * ws[y].y;
+        }
+    // (the overshoot of the curve is cut below 0 - or the lowest it read - and in the alpha, not in the colour above: a number can be more than 1 or less than 0)
+    return vec4(max(acc.rgb, lo.rgb), clamp(acc.a, lo.a, hi.a));
 }
 
 vec4 effect(vec2 uv) {

@@ -35,7 +35,7 @@ PARTICLE_COUNT = re.compile(r"^(\w+)(?:\*\((\w+)\+1\))?(?:\+\1\*(\w+))?$")      
 BIG = 40000                      # a filter this long is first compiled with Python's lock let go (precompile())
 TYPES = ("float", "int", "bool", "color", "vec2", "vec3", "menu", "curve", "gradient")
 RESERVED = {"extra", "extra_", "pass_px", "src_px", "extra_px", "source", "original_", "resolution", "scene_m", "scene_f", "scene_z", "time", "progress", "frame", "scale", "pass_index", "output_index", "src",
-            "original", "effect", "curve_ease", "gradient_eval", "unpremultiply", "premultiply", "rand", "uv_", "fragColor", "main"}
+            "original", "effect", "curve_ease", "gradient_eval", "unpremultiply", "premultiply", "limit8", "out8_", "rand", "uv_", "fragColor", "main"}
 
 
 class FilterError(Exception):
@@ -835,6 +835,13 @@ in vec2 uv_;
 out vec4 fragColor;
 uniform bool src_on_;
 bool has_src() { return src_on_; }
+// limit8(): a limit only an 8-bit picture has. It holds when the result goes into 8 bits (an effect on a clip); into a node graph's
+// float pictures the value passes as it is (a node's colour can be more than 1 or less than 0). hi: the most (the alpha, say)
+uniform bool out8_;
+float limit8(float v) { return out8_ ? clamp(v, 0.0, 1.0) : v; }
+vec3 limit8(vec3 v) { return out8_ ? clamp(v, 0.0, 1.0) : v; }
+float limit8(float v, float hi) { return out8_ ? clamp(v, 0.0, hi) : v; }
+vec3 limit8(vec3 v, float hi) { return out8_ ? clamp(v, 0.0, hi) : v; }
 vec4 src(vec2 uv) { return texture(source, ov_(uv)); }
 vec4 original(vec2 uv) { return texture(original_, ov_(uv)); }
 vec4 extra(vec2 uv) { return texture(extra_, ov_(uv)); }
@@ -1411,6 +1418,7 @@ class Engine:
                 self.data_texture(d.data).use(DATA_UNIT)
                 prog.put("data_" + d.data + "_", DATA_UNIT)
             prog.put("src_on_", bool(src_on))
+            prog.put("out8_", all(dest is None or dest[0].dtype == "f1" for _k, dest in outs))
             prog.put("extra_", 7)
         fill(prog)
         if parts:

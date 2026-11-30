@@ -11,6 +11,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 vec4 effect(vec2 uv) {
-    vec4 bg = src(uv), fg = input_b(uv) * clamp(fac, 0.0, 1.0);
-    return fg + bg * (1.0 - fg.a);
+    vec4 bg = src(uv), fg = input_b(uv);
+    return mix(bg, fg + bg * (1.0 - clamp(fg.a, 0.0, 1.0)), fac);      // Blender's: the foreground's alpha is held to 0 - 1, the factor is not
 }

@@ -67,7 +67,7 @@ vec3 blend_color(vec3 a, vec3 b, float f) {
     if (blend == 11) return fm * a + f * abs(a - b);
     if (blend == 12) return max(fm * a + f * (a + b - 2.0 * a * b), 0.0);
     if (blend == 13) return a - f * b;
-    if (blend == 14) return mix(a, fm * a + f * a / max(b, vec3(1e-6)), notEqual(b, vec3(0.0)));
+    if (blend == 14) return mix(a, fm * a + f * a / mix(b, vec3(1.0), equal(b, vec3(0.0))), notEqual(b, vec3(0.0)));   // (a negative divisor divides too)
     vec3 ha = rgb_to_hsv(a), hb = rgb_to_hsv(b);
     if (blend == 15) {                                           // hue
         if (hb.y != 0.0) { ha.x = hb.x; r = fm * a + f * hsv_to_rgb(ha); }

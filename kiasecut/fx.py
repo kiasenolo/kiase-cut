@@ -1242,6 +1242,8 @@ class Engine:
             parts = None
             if d.particles:                      # (the particles' own program: its vertex shader places the quad of each, instanced)
                 vs, fs = particle_sources(d, sampled, baked)
+                if len(d.code) > BIG and not use_gles():
+                    precompile(fs, vs)
                 try:
                     pprog = self.ctx.program(vertex_shader=vs, fragment_shader=fs)
                 except Exception as exc:
@@ -1550,8 +1552,8 @@ def _gl_loader():
         return None
 
 
-def precompile(source):
-    """Compile and link VERTEX + source on this thread's current context through ctypes, which
+def precompile(source, vertex=None):
+    """Compile and link a vertex shader (VERTEX unless given) + source on this thread's current context through ctypes, which
     lets go of Python's lock while the driver works. moderngl keeps the lock, and the first
     compile of a big filter (or of fused nodes) can take the driver seconds: every thread, the
     window too, would stand still. The driver remembers what it compiled, so moderngl's own
@@ -1583,7 +1585,7 @@ def precompile(source):
         return False
     prog = create_program()
     shaders = []
-    for kind, text in ((0x8B31, VERTEX), (0x8B30, source)):          # GL_VERTEX_SHADER, GL_FRAGMENT_SHADER
+    for kind, text in ((0x8B31, vertex or VERTEX), (0x8B30, source)):          # GL_VERTEX_SHADER, GL_FRAGMENT_SHADER
         sh = create_shader(kind)                                      # (stripped, as moderngl does: the same text)
         shader_source(sh, 1, (ctypes.c_char_p * 1)(text.strip().encode("utf-8")), None)
         compile_shader(sh)

@@ -15,7 +15,7 @@ import os
 
 import numpy as np
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSlider, QSplitter,
                                QVBoxLayout, QWidget)
@@ -32,6 +32,7 @@ from .meter import FADER_HI, FADER_LO, Bars, Fader, to_db
 US = 1_000_000
 RATE = 48000
 STRIP_W = 104
+BACKGROUND = "#0d0d0d"
 KIND_COLOR = {"track": "#3f8a5a", "bus": "#3f6fa8", "master": "#a8473f", "clip": "#b3702f"}
 STRIP_COLORS = (("紅", "#b5433c"), ("橙", "#c2762c"), ("黃", "#c9b23a"), ("綠", "#3f8a5a"), ("青", "#2f8f95"),
                 ("藍", "#3f6fa8"), ("紫", "#7255a8"), ("粉紅", "#a84f83"), ("灰", "#66666e"))
@@ -761,8 +762,9 @@ class AudioPage(QWidget):
         self.bands = {}                         # EQ effect id -> the band whose parameters show
         self.strips = {}                        # target -> Strip
         self.setObjectName("audiopage")
-        self.setAutoFillBackground(True)
-        self.setAttribute(Qt.WA_StyledBackground)
+        # (it hides the editor's panels altogether, and says so: unsaid, they were all painted again under it for
+        # every repaint of the page - a splitter being dragged, a meter, the time)
+        self.setAttribute(Qt.WA_OpaquePaintEvent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -855,7 +857,6 @@ class AudioPage(QWidget):
         self.vsplit.setStretchFactor(0, 1)
         self.vsplit.setSizes([460, 400])
         lay.addWidget(self.vsplit, 1)
-        self.setStyleSheet("QWidget#audiopage { background: #0d0d0d; }")
         for key, split in (("audio/vsplit", self.vsplit), ("audio/hsplit", self.hsplit), ("audio/right", self.right),
                            ("audio/mixsplit", self.mixsplit)):
             state = win.settings().value(key)
@@ -871,6 +872,9 @@ class AudioPage(QWidget):
         self.hide()
 
     # -- where it lies ----------------------------------------------------------------------------------
+    def paintEvent(self, e):
+        QPainter(self).fillRect(e.rect(), QColor(BACKGROUND))
+
     def place(self):
         win = self.win
         top = win.menuBar().height() if win.menuBar().isVisible() else 0

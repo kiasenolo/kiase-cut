@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from .. import soundmeter
 from . import icons
-from .sound_visuals import HI, LO, freq_grid, hz_of, text, x_of
+from .sound_visuals import HI, LO, freq_grid, hz_of, line_through, text, x_of
 
 US = 1_000_000
 VIEW_TOP, VIEW_BOTTOM = 6.0, -90.0      # the dB the spectrum shows
@@ -145,13 +145,17 @@ class BoxSpectrum(QWidget):
             self.update()
 
     def _line(self, levels):
-        w = self.width()
+        """The path of a spectrum: of the bins that fall on one pixel, the loudest (there are some two thousand of
+        them, and most of them share a pixel)."""
+        w, h = self.width(), self.height()
         hz = np.arange(len(levels)) * soundmeter.RATE / soundmeter.N
         shown = np.nonzero((hz >= LO) & (hz <= HI))[0]
-        path = QPainterPath(QPointF(0, self.height()))
-        for i in shown:
-            path.lineTo(QPointF(x_of(hz[i], w), self.y_of(max(VIEW_BOTTOM, float(levels[i])))))
-        path.lineTo(QPointF(w, self.height()))
+        xs = w * np.log(hz[shown] / LO) / np.log(HI / LO)
+        first = np.flatnonzero(np.diff(xs.astype(int), prepend=-1))
+        loudest = np.maximum.reduceat(levels[shown], first)
+        path = QPainterPath(QPointF(0, h))
+        line_through(path, xs[first], self.y_of(np.maximum(VIEW_BOTTOM, loudest)))
+        path.lineTo(QPointF(w, h))
         return path
 
     def paintEvent(self, _e):

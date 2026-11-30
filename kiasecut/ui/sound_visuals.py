@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from .. import dsp, soundfx
@@ -22,6 +22,18 @@ def x_of(hz, w):
 
 def hz_of(x, w):
     return LO * (HI / LO) ** (x / max(w, 1))
+
+
+def line_through(path, xs, ys):
+    """Lines to the places (xs, ys: arrays) added to path - in one call: a call for each point was most of what
+    drawing a curve cost."""
+    path.connectPath(_polyline(xs, ys))
+
+
+def _polyline(xs, ys):
+    out = QPainterPath()
+    out.addPolygon(QPolygonF([QPointF(x, y) for x, y in zip(xs.tolist(), ys.tolist())]))
+    return out
 
 
 def text(p, x, y, s, colour="#6a6a72", px=9):
@@ -63,9 +75,9 @@ class Analysis:
         return True
 
     def path(self, w, h, top=6.0):
+        n = len(self.levels)
         path = QPainterPath(QPointF(0, h))
-        for i, db in enumerate(self.levels):
-            path.lineTo(QPointF(w * (i + 0.5) / len(self.levels), h * (top - db) / (top - self.FLOOR)))
+        line_through(path, w * (np.arange(n) + 0.5) / n, h * (top - self.levels) / (top - self.FLOOR))
         path.lineTo(QPointF(w, h))
         return path
 
@@ -126,6 +138,8 @@ class Response(QWidget):
         except dsp.DspError:
             self.fx = None
         self.hz = np.geomspace(LO, HI, 240)
+        self._curves = {}                   # part -> its path, as long as _curves_of stays
+        self._curves_of = None              # (the size, range and values those were made for)
         self.setMinimumHeight(height)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
         self.setMouseTracking(kind == "eq")
@@ -164,14 +178,18 @@ class Response(QWidget):
 
     # -- drawing -----------------------------------------------------------------------------------
     def curve(self, part=-1):
-        w = self.width()
-        path = QPainterPath()
-        for n, (hz, db) in enumerate(zip(self.hz, self.fx.response(self.hz, part))):
-            point = QPointF(x_of(hz, w), self.y_of(max(-80.0, min(80.0, float(db)))))
-            if n:
-                path.lineTo(point)
-            else:
-                path.moveTo(point)
+        """The path of the response (of one band: part), kept until the size or a value changes: the spectrum behind
+        it is painted many times a second and the curves stay."""
+        made_for = (self.width(), self.height(), self.range, tuple(self.values.items()))
+        if made_for != self._curves_of:
+            self._curves_of, self._curves = made_for, {}
+            for name, v in self.values.items():
+                self.fx.set(name, v)
+        path = self._curves.get(part)
+        if path is None:
+            db = np.clip(np.asarray(self.fx.response(self.hz, part), float), -80.0, 80.0)
+            xs = self.width() * np.log(self.hz / LO) / math.log(HI / LO)
+            path = self._curves[part] = _polyline(xs, self.y_of(db))
         return path
 
     def paintEvent(self, _e):
@@ -192,8 +210,6 @@ class Response(QWidget):
         p.drawPath(self.analysis.path(w, h))
         if self.fx is None or not self.values:
             return
-        for name, v in self.values.items():
-            self.fx.set(name, v)
         p.setBrush(Qt.NoBrush)
         if self.kind == "eq":
             for i in range(1, soundfx.EQ_BANDS + 1):

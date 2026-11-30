@@ -86,6 +86,15 @@ def _draw(p, name):
         p.setPen(Qt.NoPen)
         p.setBrush(pen.color())
         _poly(p, [(12 + 9 * s, 11), (12 + 7 * s, 4), (12 + 2 * s, 9.5)])
+    elif name == "lock":                                   # a padlock
+        p.drawRoundedRect(QRectF(5.5, 10.5, 13, 10), 1.5, 1.5)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(pen.color(), 2.2))
+        shackle = QPainterPath(QPointF(8.2, 10.5))
+        shackle.lineTo(8.2, 8)
+        shackle.cubicTo(8.2, 2.8, 15.8, 2.8, 15.8, 8)
+        shackle.lineTo(15.8, 10.5)
+        p.drawPath(shackle)
     elif name == "save":                                   # a floppy disk
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(pen.color(), 2))

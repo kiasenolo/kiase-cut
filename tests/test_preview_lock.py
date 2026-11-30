@@ -19,7 +19,7 @@ from PySide6.QtGui import QImage, QKeyEvent, QWindow  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 from kiasecut import capslock, gpu  # noqa: E402
-from kiasecut.ui import previewlock  # noqa: E402
+from kiasecut.ui import androidbar, previewlock  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from test_edit import proj  # noqa: E402
 
@@ -208,6 +208,19 @@ class LockTests(unittest.TestCase):
         self.assertEqual(win.status.strip.text("frame"), "預覽已鎖定")
         win.preview_lock.set(False)
         self.assertFalse(win.fullscreen.canvas.locked)
+
+    def test_android_top_bar_button(self):
+        win = self.win
+        win.resize(1280, 800)
+        bar = androidbar.install(win)
+        button = bar.buttons["lock"]
+        self.assertEqual(button.geometry().right() + 1, win.width())        # (at the right end of the top bar)
+        button.click()
+        self.assertTrue(win.preview_lock.on and win.preview.locked and button.isChecked())
+        button.click()
+        self.assertFalse(win.preview_lock.on or button.isChecked())
+        win.preview_lock.set(True)                                          # (a keyboard's CapsLock: the button shows it)
+        self.assertTrue(button.isChecked())
 
 
 if __name__ == "__main__":

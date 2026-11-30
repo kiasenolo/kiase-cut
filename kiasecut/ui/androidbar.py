@@ -2,7 +2,8 @@
 white line under it. Drawn after the design (the Lunacy sketch: 7 of 172 high, the line 0.5, the text 3).
 
 Three parts: on the left the window-wide buttons (undo, redo, save), the time exactly in the middle of the bar (it is
-drawn from the bar's width, so what the sides hold never moves it), the right is empty for now.
+drawn from the bar's width, so what the sides hold never moves it), on the right 預覽鎖定 (previewlock.py: a desktop's
+CapsLock, which a tablet has no key for).
 
 The window is fullscreen, so Android's own bars are hidden; a swipe from an edge brings them back over this bar for a few
 seconds, and then this one is hidden (androidbars.system_bars_shown is asked a few times a second), to be shown again
@@ -29,7 +30,9 @@ HIDE_MS, HIDE_CURVE = 500, (.12, .57, .61, .86)
 BACK_MS, BACK_CURVE = 300, (0, .67, .14, .98)
 ICON_OF_BAR = 0.62                 # a button's icon of the bar's height
 LEFT_BUTTONS = (("undo", "復原（Ctrl+Z）", "do_undo"), ("redo", "重做（Ctrl+Y）", "do_redo"), ("save", "儲存專案（Ctrl+S）", "save_project"))
-BUTTON_STYLE = "QToolButton{background:transparent;border:0}QToolButton:pressed{background:#3a3a3a}"
+RIGHT_BUTTONS = (("lock", "鎖定預覽（暫停更新畫面）", "toggle_preview_lock"),)       # (from the right edge)
+BUTTON_STYLE = ("QToolButton{background:transparent;border:0}QToolButton:pressed{background:#3a3a3a}"
+                "QToolButton:checked{background:#c8322d}")
 
 
 def stamp(now):
@@ -43,8 +46,9 @@ class AndroidBar(QWidget):
         self.window_ = window
         self.setAutoFillBackground(False)
         self.buttons = {}
-        for key, tip, method in LEFT_BUTTONS:
+        for key, tip, method in LEFT_BUTTONS + RIGHT_BUTTONS:
             b = QToolButton(self)
+            b.setCheckable((key, tip, method) in RIGHT_BUTTONS)
             b.setStyleSheet(BUTTON_STYLE)
             b.setToolTip(tip)
             b.setFocusPolicy(Qt.NoFocus)
@@ -77,10 +81,13 @@ class AndroidBar(QWidget):
             self.bar_h = h
             self.window_.setContentsMargins(0, h, 0, 0)
         self.setGeometry(0, 0, self.window_.width(), h)
-        for i, (key, b) in enumerate(self.buttons.items()):
-            b.setIcon(icons.icon(key))
+        places = [(key, i * h) for i, (key, _t, _m) in enumerate(LEFT_BUTTONS)]
+        places += [(key, self.window_.width() - (i + 1) * h) for i, (key, _t, _m) in enumerate(RIGHT_BUTTONS)]
+        for key, x in places:
+            b = self.buttons[key]
+            b.setIcon(icons.icon(key, on=icons.INK))
             b.setIconSize(QSize(round(h * ICON_OF_BAR), round(h * ICON_OF_BAR)))
-            b.setGeometry(i * h, 0, h, h - self.line_h)
+            b.setGeometry(x, 0, h, h - self.line_h)
         self.raise_()
         self.clip(self.gone)
         self.update()
@@ -92,8 +99,10 @@ class AndroidBar(QWidget):
             self.update()
 
     def refresh(self):
-        """The buttons' enabled state, from the window's (its undo history, a project open)."""
+        """The buttons' enabled and checked state, from the window's (its undo history, a project open, the lock)."""
         w = self.window_
+        lock = getattr(w, "preview_lock", None)
+        self.buttons["lock"].setChecked(bool(lock and lock.on))
         h = getattr(w, "history", None)
         self.buttons["undo"].setEnabled(bool(h and h.undo_stack))
         self.buttons["redo"].setEnabled(bool(h and h.redo_stack))

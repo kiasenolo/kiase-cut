@@ -5917,6 +5917,12 @@ class MainWindow(QMainWindow):
         if getattr(self, "status", None):
             self.status.refresh()
 
+    def toggle_preview_lock(self):
+        """The button's way to 預覽鎖定 (Android's top bar)."""
+        self.preview_lock.toggle()
+        if getattr(self, "android_bar", None):            # (also when nothing changed: the button shows what is)
+            self.android_bar.refresh()
+
     def picture_views(self):
         """What shows the preview picture, with a mark of its own while it is locked."""
         views = [self.preview]

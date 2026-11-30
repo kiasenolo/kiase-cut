@@ -1353,6 +1353,57 @@ def _set_one(c, h, group, key, value, t):
     return c
 
 
+def _held_value(c, h, group, key, value):
+    """A value of a live edit as set_param would store it."""
+    if group.startswith("place:"):
+        value = max(0.01, float(value)) if key in ("w", "h") else float(value)
+    elif group == "text" and key in ("box_w", "box_h"):
+        value = max(0.0, float(value))
+    elif group == "asset":
+        value = assets.clean(key, value)
+    elif group == "params":
+        p = components.param(components.of_clip(c), key)
+        if p is None:
+            raise EditError("元件沒有這個參數")
+        value = components.clean(p, value)
+    value = _coerce(value)
+    _check_choice(c, group, key, value)
+    if group == "text" and key in ("size", "color"):
+        h.pop("styles", None)
+    return value
+
+
+def write_held(proj, clip_id, group, key, value, t):
+    """One value of a live edit, plain or its key at t (what 圓角 / scale linking adds is a value of its own there)."""
+    _, c = find(proj, clip_id)
+    if not _valid_key(c, group, key):
+        raise EditError(f"unknown {group} field {key}")
+    h = _holder(c, group)
+    value = _held_value(c, h, group, key, value)
+    t = int(min(max(t, 0), c["duration_us"]))
+    _set_one(c, h, group, key, value, t)
+    return c
+
+
+RECORD_BACK_US = 250_000          # how soon after a recording the value is back on the curve it had
+
+
+def record_param(proj, clip_id, group, key, samples, step_us):
+    """Motion recording: the samples [(clip time, value)] taken while playing replace the keys of that stretch of an
+    animated parameter (curves.record). One without keys gets the last value."""
+    _, c = find(proj, clip_id)
+    if not _valid_key(c, group, key):
+        raise EditError(f"unknown {group} field {key}")
+    h = _holder(c, group)
+    samples = [(int(min(max(t, 0), c["duration_us"])), _held_value(c, h, group, key, v)) for t, v in samples]
+    p = h.get(key)
+    if not curves.is_animated(p):
+        h[key] = samples[-1][1]
+        return c
+    p["keys"] = curves.record(p["keys"], samples, int(step_us), RECORD_BACK_US, c["duration_us"], KEY_TOL_US)
+    return c
+
+
 def toggle_key(proj, clip_id, group, key, t):
     """Add a key at t holding the current value, or remove the key that is there.
     Removing the last key leaves the parameter at that key's value. Linked X / Y scales
@@ -4988,6 +5039,19 @@ def set_rack_value(root, rid, value, t_us=None):
         cur["keys"].sort(key=lambda k: k[0])
     else:
         cur["keys"][i][1] = value
+    return p
+
+
+def record_rack_value(root, rid, samples, step_us):
+    """record_param for a global parameter (its times are the timeline's)."""
+    p = _rack_param(root, rid)
+    kind, items = rack.kind_of(p), p.get("items") or ()
+    samples = [(int(max(t, 0)), _rack_value(kind, v, items)) for t, v in samples]
+    cur = p.get("value", 0.0)
+    if not curves.is_animated(cur):
+        p["value"] = samples[-1][1]
+        return p
+    cur["keys"] = curves.record(cur["keys"], samples, int(step_us), RECORD_BACK_US, 1 << 50, KEY_TOL_US)
     return p
 
 

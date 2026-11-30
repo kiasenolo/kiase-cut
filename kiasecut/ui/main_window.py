@@ -2579,6 +2579,7 @@ class MainWindow(QMainWindow):
         return self._do(label, fn, args, merge, select)
 
     def _do(self, label, fn, args, merge, select):
+        self.sync.finish()                               # (a recording is a step of its own, before this one)
         if not self.history:
             return None
         if self.editing_static():                        # a static compound is one frame: what comes in fills it
@@ -5644,7 +5645,7 @@ class MainWindow(QMainWindow):
             self.props_timer.start()
 
     def take_commit(self, items, source):
-        """A source is about to make its edit of items: unless the sync takes care of it (True),
+        """A source is about to make its edit of items: True when a recording takes it. Else
         they are let go, for the caller to write them."""
         if self.sync.commit(items, source):
             self.push_view()
@@ -5670,6 +5671,19 @@ class MainWindow(QMainWindow):
     def settle(self):
         """Whatever is being changed becomes an edit now (before an undo, a save, a jump)."""
         self.flush_live_panels()
+        self.sync.cut()
+        self.sync.done = {}                      # (nothing is on its way any more)
+
+    def write_recording(self, path, got):
+        """What was recorded while playing (LiveSync.finish), as one undo step."""
+        times = self.key_times([n[0] for n in got if n[0] != liveedit.RACK])
+        now = self.playhead_us()
+
+        def write(root):
+            steps = walk_path(root, path)
+            self.sync.write(root, steps[-1][1] if steps else root, got, times, now)
+
+        self.apply_root("錄製關鍵幀", write)
 
     def live_items(self, ids, group, key, value):
         """[(clip id, group, key, value)] of a value changed in a panel for clips ids, with what
@@ -5826,6 +5840,7 @@ class MainWindow(QMainWindow):
 
     def after_frame(self, img, pos):
         self.pos = pos
+        self.sync.frame(pos)                         # (a recording takes the values of this frame)
         if self.compile_dialog is not None and self.compile_seen:
             self.close_compile_progress()
         self.show_rack()
@@ -5854,6 +5869,8 @@ class MainWindow(QMainWindow):
         if self.audio_page_open():
             self.audio_page.set_playing(playing)
         self.play_btn.setIcon(icons.icon("pause" if playing else "play"))
+        if not playing:
+            self.sync.cut()                          # (a recording ends where playing did)
         if not playing and self.props_timer.isActive():
             self.props_timer.stop()
             self._playing_props()                     # (where playing stopped)

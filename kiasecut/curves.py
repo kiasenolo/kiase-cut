@@ -9,6 +9,8 @@ A key can also hold a choice instead of a number (a font file, a mask shape, a b
 on / off): such a value cannot blend, so it holds from its key until the next one.
 """
 
+import copy
+
 US = 1_000_000
 
 
@@ -134,6 +136,110 @@ def from_jianying(kf_list, shift_us):
                      lc.get("x", 0.0), lc.get("y", 0.0), rc.get("x", 0.0), rc.get("y", 0.0)])
     keys.sort(key=lambda k: k[0])
     return {"keys": keys}
+
+
+# -- motion recording (ui/livesync.py): a value changed while playing becomes keys --------------------
+RECORD_ERROR = 0.005               # the simplified keys stray this much of the recorded range at most
+
+
+def split_at(keys, t, tol):
+    """Add a key at t to keys (changed in place) without changing the curve; nothing when one is within tol of t."""
+    if not keys or any(abs(k[0] - t) <= tol for k in keys):
+        return
+    at = next((i for i, k in enumerate(keys) if k[0] > t), len(keys))
+    v = value({"keys": keys}, t)
+    new = [int(t), list(v) if isinstance(v, list) else v, 0.0, 0.0, 0.0, 0.0]
+    if at == 0:                                          # before the first key: the same value, a straight line to it
+        keys[0][2] = keys[0][3] = 0.0
+    elif at == len(keys):
+        keys[-1][4] = keys[-1][5] = 0.0                  # (after the last: its handle out did nothing)
+    elif not discrete(keys[at - 1][1]):                  # de Casteljau: both halves keep the shape
+        a, b = keys[at - 1], keys[at]
+        number = not isinstance(a[1], (list, dict))      # (colours, paths: only the timing has handles)
+        xs = (a[0], a[0] + a[4], b[0] + b[2], b[0])
+        ys = (a[1], a[1] + a[5], b[1] + b[3], b[1]) if number else (0.0, 0.0, 1.0, 1.0)
+        s = _solve(*xs, t)
+
+        def halves(p0, p1, p2, p3):
+            mix = lambda m, n: m + (n - m) * s
+            q0, q1, q2 = mix(p0, p1), mix(p1, p2), mix(p2, p3)
+            r0, r1 = mix(q0, q1), mix(q1, q2)
+            return q0, r0, mix(r0, r1), r1, q2
+
+        x, y = halves(*xs), halves(*ys)
+        a[4], b[2] = x[0] - a[0], x[4] - b[0]
+        new[2], new[4] = x[1] - x[2], x[3] - x[2]
+        if number:
+            a[5], b[3] = y[0] - a[1], y[4] - b[1]
+            new[3], new[5] = y[1] - y[2], y[3] - y[2]
+        else:
+            a[5] = b[3] = 0.0
+    keys.insert(at, new)
+
+
+def _numbers(v):
+    """The numbers of a value (a colour's, a vector's) as a flat list, or None (a choice, a path's parts)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return [v]
+    if isinstance(v, list):
+        out = [_numbers(x) for x in v]
+        return None if any(x is None for x in out) else [n for x in out for n in x]
+    return None
+
+
+def simplify(samples, error=RECORD_ERROR):
+    """The samples [(t, value)] that are needed as keys joined by straight lines: numbers stray at most `error` of the
+    range they moved through; a choice keeps where it changes. The first and the last always stay."""
+    n = len(samples)
+    if n <= 2:
+        return list(samples)
+    rows = [_numbers(v) for _t, v in samples]
+    if any(r is None or len(r) != len(rows[0]) for r in rows):
+        if all(discrete(v) for _t, v in samples):
+            return [s for i, s in enumerate(samples) if i in (0, n - 1) or s[1] != samples[i - 1][1]]
+        return [s for i, s in enumerate(samples)                     # (the ends of every stretch that holds still)
+                if i in (0, n - 1) or s[1] != samples[i - 1][1] or s[1] != samples[i + 1][1]]
+    width = len(rows[0])
+    allow = max([(max(r[j] for r in rows) - min(r[j] for r in rows)) * error for j in range(width)] + [1e-6])
+    keep, todo = {0, n - 1}, [(0, n - 1)]
+    while todo:                                                      # Ramer - Douglas - Peucker, by value
+        i, j = todo.pop()
+        t0, t1 = samples[i][0], samples[j][0]
+        worst, far = None, allow
+        for k in range(i + 1, j):
+            f = (samples[k][0] - t0) / (t1 - t0)
+            off = max(abs(rows[k][c] - (rows[i][c] + (rows[j][c] - rows[i][c]) * f)) for c in range(width))
+            if off > far:
+                worst, far = k, off
+        if worst is not None:
+            keep.add(worst)
+            todo += [(i, worst), (worst, j)]
+    return [samples[i] for i in sorted(keep)]
+
+
+def record(keys, samples, step, back, duration, tol):
+    """The keys after the samples [(t, value)] (in time order) were recorded over them: the part from the first
+    sample to the last is the samples (simplified); before the step ahead of it the curve is what it was, and so
+    it is again from `back` after it (or from an old key sooner than that), the value going there in a straight
+    line. t in us from the clip's start, 0 - duration."""
+    out = copy.deepcopy(keys)
+    first, last = samples[0][0], samples[-1][0]
+    lead, tail = first - step, min(last + back, duration)
+    if lead >= 0:
+        split_at(out, lead, tol)
+    returns = any(last + tol < k[0] <= tail for k in out)           # (an old key soon enough: go back there)
+    if not returns and tail > last + tol:
+        split_at(out, tail, tol)
+    head = [k for k in out if k[0] < first - tol]
+    rest = [k for k in out if k[0] > last + tol]
+    new = [[int(t), copy.deepcopy(v), 0.0, 0.0, 0.0, 0.0] for t, v in simplify(samples)]
+    if head:
+        head[-1][4] = head[-1][5] = 0.0
+    if rest:
+        rest[0][2] = rest[0][3] = 0.0
+    return head + new + rest
 
 
 # -- CSS cubic-bezier <-> Jianying handles ---------------------------------------------------------

@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
                                QVBoxLayout,
                                QWidget)
 
-from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, keybatch, layouts, lfo, library, lights, mesh, models, parenting, project, recovery,
+from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
                mapping, nodegraph, rack, racklinks, render, renderexport, sysmem, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import liveedit
 from ..client import EngineClient
@@ -279,6 +279,7 @@ class _Transport:
 class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
+    prewarm = None                             # the shaders compiled ahead (prewarm.py): only in the program itself (run), not in tests
     GLOBAL_KEYS = ("儲存專案", "復原", "重做", "全螢幕預覽", "KiaseCut 說明（Wiki）")     # menu items whose keys work everywhere in the program
     PARAM_LABELS = {("transform", "x"): "位置", ("transform", "y"): "位置", ("transform", "scale"): "縮放",
                     ("transform", "scale_y"): "縮放", ("transform", "scale_link"): "縮放連動", ("transform", "radius_link"): "圓角關聯", ("transform", "shadow_on"): "陰影", ("transform", "shadow_color"): "陰影顏色",
@@ -2158,6 +2159,21 @@ class MainWindow(QMainWindow):
             self.collect_external(ask=True)
         return True
 
+    # the filters' shaders are compiled ahead by a process of their own (prewarm.py) ------------------------------------
+    def start_prewarm(self):
+        if not prewarm.allowed():
+            return
+        self.prewarm = prewarm.Prewarm(busy=self.prewarm_busy, card=lambda: self.player.worker.card)
+        if self.proj is not None:
+            self.prewarm.project(self.proj)
+        if self.ulib:
+            self.prewarm.user_filters([it["path"] for it in self.ulib.lib("filters")["items"]])
+        self.prewarm.builtins()
+
+    def prewarm_busy(self):
+        """Whether prewarming is to wait (asked from its thread: plain values only are read)."""
+        return bool(self.closing or self.player.worker.at_work() or self.status.compiling)
+
     # the shaders of the project's node effects are compiled by the first picture; a bar tells what is going on ------------
     def show_compile_progress(self, proj):
         """A progress window while the node effects' shaders (which no engine has compiled yet) are compiled; it closes once
@@ -2266,6 +2282,8 @@ class MainWindow(QMainWindow):
         if not self.relink(proj):
             return False
         self.root = root
+        if self.prewarm is not None:
+            self.prewarm.project(proj)                     # (what this project uses is compiled first)
         workspace.ensure_info(proj, self.path)
         if self.root:
             workspace.ensure_layout(self.root)
@@ -6885,6 +6903,8 @@ class MainWindow(QMainWindow):
         self.effects.set_user_filters(mine)
         self.nodes.set_user_filters(mine)
         self.vfx.set_user_filters(mine)
+        if self.prewarm is not None:
+            self.prewarm.user_filters([path for _name, path in mine])
 
     def ul_item(self, key, ident):
         return next((it for it in self.ulib.lib(key)["items"] if it["id"] == ident), None)
@@ -8228,6 +8248,8 @@ class MainWindow(QMainWindow):
         for t in (self.sync_timer, self.ul_timer, self.clock):   # no new background work once closed
             t.stop()
         self.sound_meter.cancel()
+        if self.prewarm is not None:
+            self.prewarm.stop()
         self.status.close()
         self.preview_lock.stop()
         self.player.shutdown()
@@ -8303,6 +8325,7 @@ def run(argv):
     if sys.platform == "android" and not androidfs.can_read():
         QMessageBox.information(win, "需要權限", androidfs.HOW_TO_ALLOW)
     win.begin_session()
+    win.start_prewarm()                              # (it waits a few seconds, and while the program is at work)
     if win.offer_recovery():
         pass
     elif len(argv) > 1:

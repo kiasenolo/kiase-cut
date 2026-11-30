@@ -162,6 +162,7 @@ class Worker(QObject):
         self.bar_sent = None
         # what the status bar reads (plain values, written here and read on the UI thread whenever it likes: no signals)
         self.stat = None            # FrameStat of the picture shown last
+        self.card = None            # the GL_RENDERER the pictures are drawn on (prewarm.py compiles for that card alone)
         self.recent = None          # (how many, mean, slowest) seconds of the frames drawn lately
         self.real_fps = None        # pictures a second really shown while playing
         self.filling = None         # (frame, how many gone through, of how many) while drawing ahead
@@ -285,6 +286,11 @@ class Worker(QObject):
 
     def _input_going(self):
         return time.monotonic() - self.input_at < INPUT_REST_S
+
+    def at_work(self):
+        """Whether the user or the preview is busy now: playing, exporting, the mouse or keys, a picture asked for."""
+        return bool(self.playing or self.exporting or self.want is not None or self.new_view is not None
+                    or self._input_going())
 
     def set_loop(self, span):
         """Loop playback inside frames (first, last), or None (FL Studio's time selection)."""
@@ -514,6 +520,12 @@ class Worker(QObject):
         """The GPU compositor when GPU acceleration is on (and works here), else QPainter."""
         r = glrender.make(self._video, shared=sharedgl.ENABLED) if gpu.enabled else render.Renderer(self._video)
         r.cache_dir = getattr(self, "cache_dir", None)           # (the sound an Audio Visualizer looks at)
+        if isinstance(r, glrender.GLRenderer):
+            try:
+                with r.gl.ctx:
+                    self.card = r.gl.ctx.info.get("GL_RENDERER")
+            except Exception:
+                self.card = None
         return r
 
     def _start_sink(self, old):

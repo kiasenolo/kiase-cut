@@ -30,7 +30,7 @@ elif dsp._read(dsp_lib + ".stamp") != dsp._stamp():
     raise SystemExit("No C compiler, and no up-to-date sound library for " + dsp.platform_tag())
 
 app = Analysis([os.path.join(SPECPATH, "entry.py")], pathex=[ROOT],
-               hiddenimports=["kiasecut.fxthumbs", "kiasecut.wikibuild"],
+               hiddenimports=["kiasecut.fxthumbs", "kiasecut.prewarm", "kiasecut.wikibuild"],
                datas=[(os.path.join(ROOT, "kiasecut", "filters"), "kiasecut/filters"),
                       (os.path.join(ROOT, "kiasecut", "look"), "kiasecut/look"),
                       (os.path.join(ROOT, "images"), "images"),

@@ -283,6 +283,11 @@ class StatusBar(QObject):
         if filling is not None:
             frame, done, total = filling
             out.append((f"預先畫格 第 {frame} 格", done / total if total else None))
+        warm = getattr(self.win, "prewarm", None)
+        progress = warm.progress() if warm is not None else None
+        if progress is not None:
+            done, total = progress
+            add("預熱 shader", done / total)
         return out
 
     # -- the cells ----------------------------------------------------------------------------------------

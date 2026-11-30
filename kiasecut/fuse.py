@@ -198,20 +198,23 @@ def build(members, wide=()):
 
     def stored(k):                                   # what node k gives, as the nodes after it would read it
         return f"n{k}_effect(uv)" if wide[k] else f"half_(n{k}_effect(uv))"
+    # Every node is worked out once, into n<k>_result_, and the nodes after it read that (they read at the same pixel). Calling
+    # n<k>_effect(uv) from each read instead copied the whole chain before it into every one of them: a node that reads its
+    # picture a few times (混合) made the shader many times longer per node - five in a row asked the driver for over 10 GB.
     for i, (d, wiring, out) in enumerate(members):
         uv, declared = analyse(d)
         r = _renames(d, i, declared)
 
         def read(socket):
             kind, k = wiring.get(socket, ("none", 0))
-            return stored(k) if kind == "node" else f"input_e{k}(uv)" if kind == "ext" else "vec4(0.0)"
+            return f"n{k}_result_" if kind == "node" else f"input_e{k}(uv)" if kind == "ext" else "vec4(0.0)"
         glue = [f"const int n{i}_output_index = {int(out)};",
                 f"vec4 n{i}_src(vec2 uv) {{ return {read('src')}; }}",
                 f"bool n{i}_has_src() {{ return {'true' if wiring.get('src', ('none', 0))[0] != 'none' else 'false'}; }}"]
         for name, _label in d.inputs:
             glue.append(f"vec4 n{i}_input_{name}(vec2 uv) {{ return {read(name)}; }}")
             glue.append(f"bool n{i}_has_input_{name}() {{ return {'true' if wiring.get(name, ('none', 0))[0] != 'none' else 'false'}; }}")
-        code.append("\n".join(glue) + "\n" + _rename(strip(d.code), r))
+        code.append("\n".join(glue) + "\n" + _rename(strip(d.code), r) + f"\nvec4 n{i}_result_;")
         for p in d.params:
             q = copy.copy(p)
             q.name = f"n{i}_{p.name}"
@@ -219,7 +222,8 @@ def build(members, wide=()):
             params.append(q)
             names.append((i, p.name, q.name))
     last = len(members) - 1
-    code.append(f"vec4 effect(vec2 uv) {{ return {stored(last)}; }}")
+    code.append("vec4 effect(vec2 uv) {\n" + "".join(f"    n{i}_result_ = {stored(i)};\n" for i in range(len(members)))
+                + f"    return n{last}_result_;\n}}")
     fused = fx.FilterDef("fused:" + key[:12], "fused", "\n".join(code), params)
     n_ext = 1 + max([k for _d, w, _o in members for kind, k in w.values() if kind == "ext"] or [-1])
     fused.inputs = [(f"e{k}", "") for k in range(n_ext)]

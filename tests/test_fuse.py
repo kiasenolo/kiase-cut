@@ -50,6 +50,21 @@ class FuseTests(unittest.TestCase):
         finally:
             fuse.enabled = was
 
+    def test_each_node_of_a_group_is_worked_out_once(self):
+        """A node that reads its picture several times (混合) must not copy the chain before it into every read: the shader
+        grew many times longer per node, and five in a row asked the driver for over 10 GB. (The text is checked before
+        anything is compiled: a test that compiled the old one would take the whole computer's memory.)"""
+        d = fx.get("builtin:nodes/mix")
+        n = 8
+        built = fuse.build([(d, {"src": ("node", i - 1) if i else ("ext", 0), "b": ("node", i - 1) if i else ("ext", 0)}, 0)
+                            for i in range(n)])
+        for i in range(n):
+            self.assertEqual(built[0].code.count(f"n{i}_effect("), 2)          # (its definition and one call)
+        g, ids = self.chain(["mix", "mix", "mix", "exposure", "mix"])
+        params = {ids[3] + ".exposure": 0.4, ids[0] + ".fac": 0.3, ids[2] + ".fac": 0.7}
+        apart, together = self.draw(g, params, False), self.draw(g, params, True)
+        self.assertLessEqual(int(np.abs(apart.astype(int) - together.astype(int)).max()), 1)
+
     def chain(self, refs):
         g = ng.new_graph()
         prev = "input"

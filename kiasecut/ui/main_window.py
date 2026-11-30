@@ -446,7 +446,7 @@ class MainWindow(QMainWindow):
         self.preview.penFinished.connect(self.on_pen_finished)
         self.preview.maskPathDrawn.connect(lambda cid, paths: self.apply("畫遮罩路徑", lambda lvl: edit.set_mask_path(lvl, cid, paths)))
         self.preview.contextRequested.connect(self.preview_menu)
-        self.preview.penToggled.connect(lambda on: self.pen_btn.setChecked(on))
+        self.preview.penToggled.connect(self.on_pen_toggled)
         self.preview.movesLive.connect(self.live_moves)
         self.preview.dupLive.connect(self.live_dup)
         self.preview.grabCancelled.connect(lambda: self.cancel_live("preview"))
@@ -3554,6 +3554,13 @@ class MainWindow(QMainWindow):
                     self.pen_btn.setChecked(False)
         elif self.preview.pen is not None:
             self.preview._pen_finish() if self.preview.pen["edit"] is None else self.preview.pen_end()
+
+    def on_pen_toggled(self, on):
+        """The pen tool started or ended: its points are drawn with the preview's guides, so starting it turns them on."""
+        self.pen_btn.setChecked(on)
+        if on and not self.guides_btn.isChecked():
+            self.guides_btn.setChecked(True)
+            self.toggle_guides()
 
     def on_pen_finished(self, paths):
         """A path drawn with the pen tool: a new 路徑 clip at the playhead, as big as the path, where it was drawn."""

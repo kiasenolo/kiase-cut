@@ -947,7 +947,8 @@ class Preview(PenMixin, _Surface):
 
     def set_show_guides(self, on):
         self.show_guides = bool(on)
-        self.unsetCursor()
+        if not on or self.pen is None:                   # (the pen tool keeps its cursor when it turns the guides on)
+            self.unsetCursor()
         self._view_changed()
 
     def set_mask_mode(self, on, group="mask"):
@@ -1263,7 +1264,7 @@ class Preview(PenMixin, _Surface):
             return act
         if k in (Qt.Key_P, Qt.Key_Return, Qt.Key_Enter) and not mods and self.mask_mode and (act := self._path_mask_key(k)):
             return act
-        if k == Qt.Key_P and not mods and self.interactive and self.show_guides and self.pen is None and self.drag is None:
+        if k == Qt.Key_P and not mods and self.interactive and self.pen is None and self.drag is None:
             return self.pen_begin
         if k in (Qt.Key_Return, Qt.Key_Enter) and not mods and self.pen_can_edit():
             return self.pen_edit

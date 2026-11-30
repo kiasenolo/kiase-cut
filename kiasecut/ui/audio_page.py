@@ -27,6 +27,7 @@ from .sound_node_editor import SoundNodeEditor
 from .sound_visuals import BAND_COLORS, Dynamics, Response, Spectrum
 from .inspector import SpinBox
 from .menukeys import Menu
+from .screentick import ScreenTimer
 from .meter import FADER_HI, FADER_LO, Bars, Fader, to_db
 
 US = 1_000_000
@@ -485,6 +486,7 @@ class Strip(QFrame):
         row = QHBoxLayout()
         row.setSpacing(3)
         self.bars = Bars()
+        self.bars.timer.stop()                          # (the page's own tick moves them, as often as it comes)
         self.fader = Fader(Qt.Vertical)
         self.fader.setRange(round(FADER_LO * 10), round(FADER_HI * 10))
         self.fader.setFocusPolicy(Qt.NoFocus)
@@ -864,8 +866,8 @@ class AudioPage(QWidget):
                 split.restoreState(state)
             split.splitterMoved.connect(lambda *_a, k=key, sp=split: win.settings().setValue(k, sp.saveState()))
 
-        self.tick = QTimer(self, interval=33)
-        self.tick.timeout.connect(self.update_meters)
+        self.tick = ScreenTimer(self)                   # (at the screen's rate while playing: update_meters)
+        self.tick.tick.connect(self.update_meters)
         win.installEventFilter(self)
         win.timeline.clipSelected.connect(self.clip_selected)
         self._strip_shape = None
@@ -896,6 +898,7 @@ class AudioPage(QWidget):
         clip = self.win.timeline.selected
         if clip is not None and soundedit.sounding(clip):
             self.target, self.picked = ("clip", clip["id"]), []
+        self.tick.set_live(bool(getattr(self.win, "playing", False)))
         self.refresh()
 
     def close_page(self):
@@ -1328,10 +1331,15 @@ class AudioPage(QWidget):
         self.strips[master] = Strip(self, master)
         self.master_slot.addWidget(self.strips[master])
 
+    def heard_us(self):
+        """The time whose sound is heard now: between two pictures it goes on, as the sound does."""
+        return self.win.heard_us()
+
     def show_time(self):
         self.time_label.setText(self.win.time_lbl.text())
 
     def set_playing(self, playing):
+        self.tick.set_live(playing)
         self.play_btn.setIcon(icons.icon("pause" if playing else "play"))
 
     def show_preview(self, on):
@@ -1367,7 +1375,7 @@ class AudioPage(QWidget):
         mixer = player.worker.mixer if player else None
         if mixer is None or mixer.engine is None or not getattr(self.win, "playing", False):
             return None
-        got = mixer.engine.meters_at(name, int(self.win.playhead_us() * RATE / US))
+        got = mixer.engine.meters_at(name, int(self.heard_us() * RATE / US))
         return None if got is None else float(got[0])
 
     def update_meters(self):
@@ -1375,13 +1383,17 @@ class AudioPage(QWidget):
         mixer = player.worker.mixer if player else None
         engine = mixer.engine if mixer is not None else None
         playing = bool(getattr(self.win, "playing", False))
-        sample = int(self.win.playhead_us() * RATE / US) if self.win.proj else 0
+        sample = int(self.heard_us() * RATE / US) if self.win.proj else 0
+        self.tick.set_live(playing)
         for (kind, ident), strip in self.strips.items():
             if engine is not None and playing:
                 left, right = engine.level_at(ident or soundfx.MASTER, sample)
                 if kind == "master":
                     left, right = left * mixer.master, right * mixer.master
                 strip.bars.feed(left, right)
+            strip.bars.fall()
+        if playing and not self.nodes.isHidden():
+            self.nodes.show_heard()                         # (電平 → 數值: what they read, between pictures too)
         n = Spectrum.N
         quiet = np.zeros(n, np.float32)
         self.spectrum.feed(engine.output_before(sample + n // 2, n) * mixer.master

@@ -195,6 +195,7 @@ class NodeItem(QGraphicsItem):
 
     def show_values(self):
         """Bring the rows and the picture up to the node's values now."""
+        before = self._shown()
         node, t = self.node, self.editor.time()
         names = self.editor.names() if node.get("expr") else None
         given = {}                              # what is wired into it
@@ -231,7 +232,12 @@ class NodeItem(QGraphicsItem):
                 self.visual.set_value(node.get("curve"))
         elif self.visual is not None and not isinstance(self.visual, Spectrum):
             self.visual.set_values(dict(soundfx.values(node, t, names), **given))
-        self.update()
+        if self._shown() != before:                 # (asked many times a second while playing: unchanged, not painted again)
+            self.update()
+
+    def _shown(self):
+        """What the node's own painting says: its rows and what a number node gives."""
+        return list(self.results), [(r.text, r.value, r.mark) for r in self.rows]
 
     def paint(self, p, _option, _widget=None):
         p.setRenderHint(QPainter.Antialiasing)
@@ -1035,6 +1041,22 @@ class SoundNodeEditor(QWidget):
             if item.kind != "frame":
                 item.show_values()
         return True
+
+    def show_heard(self):
+        """While playing, at the screen's rate: the numbers a 電平 → 數值 node reads now, and what is worked out
+        from them (the rest of a node changes with the pictures: refresh)."""
+        if self.eid is None or self.view.drag is not None:
+            return
+        try:
+            graph = self.graph()
+        except (edit.EditError, KeyError):
+            return
+        if graph is not self._graph or not any(n["type"] == "level" for n in graph["nodes"].values()):
+            return
+        self._numbers = None
+        for item in self.view.nodes.values():
+            if item.kind in soundnumbers.TYPES or any(r.wired for r in getattr(item, "rows", ())):
+                item.show_values()
 
     def rebuild(self):
         """Draw the graph again, whatever was being done to it."""

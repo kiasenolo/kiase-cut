@@ -22,7 +22,7 @@ import numpy as np
 
 import shiboken6
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSettings, QSizeF, Qt, QTimer, Signal
+from PySide6.QtCore import QLineF, QEvent, QPointF, QRectF, QSettings, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QCursor, QFont, QKeySequence, QLinearGradient, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboBox, QFrame, QPlainTextEdit, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QLineEdit, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel,
                                QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget, QWidgetAction)
@@ -1740,17 +1740,21 @@ class GraphView(QGraphicsView):
             return
         fine = min(1.0, (z * GRID - 6) / 10)
         x0, y0 = math.floor(rect.left() / GRID) * GRID, math.floor(rect.top() / GRID) * GRID
+        smooth = bool(painter.renderHints() & QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing, False)    # (straight hairlines: smoothing them cost more than all the nodes)
         for n, (step, alpha) in enumerate(((GRID, 9 * fine), (GRID * 5, 16))):
-            pen = QPen(QColor(255, 255, 255, int(alpha)), 0)
-            painter.setPen(pen)
+            painter.setPen(QPen(QColor(255, 255, 255, int(alpha)), 0))
+            lines = []                       # (in one call: the whole view is drawn again for every spectrum a node shows)
             x = math.floor(rect.left() / step) * step
             while x <= rect.right():
-                painter.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
+                lines.append(QLineF(x, rect.top(), x, rect.bottom()))
                 x += step
             y = math.floor(rect.top() / step) * step
             while y <= rect.bottom():
-                painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
+                lines.append(QLineF(rect.left(), y, rect.right(), y))
                 y += step
+            painter.drawLines(lines)
+        painter.setRenderHint(QPainter.Antialiasing, smooth)
 
     def _lone_node(self):
         """The one node being dragged if it has no links yet and could go in the middle of one: (id, item)."""
@@ -2407,6 +2411,7 @@ class NodeEditor(QWidget):
         self._showers_of, self._showers = None, []          # (the nodes with @show rows: shown_sig)
         self._selected = ""
         self.params, self.sources, self.t = {}, {}, 0         # what the fields show: the effect's, at clip time t
+        self.heard_t = None                                  # while playing: the clip time whose sound is heard (hear_at)
         self._scrub = None                                   # the field being scrubbed: (node, row, cell, value)
         self.synced = False                                  # the clips shown carry the values being changed (the main window's: livesync.py)
         self.edit_finish = None                              # ends the number box being typed in: finish(keep)
@@ -2673,15 +2678,38 @@ class NodeEditor(QWidget):
     def _meter_spec(self, nid):
         return soundmeter.node_spec(self.graph, self.sources, nid, self.params)
 
+    def sound_time(self):
+        """The time, on the clip's level, the 電平 → 數值 nodes show: the playhead's, and while playing the heard one's,
+        which moves between two pictures too."""
+        return self.sound_start + (self.t if self.heard_t is None else self.heard_t)
+
+    def listening(self):
+        """Whether a node shows a sound (a 電平 → 數值 node is in the graph looked at)."""
+        return any(getattr(it, "spectrum", None) is not None for it in self.view.items_by_id.values())
+
+    def hear_at(self, t):
+        """While playing: the 電平 → 數值 nodes show the sound at clip time t; None: at the fields' time again."""
+        if t is None and self.heard_t is None:
+            return
+        self.heard_t = t
+        for item in self.view.items_by_id.values():
+            if getattr(item, "spectrum", None) is None:
+                continue
+            item.refresh_spectrum()
+            said = f"{self.meter_number(item.nid):.2f}"           # (the number by its output: painted with the node)
+            if said != getattr(item, "said_number", None):
+                item.said_number = said
+                item.update()
+
     def meter_number(self, nid):
-        return soundmeter.heard((self.eid, nid), self._meter_spec(nid), self.sound_start + self.t)
+        return soundmeter.heard((self.eid, nid), self._meter_spec(nid), self.sound_time())
 
     def fill_spectrum(self, nid, widget):
         widget.set_values(self.meter_values(nid))
         spec = self._meter_spec(nid)
         sound = None if spec is None else soundmeter.node_sound(spec)
         if sound is not None:
-            at = int((self.sound_start + self.t) * soundmeter.RATE / ng.US) - soundmeter.N // 2
+            at = int(self.sound_time() * soundmeter.RATE / ng.US) - soundmeter.N // 2
             piece = np.zeros(soundmeter.N, np.float32)
             lo, hi = max(at, 0), min(at + soundmeter.N, len(sound))
             if hi > lo:

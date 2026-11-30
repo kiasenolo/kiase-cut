@@ -1,6 +1,7 @@
 """What the sound effects draw: spectra, the equaliser's curve (dragged), a filter's curve.
 Used by the 聲音 page's panels and by the sound node editor's nodes."""
 import math
+import time
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
@@ -14,6 +15,7 @@ RATE = 48000
 LO, HI = 20.0, 20000.0
 BAND_COLORS = ["#ff6b6b", "#ffb347", "#ffe042", "#52ffae", "#6ab0ff", "#a78bfa", "#f472b6", "#94a3b8"]
 EQ_RANGES = (6.0, 12.0, 18.0, 24.0)
+FALL_DB_S = 75.0                            # how fast a spectrum falls, however often it is fed
 
 
 def x_of(hz, w):
@@ -22,6 +24,20 @@ def x_of(hz, w):
 
 def hz_of(x, w):
     return LO * (HI / LO) ** (x / max(w, 1))
+
+
+class Since:
+    """The seconds since it was last asked, for what falls with time: the first time one of 30 a second, and never
+    more than `most` (after a pause it goes on from where it was)."""
+
+    def __init__(self, most=0.2):
+        self.last = None
+        self.most = most
+
+    def __call__(self):
+        now = time.monotonic()
+        last, self.last = self.last, now
+        return 1 / 30 if last is None else min(now - last, self.most)
 
 
 def line_through(path, xs, ys):
@@ -60,6 +76,7 @@ class Analysis:
 
     def __init__(self, bands=120):
         self.levels = np.full(bands, self.FLOOR)
+        self.since = Since()
         self.window = np.hanning(self.N).astype(np.float32)
         edges = np.geomspace(LO, HI, bands + 1) * self.N / RATE
         self.bins = [(int(a), max(int(a) + 1, int(math.ceil(b)))) for a, b in zip(edges, edges[1:])]
@@ -68,10 +85,10 @@ class Analysis:
         """Take in N samples; True when what is shown changed."""
         mag = np.abs(np.fft.rfft(mono * self.window)) / (self.N / 4)
         now = np.array([20 * math.log10(max(float(mag[a:b].max()), 1e-6)) for a, b in self.bins])
-        shown = np.maximum(now, self.levels - 2.5)                  # (up at once, down slowly)
+        shown = np.clip(np.maximum(now, self.levels - FALL_DB_S * self.since()), self.FLOOR, 6.0)     # (up at once, down slowly)
         if np.abs(shown - self.levels).max() <= 0.05:
             return False
-        self.levels = np.clip(shown, self.FLOOR, 6.0)
+        self.levels = shown
         return True
 
     def path(self, w, h, top=6.0):
@@ -330,14 +347,17 @@ class Dynamics(QWidget):
     live = Signal(dict)
     done = Signal(dict)
     LO, HI = -72.0, 6.0
-    KEEP = 150                              # points of history (5 s at 30 a second)
+    SPAN_S = 5.0                            # seconds of history shown
 
     def __init__(self, kind, height=170):
         super().__init__()
         self.kind = kind
         self.values = {}
         self.now = None                     # (level in dB, level out dB, turned down dB)
-        self.history = []
+        self.history = []                   # (level in, level out, turned down, when: seconds of showing)
+        self.since = Since(0.1)
+        self.shown_s = 0.0
+        self._curve = (None, None)          # (what it was made for, the transfer curve's path)
         self.drag = None                    # (what, press position, value then, changed)
         try:
             self.fx = dsp.Processor(kind)
@@ -357,16 +377,19 @@ class Dynamics(QWidget):
 
     def feed_meters(self, meters):
         """meters: the effect's (None: silent now)."""
+        passed = self.since()
         if meters is None:
             if self.now is None and not any(h[2] > 0 for h in self.history):
                 return
             self.now = None
-            self.history.append((self.LO, self.LO, 0.0))
+            entry = (self.LO, self.LO, 0.0)
         else:
             level = lambda v: 20 * math.log10(max(float(v), 1e-6))
-            self.now = (level(meters[0]), level(meters[1]), float(meters[2]))
-            self.history.append(self.now)
-        del self.history[:-self.KEEP]
+            self.now = entry = (level(meters[0]), level(meters[1]), float(meters[2]))
+        self.shown_s += passed
+        self.history.append(entry + (self.shown_s,))
+        while self.history[0][3] < self.shown_s - self.SPAN_S:
+            del self.history[0]
         self.update()
 
     # -- places ------------------------------------------------------------------------------------
@@ -376,6 +399,18 @@ class Dynamics(QWidget):
     def at(self, in_db, out_db):
         s, k = self.side(), 1.0 / (self.HI - self.LO)
         return QPointF((in_db - self.LO) * k * s, self.height() - (out_db - self.LO) * k * self.height())
+
+    def transfer(self):
+        """The curve of level out over level in, kept until the size or a value changes."""
+        made_for = (self.width(), self.height(), tuple(self.values.items()))
+        if made_for != self._curve[0]:
+            for name, v in self.values.items():
+                self.fx.set(name, v)
+            levels = np.linspace(self.LO, self.HI, 160)
+            out = np.clip(np.asarray(self.fx.response(levels), float), self.LO - 20, self.HI + 20)
+            s, k = self.side(), 1.0 / (self.HI - self.LO)
+            self._curve = (made_for, _polyline((levels - self.LO) * k * s, self.height() - (out - self.LO) * k * self.height()))
+        return self._curve[1]
 
     def threshold_key(self):
         return "ceil" if self.kind in ("limiter", "clip") else "thr"
@@ -397,16 +432,10 @@ class Dynamics(QWidget):
             p.drawLine(QPointF(0, at.y()), QPointF(s, at.y()))
             text(p, 2, at.y() - 2, str(db))
         if self.fx is not None and self.values:
-            for name, v in self.values.items():
-                self.fx.set(name, v)
             p.setRenderHint(QPainter.Antialiasing)
             p.setPen(QPen(QColor(255, 255, 255, 50), 1, Qt.DashLine))
             p.drawLine(self.at(self.LO, self.LO), self.at(self.HI, self.HI))
-            levels = np.linspace(self.LO, self.HI, 160)
-            path = QPainterPath()
-            for n, (x, y) in enumerate(zip(levels, self.fx.response(levels))):
-                point = self.at(x, max(self.LO - 20, min(self.HI + 20, float(y))))
-                path.lineTo(point) if n else path.moveTo(point)
+            path = self.transfer()
             p.save()
             p.setClipRect(QRectF(0, 0, s, h))
             p.setPen(QPen(QColor("#ffffff"), 1.8))
@@ -434,19 +463,13 @@ class Dynamics(QWidget):
         span = w - s - 4
         if span < 30 or not self.history:
             return
-        y_of = lambda db: h * (self.HI - max(self.LO, min(self.HI, db))) / (self.HI - self.LO)
-        step = span / self.KEEP
-        x0 = w - len(self.history) * step
+        past = np.array(self.history)
+        xs = w - (past[-1, 3] - past[:, 3]) * (span / self.SPAN_S)
         for k, colour in ((0, QColor(255, 255, 255, 70)), (1, QColor("#52ffae"))):
-            path = QPainterPath()
-            for n, entry in enumerate(self.history):
-                point = QPointF(x0 + n * step, y_of(entry[k]))
-                path.lineTo(point) if n else path.moveTo(point)
             p.setPen(QPen(colour, 1.2))
-            p.drawPath(path)
-        path = QPainterPath(QPointF(x0, 0))
-        for n, entry in enumerate(self.history):
-            path.lineTo(QPointF(x0 + n * step, min(h, entry[2] / 36.0 * h)))
+            p.drawPath(_polyline(xs, h * (self.HI - np.clip(past[:, k], self.LO, self.HI)) / (self.HI - self.LO)))
+        path = QPainterPath(QPointF(float(xs[0]), 0))
+        line_through(path, xs, np.minimum(h, past[:, 2] / 36.0 * h))
         path.lineTo(QPointF(w, 0))
         p.setPen(QPen(QColor("#ff6b6b"), 1))
         p.setBrush(QColor(255, 107, 107, 60))

@@ -52,6 +52,7 @@ ROUGH_OVER_S = 0.05         # ... and are drawn smaller too when one at its size
 RATES = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0)     # 播放速度 choices
 PREFETCH_REST_S = 0.15      # the playhead rests this long after a jump: its video streams start ahead
 PREFETCH_S = 0.5            # and decode this much of it into memory
+HEARD_AHEAD_S = 0.5         # the sound displays' clock runs on from the last picture at most this long (a picture that hangs)
 CACHE_SHARE = 0.25          # RAM 預覽快取: the share of the system's memory its frames may take (設定)
 CACHE_BAR_S = 0.1           # the timeline's bar of kept frames is sent at most this often
 INPUT_REST_S = 0.4          # drawing ahead waits until the user has left the mouse and the keys alone this long
@@ -128,6 +129,7 @@ class Worker(QObject):
         self.keep_pitch = True      # 保持音高: the sound keeps its pitch at other speeds
         self.stretcher = None       # (the stretch.Stretch doing it, from where the sound began)
         self.pending = b""          # the rest of a piece of sound the output had no room for yet
+        self.heard = None           # the playing clock as of the last picture: (when it was due, its frame, frames a second, the most it runs on)
         self.sink_bytes = 0         # the size of the output's buffer
         self.took = 0.0             # seconds a picture takes to draw while playing (smoothed)
         self.play_scale = 1.0       # the fraction of their size pictures are drawn at while playing (PLAY_SCALES)
@@ -348,6 +350,8 @@ class Worker(QObject):
                                       "width": view["width"], "height": view["height"]})
                     if want is None and not playing:
                         want = self.pos
+                if playing != was_playing or want is not None or moved_output or new_rate:
+                    self.heard = None                           # (the clock starts over: nothing to count from yet)
                 if playing != was_playing:
                     if playing:
                         sink, out = self._start_sink(sink)
@@ -614,6 +618,21 @@ class Worker(QObject):
         """Frames (of view["fps"]) per picture shown while playing."""
         return max(1, round(self.view["fps"] / self._play_fps()))
 
+    def heard_frame(self, now=None):
+        """The frame (and fraction of one) whose sound is heard now, counted on from the picture the clock last
+        gave - for the sound displays, which move more often than pictures come. None while not playing. Any
+        thread."""
+        clock = self.heard
+        if not self.playing or clock is None:
+            return None
+        due, pos, per_s, most = clock
+        passed = min(max((time.monotonic() if now is None else now) - due, 0.0), most)     # (never past the sound that is made already)
+        at = pos + passed * per_s
+        loop = self.loop
+        if loop and pos <= loop[1] and at >= loop[1] + 1:
+            at = loop[0] + (at - loop[1] - 1) % (loop[1] + 1 - loop[0])
+        return at
+
     def _interrupted(self):
         """Whether what is being played is over: a jump, a stop, another sound device or speed. A new view is
         not that: while a value is dragged one comes with every mouse move, and giving the picture and the sound
@@ -703,6 +722,7 @@ class Worker(QObject):
             self.shown_n += step
         last = self.pos >= self.length - 1
         self.pos = min(self.pos, self.length - 1)
+        self.heard = (self.t0 + self.shown_n / fps, self.pos, fps, min(HEARD_AHEAD_S, self._lead() / fps))
         began = time.monotonic()
         self._show(self.pos)
         took = time.monotonic() - began

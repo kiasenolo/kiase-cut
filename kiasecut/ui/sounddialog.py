@@ -15,12 +15,13 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from .. import soundmeter
 from . import icons
-from .sound_visuals import HI, LO, freq_grid, hz_of, line_through, text, x_of
+from .sound_visuals import HI, LO, Since, freq_grid, hz_of, line_through, text, x_of
 
 US = 1_000_000
 VIEW_TOP, VIEW_BOTTOM = 6.0, -90.0      # the dB the spectrum shows
 WINDOW_S = 8.0                          # the seconds the curve shows
 GRAB = 6                                # px from an edge of the box that takes hold of it
+MOST_FALL_DB_S = 30.0                   # how fast the line of the most of each frequency falls
 PER_S = soundmeter.RATE / soundmeter.HOP
 
 
@@ -41,6 +42,7 @@ class BoxSpectrum(QWidget):
         super().__init__()
         self.box = {k: soundmeter.DEFAULTS[k] for k in ("lo_hz", "hi_hz", "floor_db", "top_db")}
         self.now = self.most = None
+        self.since = Since()
         self.drag = None
         self.moved = False
         self.words = ""                     # written in the middle: why there is no sound to show
@@ -139,7 +141,8 @@ class BoxSpectrum(QWidget):
         frequency falling away slowly."""
         middle = len(mono) // 2 - soundmeter.N // 2
         now = levels_of(mono[max(0, middle):max(0, middle) + soundmeter.N])
-        most = now if self.most is None else np.maximum(now, self.most - 1.0)
+        passed = self.since()
+        most = now if self.most is None else np.maximum(now, self.most - MOST_FALL_DB_S * passed)
         if self.now is None or np.abs(now - self.now).max() > 0.05 or np.abs(most - self.most).max() > 0.05:
             self.now, self.most = now, most
             self.update()

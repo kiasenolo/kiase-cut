@@ -31,7 +31,7 @@ class Bars(QWidget):
         self.hold_t = [0.0, 0.0]
         self.last = time.monotonic()
         self.timer = QTimer(self, interval=33)
-        self.timer.timeout.connect(self._tick)
+        self.timer.timeout.connect(self.fall)
         self.timer.start()
 
     def feed(self, left, right):
@@ -43,7 +43,8 @@ class Bars(QWidget):
             if db >= self.hold[i]:
                 self.hold[i], self.hold_t[i] = db, now
 
-    def _tick(self):
+    def fall(self):
+        """The levels and their peak lines fall by the time passed (its own timer's, or whoever drives it)."""
         now = time.monotonic()
         dt, self.last = now - self.last, now
         changed = False

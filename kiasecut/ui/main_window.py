@@ -72,6 +72,7 @@ from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
 from .meter import MeterPanel
+from .screentick import ScreenTimer
 from .meter_worker import MeterWorker
 from .pentool import PenBar
 from .preview import GL_DEFAULT as PREVIEW_GL_DEFAULT, FullscreenPreview, Preview
@@ -1107,6 +1108,9 @@ class MainWindow(QMainWindow):
         self.props_timer.setSingleShot(True)
         self.props_timer.setInterval(PLAYING_PROPS_MS)
         self.props_timer.timeout.connect(self._playing_props)
+        self.hear_timer = ScreenTimer(self)             # while playing: the node editor's sound spectra (_hear_nodes)
+        self.hear_timer.set_live(True)
+        self.hear_timer.tick.connect(self._hear_nodes)
         # the library follows the Media folder: look again when something in it changes, when
         # this window comes back to the front, and after our own file operations
         self.watcher = QFileSystemWatcher(self)
@@ -2675,6 +2679,23 @@ class MainWindow(QMainWindow):
 
     def playhead_us(self):
         return self.pos / self.fps * US
+
+    def heard_us(self):
+        """The time whose sound is heard now: while playing it goes on between two pictures (player.heard_frame);
+        else the playhead's."""
+        at = self.player.worker.heard_frame() if self.playing else None
+        return self.playhead_us() if at is None else at / self.fps * US
+
+    def _hear_nodes(self):
+        """While playing, at the screen's rate: the spectra of the node editor's 電平 → 數值 nodes."""
+        clip = self.nodes.clip
+        if clip is None or not self.nodes.isVisible() or not self.nodes.listening():
+            return
+        try:
+            start = edit.abs_start(self.container(), clip["id"])
+        except edit.EditError:
+            return
+        self.nodes.hear_at(self.heard_us() - start)
 
     def edge_us(self):
         """The playhead on the project's frames: where a clip edge made there goes (cuts, Q / W, things put at the
@@ -5898,6 +5919,11 @@ class MainWindow(QMainWindow):
         if self.audio_page_open():
             self.audio_page.set_playing(playing)
         self.play_btn.setIcon(icons.icon("pause" if playing else "play"))
+        if playing:
+            self.hear_timer.start()
+        else:
+            self.hear_timer.stop()
+            self.nodes.hear_at(None)
         if not playing:
             self.sync.cut()                          # (a recording ends where playing did)
         if not playing and self.props_timer.isActive():

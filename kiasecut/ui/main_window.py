@@ -51,7 +51,7 @@ from . import inputstate, pentool, statusbar
 from .. import pathfollow
 from .. import textvars, vector
 from .node_editor import NodeEditor
-from .export_dialog import QUALITY, ExportDialog, ExportProgress
+from .export_dialog import QUALITY, ExportDialog, ExportProgress, InputLock
 from .inspector import Inspector
 from .library import LibraryPanel, dropped_paths
 from .layers import LayerPanel
@@ -103,6 +103,7 @@ class Task(QObject):
 QUALITIES = (("1×", 1.0), ("1/2×", 0.5), ("1/4×", 0.25), ("自動", None))       # 預覽畫質
 OVERFLOW = 0.5                 # 顯示畫布外: how much round the canvas is drawn too, as a fraction of the canvas on each side
 PLAYING_PROPS_MS = 100         # while playing, the selection's panels show its values this often
+EXPORT_PICTURE_S = 0.25        # an export drawn here shows its picture at most this often (a scaled copy: ~1.5 ms each)
 OPEN_PREFIX = "cmp:"            # path_ids[0] = OPEN_PREFIX + compound id: that compound opened by itself
 
 
@@ -343,6 +344,7 @@ class MainWindow(QMainWindow):
         self.building = False            # kept for tools: previews no longer build anything
         self.pending_seek = None
         self.fullscreen = None
+        self.export_panel = None                         # the ExportProgress of the export going on
         self.taskCall.connect(self._task_call)
         self.compile_dialog = None
         self.shaderCompile.connect(self.on_shader_compile)
@@ -5930,6 +5932,8 @@ class MainWindow(QMainWindow):
             views.append(self.fullscreen.canvas)
         if getattr(self, "audio_page", None) is not None:
             views.append(self.audio_page.picture)
+        if self.export_panel is not None:
+            views.append(self.export_panel)
         return views
 
     def on_texture(self, frame, pos):
@@ -6320,8 +6324,50 @@ class MainWindow(QMainWindow):
         tl.update()
         self.marks_changed()
 
+    def begin_export(self, panel):
+        """A video export starts, shown by panel (ExportProgress): the RAM preview is off and emptied and no preview
+        picture is computed (the export has the memory and the card), and nothing but the panel can be worked."""
+        if self.fullscreen:
+            self.fullscreen.close()
+        self.export_panel = panel
+        panel.set_locked(self.preview_lock.on)
+        panel.show()
+        panel.raise_()
+        panel.setFocus()
+        self.player.worker.set_exporting(True)
+
+        def allowed():
+            bar = getattr(self, "android_bar", None)             # (預覽鎖定 stays at hand)
+            return [panel] + ([bar.buttons["lock"]] if bar else [])
+
+        self._input_lock = InputLock(self, allowed, panel.cancel)
+        # (the desktop's global menu bar sends no events here: its menus are greyed out)
+        self._menus_off = [a for a in self.menuBar().actions() if a.isEnabled()]
+        for a in self._menus_off:
+            a.setEnabled(False)
+        self.status.task("export", "匯出中", 0.0)
+
+    def end_export(self):
+        """The export is over (done, failed or stopped): everything is as it was."""
+        panel = self.export_panel
+        if panel is None:
+            return
+        panel.finish()
+        self.export_panel = None
+        self._input_lock.remove()
+        self._input_lock = None
+        for a in self._menus_off:
+            a.setEnabled(True)
+        self.player.worker.set_exporting(False)
+        self.status.task_done("export")
+
+    def export_host(self):
+        """What the export's progress covers: the preview, or the whole window when that does not show."""
+        pv = self.preview
+        return pv if pv.isVisible() and not self.audio_page_open() else self
+
     def export(self):
-        if not self.proj:
+        if not self.proj or self.export_panel is not None:
             return
         tab = self.current_tab()                         # 匯出 the tab shown: the root, or a compound open in a tab of its own
         kid = tab[len(OPEN_PREFIX):] if tab.startswith(OPEN_PREFIX) else None
@@ -6390,8 +6436,25 @@ class MainWindow(QMainWindow):
             if eng is not None:
                 eng.proc.kill()                   # MLT has no way to stop between frames: end its process
 
-        prog = ExportProgress(self, out, " · ".join(desc), last - first + 1 if f.has_video else 0, stop)
-        prog.show()
+        count = last - first + 1
+        prog = ExportProgress(self.export_host(), out, " · ".join(desc), count if f.has_video else 0, stop)
+
+        def show_progress(p):
+            prog.set_progress(p)
+            if self.export_panel is prog:
+                self.status.task("export", "匯出中", prog.p)
+
+        def send_picture(_frame, img):
+            self.taskCall.emit(prog.set_picture, img)
+
+        pictured = [0.0]                          # when the last picture was sent
+
+        def on_picture(i, img):                   # (an export drawn here: on its thread)
+            now = time.monotonic()
+            if self.preview_lock.on or (now - pictured[0] < EXPORT_PICTURE_S and i + 1 < count):
+                return
+            pictured[0] = now
+            send_picture(i, img.scaledToWidth(min(renderexport.PICTURE_W, img.width()), Qt.SmoothTransformation))
 
         def stage(text):
             self.taskCall.emit(prog.set_stage, text)
@@ -6419,7 +6482,7 @@ class MainWindow(QMainWindow):
             if own:
                 # filters, blend modes, the other formats, transparency: our own renderer
                 return renderexport.export(snapshot, out, (fmt["width"], fmt["height"]), fps, first, last, opts,
-                                           progress, cache, cancelled, spec, stage)
+                                           progress, cache, cancelled, spec, stage, on_picture)
             r = mlt_export(progress)
             if spec.get("stems"):
                 stage("分軌音檔")
@@ -6432,6 +6495,22 @@ class MainWindow(QMainWindow):
             xml = build.build(snapshot, cache, os.path.join(cache, "export.mlt"),   # originals, no proxies
                               size=(fmt["width"], fmt["height"]), fps=fps)
             enc = gpu.mlt_video_opts(opts, (fmt["width"], fmt["height"]))
+            reached = [0.0]
+
+            def encoded(p):
+                reached[0] = p
+                progress(p)
+
+            # MLT hands no pictures over: the frame it has reached is drawn again beside it
+            side = renderexport.SidePicture(snapshot, (fmt["width"], fmt["height"]), fps,
+                                            lambda: first + min(count - 1, int(reached[0] * count)),
+                                            lambda: not self.preview_lock.on, send_picture, cache)
+            try:
+                return mlt_encode(xml, enc, encoded)
+            finally:
+                side.stop()
+
+        def mlt_encode(xml, enc, progress):
             for attempt in ([enc] if enc else []) + [None]:          # NVENC first; x264 if it fails
                 check()
                 stage("編碼（NVENC / GPU）" if attempt else "編碼（x264 / CPU）")
@@ -6453,7 +6532,7 @@ class MainWindow(QMainWindow):
                     return dict(r, encoder="NVENC (GPU)" if attempt else "x264 (CPU)")
 
         def failed(m):
-            prog.finish()
+            self.end_export()
             if not cancel.is_set():
                 QMessageBox.critical(self, "匯出失敗", m)
                 return
@@ -6465,12 +6544,12 @@ class MainWindow(QMainWindow):
             if running["why"]:
                 peak = f"，KiaseCut 記憶體最高 {sysmem.gb(prog.peak)}" if prog.peak else ""
                 QMessageBox.warning(self, "已自動取消匯出",
-                                    f"{running['why']}\n\n已完成 {prog.frames_lbl.text()} 幀{peak}。")
+                                    f"{running['why']}\n\n已完成 {prog.count_text()} 幀{peak}。")
             else:
-                self.statusBar().showMessage(f"已取消匯出（{prog.frames_lbl.text()} 幀）", 6000)
+                self.statusBar().showMessage(f"已取消匯出（{prog.count_text()} 幀）", 6000)
 
         def done(r):
-            prog.finish()
+            self.end_export()
             extra = ("\n\n" + "\n".join(r["errors"])) if r.get("errors") else ""
             enc = f"，{r['encoder']}" if r.get("encoder") else ""
             what = (f"{fmt['width']}×{fmt['height']}，{fps:g} fps{enc}" if dlg.format().has_video
@@ -6490,7 +6569,8 @@ class MainWindow(QMainWindow):
                 facts.append(f"記憶體最高 {sysmem.gb(prog.peak)}")
             QMessageBox.information(self, "匯出完成", f"{made}\n{what}{stems}\n" + "，".join(facts) + extra)
 
-        self.run_task(work, done, failed, prog.set_progress)
+        self.begin_export(prog)
+        self.run_task(work, done, failed, show_progress)
 
     # -- settings ---------------------------------------------------------------------------------
     def export_still(self):

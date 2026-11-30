@@ -10,6 +10,7 @@ Every export format but MP4 / H.264 comes here too (formats.py): HEVC, ProRes, t
 MOVs, WebM, GIF, picture sequences, sound alone; and the stems: each track's sound in a
 file of its own, or as one more sound stream of the video.
 """
+import json
 import os
 import queue
 import subprocess
@@ -154,14 +155,16 @@ def stems(proj, out, fps, first, last, ext, cache_dir=None, cancelled=lambda: Fa
 
 # -- the export -------------------------------------------------------------------------------------
 def export(proj, out, size, fps, first, last, opts, on_progress=None, cache_dir=None, cancelled=lambda: False,
-           spec=None, on_stage=None):
+           spec=None, on_stage=None, on_picture=None):
     """Render frames first..last (inclusive, at `fps`) of the project to the file out.
     size: (width, height). opts: crf, preset (as the export dialog gives them).
     spec: the advanced settings {format: a formats.py key, alpha: a transparent background,
     audio: the mixed sound in the file, stems: None or the extension of a file per track,
     multitrack: each track's sound as one more sound stream}; None: MP4 / H.264 with sound.
     on_stage(text): told what the export is doing now (the progress window shows it).
-    cancelled(): asked between frames; True stops the export with RuntimeError("已取消")."""
+    cancelled(): asked between frames; True stops the export with RuntimeError("已取消").
+    on_picture(i, img): every picture as it is drawn (i from 0), on this thread; img goes on to ffmpeg, so it is
+    only to be read."""
     ffmpeg = find_ffmpeg()
     if not ffmpeg:
         raise RuntimeError("找不到 ffmpeg")
@@ -196,7 +199,8 @@ def export(proj, out, size, fps, first, last, opts, on_progress=None, cache_dir=
             sounds = ([("混音", wav)] if wav else []) + (stem_wavs if multitrack else [])
             stage("繪製與編碼畫面")
             errors = _pictures(view, out, fmt, bool(spec.get("alpha")) and fmt.can_alpha, size, fps, first, last,
-                               opts, sounds, progress, cancelled, os.path.join(cache, "export-profile.log"), cache)
+                               opts, sounds, progress, cancelled, os.path.join(cache, "export-profile.log"), cache,
+                               on_picture)
             encoder = formats.encoder_name(fmt, size)
         else:
             stage("編碼聲音")
@@ -223,19 +227,7 @@ def still(view, t_us, size, out, alpha=True, background=None, quality=92, cache_
     not draw are returned."""
     from PySide6.QtGui import QColor, QPainter
     W, H = size
-    readers = videoreader.Readers()
-    engine = None
-
-    def video(path, us, w, h):
-        nonlocal engine
-        img = readers.get(path, us, w, h)
-        if img is not None:
-            return img
-        if engine is None:
-            from .client import EngineClient
-            engine = EngineClient(max(W, 3840), max(H, 2160))
-        px, rw, rh = engine.media_frame(path, us, view["fps"], max(1, int(w)), max(1, int(h)))
-        return QImage(px, rw, rh, rw * 4, QImage.Format_RGBA8888).copy()
+    video = _Video(view["fps"], W, H)
 
     if soundmeter.wanted(view):
         soundmeter.require(view, cache_dir or os.path.dirname(os.path.abspath(out)))
@@ -245,7 +237,7 @@ def still(view, t_us, size, out, alpha=True, background=None, quality=92, cache_
         frame = round(t_us * view["fps"] / US)
         img = renderer.render(view, frame, W, H, alpha=True)
     finally:
-        readers.close()
+        video.close()
     ext = os.path.splitext(out)[1].lower()
     keeps = next((a for _n, e, a in STILL_FORMATS if e == ext or (ext == ".jpeg" and e == ".jpg")), False)
     if not (alpha and keeps):
@@ -287,27 +279,100 @@ def _profile(renderer, readers, log, i, spent, waited):
 PROFILE_EVERY = 250
 
 
-def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progress, cancelled, log=None, cache=None):
+class _Video:
+    """The video pictures of a renderer of its own: video(path, us, w, h), streamed (videoreader.py), else one by one
+    from an engine of its own. fps: the view's; W, H: the size drawn at."""
+
+    def __init__(self, fps, W, H):
+        self.fps = fps
+        self.cap_w, self.cap_h = max(W, 3840), max(H, 2160)      # (the engine sends pictures at their own size)
+        self.readers = videoreader.Readers()
+        self.engine = None
+
+    def __call__(self, path, us, w, h):
+        img = self.readers.get(path, us, w, h)
+        if img is not None:
+            return img
+        if self.engine is None:
+            from .client import EngineClient
+            self.engine = EngineClient(self.cap_w, self.cap_h)
+        k = min(1.0, (self.cap_w * self.cap_h / max(1, w * h)) ** 0.5)       # never more than the shared buffer holds
+        px, rw, rh = self.engine.media_frame(path, us, self.fps, max(1, int(w * k)), max(1, int(h * k)))
+        return QImage(px, rw, rh, rw * 4, QImage.Format_RGBA8888).copy()
+
+    def close(self):
+        self.readers.close()
+        if self.engine is not None:
+            self.engine.close()
+
+
+PICTURE_W = 960             # the width of the picture shown of an export that hands none over (SidePicture)
+
+
+class SidePicture:
+    """The picture of the frame an export has reached, for one that hands no pictures over (MLT's): drawn again, small,
+    by a renderer of its own on a thread of its own, every `every` seconds (about 7 % more time at 1 s on a plain
+    1080p project).
+
+    frame(): the frame (of the export's rate, in the project) it is at now; wanted(): whether a picture is wanted
+    (not while the preview is locked - unlocked, the next one comes at once); show(frame, img): called on that
+    thread. A picture that cannot be drawn is left out: the export goes on."""
+    POLL_S = 0.1
+
+    def __init__(self, proj, size, fps, frame, wanted, show, cache_dir=None, every=1.0):
+        W, H = size
+        w = min(PICTURE_W, W)
+        self.size = (max(2, w), max(2, round(w * H / W)))
+        self.view = dict(json.loads(json.dumps(proj)), fps=float(fps))      # (a copy: the export reads its own on its thread)
+        self.frame, self.wanted, self.show, self.cache_dir, self.every = frame, wanted, show, cache_dir, every
+        self.errors = []
+        self._stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="export picture", daemon=True)
+        self.thread.start()
+
+    def _run(self):
+        video = renderer = None
+        at, drawn = None, None
+        try:
+            video = _Video(self.view["fps"], *self.size)
+            renderer = glrender.make(video) if gpu.enabled else render.Renderer(video)
+            renderer.cache_dir = self.cache_dir
+            while not self._stop.is_set():
+                f = self.frame()
+                if self.wanted() and f != drawn and (at is None or time.monotonic() - at >= self.every):
+                    at, drawn = time.monotonic(), f
+                    video.readers.next_frame()
+                    img = renderer.render(self.view, f, *self.size)
+                    renderer.errors.clear()
+                    if not self._stop.is_set():
+                        self.show(f, img)
+                self._stop.wait(self.POLL_S)
+        except Exception as exc:
+            self.errors.append(f"{type(exc).__name__}: {exc}")
+        finally:
+            if video is not None:
+                video.close()
+            ctx = getattr(getattr(renderer, "gl", None), "ctx", None)
+            if ctx is not None:
+                try:
+                    ctx.release()                      # (its textures go with it)
+                except Exception:
+                    pass
+
+    def stop(self):
+        """No more pictures; waits for the one being drawn."""
+        self._stop.set()
+        self.thread.join(20)
+
+
+def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progress, cancelled, log=None, cache=None,
+              on_picture=None):
     """Draw frames first..last and pipe them to ffmpeg with the sound streams sounds
     [(title, WAV path)], encoded as fmt; the clips the renderer could not draw."""
     W, H = size
     total = last - first + 1
-    engine = None
-    readers = videoreader.Readers()          # an export reads every video front to back: streamed
-
-    def video(path, us, w, h):
-        nonlocal engine
-        img = readers.get(path, us, w, h)
-        if img is not None:
-            return img
-        if engine is None:
-            from .client import EngineClient
-            engine = EngineClient(CAP_W, CAP_H)
-        k = min(1.0, (CAP_W * CAP_H / max(1, w * h)) ** 0.5)       # never more than the shared buffer holds
-        px, rw, rh = engine.media_frame(path, us, fps, max(1, int(w * k)), max(1, int(h * k)))
-        return QImage(px, rw, rh, rw * 4, QImage.Format_RGBA8888).copy()
-
-    CAP_W, CAP_H = max(W, 3840), max(H, 2160)      # (the engine sends pictures at their own size)
+    video = _Video(fps, W, H)
+    readers = video.readers                  # an export reads every video front to back: streamed
     renderer = glrender.make(video) if gpu.enabled else render.Renderer(video)
     renderer.cache_dir = cache                     # (the sound an Audio Visualizer looks at)
 
@@ -355,6 +420,8 @@ def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progr
             t0 = time.time()
             readers.next_frame()
             img = renderer.render(view, f, W, H, alpha=alpha)
+            if on_picture:
+                on_picture(i, img)
             t1 = time.time()
             frames.put(img)
             spent += t1 - t0
@@ -380,7 +447,5 @@ def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progr
         raise
     finally:
         proc.stderr.close()
-        readers.close()
-        if engine is not None:
-            engine.close()
+        video.close()
     return sorted(set(renderer.errors))[:5]

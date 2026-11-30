@@ -98,7 +98,7 @@ class DialogTests(unittest.TestCase):
         prog.show()
         prog.set_progress(0.25)
         prog._tick()
-        self.assertEqual(prog.frames_lbl.text(), "25 / 100")
+        self.assertEqual(prog.frames_lbl.text(), "第 25 / 100 格")
         prog.close()                                       # the window's X: stop, but stay open
         prog.cancel()
         self.assertEqual(stopped, [None])                  # by the user: no reason

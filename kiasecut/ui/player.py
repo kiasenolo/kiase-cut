@@ -23,6 +23,7 @@ resampled, its pitch following like a tape (speed_pcm).
 
 預覽鎖定 (set_locked, previewlock.py): no picture is computed - none drawn, none read ahead, none kept - while
 playing, the sound and the playhead go on (skipped says where it is); unlocked, the frame there is drawn at once.
+While a video is exported (set_exporting) the same holds, and the RAM preview is off and emptied.
 
 Seek prefetch: when the playhead rests PREFETCH_REST_S after a jump, the video streams the
 picture there needs are started and PREFETCH_S of them decoded into memory
@@ -168,6 +169,7 @@ class Worker(QObject):
         self._shown_at = collections.deque()        # when the last pictures were shown while playing
         self.drop_request = None    # "all": forget the RAM preview, "here": draw the picture stopped at again
         self.locked = False         # 預覽鎖定: no picture is computed
+        self.exporting = False      # a video is being exported: no picture is computed, none kept
 
     # called from the UI thread -----------------------------------------------------------
     def set_view(self, view, cache_dir):
@@ -257,9 +259,24 @@ class Worker(QObject):
                     self.want = self.pos
             self.cv.notify()
 
+    def set_exporting(self, on):
+        """While a video is exported the RAM preview is off and what it kept is let go (the export has the memory and
+        the card), and no picture is computed. Over, it all comes back: the frame at the playhead is drawn."""
+        with self.cv:
+            if on == self.exporting:
+                return
+            self.exporting = bool(on)
+            if on:
+                self.drop_request, self.stat = "all", None
+            else:
+                self.fill_pending = True
+                if not self.playing and self.view is not None and self.want is None:
+                    self.want = self.pos
+            self.cv.notify()
+
     def frozen(self):
         """Whether no picture is to be computed now."""
-        return self.locked
+        return self.locked or self.exporting
 
     def user_input(self):
         """The mouse or a key is at work: drawing ahead holds off (it takes the interpreter's lock for most of each
@@ -560,7 +577,7 @@ class Worker(QObject):
         """The RAM preview's geometry of a frame drawn so, or None when such frames are not kept: a canvas drawn by
         part, a smaller picture of a drag or of a tablet that cannot keep up, the node editor's thumbnails wanted
         (they come from drawing the frame)."""
-        if not self.cache_on or region is not None or self.rough or (self.playing and self.play_scale != 1.0) \
+        if not self.cache_on or self.exporting or region is not None or self.rough or (self.playing and self.play_scale != 1.0) \
                 or self.view.get("thumbs"):
             return None
         if fx.generation != self.cache_gen:              # (a filter's file changed: the frames drawn with it are old)

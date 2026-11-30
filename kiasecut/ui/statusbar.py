@@ -331,10 +331,10 @@ class StatusBar(QObject):
         if "memory" not in strip.hidden:
             self._look_at_memory()
         strip.set("memory", "記憶體 —" if self.memory is None else f"記憶體 {sysmem.gb(self.memory)}")
-        if worker.cache_on:
+        if worker.cache_on and not worker.exporting:
             strip.set("cache", f"快取 {sysmem.gb(worker.cache.bytes)} / {sysmem.gb(worker.cache.limit)}")
         else:
-            strip.set("cache", "快取 關閉", colour=DIM)
+            strip.set("cache", "快取 匯出中停用" if worker.exporting else "快取 關閉", colour=DIM)
 
     def _fit(self):
         self.strip.set_room(max(0, self.bar.width() - MESSAGE_MIN))

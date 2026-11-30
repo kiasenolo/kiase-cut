@@ -41,11 +41,13 @@ class Knob(QWidget):
         return 0.75 * (db - lo) / -lo if db < 0 else 0.75 + 0.25 * db / hi
 
     def show_value(self, db, keyed=False):
+        was = self.value, self.keyed
         if self.drag is None:
             self.value = min(KNOB_DB[1], max(KNOB_DB[0], float(db)))
         self.keyed = keyed
         self.setToolTip("送出量 " + self.text(self.value))
-        self.update()
+        if (self.value, self.keyed) != was:
+            self.update()
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -105,6 +107,7 @@ class Cables(QWidget):
         super().__init__(mixer)
         self.page = page
         self.drop = None                    # x of the line shown where dragged strips would go
+        self._shown = None                  # what was to be drawn when update_if_changed last asked for it
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WA_NoSystemBackground)
         mixer.installEventFilter(self)
@@ -142,6 +145,14 @@ class Cables(QWidget):
             out.append((source, dest, colours[source], x_of(source) + spread, x_of(dest) + spread,
                         base + 7 + LANE * (i % LANES)))
         return out
+
+    def update_if_changed(self):
+        """Paint again only when the lines are others: this lies over the whole mixer, so painting it paints
+        every strip under it - and the page is shown again at every tick of a value being dragged."""
+        now = (self.drop, self.size().toTuple(), tuple(self.page.sources()), tuple(self.lines()))
+        if now != self._shown:
+            self._shown = now
+            self.update()
 
     def paintEvent(self, _):
         p = QPainter(self)

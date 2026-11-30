@@ -16,13 +16,13 @@ import os
 import numpy as np
 import shiboken6
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSlider, QSplitter,
                                QVBoxLayout, QWidget)
 
 from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, userlib
-from . import icons, inplace, linkmark, sound_follow
+from . import icons, inplace, linkmark, look, sound_follow
 from .mixer_routing import BAND, Cables, Knob
 from .sound_node_editor import SoundNodeEditor
 from .sound_visuals import BAND_COLORS, Dynamics, Response, Spectrum
@@ -308,7 +308,7 @@ class EffectBox(QFrame):
         if self.spec.get("visual") == "eq" and self.eid not in self.page.folded:
             band = self.page.bands.get(self.eid, 1)
             for i, b in enumerate(self.band_buttons, 1):
-                b.setStyleSheet(f"QPushButton {{ padding: 1px; border: 2px solid {'#ffffff' if i == band else 'transparent'}; "
+                look.set_sheet(b, f"QPushButton {{ padding: 1px; border: 2px solid {'#ffffff' if i == band else 'transparent'}; "
                                 f"background: {BAND_COLORS[i - 1] if values[f'o{i}'] > 0.5 else '#222226'}; "
                                 f"color: {'#000000' if values[f'o{i}'] > 0.5 else '#8e8e94'}; }}")
         for name, box in self.choices.items():
@@ -666,8 +666,10 @@ class Strip(QFrame):
             self.shape = shape
             self.build_slots(chain)
         if self.kind != "master":
-            if not self.pan.editing:
-                self.pan.show_value(curves.value(holder.get("pan", 0.0), 0) * 100)
+            pan = round(curves.value(holder.get("pan", 0.0), 0) * 100)
+            said = self.pan.prefix() + self.pan.textFromValue(pan) + self.pan.suffix()
+            if not self.pan.editing and (self.pan.value() != pan or self.pan.text() != said):
+                self.pan.show_value(pan)        # (only when another: written again it is painted again, its strip too)
             self.mute.setChecked(bool(holder.get("muted")))
             self.solo.setChecked(bool(holder.get("solo")))
         if not self.fader.isSliderDown():
@@ -681,10 +683,10 @@ class Strip(QFrame):
         edge = "#ffffff" if page.target == self.target else "#8fb8ff" if self.target in page.picked else "transparent"
         colour = self.colour()
         ink = "#000000" if QColor(colour).lightnessF() > 0.62 else "#ffffff"
-        self.name.setStyleSheet(f"QPushButton {{ background: {colour}; color: {ink}; padding: 3px; "
-                                f"border: 2px solid {edge}; }}")
+        look.set_sheet(self.name, f"QPushButton {{ background: {colour}; color: {ink}; padding: 3px; "
+                                  f"border: 2px solid {edge}; }}")      # (only when another: shown again at every tick of a drag)
         picked = self.target in page.picked
-        self.setStyleSheet(f"QFrame#strip {{ background: {'#222228' if picked else '#161618'}; }}")
+        look.set_sheet(self, f"QFrame#strip {{ background: {'#222228' if picked else '#161618'}; }}")
 
     def show_wire(self, level):
         """The button (and knob) for the line from the selected strips to this one."""
@@ -700,12 +702,12 @@ class Strip(QFrame):
         self.wire.setEnabled(able)
         colour = QColor(self.page.strip_colour(sources[0])).lighter(150).name()
         if found and len(found) == len(sources):
-            look = f"background: {colour}; color: #000000; border: 1px solid {colour};"
+            style = f"background: {colour}; color: #000000; border: 1px solid {colour};"
         elif found:                                       # (only some of the selected are connected)
-            look = f"background: #222226; color: {colour}; border: 1px dashed {colour};"
+            style = f"background: #222226; color: {colour}; border: 1px dashed {colour};"
         else:
-            look = "background: #222226; color: %s; border: 1px solid #3a3a40;" % ("#c8c8ce" if able else "#4a4a50")
-        self.wire.setStyleSheet(f"QPushButton {{ {look} padding: 0; }}")
+            style = "background: #222226; color: %s; border: 1px solid #3a3a40;" % ("#c8c8ce" if able else "#4a4a50")
+        look.set_sheet(self.wire, f"QPushButton {{ {style} padding: 0; }}")
         self.wire.setToolTip(("拔掉接到這條的線" if found and len(found) == len(sources) else "接到這條")
                              if able else "會接成迴圈")
         if found:
@@ -729,25 +731,30 @@ class Strip(QFrame):
         self.slots.addWidget(plus)
 
 
-class SmallPreview(QLabel):
+class SmallPreview(QWidget):
+    """The picture, fitted in. It paints it itself: a label given a new pixmap had the whole window laid out and
+    painted again, for every picture played and every tick of a value dragged."""
+
     def __init__(self):
         super().__init__()
         self.image = None
+        self.fitted = None                  # the image at the size it is shown, made when it is first painted
         self.setMinimumHeight(90)
-        self.setAlignment(Qt.AlignCenter)
-        self.setStyleSheet("background: #000000;")
+        self.setAttribute(Qt.WA_OpaquePaintEvent)
 
     def show_image(self, img):
-        self.image = img
-        self._fit()
+        self.image, self.fitted = img, None
+        self.update()
 
-    def _fit(self):
-        if self.image is not None and not self.image.isNull() and self.width() > 4 and self.height() > 4:
-            self.setPixmap(QPixmap.fromImage(self.image.scaled(self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)))
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self._fit()
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor("#000000"))
+        if self.image is None or self.image.isNull() or self.width() <= 4 or self.height() <= 4:
+            return
+        if self.fitted is None or self.fitted[0] != self.size():
+            self.fitted = (self.size(), self.image.scaled(self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        shown = self.fitted[1]
+        p.drawImage((self.width() - shown.width()) // 2, (self.height() - shown.height()) // 2, shown)
 
     def sizeHint(self):
         return QSize(320, 180)
@@ -1300,7 +1307,6 @@ class AudioPage(QWidget):
         """After an edit, an undo, a level change or a new project."""
         if not self.isVisible():
             return
-        self._quiet_under()                         # (a new project may have made new ones)
         if not self.win.proj:
             self.target, self.picked = None, []
             self.close_graph()
@@ -1322,7 +1328,7 @@ class AudioPage(QWidget):
         for strip in self.strips.values():                    # (after every strip knows its colour)
             strip.show_wire(level)
         self.wires.raise_()
-        QTimer.singleShot(0, self.wires.update)               # (once the strips are where they will be)
+        QTimer.singleShot(0, self.wires.update_if_changed)    # (once the strips are where they will be)
         self.chain.refresh()
         if not self.nodes.isHidden() and (self.nodes.target != self.target or not self.nodes.refresh()):
             self.close_graph()
@@ -1333,6 +1339,7 @@ class AudioPage(QWidget):
         if shape == self._strip_shape:
             return
         self._strip_shape = shape
+        self._quiet_under()                             # (another project or level: the editor may have made new ones)
         clear_layout(self.strip_row)
         clear_layout(self.master_slot)
         self.strips = {}

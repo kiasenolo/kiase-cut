@@ -11,13 +11,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np  # noqa: E402
-from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QSettings, QTimer  # noqa: E402
 from PySide6.QtGui import QImage  # noqa: E402
 QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, tempfile.mkdtemp())
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
-from kiasecut import dsp, soundfx  # noqa: E402
+from kiasecut import dsp, soundedit, soundfx  # noqa: E402
+from kiasecut.ui.meter import Bars  # noqa: E402
 from kiasecut.ui import look  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from kiasecut.ui.sound_visuals import Analysis, Response  # noqa: E402
@@ -28,6 +29,12 @@ APP = QApplication.instance() or QApplication([])
 HOME = tempfile.mkdtemp()                       # (never the user's own Library and root folder)
 MainWindow.app_root = lambda self: HOME
 MainWindow.default_library_root = lambda self: os.path.join(HOME, "Library")
+
+
+def run_for(seconds):
+    loop = QEventLoop()
+    QTimer.singleShot(round(seconds * 1000), loop.quit)
+    loop.exec()
 
 
 def settle():
@@ -151,6 +158,101 @@ class PageTests(unittest.TestCase):
         shown = pixels(win.screen().grabWindow(win.winId()).toImage())
         right = pixels(win.grab().toImage())
         self.assertEqual(int((np.abs(shown - right).max(axis=2) > 12)[top:bottom].sum()), 0)
+
+
+class DragTests(unittest.TestCase):
+    """A value dragged on the 聲音 page sends the project to the player at every move, and each time the page is
+    shown again: nothing of the mixer, which did not change, may be styled or painted for that."""
+
+    def test_a_tick_of_a_drag_leaves_the_mixer_alone(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1400, 900)
+        win.show()
+        win.set_project(make())
+        win.set_audio_page(True)
+        run_for(0.5)
+        page = win.audio_page
+        page.add_effect("eq", ("track", "t0"))
+        page.select(("track", "t0"))            # (selected: its lines show)
+        run_for(1.0)
+        mixer = page.mixer_box
+        seen = []
+
+        class Watch(QObject):
+            def eventFilter(self, obj, e):
+                if e.type() in (QEvent.Paint, QEvent.StyleChange) and isinstance(obj, QWidget) \
+                        and (obj is mixer or mixer.isAncestorOf(obj)) and not isinstance(obj, Bars):
+                    seen.append((e.type().name, type(obj).__name__))
+                return False
+        watch = Watch()
+        APP.installEventFilter(watch)
+        self.addCleanup(APP.removeEventFilter, watch)
+        shown = []
+        real = page.refresh
+        page.refresh = lambda: (shown.append(1), real())
+        effect = page.chain.boxes and next(iter(page.chain.boxes))
+        for i in range(10):
+            page.live(soundedit.set_params, effect, {"g2": 1.0 + i}, page.time())
+            run_for(0.05)
+        self.assertGreaterEqual(len(shown), 5)          # (the page was shown again, as it is while dragging)
+        self.assertEqual(sorted(set(seen)), [], str(sorted(set(seen))))
+
+
+class StillShownTests(unittest.TestCase):
+    """What is painted only when it changed must still be painted when it does: what the window holds is compared
+    with all of it painted anew, after each kind of change."""
+
+    @classmethod
+    def setUpClass(cls):
+        look.apply(APP)
+
+    def test_every_change_reaches_the_screen(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1400, 900)
+        win.show()
+        win.set_project(make())
+        win.set_audio_page(True)
+        run_for(0.5)
+        page = win.audio_page
+        page.select(("track", "t0"))
+        run_for(0.8)
+
+        def check(what):
+            run_for(0.4)
+            shown = pixels(win.screen().grabWindow(win.winId()).toImage())
+            right = pixels(win.grab().toImage())
+            self.assertEqual(int((np.abs(shown - right).max(axis=2) > 12).sum()), 0, what)
+            return shown
+
+        def changes(what, do):
+            before = check("before " + what)
+            do()
+            after = check(what)
+            self.assertGreater(int((np.abs(after - before).max(axis=2) > 12).sum()), 10, what + ": nothing changed")
+
+        strip = lambda: page.strips[("track", "t0")]
+        changes("pan", lambda: win.apply("pan", soundedit.nudge_pan, [("track", "t0")], 0.4))
+        self.assertEqual(strip().pan.value(), 40)
+        self.assertEqual(strip().pan.text(), "聲像 40")
+        changes("volume", lambda: win.apply("volume", soundedit.nudge_gain, [("track", "t0")], -12.0))
+        changes("mute", lambda: win.apply("mute", soundedit.set_flags, [("track", "t0")], "muted", True))
+        win.apply("bus", soundedit.add_bus)
+        run_for(0.5)
+        bus = next(t for t in page.strips if t[0] == "bus")
+        changes("a line made", lambda: page.toggle_wire(bus))
+        changes("a line taken away", lambda: page.toggle_wire(bus))
+        changes("another strip selected", lambda: page.select(("master", "")))
+        green = QImage(320, 180, QImage.Format_RGB32)
+        green.fill(0xff00c040)
+        changes("a picture", lambda: page.picture.show_image(green))
+        centre = page.picture.grab().toImage().pixelColor(page.picture.width() // 2, page.picture.height() // 2)
+        self.assertEqual((centre.red(), centre.green(), centre.blue()), (0, 192, 64))
 
 
 if __name__ == "__main__":

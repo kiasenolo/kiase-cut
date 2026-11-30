@@ -1350,6 +1350,8 @@ class MainWindow(QMainWindow):
         appevents.watch(self, (QEvent.ShortcutOverride,), self.eventFilter)
         appevents.watch(self, (QEvent.ShortcutOverride,), self._global_undo_keys, first=True)
         appevents.watch(self, (QEvent.Enter,), self._hover_focus)
+        appevents.watch(self, (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseMove, QEvent.Wheel,
+                               QEvent.KeyPress, QEvent.TouchBegin, QEvent.TouchUpdate), self._note_input, first=True)
         appevents.watch(self, (QEvent.ShortcutOverride, QEvent.KeyPress), self._tab_key)
 
     def _tab_key(self, obj, e):
@@ -1377,6 +1379,13 @@ class MainWindow(QMainWindow):
             self.on_clip_action("enter", c["id"])
         elif self.path_ids:
             self.leave_compound()
+
+    def _note_input(self, _obj, e):
+        """The user is at work: the RAM preview's drawing ahead waits (player.Worker.user_input). A mouse only moving
+        over the window is not that."""
+        if e.type() != QEvent.MouseMove or e.buttons() != Qt.NoButton:
+            self.player.worker.user_input()
+        return False
 
     def _hover_focus(self, obj, e):
         """The panel under the mouse has the keyboard focus (as Hyprland's focus follows mouse, and Blender's areas): when the

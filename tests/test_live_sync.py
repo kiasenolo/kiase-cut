@@ -472,5 +472,67 @@ class Recording(Base):
         self.assertEqual(len(self.win.history.undo_stack), 2)
 
 
+class RamPreview(Base):
+    """What the window hands the RAM preview (framecache.py) after an edit, and when it holds off drawing ahead."""
+
+    def cache_of(self, view):
+        from PySide6.QtGui import QImage
+        from kiasecut import framecache, render
+        fc = framecache.FrameCache(1 << 40)
+        fc.set_view(view)
+        for f in range(render.frame_count(view)):
+            fc.put(f, "g", QImage(2, 2, QImage.Format_RGBA8888))
+        return fc
+
+    def after(self, edit_it):
+        """(frames kept before, after edit_it()) as ranges."""
+        from kiasecut import framecache
+        self.win.rebuild()
+        fc = self.cache_of(self.views[-1])
+        before = framecache.runs(fc.positions("g"))
+        edit_it()
+        self.win.rebuild()
+        fc.set_view(self.views[-1])
+        return before, framecache.runs(fc.positions("g"))
+
+    def test_time_spent_a_save_and_an_undo_keep_the_other_frames(self):
+        win = self.win
+        win.isActiveWindow = lambda: True
+
+        def edit_it():
+            win._last_tick -= 10
+            win._tick()                                  # (the time spent, written every few seconds)
+            win.proj["view"] = win.view_state()          # (as every save and autosave does)
+        before, after = self.after(edit_it)
+        self.assertGreater(win.proj["info"]["time_spent_s"], 0)
+        self.assertEqual(after, before)
+        move = lambda: win.apply("x", lambda p: edit.set_param(p, "c1", "transform", "x", 0.3, 0))
+        _b, moved = self.after(move)
+        c = self.clip()
+        end = round((c["start_us"] + c["duration_us"]) * win.fps / S)
+        self.assertNotEqual(moved, before)
+        self.assertIn(before[-1][1] - 1, [b - 1 for _a, b in moved])      # (the frames after the clip stay)
+        self.assertTrue(all(any(a <= f < b for a, b in moved) for f in range(end + 2, before[-1][1])))
+        _b, undone = self.after(win.do_undo)
+        self.assertEqual(undone, moved)
+
+    def test_a_press_or_a_key_holds_drawing_ahead_off_but_a_mouse_only_moving_does_not(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QKeyEvent, QMouseEvent
+        got = []
+        self.win.player.worker.user_input = lambda: got.append(1)
+        w = self.win.timeline
+        at = QPointF(5, 5)
+        send = lambda e: QApplication.sendEvent(w, e)
+        send(QMouseEvent(QEvent.MouseMove, at, at, Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+        self.assertEqual(got, [])
+        send(QMouseEvent(QEvent.MouseMove, at, at, Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+        self.assertTrue(got)
+        del got[:]
+        send(QKeyEvent(QEvent.KeyPress, Qt.Key_F13, Qt.NoModifier))
+        self.assertTrue(got)
+
+
+
 if __name__ == "__main__":
     unittest.main()

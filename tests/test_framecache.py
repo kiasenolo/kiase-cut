@@ -295,6 +295,43 @@ class PlayerKeeps(unittest.TestCase):
             th.wait(5000)
             gpu.enabled = True
 
+    def test_drawing_ahead_waits_while_the_user_is_at_work(self):
+        """Drawing ahead holds the interpreter's lock most of the time: with it on, the interface repainted three times
+        slower. It waits while the mouse and the keys are in use, and goes on once they rest."""
+        from unittest import mock
+        from kiasecut import gpu, sysmem
+        from kiasecut.ui import player
+        gpu.enabled = False
+        free = mock.patch.object(sysmem, "available", lambda: (64 << 30, 128 << 30))
+        free.start()
+        self.addCleanup(free.stop)
+        th = player.QThread()
+        w = player.Worker()
+        w.moveToThread(th)
+        th.started.connect(w.run)
+        bars, frames = [], []
+        w.cacheChanged.connect(bars.append, player.Qt.DirectConnection)
+        w.frameReady.connect(lambda img, pos: frames.append(pos), player.Qt.DirectConnection)
+        w.set_render_width(160)
+        w.set_cache(True, True, 0.05)
+        hold = mock.patch.object(player, "INPUT_REST_S", 3600.0)
+        hold.start()
+        w.user_input()
+        th.start()
+        try:
+            w.set_view(view(), self.dir)
+            w.request_seek(30)
+            self.wait(lambda: frames)                    # (the frame asked for is drawn all the same)
+            time.sleep(4 * player.PREFETCH_REST_S)
+            self.assertEqual(len(w.cache.frames), 1)
+            hold.stop()                                  # (the input is long enough ago)
+            self.wait(lambda: bars and bars[-1] == [(30, 100)])
+        finally:
+            w.stop()
+            th.quit()
+            th.wait(5000)
+            gpu.enabled = True
+
     def test_drawing_ahead_short_of_memory_keeps_what_is_behind(self):
         """The system short of memory before the RAM preview is full: drawing ahead stops there. It halved what was kept
         (the frames behind first) and drew on, so the kept frames walked off forward (20260705_1930_射京, 15 GB, 4 GB free)."""

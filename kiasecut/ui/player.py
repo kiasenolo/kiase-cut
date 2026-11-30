@@ -54,6 +54,7 @@ PREFETCH_REST_S = 0.15      # the playhead rests this long after a jump: its vid
 PREFETCH_S = 0.5            # and decode this much of it into memory
 CACHE_SHARE = 0.25          # RAM 預覽快取: the share of the system's memory its frames may take (設定)
 CACHE_BAR_S = 0.1           # the timeline's bar of kept frames is sent at most this often
+INPUT_REST_S = 0.4          # drawing ahead waits until the user has left the mouse and the keys alone this long
 
 
 def cache_limit(share=CACHE_SHARE):
@@ -141,6 +142,7 @@ class Worker(QObject):
         self.cache_idle = True      # the frames after the playhead are drawn ahead while it rests
         self.cache_gen = fx.generation
         self.fill_pending = False   # frames are still to be drawn ahead (once the playhead rests)
+        self.input_at = 0.0         # when the user last pressed, dragged, wheeled or typed (user_input)
         self.bar_at = 0.0           # when the timeline's bar was last sent
         self.bar_sent = None
 
@@ -206,6 +208,14 @@ class Worker(QObject):
         with self.cv:
             self.cache_cfg = (bool(on), bool(idle), float(share))
             self.cv.notify()
+
+    def user_input(self):
+        """The mouse or a key is at work: drawing ahead holds off (it takes the interpreter's lock for most of each
+        frame, and the interface, which runs under the same lock, repainted three times slower beside it)."""
+        self.input_at = time.monotonic()
+
+    def _input_going(self):
+        return time.monotonic() - self.input_at < INPUT_REST_S
 
     def set_loop(self, span):
         """Loop playback inside frames (first, last), or None (FL Studio's time selection)."""
@@ -537,8 +547,9 @@ class Worker(QObject):
         """While the playhead rests: draw the frames after it that are not kept yet (inside the time selection when
         there is one, from its start again after its end), as long as they fit in the RAM preview and in what the system
         has left without dropping any it keeps (short of memory, it halved what was kept and drew on: the kept frames
-        walked off forward, the ones behind dropped); anything else asked for stops it at once."""
-        if not self.fill_pending:
+        walked off forward, the ones behind dropped); anything else asked for stops it at once, and so does the user
+        at the mouse or the keys (it goes on once they rest)."""
+        if not self.fill_pending or self._input_going():
             return
         if not (self.cache_on and self.cache_idle) or self.view is None or self.length <= 0:
             self.fill_pending = False
@@ -557,7 +568,7 @@ class Worker(QObject):
         asked, self.asked = self.asked, []                  # (the video pictures the frame shown asked for stay what is streamed ahead)
         try:
             for p in order:
-                if self._busy():
+                if self._busy() or self._input_going():
                     return                                   # (still pending: on from here when it rests again)
                 if self.cache.has(p, key):
                     continue

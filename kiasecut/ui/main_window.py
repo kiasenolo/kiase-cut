@@ -1146,6 +1146,7 @@ class MainWindow(QMainWindow):
         self.start_font_scan()
         self._menus()
         self._global_menu()
+        look.finish()                   # the style sheet (run), now the widgets are built: before the layout is measured
         self.start_layout()
         self._update_title()
         self._update_crumb()
@@ -8407,7 +8408,7 @@ def run(argv):
         androidfiles.install()
         dialogframe.install()                       # a title bar, a ✕ and an outline on every dialog (the system gives none)
         touch.install_scrolling()                   # one finger scrolls every list and panel; a hold first, then it drags
-    look.apply(app)                                 # the same on every platform
+    look.apply(app, sheet=False)                    # the same on every platform; MainWindow puts the style sheet on
     middledrag.install()                            # 中鍵拖拽 on every scroll area
     fontkeep.install()                              # the fonts painters are given stay loaded
     escapekey.install()                             # Esc leaves a field; on Android the Back key is Esc

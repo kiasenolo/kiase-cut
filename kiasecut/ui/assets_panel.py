@@ -219,14 +219,18 @@ def solid_thumbnail(kind):
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
     toward = np.array([-0.4, -0.6, -0.7]) / np.linalg.norm([-0.4, -0.6, -0.7])
-    for i in np.argsort(-points[..., 2].mean(axis=1)):                  # (far first)
-        if normals[i][2] > 0.2:                                         # (turned away)
-            continue
-        light = 0.3 + 0.7 * max(float(normals[i] @ toward), 0.0)
-        colour = QColor.fromRgbF(light * 0.92, light * 0.92, light * 0.96)
-        p.setPen(colour)
-        p.setBrush(colour)
-        p.drawPolygon(QPolygonF([QPointF(w / 2 + (x - middle[0]) * k, h / 2 + (y - middle[1]) * k) for x, y, _z in points[i]]))
+    order = np.argsort(-points[..., 2].mean(axis=1))                    # (far first)
+    order = order[normals[order, 2] <= 0.2]                             # (the rest are turned away)
+    lights = (0.3 + 0.7 * np.maximum(normals[order] @ toward, 0.0)).tolist()
+    corners = ((points[order, :, :2] - middle[:2]) * k + (w / 2, h / 2)).tolist()      # (plain lists: reading numpy one number at a time is slow)
+    last = None
+    for light, triangle in zip(lights, corners):
+        if light != last:
+            colour = QColor.fromRgbF(light * 0.92, light * 0.92, light * 0.96)
+            p.setPen(colour)
+            p.setBrush(colour)
+            last = light
+        p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in triangle]))
     p.end()
     return img
 

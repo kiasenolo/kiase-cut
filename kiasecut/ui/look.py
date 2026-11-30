@@ -419,10 +419,23 @@ def set_sheet(widget, sheet):
         widget.setStyleSheet(sheet)
 
 
-def apply(app):
+_sheet_for = None                     # the app whose style sheet apply(sheet=False) left for finish()
+
+
+def finish():
+    """The style sheet apply(sheet=False) left out, once the main window's widgets are built: with a style sheet on the
+    application, Qt styles a widget and all in it again each time it is moved into another parent, which building the
+    panels does over and over (half a second of the start). Nothing to do when there is none waiting."""
+    global _sheet_for
+    app, _sheet_for = _sheet_for, None
+    if app is not None:
+        app.setStyleSheet(style_sheet())
+
+
+def apply(app, sheet=True):
     """Give `app` the look: the style, KDE's colours with the system's accent colour, the style
-    sheet (and dark title bars)."""
-    global ACCENT
+    sheet (and dark title bars). sheet False: the style sheet waits for finish()."""
+    global ACCENT, _sheet_for
     gc.collect()                      # (dead widgets still waiting for the collector must not go while the style changes under them)
     ACCENT = system_accent(app.palette())
     _icons.clear()
@@ -431,5 +444,7 @@ def apply(app):
     hints = QGuiApplication.styleHints()
     if hasattr(hints, "setColorScheme"):                  # Qt 6.8 on: Windows' title bars go dark
         hints.setColorScheme(Qt.ColorScheme.Dark)
-    app.setStyleSheet(style_sheet())
+    _sheet_for = app
+    if sheet:
+        finish()
     ctrlwheel.install()                                   # (Ctrl + the wheel over a value changes it)

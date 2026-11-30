@@ -217,7 +217,7 @@ class Picture:
 class Layer:
     def __init__(self, gl, w, h, dtype="f1"):
         self.w, self.h, self.dtype = w, h, dtype      # f2: 16-bit floats (what 動態模糊 adds up in)
-        self.key, self.bytes = (w, h, dtype), w * h * (8 if dtype == "f2" else 4)
+        self.key, self.bytes = (w, h, dtype), w * h * {"f1": 4, "f2": 8, "f4": 16}[dtype]
         self.tex = gl.ctx.texture((w, h), 4, dtype=dtype)
         self.tex.filter = (gl.mgl.LINEAR, gl.mgl.LINEAR)
         self.tex.repeat_x = self.tex.repeat_y = False
@@ -1348,7 +1348,7 @@ class GLRenderer(render.Renderer):
             return pic.cacheKey(), render.source_map(placed, t, disp, world, cur.w, cur.h)
         errors = []
         try:
-            tex, owner = nodegraph.evaluate(gl.fx, e["graph"], e["params"], cur.tex, cur.w, cur.h, lambda w, h: gl.layer(w, h, dtype="f2"), gl.release,
+            tex, owner = nodegraph.evaluate(gl.fx, e["graph"], e["params"], cur.tex, cur.w, cur.h, lambda w, h, dtype="f2": gl.layer(w, h, dtype=dtype), gl.release,
                                             t=t, duration=duration, fps=fps, unit=ppu, picture=picture, errors=errors,
                                             viewer=self.editing, tap=self.thumb_tap(e), stamp=stamp, cache=self.graph_cache, scope=e["id"],
                                             input_stamp=look, overscan=e.get("overscan", "auto"),

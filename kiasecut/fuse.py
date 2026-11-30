@@ -183,24 +183,28 @@ HALF = """vec4 half_(vec4 v) {
 _built = {}
 
 
-def build(members):
+def build(members, wide=()):
     """The one filter that draws a group. members: [(filter def, wiring, out)] in the order they are drawn, the last one the result;
     out: which of its outputs (output_index) it gives; wiring {"src" / input name: ("node", index of an earlier member) / ("ext", k) (the k-th picture from outside, a missing one
     is ("none", 0))}. Returns (a FilterDef, [(member, parameter name, name in the fused filter)]) - or None when the shader
-    cannot be written."""
-    key = hashlib.sha1(repr([(d.key(), sorted(w.items()), o) for d, w, o in members]).encode()).hexdigest()
+    cannot be written. wide: for each member, whether its picture is 32-bit floats (nodegraph.WIDE): it is not rounded then."""
+    wide = list(wide) or [False] * len(members)
+    key = hashlib.sha1(repr([(d.key(), sorted(w.items()), o, x) for (d, w, o), x in zip(members, wide)]).encode()).hexdigest()
     got = _built.get(key)
     if got is not None:
         return got
     code, params, names = [HALF], [], []
     ext = 0
+
+    def stored(k):                                   # what node k gives, as the nodes after it would read it
+        return f"n{k}_effect(uv)" if wide[k] else f"half_(n{k}_effect(uv))"
     for i, (d, wiring, out) in enumerate(members):
         uv, declared = analyse(d)
         r = _renames(d, i, declared)
 
         def read(socket):
             kind, k = wiring.get(socket, ("none", 0))
-            return f"half_(n{k}_effect(uv))" if kind == "node" else f"input_e{k}(uv)" if kind == "ext" else "vec4(0.0)"
+            return stored(k) if kind == "node" else f"input_e{k}(uv)" if kind == "ext" else "vec4(0.0)"
         glue = [f"const int n{i}_output_index = {int(out)};",
                 f"vec4 n{i}_src(vec2 uv) {{ return {read('src')}; }}",
                 f"bool n{i}_has_src() {{ return {'true' if wiring.get('src', ('none', 0))[0] != 'none' else 'false'}; }}"]
@@ -215,7 +219,7 @@ def build(members):
             params.append(q)
             names.append((i, p.name, q.name))
     last = len(members) - 1
-    code.append(f"vec4 effect(vec2 uv) {{ return half_(n{last}_effect(uv)); }}")
+    code.append(f"vec4 effect(vec2 uv) {{ return {stored(last)}; }}")
     fused = fx.FilterDef("fused:" + key[:12], "fused", "\n".join(code), params)
     n_ext = 1 + max([k for _d, w, _o in members for kind, k in w.values() if kind == "ext"] or [-1])
     fused.inputs = [(f"e{k}", "") for k in range(n_ext)]

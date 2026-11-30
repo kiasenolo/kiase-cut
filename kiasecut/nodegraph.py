@@ -29,7 +29,7 @@ import hashlib
 import math
 import re
 
-from . import fuse, assets, curves, dynamic, fx, gpusync
+from . import assets, curves, dynamic, fuse, fx, gpusync, sysmem
 
 US = 1_000_000
 INPUT, OUTPUT, SOURCE, FILTER, PARAMS, REROUTE, FRAME, GROUP = "input", "output", "source", "filter", "params", "reroute", "frame", "group"
@@ -1744,15 +1744,72 @@ def thumb_tap(store, size=96, memo=None):
     return tap
 
 
+# -- which nodes are drawn into 32-bit floats ---------------------------------------------------------------------
+# Pictures go between nodes as 16-bit floats, which are enough for colours and not for numbers: past 1024 they cannot hold 1500.5, a
+# frame 5001 comes out 5000, nothing goes past 65504. All of them in 32 bits was too slow (an Iris Xe: 6 blurs 25 -> 44 ms at 1080p),
+# so only what carries numbers is: a chain of numbers alone (constants, times, maths on them), and whatever comes of coordinates, times,
+# sizes or big constants, through the nodes that calculate or pass on - a picture filter (a blur, a glare) is as it was.
+WIDE = sysmem.scaled("f4", "f2")                            # (not on a tablet: not every one samples 32-bit floats smoothly, and they are twice the memory)
+BIG_NUMBER = 256                                            # (past it 16-bit floats are a quarter apart or more)
+NUMBER_NODES = ("value", "integer", "vector", "integer_vector")                                  # (builtin:nodes/...) a number given by hand
+MEASURE_NODES = ("coordinate", "time", "image_info")                                             # numbers that get big, or need their fraction
+TOOL_NODES = ("math", "vector_math", "map_range", "clamp", "float_curve", "vector_curves", "mix", "combine", "combine_xyz",
+              "separate_xyz", "separate_color", "vector_rotate", "rgb_to_bw", "switch", "index_switch", "menu_switch",
+              "flip", "crop", "rotate", "transform")        # nodes whose result is as big as what they are given
+FACTOR_PARAMS = ("fac",)                                    # (how much of which: it does not make the result big)
+
+
+def wide_nodes(order, nodes, feed, values):
+    """The ids of the nodes of `order` (each after the ones that feed it) whose pictures are drawn into 32-bit floats. values(nid, d):
+    the numbers filter node nid (filter d) has now."""
+    numbers, big, wide = set(), set(), set()     # (numbers alone; carrying big or fine numbers; either)
+    into = {}
+    for (to, sock), f in feed.items():
+        into.setdefault(to, []).append((sock, f[0]))
+    for n in order:
+        node = nodes[n]
+        kind = node["type"]
+        if kind == REROUTE or (kind == FILTER and node.get("mute")):
+            kin = [f for sock, f in into.get(n, ()) if sock == "src"]
+            for group in (numbers, big):
+                if kin and kin[0] in group:
+                    group.add(n)
+        elif kind == FILTER:
+            d = fx.for_node(node)
+            ref = node.get("ref", "")
+            name = ref.rpartition("/")[2] if ref.startswith("builtin:nodes/") else None
+            if d.error or name is None:
+                continue
+            if name in MEASURE_NODES:
+                numbers.add(n)
+                big.add(n)
+            elif name in NUMBER_NODES or name in TOOL_NODES:
+                carried = [f for sock, f in into.get(n, ()) if not (sock.startswith(PARAM) and sock[len(PARAM):] in FACTOR_PARAMS)]
+                if all(f in numbers for f in carried):
+                    numbers.add(n)
+                got = values(n, d)
+                if any(f in big for f in carried) or any(_largest(got[p.name]) > BIG_NUMBER for p in d.params
+                                                         if p.type in ("float", "int", "vec2", "vec3") and p.name not in FACTOR_PARAMS):
+                    big.add(n)
+        if n in numbers or n in big:
+            wide.add(n)
+    return wide
+
+
+def _largest(v):
+    return max(map(abs, v)) if isinstance(v, (list, tuple)) else abs(v)
+
+
 # -- running it -----------------------------------------------------------------------------------
 class Pool:
     """Textures to draw nodes into, for callers that have no layer pool of their own (alloc / free as
     glrender.GL.layer / release)."""
 
     class Item:
-        def __init__(self, eng, w, h):
-            self.w, self.h = w, h
-            self.tex = eng.ctx.texture((w, h), 4, dtype="f2")        # (16-bit floats: a node can give more than 1 or less than 0)
+        def __init__(self, eng, w, h, dtype="f2"):
+            self.w, self.h, self.dtype = w, h, dtype
+            self.bytes = w * h * (16 if dtype == "f4" else 8)
+            self.tex = eng.ctx.texture((w, h), 4, dtype=dtype)       # (floats: a node can give more than 1 or less than 0; see WIDE)
             self.tex.filter = (eng.mgl.LINEAR, eng.mgl.LINEAR)
             self.tex.repeat_x = self.tex.repeat_y = False
             self.fbo = eng.ctx.framebuffer(color_attachments=[self.tex])
@@ -1760,13 +1817,13 @@ class Pool:
     def __init__(self, eng):
         self.eng, self.spare = eng, []
 
-    def alloc(self, w, h):
+    def alloc(self, w, h, dtype="f2"):
         for i, it in enumerate(self.spare):
-            if (it.w, it.h) == (w, h):
+            if (it.w, it.h, it.dtype) == (w, h, dtype):
                 it = self.spare.pop(i)
                 break
         else:
-            it = Pool.Item(self.eng, w, h)
+            it = Pool.Item(self.eng, w, h, dtype)
         it.fbo.clear(0.0, 0.0, 0.0, 0.0)
         return it
 
@@ -1985,7 +2042,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
               stamp=None, cache=None, scope=None, input_stamp=None, heard=None, _given=None):
     """Work out graph's output (params: the effect's e["params"]) for the w x h texture src_tex (the effect's input)
     at clip time t.
-    alloc(w, h) -> an object with .tex and .fbo, free(it): where nodes are drawn. picture(node id) ->
+    alloc(w, h[, dtype]) -> an object with .tex and .fbo (16-bit floats, or what dtype says: see WIDE), free(it): where nodes are drawn. picture(node id) ->
     (texture, 3 x 3 map, done) of a source node's picture (see Engine.run_tex's sources) or None.
     viewer: show the picture a 預覽 node takes instead of the output (the editor's preview, not an export).
     tap(node id, output, texture, signature): told every picture a node gives (the editor's thumbnails, see thumb_tap; the
@@ -2092,6 +2149,11 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     feeds_of = {}                                             # (again: the controls and the pictures a setting does not read are gone)
     for (to, _s), f in feed.items():
         feeds_of.setdefault(to, []).append(f)
+    wide = wide_nodes(order, nodes, feed, values) if WIDE != "f2" else set()
+
+    def surface(n):
+        """Where node n's picture is drawn."""
+        return alloc(w, h, WIDE) if n in wide else alloc(w, h)
     # what each picture depends on (None: something that changes whatever is set), and which are kept from before
     sigs = {}
     if cache is not None:
@@ -2197,7 +2259,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
                         vals[p.name + fx.RANGE_MIN], vals[p.name + fx.RANGE_MAX] = 0.0, 1.0
             ins = {name: take(n, name) for name, _ in d.inputs}
             wanted = [(k, o) for k, o in enumerate(names) if (n, o) in miss]     # (an output nothing reads, or has kept, is not drawn)
-            dests = [alloc(w, h) for _ in wanted]
+            dests = [surface(n) for _ in wanted]
             if not _run(eng, d, vals, take(n, "src") or empty(), w, h, [(k, dest) for (k, _o), dest in zip(wanted, dests)], time,
                         prog, frame, unit, srcs, ins, errors, src_on=take(n, "src") is not None):
                 for dest, (_k, o) in zip(dests, wanted):
@@ -2235,14 +2297,14 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
             wirings.append(wiring)
         if len(ext) > fuse.MAX_EXTERNAL:
             return False
-        built = fuse.build(defs)
+        built = fuse.build(defs, [m in wide for m in members])
         if built is None or built[0].key() in fuse.bad:
             return False
         fused, mapping = built
         vals = {}
         for i, pname, new in mapping:
             vals[new] = values(members[i], defs[i][0])[pname]
-        dest = alloc(w, h)
+        dest = surface(members[-1])
         mine = []
         if not _run(eng, fused, vals, empty(), w, h, [(0, dest)], time, prog, frame, unit, None,
                     {f"e{k}": made[f][0] for k, f in enumerate(ext)}, mine, src_on=False):

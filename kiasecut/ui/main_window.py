@@ -47,7 +47,7 @@ from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
 from . import node_editor, searchbox
 from .. import proxies, sharedgl
-from . import inputstate, pentool
+from . import inputstate, pentool, statusbar
 from .. import pathfollow
 from .. import textvars, vector
 from .node_editor import NodeEditor
@@ -1139,6 +1139,7 @@ class MainWindow(QMainWindow):
         self._update_title()
         self._update_crumb()
         self._update_buttons()
+        self.status = statusbar.StatusBar(self)         # (the cells at the right of the status bar; messages as before)
         self.statusBar().showMessage("檔案 > 新專案…（或開啟最近的專案、匯入剪映草稿）")
 
     # -- menus ------------------------------------------------------------------------------------
@@ -4876,6 +4877,8 @@ class MainWindow(QMainWindow):
             return
         root = self.root
         self.statusBar().showMessage(f"匯入 {len(files)} 個檔案…")
+        job = object()
+        self.status.task(job, "匯入中", 0.0)
 
         def work(progress):                            # probing reads the files: off the UI thread
             probes, bad = {}, []
@@ -4893,6 +4896,7 @@ class MainWindow(QMainWindow):
                                        track_id or None, start, across)
 
         def done(result):
+            self.status.task_done(job)
             probes, bad = result
             if self.root != root:
                 return
@@ -4914,8 +4918,16 @@ class MainWindow(QMainWindow):
             if bad:
                 QMessageBox.warning(self, "部分檔案無法匯入", "讀不到：\n" + "\n".join(bad))
 
-        self.run_task(work, done, lambda m: QMessageBox.critical(self, "匯入失敗", m),
-                      lambda p: self.statusBar().showMessage(f"匯入中… {int(p * 100)}%"))
+        def failed(m):
+            self.status.task_done(job)
+            QMessageBox.critical(self, "匯入失敗", m)
+
+        def progressed(p):
+            if job in self.status.tasks:                 # (a late one, after the end, would stay for good)
+                self.status.task(job, "匯入中", p)
+            self.statusBar().showMessage(f"匯入中… {int(p * 100)}%")
+
+        self.run_task(work, done, failed, progressed)
 
     def library_do(self, label, fn):
         """A file operation on Media: it is done on the disk at once (not part of undo); clips,
@@ -5238,6 +5250,8 @@ class MainWindow(QMainWindow):
         params, path = made
         root, folder = self.root, os.path.join(self.asset_media_dir(), assets.FOLDER, "models")
         self.statusBar().showMessage(f"讀取 {len(files)} 個模型…")
+        job = object()
+        self.status.task(job, "讀取模型", 0.0)
 
         def work(progress):                            # reading a big model takes a while: off the UI thread
             good, bad = [], []
@@ -5251,6 +5265,7 @@ class MainWindow(QMainWindow):
             return good, bad
 
         def done(result):
+            self.status.task_done(job)
             good, bad = result
             if self.root != root:
                 return
@@ -5267,8 +5282,16 @@ class MainWindow(QMainWindow):
             if bad:
                 QMessageBox.warning(self, "模型無法匯入", "\n".join(bad))
 
-        self.run_task(work, done, lambda m: QMessageBox.critical(self, "匯入失敗", m),
-                      lambda p: self.statusBar().showMessage(f"讀取模型… {int(p * 100)}%"))
+        def failed(m):
+            self.status.task_done(job)
+            QMessageBox.critical(self, "匯入失敗", m)
+
+        def progressed(p):
+            if job in self.status.tasks:
+                self.status.task(job, "讀取模型", p)
+            self.statusBar().showMessage(f"讀取模型… {int(p * 100)}%")
+
+        self.run_task(work, done, failed, progressed)
 
     def replace_source(self, ident, cid):
         """Media dropped on a clip with Alt held: the clip shows (or plays) it instead, keeping
@@ -8083,6 +8106,7 @@ class MainWindow(QMainWindow):
         for t in (self.sync_timer, self.ul_timer, self.clock):   # no new background work once closed
             t.stop()
         self.sound_meter.cancel()
+        self.status.close()
         self.player.shutdown()
         if getattr(self, "_thumb_engine", None) is not None:
             self._thumb_engine.close()

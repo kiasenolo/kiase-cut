@@ -137,6 +137,34 @@ class SlowPictureTests(unittest.TestCase):
         self.assertAlmostEqual(time.monotonic() - w.t0, 0.2, delta=0.02)
 
 
+    def test_a_stream_of_new_views_stops_neither_the_pictures_nor_the_sound(self):
+        """A value dragged while playing sends a new view with every mouse move - more often than the player gets
+        through one (an edit's comparison with the last view takes a few ms in a big project). Each new one used to
+        drop the picture that was due and stop the sound being queued: the drag froze both."""
+        self.takes = 0.004
+        view = {"width": 64, "height": 36, "fps": 60.0, "duration_us": 60_000_000, "tracks": []}
+        real = self.w.cache.set_view
+
+        def slow_compare(*a):
+            time.sleep(0.006)
+            real(*a)
+        self.w.cache.set_view = slow_compare
+        self.w.set_playing(True)
+        time.sleep(0.6)
+        sink = Draining.made[-1]
+        began, empty = time.monotonic(), sink.empty_s
+        while time.monotonic() - began < 1.5:
+            self.w.set_view(dict(view), self.cache)
+            time.sleep(0.002)
+        ended, empty = time.monotonic(), sink.empty_s - empty
+        self.w.set_playing(False)
+        during = [t for t, _pos in self.shown if began <= t <= ended]
+        gaps = [b - a for a, b in zip([began] + during, during + [ended])]
+        self.assertGreater(len(during), 45, len(during))                # (90 at 60 a second; it was 0)
+        self.assertLess(max(gaps), 0.1)
+        self.assertLess(empty, 0.05)
+
+
 class DragPictureTests(unittest.TestCase):
     """On a tablet the stopped pictures of a drag are drawn smaller when one at its size is slow, and the last one again
     at its size when the drag rests."""

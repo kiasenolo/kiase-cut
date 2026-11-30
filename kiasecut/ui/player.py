@@ -604,8 +604,10 @@ class Worker(QObject):
         return max(1, round(self.view["fps"] / self._play_fps()))
 
     def _interrupted(self):
-        return bool(self.new_view or self.want is not None or not self.playing or self.quit or self.new_output
-                    or self.new_rate)
+        """Whether what is being played is over: a jump, a stop, another sound device or speed. A new view is
+        not that: while a value is dragged one comes with every mouse move, and giving the picture and the sound
+        up for each froze both."""
+        return bool(self.want is not None or not self.playing or self.quit or self.new_output or self.new_rate)
 
     def _lead(self):
         """Frames of sound kept queued ahead of the clock: LEAD pictures, or what two pictures take to draw when that
@@ -639,7 +641,7 @@ class Worker(QObject):
         if self.audio_f is None:
             self.audio_f = self.pos
         ahead = max(self.shown_n, int((time.monotonic() - self.t0) * fps * self.rate)) + self._lead()
-        while not self._interrupted():                      # (react to edits / seeks at once)
+        while not self._interrupted():                      # (react to seeks at once)
             if self.pending:
                 free = sink.bytesFree()
                 n = out.write(bytes(self.pending[:free])) if free > 0 else 0
@@ -679,6 +681,8 @@ class Worker(QObject):
             wait = due - time.monotonic()
             if wait <= 0:
                 break
+            if self.new_view:                               # (time yet: take it in first, the picture has it then)
+                return
             time.sleep(min(wait, 0.004))
         if self._interrupted():
             return

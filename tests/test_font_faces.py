@@ -32,6 +32,8 @@ def a_collection():
                 f = ImageFont.truetype(path, 100, index=face)
             except OSError:
                 break
+            if not all(textlayout.has_glyph(textlayout.font(fonts.join(path, face), 100), ch) for ch in "骨直"):
+                continue                                    # (Windows' Sitka has no 中文: the stand-in would draw it)
             seen.setdefault(bytes(f.getmask("骨直ABg")), face)
         if len(seen) > 1:
             return path, sorted(seen.values())[:2]

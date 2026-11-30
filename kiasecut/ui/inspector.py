@@ -377,6 +377,7 @@ class Inspector(QWidget):
     easingChosen = Signal(list, str, list)          # clip ids, easing name, parameter groups
     maskKindChosen = Signal(list, object)           # clip ids, kind or None
     maskPathEdit = Signal()                         # 編輯路徑: the pen on the selected clip's 路徑 mask
+    fontRescanRequested = Signal()                  # 重新掃描字體, from the font list
     maskInvertChosen = Signal(list, bool)           # clip ids, invert
     maskEnabledChosen = Signal(list, bool)          # clip ids, on
     maskCompoundChosen = Signal(list, str)          # clip ids, compound id (a compound mask's)
@@ -927,6 +928,7 @@ class Inspector(QWidget):
             s.show_mixed()
 
     BROWSE = "__browse__"
+    RESCAN = "__rescan__"
 
     def set_fonts(self, fonts):
         """The installed fonts arrived (or changed)."""
@@ -943,12 +945,17 @@ class Inspector(QWidget):
         for f in self.fonts:
             box.addItem(f["name"], f["path"])
         box.addItem("瀏覽字型檔…", self.BROWSE)
+        box.addItem("重新掃描字體", self.RESCAN)
         box.setCurrentIndex(-1)
         box.blockSignals(False)
 
     def _font_chosen(self, i):
         box = self.widgets["font"]
         path = box.itemData(i)
+        if path == self.RESCAN:
+            self._show_font(self._last_font)
+            self.fontRescanRequested.emit()
+            return
         if path == self.BROWSE:
             path, _ = QFileDialog.getOpenFileName(self, "選擇字型檔", "", "字型 (*.ttf *.otf *.ttc *.otc)")
             if not path:

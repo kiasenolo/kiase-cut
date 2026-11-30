@@ -52,18 +52,44 @@ def font(path, size):
     path = fonts.resolve(path)                  # a font this system lacks: its stand-in (font map)
     size = max(size, 0.01)                      # (字號 0: FreeType wants more than nothing; draws nothing seen)
     key = (path, round(size * 100))
-    if key in _fonts:
-        _fonts[key] = _fonts.pop(key)           # (most recently used last)
-    else:
+    got = _fonts.pop(key, None)
+    if got is None:
         while len(_fonts) >= MAX_FONTS:
             del _fonts[next(iter(_fonts))]
         for p in [path] + FALLBACK_FONTS:
-            if p and os.path.exists(p):
-                _fonts[key] = ImageFont.truetype(p, size, index=0)
+            if p and fonts.exists(p):
+                got = _open(p, size)
                 break
         else:
-            _fonts[key] = ImageFont.load_default(size)
-    return _fonts[key]
+            got = ImageFont.load_default(size)
+    _fonts[key] = got                           # (most recently used last)
+    return got
+
+
+def _open(name, size):
+    """The font a font's name ("path" or "path|N", fonts.py) stands for; its .kc_name says which
+    face it is (face_name). A collection without that face any more gives its first."""
+    file, face = fonts.split(name)
+    try:
+        f = ImageFont.truetype(file, size, index=face)
+    except OSError:
+        if not face:
+            raise
+        face, f = 0, ImageFont.truetype(file, size, index=0)
+    f.kc_name = fonts.join(file, face)
+    return f
+
+
+def face_name(f):
+    """The name (file and face) of a font made by font(): what to ask for it again with. Its
+    .path alone does not say the face."""
+    return getattr(f, "kc_name", f.path)
+
+
+def forget():
+    """Drop the opened fonts (the installed ones changed)."""
+    _fonts.clear()
+    _has.clear()
 
 
 _has = {}
@@ -74,7 +100,7 @@ def has_glyph(f, ch):
     draws for a code point no font has)."""
     if ch.isspace() or ord(ch) < 128:
         return True
-    key = (f.path, ch)
+    key = (face_name(f), ch)
     if key not in _has:
         try:
             _has[key] = bytes(f.getmask(ch)) != bytes(f.getmask("\uffff"))
@@ -88,7 +114,7 @@ def with_fallback(f, ch, em):
     if has_glyph(f, ch):
         return f
     for p in FALLBACK_FONTS:
-        if os.path.exists(p) and p != f.path:
+        if os.path.exists(p) and p != face_name(f):
             g = font(p, em)
             if has_glyph(g, ch):
                 return g
@@ -151,7 +177,7 @@ def _layout(spec, scale, canvas_h):
         col = st.get("color") or spec.get("color") or [1, 1, 1]
         rgba = tuple(int(round(v * 255)) for v in col[:3]) + (255,)
         # unhinted advance: small sizes round each glyph and drift across a long line
-        adv = font(f.path, 1000).getlength(ch) / 1000 * em
+        adv = font(face_name(f), 1000).getlength(ch) / 1000 * em
         x = width(cur) + ls * base_em if cur else 0.0
         if fix_w and cur and x + adv > limit:      # 文字框: wrap
             if ch.isspace():

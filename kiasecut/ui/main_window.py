@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
                                QWidget)
 
 from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
-               mapping, nodegraph, rack, racklinks, render, renderexport, sysmem, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
+               mapping, nodegraph, rack, racklinks, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import liveedit
 from ..client import EngineClient
 from ..importers import jianying
@@ -317,6 +317,8 @@ class MainWindow(QMainWindow):
         self.ul_busy = False
         self.ul_prober = None
         self.fonts = []                 # installed fonts for the text font picker
+        self.font_files = None          # the font files that list was made from (fonts.font_files)
+        self.font_reading = False       # being read in the background
         self.font_check = None          # 字體對應 waiting for the font list (auto or not), or None
         self.font_dlg = None            # the 字體對應 window while it is open
         self.closing = False
@@ -510,6 +512,7 @@ class MainWindow(QMainWindow):
         mask_scroll.setWidget(mp)
         mask_scroll.setWidgetResizable(True)
         ins.keyJump.connect(self.jump_key)
+        ins.fontRescanRequested.connect(self.rescan_fonts)
         ins.liveEdited.connect(self.on_live_edit)
         ins.liveCancelled.connect(lambda: self.cancel_live("panel"))
         ins.speedChosen.connect(lambda ids, v: self.apply_each("速度", edit.set_speed, ids, v))
@@ -1246,6 +1249,7 @@ class MainWindow(QMainWindow):
         add(m, "建立複合片段", "Alt+G", self.do_make_compound)
         m.addSeparator()
         add(m, "字體對應…", None, lambda: self.check_fonts(auto=False))
+        add(m, "重新掃描字體", None, self.rescan_fonts)
         m = keyed(self.menuBar().addMenu("濾鏡(&T)"))
         self.filter_menu = m.addMenu("新增濾鏡片段（在播放頭）")
         self.filter_menu.aboutToShow.connect(lambda: self._fill_filter_menu(self.filter_menu, self.add_filter_clip))
@@ -7883,21 +7887,61 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "濾鏡檢查", f"{len(refs)} 個濾鏡都可以使用。")
 
     # -- text: styles and fonts -------------------------------------------------------------------
+    def font_cache_file(self):
+        return os.path.join(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation) or
+                            os.path.expanduser("~"), fonts.CACHE_FILE)
+
     def start_font_scan(self):
-        cache = os.path.join(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation) or
-                             os.path.expanduser("~"), "fonts.json")
-        cached = fonts.load_cache(cache, time.time())
+        """The list saved last time at once; then, in the background, read again when the font
+        files are no longer the ones it was made from (a font installed, removed or replaced)."""
+        cached = fonts.load_cache(self.font_cache_file())
         if cached:
-            self.set_fonts(cached)
+            self.font_files = cached[1]
+            self.set_fonts(cached[0])
+        self._read_fonts(cached[1] if cached else None)
+
+    def rescan_fonts(self):
+        """重新掃描字體: read them all again, whether or not a change shows."""
+        if self.font_reading:
             return
+        self.statusBar().showMessage("正在重新掃描字體…", 3000)
+        self._read_fonts(None, tell=True)
 
-        def work(_p):
-            found = fonts.scan(cancelled=lambda: self.closing)
-            if not self.closing:
-                fonts.save_cache(cache, found, time.time())
-            return found
+    def _read_fonts(self, known, tell=False):
+        cache = self.font_cache_file()
+        self.font_reading = True
 
-        self.run_task(work, self.set_fonts, lambda m: self.statusBar().showMessage(f"讀取字體失敗：{m}", 5000))
+        def done(got):
+            self.font_reading = False
+            if got is None:                          # (the files are the ones the list was made from)
+                return
+            found, files = got
+            changed = self.font_files is not None and (tell or files != self.font_files)
+            self.font_files = files
+            self.set_fonts(found)
+            if changed:
+                self.redraw_fonts()
+            if tell:
+                self.statusBar().showMessage(f"找到 {len(found)} 個字體", 4000)
+
+        def failed(message):
+            self.font_reading = False
+            self.statusBar().showMessage(f"讀取字體失敗：{message}", 5000)
+
+        self.run_task(lambda _p: fonts.refresh(cache, known, cancelled=lambda: self.closing), done, failed)
+
+    def redraw_fonts(self):
+        """The installed fonts changed while texts may already be drawn: with a stand-in for one
+        that is here now, or from a file since replaced."""
+        fonts.changed()
+        textlayout.forget()
+        vector.forget_fonts()
+        mesh.forget_fonts()
+        if self.proj is not None:
+            self.player.worker.clear_cache()         # (the RAM preview's frames do not say which fonts drew them)
+            self.rebuild()
+            self.refresh_inspector()
+            self.timeline.update()
 
     def set_fonts(self, found):
         self.fonts = found
@@ -7988,6 +8032,7 @@ class MainWindow(QMainWindow):
         fonts.use_map(mapping)
         self.dirty = True
         self._update_title()
+        self.player.worker.clear_cache()             # (the RAM preview's frames do not say which fonts drew them)
         self.rebuild()
         self.refresh_inspector()
         self.timeline.update()

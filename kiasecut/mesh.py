@@ -12,9 +12,9 @@ import json
 import math
 
 import numpy as np
-from PySide6.QtGui import QFont, QRawFont, QTransform
+from PySide6.QtGui import QFont, QTransform
 
-from . import textlayout
+from . import textlayout, vector
 
 EM = 200.0                       # the size outlines are taken at (their curves are cut as finely as at this size)
 _raw = {}                        # font file -> QRawFont at EM
@@ -27,8 +27,15 @@ SMOOTH_COS = math.cos(math.radians(40.0))      # sides meeting flatter than this
 def _raw_font(path):
     f = _raw.get(path)
     if f is None:
-        f = _raw[path] = QRawFont(str(path), EM, QFont.PreferNoHinting)
+        f = _raw[path] = vector.raw_font(path, EM, QFont.PreferNoHinting)
     return f
+
+
+def forget_fonts():
+    """Drop what was read from font files (the installed fonts changed)."""
+    _raw.clear()
+    _glyphs.clear()
+    _meshes.clear()
 
 
 def contours_of(path, ch):
@@ -211,7 +218,7 @@ def text_letters(spec, canvas_h):
                 continue
             k = f.size / EM
             moved = []
-            for c in contours_of(f.path, ch):
+            for c in contours_of(textlayout.face_name(f), ch):
                 p = c * k + (ox + gx + gi * spread, baseline)
                 if shear:
                     p = p - np.stack([shear * p[:, 1], np.zeros(len(p))], axis=1)

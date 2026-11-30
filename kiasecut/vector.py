@@ -8,13 +8,15 @@ import hashlib
 import math
 import os
 import re
+import threading
 import xml.etree.ElementTree as ET
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QRadialGradient, QTransform)
+                           QRadialGradient, QRawFont, QTransform)
 
 from . import assets, svgimage, textures  # noqa: E402
+from . import fonts as fontlib
 
 OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
 MAX_PX = 4096                      # longest side of a picture made from a drawing
@@ -407,6 +409,34 @@ def parse_svg(root):
 
 # -- text ------------------------------------------------------------------------------------------------------------------
 _fonts = {}
+_faces = {}                      # (font name of a collection's face, thread) -> its QRawFont at FACE_EM, or None
+FACE_EM = 1000.0
+
+
+def forget_fonts():
+    """Drop what was read from font files (the installed fonts changed)."""
+    _fonts.clear()
+    _faces.clear()
+
+
+def _face(name):
+    """The QRawFont of face "path|N" at FACE_EM, or None (QFont only picks a family, which does not
+    say which face of a collection). One for each thread: a QRawFont belongs to the thread that
+    made it, and one size serves all (a face of a CJK collection holds over 10 MB)."""
+    key = (name, threading.get_ident())
+    if key not in _faces:
+        raw = raw_font(name, FACE_EM, QFont.PreferNoHinting)
+        _faces[key] = raw if raw.isValid() else None
+    return _faces[key]
+
+
+def raw_font(name, px, hinting=QFont.PreferDefaultHinting):
+    """The QRawFont of a font's name ("path" or "path|N") at px (not valid when unreadable)."""
+    file, face = fontlib.split(str(name))
+    if face:
+        data = fontlib.face_data(file, face)
+        return QRawFont(QByteArray(data or b""), px, hinting)
+    return QRawFont(file, px, hinting)
 
 
 def _family(path):
@@ -437,6 +467,15 @@ def text_layers(spec, canvas_h=1080):
         for gi, (gx, ch, f, _rgba, _adv) in enumerate(glyphs):
             if not ch.strip():
                 continue
+            name = textlayout.face_name(f)
+            if fontlib.split(name)[1]:                       # another face of a collection: its own outlines
+                raw = _face(name)
+                if raw is not None:
+                    k = max(1, round(f.size)) / FACE_EM
+                    place = QTransform(k, 0, 0, k, ox + gx + gi * spread, base)
+                    for index in raw.glyphIndexesForString(ch)[:1]:
+                        out.addPath(place.map(raw.pathForGlyph(index)))
+                    continue
             key = (f.path, f.size)
             font = fonts.get(key)
             if font is None:

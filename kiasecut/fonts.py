@@ -1,8 +1,14 @@
 """The fonts installed on this computer, for the text font picker, and the font map.
 
 Text is drawn with the font *file* (textlayout.py), so the list holds files: for each the
-family and style names read from it. Reading a few hundred fonts takes a moment, so the
-program does it once in the background and keeps the result (fonts.json in its data folder).
+family and style names read from it. A collection (.ttc / .otc) holds several fonts (faces):
+each is listed. A font is named by a string - the file's path for its first face, as projects
+have always saved it, and "path|N" for face N (split, join). An older KiaseCut sees "path|N"
+as a font this computer does not have.
+
+Reading a few hundred fonts takes a moment, so the program does it in the background and keeps
+the result (CACHE_FILE in its data folder) with the date and size of every font file: the saved
+list is shown at once, and read again when the files are no longer the same (refresh).
 
 Font map: a project made on Windows names Windows font files, which Linux does not have (and
 the other way round). project["font_map"] = {os_key(): {font file: font file to use}} says,
@@ -14,12 +20,32 @@ goes into every cache of drawn text, so a new choice is drawn at once.
 import json
 import os
 import re
+import struct
 import sys
 
 from PIL import ImageFont
 
 EXTS = {".ttf", ".otf", ".ttc", ".otc"}
-CACHE_DAYS = 7
+CACHE_FILE = "fonts2.json"      # (not fonts.json: an older KiaseCut sharing the folder cannot draw "path|N")
+MAX_FACES = 64
+REGISTRY_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
+_FACE = re.compile(r"(.*\.(?:ttc|otc))\|(\d+)", re.I | re.S)
+
+
+def split(name):
+    """(file, face number) of a font's name ("path" or "path|N")."""
+    m = _FACE.fullmatch(name) if isinstance(name, str) else None
+    return (m.group(1), int(m.group(2))) if m else (name, 0)
+
+
+def join(file, face):
+    """The name of face number face of a font file (the first is the file's path alone)."""
+    return f"{file}|{face}" if face else file
+
+
+def exists(name):
+    """Whether this computer has the file of a font's name."""
+    return bool(name) and os.path.exists(split(name)[0])
 
 
 def font_dirs():
@@ -39,55 +65,158 @@ def font_dirs():
     return [d for d in out if os.path.isdir(d)]
 
 
-def describe(path):
-    """{path, family, style, name} of a font file, or None when it cannot be read."""
+def registry_files(winreg=None):
+    """The font files Windows has registered, for everyone (HKLM) and for this user (HKCU):
+    also those a font manager installed outside the font folders."""
+    if winreg is None:
+        if sys.platform != "win32":
+            return []
+        import winreg
+    folder = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    out = []
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, REGISTRY_KEY) as key:
+                for i in range(winreg.QueryInfoKey(key)[1]):
+                    value = winreg.EnumValue(key, i)[1]
+                    if isinstance(value, str) and value:
+                        out.append(value if os.path.isabs(value) else os.path.join(folder, value))
+        except OSError:
+            continue
+    return out
+
+
+def font_files(dirs=None, winreg=None):
+    """{font file: [date, size]} of every font file this computer has (dirs: only under those):
+    what tells whether the fonts changed since the list was read."""
+    found = []
+    for d in dirs if dirs is not None else font_dirs():
+        for base, _, names in os.walk(d):
+            found += [os.path.join(base, n) for n in sorted(names)]
+    if dirs is None:
+        found += registry_files(winreg)
+    out, seen = {}, set()
+    for p in found:
+        key = os.path.normcase(os.path.abspath(p))       # (one in a folder and in the registry)
+        if key in seen or os.path.splitext(p)[1].lower() not in EXTS:
+            continue
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        seen.add(key)
+        out[p.replace("\\", "/")] = [int(st.st_mtime), st.st_size]
+    return out
+
+
+def describe(path, face=0):
+    """{path, family, style, name} of a face of a font file ("path" is its name: join), or None
+    when there is no such face or it cannot be read."""
     try:
-        family, style = ImageFont.truetype(path, 20, index=0).getname()
+        family, style = ImageFont.truetype(path, 20, index=face).getname()
     except (OSError, ValueError):
         return None
     style = style or ""
     name = family if style.lower() in ("", "regular", "normal") else f"{family} {style}"
-    return {"path": path.replace("\\", "/"), "family": family, "style": style, "name": name}
+    return {"path": join(path.replace("\\", "/"), face), "family": family, "style": style, "name": name}
 
 
-def scan(dirs=None, progress=None, cancelled=lambda: False):
-    """All fonts under the font folders, sorted by name (worker thread)."""
-    files = []
-    for d in dirs or font_dirs():
-        for base, _, names in os.walk(d):
-            files += [os.path.join(base, n) for n in names if os.path.splitext(n)[1].lower() in EXTS]
+def scan(dirs=None, progress=None, cancelled=lambda: False, files=None):
+    """All fonts of the font files (font_files), sorted by name (worker thread). Of two with one
+    name the first is listed, first faces before the others of collections."""
+    files = list(font_files(dirs) if files is None else files)
     out, seen = [], set()
-    for i, p in enumerate(files):
-        if cancelled():
-            break
-        info = describe(p)
+
+    def add(info):
         if info and info["name"].lower() not in seen:
             seen.add(info["name"].lower())
             out.append(info)
+
+    for i, p in enumerate(files):
+        if cancelled():
+            break
+        add(describe(p))
         if progress and i % 20 == 0:
             progress((i + 1) / len(files))
+    for p in files:
+        if os.path.splitext(p)[1].lower() not in (".ttc", ".otc"):
+            continue
+        for face in range(1, MAX_FACES):
+            info = None if cancelled() else describe(p, face)
+            if info is None:
+                break
+            add(info)
     return sorted(out, key=lambda f: f["name"].lower())
 
 
-def load_cache(file, now):
-    """The saved list when it is recent enough, else None."""
+def load_cache(file):
+    """(fonts, font_files() as they were) saved last time, else None."""
     try:
         with open(file, encoding="utf-8") as fh:
             data = json.load(fh)
-        if now - data["time"] < CACHE_DAYS * 86400 and data["fonts"] and os.path.exists(data["fonts"][0]["path"]):
-            return data["fonts"]
-    except (OSError, ValueError, KeyError, IndexError):
+        if isinstance(data["fonts"], list) and data["fonts"] and isinstance(data["files"], dict):
+            return data["fonts"], data["files"]
+    except (OSError, ValueError, KeyError, TypeError):
         pass
     return None
 
 
-def save_cache(file, fonts, now):
+def save_cache(file, fonts, files):
     try:
         os.makedirs(os.path.dirname(file), exist_ok=True)
         with open(file, "w", encoding="utf-8") as fh:
-            json.dump({"time": now, "fonts": fonts}, fh, ensure_ascii=False)
+            json.dump({"fonts": fonts, "files": files}, fh, ensure_ascii=False)
     except OSError:
         pass
+
+
+def refresh(file, known=None, dirs=None, cancelled=lambda: False):
+    """The installed fonts read again and saved in file (worker thread), or None when the font
+    files are still as known (font_files() of the list in use; None: read them whatever)."""
+    files = font_files(dirs)
+    if files == known:
+        return None
+    found = scan(cancelled=cancelled, files=files)
+    if cancelled():
+        return None
+    save_cache(file, found, files)
+    return found, files
+
+
+# -- one face of a collection, for Qt --------------------------------------------------------------
+def face_data(file, face):
+    """Face number face of a collection as the bytes of a font file of its own, or None. For Qt
+    (vector.py, mesh.py), which only opens the first face of a file."""
+    try:
+        with open(file, "rb") as fh:
+            data = fh.read()
+        if data[:4] != b"ttcf" or not 0 <= face < struct.unpack_from(">I", data, 8)[0]:
+            return None
+        at = struct.unpack_from(">I", data, 12 + 4 * face)[0]
+        version, n = struct.unpack_from(">4sH", data, at)
+        entries = [struct.unpack_from(">4sIII", data, at + 12 + 16 * i) for i in range(n)]
+        shift = max(0, n.bit_length() - 1)
+        head = [struct.pack(">4sHHHH", version, n, 16 << shift, shift, n * 16 - (16 << shift))]
+        body, offset = [], 12 + 16 * n
+        for tag, checksum, start, length in entries:
+            head.append(struct.pack(">4sIII", tag, checksum, offset, length))
+            table = data[start:start + length]
+            table += b"\0" * (-len(table) % 4)
+            body.append(table)
+            offset += len(table)
+        return b"".join(head + body)
+    except (OSError, struct.error):
+        return None
+
+
+_changes = 0
+
+
+def changed():
+    """The installed fonts are not what they were: whatever was drawn with a stand-in, or from
+    a file since replaced, is drawn again."""
+    global _changes
+    _changes += 1
 
 
 # -- font map ----------------------------------------------------------------------------------------
@@ -112,14 +241,14 @@ def use_map(mapping):
 
 
 def map_key():
-    """Text drawn with the current map (for cache keys)."""
-    return _map_key
+    """Text drawn with the current map and installed fonts (for cache keys)."""
+    return f"{_map_key}#{_changes}" if _changes else _map_key
 
 
 def resolve(path):
     """The font file to draw with: path itself when this system has it, else its stand-in
     from the font map, else path (textlayout then falls back to a default font)."""
-    if not path or os.path.exists(path):
+    if not path or exists(path):
         return path
     return _map.get(norm(path), path)
 
@@ -216,7 +345,7 @@ def missing(proj, mapping):
     stand-in in mapping (one that is here)."""
     m = {norm(k): v for k, v in (mapping or {}).items()}
     return sorted(p for p in used(proj)
-                  if not os.path.exists(p) and not (m.get(p) and os.path.exists(m[p])))
+                  if not exists(p) and not exists(m.get(p)))
 
 
 def _words(s):

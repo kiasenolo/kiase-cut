@@ -76,6 +76,8 @@ class LiveSync(QObject):
         for cid, group, key, value in items:
             was = self.holds.get((cid, group, key))
             differs = differs or was is None or was.value != value
+        level = self.win.container()
+        self.holds.canvas = (level.get("width") or self.win.proj["width"], level.get("height") or self.win.proj["height"])
         for cid, group, key, value in items:
             self.holds.set((cid, group, key), value, source)
         if differs:

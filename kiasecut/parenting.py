@@ -176,7 +176,8 @@ def _at(c, by, T, W, H, names):
             own = compose(up, own, W, H)
         placed = dict(tf, **own)
         placed.pop("scale_link", None)
-        up = (own, project.pivot_shift(placed, t, W, H))
+        up = (own, project.pivot_shift(project.placed_tf(dict(propexpr.at(one, t, names), transform=placed), t, W, H),
+                                       t, W, H))
     return up
 
 

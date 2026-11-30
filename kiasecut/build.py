@@ -305,17 +305,24 @@ class Builder:
             k = curves.value(size, t) / size_ref if size_ref else 1.0   # animated font size
             w = bw * curves.value(sc, t) * k
             h = bh * curves.value(scy, t) * k
-            cx, cy = project.centre_px(tf, t, W, H)            # (中心點: turned about its pivot)
+            cx, cy = project.centre_px(project.placed_tf(c, t, W, H), t, W, H)      # (中心點: turned about its pivot)
             px, py = cx - w / 2, cy - h / 2
             o = min(1.0, max(0.0, curves.value(op, t)))
             return px, py, w, h, o
+
+        moved = []
+        tx = c.get("text")
+        if tx and tf.get("pivot_rel") and any(tf.get(k) for k in project.PIVOT_KEYS) and (
+                textvars.animated(tx) or any(curves.is_animated(v) for v in tx.values())):
+            # (a pivot measured in a box that changes: the rect is sampled all along the clip)
+            moved = [{"keys": [[0, 0, 0, 0, 0, 0], [c["duration_us"], 0, 0, 0, 0, 0]]}]
 
         out = ""
         if project.active_mask(c) and self.mask_mode == "native":
             out += self.native_mask(c["mask"], disp or (W, H), f0, f1, clip_start_us, off)
         out += self.filt("qtblend", {
             "rect": self.anim([x, y, sc, scy, op, size, rot, tf.get("pivot_x", 0.0), tf.get("pivot_y", 0.0),
-                               tf.get("anchor_x", 0.0), tf.get("anchor_y", 0.0)],
+                               tf.get("anchor_x", 0.0), tf.get("anchor_y", 0.0)] + moved,
                               f0, f1, rect, (0.02, 0.02, 0.02, 0.02, 0.0005),
                               clip_start_us, off),
             "rotation": self.anim([rot], f0, f1, lambda t: (curves.value(rot, t),), 0.005,

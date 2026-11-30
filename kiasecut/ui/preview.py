@@ -142,19 +142,6 @@ ZOOM_MIN, ZOOM_MAX = 0.05, 64.0   # view zoom, 1 = the canvas fits the widget
 _text_sizes = {}
 
 
-def text_size(spec, canvas_h):
-    """Text box (w, h) in canvas px at scale 1: its 文字框 when it has one (textlayout.boxed),
-    else the image drawn for it."""
-    key = json.dumps([spec, canvas_h, fonts.map_key()], sort_keys=True, default=str)
-    if key not in _text_sizes:
-        if textlayout.boxed(spec):
-            _text_sizes[key] = textlayout.frame_size(spec, canvas_h)
-        else:
-            im = textlayout.render(spec, 1.0, canvas_h)
-            _text_sizes[key] = (im.width, im.height)
-    return _text_sizes[key]
-
-
 def text_frame(spec, canvas_h):
     """The frame of a text node (w, h) in canvas px: its 文字框, else what the words take up without the drawing's margin
     (textlayout.frame_size) - the box its 錨點 is measured in, so ±0.5 is the frame's edge."""
@@ -168,7 +155,7 @@ def base_size(c, W, H, t):
     """On-canvas size of clip c at scale 1."""
     if c["type"] == "text":
         spec = textvars.spec_at(c["text"], t, render.TEXT_FIELDS)
-        return text_size(spec, H)
+        return textlayout.box_size(spec, H)
     if c["type"] == "compound":
         w, h = c["compound"]["width"], c["compound"]["height"]
     elif c.get("asset") or c.get("media", {}).get("width"):       # (a shape 0 wide is 0, not the canvas)
@@ -203,9 +190,11 @@ class Box:
     """A clip's outline on the canvas at one time (canvas px, y down)."""
 
     def __init__(self, c, W, H, t, shift=(0.0, 0.0)):
-        tf = c.get("transform") or {}
+        tf = project.placed_tf(c, t, W, H)                  # (中心點 / 錨點 in half-canvas units)
         v = lambda k, d: curves.value(tf.get(k, d), t)
         self.bw, self.bh = base_size(c, W, H, t)
+        # what the values dragged out of this box are in, per half-canvas unit: a text clip's box (project.own_pivot)
+        self.unit = (self.bw / (W / 2) or 1.0, self.bh / (H / 2) or 1.0) if c["type"] == "text" else (1.0, 1.0)
         self.s = v("scale", 1.0)
         self.sy = curves.value(tf.get("scale_y", tf.get("scale", 1.0)), t)
         self.clip = c
@@ -237,7 +226,8 @@ class Box:
         g = self.xf().map(QPointF(gx * self.bw / 2, gy * self.bh / 2))
         c0x = self.pos[0] - self.anchor[0] * self.W / 2              # (its centre before the pivot swings it)
         c0y = self.pos[1] + self.anchor[1] * self.H / 2
-        return {"anchor_x": round((g.x() - c0x) / (self.W / 2), 5), "anchor_y": round(-(g.y() - c0y) / (self.H / 2), 5),
+        return {"anchor_x": round((g.x() - c0x) / (self.W / 2) / self.unit[0], 5),
+                "anchor_y": round(-(g.y() - c0y) / (self.H / 2) / self.unit[1], 5),
                 "x": round((g.x() - self.ox - self.W / 2) / (self.W / 2), 5), "y": round((self.H / 2 - (g.y() - self.oy)) / (self.H / 2), 5)}
 
     def pivot_local(self):
@@ -1912,7 +1902,11 @@ class Preview(PenMixin, _Surface):
         c = json.loads(json.dumps(box.clip))
         for g, v in (vals.items() if group == "multi" else [(group, vals)]):
             holder = c if g == "clip" else edit.holder(c, g) if g.startswith(("fx:", "fxmask:", "fxsrc:", "place:")) else c.setdefault(g, {})
-            holder.update(edit.with_linked_scale(holder, v, box.t) if g == "transform" else v)
+            if g == "transform":
+                v = {k: project.own_pivot(c, k, x, box.t, box.W, box.H) for k, x in v.items()}
+                holder = c["transform"]
+                v = edit.with_linked_scale(holder, v, box.t)
+            holder.update(v)
         return box.moved(c)
 
     def masking(self, box):
@@ -2830,8 +2824,16 @@ class Preview(PenMixin, _Surface):
                 dx, dy = dx + grown[0], dy + grown[1]
             c, s = math.cos(box.rot), math.sin(box.rot)
             cx, cy = box.cx + dx * c - dy * s, box.cy + dx * s + dy * c
-            pdx, pdy = (box.pdx, box.pdy) if asset or framed else project.pivot_shift(
-                tf, box.t, box.W, box.H, scale=out["scale"], scale_y=out["scale_y"])
+            if framed and tf.get("pivot_rel"):                     # (中心點 / 錨點 are measured in the box: they grow too)
+                grown_tf = dict(project.placed_tf(box.clip, box.t, box.W, box.H))
+                for key, k in zip(project.PIVOT_KEYS, (kx, ky, kx, ky)):
+                    grown_tf[key] = curves.value(grown_tf.get(key, 0.0), box.t) * k
+                pdx, pdy = project.pivot_shift(grown_tf, box.t, box.W, box.H)
+            elif asset or framed:
+                pdx, pdy = box.pdx, box.pdy
+            else:
+                pdx, pdy = project.pivot_shift(project.placed_tf(box.clip, box.t, box.W, box.H), box.t, box.W, box.H,
+                                               scale=out["scale"], scale_y=out["scale_y"])
             out.update(x=box.x_at(cx, pdx), y=box.y_at(cy, pdy))
         if (asset or framed) and not out:
             del vals["transform"]
@@ -2847,8 +2849,8 @@ class Preview(PenMixin, _Surface):
         """anchor_x / anchor_y of a drag of the anchor (錨點) from d["m0"] to m: the diamond stays
         where 位置 puts it and the clip moves the other way; x / y are not touched."""
         a0 = d["a0"]
-        return {"anchor_x": round(a0[0] + (m.x() - d["m0"].x()) / (box.W / 2), 5),
-                "anchor_y": round(a0[1] - (m.y() - d["m0"].y()) / (box.H / 2), 5)}
+        return {"anchor_x": round((a0[0] + (m.x() - d["m0"].x()) / (box.W / 2)) / box.unit[0], 5),
+                "anchor_y": round((a0[1] - (m.y() - d["m0"].y()) / (box.H / 2)) / box.unit[1], 5)}
 
     def _grabs_pivot(self, box, m, k, mods):
         """Whether a press at m takes the pivot's ring: once it is off the centre, else with
@@ -2872,7 +2874,7 @@ class Preview(PenMixin, _Surface):
             near = min(spots, key=dist)
             if dist(near) <= tol:
                 q = near
-        px, py = round(q.x() / (box.W / 2), 5), round(-q.y() / (box.H / 2), 5)
+        px, py = round(q.x() / (box.W / 2) / box.unit[0], 5), round(-q.y() / (box.H / 2) / box.unit[1], 5)
         return {"pivot_x": px, "pivot_y": py}
 
     def _snap_scale(self, box, others, driven, anchor, ks, tied):

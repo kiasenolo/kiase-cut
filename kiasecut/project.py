@@ -30,7 +30,9 @@ clip     {id, type: image | video | audio | text | compound, name,
                      centre, y up, unscaled: it moves, turns and scales with it). x / y still
                      place its centre while it is not turned or scaled (pivot_shift); optional anchor_x,
                      anchor_y (錨點, the same units and frame): the point of the clip that x / y
-                     place - moving the anchor moves the clip the other way, not x / y
+                     place - moving the anchor moves the clip the other way, not x / y; a text clip
+                     with pivot_rel: true keeps these four in widths / heights of its box instead
+                     (±0.5: its edges, however big the words make it; placed_tf)
           camera: {on, fov, x, y, z, tx, ty, tz}            groups and compound clips, optional (camera.py): the clips
                      inside are planes in space seen by the camera (their transform's z, rot_x, rot_y), drawn far to near
                      with perspective; the project (and a compound's open level) can have one too
@@ -352,6 +354,67 @@ def anchored(g, track, t_us):
         return 0.0, 0.0
     ids = [id(t) for t in g["tracks"]]
     return (a[1], a[2]) if ids.index(id(track)) > ids.index(id(a[0])) else (0.0, 0.0)
+
+
+PIVOT_KEYS = ("pivot_x", "pivot_y", "anchor_x", "anchor_y")
+
+
+def pivot_size(c, t, W, H):
+    """(ux, uy): what one width / height of text clip c's box (textlayout.box_size, at scale 1, clip time t) is in
+    half-canvas units on a W x H canvas."""
+    from . import textlayout, textvars
+    spec = textvars.spec_at(c["text"], t, textlayout.ANIM_FIELDS + tuple(textlayout.DECOR))
+    bw, bh = textlayout.box_size(spec, H)
+    return max(bw, 1e-6) / (W / 2), max(bh, 1e-6) / (H / 2)
+
+
+def placed_tf(c, t, W, H):
+    """Clip c's transform as pivot_shift reads it, at clip time t: 中心點 and 錨點 in half-canvas units. A text clip with
+    pivot_rel keeps them in widths / heights of its box (±0.5: its edges, however big the words make it), worked out
+    here into plain numbers for time t; any other transform is returned as it is."""
+    tf = c.get("transform") or {}
+    if not tf.get("pivot_rel") or c.get("type") != "text":
+        return tf
+    values = [curves.value(tf.get(k, 0.0), t) for k in PIVOT_KEYS]
+    if not any(values):
+        return tf
+    ux, uy = pivot_size(c, t, W, H)
+    out = dict(tf, pivot_rel=False)
+    out.update((k, v * (ux if k.endswith("x") else uy)) for k, v in zip(PIVOT_KEYS, values))
+    return out
+
+
+def _plain_numbers(p):
+    """Whether parameter p is a number, or keys of numbers."""
+    values = [k[1] for k in p["keys"]] if curves.is_animated(p) else [p]
+    return all(isinstance(v, (int, float)) for v in values)
+
+
+def own_pivot(c, key, value, t, W, H):
+    """A value set from the interface for 中心點 / 錨點 (key) of clip c -> the number to store. For a text clip the
+    interface gives it in widths / heights of the box: a clip still in half-canvas units (from before pivot_rel) is
+    changed over first, in place, looking the same (at each key, its own size then; else at clip time t). One with an
+    expression (clip["expr"]) among the four stays as it is, and the value is turned into half-canvas units. Anything else: value."""
+    tf = c.get("transform")
+    if c.get("type") != "text" or key not in PIVOT_KEYS or tf is None or tf.get("pivot_rel"):
+        return value
+    if any(f"transform.{k}" in (c.get("expr") or {}) or not _plain_numbers(tf.get(k, 0.0)) for k in PIVOT_KEYS):
+        unit = pivot_size(c, t, W, H)[0 if key.endswith("x") else 1]
+        return value * unit if isinstance(value, (int, float)) else value
+    for k in PIVOT_KEYS:
+        if k not in tf:
+            continue
+        axis = 0 if k.endswith("x") else 1
+        if curves.is_animated(tf[k]):
+            keys = []
+            for key_ in tf[k]["keys"]:
+                u = pivot_size(c, key_[0], W, H)[axis]
+                keys.append([key_[0], key_[1] / u] + [h / u if i in (1, 3) else h for i, h in enumerate(key_[2:])])
+            tf[k] = dict(tf[k], keys=keys)
+        else:
+            tf[k] = tf[k] / pivot_size(c, t, W, H)[axis]
+    tf["pivot_rel"] = True
+    return value
 
 
 def pivot_shift(tf, t, W, H, scale=None, scale_y=None, rotation=None):

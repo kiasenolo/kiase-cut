@@ -45,8 +45,18 @@ def _holder(c, group):
         return None
 
 
+def _put(c, group, key, h, t, canvas, value):
+    """What a held value is stored as in clip copy c (project.own_pivot, which may change the copy over)."""
+    if group != "transform" or canvas is None or h.whole:         # (whole parameters are in the stored units already)
+        return value
+    if c.get("transform") is not None:
+        c["transform"] = dict(c["transform"])
+    return project.own_pivot(c, key, value, t, *canvas)
+
+
 class Holds:
     def __init__(self):
+        self.canvas = None         # (W, H) of the level the values are of
         self.values = {}           # name -> Held, in the order they were taken
         self.dups = {}             # {clip id: {x, y}}: copies being Alt-dragged on the canvas (drawn, no values yet)
 
@@ -85,9 +95,10 @@ class Holds:
         if mine:
             for c in project.walk_clips(view["tracks"]):
                 for group, key, h in mine.get(c["id"], ()):
+                    value = _put(c, group, key, h, 0, self.canvas, copy.deepcopy(h.value))
                     holder = _holder(c, group)
                     if holder is not None:
-                        holder[key] = copy.deepcopy(h.value)
+                        holder[key] = value
         rack_ = {g: h for (cid, g, _k), h in self.values.items() if cid == RACK}
         if rack_:
             view["rack"] = [dict(p, value=copy.deepcopy(rack_[p["id"]].value)) if p["id"] in rack_ else p
@@ -109,10 +120,11 @@ class Holds:
                 copied.add(field)
                 if out.get(field) is not None:
                     out[field] = copy.deepcopy(out[field])
+            value = _put(out, group, key, h, t, self.canvas, h.value)
             holder = _holder(out, group)
             if holder is None:
                 continue
-            holder[key] = copy.deepcopy(h.value) if h.whole else with_value(holder.get(key), t, h.value)
+            holder[key] = copy.deepcopy(value) if h.whole else with_value(holder.get(key), t, value)
         return out
 
     def tracks(self, tracks, time_of):

@@ -42,9 +42,7 @@ from PySide6.QtGui import QColor, QImage, QImageIOHandler, QImageReader, QPainte
 from . import assets, camera, components, curves, fonts, fx, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
 
 US = 1_000_000
-TEXT_FIELDS = ("size", "color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
-               "letter_spacing", "line_spacing", "italic_deg", "font_path", "align", "valign",
-               "box_w", "box_h", "path_offset") + tuple(textlayout.DECOR)
+TEXT_FIELDS = textlayout.ANIM_FIELDS + tuple(textlayout.DECOR)
 BIG = 1e5
 IMAGE_FILES = 600
 IMAGE_CACHE_BYTES = sysmem.scaled(1 << 30, 160 << 20)      # (pictures and their mip levels, decoded)
@@ -997,7 +995,7 @@ class Renderer:
         p.save()
         p.setOpacity(p.opacity() * opacity)
         p.setCompositionMode(BLEND_OPS.get(curves.value(c.get("blend", "normal"), t), QPainter.CompositionMode_SourceOver))
-        p.translate(*project.centre_px(tf, t, W, H))       # (中心點: about its pivot)
+        p.translate(*project.centre_px(project.placed_tf(c, t, W, H), t, W, H))       # (中心點: about its pivot)
         p.rotate(v("rotation", 0.0))                       # clockwise on a y-down canvas
         p.scale(sx * (-1 if tf.get("flip_h") else 1), sy * (-1 if tf.get("flip_v") else 1))
         mask = self.clip_mask(c, t)
@@ -1216,7 +1214,7 @@ class Renderer:
         dev = p.device()
         w, h = dev.width(), dev.height()
         p.save()
-        p.translate(*project.centre_px(tf, t, W, H))
+        p.translate(*project.centre_px(project.placed_tf(c, t, W, H), t, W, H))
         p.rotate(v("rotation", 0.0))
         p.scale(v("scale", 1.0), curves.value(tf.get("scale_y", tf.get("scale", 1.0)), t))
         wt = p.worldTransform()
@@ -1371,7 +1369,7 @@ def clip_world(c, t, W, H):
     """Clip space (centre origin, y down) -> canvas, as draw_clip places a clip at clip time t."""
     tf = c.get("transform") or {}
     v = lambda k, d: curves.value(tf.get(k, d), t)
-    return QTransform().translate(*project.centre_px(tf, t, W, H)).rotate(v("rotation", 0.0)) \
+    return QTransform().translate(*project.centre_px(project.placed_tf(c, t, W, H), t, W, H)).rotate(v("rotation", 0.0)) \
         .scale(v("scale", 1.0) * (-1 if tf.get("flip_h") else 1),
                curves.value(tf.get("scale_y", tf.get("scale", 1.0)), t) * (-1 if tf.get("flip_v") else 1))
 

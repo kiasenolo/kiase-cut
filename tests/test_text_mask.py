@@ -66,7 +66,7 @@ class TextMaskTests(unittest.TestCase):
         self.assertEqual(cut[:, W // 2 + 4:].sum(), 0)
 
     def test_boxed_text_mask_uses_its_frame(self):
-        """A 文字框's mask is placed in the frame the editor outlines (preview.text_size), not in
+        """A 文字框's mask is placed in the frame the editor outlines (textlayout.box_size), not in
         the drawn picture (which has a margin around it); other texts' in the picture."""
         r = render.Renderer()
         spec = dict(text_clip(box_w=60.0)["text"], box_w=60.0)

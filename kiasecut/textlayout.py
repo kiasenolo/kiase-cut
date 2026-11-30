@@ -22,6 +22,7 @@ Calibrated frame by frame against a Jianying export:
     round the text's frame, bg_pad_l / _r / _t / _b (left, right, top, bottom) further out -
     less than 0: inside it - with corners of bg_radius; a file with only bg_pad has it on every side); lengths in px of a 1080-high canvas at scale 1, colours [r, g, b, a] (DECOR)
 """
+import json
 import math
 import os
 
@@ -92,6 +93,12 @@ def with_fallback(f, ch, em):
             if has_glyph(g, ch):
                 return g
     return f
+
+
+# the text fields that can have keyframes, besides the words
+ANIM_FIELDS = ("size", "color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
+               "letter_spacing", "line_spacing", "italic_deg", "font_path", "align", "valign",
+               "box_w", "box_h", "path_offset")
 
 
 def _style_at(spec, i):
@@ -282,11 +289,9 @@ def _dilate(a, r):
     return out
 
 
-def render(spec, scale, canvas_h=1080):
-    """Render text spec at `scale` (1 = clip scale 1). Returns an RGBA image whose centre
-    is the text box centre (the 文字框's, when it has one)."""
-    lay = _layout(spec, scale, canvas_h)
-    lines, base_em, fw = lay["lines"], lay["base_em"], lay["fw"]
+def _margins(spec, scale, canvas_h, lay):
+    """What render draws round the laid-out text, and the size (W, H) of the image it makes for that."""
+    base_em = lay["base_em"]
     shear = math.tan(math.radians(spec.get("italic_deg", 0.0)))
     stroke_width = max(0, int(round(spec.get("stroke", 2.0) * canvas_h / 1080 * scale))) \
         if spec.get("stroke_on", False) else 0
@@ -295,6 +300,7 @@ def render(spec, scale, canvas_h=1080):
     px = canvas_h / 1080 * scale
     d = {k: spec.get(k, v) for k, v in DECOR.items()}
     shadow = d["shadow_on"] and _rgba(d["shadow_color"])[3] > 0
+    sx = sy = blur = 0.0
     if shadow:                                          # room for the shadow's offset and blur
         sx, sy, blur = d["shadow_x"] * px, d["shadow_y"] * px, max(0.0, d["shadow_blur"]) * px
         pad += int(math.ceil(max(abs(sx), abs(sy)) + 2 * blur))
@@ -309,8 +315,39 @@ def render(spec, scale, canvas_h=1080):
     else:
         W = int(math.ceil(2 * lay["half_w"])) + 2 * pad
         H = int(math.ceil(2 * lay["half_h"])) + 2 * pad
-    W += W % 2
-    H += H % 2
+    return dict(W=W + W % 2, H=H + H % 2, shear=shear, stroke_width=stroke_width, stroke_align=stroke_align, px=px,
+                d=d, shadow=shadow, sx=sx, sy=sy, blur=blur, pads=pads, geo=geo)
+
+
+_box_sizes = {}
+
+
+def box_size(spec, canvas_h=1080):
+    """(w, h) in canvas px, at scale 1, of a text clip's box - the one outlined on the preview, which its 中心點 and 錨點 are
+    measured in: the 文字框 when it has one, else the size of the image render makes for it."""
+    key = json.dumps([spec, canvas_h, fonts.map_key()], sort_keys=True, default=str)
+    got = _box_sizes.get(key)
+    if got is None:
+        lay = _layout(spec, 1.0, canvas_h)
+        if boxed(spec):
+            got = lay["fw"], lay["fh"]
+        else:
+            m = _margins(spec, 1.0, canvas_h, lay)
+            got = m["W"], m["H"]
+        if len(_box_sizes) > 4000:
+            _box_sizes.clear()
+        _box_sizes[key] = got
+    return got
+
+
+def render(spec, scale, canvas_h=1080):
+    """Render text spec at `scale` (1 = clip scale 1). Returns an RGBA image whose centre
+    is the text box centre (the 文字框's, when it has one)."""
+    lay = _layout(spec, scale, canvas_h)
+    lines, base_em, fw = lay["lines"], lay["base_em"], lay["fw"]
+    m = _margins(spec, scale, canvas_h, lay)
+    W, H, shear, stroke_width, stroke_align = (m[k] for k in ("W", "H", "shear", "stroke_width", "stroke_align"))
+    px, d, shadow, sx, sy, blur, pads, geo = (m[k] for k in ("px", "d", "shadow", "sx", "sy", "blur", "pads", "geo"))
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     dr = ImageDraw.Draw(im)
     glyph_mask = Image.new("L", im.size, 0) if stroke_width else None

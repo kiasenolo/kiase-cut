@@ -364,7 +364,8 @@ def section(title):
 
 
 class Inspector(QWidget):
-    pivot_units = None                              # (clip, clip time) -> (x, y): half-canvas units per object width / height
+    pivot_units = None                              # (clip, clip time) -> (x, y): what shows a stored 中心點 in widths / heights
+    pk, pk_text = {}, False
     scene_check = None                              # clip -> whether it is in a 攝影機 scene (its 3D fields show)
     parentChosen = Signal(list, object)             # clip ids, the clip to bind them to (None: unbind)
     parent_choices = []                             # [(clip id, name)] they can be bound to
@@ -1175,7 +1176,7 @@ class Inspector(QWidget):
         s.setSingleStep(step)
         s.setDecimals(dec)
         s.setKeyboardTracking(False)
-        s.edited.connect(lambda v: self._queue(key[0], key[1], v / (factor * self._unit(key))))
+        s.edited.connect(lambda v: self._queue(key[0], key[1], v / (factor * self._sent_unit(key))))
         s.lineEdit().setContextMenuPolicy(Qt.CustomContextMenu)
         s.lineEdit().customContextMenuRequested.connect(lambda pos, s=s, key=key: self._spin_menu(s, key, pos))
         if self.part == "main" and key[0] in ("transform", "text", "mask", "clip", "asset"):          # (drag a 參數 here)
@@ -1281,6 +1282,11 @@ class Inspector(QWidget):
         """How many shown units one stored unit is: 中心點 is stored in half-canvas units and shown in widths /
         heights of the object (0 the centre, ±0.5 its edges), at the main clip's size (pivot_units)."""
         return self.pk.get(key[1], 1.0) if key[0] == "transform" else 1.0
+
+    def _sent_unit(self, key):
+        """_unit for values on their way in or out as edits, not as stored: a text clip's 中心點 / 錨點 go as shown
+        (edit.pivot_value stores them)."""
+        return 1.0 if self.pk_text and key[0] == "transform" else self._unit(key)
 
     def _rows(self, form, group, rows, pairs):
         """Form rows for PARAMS rows; each (a, b, label) of pairs shares one row (X | Y)."""
@@ -2375,6 +2381,7 @@ class Inspector(QWidget):
                             [k["text"].get("stroke_align", "inside") for k in clips], clips, ts)
         easings = set()
         self.pk = {}
+        self.pk_text = bool(clips) and clips[0].get("type") == "text"
         if self.pivot_units is not None and c.get("transform") is not None:
             try:
                 ux, uy = self.pivot_units(clips[0], ts[0])
@@ -2639,7 +2646,7 @@ class Inspector(QWidget):
             r = rows.get(key)
             s = self.widgets.get((group, key))
             if r is not None and s is not None and not s.hasFocus():
-                s.show_value(round(v * r[6] * self._unit((group, key)), r[5]))
+                s.show_value(round(v * r[6] * self._sent_unit((group, key)), r[5]))
 
     def show_live_time(self, clip_id, start_us, duration_us, fps):
         """Start / length of a clip being dragged or trimmed on the timeline."""

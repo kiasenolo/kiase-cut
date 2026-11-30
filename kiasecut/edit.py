@@ -1373,8 +1373,17 @@ def _held_value(c, h, group, key, value):
     return value
 
 
+def pivot_value(level, clip_id, group, key, value, t):
+    """A value the interface is about to set -> the number to store: 中心點 / 錨點 of a text clip are given in widths /
+    heights of its box (project.own_pivot, which may change the clip over to those first)."""
+    if group != "transform" or key not in project.PIVOT_KEYS:
+        return value
+    return project.own_pivot(find(level, clip_id)[1], key, value, t, *_canvas(level))
+
+
 def write_held(proj, clip_id, group, key, value, t):
     """One value of a live edit, plain or its key at t (what 圓角 / scale linking adds is a value of its own there)."""
+    value = pivot_value(proj, clip_id, group, key, value, t)
     _, c = find(proj, clip_id)
     if not _valid_key(c, group, key):
         raise EditError(f"unknown {group} field {key}")
@@ -1391,6 +1400,7 @@ RECORD_BACK_US = 250_000          # how soon after a recording the value is back
 def record_param(proj, clip_id, group, key, samples, step_us):
     """Motion recording: the samples [(clip time, value)] taken while playing replace the keys of that stretch of an
     animated parameter (curves.record). One without keys gets the last value."""
+    samples = [(t, pivot_value(proj, clip_id, group, key, v, t)) for t, v in samples]
     _, c = find(proj, clip_id)
     if not _valid_key(c, group, key):
         raise EditError(f"unknown {group} field {key}")
@@ -2337,8 +2347,9 @@ def ungroup(root, level, group_id):
             ktf = k.get("transform")
             if ktf is not None:
                 ax, ay = moves[id(k)]                            # (中心點跟隨最下層物件: folded in)
-                kpx, kpy = _pivot(ktf)                           # (its own 中心點 scales with it)
-                kax, kay = _anchor(ktf)                          # (its own 錨點 does not: x / y place it)
+                ptf = project.placed_tf(k, 0, *_canvas(level))
+                kpx, kpy = _pivot(ptf)                           # (its own 中心點 scales with it)
+                kax, kay = _anchor(ptf)                          # (its own 錨點 does not: x / y place it)
                 ktf["x"] = _map_value(ktf.get("x", 0.0), lambda v: gx + gs * (v + ax) + (gs - 1) * kpx + (1 - gs) * kax)
                 ktf["y"] = _map_value(ktf.get("y", 0.0), lambda v: gy + gsy * (v + ay) + (gsy - 1) * kpy + (1 - gsy) * kay)
                 sx = ktf.get("scale", 1.0)
@@ -2383,7 +2394,7 @@ def move_out_of_group(root, level, clip_ids):
         c["start_us"] = every[c["id"]]
         dst = add_track(level, t["kind"])                         # (a picture on top of the pictures, a sound below the sounds)
         dst["clips"].append(c)
-        _refit(c, spaces[id(c)], [])
+        _refit(c, spaces[id(c)], [], _canvas(level))
         out.append(c)
     project.link(root)
     return out
@@ -2456,7 +2467,7 @@ def _space(level, track, t_us):
     return out
 
 
-def _refit(c, out_of, into):
+def _refit(c, out_of, into, canvas):
     """Clip c's place and size from the space inside the groups out_of to the space inside
     into (both _space lists, innermost first), the same on the canvas."""
     ktf = c.get("transform")
@@ -2467,8 +2478,9 @@ def _refit(c, out_of, into):
     ax = [a for _, a in out_of]
     tax = [a for _, a in reversed(into)]
 
-    piv = _pivot(ktf)                                             # (its 中心點 scales with it)
-    anc = _anchor(ktf)                                            # (its 錨點 does not)
+    ptf = project.placed_tf(c, 0, *canvas)
+    piv = _pivot(ptf)                                             # (its 中心點 scales with it)
+    anc = _anchor(ptf)                                            # (its 錨點 does not)
 
     def axis(v, i):
         for f, a in zip(fx, ax):
@@ -2568,7 +2580,7 @@ def move_into_group(root, level, clip_ids, group_id, track_id=None, start_us=Non
             g["tracks"].insert(len(g["tracks"]) if kind == "audio" else first_sound, dst)
         dst["clips"].append(c)
         _sort(dst)
-        _refit(c, spaces[id(c)], _space(level, dst, starts[c["id"]] + shift))
+        _refit(c, spaces[id(c)], _space(level, dst, starts[c["id"]] + shift), _canvas(level))
         out.append(c)
     project.link(root)
     return out

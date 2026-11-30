@@ -3022,8 +3022,11 @@ class MainWindow(QMainWindow):
         label = ("調整效果" if group.startswith("fx") else "調整素材" if group == "asset" else
                  "調整元件參數" if group == "params" else "調整" + self.PARAM_LABELS.get((group, key), "遮罩"))
         times = self.key_times(ids)
-        self.apply_each(label, lambda lvl, cid: edit.set_param(lvl, cid, group, key, value, times[cid]), ids,
-                        merge=("param", tuple(ids), group, key, round(times[ids[0]])))
+        values = {i[0]: i[3] for i in self.live_items(ids, group, key, value) if i[2] == key} \
+            if key in project.PIVOT_KEYS else {}
+        self.apply_each(label, lambda lvl, cid: edit.set_param(
+            lvl, cid, group, key, edit.pivot_value(lvl, cid, group, key, values.get(cid, value), times[cid]), times[cid]),
+            ids, merge=("param", tuple(ids), group, key, round(times[ids[0]])))
 
     def on_key_toggled(self, ids, group, key):
         """◆ (批量): when every clip it reaches has a keyframe there, remove them; else add the
@@ -3412,7 +3415,7 @@ class MainWindow(QMainWindow):
                 if g == "transform":
                     vals = self.own_numbers(level, cid, t, vals)
                 for key, v in vals.items():
-                    edit.set_param(level, cid, g, key, v, t)
+                    edit.set_param(level, cid, g, key, edit.pivot_value(level, cid, g, key, v, t), t)
 
         self.apply(label, set_all)
 
@@ -3518,10 +3521,25 @@ class MainWindow(QMainWindow):
         self.timeline._layout()
         self.timeline.select(c)
 
+    def pivot_across(self, main_id, c, times, key, value):
+        """中心點 / 錨點 typed for the main clip of a selection -> the same for clip c. The interface's units: widths /
+        heights of its own box for a text clip (each text gets the same: -0.5 is every one's own left edge), half-canvas
+        units for any other (between the two kinds: the same distance, measured on the text's box)."""
+        main = edit.find(self.container(), main_id)[1]
+        if main["type"] == c["type"] == "text":
+            return value
+        def half(k):                                       # (half-canvas units in one of the interface's)
+            if k["type"] != "text":
+                return 1.0
+            return project.pivot_size(k, times[k["id"]], self.preview.W, self.preview.H)[0 if key.endswith("x") else 1]
+        return value * half(main) / half(c)
+
     def pivot_units(self, c, t):
-        """(x, y): half-canvas units of 中心點 that are one width / height of clip c's picture (at scale 1, clip time
-        t) - the inspector shows the pivot in those, 0 the centre, ±0.5 the edges."""
+        """(x, y): what the inspector multiplies clip c's stored 中心點 / 錨點 by to show them in widths / heights of its
+        picture (at scale 1, clip time t): 0 the centre, ±0.5 the edges. A text clip with pivot_rel stores them so."""
         W, H = self.preview.W, self.preview.H
+        if c["type"] == "text" and c.get("transform", {}).get("pivot_rel"):
+            return 1.0, 1.0
         bw, bh = preview_base_size(c, W, H, t)
         return (W / 2) / max(bw, 1e-6), (H / 2) / max(bh, 1e-6)
 
@@ -5706,6 +5724,8 @@ class MainWindow(QMainWindow):
             if group == "asset" and not c.get("asset"):
                 continue
             vals = {key: value}
+            if group == "transform" and key in project.PIVOT_KEYS and cid != ids[0] and isinstance(value, (int, float)):
+                vals = {key: self.pivot_across(ids[0], c, times, key, value)}
             if group == "transform" and key in ("scale", "scale_y") + project.CORNERS:
                 holder = self.sync.holds.clip(c, times[cid]).get("transform") or {}
                 vals = edit.with_linked_radius(holder, edit.with_linked_scale(holder, vals, times[cid]))

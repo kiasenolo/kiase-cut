@@ -326,10 +326,16 @@ class FrameCache:
 
     def positions(self, geometry):
         """The positions of the frames kept at this geometry: every frame of a still stretch one of them stands for."""
-        out = [p for p, (g, _i, _n) in self.frames.items() if g == geometry]
-        for span in self.still:
-            if self._rep(span, geometry) is not None:
-                out += range(span[0], span[1])
+        out, stood = [], {}
+        for p, (g, _i, _n) in self.frames.items():
+            if g == geometry:
+                out.append(p)
+                span = self._span(p)
+                if span is not None:
+                    stood.setdefault(span, p)
+        for span, p in stood.items():                # (one look at each kept frame, not one per stretch: this is
+            self._reps.setdefault(span, p)           # sent while drawing ahead, under the interpreter's lock)
+            out += range(span[0], span[1])
         return out
 
 

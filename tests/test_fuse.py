@@ -9,17 +9,6 @@ import numpy as np  # noqa: E402
 
 from kiasecut import fuse, fx, nodegraph as ng  # noqa: E402
 
-_BIG = fx.BIG
-
-
-def setUpModule():
-    fx.BIG = 1 << 60                   # (a big shader is compiled ahead on a second context: in a test with no window that leaves the next compile failing; tools/make_wiki_demos.py does the same)
-
-
-def tearDownModule():
-    fx.BIG = _BIG                      # (set at import, it held for every module of a run that loads them all first: test_glrender's big filter failed)
-
-
 def engine():
     try:
         return fx.Engine()
@@ -29,6 +18,16 @@ def engine():
 
 class FuseTests(unittest.TestCase):
     W, H = 64, 48
+
+    def test_precompile_really_compiles(self):
+        """fx.precompile finds the GL functions of the engine's own context (an EGL one here): it silently did nothing,
+        so every compile held Python's lock - a fused chain of nodes stopped the whole window for seconds."""
+        if fx.use_gles():
+            self.skipTest("gles.py needs no precompile")
+        eng = engine()
+        self.assertTrue(fx.precompile(fx.shader_source(fx.get("builtin:nodes/exposure"))))
+        self.assertFalse(fx.precompile("#version 330\nvoid main() { nonsense }"))
+        self.assertEqual(eng.ctx.error, "GL_NO_ERROR")
 
     def picture(self):
         rng = np.random.default_rng(3)

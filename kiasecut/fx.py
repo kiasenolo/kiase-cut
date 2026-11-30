@@ -32,7 +32,8 @@ BUILTIN = "builtin:"
 MAX_PASSES = 256
 MAX_PARTICLES = 200000
 PARTICLE_COUNT = re.compile(r"^(\w+)(?:\*\((\w+)\+1\))?(?:\+\1\*(\w+))?$")           # count, count*(trail+1), count*(trail+1)+count*sub
-BIG = 40000                      # a filter this long is first compiled with Python's lock let go (precompile())
+BIG = 0                          # a filter longer than this is first compiled with Python's lock let go (precompile()): all of them - a cold
+                                 # compile takes hundreds of ms for some short ones too, and moderngl keeps the lock for all of it
 TYPES = ("float", "int", "bool", "color", "vec2", "vec3", "menu", "curve", "gradient")
 RESERVED = {"extra", "extra_", "pass_px", "src_px", "extra_px", "source", "original_", "resolution", "scene_m", "scene_f", "scene_z", "time", "progress", "frame", "scale", "pass_index", "output_index", "src",
             "original", "effect", "curve_ease", "gradient_eval", "unpremultiply", "premultiply", "limit8", "out8_", "rand", "uv_", "fragColor", "main"}
@@ -1525,31 +1526,50 @@ class Engine:
             pass
 
 
+def _gl_loader():
+    """name -> address of a GL function, for the context current on this thread, or None. (glcontext's own "detect" mode, which
+    this used to rely on, only knows GLX on Linux: with the EGL context the program makes, nothing was ever precompiled.)"""
+    import ctypes
+    if sys.platform.startswith("linux"):
+        for lib, current, address in (("libEGL.so.1", "eglGetCurrentContext", "eglGetProcAddress"),
+                                      ("libGL.so.1", "glXGetCurrentContext", "glXGetProcAddressARB")):
+            try:
+                dll = ctypes.CDLL(lib)
+                have, get = getattr(dll, current), getattr(dll, address)
+            except (OSError, AttributeError):
+                continue
+            have.restype, have.argtypes = ctypes.c_void_p, []
+            get.restype, get.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+            if have():
+                return lambda name, get=get: get(name.encode())
+        return None
+    try:
+        import glcontext
+        return glcontext.default_backend()(mode="detect", glversion=330).load
+    except Exception:
+        return None
+
+
 def precompile(source):
     """Compile and link VERTEX + source on this thread's current context through ctypes, which
     lets go of Python's lock while the driver works. moderngl keeps the lock, and the first
-    compile of a big filter can take the driver half a minute: every thread, the window too,
-    would stand still. The driver remembers what it compiled, so moderngl's own compile of the
-    same source right after is quick. Does nothing when the functions cannot be found."""
+    compile of a big filter (or of fused nodes) can take the driver seconds: every thread, the
+    window too, would stand still. The driver remembers what it compiled, so moderngl's own
+    compile of the same source right after is quick. Does nothing when the functions cannot be
+    found; whether the program linked."""
     import ctypes
     try:
-        import glcontext
-        gl = None
-        for backend in (glcontext.default_backend, lambda: glcontext.get_backend_by_name("egl")):
-            try:
-                gl = backend()(mode="detect", glversion=330)
-                break
-            except Exception:
-                continue
-        if gl is None:
-            return
+        load = _gl_loader()
+        if load is None:
+            return False
         uint, c_int = ctypes.c_uint, ctypes.c_int
+        functype = ctypes.WINFUNCTYPE if sys.platform == "win32" else ctypes.CFUNCTYPE
 
         def fn(name, res, *args):
-            addr = gl.load(name)
+            addr = load(name)
             if not addr:
                 raise OSError(name)
-            return ctypes.CFUNCTYPE(res, *args)(addr)
+            return functype(res, *args)(addr)
         create_shader = fn("glCreateShader", uint, uint)
         shader_source = fn("glShaderSource", None, uint, c_int, ctypes.POINTER(ctypes.c_char_p), ctypes.c_void_p)
         compile_shader = fn("glCompileShader", None, uint)
@@ -1560,7 +1580,7 @@ def precompile(source):
         delete_shader = fn("glDeleteShader", None, uint)
         delete_program = fn("glDeleteProgram", None, uint)
     except Exception:
-        return
+        return False
     prog = create_program()
     shaders = []
     for kind, text in ((0x8B31, VERTEX), (0x8B30, source)):          # GL_VERTEX_SHADER, GL_FRAGMENT_SHADER
@@ -1575,6 +1595,7 @@ def precompile(source):
     for sh in shaders:
         delete_shader(sh)
     delete_program(prog)
+    return bool(ok.value)
 
 
 def missing():

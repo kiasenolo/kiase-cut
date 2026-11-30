@@ -9,16 +9,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from kiasecut import fx, nodegraph as ng, nodemenu, noisedata  # noqa: E402
 
-_BIG = fx.BIG
-
-
-def setUpModule():
-    fx.BIG = 1 << 60                   # (a big shader is compiled ahead on a second context: in a test with no window that leaves the next compile failing; tools/make_wiki_demos.py does the same)
-
-
-def tearDownModule():
-    fx.BIG = _BIG                      # (set at import, it held for every module of a run that loads them all first: test_glrender's big filter failed)
-
 W, H = 64, 40
 NAMES = ["brick", "checker", "curl", "fractal_noise", "gabor", "gradient", "magic", "noise", "points", "voronoi", "voronoi_edge", "wave", "white_noise"]
 PTS = [(3, 5), (12, 40), (27, 17), (35, 58)]              # (row, column) of the 64 x 40 picture, top down

@@ -19,9 +19,17 @@ from test_align_space import APP, scene  # noqa: E402,F401
 def mouse(pv, kind, canvas_pt, button=Qt.LeftButton, mods=Qt.NoModifier):
     r = pv._rect()
     pt = QPointF(r.x() + canvas_pt[0] / pv.W * r.width(), r.y() + canvas_pt[1] / pv.H * r.height())
-    t = {"press": QEvent.MouseButtonPress, "move": QEvent.MouseMove, "release": QEvent.MouseButtonRelease}[kind]
+    t = {"press": QEvent.MouseButtonPress, "move": QEvent.MouseMove, "release": QEvent.MouseButtonRelease,
+         "double": QEvent.MouseButtonDblClick}[kind]
     e = QMouseEvent(t, pt, pt, button, button if kind != "move" else Qt.NoButton, mods)
-    {"press": pv.mousePressEvent, "move": pv.mouseMoveEvent, "release": pv.mouseReleaseEvent}[kind](e)
+    {"press": pv.mousePressEvent, "move": pv.mouseMoveEvent, "release": pv.mouseReleaseEvent,
+     "double": pv.mouseDoubleClickEvent}[kind](e)
+
+
+def double_click(pv, canvas_pt, mods=Qt.NoModifier):
+    """As Qt delivers one: a click, then the second press as a double click, then its release."""
+    for kind in ("press", "release", "double", "release"):
+        mouse(pv, kind, canvas_pt, mods=mods)
 
 
 class PathAsset(unittest.TestCase):
@@ -245,6 +253,131 @@ class MultiSelect(unittest.TestCase):
         pv.pen_toggle_closed()
         self.apply()
         self.assertFalse(edit.find(self.p, "k0")[1]["asset"]["paths"][0]["closed"])
+
+
+def smooth(nodes):
+    return [any(abs(v) > 1e-6 for v in n[2:6]) for n in nodes]
+
+
+class DoubleClickEditing(unittest.TestCase):
+    """雙擊控制點: its handles off and on, as Alt+click; the points here are corners at first."""
+    setUp, apply = MultiSelect.setUp, MultiSelect.apply
+
+    def nodes(self):
+        return [list(n) for sub in self.pv.pen["paths"] for n in sub["nodes"]]
+
+    def test_on_and_off(self):
+        pv = self.pv
+        double_click(pv, (800, 300))
+        self.assertEqual(smooth(self.nodes()), [False, True, False, False])
+        self.assertEqual(len(self.got), 1)                       # one edit
+        self.apply()
+        double_click(pv, (800, 300))
+        self.assertEqual(smooth(self.nodes()), [False] * 4)
+        self.assertEqual(len(self.got), 2)
+        self.assertEqual(len(self.nodes()), 4)
+        self.assertIsNotNone(pv.pen)
+
+    def test_all_selected_points_as_alt_click(self):
+        pv = self.pv
+        pv.pen["sel"] = {(0, 1), (0, 2)}
+        double_click(pv, (800, 600))
+        self.assertEqual(smooth(self.nodes()), [False, True, True, False])
+
+    def test_alt_held_toggles_once(self):
+        double_click(self.pv, (800, 300), Qt.AltModifier)
+        self.assertEqual(smooth(self.nodes()), [False, True, False, False])
+
+    def test_empty_space_ends_the_editing_as_a_click_does(self):
+        double_click(self.pv, (1500, 900))
+        self.assertIsNone(self.pv.pen)
+        self.assertEqual(self.got, [])
+
+    def test_a_segment_toggles_nothing(self):
+        pv = self.pv
+        double_click(pv, (600, 300))                             # a segment: a point is added (one click), no more
+        self.assertEqual(len(self.nodes()), 5)
+        self.assertEqual(len(self.got), 1)
+
+    def test_a_short_handle_over_its_point_does_not_hide_it(self):
+        pv = self.pv
+        pv.pen["paths"][0]["nodes"][1][2:6] = [-3.0, 0.0, 3.0, 0.0]
+        double_click(pv, (800, 300))
+        self.assertEqual(smooth(self.nodes()), [False] * 4)
+
+    def test_drawing_on_from_an_end_double_click_on_empty_ends_it(self):
+        pv = self.pv
+        mouse(pv, "press", (400, 600), mods=Qt.ControlModifier)
+        mouse(pv, "release", (400, 600), mods=Qt.ControlModifier)
+        self.assertEqual(pv.pen["cur"], 0)
+        double_click(pv, (200, 800))
+        self.assertIsNone(pv.pen["cur"])
+        self.assertEqual(len(self.nodes()), 5)
+
+
+class DoubleClickMask(unittest.TestCase):
+    def test_a_path_masks_points_toggle_too(self):
+        p, pv = scene((960, 540))
+        pv.resize(1000, 600)
+        pv.set_mask_mode(True)
+        self.assertTrue(pv.pen_begin(mask_for="k0"))
+        made = []
+        pv.maskPathDrawn.connect(lambda cid, paths: made.append(paths))
+        for at in ((700, 400), (1200, 400), (1200, 700)):
+            mouse(pv, "press", at)
+            mouse(pv, "release", at)
+        double_click(pv, (1200, 400))                            # while drawing
+        self.assertEqual(smooth(pv.pen["paths"][0]["nodes"]), [False, True, False])
+        double_click(pv, (800, 800))                             # empty space: the mask's path is done
+        self.assertIsNone(pv.pen)
+        edit.set_mask_path(p, "k0", made[0])
+        pv.set_scene(p, 0, "k0", {"k0"})
+        got = []
+        pv.paramsCommitted.connect(lambda cid, g, v: got.append((g, v)))
+        self.assertTrue(pv.pen_edit_mask())
+        before = smooth(pv.pen["paths"][0]["nodes"])
+        double_click(pv, (700, 400))                             # while editing
+        self.assertEqual(smooth(pv.pen["paths"][0]["nodes"])[0], not before[0])
+        self.assertEqual(got[-1][0], "mask")
+
+
+class DoubleClickDrawing(unittest.TestCase):
+    def setUp(self):
+        self.p, self.pv = scene((100, 100))
+        self.pv.resize(1000, 600)
+        self.done = []
+        self.pv.penFinished.connect(lambda paths: self.done.append(paths))
+        self.pv.pen_begin()
+        for at in ((300, 300), (900, 300), (900, 700)):
+            mouse(self.pv, "press", at)
+            mouse(self.pv, "release", at)
+
+    def test_on_empty_space_ends_the_path_with_a_point_there(self):
+        double_click(self.pv, (300, 800))
+        self.assertIsNone(self.pv.pen)
+        self.assertEqual([(round(n[0]), round(n[1])) for n in self.done[0][0]["nodes"]],
+                         [(300, 300), (900, 300), (900, 700), (300, 800)])
+
+    def test_on_a_point_toggles_it_and_the_drawing_goes_on(self):
+        double_click(self.pv, (900, 300))
+        self.assertEqual(self.done, [])
+        nodes = self.pv.pen["paths"][0]["nodes"]
+        self.assertEqual(len(nodes), 3)                          # no point added on top of it
+        self.assertEqual(smooth(nodes), [False, True, False])
+        self.assertEqual(self.pv.pen["cur"], 0)
+        double_click(self.pv, (900, 300))
+        self.assertEqual(smooth(self.pv.pen["paths"][0]["nodes"]), [False] * 3)
+
+    def test_on_the_last_point_toggles_it_too(self):
+        double_click(self.pv, (900, 700))
+        nodes = self.pv.pen["paths"][0]["nodes"]
+        self.assertEqual((len(nodes), smooth(nodes)[2]), (3, True))
+
+    def test_on_the_first_point_closes_as_a_click_does(self):
+        double_click(self.pv, (300, 300))
+        self.assertEqual(len(self.done), 1)
+        self.assertTrue(self.done[0][0]["closed"])
+        self.assertEqual(smooth(self.done[0][0]["nodes"]), [False] * 3)
 
 
 class Booleans(unittest.TestCase):

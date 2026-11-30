@@ -3,14 +3,15 @@
 P with the mouse over the preview (or the 鋼筆 button) starts a new path: a click puts a corner point, a click and drag a smooth
 one (the drag pulls its out handle, the in handle mirrors it; Alt: only the out one), Shift keeps the next point to a 45° step
 from the last, a click on the first point closes the path (a fill), Enter / double click / the right button ends an open one (a
-line), Backspace takes the last point back, Enter or Esc ends it and keeps it. It becomes a "path" built-in asset clip (assets.path_params) at the
+line), a double click on a point already there toggles it (corner / smooth) and the drawing goes on, Backspace takes the last point
+back, Enter or Esc ends it and keeps it. It becomes a "path" built-in asset clip (assets.path_params) at the
 playhead, which has the usual fill / outline / colour parameters.
 
 A path clip is edited with a double click on it (or Enter with it selected). A clip has one or more paths (parts, holes show
 where they overlap). Points: click selects one (Shift+click adds or takes out), a drag from empty space boxes some in (Shift: added),
 dragging a selected point moves all selected ones, arrow keys move them by a pixel (Shift: ten), Delete takes them out, Ctrl+A
 selects all. Handles: drag one (a smooth point keeps its handles in line, Alt breaks that). A click on a segment adds a point,
-Alt+click on a point toggles corner / smooth (all selected ones). Ctrl+click on the end of an open path goes on drawing from it
+Alt+click or a double click on a point toggles corner / smooth (all selected ones). Ctrl+click on the end of an open path goes on drawing from it
 (a click on the first point closes it, on the end of another open path joins the two), Shift+click on empty space starts a
 new part. Enter / Esc end the drawing, then the tool; a click on another clip ends it and picks that clip. Every change is one
 edit (paramsCommitted, group "multi": the paths, the frame they fill and where it sits).
@@ -514,6 +515,11 @@ class PenMixin:
                 return ("seg", pi) + seg
         return None
 
+    def _pen_point_at(self, m, k):
+        """(path, node) of the point under canvas point m (whatever handles lie over it), or None."""
+        return next(((pi, ni) for pi, sub in enumerate(self.pen["paths"]) for ni, n in enumerate(sub["nodes"])
+                     if self._near(QPointF(n[0], n[1]), m, k)), None)
+
     @staticmethod
     def _is_end(sub, ni):
         return not sub["closed"] and ni in (0, len(sub["nodes"]) - 1)
@@ -540,6 +546,7 @@ class PenMixin:
             return
         if e.button() != Qt.LeftButton:
             return
+        pen["first"] = None                                         # (what a double click that follows is about)
         paths = pen["paths"]
         if pen["cur"] is not None:                                  # drawing into a path
             sub = paths[pen["cur"]]
@@ -562,6 +569,8 @@ class PenMixin:
                             self._pen_commit()
                             self.update()
                             return
+            under = self._pen_point_at(m, k)
+            pen["first"] = ("added", pen["cur"], len(nodes), under)
             p = self._pen_snap(m, mods)
             nodes.append([p.x(), p.y(), 0.0, 0.0, 0.0, 0.0])
             pen["drag"] = {"kind": "new", "p": pen["cur"], "i": len(nodes) - 1, "m0": m, "moved": False}
@@ -569,6 +578,9 @@ class PenMixin:
             self.update()
             return
         hit = self._pen_hit(m, k)                                   # editing
+        at = self._pen_point_at(m, k)
+        if at is not None and not mods & (Qt.AltModifier | Qt.ControlModifier | Qt.ShiftModifier):
+            pen["first"] = ("point",) + at
         if hit is None:
             if mods & Qt.ShiftModifier:                             # a new part
                 p = self._pen_snap(m, Qt.NoModifier)
@@ -597,10 +609,7 @@ class PenMixin:
             if mods & Qt.ControlModifier and self._is_end(sub, ni):
                 self._pen_continue(pi, ni)
             elif mods & Qt.AltModifier:
-                targets = pen["sel"] if (pi, ni) in pen["sel"] else {(pi, ni)}
-                for tp, tn in targets:
-                    toggle_smooth(paths[tp]["nodes"], paths[tp]["closed"], tn)
-                pen["sel"] = set(targets)
+                self._pen_toggle(pi, ni)
                 self._pen_commit()
             elif mods & Qt.ShiftModifier:
                 pen["sel"] ^= {(pi, ni)}
@@ -681,8 +690,34 @@ class PenMixin:
             self._pen_commit()
         self.update()
 
+    def _pen_toggle(self, pi, ni):
+        """Corner / smooth of point (pi, ni), and with it of every selected one when it is selected."""
+        pen = self.pen
+        targets = pen["sel"] if (pi, ni) in pen["sel"] else {(pi, ni)}
+        for tp, tn in targets:
+            toggle_smooth(pen["paths"][tp]["nodes"], pen["paths"][tp]["closed"], tn)
+        pen["sel"] = set(targets)
+
     def pen_double_click(self, e):
-        if self.pen["cur"] is not None:
+        """On a point: its handles off / on, as Alt+click. While drawing, anywhere else: the path ends. The first of the
+        two clicks has been taken as any click (pen_press, which noted what it was on)."""
+        pen = self.pen
+        if e.button() != Qt.LeftButton:
+            return
+        first, pen["first"] = pen.get("first"), None
+        plain = not e.modifiers() & (Qt.AltModifier | Qt.ControlModifier | Qt.ShiftModifier)    # (Alt: the click toggled)
+        if pen["cur"] is None:
+            if plain and first and first[0] == "point" and pen["edit"] is not None:
+                self._pen_toggle(*first[1:])
+                self._pen_commit()
+                self.update()
+        elif plain and first and first[0] == "added" and first[3] is not None:
+            _, p, added, under = first
+            del pen["paths"][p]["nodes"][added]                     # the point the first click put on top of it
+            pen["sel"] = set()
+            self._pen_toggle(*under)
+            self.update()
+        else:
             self._pen_finish()
 
     def pen_key(self, e):

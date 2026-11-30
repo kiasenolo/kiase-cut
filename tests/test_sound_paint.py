@@ -1,6 +1,6 @@
-"""What the 聲音 page and its pictures cost to paint again (a splitter or the wheel repaints them at every step):
-the page says it hides the editor under it, an effect's curves are worked out once and kept, and a spectrum is
-drawn with a point a pixel, not one for every bin."""
+"""The 聲音 page and its pictures when painted again (a splitter or the wheel repaints them at every step): an
+effect's curves are worked out once and kept, a spectrum is drawn with two points a pixel at most, not one for every bin,
+and the editor under the page never shows through it."""
 import os
 import sys
 import tempfile
@@ -11,12 +11,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np  # noqa: E402
-from PySide6.QtCore import QEvent, QObject, QSettings  # noqa: E402
+from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtGui import QImage  # noqa: E402
 QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, tempfile.mkdtemp())
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 from kiasecut import dsp, soundfx  # noqa: E402
+from kiasecut.ui import look  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from kiasecut.ui.sound_visuals import Analysis, Response  # noqa: E402
 from kiasecut.ui.sounddialog import BoxSpectrum  # noqa: E402
@@ -28,22 +30,14 @@ MainWindow.app_root = lambda self: HOME
 MainWindow.default_library_root = lambda self: os.path.join(HOME, "Library")
 
 
-class Painted(QObject):
-    """The widgets painted while it is installed."""
-
-    def __init__(self):
-        super().__init__()
-        self.seen = []
-
-    def eventFilter(self, obj, e):
-        if e.type() == QEvent.Paint:
-            self.seen.append(obj)
-        return False
-
-
 def settle():
     for _ in range(5):
         APP.processEvents()
+
+
+def pixels(image):
+    im = image.convertToFormat(QImage.Format_RGB32)
+    return np.frombuffer(im.constBits(), np.uint8).reshape(im.height(), im.width(), 4).astype(int).copy()
 
 
 @unittest.skipIf(dsp.error(), "the sound effects library is not here")
@@ -89,21 +83,44 @@ class CurveTests(unittest.TestCase):
             self.assertAlmostEqual(path.elementAt(i).y, self.view.y_of(float(db[i])), places=3)
 
 
+class ClosedShapeTests(unittest.TestCase):
+    """What is filled under a curve starts and ends at the bottom: without its start it was filled up to a
+    slanting line from the right end to the curve's first point."""
+
+    def ends(self, path, w, h):
+        first, last = path.elementAt(0), path.elementAt(path.elementCount() - 1)
+        self.assertEqual((first.x, first.y), (0, h))
+        self.assertEqual((last.x, last.y), (w, h))
+
+    def test_the_spectrum(self):
+        self.ends(Analysis().path(300, 100), 300, 100)
+
+    def test_the_spectrum_of_a_level_node(self):
+        w = BoxSpectrum()
+        w.setMinimumSize(0, 0)
+        w.resize(200, 100)
+        self.ends(w._line(np.full(1025, -40.0)), 200, 100)
+
+
 class SpectrumLineTests(unittest.TestCase):
-    def test_a_point_a_pixel_and_the_loudest_of_it(self):
+    def test_two_points_a_pixel_at_most_and_the_loudest_of_it(self):
         w = BoxSpectrum()
         w.setMinimumSize(0, 0)
         w.resize(200, 100)
         levels = np.full(1025, -80.0)
         levels[600] = -3.0                          # (one loud bin among many that share its pixel)
         path = w._line(levels)
-        self.assertLessEqual(path.elementCount(), 200 + 3)
+        self.assertLessEqual(path.elementCount(), 2 * 200 + 4)
         tops = [path.elementAt(i).y for i in range(path.elementCount())]
         self.assertAlmostEqual(min(tops), w.y_of(-3.0), places=3)
 
 
 class PageTests(unittest.TestCase):
-    def test_repainting_the_page_leaves_the_editor_under_it_alone(self):
+    @classmethod
+    def setUpClass(cls):                    # (the program's own look: without it Qt clips what the real window does not)
+        look.apply(APP)
+
+    def test_nothing_of_the_editor_under_the_page_shows_through_it(self):
         win = MainWindow()
         self.addCleanup(win.close)
         self.addCleanup(setattr, win, "dirty", False)
@@ -114,19 +131,26 @@ class PageTests(unittest.TestCase):
         win.set_audio_page(True)
         settle()
         page = win.audio_page
-        painted = Painted()
-        APP.installEventFilter(painted)
-        self.addCleanup(APP.removeEventFilter, painted)
-        page.repaint()
-        page.update()
+        under = [w for w in win.findChildren(QWidget) if w is not page and not page.isAncestorOf(w)
+                 and not w.isWindow() and w.isVisible()
+                 and not any(w is bar or bar.isAncestorOf(w) for bar in (win.menuBar(), win.statusBar()))]
+        self.assertGreater(len(under), 50)
+        for w in under:                     # (each asks to be painted again, as it does when what it shows changes)
+            w.update()
+            settle()
+        shown = pixels(win.screen().grabWindow(win.winId()).toImage())      # (what the window holds)
+        right = pixels(win.grab().toImage())                                # (all of it painted anew, in order)
+        top, bottom = page.y(), page.y() + page.height()
+        wrong = (np.abs(shown - right).max(axis=2) > 12)[top:bottom]
+        self.assertEqual(int(wrong.sum()), 0)
+        quiet = list(page._quiet)
+        self.assertTrue(quiet)
+        win.set_audio_page(False)           # (back on the editor's page they are painted again)
         settle()
-        under = [w for w in painted.seen if isinstance(w, QWidget) and w.window() is win and w is not win
-                 and w is not page and not page.isAncestorOf(w)
-                 and not win.menuBar().isAncestorOf(w) and w is not win.menuBar()
-                 and not win.statusBar().isAncestorOf(w) and w is not win.statusBar()
-                 and w.mapTo(win, w.rect().center()).y() in range(page.y(), page.y() + page.height())]
-        self.assertIn(page, painted.seen)
-        self.assertEqual(sorted({type(w).__name__ for w in under}), [])
+        self.assertEqual([type(w).__name__ for w in quiet if not w.updatesEnabled()], [])
+        shown = pixels(win.screen().grabWindow(win.winId()).toImage())
+        right = pixels(win.grab().toImage())
+        self.assertEqual(int((np.abs(shown - right).max(axis=2) > 12)[top:bottom].sum()), 0)
 
 
 if __name__ == "__main__":

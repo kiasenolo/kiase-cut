@@ -14,8 +14,9 @@ import math
 import os
 
 import numpy as np
+import shiboken6
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSlider, QSplitter,
                                QVBoxLayout, QWidget)
@@ -33,7 +34,6 @@ from .meter import FADER_HI, FADER_LO, Bars, Fader, to_db
 US = 1_000_000
 RATE = 48000
 STRIP_W = 104
-BACKGROUND = "#0d0d0d"
 KIND_COLOR = {"track": "#3f8a5a", "bus": "#3f6fa8", "master": "#a8473f", "clip": "#b3702f"}
 STRIP_COLORS = (("紅", "#b5433c"), ("橙", "#c2762c"), ("黃", "#c9b23a"), ("綠", "#3f8a5a"), ("青", "#2f8f95"),
                 ("藍", "#3f6fa8"), ("紫", "#7255a8"), ("粉紅", "#a84f83"), ("灰", "#66666e"))
@@ -763,10 +763,12 @@ class AudioPage(QWidget):
         self.folded = set()                     # effect ids folded shut in the panel
         self.bands = {}                         # EQ effect id -> the band whose parameters show
         self.strips = {}                        # target -> Strip
+        self._quiet = []                        # widgets under the page not painted while it is open (_quiet_under)
         self.setObjectName("audiopage")
-        # (it hides the editor's panels altogether, and says so: unsaid, they were all painted again under it for
-        # every repaint of the page - a splitter being dragged, a meter, the time)
-        self.setAttribute(Qt.WA_OpaquePaintEvent)
+        # (never WA_OpaquePaintEvent, though it hides the editor's panels altogether: it would spare painting them
+        # under it, but then each that changes is painted over the page - Qt does not clip them to it)
+        self.setAutoFillBackground(True)
+        self.setAttribute(Qt.WA_StyledBackground)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -859,6 +861,7 @@ class AudioPage(QWidget):
         self.vsplit.setStretchFactor(0, 1)
         self.vsplit.setSizes([460, 400])
         lay.addWidget(self.vsplit, 1)
+        self.setStyleSheet("QWidget#audiopage { background: #0d0d0d; }")
         for key, split in (("audio/vsplit", self.vsplit), ("audio/hsplit", self.hsplit), ("audio/right", self.right),
                            ("audio/mixsplit", self.mixsplit)):
             state = win.settings().value(key)
@@ -874,14 +877,29 @@ class AudioPage(QWidget):
         self.hide()
 
     # -- where it lies ----------------------------------------------------------------------------------
-    def paintEvent(self, e):
-        QPainter(self).fillRect(e.rect(), QColor(BACKGROUND))
-
     def place(self):
         win = self.win
         top = win.menuBar().height() if win.menuBar().isVisible() else 0
         bottom = win.statusBar().height() if win.statusBar().isVisible() else 0
         self.setGeometry(0, top, win.width(), max(0, win.height() - top - bottom))
+
+    def _quiet_under(self):
+        """The editor's widgets under the page that fill themselves (the transport's times, a meter) are not painted
+        while it is open: Qt painted each over the page whenever it changed."""
+        win = self.win
+        shown_beside = (win.menuBar(), win.statusBar())
+        for w in win.findChildren(QWidget):
+            if w.testAttribute(Qt.WA_OpaquePaintEvent) and w.updatesEnabled() and w.window() is win \
+                    and w is not self and not self.isAncestorOf(w) \
+                    and not any(w is bar or bar.isAncestorOf(w) for bar in shown_beside):
+                w.setUpdatesEnabled(False)
+                self._quiet.append(w)
+
+    def _wake_under(self):
+        quiet, self._quiet = self._quiet, []
+        for w in quiet:
+            if shiboken6.isValid(w):
+                w.setUpdatesEnabled(True)           # (it paints itself again)
 
     def eventFilter(self, obj, e):
         if obj is self.win and e.type() == QEvent.Resize and self.isVisible():
@@ -894,6 +912,7 @@ class AudioPage(QWidget):
         self.place()
         self.show()
         self.raise_()
+        self._quiet_under()
         self.tick.start()
         clip = self.win.timeline.selected
         if clip is not None and soundedit.sounding(clip):
@@ -904,6 +923,7 @@ class AudioPage(QWidget):
     def close_page(self):
         self.tick.stop()
         self.hide()
+        self._wake_under()
 
     # -- what is edited ---------------------------------------------------------------------------------
     def level(self):
@@ -1280,6 +1300,7 @@ class AudioPage(QWidget):
         """After an edit, an undo, a level change or a new project."""
         if not self.isVisible():
             return
+        self._quiet_under()                         # (a new project may have made new ones)
         if not self.win.proj:
             self.target, self.picked = None, []
             self.close_graph()

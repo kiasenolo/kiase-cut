@@ -148,16 +148,18 @@ class BoxSpectrum(QWidget):
             self.update()
 
     def _line(self, levels):
-        """The path of a spectrum: of the bins that fall on one pixel, the loudest (there are some two thousand of
-        them, and most of them share a pixel)."""
+        """The path of a spectrum: of the bins that fall on one pixel, the loudest and the quietest (there are some
+        two thousand bins, and most of them share a pixel: a line through all of them looks the same)."""
         w, h = self.width(), self.height()
         hz = np.arange(len(levels)) * soundmeter.RATE / soundmeter.N
         shown = np.nonzero((hz >= LO) & (hz <= HI))[0]
         xs = w * np.log(hz[shown] / LO) / np.log(HI / LO)
         first = np.flatnonzero(np.diff(xs.astype(int), prepend=-1))
-        loudest = np.maximum.reduceat(levels[shown], first)
+        both = np.stack([np.maximum.reduceat(levels[shown], first), np.minimum.reduceat(levels[shown], first)], axis=1)
+        keep = np.ones(both.shape, bool)
+        keep[:, 1] = np.diff(first, append=len(shown)) > 1          # (a pixel with one bin: one point)
         path = QPainterPath(QPointF(0, h))
-        line_through(path, xs[first], self.y_of(np.maximum(VIEW_BOTTOM, loudest)))
+        line_through(path, np.repeat(xs[first], 2)[keep.ravel()], self.y_of(np.maximum(VIEW_BOTTOM, both[keep])))
         path.lineTo(QPointF(w, h))
         return path
 

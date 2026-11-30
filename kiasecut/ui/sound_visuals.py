@@ -43,6 +43,7 @@ class Since:
 def line_through(path, xs, ys):
     """Lines to the places (xs, ys: arrays) added to path - in one call: a call for each point was most of what
     drawing a curve cost."""
+    path.lineTo(float(xs[0]), float(ys[0]))         # (first: joined to a path that is only a start, Qt drops the start)
     path.connectPath(_polyline(xs, ys))
 
 

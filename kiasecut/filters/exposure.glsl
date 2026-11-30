@@ -11,5 +11,5 @@ vec4 effect(vec2 uv) {
     float sh = 1.0 - smoothstep(0.0, 0.55, l);
     float hl = smoothstep(0.45, 1.0, l);
     rgb += shadows * 0.35 * sh + highlights * 0.35 * hl;
-    return premultiply(vec4(clamp(rgb, 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(rgb), c.a));
 }

@@ -34,8 +34,8 @@
 
 vec2 res() { return resolution; }
 
-vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
-vec3 lin_to_srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 srgb_to_lin(vec3 c) { return mix(c / 12.92, pow(max((c + 0.055) / 1.055, 0.0), vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 lin_to_srgb(vec3 c) { c = limit8(c); return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 
 vec4 input_tex(vec2 uv) {
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
@@ -325,7 +325,7 @@ vec4 f1_3_0(vec2 uv) {
 vec4 effect(vec2 uv_in) {
     vec2 uv = vec2(uv_in.x, (FLIP_Y != 0) ? 1.0 - uv_in.y : uv_in.y);
     vec4 c = f1_3_0(uv);
-    float a = clamp(c.a, 0.0, 1.0);
+    float a = limit8(c.a);
     vec3 rgb = c.rgb;
 #if COMPOSITE_OVER_SCREEN
     vec4 s = input_tex(uv);
@@ -333,7 +333,7 @@ vec4 effect(vec2 uv_in) {
     a = a + s.a * (1.0 - a);
 #endif
 #if LINEARIZE
-    rgb = (a > 0.0) ? lin_to_srgb(rgb / a) * a : vec3(0.0);
+    rgb = (a != 0.0) ? lin_to_srgb(rgb / a) * a : vec3(0.0);
 #endif
-    return vec4(min(clamp(rgb, 0.0, 1.0), vec3(a)), a);
+    return vec4(limit8(rgb, a), a);
 }

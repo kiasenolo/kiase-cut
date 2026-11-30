@@ -17,5 +17,5 @@ vec4 effect(vec2 uv) {
     vec2 at = uv + d / r / asp * h * amplitude / resolution.y;
     vec4 c = src(at);
     float shine = cos(phase) * exp(-r * decay * 3.0) * amplitude / 80.0;   // the slopes catch a little light
-    return vec4(clamp(c.rgb + shine * 0.25 * c.a, 0.0, c.a), c.a);
+    return vec4(limit8(c.rgb + shine * 0.25 * c.a, c.a), c.a);
 }

@@ -13,5 +13,5 @@ vec4 effect(vec2 uv) {
     vec3 tone = mix(shadows.rgb, highlights.rgb, k);
     vec3 rgb = mix(c.rgb, c.rgb * tone * 2.0, amount * 0.6);
     rgb += l - dot(rgb, w);                                // as bright as before
-    return premultiply(vec4(clamp(rgb, 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(rgb), c.a));
 }

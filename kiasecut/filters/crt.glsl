@@ -26,5 +26,5 @@ vec4 effect(vec2 uv) {
     vec2 e = at * (1.0 - at);
     float v = pow(clamp(e.x * e.y * 20.0, 0.0, 1.0), vignette * 0.6);
     float edge = smoothstep(0.0, 0.006, min(min(at.x, 1.0 - at.x), min(at.y, 1.0 - at.y)));
-    return vec4(min(rgb * v, vec3(c.a)), c.a) * edge;
+    return vec4(limit8(rgb * v, c.a), c.a) * edge;
 }

@@ -7,5 +7,5 @@ vec4 effect(vec2 uv) {
     vec4 c = unpremultiply(src(uv));
     vec3 gain = vec3(1.0 + 0.3 * temperature, 1.0 + 0.05 * temperature, 1.0 - 0.3 * temperature);
     gain *= vec3(1.0 + 0.12 * tint, 1.0 - 0.2 * tint, 1.0 + 0.12 * tint);
-    return premultiply(vec4(clamp(c.rgb * gain, 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(c.rgb * gain), c.a));
 }

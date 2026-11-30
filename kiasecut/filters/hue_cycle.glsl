@@ -23,5 +23,5 @@ vec4 effect(vec2 uv) {
     vec3 rgb = hue_rotate(c.rgb, deg);
     float l = dot(rgb, vec3(0.299, 0.587, 0.114));
     rgb = mix(vec3(l), rgb, saturation);
-    return premultiply(vec4(clamp(rgb, 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(rgb), c.a));
 }

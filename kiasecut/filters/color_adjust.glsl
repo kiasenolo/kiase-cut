@@ -20,5 +20,5 @@ vec4 effect(vec2 uv) {
     float l = dot(rgb, vec3(0.299, 0.587, 0.114));
     rgb = mix(vec3(l), rgb, saturation);
     rgb = (rgb - 0.5) * contrast + 0.5 + brightness;
-    return premultiply(vec4(clamp(rgb, 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(rgb), c.a));
 }

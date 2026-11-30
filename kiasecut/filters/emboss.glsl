@@ -11,6 +11,6 @@ vec4 effect(vec2 uv) {
     vec4 c = src(uv);
     vec3 w = vec3(0.299, 0.587, 0.114);
     float relief = (dot(src(uv - o).rgb, w) - dot(src(uv + o).rgb, w)) * strength;
-    if (keep_color) return vec4(clamp(c.rgb + relief * c.a, 0.0, c.a), c.a);
-    return vec4(vec3(clamp(0.5 + relief, 0.0, 1.0)) * c.a, c.a);
+    if (keep_color) return vec4(limit8(c.rgb + relief * c.a, c.a), c.a);
+    return vec4(vec3(limit8(0.5 + relief)) * c.a, c.a);
 }

@@ -58,9 +58,10 @@ vec4 effect(vec2 uv) {
     float a = c.a + l.a - c.a * l.a;
     if (mode == 0) {                                                  // 保留色相: added, and past white the whole
         vec3 s = c.rgb + l.rgb;                                       // colour is dimmed, so orange stays orange
-        return vec4(s / max(1.0, max(s.r, max(s.g, s.b)) / max(a, 1e-4)), a);
+        float top = max(a, max(c.r, max(c.g, c.b)));            // (a picture already past white keeps its own brightness)
+        return vec4(s / max(1.0, max(s.r, max(s.g, s.b)) / max(top, 1e-4)), a);
     }
     if (mode == 1) return vec4(c.rgb + l.rgb - c.rgb * l.rgb, a);    // 濾色: brightens, never past white
     if (mode == 3) return vec4(max(c.rgb, l.rgb), max(c.a, l.a));     // 變亮: only where the light is brighter
-    return vec4(min(c.rgb + l.rgb, vec3(a)), a);                      // 相加
+    return vec4(min(c.rgb + l.rgb, max(vec3(a), c.rgb)), a);          // 相加
 }

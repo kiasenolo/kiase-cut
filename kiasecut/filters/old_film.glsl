@@ -37,5 +37,5 @@ vec4 effect(vec2 uv) {
         float speck = 1.0 - smoothstep(r * 0.6, r, length(inside - at2));
         rgb = mix(rgb, vec3(0.05), speck * 0.85);
     }
-    return premultiply(vec4(clamp(rgb, 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(rgb), c.a));
 }

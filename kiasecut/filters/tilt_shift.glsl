@@ -42,5 +42,5 @@ vec4 effect(vec2 uv) {
     if (pass_index == 0) return c;
     c = unpremultiply(c);                            // toy-like colours
     float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-    return premultiply(vec4(clamp(mix(vec3(l), c.rgb, saturation), 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(mix(vec3(l), c.rgb, saturation)), c.a));
 }

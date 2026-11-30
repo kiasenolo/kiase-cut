@@ -8,5 +8,5 @@ vec4 effect(vec2 uv) {
     vec4 c = src(uv);
     vec4 blur = (src(uv + vec2(px.x, 0.0)) + src(uv - vec2(px.x, 0.0)) +
                  src(uv + vec2(0.0, px.y)) + src(uv - vec2(0.0, px.y))) * 0.25;
-    return vec4(clamp(c.rgb + (c.rgb - blur.rgb) * amount, 0.0, c.a), c.a);
+    return vec4(limit8(c.rgb + (c.rgb - blur.rgb) * amount, c.a), c.a);
 }

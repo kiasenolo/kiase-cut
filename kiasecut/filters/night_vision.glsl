@@ -22,5 +22,5 @@ vec4 effect(vec2 uv) {
     } else {
         rgb *= 1.0 - 0.5 * smoothstep(0.3, 0.95, length(d));
     }
-    return premultiply(vec4(clamp(rgb, 0.0, 1.0), c.a));
+    return premultiply(vec4(limit8(rgb), c.a));
 }

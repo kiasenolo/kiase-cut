@@ -91,6 +91,6 @@ vec4 effect(vec2 uv) {
     tape += smoothstep(0.55, 0.9, gnoise3(vec3(px.x / 3.0, row * 2.3, z + 100.0)) * 0.5 + 0.5) * in_band * 0.7;   // specks in the band
     float head = fine(vec3(px.x / 24.0, row * 2.0, z + 120.0)) * 0.5 + 0.5;       // the head switch: long bright smears
     tape = mix(tape, vec3(head * 1.2), bottom * 0.5);
-    vec3 rgb = mix(a.rgb, clamp(tape, 0.0, 1.0) * a.a, amount);
+    vec3 rgb = mix(a.rgb, limit8(tape) * a.a, amount);
     return vec4(rgb, a.a);
 }

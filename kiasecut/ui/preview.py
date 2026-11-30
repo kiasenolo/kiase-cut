@@ -880,10 +880,19 @@ class Preview(PenMixin, _Surface):
             except Exception:
                 return None
             finally:
+                self._restore_gl_state()
                 self.doneCurrent()
             img.setText("margin", repr(fr.margin))
             self._frame_img = img
         return self._frame_img
+
+    def _restore_gl_state(self):
+        """Put back what a moderngl read changes in this widget's context and Qt takes for granted (no painter resets it
+        outside beginNativePainting): with rows 1-byte aligned, the letters Qt uploads from then on come out sheared."""
+        f = self.context().functions()
+        f.glPixelStorei(0x0CF5, 4)          # GL_UNPACK_ALIGNMENT
+        f.glPixelStorei(0x0D05, 4)          # GL_PACK_ALIGNMENT
+        f.glActiveTexture(0x84C0)           # GL_TEXTURE0
 
     def _gl_objects(self):
         """(moderngl context, program, quad) of this widget's GL context (made when first wanted; made current by the caller)."""

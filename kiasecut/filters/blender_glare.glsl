@@ -50,6 +50,7 @@
 // @param strength float 1 0 4 "強度"
 // @param saturation float 1 0 1 "飽和度"
 // @param tint color #ffffff "光的顏色"
+// @param spill bool true "光散到透明區域"
 // @panel 光芒
 // @param size float 0.5 0 1 "大小"
 // @param streaks int 4 1 16 "光芒數"
@@ -108,6 +109,17 @@ vec3 highlights(vec3 c) {
     float b = -smooth_min(-thr, -v, min(sm, min(thr, range)));
     b = smooth_min(mx, b, min(sm, min(abs(mx), range)));
     return v > 0.0 ? c * ((b - thr) / v) : vec3(0.0);
+}
+
+// 光散到透明區域: the light g (linear) on the premultiplied picture o, worked out on o as it shows over black (its stored values),
+// and opaque enough to hold the brightest of the result - so the pictures under it get the light as a black part of this one
+// would show it. The alpha has to be in the stored (sRGB) values, which is what the layers are put together in: the linear
+// light as alpha (spill off) leaves a faint glow nearly clear, e.g. 0.0125 shows as 3 of 255 instead of 32. Where o is
+// opaque both give the same.
+vec4 lit(vec4 o, vec3 g) {
+    vec3 s = lin_to_srgb(srgb_to_lin(o.rgb) + g);          // (clamped to 0 - 1 there, as the other way is)
+    float A = clamp(max(o.a, max(s.r, max(s.g, s.b))), 0.0, 1.0);
+    return vec4(min(s, vec3(A)), A);
 }
 
 // c read at p: none outside the frame
@@ -619,12 +631,14 @@ vec4 effect(vec2 uv) {
     }
 
     if (output_index == 1) {                                   // 光: the light alone (Blender's Glare output)
+        if (spill) return lit(vec4(0.0), g);
         float ga = clamp(max(g.r, max(g.g, g.b)), 0.0, 1.0);
         return ga > 0.0 ? vec4(lin_to_srgb(g / ga) * ga, ga) : vec4(0.0);
     }
 
     // the light is added to the picture (premultiplied, linear); where it is brighter than the
     // picture is opaque, it lights that spot itself - the glow spreads over what was clear
+    if (spill) return lit(original(uv), g);
     vec4 c = linear(original(uv));
     float a = clamp(c.a, 0.0, 1.0);
     vec3 t = max(c.rgb + g, vec3(0.0));

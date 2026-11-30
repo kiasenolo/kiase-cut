@@ -125,7 +125,7 @@ from kiasecut import curves
 
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
-VERSION = 7                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses
+VERSION = 8                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域
 DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
                                  "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
                                  "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -1017,8 +1017,28 @@ def normalize(p):
         for c in all_clips(p):
             for e in c.get("effects") or []:
                 _flip_sun(e)
+    if p.get("version", VERSION) < 8:                      # (before link, which gives a shared VFX Node's uses the defaults)
+        shared = p.get("vfx_nodes") or {}
+        for c in all_clips(p):
+            for e in c.get("effects") or []:
+                keep_old_glare(e, (shared.get(e.get("vfx")) or {}).get("graph"))
+        for m in shared.values():                          # (what new uses of the node start with)
+            keep_old_glare({"graph": m.get("graph"), "params": m.setdefault("params", {})})
     p["version"] = VERSION
     return link(p)
+
+
+def keep_old_glare(e, graph=None):
+    """An effect saved before the Blender Glare had 光散到透明區域 looks as it did: the setting, which a new Glare has on, is
+    written off into effect e (the effect itself, or the Glare nodes of its graph - `graph` when e keeps it elsewhere)."""
+    if e.get("filter") == "builtin:blender_glare":
+        e.setdefault("params", {}).setdefault("spill", False)
+    graph = e.get("graph") or graph
+    if graph:
+        from . import nodegraph
+        for nid, node in nodegraph.flatten(graph)["nodes"].items():
+            if node.get("type") == nodegraph.FILTER and node.get("ref") == "builtin:blender_glare":
+                e.setdefault("params", {}).setdefault(nodegraph.param_key(nid, "spill"), False)
 
 
 def _flip_y(v):

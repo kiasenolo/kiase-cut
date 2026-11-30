@@ -311,7 +311,7 @@ def save_compound(root, folder, name, proj, kid):
     def portable(p):                                     # "@library/…" inside the Library
         p = library.norm(p)
         return project.LIB_TAG + p[len(root) + 1:] if library.within(p, root) else p
-    pack = {"format": "kiasecut-compound", "root": kid, "name": name, "compounds": comps}
+    pack = {"format": "kiasecut-compound", "version": project.VERSION, "root": kid, "name": name, "compounds": comps}
     project._map_paths(pack, lambda p: portable(keep(p)))
     name = workspace.safe_name(name, "複合片段")
     os.makedirs(folder, exist_ok=True)
@@ -328,10 +328,22 @@ def load_compound(path):
         pack = json.load(fh)
     if pack.get("format") != "kiasecut-compound" or pack.get("root") not in (pack.get("compounds") or {}):
         raise ValueError("不是複合片段檔")
+    if pack.get("version", 7) < 8:                       # (saved before 8: its packs did not say)
+        _keep_old_glare([t for comp in pack["compounds"].values() for t in comp.get("tracks") or []])
     project._map_paths(pack, lambda p: project.to_abs(p, os.path.dirname(path)))
     st = os.stat(path)
     pack["source"] = f"{library.norm(path)}|{st.st_size}|{round(st.st_mtime, 2)}"
     return pack
+
+
+def _keep_old_glare(tracks):
+    """project.keep_old_glare on every effect of the stored tracks and what they hold."""
+    for t in tracks:
+        for c in t.get("clips") or []:
+            for e in c.get("effects") or []:
+                project.keep_old_glare(e)
+            for inner in (c, c.get("compound") or {}):
+                _keep_old_glare(inner.get("tracks") or [])
 
 
 # -- 效果預設 ---------------------------------------------------------------------------------------
@@ -352,7 +364,7 @@ def save_preset(folder, name, effects, root=None):
     os.makedirs(folder, exist_ok=True)
     dst = os.path.join(folder, library.unique_name(folder, name + PRESET_EXT))
     with open(dst, "w", encoding="utf-8") as fh:
-        json.dump({"format": "kiasecut-preset", "effects": effects}, fh, ensure_ascii=False, indent=1)
+        json.dump({"format": "kiasecut-preset", "version": project.VERSION, "effects": effects}, fh, ensure_ascii=False, indent=1)
     return dst
 
 
@@ -370,6 +382,8 @@ def load_preset(path):
     for e in effects:
         if not e.get("filter"):
             continue
+        if pack.get("version", 7) < 8:                   # (before the defaults go in below)
+            project.keep_old_glare(e)
         full = fx.new_effect(e["filter"], "")
         full["params"].update(e.get("params") or {})
         full.update({k: v for k, v in e.items() if k not in ("params", "id")})

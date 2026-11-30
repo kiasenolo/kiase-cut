@@ -315,7 +315,10 @@ class StatusBar(QObject):
         else:
             strip.set("jobs", "")
         stat = worker.stat
-        strip.set("frame", frame_text(stat))
+        if worker.locked:
+            strip.set("frame", "預覽已鎖定", colour=WARN)
+        else:
+            strip.set("frame", frame_text(stat))
         if win.proj is None:
             strip.set("fps", "— fps", colour=DIM)
         else:

@@ -30,6 +30,7 @@ from .inspector import SpinBox
 from .menukeys import Menu
 from .screentick import ScreenTimer
 from .meter import FADER_HI, FADER_LO, Bars, Fader, to_db
+from .preview import paint_locked
 
 US = 1_000_000
 RATE = 48000
@@ -739,6 +740,7 @@ class SmallPreview(QWidget):
         super().__init__()
         self.image = None
         self.fitted = None                  # the image at the size it is shown, made when it is first painted
+        self.locked = False                 # 預覽鎖定: the picture is an old one, and says so
         self.setMinimumHeight(90)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
 
@@ -746,11 +748,19 @@ class SmallPreview(QWidget):
         self.image, self.fitted = img, None
         self.update()
 
+    def set_locked(self, on):
+        self.locked = bool(on)
+        self.update()
+
     def paintEvent(self, _e):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor("#000000"))
-        if self.image is None or self.image.isNull() or self.width() <= 4 or self.height() <= 4:
-            return
+        if self.image is not None and not self.image.isNull() and self.width() > 4 and self.height() > 4:
+            self._paint_picture(p)
+        if self.locked:
+            paint_locked(p, self.rect())
+
+    def _paint_picture(self, p):
         if self.fitted is None or self.fitted[0] != self.size():
             self.fitted = (self.size(), self.image.scaled(self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
         shown = self.fitted[1]

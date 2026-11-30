@@ -21,6 +21,9 @@ the clock runs that much faster or slower, pictures that cannot keep up are skip
 and the sound is made to fit: at its own pitch with 保持音高 (set_keep_pitch, stretch.py), else
 resampled, its pitch following like a tape (speed_pcm).
 
+預覽鎖定 (set_locked, previewlock.py): no picture is computed - none drawn, none read ahead, none kept - while
+playing, the sound and the playhead go on (skipped says where it is); unlocked, the frame there is drawn at once.
+
 Seek prefetch: when the playhead rests PREFETCH_REST_S after a jump, the video streams the
 picture there needs are started and PREFETCH_S of them decoded into memory
 (videoreader.Readers.prefetch), so pressing play right after does not stall on ffmpeg starting;
@@ -106,6 +109,7 @@ class Worker(QObject):
     stateChanged = Signal(bool)
     levels = Signal(float, float)       # left / right peak (0..1) of each played frame
     cacheChanged = Signal(object)       # [(first, end)] runs of frames in the RAM preview at the preview's size
+    skipped = Signal(int)               # position: the playhead is there, no picture was computed for it (預覽鎖定)
 
     def __init__(self):
         super().__init__()
@@ -163,6 +167,7 @@ class Worker(QObject):
         self._times = collections.deque(maxlen=RECENT)
         self._shown_at = collections.deque()        # when the last pictures were shown while playing
         self.drop_request = None    # "all": forget the RAM preview, "here": draw the picture stopped at again
+        self.locked = False         # 預覽鎖定: no picture is computed
 
     # called from the UI thread -----------------------------------------------------------
     def set_view(self, view, cache_dir):
@@ -239,6 +244,22 @@ class Worker(QObject):
             if not self.playing and self.drop_request is None:
                 self.drop_request = "here"
                 self.cv.notify()
+
+    def set_locked(self, on):
+        """預覽鎖定: while on, no picture is computed. Off again, the frame at the playhead is drawn at once."""
+        with self.cv:
+            if on == self.locked:
+                return
+            self.locked = bool(on)
+            if not on:
+                self.fill_pending = True
+                if not self.playing and self.view is not None and self.want is None:
+                    self.want = self.pos
+            self.cv.notify()
+
+    def frozen(self):
+        """Whether no picture is to be computed now."""
+        return self.locked
 
     def user_input(self):
         """The mouse or a key is at work: drawing ahead holds off (it takes the interpreter's lock for most of each
@@ -463,6 +484,8 @@ class Worker(QObject):
         """Seek prefetch: the playhead rests after a jump - start the video streams it shows from
         there and decode PREFETCH_S ahead (given up as soon as anything else comes in)."""
         todo, self.prefetch = self.prefetch or [], None
+        if self.frozen():
+            return
         stop = lambda: bool(self.new_view or self.want is not None or self.playing or self.quit)
         for path, us, w, h in todo:
             try:
@@ -548,7 +571,17 @@ class Worker(QObject):
     def _shared(self):
         return sharedgl.ENABLED and getattr(getattr(self.renderer, "gl", None), "shared", False)
 
+    def _skip(self, pos):
+        """In place of _show while nothing is to be computed: only where the playhead is is told. What was kept may
+        have just been let go by an edit, so the timeline's bar is sent all the same."""
+        self.stat, self.rough, self.prefetch = None, False, None
+        self.skipped.emit(pos)
+        self._send_bar()
+
     def _show(self, pos):
+        if self.frozen():
+            self._skip(pos)
+            return
         v = self.view
         if gpu.enabled != isinstance(self.renderer, glrender.GLRenderer):     # the 設定 switch changed
             self.renderer = self._renderer()
@@ -644,7 +677,8 @@ class Worker(QObject):
         has left without dropping any it keeps (short of memory, it halved what was kept and drew on: the kept frames
         walked off forward, the ones behind dropped); anything else asked for stops it at once, and so does the user
         at the mouse or the keys (it goes on once they rest)."""
-        if not self.fill_pending or self._input_going():
+        if not self.fill_pending or self._input_going() or self.frozen():
+            self.fill_pending = self.fill_pending and not self.frozen()      # (unlocking asks again)
             return
         if not (self.cache_on and self.cache_idle) or self.view is None or self.length <= 0:
             self.fill_pending = False
@@ -663,7 +697,7 @@ class Worker(QObject):
         asked, self.asked = self.asked, []                  # (the video pictures the frame shown asked for stay what is streamed ahead)
         try:
             for i, p in enumerate(order):
-                if self._busy() or self._input_going():
+                if self._busy() or self._input_going() or self.frozen():
                     return                                   # (still pending: on from here when it rests again)
                 if self.cache.has(p, key):
                     continue
@@ -822,8 +856,11 @@ class Worker(QObject):
         began = time.monotonic()
         self._show(self.pos)
         took = time.monotonic() - began
-        self.took = took if not self.took else 0.7 * self.took + 0.3 * took
-        self._count_fps(began + took)
+        if self.frozen():
+            self._restart_fps()                             # (none shown: there is no rate to tell of)
+        else:
+            self.took = took if not self.took else 0.7 * self.took + 0.3 * took
+            self._count_fps(began + took)
         if len(PLAY_SCALES) > 1:                            # (pictures that cannot keep up are drawn smaller, and at their size again once they could)
             each = step / fps                               # seconds a picture is shown
             if self.took > 1.2 * each:

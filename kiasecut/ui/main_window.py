@@ -67,7 +67,7 @@ from .browsers import CATEGORY_BROWSER as BROWSER_OF, MinePage, SourceBrowser
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
-from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, sashtouch, softdrag, touch, wheel
+from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, touch, wheel
 from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
@@ -1101,7 +1101,10 @@ class MainWindow(QMainWindow):
         w.stateChanged.connect(self.on_state)
         w.levels.connect(self.meter.bars.feed)
         w.cacheChanged.connect(self.timeline.set_cached)
+        w.skipped.connect(self.on_skipped)
         self.apply_ram_cache()
+        self.preview_lock = previewlock.PreviewLock(self)            # (CapsLock: no new preview picture is computed)
+        self.preview_lock.changed.connect(self.on_preview_lock)
         for panel in (self.inspector, self.mask_panel, self.effects):    # (no edit while the mouse is still down)
             panel.held = lambda: self.held_down()
         self.props_timer = QTimer(self)             # while playing: the selection's panels a few times a second
@@ -1140,6 +1143,7 @@ class MainWindow(QMainWindow):
         self._update_crumb()
         self._update_buttons()
         self.status = statusbar.StatusBar(self)         # (the cells at the right of the status bar; messages as before)
+        self.preview_lock.start()                       # (a light already on counts)
         self.statusBar().showMessage("檔案 > 新專案…（或開啟最近的專案、匯入剪映草稿）")
 
     # -- menus ------------------------------------------------------------------------------------
@@ -5482,6 +5486,7 @@ class MainWindow(QMainWindow):
         if on:
             if getattr(self, "audio_page", None) is None:
                 self.audio_page = AudioPage(self)
+                self.audio_page.picture.set_locked(self.preview_lock.on)
             self._tl_sizes = self.tl_split.sizes()
             self.audio_page.timeline_slot.addWidget(tl)
             tl.audio_mode = True
@@ -5891,12 +5896,42 @@ class MainWindow(QMainWindow):
                                          f"長度 {timecode(self.length / self.fps * US, self.fps)}", 3000)
 
     def on_frame(self, img, pos):
+        if self.preview_lock.on:                         # (one that was on its way as the lock went on: not shown)
+            self.after_frame(None, pos)
+            return
         self.preview.show_image(img)
         self.after_frame(img, pos)
+
+    def on_skipped(self, pos):
+        """The playhead is at pos and no picture was computed for it (預覽鎖定): all else goes on as with one."""
+        self.after_frame(None, pos)
+
+    def on_preview_lock(self, on):
+        """預覽鎖定 went on or off: every view of the picture says so and keeps the one it has; the player computes
+        none (off again: the frame at the playhead at once)."""
+        for view in self.picture_views():
+            view.set_locked(on)
+        self.player.worker.set_locked(on)
+        if getattr(self, "android_bar", None):
+            self.android_bar.refresh()
+        if getattr(self, "status", None):
+            self.status.refresh()
+
+    def picture_views(self):
+        """What shows the preview picture, with a mark of its own while it is locked."""
+        views = [self.preview]
+        if self.fullscreen:
+            views.append(self.fullscreen.canvas)
+        if getattr(self, "audio_page", None) is not None:
+            views.append(self.audio_page.picture)
+        return views
 
     def on_texture(self, frame, pos):
         """A frame that stays in the GPU (sharedgl.py): the preview draws its texture; a picture is read back only for what
         shows one too (the node editor's backdrop, the fullscreen preview)."""
+        if self.preview_lock.on:
+            self.after_frame(None, pos)
+            return
         self.preview.show_texture(frame)
         seen = bool(self.fullscreen) or (self.nodes.view.backdrop_visible and self.nodes.view.isVisible()) \
             or (self.audio_page_open() and self.audio_page.wants_picture())
@@ -6114,6 +6149,7 @@ class MainWindow(QMainWindow):
         fs = FullscreenPreview(self if sys.platform == "android" or os.environ.get("KIASECUT_FULLSCREEN_COVER") else None)
         fs.canvas.W, fs.canvas.H = self.preview.W, self.preview.H
         fs.canvas.show_image(self.preview.image())
+        fs.canvas.set_locked(self.preview_lock.on)
         fs.togglePlay.connect(self.toggle_play)
         fs.step.connect(self.step)
         fs.seekRequested.connect(self.seek)
@@ -8107,6 +8143,7 @@ class MainWindow(QMainWindow):
             t.stop()
         self.sound_meter.cancel()
         self.status.close()
+        self.preview_lock.stop()
         self.player.shutdown()
         if getattr(self, "_thumb_engine", None) is not None:
             self._thumb_engine.close()

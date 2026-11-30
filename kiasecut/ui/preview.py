@@ -113,8 +113,8 @@ import os
 import sys
 import types
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen, QPolygonF, QTransform
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QInputDialog, QLineEdit, QPlainTextEdit, QTextEdit,
                                QWidget)
 
@@ -698,6 +698,33 @@ except ImportError:
 _Surface = QOpenGLWidget if GL_PREVIEW else QWidget
 
 
+LOCKED_TEXT = "預覽更新已停用" if sys.platform == "android" else "預覽更新已停用（CapsLock）"
+LOCKED_RED = "#c8322d"
+
+
+def paint_locked(p, rect):
+    """預覽鎖定's mark over a picture filling rect (a QRect): a red line round it, and a red band along its foot that
+    says so - the picture shown is an old one."""
+    p.save()
+    p.resetTransform()
+    p.setOpacity(1.0)
+    p.setRenderHint(QPainter.Antialiasing, False)
+    font = p.font()
+    font.setPixelSize(12)
+    font.setBold(True)
+    p.setFont(font)
+    fm = QFontMetrics(font)
+    h = min(rect.height(), fm.height() + 6)
+    band = QRect(rect.x(), rect.y() + rect.height() - h, rect.width(), h)
+    p.fillRect(band, QColor(LOCKED_RED))
+    p.setPen(QPen(QColor(LOCKED_RED), 2))
+    p.setBrush(Qt.NoBrush)
+    p.drawRect(rect.adjusted(1, 1, -1, -1))
+    p.setPen(QColor("white"))
+    p.drawText(band, Qt.AlignCenter, fm.elidedText(LOCKED_TEXT, Qt.ElideRight, band.width() - 8))
+    p.restore()
+
+
 class Preview(PenMixin, _Surface):
     clipPicked = Signal(object)                 # clip dict
     selectionPicked = Signal(object, object)    # {clip ids}, the primary one (or None): Shift / Ctrl+click, a box
@@ -746,6 +773,7 @@ class Preview(PenMixin, _Surface):
         self.selected_id = None
         self.selected_ids = set()               # the whole selection (with selected_id, the primary)
         self.interactive = interactive
+        self.locked = False                              # 預覽鎖定: the picture is not renewed, and says so
         self.pen = None                                  # 鋼筆工具 (pentool.py): its state while it draws or edits a path
         self.show_rulers = False                         # 標尺: along the top and left edge, reference lines are dragged out of them
         self.show_grid = False                           # 格線 (grid_size canvas px apart)
@@ -1926,11 +1954,25 @@ class Preview(PenMixin, _Surface):
             sharedgl.ENABLED = False
             self.textureFailed.emit(str(exc))
 
+    def set_locked(self, on):
+        """預覽鎖定 on or off. A texture the player holds on to is made a picture first: it is shown for as long as the
+        lock lasts, past the frames the player keeps its textures for."""
+        if on and self.frame is not None:
+            img = self.image()
+            if img is not None:
+                self.show_image(img)
+        self.locked = bool(on)
+        self.update()
+
     def paintEvent(self, e):
         self._paint_view(e)
         if self.interactive and self.show_guides and self.show_rulers and self.view:
             p = QPainter(self)
             self._paint_rulers(p)
+            p.end()
+        if self.locked:
+            p = QPainter(self)
+            paint_locked(p, self.rect())
             p.end()
 
     def _paint_view(self, _):

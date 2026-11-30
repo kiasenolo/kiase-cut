@@ -3173,7 +3173,7 @@ class Preview(PenMixin, _Surface):
         self.drag = None
         self.close_text_box()
         eid, nid = info[0], info[1]
-        self.text_box = TextBox(self, box.clip["id"], str(src.get("content", "")))
+        self.text_box = TextBox(self, box.clip["id"], str(src.get("content", "")), info[3].get("align"))
         self.text_box.source = (eid, nid)
         self.text_box.edited.connect(lambda cid, words: self.sourceTextEdited.emit(cid, eid, nid, words))
         self.text_box.finished.connect(self.close_text_box)
@@ -3191,7 +3191,8 @@ class Preview(PenMixin, _Surface):
 
     def edit_text(self, box):
         self.close_text_box()
-        self.text_box = TextBox(self, box.clip["id"], box.clip["text"]["content"])
+        self.text_box = TextBox(self, box.clip["id"], box.clip["text"]["content"],
+                                curves.value(box.clip["text"].get("align") or "center", box.t))
         self.text_box.edited.connect(lambda cid, words: self.textEdited.emit(cid, words))
         self.text_box.finished.connect(self.close_text_box)
         self._place_text_box(box)
@@ -3203,7 +3204,8 @@ class Preview(PenMixin, _Surface):
         sr = self._screen_rect(box)
         w = min(max(sr.width() + 24, 220), self.width() - 8)
         h = min(max(sr.height() + 16, 70), self.height() - 8)
-        x = min(max(sr.center().x() - w / 2, 4), self.width() - w - 4)
+        side = {"center": sr.center().x() - w / 2, "right": sr.right() + 12 - w}
+        x = min(max(side.get(self.text_box.align, sr.left() - 12), 4), self.width() - w - 4)   # (grows away from the aligned side)
         y = min(max(sr.center().y() - h / 2, 4), self.height() - h - 4)
         self.text_box.setGeometry(round(x), round(y), round(w), round(h))
 
@@ -3224,8 +3226,14 @@ class TextBox(QPlainTextEdit):
     edited = Signal(str, str)                   # clip id, words
     finished = Signal()
 
-    def __init__(self, parent, clip_id, words):
+    ALIGN = {"left": Qt.AlignLeft, "center": Qt.AlignHCenter, "right": Qt.AlignRight, "justify": Qt.AlignJustify}
+
+    def __init__(self, parent, clip_id, words, align=None):
         super().__init__(parent)
+        self.align = align if align in self.ALIGN else "center"      # (the text's 對齊; textlayout's default)
+        option = self.document().defaultTextOption()
+        option.setAlignment(self.ALIGN[self.align])                  # (Qt justifies wrapped lines only)
+        self.document().setDefaultTextOption(option)
         self.clip_id, self.original, self.sent = clip_id, words, words
         self.source = None                      # (effect id, node id) when it types a text node's words
         self.setPlainText(words)

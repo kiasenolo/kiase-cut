@@ -9,10 +9,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtGui import QTextCursor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from kiasecut import edit  # noqa: E402
+from kiasecut import edit, nodegraph  # noqa: E402
 from kiasecut.ui.effects_panel import EffectsPanel  # noqa: E402
 from kiasecut.ui.preview import Preview  # noqa: E402
 from test_edit import S, clip, proj  # noqa: E402
@@ -291,6 +292,15 @@ class TextNodeOnPreviewTests(unittest.TestCase):
         self.assertEqual(typed, [("c1", self.e["id"], self.nid, "新的字")])
         edit.set_effect_text(self.p, "c1", self.e["id"], self.nid, "新的字")
 
+    def test_the_typing_box_is_aligned_as_the_node_is(self):
+        edit.set_param(self.p, "c1", "fx:" + self.e["id"], f"{self.nid}.align", nodegraph.text_value("align", "right"), 0)
+        self.pv.set_scene(self.p, S // 2, "c1")
+        self.pv.set_mask_mode(True, self.group)
+        QTest.mouseDClick(self.pv, Qt.LeftButton, NONE, QPoint(480, 270))
+        tb = self.pv.text_box
+        self.addCleanup(tb.finished.emit)
+        self.assertEqual(tb.document().defaultTextOption().alignment(), Qt.AlignRight)
+
 
 class TextOnPreviewTests(unittest.TestCase):
     def setUp(self):
@@ -301,6 +311,53 @@ class TextOnPreviewTests(unittest.TestCase):
         self.got = []
         self.pv.textEdited.connect(lambda cid, words: self.got.append((cid, words)))
         QTest.mouseDClick(self.pv, Qt.LeftButton, NONE, QPoint(480, 270))   # the text is centred
+
+    def finish_typing(self):
+        if self.pv.text_box is not None:
+            self.pv.text_box.finished.emit()                     # (an open box left behind takes a later one's focus)
+
+    def typing(self, align):
+        """The typing box of the text set to `align`, with a long and a short line."""
+        self.finish_typing()
+        c = edit.find(self.p, self.t["id"])[1]
+        c["text"].update(content="mmmmmmmm\nii", align=align)
+        self.pv.set_scene(self.p, 0, c["id"])
+        self.pv.edit_text(self.pv.selected_box())
+        self.addCleanup(self.finish_typing)
+        QApplication.processEvents()
+        return self.pv.text_box
+
+    def line_ends(self, tb, n):
+        """(start, end) x of line n as the box draws it."""
+        cur = QTextCursor(tb.document().findBlockByNumber(n))
+        a = tb.cursorRect(cur).x()
+        cur.movePosition(QTextCursor.EndOfBlock)
+        return a, tb.cursorRect(cur).x()
+
+    def test_the_typing_box_is_aligned_as_the_text_is(self):
+        for align in ("left", "center", "right", "justify"):
+            tb = self.typing(align)
+            long, short = self.line_ends(tb, 0), self.line_ends(tb, 1)
+            self.assertGreater(long[1] - long[0], short[1] - short[0] + 20)
+            if align in ("left", "justify"):                          # (Qt spreads wrapped lines only)
+                self.assertAlmostEqual(short[0], long[0], delta=1, msg=align)
+            elif align == "right":
+                self.assertAlmostEqual(short[1], long[1], delta=1, msg=align)
+            else:
+                self.assertAlmostEqual(sum(short), sum(long), delta=3, msg=align)
+
+    def test_the_typing_box_grows_away_from_the_aligned_side(self):
+        sr = None
+        for align in ("left", "center", "right"):
+            tb = self.typing(align)
+            sr = self.pv._screen_rect(self.pv.selected_box())
+            g = tb.geometry()
+            if align == "left":
+                self.assertAlmostEqual(g.x(), max(sr.left() - 12, 4), delta=1)
+            elif align == "right":
+                self.assertAlmostEqual(g.x() + g.width(), min(sr.right() + 12, self.pv.width() - 4), delta=1)
+            else:
+                self.assertAlmostEqual(g.x() + g.width() / 2, sr.center().x(), delta=1)
 
     def test_double_click_opens_a_box_with_the_words(self):
         tb = self.pv.text_box

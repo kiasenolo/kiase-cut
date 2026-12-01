@@ -32,6 +32,7 @@ import copy
 import numpy as np
 
 from . import soundfx, soundnumbers
+from .i18n import tr
 
 FIXED = ("in", "out")                   # the two nodes a graph always has, and only once
 MIX_MAX = 8
@@ -174,7 +175,7 @@ def connect(graph, src, out, dst, socket):
     """Wire output out of src into input socket of dst (in place of what was there). The
     socket one past a mixer's last is a new one."""
     if not can_link(graph, src, out, dst, socket):
-        raise ValueError("不能這樣接（會接成迴圈，或沒有這個接點）")
+        raise ValueError(tr("不能這樣接（會接成迴圈，或沒有這個接點）"))
     node = graph["nodes"][dst]
     if node["type"] == "mix" and not is_param(socket) and socket == len(inputs(node)):
         node["inputs"] = socket + 1
@@ -200,7 +201,7 @@ def insert_on_link(graph, nid, link):
     node = graph["nodes"][nid]
     if list(link) not in graph["links"] or not inputs(node) or not outputs(node) or nid in (link[0], link[2]) \
             or is_param(link[3]) or outputs(node)[0][1] == "num":
-        raise ValueError("這個節點不能插進這條線")
+        raise ValueError(tr("這個節點不能插進這條線"))
     graph["links"] = [l for l in graph["links"] if l[0] != nid and l[2] != nid and l != list(link)]
     connect(graph, link[0], link[1], nid, 0)
     connect(graph, nid, 0, link[2], link[3])

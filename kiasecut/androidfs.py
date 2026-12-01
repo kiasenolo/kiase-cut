@@ -4,6 +4,7 @@ The system's own file chooser gives content:// addresses, which neither ffmpeg n
 uses Qt's own file dialog (ui/androidfiles.py) on real paths - which needs "all files access" (MANAGE_EXTERNAL_STORAGE),
 a switch the user turns on once in the app's settings page."""
 import os
+from .i18n import N_
 
 SHARED = "/storage/emulated/0"
 FOLDERS = ("DCIM", "Movies", "Download", "Pictures", "Music", "Documents")
@@ -37,6 +38,6 @@ def sidebar():
     return [os.path.join(SHARED, f) for f in ("",) + FOLDERS if os.path.isdir(os.path.join(SHARED, f))]
 
 
-HOW_TO_ALLOW = ("KiaseCut 需要「管理所有檔案」的權限才能讀你的影片和存專案。\n\n"
+HOW_TO_ALLOW = N_("KiaseCut 需要「管理所有檔案」的權限才能讀你的影片和存專案。\n\n"
                 "到 設定 > 應用程式 > KiaseCut > 權限（或「特殊應用程式存取權」）> 檔案和媒體 / 所有檔案存取權，"
                 "把 KiaseCut 打開，再回來。")

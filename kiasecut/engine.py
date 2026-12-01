@@ -22,6 +22,7 @@ import time
 from multiprocessing import shared_memory
 
 from .mltlib import AUDIO_S16, IMAGE_RGBA, P, Mlt
+from .i18n import tr
 
 RATE, CHANNELS = 48000, 2
 ENCODER_KEYS = ("rc", "cq", "vb", "tune")      # more encoder settings passed through (NVENC's)
@@ -112,7 +113,7 @@ class Engine:
             self.shm[shm] = attach(shm)
         if size > self.shm[shm].size:
             m.frame_close(fr)
-            raise ValueError(f"{cw.value}×{ch.value} 的影片超過預覽能顯示的大小")
+            raise ValueError(tr("{value}×{value2} 的影片超過預覽能顯示的大小").format(value=cw.value, value2=ch.value))
         C.memmove((C.c_char * size).from_buffer(self.shm[shm].buf), buf, size)
         m.frame_close(fr)
         return {"w": cw.value, "h": ch.value}

@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from .. import build, edit, project
+from ..i18n import tr
 from .beat_panel import DIV_NAMES
 from .beat_preview import Preview
 from .beat_wave import Overview, WaveView
@@ -24,41 +25,41 @@ class BeatDialog(QDialog):
     def __init__(self, clip_id, parent=None):
         super().__init__(parent)
         self.clip_id = clip_id
-        self.setWindowTitle("進階對齊編輯器")
+        self.setWindowTitle(tr("進階對齊編輯器"))
         self.setModal(False)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.resize(1000, 520)
         lay = QVBoxLayout(self)
         bar = QHBoxLayout()
         self.title = QLabel()
-        self.play = QPushButton("▶ 播放")
-        self.play.setToolTip("只播這個片段用到的那一段聲音（空白鍵）；點大圖可以指定從哪裡播")
+        self.play = QPushButton(tr("▶ 播放"))
+        self.play.setToolTip(tr("只播這個片段用到的那一段聲音（空白鍵）；點大圖可以指定從哪裡播"))
         self.play.clicked.connect(self.toggle_play)
         bar.addWidget(self.play)
-        self.loop = QCheckBox("循環")
+        self.loop = QCheckBox(tr("循環", "beat"))
         self.loop.setChecked(True)
         bar.addWidget(self.loop)
-        self.follow = QPushButton("跟隨")
+        self.follow = QPushButton(tr("跟隨", "beat"))
         self.follow.setCheckable(True)
         self.follow.setChecked(True)
-        self.follow.setToolTip("開著時，播放中畫面會連續捲動，播放頭停在畫面左邊約三成處；播放中拖動畫面或捲動就會自動關掉")
+        self.follow.setToolTip(tr("開著時，播放中畫面會連續捲動，播放頭停在畫面左邊約三成處；播放中拖動畫面或捲動就會自動關掉"))
         bar.addWidget(self.follow)
         bar.addWidget(self.title, 1)
-        self.on = QCheckBox("啟用 BPM 對齊")
+        self.on = QCheckBox(tr("啟用 BPM 對齊"))
         self.on.toggled.connect(lambda v: self.beatEdited.emit(self.clip_id, {"on": v}))
         bar.addWidget(self.on)
-        bar.addWidget(QLabel("細分"))
+        bar.addWidget(QLabel(tr("細分", "beat")))
         self.div = ComboBox()
         for d, name in DIV_NAMES.items():
-            self.div.addItem(name, d)
+            self.div.addItem(tr(name), d)
             self.div.setItemData(self.div.count() - 1, QColor(BEAT_COLORS.get(d, BEAT_COLORS[1])), Qt.ForegroundRole)
         self.div.currentIndexChanged.connect(lambda i: self.beatEdited.emit(self.clip_id, {"div": self.div.itemData(i)}))
         bar.addWidget(self.div)
-        self.fit = QPushButton("對準片段")
-        self.fit.setToolTip("把畫面移到這個片段用到的那一段聲音")
+        self.fit = QPushButton(tr("對準片段"))
+        self.fit.setToolTip(tr("把畫面移到這個片段用到的那一段聲音"))
         bar.addWidget(self.fit)
-        self.add_point = QPushButton("在播放頭新增")
-        self.add_point.setToolTip("在播放頭的位置新增變速點／變拍點（也可以在波形上雙擊或按右鍵新增；拖動調整位置，Alt 不吸附；Delete 刪除）")
+        self.add_point = QPushButton(tr("在播放頭新增"))
+        self.add_point.setToolTip(tr("在播放頭的位置新增變速點／變拍點（也可以在波形上雙擊或按右鍵新增；拖動調整位置，Alt 不吸附；Delete 刪除）"))
         self.add_point.clicked.connect(self._add_at_playhead)
         bar.addWidget(self.add_point)
         lay.addLayout(bar)
@@ -76,7 +77,7 @@ class BeatDialog(QDialog):
         self.preview.positionChanged.connect(self._position)
         self.wave.userMoved.connect(self._user_moved)
         self.follow.toggled.connect(lambda on: on and self.wave.playhead is not None and self._position(self.wave.playhead))
-        self.preview.playingChanged.connect(lambda on: self.play.setText("⏸ 暫停" if on else "▶ 播放"))
+        self.preview.playingChanged.connect(lambda on: self.play.setText(tr("⏸ 暫停") if on else tr("▶ 播放")))
         self.preview.failed.connect(lambda m: self.title.setText(m))
         self.wave.seekRequested.connect(self._seek)
         self.wave.pointAdd.connect(self.add_at)
@@ -99,17 +100,17 @@ class BeatDialog(QDialog):
         row = QHBoxLayout()
         self.pt_label = QLabel()
         row.addWidget(self.pt_label)
-        self.pt_use_bpm = QCheckBox("變速 BPM")
+        self.pt_use_bpm = QCheckBox(tr("變速 BPM"))
         self.pt_bpm = SpinBox()
         self.pt_bpm.setRange(edit.BPM_MIN, edit.BPM_MAX)
         self.pt_bpm.setDecimals(2)
         self.pt_bpm.setSingleStep(0.1)
-        self.pt_use_meter = QCheckBox("變拍 每小節")
+        self.pt_use_meter = QCheckBox(tr("變拍 每小節"))
         self.pt_meter = ComboBox()
         for n in edit.METERS:
-            self.pt_meter.addItem("不分小節" if n == 0 else f"{n} 拍", n)
-        self.pt_delete = QPushButton("刪除")
-        self.pt_delete.setToolTip("刪除選中的點（Delete）")
+            self.pt_meter.addItem(tr("不分小節") if n == 0 else tr("{n} 拍").format(n=n), n)
+        self.pt_delete = QPushButton(tr("刪除"))
+        self.pt_delete.setToolTip(tr("刪除選中的點（Delete）"))
         for w in (self.pt_use_bpm, self.pt_bpm, self.pt_use_meter, self.pt_meter, self.pt_delete):
             row.addWidget(w)
         row.addStretch(1)
@@ -132,14 +133,14 @@ class BeatDialog(QDialog):
         for w in widgets:
             w.setEnabled(pt is not None)
         if pt is None:
-            self.pt_label.setText("變速／變拍點：點一下波形上的點來編輯（雙擊波形新增）")
+            self.pt_label.setText(tr("變速／變拍點：點一下波形上的點來編輯（雙擊波形新增）"))
             for box in (self.pt_use_bpm, self.pt_use_meter):
                 box.blockSignals(True)
                 box.setChecked(False)
                 box.blockSignals(False)
             return
         bpm, meter = edit.beat_at(self._beat(), pt["time_us"])
-        self.pt_label.setText(f"選中的點：{pt['time_us'] / US:.3f} 秒")
+        self.pt_label.setText(tr("選中的點：{s} 秒").format(s=f"{pt['time_us'] / US:.3f}"))
         for box, v in ((self.pt_use_bpm, bool(pt.get("bpm"))), (self.pt_use_meter, pt.get("meter") is not None)):
             box.blockSignals(True)
             box.setChecked(v)
@@ -219,7 +220,7 @@ class BeatDialog(QDialog):
         if peaks is not None:
             self.peaks = peaks
         beat = dict(edit.BEAT_DEFAULT, **(c.get("beat") or {}))
-        self.title.setText(f"片段：{c.get('name', '')}　{beat['bpm']:g} BPM")
+        self.title.setText(tr("片段：{name}").format(name=c.get("name", "")) + f"　{beat['bpm']:g} BPM")
         self.on.blockSignals(True)
         self.on.setChecked(bool(beat["on"]))
         self.on.blockSignals(False)

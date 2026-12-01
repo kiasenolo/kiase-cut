@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QPla
                                QScrollArea, QVBoxLayout, QWidget)
 
 from .. import curves, edit, lfo, rack, soundmeter
+from ..i18n import tr
 from . import icons, look
 from .colorpick import hex_of, pick_color, qcolor, rgba
 from .inspector import KEY_ANIMATED, KEY_ON, ComboBox, SpinBox, key_button
@@ -39,9 +40,9 @@ class RackRow(QWidget):
         self.name.setFlat(True)
         self.name.setStyleSheet("text-align: left; font-weight: bold;")
         self.name.setFixedWidth(120)
-        self.name.setToolTip("在表達式裡直接寫這個名字；按一下重新命名")
+        self.name.setToolTip(tr("在表達式裡直接寫這個名字；按一下重新命名"))
         self.name.clicked.connect(lambda: self.send("rename"))
-        tag = QLabel(rack.KINDS.get(kind, kind))
+        tag = QLabel(tr(rack.KINDS.get(kind, kind), "rack"))
         tag.setStyleSheet("color: #8e8e94;")
         tag.setFixedWidth(56)
         lay.addWidget(self.name)
@@ -58,11 +59,11 @@ class RackRow(QWidget):
         elif kind in rack.SIZES:
             for i in range(rack.SIZES[kind]):
                 s = self._number(box, 3, 0.1)
-                s.setToolTip(f"表達式裡寫 {p['name']}[{i}]")
+                s.setToolTip(tr("表達式裡寫 {name}").format(name=f"{p['name']}[{i}]"))
                 s.edited.connect(lambda v, i=i: self._vector(i, v))
                 self.spins.append(s)
         elif kind == "bool":
-            self.check = QCheckBox("開")
+            self.check = QCheckBox(tr("開", "rack"))
             self.check.clicked.connect(lambda on: self.send("value", bool(on)))
             box.addWidget(self.check)
             box.addStretch()
@@ -88,7 +89,7 @@ class RackRow(QWidget):
             self.combo.setSizeAdjustPolicy(ComboBox.AdjustToMinimumContentsLengthWithIcon)
             for f in window.fonts:
                 self.combo.addItem(f["name"], f["path"])
-            self.combo.addItem("瀏覽字型檔…", BROWSE)
+            self.combo.addItem(tr("瀏覽字型檔…"), BROWSE)
             self.combo.activated.connect(self._font_chosen)
             box.addWidget(self.combo, 1)
         lay.addWidget(editor, 1)
@@ -145,7 +146,7 @@ class RackRow(QWidget):
     def _font_chosen(self, i):
         path = self.combo.itemData(i)
         if path == BROWSE:
-            path, _ = QFileDialog.getOpenFileName(self, "選擇字型檔", "", "字型 (*.ttf *.otf *.ttc *.otc)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("選擇字型檔"), "", tr("字型 (*.ttf *.otf *.ttc *.otc)"))
             if not path:
                 self._show_font(self.current)
                 return
@@ -197,16 +198,16 @@ class RackRow(QWidget):
             return
         driven = lfo.is_lfo(p.get("lfo"))
         look.set_sheet(self.lfo, "color: #6fb3ff;" if driven else "")
-        self.lfo.setToolTip(lfo.label(p["lfo"]) if driven else "加上 LFO（低頻振盪器）")
+        self.lfo.setToolTip(lfo.label(p["lfo"]) if driven else tr("加上 LFO（低頻振盪器）"))
         heard = self.sound is not None and soundmeter.is_spec(p.get("sound"))
         problem = self.window_.problems.get(p["id"]) if heard else None
         if self.sound is not None:
             look.set_sheet(self.sound, "color: #ff6b6b;" if problem else "color: #52ffae;" if heard else "")
-            self.sound.setToolTip(problem or (heard_label(root, p["sound"]) if heard else "跟著聲音（peak to value）"))
+            self.sound.setToolTip(problem or (heard_label(root, p["sound"]) if heard else tr("跟著聲音（peak to value）")))
         self.spin.setEnabled(not driven and not heard)
         has = bool(p.get("expr"))
         look.set_sheet(self.expr, "color: #e0a030;" if has else "")
-        self.expr.setToolTip(("表達式：" + p["expr"]) if has else "加上表達式")
+        self.expr.setToolTip(tr("表達式：{expr}").format(expr=p["expr"]) if has else tr("加上表達式"))
         shown = f"= {now.get(p['name'], 0.0):.4g}　{p.get('expr', '')}" if has or heard else ""
         self.result.setText(problem or shown)
         self.result.setToolTip(problem or p.get("expr", ""))
@@ -225,12 +226,12 @@ class RackPanel(QWidget):
         self.fonts = []                       # the installed fonts, [{"name", "path"}] (set_fonts)
         lay = QVBoxLayout(self)
         head = QHBoxLayout()
-        add = QPushButton("＋ 新增參數")
+        add = QPushButton(tr("＋ 新增參數"))
         self.add_menu = Menu(add)
         for kind, text in rack.KINDS.items():
-            self.add_menu.addAction(text, lambda k=kind: self.addRequested.emit(k))
+            self.add_menu.addAction(tr(text, "rack"), lambda k=kind: self.addRequested.emit(k))
         add.clicked.connect(lambda: self.add_menu.exec(add.mapToGlobal(add.rect().bottomLeft())))
-        imp, exp = QPushButton("匯入…"), QPushButton("匯出…")
+        imp, exp = QPushButton(tr("匯入…")), QPushButton(tr("匯出…"))
         imp.clicked.connect(self.importRequested)
         exp.clicked.connect(self.exportRequested)
         head.addWidget(add)
@@ -280,18 +281,18 @@ class RackPanel(QWidget):
     def row_menu(self, rid, button):
         kind = self.rows[rid].kind
         menu = Menu(self)
-        menu.addAction("上移", lambda: self.action.emit(rid, "up", None))
-        menu.addAction("下移", lambda: self.action.emit(rid, "down", None))
+        menu.addAction(tr("上移"), lambda: self.action.emit(rid, "up", None))
+        menu.addAction(tr("下移"), lambda: self.action.emit(rid, "down", None))
         if kind in rack.BLENDING:
-            ease = menu.addMenu("播放頭上關鍵幀的曲線")
+            ease = menu.addMenu(tr("播放頭上關鍵幀的曲線"))
             for name, key in EASINGS:
-                ease.addAction(name, lambda k=key: self.action.emit(rid, "easing", k))
+                ease.addAction(tr(name), lambda k=key: self.action.emit(rid, "easing", k))
         menu.addSeparator()
         if kind == "menu":
-            menu.addAction("編輯選項…", lambda: self.action.emit(rid, "items", None))
+            menu.addAction(tr("編輯選項…"), lambda: self.action.emit(rid, "items", None))
         if kind in rack.DRIVEN:
-            menu.addAction("取消 LFO", lambda: self.action.emit(rid, "lfo_off", None))
+            menu.addAction(tr("取消 LFO"), lambda: self.action.emit(rid, "lfo_off", None))
         if kind == "number":
-            menu.addAction("取消聲音來源", lambda: self.action.emit(rid, "sound_off", None))
-        menu.addAction("刪除參數", lambda: self.action.emit(rid, "delete", None))
+            menu.addAction(tr("取消聲音來源"), lambda: self.action.emit(rid, "sound_off", None))
+        menu.addAction(tr("刪除參數"), lambda: self.action.emit(rid, "delete", None))
         menu.exec(button.mapToGlobal(button.rect().bottomLeft()))

@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 
 from .. import assets, components, mapping
+from ..i18n import tr
 from .library import PictureDrop
 from . import inplace
 from .menukeys import Menu
@@ -51,19 +52,20 @@ def value_text(p, v):
     """A parameter's value, short."""
     if p["kind"] == "text":
         v = (v or "").replace("\n", " ")
-        return f"「{v[:14]}{'…' if len(v) > 14 else ''}」"
+        return tr("「{text}」").format(text=f"{v[:14]}{'…' if len(v) > 14 else ''}")
     if p["kind"] == "number":
         return f"{float(v):.4g}"
     if p["kind"] == "color":
         return assets.hex_of(v)
     if p["kind"] == "image":
-        return v.replace("\\", "/").rsplit("/", 1)[-1] if v else "（沒有）"
-    return "顯示" if v else "隱藏"
+        return v.replace("\\", "/").rsplit("/", 1)[-1] if v else tr("（沒有）")
+    return tr("顯示", "state") if v else tr("隱藏", "state")
 
 
 def bound_tip(c, params):
     """The tooltip of the ❖ on a clip that parameters [(param, prop)] set."""
-    return "元件參數：" + "、".join(f"{p['name']}（{components.prop_label(c, prop)}）" for p, prop in params)
+    named = [tr("{name}（{what}）").format(name=p["name"], what=components.prop_label(c, prop)) for p, prop in params]
+    return tr("元件參數：{list}").format(list=tr("、").join(named))
 
 
 def param_menu(menu, comp, clips, bind, unbind):
@@ -71,7 +73,7 @@ def param_menu(menu, comp, clips, bind, unbind):
     new one, prop, clip ids), unbind([(clip id, prop)])."""
     props = [pr for pr in components.props_of(clips[0]) if all(pr in components.props_of(c) for c in clips)]
     ids = [c["id"] for c in clips]
-    sub = menu.addMenu("設為參數")
+    sub = menu.addMenu(tr("設為參數"))
     sub.setEnabled(bool(props))
     numbers = None
     for prop in props:
@@ -79,25 +81,26 @@ def param_menu(menu, comp, clips, bind, unbind):
         kind = components.prop_kind(prop)
         at = sub
         if kind == "number":                              # (many: in a menu of their own, one each)
-            numbers = numbers or sub.addMenu("數字")
+            numbers = numbers or sub.addMenu(tr("數字"))
             at = numbers.addMenu(label)
-            at.addAction("新參數", lambda pr=prop: bind("", pr, ids))
+            at.addAction(tr("新參數"), lambda pr=prop: bind("", pr, ids))
         else:
-            at.addAction(f"新參數：{label}", lambda pr=prop: bind("", pr, ids))
+            at.addAction(tr("新參數：{what}").format(what=label), lambda pr=prop: bind("", pr, ids))
         for p in components.params(comp):
             if p["kind"] == kind:
-                at.addAction(f"　交給「{p['name']}」" + ("" if kind == "number" else f"：{label}"),
+                give = tr("交給「{name}」") if kind == "number" else tr("交給「{name}」：{what}")
+                at.addAction("　" + give.format(name=p["name"], what=label),
                              lambda pid=p["id"], pr=prop: bind(pid, pr, ids))
     bound = components.bound(comp)
     mine = [(c, p, prop) for c in clips for p, prop in bound.get(c["id"], ())]
     if mine:
-        un = menu.addMenu("解除參數")
+        un = menu.addMenu(tr("解除參數"))
         for c, p, prop in mine:
-            un.addAction(f"「{p['name']}」：{components.prop_label(c, prop)}" +
-                         (f"（{clip_name(c)}）" if len(clips) > 1 else ""),
+            what = tr("「{name}」：{what}").format(name=p["name"], what=components.prop_label(c, prop))
+            un.addAction(tr("{name}（{what}）").format(name=what, what=clip_name(c)) if len(clips) > 1 else what,
                          lambda b=(c["id"], prop): unbind([b]))
         if len(mine) > 1:
-            un.addAction("全部解除", lambda: unbind([(c["id"], prop) for c, _p, prop in mine]))
+            un.addAction(tr("全部解除"), lambda: unbind([(c["id"], prop) for c, _p, prop in mine]))
 
 
 class ParamList(QWidget):
@@ -114,7 +117,7 @@ class ParamList(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 4, 0, 0)
         head = QHBoxLayout()
-        title = QLabel("參數")
+        title = QLabel(tr("參數", "list"))
         title.setObjectName("title")
         head.addWidget(title)
         tip = QLabel(hint)
@@ -122,11 +125,11 @@ class ParamList(QWidget):
         tip.setWordWrap(True)
         tip.setVisible(bool(hint))
         head.addWidget(tip, 1)
-        add = QPushButton("＋ 新增參數")
-        add.setToolTip("自己新增一個參數並選它的種類（文字、數字、顏色、圖片、顯示）；之後在圖層上按右鍵 > 設為參數 > 交給它")
+        add = QPushButton(tr("＋ 新增參數"))
+        add.setToolTip(tr("自己新增一個參數並選它的種類（文字、數字、顏色、圖片、顯示）；之後在圖層上按右鍵 > 設為參數 > 交給它"))
         menu = Menu(add)
         for kind, text in components.KINDS.items():
-            menu.addAction(text, lambda k=kind: self.paramAdd.emit(k))
+            menu.addAction(tr(text), lambda k=kind: self.paramAdd.emit(k))
         add.setMenu(menu)
         head.addWidget(add)
         lay.addLayout(head)
@@ -155,12 +158,13 @@ class ParamList(QWidget):
         index = components.layer_index(comp)
         for p in components.params(comp):
             n = sum(1 for cid, _prop in p.get("binds") or [] if cid in index)
-            it = QListWidgetItem(f"{components.ICON} {p['name']}　{components.KINDS[p['kind']]} · "
-                                 f"{n} 個片段 · 預設 {value_text(p, components.default(comp, p, index))}")
+            said = tr("{kind} · {n} 個片段 · 預設 {value}").format(kind=tr(components.KINDS[p["kind"]]), n=n,
+                                                             value=value_text(p, components.default(comp, p, index)))
+            it = QListWidgetItem(f"{components.ICON} {p['name']}　{said}")
             it.setData(ROLE, p["id"])
             if not n:
                 it.setForeground(QColor("#6a6a70"))
-                it.setToolTip("沒有片段用這個參數：在片段上按右鍵 > 設為參數 > 交給它")
+                it.setToolTip(tr("沒有片段用這個參數：在片段上按右鍵 > 設為參數 > 交給它"))
             self.list.addItem(it)
             if p["id"] == keep:
                 self.list.setCurrentItem(it)
@@ -191,13 +195,13 @@ class ParamList(QWidget):
         pid = p["id"]
         menu = Menu(self)
         if not p.get("binds"):                         # (a parameter that sets no layer takes the kind it is given)
-            kinds = menu.addMenu("改種類")
+            kinds = menu.addMenu(tr("改種類"))
             for kind, text in components.KINDS.items():
                 if kind != p["kind"]:
-                    kinds.addAction(text, lambda k=kind: self.paramAction.emit("kind:" + k, pid))
+                    kinds.addAction(tr(text), lambda k=kind: self.paramAction.emit("kind:" + k, pid))
             menu.addSeparator()
-        for text, action in (("設定預設值…", "default"), ("重新命名…", "rename"), (None, None),
-                             ("上移", "up"), ("下移", "down"), (None, None), ("刪除參數", "delete")):
+        for text, action in ((tr("設定預設值…"), "default"), (tr("重新命名…"), "rename"), (None, None),
+                             (tr("上移"), "up"), (tr("下移"), "down"), (None, None), (tr("刪除參數"), "delete")):
             if text is None:
                 menu.addSeparator()
             else:
@@ -205,17 +209,18 @@ class ParamList(QWidget):
         index = components.layer_index(self.comp)
         binds = [(cid, prop) for cid, prop in p.get("binds") or [] if cid in index]
         if binds and p["kind"] == "number":
-            ex = menu.addMenu("映射")
+            ex = menu.addMenu(tr("映射"))
             for cid, prop in binds:
                 c = index[cid][1]
                 text = components.expr_of(p, cid, prop)
                 text = mapping.label(text) if mapping.is_mapping(text) else text
-                ex.addAction(f"{clip_name(c)}：{components.prop_label(c, prop)}　{text if len(text) < 24 else text[:22] + '…'}",
+                what = tr("{name}：{what}").format(name=clip_name(c), what=components.prop_label(c, prop))
+                ex.addAction(f"{what}　{text if len(text) < 24 else text[:22] + '…'}",
                              lambda b=(cid, prop): self.paramExpr.emit(pid, *b))
         if binds:
-            un = menu.addMenu("解除片段")
+            un = menu.addMenu(tr("解除片段"))
             for cid, prop in binds:
                 c = index[cid][1]
-                un.addAction(f"{clip_name(c)}：{components.prop_label(c, prop)}",
+                un.addAction(tr("{name}：{what}").format(name=clip_name(c), what=components.prop_label(c, prop)),
                              lambda b=(cid, prop): self.paramUnbind.emit([b]))
         menu.exec(self.list.viewport().mapToGlobal(pos))

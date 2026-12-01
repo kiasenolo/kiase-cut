@@ -23,6 +23,7 @@ wiggle(freq, amp, seed = 0) (needs `time`), curve(x) (the custom curve of a 映�
 """
 import math
 import re
+from .i18n import tr
 
 MAX_LENGTH = 2000
 MAX_DEPTH = 48
@@ -42,13 +43,13 @@ TOKEN = re.compile(r"""\s*(?:
 
 def tokens(text):
     if len(text) > MAX_LENGTH:
-        raise ExprError(f"表達式太長（最多 {MAX_LENGTH} 字）")
+        raise ExprError(tr("表達式太長（最多 {MAX_LENGTH} 字）").format(MAX_LENGTH=MAX_LENGTH))
     out, pos = [], 0
     text = text.rstrip()
     while pos < len(text):
         m = TOKEN.match(text, pos)
         if m is None or m.end() == pos:
-            raise ExprError(f"第 {pos + 1} 個字讀不懂：{text[pos:pos + 1]!r}")
+            raise ExprError(tr("第 {v} 個字讀不懂：{v2!r}").format(v=pos + 1, v2=text[pos:pos + 1]))
         pos = m.end()
         kind = m.lastgroup
         out.append((kind, m.group(kind), m.start(kind)))
@@ -71,7 +72,7 @@ class Parser:
     def take(self, value=None):
         tok = self.toks[self.i]
         if value is not None and tok[1] != value:
-            raise ExprError(f"第 {tok[2] + 1} 個字：要有 {value!r}，卻是 {tok[1] or '結尾'!r}")
+            raise ExprError(tr("第 {v} 個字：要有 {value!r}，卻是 {v2!r}").format(v=tok[2] + 1, value=value, v2=tok[1] or tr('結尾')))
         self.i += 1
         return tok
 
@@ -79,13 +80,13 @@ class Parser:
         node = self.ternary()
         if self.peek()[0] != "end":
             tok = self.peek()
-            raise ExprError(f"第 {tok[2] + 1} 個字：多出來的 {tok[1]!r}")
+            raise ExprError(tr("第 {v} 個字：多出來的 {v2!r}").format(v=tok[2] + 1, v2=tok[1]))
         return node
 
     def nest(self):
         self.depth += 1
         if self.depth > MAX_DEPTH:
-            raise ExprError("表達式巢狀太深")
+            raise ExprError(tr("表達式巢狀太深"))
 
     def ternary(self):
         self.nest()
@@ -133,7 +134,7 @@ class Parser:
             tok = self.peek()
             if tok[1] == "(" and tok[0] == "op":
                 if node[0] != "name":
-                    raise ExprError(f"第 {tok[2] + 1} 個字：只能呼叫函式名稱")
+                    raise ExprError(tr("第 {v} 個字：只能呼叫函式名稱").format(v=tok[2] + 1))
                 self.take()
                 args = []
                 if self.peek()[1] != ")":
@@ -152,13 +153,13 @@ class Parser:
                 self.take()
                 name = self.take()
                 if name[0] != "name":
-                    raise ExprError(f"第 {name[2] + 1} 個字：. 後面要接名稱")
+                    raise ExprError(tr("第 {v} 個字：. 後面要接名稱").format(v=name[2] + 1))
                 if node == ("name", "Math"):
                     node = ("name", name[1])                        # Math.sin -> sin
                 elif name[1] == "length":
                     node = ("call", "len", [node])
                 else:
-                    raise ExprError(f"沒有 .{name[1]}（可以用 Math.xxx、.length 和 [編號]）")
+                    raise ExprError(tr("沒有 .{v}（可以用 Math.xxx、.length 和 [編號]）").format(v=name[1]))
             else:
                 return node
 
@@ -184,13 +185,13 @@ class Parser:
                     items.append(self.ternary())
             self.take("]")
             return ("list", items)
-        raise ExprError(f"第 {pos + 1} 個字：{text or '結尾'!r} 不該在這裡")
+        raise ExprError(tr("第 {v} 個字：{v2!r} 不該在這裡").format(v=pos + 1, v2=text or tr('結尾')))
 
 
 def parse(text):
     """The tree of expression text (ExprError when it cannot be read)."""
     if not str(text).strip():
-        raise ExprError("表達式是空的")
+        raise ExprError(tr("表達式是空的"))
     return Parser(str(text)).parse()
 
 
@@ -352,7 +353,7 @@ def _num(v):
         return float(v)
     if isinstance(v, (int, float)):
         return float(v)
-    raise ExprError("這裡要的是數字")
+    raise ExprError(tr("這裡要的是數字"))
 
 
 def _truthy(v):
@@ -413,8 +414,8 @@ def run(tree, env):
         if n in CONSTANTS:
             return CONSTANTS[n]
         if n in FUNCTIONS or n in NEEDS_ENV:
-            raise ExprError(f"{n} 是函式，要寫成 {n}(…)")
-        raise ExprError(f"沒有叫 {n} 的值")
+            raise ExprError(tr("{n} 是函式，要寫成 {n}(…)").format(n=n))
+        raise ExprError(tr("沒有叫 {n} 的值").format(n=n))
     if k == "un":
         v = run(tree[2], env)
         return not _truthy(v) if tree[1] == "!" else (-_num(v) if tree[1] == "-" else _num(v))
@@ -434,7 +435,7 @@ def run(tree, env):
     if k == "index":
         a, i = run(tree[1], env), run(tree[2], env)
         if not isinstance(a, list):
-            raise ExprError("[編號] 只能用在清單上")
+            raise ExprError(tr("[編號] 只能用在清單上"))
         i = _num(i)
         return a[int(i)] if 0 <= i < len(a) else 0.0             # (NaN and Infinity are no place in it)
     if k == "call":
@@ -444,7 +445,7 @@ def run(tree, env):
                 return NEEDS_ENV[name](env, *args)
             fn = FUNCTIONS.get(name)
             if fn is None:
-                raise ExprError(f"沒有叫 {name} 的函式")
+                raise ExprError(tr("沒有叫 {name} 的函式").format(name=name))
             if name in ("min", "max") and len(args) == 1 and isinstance(args[0], list):
                 args = args[0]
             if name not in ("len",):
@@ -453,10 +454,10 @@ def run(tree, env):
         except ExprError:
             raise
         except TypeError:
-            raise ExprError(f"{name}() 的引數數量不對") from None
+            raise ExprError(tr("{name}() 的引數數量不對").format(name=name)) from None
         except (ValueError, OverflowError, ZeroDivisionError):   # sin(Infinity), floor(1 / 0), noise(NaN): not a number, as in JavaScript
             return math.nan
-    raise ExprError("表達式有讀不懂的東西")
+    raise ExprError(tr("表達式有讀不懂的東西"))
 
 
 def evaluate(text, env=None):
@@ -470,7 +471,7 @@ def number(text, env=None, default=0.0):
     if isinstance(v, bool):
         return float(v)
     if not isinstance(v, (int, float)) or not math.isfinite(v):
-        raise ExprError("結果不是有限的數字")
+        raise ExprError(tr("結果不是有限的數字"))
     return float(v)
 
 
@@ -489,7 +490,7 @@ def check(text):
     except ExprError as e:
         return str(e)
     except RecursionError:
-        return "表達式巢狀太深"
+        return tr("表達式巢狀太深")
     return None
 
 

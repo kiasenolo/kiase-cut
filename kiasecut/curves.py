@@ -10,6 +10,7 @@ on / off): such a value cannot blend, so it holds from its key until the next on
 """
 
 import copy
+from .i18n import tr
 
 US = 1_000_000
 
@@ -272,5 +273,5 @@ def parse_bezier(text):
         t = t[len("cubic-bezier"):]
     nums = [x for x in t.replace("(", " ").replace(")", " ").replace(",", " ").split() if x]
     if len(nums) != 4:
-        raise ValueError("需要四個數字：x1, y1, x2, y2")
+        raise ValueError(tr("需要四個數字：x1, y1, x2, y2"))
     return tuple(float(n) for n in nums)

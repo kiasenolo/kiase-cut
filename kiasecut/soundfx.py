@@ -17,6 +17,7 @@ to its gain, muted and solo. output: a bus id, absent: the master. sends: [{"bus
 The signal's way is soundgraph.py's.
 """
 from . import curves, project
+from .i18n import tr
 
 MASTER = "master"
 GRAPH = "graph"                  # 聲音節點效果 (soundnodes.py)
@@ -253,20 +254,20 @@ def clip_rows(chain):
     out = []
     entries_of = list(chain or ())
     for i, e in enumerate(entries_of):
-        head = title(e) if len(entries_of) == 1 else f"{title(e)} #{i + 1}"
+        head = tr(title(e)) if len(entries_of) == 1 else f"{tr(title(e))} #{i + 1}"
         for path, one in entries([e]):
             if one is e:
                 label, specs = head, EFFECTS.get(e.get("effect"), {}).get("params", [])
             elif one.get("type") == "mix":
-                label = f"{head}·混合"
+                label = tr("{head}·混合").format(head=head)
                 specs = [spec(one, n) for n in sorted(one["params"])]
             elif one.get("type") != "fx":                   # a number node (全局參數 has nothing of its own)
                 from . import soundnodes
-                label = f"{head}·{soundnodes.title(one)}"
+                label = f"{head}·{tr(soundnodes.title(one))}"
                 specs = [spec(one, n) for n in one["params"]] if one.get("type") != "global" else []
             else:
-                label, specs = f"{head}·{title(one)}", EFFECTS.get(one.get("effect"), {}).get("params", [])
-            out += [("sfx:" + path, p["name"], f"聲音 {label}·{p['label']}", 1, p["default"])
+                label, specs = f"{head}·{tr(title(one))}", EFFECTS.get(one.get("effect"), {}).get("params", [])
+            out += [("sfx:" + path, p["name"], tr("聲音 {what}").format(what=f"{label}·{tr(p['label'])}"), 1, p["default"])
                     for p in specs if p and not p.get("choices") and not p.get("fixed")]
     return out
 

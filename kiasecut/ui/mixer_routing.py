@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QToolTip, QWidget
 
 from .. import soundfx
+from ..i18n import tr
 
 BAND = 30                       # the room under the strips the lines run in
 LANE = 5                        # between the lines of two sources
@@ -32,7 +33,7 @@ class Knob(QWidget):
 
     @staticmethod
     def text(db):
-        return "不送" if db <= KNOB_DB[0] else f"{db:+.1f} dB"
+        return tr("不送") if db <= KNOB_DB[0] else f"{db:+.1f} dB"
 
     @staticmethod
     def _turn(db):
@@ -45,7 +46,7 @@ class Knob(QWidget):
         if self.drag is None:
             self.value = min(KNOB_DB[1], max(KNOB_DB[0], float(db)))
         self.keyed = keyed
-        self.setToolTip("送出量 " + self.text(self.value))
+        self.setToolTip(tr("送出量 ") + self.text(self.value))
         if (self.value, self.keyed) != was:
             self.update()
 
@@ -76,7 +77,7 @@ class Knob(QWidget):
         v = min(KNOB_DB[1], max(KNOB_DB[0], round(v, 1)))
         if v != self.value:
             self.value = v
-            self.setToolTip("送出量 " + self.text(v))
+            self.setToolTip(tr("送出量 ") + self.text(v))
             QToolTip.showText(e.globalPosition().toPoint(), self.text(v), self)
             self.update()
             self.live.emit(v)

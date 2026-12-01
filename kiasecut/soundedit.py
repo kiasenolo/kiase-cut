@@ -8,6 +8,7 @@ import math
 import uuid
 
 from . import curves, edit, expr, mapping, project, soundfx, soundmeter, soundnodes, soundnumbers
+from .i18n import tr
 
 PAN_RANGE = (-1.0, 1.0)
 
@@ -26,7 +27,7 @@ def buses(level):
 def bus(level, bus_id):
     b = next((b for b in buses(level) if b["id"] == bus_id), None)
     if b is None:
-        raise edit.EditError("沒有這個 bus")
+        raise edit.EditError(tr("沒有這個 bus"))
     return b
 
 
@@ -56,12 +57,12 @@ def effect(level, target, effect_id):
     effect_id, _, nid = effect_id.partition("/")
     e = next((e for e in chain(level, target) if e["id"] == effect_id), None)
     if e is None:
-        raise edit.EditError("找不到這個聲音效果")
+        raise edit.EditError(tr("找不到這個聲音效果"))
     if not nid:
         return e
     node = (e.get("graph") or {}).get("nodes", {}).get(nid)
     if node is None:
-        raise edit.EditError("找不到這個節點")
+        raise edit.EditError(tr("找不到這個節點"))
     return node
 
 
@@ -81,9 +82,9 @@ def add_effect(level, target, kind, at=None):
     """Put a new effect of this kind on target's chain (at the end, or at place at). Returns
     its id."""
     if kind not in soundfx.EFFECTS and kind != soundfx.GRAPH:
-        raise edit.EditError("沒有這個聲音效果")
+        raise edit.EditError(tr("沒有這個聲音效果"))
     if target[0] == "clip" and not sounding(edit.find(level, target[1])[1]):
-        raise edit.EditError("這個片段沒有聲音")
+        raise edit.EditError(tr("這個片段沒有聲音"))
     es = holder(level, target, make=True).setdefault("sound_effects", [])
     e = soundfx.new_effect(kind, new_id())
     es.insert(len(es) if at is None else max(0, min(at, len(es))), e)
@@ -131,7 +132,7 @@ def set_side(level, target, effect_id, side_id):
 def _spec(e, name):
     p = soundfx.spec(e, name)
     if p is None:
-        raise edit.EditError("這個效果沒有這個參數")
+        raise edit.EditError(tr("這個效果沒有這個參數"))
     return p
 
 
@@ -146,7 +147,7 @@ def set_expr(level, target, effect_id, name, text):
         text = str(text).strip()
         why = expr.check(text) if text else None
     if why:
-        raise edit.EditError(f"表達式有問題：{why}")
+        raise edit.EditError(tr("表達式有問題：{why}").format(why=why))
     if text:
         e.setdefault("expr", {})[name] = text
     else:
@@ -173,7 +174,7 @@ def _set_number(h, key, value, t):
         h[key] = value
         return
     if t is None:
-        raise edit.EditError("有關鍵幀的參數要指定時間")
+        raise edit.EditError(tr("有關鍵幀的參數要指定時間"))
     i = edit.key_at(p, t)
     if i is None:
         p["keys"].append([int(t), value, 0.0, 0.0, 0.0, 0.0])
@@ -244,13 +245,13 @@ def add_preset(level, target, saved):
     """Put a preset's effects at the end of target's chain; returns their new ids. What this
     version does not know is left out."""
     if target[0] == "clip" and not sounding(holder(level, target)):
-        raise edit.EditError("這個片段沒有聲音")
+        raise edit.EditError(tr("這個片段沒有聲音"))
     good = [e for e in saved if isinstance(e, dict) and
             (e.get("effect") in soundfx.EFFECTS or e.get("effect") == soundfx.GRAPH and
              isinstance(e.get("graph"), dict) and isinstance(e["graph"].get("nodes"), dict) and
              isinstance(e["graph"].get("links"), list))]
     if not good:
-        raise edit.EditError("這個預設裡沒有認得的效果")
+        raise edit.EditError(tr("這個預設裡沒有認得的效果"))
     es = holder(level, target, make=True).setdefault("sound_effects", [])
     made = []
     for e in good:
@@ -293,7 +294,7 @@ def fed_channels(level):
 def graph(level, target, effect_id):
     e = effect(level, target, effect_id)
     if not e.get("graph"):
-        raise edit.EditError("這不是聲音節點效果")
+        raise edit.EditError(tr("這不是聲音節點效果"))
     return e["graph"]
 
 
@@ -359,7 +360,7 @@ def set_node(g, nid, fields):
     """A node's own fields: width, a frame's name / colour / size, 外部輸入's channel."""
     node = g["nodes"].get(nid)
     if node is None:
-        raise ValueError("找不到這個節點")
+        raise ValueError(tr("找不到這個節點"))
     for key, value in fields.items():
         if key not in ("w", "h", "x", "y", "name", "color", "channel", "curve", "names"):
             raise ValueError("unknown field " + key)
@@ -439,7 +440,7 @@ def set_route(level, target, dest, on):
     there = next((r for r in found if r["to"] == dest), None)
     if on and there is None:
         if not can_route(level, target, dest):
-            raise edit.EditError("不能接到那裡（會接成迴圈）")
+            raise edit.EditError(tr("不能接到那裡（會接成迴圈）"))
         found.append({"to": dest})
     elif not on and there is not None:
         found.remove(there)
@@ -450,7 +451,7 @@ def set_routes(level, targets, dest, on):
     """The same for several channels at once; those that cannot be connected are left."""
     todo = [t for t in targets if not on or route_to(level, t, dest) or can_route(level, t, dest)]
     if not todo:
-        raise edit.EditError("不能接到那裡（會接成迴圈）")
+        raise edit.EditError(tr("不能接到那裡（會接成迴圈）"))
     for t in todo:
         set_route(level, t, dest, on)
 
@@ -459,7 +460,7 @@ def route_only(level, targets, dest):
     """Send these channels to dest alone."""
     todo = [t for t in targets if can_route(level, t, dest)]
     if not todo:
-        raise edit.EditError("不能接到那裡（會接成迴圈）")
+        raise edit.EditError(tr("不能接到那裡（會接成迴圈）"))
     for t in todo:
         keep = route_to(level, t, dest) or {"to": dest}
         _keep_routes(holder(level, t), [copy.deepcopy(keep)])
@@ -477,7 +478,7 @@ def _route(level, target, dest):
     found = _own_routes(level, target)
     r = next((r for r in found if r["to"] == dest), None)
     if r is None:
-        raise edit.EditError("沒有接到那裡")
+        raise edit.EditError(tr("沒有接到那裡"))
     return found, r
 
 
@@ -516,7 +517,7 @@ def nudge_route_level(level, targets, dest, delta, t=None):
 def set_gain(level, target, gain):
     """推桿 of a track or bus, linear (1: as it is)."""
     if target[0] == "master":
-        raise edit.EditError("總輸出的音量是主音量")
+        raise edit.EditError(tr("總輸出的音量是主音量"))
     h = holder(level, target)
     gain = round(max(0.0, min(4.0, float(gain))), 5)
     if abs(gain - 1.0) < 1e-4:
@@ -632,7 +633,7 @@ def add_bus(level, name=None):
 def rename_bus(level, bus_id, name):
     name = (name or "").strip()
     if not name:
-        raise edit.EditError("名稱不能是空的")
+        raise edit.EditError(tr("名稱不能是空的"))
     bus(level, bus_id)["name"] = name
 
 

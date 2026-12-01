@@ -22,6 +22,7 @@ from PySide6.QtGui import QImage
 
 from . import assets, audiomix, components, curves, dsp, formats, glrender, gpu, project, render, soundfx, soundmeter, sysmem, videoreader
 from .build import find_ffmpeg
+from .i18n import tr
 
 US = 1_000_000
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -71,7 +72,7 @@ def _sound(mix, view, path, fps, first, last, cancelled, only=None, on_progress=
     while mix.thread is not None and mix.thread.is_alive():       # decode every source first
         mix.thread.join(0.2)
         if cancelled():
-            raise RuntimeError("已取消")
+            raise RuntimeError(tr("已取消"))
     total = last - first + 1
     with wave.open(path, "wb") as wf:
         wf.setnchannels(audiomix.CHANNELS)
@@ -81,7 +82,7 @@ def _sound(mix, view, path, fps, first, last, cancelled, only=None, on_progress=
             wf.writeframes(mix.mix(f, fps))
             if i % 50 == 0:
                 if cancelled():
-                    raise RuntimeError("已取消")
+                    raise RuntimeError(tr("已取消"))
                 if on_progress:
                     on_progress((i + 1) / total)
 
@@ -93,7 +94,7 @@ def _safe(name):
 
 def track_names(tracks):
     """A file name for each stem track: its place among them and its name."""
-    return [f"{n + 1:02d} {_safe(tr.get('name') or tr['kind'])}" for n, tr in enumerate(tracks)]
+    return [f"{n + 1:02d} {_safe(track.get('name') or track['kind'])}" for n, track in enumerate(tracks)]
 
 
 def stems_dir(out):
@@ -104,17 +105,17 @@ def stems_dir(out):
 def _run(cmd):
     r = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
     if r.returncode != 0:
-        raise RuntimeError(f"ffmpeg：{r.stderr.decode(errors='replace').strip()[-400:]}")
+        raise RuntimeError(tr("ffmpeg：{v}").format(v=r.stderr.decode(errors='replace').strip()[-400:]))
 
 
 def _stem_wavs(mix, view, cache, fps, first, last, cancelled):
     """[(name, WAV path)]: the sound of each track heard in the mix."""
     tracks = audiomix.stem_tracks(view)
     wavs = []
-    for name, tr in zip(track_names(tracks), tracks):
+    for name, track in zip(track_names(tracks), tracks):
         wav = os.path.join(cache, f"export-stem-{len(wavs)}.wav")
         wavs.append((name, wav))
-        _sound(mix, view, wav, fps, first, last, cancelled, only=tr)
+        _sound(mix, view, wav, fps, first, last, cancelled, only=track)
     return wavs
 
 
@@ -167,19 +168,19 @@ def export(proj, out, size, fps, first, last, opts, on_progress=None, cache_dir=
     only to be read."""
     ffmpeg = find_ffmpeg()
     if not ffmpeg:
-        raise RuntimeError("找不到 ffmpeg")
+        raise RuntimeError(tr("找不到 ffmpeg"))
     spec = dict({"format": formats.DEFAULT, "audio": True}, **(spec or {}))
     fmt = formats.get(spec["format"])
     view = dict(proj, fps=float(fps), width=proj["width"], height=proj["height"])
     if (fmt.audio and (spec["audio"] or not fmt.has_video) or spec.get("stems")) and soundfx.used(view) and dsp.error():
-        raise RuntimeError(f"這個專案用了聲音效果，但聲音效果函式庫無法使用，匯出的聲音會不對。\n{dsp.error()}")
+        raise RuntimeError(tr("這個專案用了聲音效果，但聲音效果函式庫無法使用，匯出的聲音會不對。\n{v}").format(v=dsp.error()))
     cache = cache_dir or os.path.dirname(out)
     os.makedirs(cache, exist_ok=True)
     t0 = time.time()
     progress = on_progress or (lambda p: None)
     stage = on_stage or (lambda s: None)
     if soundmeter.wanted(view):
-        stage("分析聲音")
+        stage(tr("分析聲音"))
         soundmeter.require(view, cache, cancelled, allow_errors=bool(spec.get("allow_errors")))
 
     mix = audiomix.Mixer(cache)
@@ -188,26 +189,26 @@ def export(proj, out, size, fps, first, last, opts, on_progress=None, cache_dir=
         if fmt.audio and (spec["audio"] or not fmt.has_video):
             wav = os.path.join(cache, "export-sound.wav")
             temps.append(wav)
-            stage("混音")
+            stage(tr("混音", "stage"))
             _sound(mix, view, wav, fps, first, last, cancelled, on_progress=None if fmt.has_video else progress)
         multitrack = bool(spec.get("multitrack")) and fmt.multitrack
         if spec.get("stems") or multitrack:
-            stage("各軌道的聲音")
+            stage(tr("各軌道的聲音"))
             stem_wavs = _stem_wavs(mix, view, cache, fps, first, last, cancelled)
             temps += [w for _, w in stem_wavs]
         if fmt.has_video:
             sounds = ([("混音", wav)] if wav else []) + (stem_wavs if multitrack else [])
-            stage("繪製與編碼畫面")
+            stage(tr("繪製與編碼畫面"))
             errors = _pictures(view, out, fmt, bool(spec.get("alpha")) and fmt.can_alpha, size, fps, first, last,
                                opts, sounds, progress, cancelled, os.path.join(cache, "export-profile.log"), cache,
                                on_picture)
             encoder = formats.encoder_name(fmt, size)
         else:
-            stage("編碼聲音")
+            stage(tr("編碼聲音"))
             _run([ffmpeg, "-y", "-v", "error", "-i", wav, *formats.audio_args(fmt.audio), out])
             errors, encoder = [], formats.encoder_name(fmt, size)
         if spec.get("stems"):
-            stage("分軌音檔")
+            stage(tr("分軌音檔"))
         files = _encode_stems(stem_wavs, out, spec["stems"]) if spec.get("stems") else []
     finally:
         _remove(temps)
@@ -248,7 +249,7 @@ def still(view, t_us, size, out, alpha=True, background=None, quality=92, cache_
         p.end()
         img = flat
     if not img.save(out, None, quality):
-        raise RuntimeError(f"無法寫入 {out}")
+        raise RuntimeError(tr("無法寫入 {out}").format(out=out))
     return list(renderer.errors)
 
 
@@ -414,7 +415,7 @@ def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progr
     try:
         for i, f in enumerate(range(first, last + 1)):
             if cancelled():
-                raise RuntimeError("已取消")
+                raise RuntimeError(tr("已取消"))
             if broke:
                 break                       # (ffmpeg's own message is below)
             t0 = time.time()
@@ -437,7 +438,7 @@ def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progr
             proc.stdin.close()
         err = proc.stderr.read().decode(errors="replace")
         if proc.wait() != 0 or broke:
-            raise RuntimeError(f"ffmpeg：{err.strip()[-400:] or broke[0]}")
+            raise RuntimeError(tr("ffmpeg：{v}").format(v=err.strip()[-400:] or broke[0]))
     except Exception:
         proc.kill()
         if writer.is_alive():

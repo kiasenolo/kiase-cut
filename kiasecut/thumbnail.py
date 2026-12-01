@@ -25,6 +25,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 
 from . import glrender, gpu, pathfollow, project, render, soundmeter, workspace
+from .i18n import tr
 
 WIDTH = 480                      # px across: plenty for a card in the manager
 DRAW_W = 960                     # drawn this wide (or the canvas's own width, if less) and scaled down: about what the preview draws
@@ -37,13 +38,13 @@ class Incomplete(Exception):
 def save_image(img, path):
     """Save a picture (QImage) as the project file path's thumbnail, WIDTH px across."""
     if img is None or img.isNull():
-        raise ValueError("沒有畫面可以存成縮圖")
+        raise ValueError(tr("沒有畫面可以存成縮圖"))
     if img.width() > WIDTH:
         img = img.scaledToWidth(WIDTH, Qt.SmoothTransformation)
     out = workspace.thumbnail_file(path)
     part = out + ".tmp"                               # (the manager never reads half a picture)
     if not img.save(part, "PNG"):
-        raise OSError(f"無法寫入 {out}")
+        raise OSError(tr("無法寫入 {out}").format(out=out))
     os.replace(part, out)
     return out
 
@@ -79,7 +80,7 @@ def draw(renderer, view, frame=0, video_frame=None, cache_dir=None):
     def video(path, us, w, h):
         img = video_frame(path, us, w, h) if video_frame else None
         if img is None:
-            missing.append(f"讀不到影片畫面：{os.path.basename(path)}")
+            missing.append(tr("讀不到影片畫面：{v}").format(v=os.path.basename(path)))
         return img
 
     kept = renderer.video_frame, renderer.cache_dir, list(renderer.errors)
@@ -95,7 +96,7 @@ def draw(renderer, view, frame=0, video_frame=None, cache_dir=None):
         renderer.video_frame, renderer.cache_dir = kept[0], kept[1]
         renderer.errors[:] = kept[2]
     if missing:
-        raise Incomplete("；".join(dict.fromkeys(missing)))
+        raise Incomplete(tr("；").join(dict.fromkeys(missing)))
     return img
 
 

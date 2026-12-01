@@ -9,10 +9,11 @@ from PySide6.QtWidgets import (QWidget, QComboBox, QDialog, QDialogButtonBox, QF
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout)
 
 from .. import workspace
+from ..i18n import N_, tr
 
-PRESETS = (("1920 × 1080 橫式", 1920, 1080), ("3840 × 2160 橫式（4K）", 3840, 2160),
-           ("1280 × 720 橫式", 1280, 720), ("1080 × 1920 直式", 1080, 1920),
-           ("1080 × 1080 方形", 1080, 1080), ("2560 × 1440 橫式", 2560, 1440))
+PRESETS = ((N_("1920 × 1080 橫式"), 1920, 1080), (N_("3840 × 2160 橫式（4K）"), 3840, 2160),
+           (N_("1280 × 720 橫式"), 1280, 720), (N_("1080 × 1920 直式"), 1080, 1920),
+           (N_("1080 × 1080 方形"), 1080, 1080), (N_("2560 × 1440 橫式"), 2560, 1440))
 FPS = (24, 25, 30, 50, 60)
 
 
@@ -52,17 +53,17 @@ class CompoundSizeDialog(QDialog):
 
     def __init__(self, parent, name, width, height, static=False, title=None):
         super().__init__(parent)
-        self.setWindowTitle(title or ("新增靜態複合片段" if static else "新增複合片段"))
+        self.setWindowTitle(title or (tr("新增靜態複合片段") if static else tr("新增複合片段")))
         form = QFormLayout()
         self.name = QLineEdit(name)
-        form.addRow("名稱", self.name)
+        form.addRow(tr("名稱"), self.name)
         self.preset = QComboBox()
-        self.preset.addItem(f"跟專案（{width} × {height}）", (width, height))
+        self.preset.addItem(tr("跟專案（{width} × {height}）").format(width=width, height=height), (width, height))
         for label, w, h in PRESETS:
             if (w, h) != (width, height):
-                self.preset.addItem(label, (w, h))
-        self.preset.addItem("自訂…", None)
-        form.addRow("解析度", self.preset)
+                self.preset.addItem(tr(label), (w, h))
+        self.preset.addItem(tr("自訂…"), None)
+        form.addRow(tr("解析度"), self.preset)
         self.custom = QWidget()
         cl = QHBoxLayout(self.custom)
         cl.setContentsMargins(0, 0, 0, 0)
@@ -74,12 +75,12 @@ class CompoundSizeDialog(QDialog):
         cl.addWidget(QLabel("×"))
         cl.addWidget(self.ch)
         cl.addStretch(1)
-        form.addRow("自訂大小", self.custom)
+        form.addRow(tr("自訂大小"), self.custom)
         self.custom.setVisible(False)
         self.preset.currentIndexChanged.connect(lambda _i: self.custom.setVisible(self.preset.currentData() is None))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.button(QDialogButtonBox.Ok).setText("建立")
-        bb.button(QDialogButtonBox.Cancel).setText("取消")
+        bb.button(QDialogButtonBox.Ok).setText(tr("建立"))
+        bb.button(QDialogButtonBox.Cancel).setText(tr("取消"))
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         self.ratio = RatioPreview((width, height))
@@ -108,7 +109,9 @@ class NewProjectDialog(QDialog):
     place=False: only the size and frame rate (a new project not saved yet - its name and place
     are asked at the first save)."""
 
-    def __init__(self, parent, location, name="新專案", fixed_format=None, title="新專案", place=True):
+    def __init__(self, parent, location, name=None, fixed_format=None, title=None, place=True):
+        name = "新專案" if name is None else name              # (a saved name: as written)
+        title = tr("新專案") if title is None else title
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumWidth(720)
@@ -117,24 +120,24 @@ class NewProjectDialog(QDialog):
         self.name = QLineEdit(name)
         self.location = QLineEdit(location)
         if place:
-            form.addRow("專案名稱", self.name)
+            form.addRow(tr("專案名稱"), self.name)
             row = QHBoxLayout()
-            browse = QPushButton("瀏覽…")
+            browse = QPushButton(tr("瀏覽…"))
             browse.clicked.connect(self._browse)
             row.addWidget(self.location, 1)
             row.addWidget(browse)
-            form.addRow("存放位置", row)
+            form.addRow(tr("存放位置"), row)
         self.preset = QComboBox()
         self.fps = QComboBox()
         self.fixed = fixed_format
         if fixed_format:
             w, h, fps = fixed_format
-            form.addRow("格式", QLabel(f"{w} × {h}，{fps:g} fps（沿用匯入的草稿）"))
+            form.addRow(tr("格式"), QLabel(tr("{w} × {h}，{fps:g} fps（沿用匯入的草稿）").format(w=w, h=h, fps=fps)))
         else:
             for label, w, h in PRESETS:
-                self.preset.addItem(label, (w, h))
-            self.preset.addItem("自訂…", None)
-            form.addRow("解析度", self.preset)
+                self.preset.addItem(tr(label), (w, h))
+            self.preset.addItem(tr("自訂…"), None)
+            form.addRow(tr("解析度"), self.preset)
             self.custom = QWidget()
             cl = QHBoxLayout(self.custom)
             cl.setContentsMargins(0, 0, 0, 0)
@@ -146,15 +149,15 @@ class NewProjectDialog(QDialog):
             cl.addWidget(self.cw)
             cl.addWidget(QLabel("×"))
             cl.addWidget(self.ch)
-            cl.addWidget(QLabel("像素"))
+            cl.addWidget(QLabel(tr("像素")))
             cl.addStretch(1)
-            form.addRow("自訂大小", self.custom)
+            form.addRow(tr("自訂大小"), self.custom)
             self.custom.setVisible(False)
             self.preset.currentIndexChanged.connect(lambda _i: self.custom.setVisible(self.preset.currentData() is None))
             for f in FPS:
                 self.fps.addItem(f"{f} fps", f)
             self.fps.setCurrentIndex(FPS.index(60))
-            form.addRow("影格率", self.fps)
+            form.addRow(tr("影格率"), self.fps)
         self.where = QLabel()
         self.where.setWordWrap(True)
         self.where.setStyleSheet("color: #9a9aa0;")
@@ -162,8 +165,8 @@ class NewProjectDialog(QDialog):
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        self.buttons.button(QDialogButtonBox.Ok).setText("建立專案" if place else "開始")
-        self.buttons.button(QDialogButtonBox.Cancel).setText("取消")
+        self.buttons.button(QDialogButtonBox.Ok).setText(tr("建立專案") if place else tr("開始"))
+        self.buttons.button(QDialogButtonBox.Cancel).setText(tr("取消"))
         self.ratio = RatioPreview()
         if fixed_format:
             self.ratio.set_size(fixed_format[0], fixed_format[1])
@@ -186,7 +189,7 @@ class NewProjectDialog(QDialog):
         self.ratio.set_size(*(self.preset.currentData() or (self.cw.value(), self.ch.value())))
 
     def _browse(self):
-        d = QFileDialog.getExistingDirectory(self, "選擇存放位置", self.location.text() or "")
+        d = QFileDialog.getExistingDirectory(self, tr("選擇存放位置"), self.location.text() or "")
         if d:
             self.location.setText(d)
 
@@ -196,15 +199,15 @@ class NewProjectDialog(QDialog):
     def _check(self):
         ok, msg = True, ""
         if not self.place:
-            msg = "專案的名稱和存放位置在第一次儲存（Ctrl+S）時再決定"
+            msg = tr("專案的名稱和存放位置在第一次儲存（Ctrl+S）時再決定")
         elif not self.name.text().strip() or not self.location.text().strip():
-            ok, msg = False, "請輸入名稱和位置"
+            ok, msg = False, tr("請輸入名稱和位置")
         else:
             f = self.folder()
             if os.path.isdir(f) and os.listdir(f):
-                ok, msg = False, f"「{os.path.basename(f)}」已經存在，請換一個名稱"
+                ok, msg = False, tr("「{v}」已經存在，請換一個名稱").format(v=os.path.basename(f))
             else:
-                msg = f"將建立：{f}"
+                msg = tr("將建立：{f}").format(f=f)
         self.where.setText(msg)
         self.where.setStyleSheet("color: " + ("#9a9aa0;" if ok else "#e0605a;"))
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(ok)
@@ -226,7 +229,7 @@ class ProjectInfoDialog(QDialog):
 
     def __init__(self, parent, proj, path, stats):
         super().__init__(parent)
-        self.setWindowTitle("專案資訊")
+        self.setWindowTitle(tr("專案資訊"))
         self.setMinimumWidth(560)
         info = workspace.info(proj)
         form = QFormLayout()
@@ -236,11 +239,11 @@ class ProjectInfoDialog(QDialog):
         self.url = QLineEdit(info.get("url", ""))
         self.comments = QPlainTextEdit(info.get("comments", ""))
         self.comments.setFixedHeight(96)
-        form.addRow("標題", self.title)
-        form.addRow("作者", self.author)
-        form.addRow("類型 / 標籤", self.genre)
-        form.addRow("網址", self.url)
-        form.addRow("備註", self.comments)
+        form.addRow(tr("標題"), self.title)
+        form.addRow(tr("作者"), self.author)
+        form.addRow(tr("類型 / 標籤"), self.genre)
+        form.addRow(tr("網址"), self.url)
+        form.addRow(tr("備註"), self.comments)
 
         def ro(text):
             lab = QLabel(text)
@@ -248,25 +251,25 @@ class ProjectInfoDialog(QDialog):
             lab.setWordWrap(True)
             return lab
         form.addRow(QLabel(""), QLabel(""))
-        form.addRow("開始於", ro(workspace.show_time(info.get("created"))))
-        form.addRow("最後開啟", ro(workspace.show_time(info.get("last_opened"))))
-        form.addRow("最後儲存", ro(workspace.show_time(info.get("last_saved"))))
-        form.addRow("累計編輯時間", ro(workspace.show_duration(info.get("time_spent_s"))))
-        form.addRow("開啟次數", ro(str(info.get("opens", 1))))
+        form.addRow(tr("開始於"), ro(workspace.show_time(info.get("created"))))
+        form.addRow(tr("最後開啟"), ro(workspace.show_time(info.get("last_opened"))))
+        form.addRow(tr("最後儲存"), ro(workspace.show_time(info.get("last_saved"))))
+        form.addRow(tr("累計編輯時間"), ro(workspace.show_duration(info.get("time_spent_s"))))
+        form.addRow(tr("開啟次數"), ro(str(info.get("opens", 1))))
         form.addRow("", QLabel(""))
         folder = QHBoxLayout()
         where = ro(workspace.root_of(path) if path else "—")
-        open_btn = QPushButton("開啟資料夾")
+        open_btn = QPushButton(tr("開啟資料夾"))
         open_btn.clicked.connect(self.openFolder)
         folder.addWidget(where, 1)
         folder.addWidget(open_btn)
-        form.addRow("專案資料夾", folder)
-        form.addRow("專案檔", ro(os.path.basename(path) if path else "—"))
-        form.addRow("格式", ro(f"{proj['width']} × {proj['height']}，{proj['fps']:g} fps"))
-        form.addRow("內容", ro(stats))
+        form.addRow(tr("專案資料夾"), folder)
+        form.addRow(tr("專案檔"), ro(os.path.basename(path) if path else "—"))
+        form.addRow(tr("格式"), ro(tr("{width} × {height}，{fps:g} fps").format(width=proj['width'], height=proj['height'], fps=proj['fps'])))
+        form.addRow(tr("內容"), ro(stats))
         self.buttons = QDialogButtonBox(QDialogButtonBox.Close)    # what is typed is kept however it closes
         self.buttons.rejected.connect(self.reject)
-        self.buttons.button(QDialogButtonBox.Close).setText("關閉")
+        self.buttons.button(QDialogButtonBox.Close).setText(tr("關閉"))
         lay = QVBoxLayout(self)
         lay.addLayout(form)
         lay.addWidget(self.buttons)

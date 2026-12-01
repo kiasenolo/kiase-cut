@@ -8,11 +8,12 @@ from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QVBoxLayout
 
 from .. import expr
+from ..i18n import N_, tr
 
-HELP = ("名稱：{names}\n"
+HELP = (N_("名稱：{names}\n"
         "運算：+ - * / % **　比較：< <= > >= == !=　邏輯：&& || !　條件：a ? b : c\n"
         "函式：Math.sin cos tan abs min max floor ceil round sqrt pow … 、clamp(x, 低, 高)、lerp(a, b, t)、\n"
-        "smoothstep(低, 高, x)、remap(x, a, b, c, d)、cubicBezier(x1, y1, x2, y2, x)、noise(x)、random(種子)、wiggle(次數/秒, 幅度)")
+        "smoothstep(低, 高, x)、remap(x, a, b, c, d)、cubicBezier(x1, y1, x2, y2, x)、noise(x)、random(種子)、wiggle(次數/秒, 幅度)"))
 
 
 def sample_text(text, env):
@@ -25,7 +26,7 @@ def sample_text(text, env):
         try:
             out.append(f"{label} → {expr.number(text, sample):.4g}")
         except expr.ExprError as e:
-            return f"✗ {label}：{e}"
+            return tr("✗ {label}：{e}").format(label=label, e=e)
     return "✓ " + "　".join(out)
 
 
@@ -52,16 +53,16 @@ class ExprDialog(QDialog):
         self.status = QLabel()
         self.status.setWordWrap(True)
         lay.addWidget(self.status)
-        help_ = QLabel(HELP.format(names="、".join(self.names)))
+        help_ = QLabel(tr(HELP).format(names=tr("、").join(self.names)))
         help_.setStyleSheet("color: #8a8a90;")
         help_.setWordWrap(True)
         lay.addWidget(help_)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.RestoreDefaults)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        self.buttons.button(QDialogButtonBox.RestoreDefaults).setText(f"還原（{default}）")
+        self.buttons.button(QDialogButtonBox.RestoreDefaults).setText(tr("還原（{default}）").format(default=default))
         self.buttons.button(QDialogButtonBox.RestoreDefaults).clicked.connect(lambda: self.box.setPlainText(default))
-        check = self.buttons.addButton("檢查語法", QDialogButtonBox.ActionRole)
+        check = self.buttons.addButton(tr("檢查語法"), QDialogButtonBox.ActionRole)
         check.clicked.connect(self._check)
         lay.addWidget(self.buttons)
         self.box.textChanged.connect(self._changed)
@@ -90,10 +91,10 @@ class ExprDialog(QDialog):
         text = self.box.toPlainText()
         why = expr.check(text.strip())
         if why is None:
-            self.status.setText("✓ 語法正確　" + sample_text(text.strip(), self._env())[2:])
+            self.status.setText(tr("✓ 語法正確　") + sample_text(text.strip(), self._env())[2:])
             return
         self.status.setText("✗ " + why)
-        m = re.match(r"第 (\d+) 個字", why)
+        m = re.match(r"(?:第 |At character )(\d+)", why)          # (expr.py's message, in either language)
         if m:
             at = min(int(m.group(1)) - 1, len(text))
             cur = self.box.textCursor()

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QPushButton, QVBoxLayout, QWidget)
 
 from .. import soundmeter
+from ..i18n import tr
 from . import icons
 from .sound_visuals import HI, LO, Since, freq_grid, hz_of, line_through, text, x_of
 
@@ -288,14 +289,14 @@ class SoundDialog(QDialog):
         lay.addWidget(self.spectrum, 1)
         lay.addWidget(self.curve)
         if transport is not None:
-            self.alone = QCheckBox("只聽被量的聲音")
+            self.alone = QCheckBox(tr("只聽被量的聲音"))
             self.alone.setFocusPolicy(Qt.NoFocus)
             self.alone.toggled.connect(lambda _on: self._heard_alone())
         row = QHBoxLayout()
         self.play = None
         if transport is not None:
             self.play = QPushButton()
-            self.play.setToolTip("播放 / 暫停（空白鍵）")
+            self.play.setToolTip(tr("播放 / 暫停（空白鍵）"))
             self.play.setFocusPolicy(Qt.NoFocus)
             self.play.setAutoDefault(False)
             self.play.clicked.connect(lambda _c=False: self.toggle_play())
@@ -305,9 +306,9 @@ class SoundDialog(QDialog):
         self.fields = {}
         values = spec or soundmeter.DEFAULTS
         for key, label, factor, decimals, step, suffix in (
-                ("lo_hz", "低頻", 1, 0, 5, " Hz"), ("hi_hz", "高頻", 1, 0, 10, " Hz"),
-                ("floor_db", "0 的音量", 1, 1, 1, " dB"), ("top_db", "1 的音量", 1, 1, 1, " dB"),
-                ("attack", "啟音", 1000, 0, 5, " ms"), ("release", "釋音", 1000, 0, 10, " ms")):
+                ("lo_hz", tr("低頻"), 1, 0, 5, " Hz"), ("hi_hz", tr("高頻"), 1, 0, 10, " Hz"),
+                ("floor_db", tr("0 的音量"), 1, 1, 1, " dB"), ("top_db", tr("1 的音量"), 1, 1, 1, " dB"),
+                ("attack", tr("啟音"), 1000, 0, 5, " ms"), ("release", tr("釋音"), 1000, 0, 10, " ms")):
             lo, hi = soundmeter.RANGES[key]
             box = QDoubleSpinBox()
             box.setRange(lo * factor, hi * factor)
@@ -413,7 +414,7 @@ class SoundDialog(QDialog):
         self.channel.blockSignals(True)
         self.channel.clear()
         comp = (self.root.get("compounds") or {}).get(self.level.currentData()) or {}
-        kinds = {"track": "軌道　", "bus": "Bus　", "master": ""}
+        kinds = {"track": tr("軌道　"), "bus": tr("Bus　"), "master": ""}
         for ident, kind, name in soundmeter.channels(comp):
             self.channel.addItem(kinds[kind] + name, ident)
         i = self.channel.findData(wanted) if wanted else -1
@@ -450,7 +451,7 @@ class SoundDialog(QDialog):
         except (soundmeter.MeterError, ValueError) as exc:
             self.status.setText(str(exc))
             return
-        self.status.setText("分析聲音中…")
+        self.status.setText(tr("分析聲音中…"))
         cancel = self.job = threading.Event()
         cache = self.cache_dir
 
@@ -479,14 +480,14 @@ class SoundDialog(QDialog):
 
     def _said(self, job, f):
         if job is self.job:
-            self.status.setText(f"分析聲音中… {f:.0%}")
+            self.status.setText(tr("分析聲音中… {f:.0%}").format(f=f))
 
     def _measured(self, job, pcm, why):
         if job is not self.job:
             return
         self.pcm = pcm
         self._heard_alone()
-        self.status.setText(why if why else "" if len(pcm) else "這裡沒有聲音")
+        self.status.setText(why if why else "" if len(pcm) else tr("這裡沒有聲音"))
         self.show_all()
 
     # -- showing -------------------------------------------------------------------------------------

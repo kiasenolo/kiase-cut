@@ -19,13 +19,14 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from .. import formats, sysmem
+from ..i18n import N_, tr
 from .inspector import SpinBox
 from .preview import paint_locked
 from .timeline import US, timecode
 
-QUALITY = (("高畫質", {"crf": 16, "preset": "medium"}),
-           ("標準", {"crf": 20, "preset": "medium"}),
-           ("小檔案", {"crf": 26, "preset": "fast"}))
+QUALITY = ((N_("高畫質"), {"crf": 16, "preset": "medium"}),
+           (N_("標準"), {"crf": 20, "preset": "medium"}),
+           (N_("小檔案"), {"crf": 26, "preset": "fast"}))
 FPS_CHOICES = (10, 25, 30, 40, 60, 100)
 SCALE_CHOICES = (0.25, 0.5, 1, 2, 4)
 BIG_PIXELS = 7680 * 4320          # past 8K the dialog warns: every frame takes a lot of memory
@@ -48,7 +49,7 @@ class ExportDialog(QDialog):
         rate offered for the file (the project's), fps when None; spec: the advanced settings
         last used (renderexport.export's)."""
         super().__init__(parent)
-        self.setWindowTitle("匯出影片")
+        self.setWindowTitle(tr("匯出影片"))
         spec = dict(spec or {})
         self.fps, self.length = fps, length
         self.W, self.H = width, height
@@ -58,27 +59,27 @@ class ExportDialog(QDialog):
         rl = QHBoxLayout(row)
         rl.setContentsMargins(0, 0, 0, 0)
         self.path = QLineEdit(default_path)
-        browse = QPushButton("瀏覽…")
+        browse = QPushButton(tr("瀏覽…"))
         browse.clicked.connect(self._browse)
         rl.addWidget(self.path, 1)
         rl.addWidget(browse)
-        form.addRow("檔案", row)
+        form.addRow(tr("檔案"), row)
         self.format_box = QComboBox()
         for f in formats.FORMATS:
             if formats.usable(f):                         # (not the ones this ffmpeg has no encoder for)
-                self.format_box.addItem(f.label, f.key)
+                self.format_box.addItem(tr(f.label), f.key)
         self.format_box.setCurrentIndex(max(0, self.format_box.findData(formats.get(spec.get("format")).key)))
-        form.addRow("格式", self.format_box)
-        self.whole = QRadioButton(f"整部影片（{self._tc(0)} – {self._tc(length)}）")
+        form.addRow(tr("格式"), self.format_box)
+        self.whole = QRadioButton(tr("整部影片（{v} – {v2}）").format(v=self._tc(0), v2=self._tc(length)))
         has_range = mark_in is not None or mark_out is not None
         a = mark_in or 0
         b = mark_out if mark_out is not None else length - 1
         self.range = (a, b)
-        self.marked = QRadioButton(f"標記的範圍（{self._tc(a)} – {self._tc(b + 1)}）" if has_range
-                                   else "標記的範圍（在時間軸按 I / O 標記）")
+        self.marked = QRadioButton(tr("標記的範圍（{v} – {v2}）").format(v=self._tc(a), v2=self._tc(b + 1)) if has_range
+                                   else tr("標記的範圍（在時間軸按 I / O 標記）"))
         self.marked.setEnabled(has_range)
         (self.marked if has_range else self.whole).setChecked(True)
-        form.addRow("範圍", self.whole)
+        form.addRow(tr("範圍"), self.whole)
         form.addRow("", self.marked)
 
         # frame rate: a list plus a custom value
@@ -87,13 +88,13 @@ class ExportDialog(QDialog):
             [f"{v} fps" for v in FPS_CHOICES], 1.0, 240.0, 0.001, 3, " fps",
             FPS_CHOICES.index(round(out)) if round(out) in FPS_CHOICES and abs(out - round(out)) < 1e-6 else None,
             out)
-        form.addRow("幀率", self._pair(self.fps_box, self.fps_custom))
+        form.addRow(tr("幀率"), self._pair(self.fps_box, self.fps_custom))
         # size: a multiple of the project's resolution
         self.scale_box, self.scale_custom = self._choice(
             [f"{v:g}×" for v in SCALE_CHOICES], 0.05, 8.0, 0.05, 3, "×", SCALE_CHOICES.index(1), 1.0)
         self.size_lbl = QLabel()
         self.size_lbl.setStyleSheet("color: #9a9aa0;")
-        form.addRow("解析度", self._pair(self.scale_box, self.scale_custom, self.size_lbl))
+        form.addRow(tr("解析度"), self._pair(self.scale_box, self.scale_custom, self.size_lbl))
         for w in (self.scale_box, self.fps_box):
             w.currentIndexChanged.connect(self._update)
         for w in (self.scale_custom, self.fps_custom):
@@ -101,17 +102,17 @@ class ExportDialog(QDialog):
 
         self.quality = QComboBox()
         for name, _ in QUALITY:
-            self.quality.addItem(name)
-        form.addRow("畫質", self.quality)
+            self.quality.addItem(tr(name))
+        form.addRow(tr("畫質"), self.quality)
         self.info_lbl = QLabel()
         self.info_lbl.setWordWrap(True)
-        form.addRow("內容", self.info_lbl)
+        form.addRow(tr("內容"), self.info_lbl)
         self.form = form
         lay.addLayout(form)
 
         # advanced: transparency, the sound, stems
         self.more = QToolButton()
-        self.more.setText("進階匯出選項")
+        self.more.setText(tr("進階匯出選項"))
         self.more.setCheckable(True)
         self.more.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.more.setStyleSheet("QToolButton { border: none; font-weight: bold; }")
@@ -120,15 +121,15 @@ class ExportDialog(QDialog):
         self.adv = QWidget()
         adv = QFormLayout(self.adv)
         adv.setContentsMargins(16, 0, 0, 0)
-        self.alpha = QCheckBox("透明背景")
-        adv.addRow("畫面", self.alpha)
-        self.audio = QCheckBox("包含混音")
+        self.alpha = QCheckBox(tr("透明背景"))
+        adv.addRow(tr("畫面"), self.alpha)
+        self.audio = QCheckBox(tr("包含混音"))
         self.audio.setChecked(spec.get("audio", True))
-        adv.addRow("聲音", self.audio)
-        self.multitrack = QCheckBox("多音軌：每條軌道的聲音另成一個音訊串流（剪輯軟體可分開調整）")
+        adv.addRow(tr("聲音"), self.audio)
+        self.multitrack = QCheckBox(tr("多音軌：每條軌道的聲音另成一個音訊串流（剪輯軟體可分開調整）"))
         self.multitrack.setChecked(bool(spec.get("multitrack")))
         adv.addRow("", self.multitrack)
-        self.stems = QCheckBox("分軌音檔：每條軌道的聲音各存一個檔案")
+        self.stems = QCheckBox(tr("分軌音檔：每條軌道的聲音各存一個檔案"))
         self.stems.setChecked(bool(spec.get("stems")))
         self.stem_fmt = QComboBox()
         for ext in formats.STEM_FORMATS:
@@ -155,7 +156,7 @@ class ExportDialog(QDialog):
                                   or not spec.get("audio", True)))
         self._show_more(self.more.isChecked())
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText("匯出")
+        buttons.button(QDialogButtonBox.Ok).setText(tr("匯出"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
@@ -165,7 +166,7 @@ class ExportDialog(QDialog):
     @staticmethod
     def _choice(labels, lo, hi, step, dec, suffix, index, custom):
         box = QComboBox()
-        box.addItems(labels + ["自訂"])
+        box.addItems(labels + [tr("自訂")])
         spin = SpinBox()
         spin.setRange(lo, hi)
         spin.setSingleStep(step)
@@ -197,11 +198,11 @@ class ExportDialog(QDialog):
         name = os.path.basename(self._stem_path())
         notes = []
         if f.kind == "sequence":
-            notes.append(f"每格存成一張 PNG，放在「{name}」資料夾。")
+            notes.append(tr("每格存成一張 PNG，放在「{name}」資料夾。").format(name=name))
         if f.kind == "gif":
-            notes.append("GIF 沒有聲音、只有 256 色。")
+            notes.append(tr("GIF 沒有聲音、只有 256 色。"))
         if self.stems.isChecked():
-            notes.append(f"分軌音檔放在「{name} - 分軌」資料夾。")
+            notes.append(tr("分軌音檔放在「{name} - 分軌」資料夾。").format(name=name))
         self.adv_note.setText("\n".join(notes))
         self.adv_note.setVisible(bool(notes))
         self._update_info(f, w, h)
@@ -216,16 +217,16 @@ class ExportDialog(QDialog):
         """How many frames, how long, and how much one frame takes; a warning when it is a lot."""
         first, last = self.frames()
         n, fps = last - first + 1, self.out_fps()
-        text = f"長度 {timecode(n / fps * US, fps)}"
+        text = tr("長度 {v}").format(v=timecode(n / fps * US, fps))
         warn = False
         if f.has_video:
-            text = f"{n:,} 幀，" + text + f"，每幀未壓縮 {sysmem.gb(w * h * 4)}"
+            text = tr("{n:,} 幀，").format(n=n) + text + tr("，每幀未壓縮 {v}").format(v=sysmem.gb(w * h * 4))
             if w * h > max(BIG_PIXELS, 4 * self.W * self.H):
-                text += f"\n⚠ {w}×{h} 非常大：匯出會用掉很多記憶體與時間，請確認解析度沒有調錯。"
+                text += tr("\n⚠ {w}×{h} 非常大：匯出會用掉很多記憶體與時間，請確認解析度沒有調錯。").format(w=w, h=h)
                 warn = True
             mem = sysmem.available()
             if mem and w * h * 4 * 8 > mem[0]:          # (a frame passes through a few buffers on the way)
-                text += f"\n⚠ 系統只剩 {sysmem.gb(mem[0])} 可用記憶體，這個解析度可能會用完。"
+                text += tr("\n⚠ 系統只剩 {v} 可用記憶體，這個解析度可能會用完。").format(v=sysmem.gb(mem[0]))
                 warn = True
         self.info_lbl.setText(text)
         self.info_lbl.setStyleSheet(WARN if warn else GREY)
@@ -248,7 +249,7 @@ class ExportDialog(QDialog):
         for w in (self.fps_box, self.scale_box):
             self.form.setRowVisible(w.parentWidget(), f.has_video)
         self.form.setRowVisible(self.quality, f.quality)
-        self.setWindowTitle("匯出影片" if f.has_video else "匯出音訊")
+        self.setWindowTitle(tr("匯出影片") if f.has_video else tr("匯出音訊"))
         self._update()
 
     def _alpha_toggled(self, on):
@@ -361,9 +362,9 @@ class ExportProgress(QWidget):
 
         row = QHBoxLayout()
         foot.addLayout(row)
-        row.addWidget(label("匯出中　" + (os.path.basename(out) or out), "font-weight: bold;", out), 1)
+        row.addWidget(label(tr("匯出中　") + (os.path.basename(out) or out), "font-weight: bold;", out), 1)
         row.addWidget(label(what, GREY, what), 1)
-        self.stage = label("準備中…")
+        self.stage = label(tr("準備中…"))
         foot.addWidget(self.stage)
         row = QHBoxLayout()
         foot.addLayout(row)
@@ -378,8 +379,8 @@ class ExportProgress(QWidget):
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(0)
-        for col, column in enumerate(((("經過時間", self.time_lbl), ("預估剩餘", self.left_lbl), ("速度", self.speed_lbl)),
-                                      (("KiaseCut 記憶體", self.mem_lbl), ("系統可用記憶體", self.sys_lbl)))):
+        for col, column in enumerate((((tr("經過時間"), self.time_lbl), (tr("預估剩餘"), self.left_lbl), (tr("速度", "export"), self.speed_lbl)),
+                                      ((tr("KiaseCut 記憶體"), self.mem_lbl), (tr("系統可用記憶體"), self.sys_lbl)))):
             for line, (name, w) in enumerate(column):
                 head = QLabel(name)
                 head.setStyleSheet(GREY)
@@ -390,7 +391,7 @@ class ExportProgress(QWidget):
         row = QHBoxLayout()
         foot.addLayout(row)
         row.addLayout(grid, 1)
-        self.cancel_btn = QPushButton("取消匯出")
+        self.cancel_btn = QPushButton(tr("取消匯出"))
         self.cancel_btn.clicked.connect(lambda: self.cancel())
         row.addWidget(self.cancel_btn, 0, Qt.AlignBottom)
         self.timer = QTimer(self)
@@ -415,7 +416,7 @@ class ExportProgress(QWidget):
         return f"{self.done_frames():,} / {self.frames:,}" if self.frames else "–"
 
     def _show_frames(self):
-        self.frames_lbl.setText(f"第 {self.count_text()} 格" if self.frames else "")
+        self.frames_lbl.setText(tr("第 {v} 格").format(v=self.count_text()) if self.frames else "")
 
     def set_progress(self, p):
         self.p = max(self.p, min(1.0, p))
@@ -442,8 +443,7 @@ class ExportProgress(QWidget):
 
     @staticmethod
     def low_memory_reason(free, total):
-        return (f"系統可用記憶體只剩 {sysmem.gb(free)}（共 {sysmem.gb(total)}），再繼續可能讓整個系統當掉，"
-                "所以自動取消了匯出。\n\n請降低解析度或幀率、關掉其他程式，或改用較小的畫質後再試。")
+        return (tr("系統可用記憶體只剩 {v}（共 {v2}），再繼續可能讓整個系統當掉，所以自動取消了匯出。\n\n請降低解析度或幀率、關掉其他程式，或改用較小的畫質後再試。").format(v=sysmem.gb(free), v2=sysmem.gb(total)))
 
     def _tick(self):
         low = None if self.cancelling else self.guard.low()
@@ -453,15 +453,15 @@ class ExportProgress(QWidget):
         self.time_lbl.setText(self._clock(spent))
         done = self.done_frames()
         if 0.01 <= self.p < 1 and spent > 2:
-            self.left_lbl.setText("約 " + self._clock(spent * (1 - self.p) / self.p))
-            self.speed_lbl.setText(f"{done / spent:.1f} 幀/秒" if self.frames else "–")
+            self.left_lbl.setText(tr("約 ") + self._clock(spent * (1 - self.p) / self.p))
+            self.speed_lbl.setText(tr("{v:.1f} 幀/秒").format(v=done / spent) if self.frames else "–")
         used, avail = sysmem.used(), sysmem.available()
         if used is not None:
             self.peak = max(self.peak, used)
-            self.mem_lbl.setText(f"{sysmem.gb(used)}（最高 {sysmem.gb(self.peak)}）")
+            self.mem_lbl.setText(tr("{v}（最高 {v2}）").format(v=sysmem.gb(used), v2=sysmem.gb(self.peak)))
         if avail is not None:
             free, total = avail
-            self.sys_lbl.setText(f"{sysmem.gb(free)} / {sysmem.gb(total)}" + ("　⚠ 快用完了" if free < total * 0.1 else ""))
+            self.sys_lbl.setText(f"{sysmem.gb(free)} / {sysmem.gb(total)}" + (tr("　⚠ 快用完了") if free < total * 0.1 else ""))
             self.sys_lbl.setStyleSheet(WARN if free < total * 0.1 else "")
 
     def cancel(self, reason=None):
@@ -469,8 +469,8 @@ class ExportProgress(QWidget):
             return
         self.cancelling = True
         self.cancel_btn.setEnabled(False)
-        self.cancel_btn.setText("取消中…")
-        self.stage.setText("記憶體快用完了，正在停止匯出…" if reason else "正在停止匯出…")
+        self.cancel_btn.setText(tr("取消中…"))
+        self.stage.setText(tr("記憶體快用完了，正在停止匯出…") if reason else tr("正在停止匯出…"))
         if reason:
             self.stage.setStyleSheet(WARN)
         self.cancel_requested(reason)

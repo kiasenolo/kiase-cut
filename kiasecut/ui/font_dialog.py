@@ -14,10 +14,11 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QDialog, QDialogButtonBox,
                                QVBoxLayout, QWidget)
 
 from .. import fonts
+from ..i18n import N_, tr
 
 SYSTEMS = {"windows": "Windows", "linux": "Linux", "mac": "macOS"}
-SKIP = "（不處理）"
-KEEP = "（不變）"
+SKIP = N_("（不處理）")
+KEEP = N_("（不變）")
 
 
 class FontMapDialog(QDialog):
@@ -31,18 +32,18 @@ class FontMapDialog(QDialog):
         fonts.scan() entries; counts: {font file: how many texts use it}."""
         super().__init__(parent)
         system = SYSTEMS.get(fonts.os_key(), fonts.os_key())
-        self.setWindowTitle(f"字體對應（{system}）")
+        self.setWindowTitle(tr("字體對應（{system}）").format(system=system))
         self.setModal(False)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.resize(760, min(600, 220 + 40 * len(rows)))
         lay = QVBoxLayout(self)
         n = sum(1 for r in rows if r[2] == "gone")
-        text = (f"這台電腦（{system}）找不到專案用到的 {n} 個字體，文字會先用預設字體顯示。\n"
-                if n else "專案用到的所有字體。\n")
+        text = (tr("這台電腦（{system}）找不到專案用到的 {n} 個字體，文字會先用預設字體顯示。\n").format(system=system, n=n)
+                if n else tr("專案用到的所有字體。\n"))
         if any(r[2] != "here" for r in rows):
-            text += f"這台電腦沒有的字體：選一個字體代替，只記在 {system} 上，在另一個系統打開時仍用那邊自己的字體。\n"
+            text += tr("這台電腦沒有的字體：選一個字體代替，只記在 {system} 上，在另一個系統打開時仍用那邊自己的字體。\n").format(system=system)
         if any(r[2] == "here" for r in rows):
-            text += "這台電腦有的字體：選一個新字體，所有用到它的文字都會換掉（Ctrl+Z 可以復原）。\n"
+            text += tr("這台電腦有的字體：選一個新字體，所有用到它的文字都會換掉（Ctrl+Z 可以復原）。\n")
         hint = QLabel(text.rstrip("\n"))
         hint.setWordWrap(True)
         lay.addWidget(hint)
@@ -51,21 +52,21 @@ class FontMapDialog(QDialog):
         body = QWidget()
         grid = QGridLayout(body)
         grid.setColumnStretch(2, 1)
-        grid.addWidget(QLabel("原本的字體"), 0, 0)
-        grid.addWidget(QLabel("文字"), 0, 1)
-        grid.addWidget(QLabel("換成 / 用這個字體代替"), 0, 2)
+        grid.addWidget(QLabel(tr("原本的字體")), 0, 0)
+        grid.addWidget(QLabel(tr("文字")), 0, 1)
+        grid.addWidget(QLabel(tr("換成 / 用這個字體代替")), 0, 2)
         self.boxes, self.kinds = {}, {}
         for i, (path, choice, kind) in enumerate(rows, 1):
             label = names.get(path) or os.path.basename(path)
-            name = QLabel(label + {"gone": "（這台電腦沒有）", "mapped": "（已對應）", "here": ""}[kind])
+            name = QLabel(label + {"gone": tr("（這台電腦沒有）"), "mapped": tr("（已對應）"), "here": ""}[kind])
             name.setToolTip(path)
-            used = QLabel(f"{counts[path]} 個" if path in counts else "")
+            used = QLabel(tr("{v} 個").format(v=counts[path]) if path in counts else "")
             used.setStyleSheet("color: #9a9aa0;")
             box = QComboBox()
             box.setEditable(True)                 # type to search
             box.setInsertPolicy(QComboBox.NoInsert)
             box.setMaxVisibleItems(20)
-            box.addItem(KEEP if kind == "here" else SKIP, None)
+            box.addItem(tr(KEEP if kind == "here" else SKIP), None)
             for f in installed:
                 if not (kind == "here" and f["path"] == path):
                     box.addItem(f["name"], f["path"])
@@ -85,8 +86,8 @@ class FontMapDialog(QDialog):
         scroll.setWidgetResizable(True)
         lay.addWidget(scroll, 1)
         buttons = QDialogButtonBox()
-        ok = buttons.addButton("套用", QDialogButtonBox.AcceptRole)
-        later = buttons.addButton("之後再說", QDialogButtonBox.RejectRole)
+        ok = buttons.addButton(tr("套用"), QDialogButtonBox.AcceptRole)
+        later = buttons.addButton(tr("之後再說"), QDialogButtonBox.RejectRole)
         ok.clicked.connect(self._apply)
         later.clicked.connect(self.close)
         lay.addWidget(buttons)

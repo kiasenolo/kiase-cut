@@ -22,6 +22,7 @@ from kiasecut import fx, i18n, soundfx  # noqa: E402
 
 CHINESE = re.compile("[㐀-鿿]")
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
+CONTEXT = re.compile(r"^[a-z0-9]+\|")          # a key's context (a text may have a "|" of its own)
 
 
 def code_texts():
@@ -45,6 +46,42 @@ def code_texts():
     return out
 
 
+# methods that take the name of an undo step, and which argument it is: the name is shown through tr(name, "undo")
+UNDO_CALLS = {"apply": 0, "apply_root": 0, "edit": 0, "edit_many": 1, "edit_target": 1, "wire_each": 1, "do": 0,
+              "after_edit": 0, "apply_each": 0, "apply_each_timed": 0, "fx_each": 0, "align_or_space": 0, "library_do": 0,
+              "paths_changed": 1, "ul_paths_changed": 1, "ul_do": 2, "add_effects_to": 2, "add_path_clip": 1}
+
+
+def undo_texts():
+    """{"undo|name": where} of the undo steps' names written in the calls of the interface."""
+    out = {}
+
+    def names(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node
+        elif isinstance(node, ast.IfExp):
+            yield from names(node.body)
+            yield from names(node.orelse)
+        elif isinstance(node, ast.BoolOp):
+            for value in node.values:
+                yield from names(value)
+
+    for path in sorted(glob.glob(os.path.join(ROOT, "kiasecut", "ui", "*.py"))):
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in UNDO_CALLS):
+                continue
+            at = UNDO_CALLS[node.func.attr]
+            if len(node.args) > at:
+                for name in names(node.args[at]):
+                    if CHINESE.search(name.value):
+                        out.setdefault(f"undo|{name.value}", f"{os.path.relpath(path, ROOT)}:{name.lineno}")
+    from kiasecut.ui.main_window import MainWindow
+    out.update({f"undo|{name}": "MainWindow.PARAM_LABELS" for name in [*MainWindow.PARAM_LABELS.values(), "遮罩"]})
+    return out
+
+
 def table_texts():
     """{key: the table} of the names that are translated where they are drawn. Those without
     Chinese (Q, Bus, 12 dB/oct) read the same everywhere."""
@@ -64,6 +101,15 @@ def table_texts():
     names += [name for _k, name, _f in textpresets.PRESETS] + [spec[0] for spec in mesh.PRIMITIVES.values()]
     out.update({f"asset|{name}": "the built-in assets' names" for name in names if CHINESE.search(name)})
     out.update({f"library|{title}": "userlib.CATEGORIES" for _key, title in userlib.CATEGORIES})
+    from kiasecut import components, lfo, mapping, rack, racklinks
+    for table in (mapping.MODES, lfo.WAVES, lfo.LOOPS, lfo.UNITS):
+        out.update({name: "a table (mapping.py, lfo.py)" for _k, name in table if CHINESE.search(name)})
+    out.update({name: "mapping.BEZIER_PRESETS" for name, _v in mapping.BEZIER_PRESETS})
+    from kiasecut.ui.rack_panel import EASINGS
+    out.update({f"inspector|{r[0]}": "components.NUMBERS" for r in components.NUMBERS.values() if CHINESE.search(r[0])})
+    out.update({f"prop|{r[1]}": "components.PROPS" for r in components.PROPS.values()})
+    out.update({f"rack|{name}": "rack.KINDS" for name in rack.KINDS.values()})
+    out.update({name: "a table" for name in [*components.KINDS.values(), *racklinks.TEXT_COLORS.values(), *(n for n, _k in EASINGS)]})
     from kiasecut import edit
     out.update({f"color|{name}": "edit.MARKER_COLORS" for name, _hex in edit.MARKER_COLORS})
     from kiasecut.ui.docks import SIDE, TITLES
@@ -203,7 +249,7 @@ def filter_texts():
 
 
 def wanted():
-    return {**table_texts(), **code_texts()}
+    return {**undo_texts(), **table_texts(), **code_texts()}
 
 
 def problems(code):
@@ -220,7 +266,7 @@ def problems(code):
     missing = [k for k in need if found(k) is None]
     unused = [k for k in have if k not in used]
     wrong = [k for k, v in have.items()
-             if sorted(PLACEHOLDER.findall(k.split("|", 1)[-1])) != sorted(PLACEHOLDER.findall(v))]
+             if sorted(PLACEHOLDER.findall(CONTEXT.sub("", k))) != sorted(PLACEHOLDER.findall(v))]
     # (a lone & - Qt's menus, buttons and ticks take it for a letter key's mark and do not show it; write "and")
     wrong += [k for k, v in have.items() if "& " in v and "&" not in k]
     return sorted(missing), sorted(unused), sorted(wrong)

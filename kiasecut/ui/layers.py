@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLa
                                QPushButton, QSplitter, QVBoxLayout, QWidget)
 
 from .. import assets, components, edit, project
+from ..i18n import tr
 from .params import ParamList, bound_tip, clip_name, param_menu
 from .timeline import FX_MIME, MEDIA_MIME, group_menu
 from . import inplace
@@ -179,7 +180,7 @@ class LayerList(QListWidget):
                 p.setPen(QColor("#ffd34d"))
                 n = len(self.replacing)
                 p.drawText(r.adjusted(0, 0, -8, 0), Qt.AlignVCenter | Qt.AlignRight,
-                           "替換素材" + (f"（{n} 個）" if n > 1 else ""))
+                           tr("替換素材") + (tr("（{n} 個）").format(n=n) if n > 1 else ""))
     def dropEvent(self, e):
         if not self._outside(e):
             self._drop_inside(e)
@@ -257,11 +258,11 @@ class LayerRow(QWidget):
         self.eye = QPushButton("●" if not track.get("hidden") else "○")
         self.eye.setObjectName("tool")
         self.eye.setFixedSize(22, 22)
-        self.eye.setToolTip("顯示 / 隱藏這個圖層")
+        self.eye.setToolTip(tr("顯示 / 隱藏這個圖層"))
         self.lock = QPushButton("🔒" if track.get("locked") else "·")
         self.lock.setObjectName("tool")
         self.lock.setFixedSize(22, 22)
-        self.lock.setToolTip("鎖定這個圖層（不能被選取或移動）")
+        self.lock.setToolTip(tr("鎖定這個圖層（不能被選取或移動）"))
         kind = "static" if project.is_static(c) else c["type"]
         tag = QLabel("◧" if kind == "static" else KINDS.get(c["type"], "·"))
         tag.setFixedWidth(16)
@@ -270,7 +271,7 @@ class LayerRow(QWidget):
         dim = track.get("hidden") or not shown
         self.name.setStyleSheet("color: #6a6a70;" if dim else "")
         if not shown:
-            self.name.setToolTip("這個圖層不在畫面的那一格（時間 0），所以看不到")
+            self.name.setToolTip(tr("這個圖層不在畫面的那一格（時間 0），所以看不到"))
         lay.addWidget(self.eye)
         lay.addWidget(self.lock)
         lay.addSpacing(18 * depth)
@@ -279,7 +280,7 @@ class LayerRow(QWidget):
             self.arrow = QPushButton("▾" if opened else "▸")
             self.arrow.setObjectName("tool")
             self.arrow.setFixedSize(18, 22)
-            self.arrow.setToolTip("收合群組" if opened else "展開群組：在清單裡顯示它的圖層")
+            self.arrow.setToolTip(tr("收合群組") if opened else tr("展開群組：在清單裡顯示它的圖層"))
             lay.addWidget(self.arrow)
         else:
             lay.addSpacing(18)
@@ -293,14 +294,14 @@ class LayerRow(QWidget):
         lay.addWidget(tag)
         lay.addWidget(self.name)
         if mask:
-            m = QLabel("反轉遮罩" if mask.get("invert") else "遮罩")
-            m.setToolTip("群組的遮罩：在它上面的圖層挖掉它的形狀" if mask.get("invert")
-                         else "群組的遮罩：裁切它上面的圖層")
+            m = QLabel(tr("反轉遮罩") if mask.get("invert") else tr("遮罩"))
+            m.setToolTip(tr("群組的遮罩：在它上面的圖層挖掉它的形狀") if mask.get("invert")
+                         else tr("群組的遮罩：裁切它上面的圖層"))
             m.setStyleSheet("color: #c9a0ff; border: 1px solid #6a5090; border-radius: 0; padding: 0 3px;")
             lay.addWidget(m)
         elif opened is not None and (c.get("matte") or {}).get("on"):
             m = QLabel("◐")
-            m.setToolTip("最下面的物件當遮罩")
+            m.setToolTip(tr("最下面的物件當遮罩"))
             m.setStyleSheet("color: #c9a0ff;")
             lay.addWidget(m)
         if c.get("effects"):
@@ -350,13 +351,13 @@ class LayerPanel(QWidget):
         lay = QVBoxLayout(left)
         lay.setContentsMargins(0, 0, 6, 0)
         head = QHBoxLayout()
-        title = QLabel("圖層")
+        title = QLabel(tr("圖層"))
         title.setObjectName("title")
         head.addWidget(title)
         head.addStretch(1)
-        self.to_component = QPushButton("轉為元件")
-        self.to_component.setToolTip("變成元件：圖層的文字、顏色、圖片和顯示開關可以設成參數，"
-                                     "每個使用它的片段在屬性裡設定自己的")
+        self.to_component = QPushButton(tr("轉為元件"))
+        self.to_component.setToolTip(tr("變成元件：圖層的文字、顏色、圖片和顯示開關可以設成參數，"
+                                     "每個使用它的片段在屬性裡設定自己的"))
         self.to_component.clicked.connect(self.componentRequested)
         head.addWidget(self.to_component)
         lay.addLayout(head)
@@ -381,21 +382,21 @@ class LayerPanel(QWidget):
             b.clicked.connect(lambda: self.actionRequested.emit(action))
             bar.addWidget(b)
             return b
-        button("文字", "在最上面加一個文字圖層", "text")
-        shapes = QPushButton("形狀 ▾")
-        shapes.setToolTip("在最上面加一個形狀（顏色用「內建素材」分頁的兩個顏色）")
+        button(tr("文字", "layers"), tr("在最上面加一個文字圖層"), "text")
+        shapes = QPushButton(tr("形狀 ▾"))
+        shapes.setToolTip(tr("在最上面加一個形狀（顏色用「內建素材」分頁的兩個顏色）"))
         menu = QMenu(shapes)
         for a in assets.ASSETS:
             if a.cat == "shape":
-                menu.addAction(a.name, lambda k=a.key: self.shapeRequested.emit(k))
+                menu.addAction(tr(a.name, "asset"), lambda k=a.key: self.shapeRequested.emit(k))
         shapes.setMenu(menu)
         bar.addWidget(shapes)
         bar.addSpacing(8)
-        button("上移", "選取的圖層往上一層", "up")
-        button("下移", "選取的圖層往下一層", "down")
-        button("群組", "把選取的圖層放進一個群組（Ctrl+G）", "group")
-        button("複製", "複製選取的圖層", "copy")
-        button("刪除", "刪除選取的圖層", "delete")
+        button(tr("上移"), tr("選取的圖層往上一層"), "up")
+        button(tr("下移"), tr("選取的圖層往下一層"), "down")
+        button(tr("群組", "layers"), tr("把選取的圖層放進一個群組（Ctrl+G）"), "group")
+        button(tr("複製", "layers"), tr("複製選取的圖層"), "copy")
+        button(tr("刪除"), tr("刪除選取的圖層"), "delete")
         bar.addStretch(1)
         lay.addLayout(bar)
         self.params_box = ParamList()               # a component's parameters (to the right)
@@ -431,10 +432,10 @@ class LayerPanel(QWidget):
         items = self.list.selectedItems()
         menu = Menu(self)
         if items:                                          # (several: all get the one name)
-            menu.addAction("重新命名" if len(items) == 1 else f"全部重新命名（{len(items)} 個）",
+            menu.addAction(tr("重新命名") if len(items) == 1 else tr("全部重新命名（{n} 個）").format(n=len(items)),
                            lambda it=items[0]: self._rename(it))
-        for text, action in (("上移", "up"), ("下移", "down"), ("建立群組", "group"), ("複製", "copy"),
-                             ("刪除", "delete")):
+        for text, action in ((tr("上移"), "up"), (tr("下移"), "down"), (tr("建立群組"), "group"), (tr("複製", "layers"), "copy"),
+                             (tr("刪除"), "delete")):
             menu.addAction(text, lambda a=action: self.actionRequested.emit(a))
         level = self._shown[0] if self._shown else None
         if level is not None:                               # 移入群組: one of the picture's groups
@@ -452,16 +453,16 @@ class LayerPanel(QWidget):
             menu.addSeparator()
         mattes = [it.data(MATTE) for it in items if it.data(MATTE) is not None]
         if mattes:                                         # groups: their bottom object cuts the rest
-            act = menu.addAction("最下面的物件當遮罩", lambda: self.actionRequested.emit("group_matte"))
+            act = menu.addAction(tr("最下面的物件當遮罩"), lambda: self.actionRequested.emit("group_matte"))
             act.setCheckable(True)
             act.setChecked(all(m["on"] for m in mattes))
             if all(m["on"] for m in mattes):
-                act = menu.addAction("反轉遮罩", lambda: self.actionRequested.emit("group_invert"))
+                act = menu.addAction(tr("反轉遮罩"), lambda: self.actionRequested.emit("group_invert"))
                 act.setCheckable(True)
                 act.setChecked(all(m["invert"] for m in mattes))
         menu.addSeparator()
         tracks = [it.data(TRACK) for it in items]               # (track id, its switches)
-        for text, flag in (("隱藏 / 顯示", "hidden"), ("鎖定 / 解鎖", "locked")):
+        for text, flag in ((tr("隱藏 / 顯示"), "hidden"), (tr("鎖定 / 解鎖"), "locked")):
             on = not all(t[1].get(flag) for t in tracks)         # all on: off, else on
             menu.addAction(text, lambda f=flag, on=on: self.flagsToggled.emit([t[0] for t in tracks], f, on))
         menu.exec(where)

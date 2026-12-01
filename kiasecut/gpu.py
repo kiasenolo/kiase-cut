@@ -11,6 +11,7 @@ import subprocess
 import threading
 
 from .build import find_ffmpeg
+from .i18n import tr
 
 enabled = True                       # the user's switch (設定 > GPU 加速)
 HEAVY_CODECS = {"hevc", "h265", "av1", "vp9"}
@@ -81,6 +82,6 @@ def mlt_video_opts(opts, size):
 def describe():
     """A line for the export dialog and the settings: which jobs the GPU does."""
     if not enabled:
-        return "GPU 加速已關閉（設定）"
-    jobs = (["匯出編碼 NVENC"] if nvenc() else []) + (["HEVC / AV1 / VP9 解碼"] if cuda() else [])
-    return "GPU：" + "、".join(jobs) if jobs else "沒有可用的 NVIDIA GPU：使用 CPU"
+        return tr("GPU 加速已關閉（設定）")
+    jobs = ([tr("匯出編碼 NVENC")] if nvenc() else []) + ([tr("HEVC / AV1 / VP9 解碼")] if cuda() else [])
+    return tr("GPU：", "gpu") + tr("、", "list").join(jobs) if jobs else tr("沒有可用的 NVIDIA GPU：使用 CPU")

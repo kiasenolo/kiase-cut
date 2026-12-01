@@ -226,7 +226,7 @@ def same_group(c, other, group):
 
 def many(clips):
     """"（N 個片段）" for an undo label of an edit of several clips."""
-    return f"（{len(clips)} 個片段）" if len(clips) > 1 else ""
+    return tr("（{n} 個片段）").format(n=len(clips)) if len(clips) > 1 else ""
 
 
 def group_holder(c, group, create=False):
@@ -247,7 +247,7 @@ def group_holder(c, group, create=False):
 
 def static_label(comp):
     """轉為靜態複合片段, or 轉為靜態元件 for a component."""
-    return "轉為靜態元件" if components.is_component(comp) else "轉為靜態複合片段"
+    return tr("轉為靜態元件") if components.is_component(comp) else tr("轉為靜態複合片段")
 
 
 class _Transport:
@@ -281,26 +281,34 @@ class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
     prewarm = None                             # the shaders compiled ahead (prewarm.py): only in the program itself (run), not in tests
+    LAYER_FLAG_UNDO = {("hidden", True): N_("隱藏圖層"), ("hidden", False): N_("取消隱藏"),
+                       ("locked", True): N_("鎖定圖層"), ("locked", False): N_("取消鎖定")}
+    TRACK_FLAG_UNDO = {("muted", True): N_("靜音軌道"), ("muted", False): N_("取消靜音軌道"),
+                       ("solo", True): N_("獨奏軌道"), ("solo", False): N_("取消獨奏軌道"),
+                       ("hidden", True): N_("隱藏軌道"), ("hidden", False): N_("取消隱藏軌道"),
+                       ("locked", True): N_("鎖定軌道"), ("locked", False): N_("取消鎖定軌道")}
+    MATTE_UNDO = {("on", True): N_("群組遮罩"), ("on", False): N_("取消群組遮罩"),
+                  ("invert", True): N_("反轉遮罩"), ("invert", False): N_("取消反轉遮罩")}
     GLOBAL_KEYS = ("儲存專案", "復原", "重做", "全螢幕預覽", "離線維基")     # menu items whose keys work everywhere in the program
-    PARAM_LABELS = {("transform", "x"): "位置", ("transform", "y"): "位置", ("transform", "scale"): "縮放",
-                    ("transform", "scale_y"): "縮放", ("transform", "scale_link"): "縮放連動", ("transform", "radius_link"): "圓角關聯", ("transform", "shadow_on"): "陰影", ("transform", "shadow_color"): "陰影顏色",
-                    ("transform", "shadow_opacity"): "陰影", ("transform", "shadow_x"): "陰影", ("transform", "shadow_y"): "陰影", ("transform", "shadow_blur"): "陰影", ("transform", "shadow_spread"): "陰影", ("transform", "flip_h"): "水平翻轉", ("transform", "flip_v"): "垂直翻轉",
-                    ("transform", "rotation"): "旋轉", ("transform", "opacity"): "不透明度",
-                    ("transform", "z"): "3D 位置", ("transform", "rot_x"): "3D 旋轉", ("transform", "rot_y"): "3D 旋轉", ("camera", "on"): "攝影機",
-                    ("light", "power"): "燈光強度", ("light", "color"): "燈光顏色", ("solid", "on"): "立體", ("solid", "advanced"): "進階光照", ("solid", "depth"): "立體厚度", ("solid", "bevel"): "立體倒角", ("solid", "metallic"): "金屬度", ("solid", "roughness"): "粗糙度", ("solid", "surface"): "表面圖片",
-                    ("shade", "cast"): "投射陰影", ("shade", "receive"): "接收陰影", ("light", "shadow"): "燈光陰影", ("light", "darkness"): "陰影濃度", ("light", "softness"): "陰影柔和",
-                    ("camera", "fov"): "攝影機視角", ("camera", "x"): "攝影機位置", ("camera", "y"): "攝影機位置", ("camera", "z"): "攝影機位置",
-                    ("camera", "aperture"): "景深", ("camera", "focus"): "景深", ("camera", "tx"): "攝影機目標", ("camera", "ty"): "攝影機目標", ("camera", "tz"): "攝影機目標",
-                    ("transform", "pivot_x"): "中心點", ("transform", "pivot_y"): "中心點",
-                    ("transform", "anchor_x"): "錨點", ("transform", "anchor_y"): "錨點",
-                    ("clip", "volume"): "音量", ("text", "size"): "字號", ("text", "color"): "文字顏色",
-                    ("text", "fill"): "文字填充", ("text", "stroke_on"): "文字外框",
-                    ("text", "stroke_color"): "外框顏色", ("text", "stroke"): "外框粗細",
-                    ("text", "stroke_align"): "外框位置",
-                    ("text", "letter_spacing"): "字距", ("text", "line_spacing"): "行距",
-                    ("text", "italic_deg"): "斜體", ("text", "font_path"): "字體", ("text", "align"): "對齊", ("text", "valign"): "垂直對齊",
-                    ("text", "box_mode"): "文字框", ("text", "box_w"): "文字框", ("text", "box_h"): "文字框", ("clip", "blend"): "混合模式", ("clip", "static_live"): "讀取時間",
-                    ("mask", "kind"): "遮罩形狀", ("mask", "invert"): "反轉遮罩"}
+    PARAM_LABELS = {("transform", "x"): N_("位置"), ("transform", "y"): N_("位置"), ("transform", "scale"): N_("縮放"),
+                    ("transform", "scale_y"): N_("縮放"), ("transform", "scale_link"): N_("縮放連動"), ("transform", "radius_link"): N_("圓角關聯"), ("transform", "shadow_on"): N_("陰影"), ("transform", "shadow_color"): N_("陰影顏色"),
+                    ("transform", "shadow_opacity"): N_("陰影"), ("transform", "shadow_x"): N_("陰影"), ("transform", "shadow_y"): N_("陰影"), ("transform", "shadow_blur"): N_("陰影"), ("transform", "shadow_spread"): N_("陰影"), ("transform", "flip_h"): N_("水平翻轉"), ("transform", "flip_v"): N_("垂直翻轉"),
+                    ("transform", "rotation"): N_("旋轉"), ("transform", "opacity"): N_("不透明度"),
+                    ("transform", "z"): N_("3D 位置"), ("transform", "rot_x"): N_("3D 旋轉"), ("transform", "rot_y"): N_("3D 旋轉"), ("camera", "on"): N_("攝影機"),
+                    ("light", "power"): N_("燈光強度"), ("light", "color"): N_("燈光顏色"), ("solid", "on"): N_("立體"), ("solid", "advanced"): N_("進階光照"), ("solid", "depth"): N_("立體厚度"), ("solid", "bevel"): N_("立體倒角"), ("solid", "metallic"): N_("金屬度"), ("solid", "roughness"): N_("粗糙度"), ("solid", "surface"): N_("表面圖片"),
+                    ("shade", "cast"): N_("投射陰影"), ("shade", "receive"): N_("接收陰影"), ("light", "shadow"): N_("燈光陰影"), ("light", "darkness"): N_("陰影濃度"), ("light", "softness"): N_("陰影柔和"),
+                    ("camera", "fov"): N_("攝影機視角"), ("camera", "x"): N_("攝影機位置"), ("camera", "y"): N_("攝影機位置"), ("camera", "z"): N_("攝影機位置"),
+                    ("camera", "aperture"): N_("景深"), ("camera", "focus"): N_("景深"), ("camera", "tx"): N_("攝影機目標"), ("camera", "ty"): N_("攝影機目標"), ("camera", "tz"): N_("攝影機目標"),
+                    ("transform", "pivot_x"): N_("中心點"), ("transform", "pivot_y"): N_("中心點"),
+                    ("transform", "anchor_x"): N_("錨點"), ("transform", "anchor_y"): N_("錨點"),
+                    ("clip", "volume"): N_("音量"), ("text", "size"): N_("字號"), ("text", "color"): N_("文字顏色"),
+                    ("text", "fill"): N_("文字填充"), ("text", "stroke_on"): N_("文字外框"),
+                    ("text", "stroke_color"): N_("外框顏色"), ("text", "stroke"): N_("外框粗細"),
+                    ("text", "stroke_align"): N_("外框位置"),
+                    ("text", "letter_spacing"): N_("字距"), ("text", "line_spacing"): N_("行距"),
+                    ("text", "italic_deg"): N_("斜體"), ("text", "font_path"): N_("字體"), ("text", "align"): N_("對齊"), ("text", "valign"): N_("垂直對齊"),
+                    ("text", "box_mode"): N_("文字框"), ("text", "box_w"): N_("文字框"), ("text", "box_h"): N_("文字框"), ("clip", "blend"): N_("混合模式"), ("clip", "static_live"): N_("讀取時間"),
+                    ("mask", "kind"): N_("遮罩形狀"), ("mask", "invert"): N_("反轉遮罩")}
 
     def __init__(self):
         super().__init__()
@@ -997,10 +1005,9 @@ class MainWindow(QMainWindow):
         lp.orderChanged.connect(self.restack_layers)
         lp.thumb = self.layer_thumb
         lp.flagToggled.connect(lambda tid, flag, on: self.apply(
-            {"hidden": "隱藏", "locked": "鎖定"}[flag] + "圖層" if on else "取消" + {"hidden": "隱藏", "locked": "鎖定"}[flag],
-            edit.set_track_flag, tid, flag, on))
+            self.LAYER_FLAG_UNDO[flag, bool(on)], edit.set_track_flag, tid, flag, on))
         lp.flagsToggled.connect(lambda tids, flag, on: self.apply(
-            {"hidden": "隱藏", "locked": "鎖定"}[flag] + "圖層" if on else "取消" + {"hidden": "隱藏", "locked": "鎖定"}[flag],
+            self.LAYER_FLAG_UNDO[flag, bool(on)],
             lambda lvl: [edit.set_track_flag(lvl, tid, flag, on) for tid in tids]))
         lp.mediaDropped.connect(lambda ids, paths, above, g: self.layer_drop(ids, paths, above, None, g or None))
         lp.movedInto.connect(self.layers_into_group)
@@ -1467,7 +1474,7 @@ class MainWindow(QMainWindow):
         return False
 
     def _update_title(self):
-        name = (workspace.title_of(self.proj, self.path) or "未儲存的新專案") if self.proj else ""
+        name = (workspace.title_of(self.proj, self.path) or tr("未儲存的新專案")) if self.proj else ""
         self.setWindowTitle("KiaseCut" + (f" — {name}" if name else "") + (" *" if self.dirty else ""))
         self.library.set_origin("", self.root or "")
 
@@ -1510,10 +1517,10 @@ class MainWindow(QMainWindow):
             for key in self.open_tls:
                 if key.startswith(OPEN_PREFIX):
                     comp = comps[key[len(OPEN_PREFIX):]]
-                    name = ("◧ " if comp.get("static") else "⧉ ") + (comp.get("name") or "複合片段")
-                    tip = "關閉這個分頁（複合片段保留）"
+                    name = ("◧ " if comp.get("static") else "⧉ ") + (comp.get("name") or tr("複合片段"))
+                    tip = tr("關閉這個分頁（複合片段保留）")
                 else:
-                    name, tip = project.timeline(self.proj, key)["name"], "關閉這個分頁（內容保留，可從「複合片段」重新打開）"
+                    name, tip = project.timeline(self.proj, key)["name"], tr("關閉這個分頁（內容保留，可從「複合片段」重新打開）")
                 i = self.tl_tabs.addTab(name)
                 self.tl_tabs.setTabData(i, key)
                 close = self.tool("close", tip, lambda _=False, t=key: self.close_timeline(t))
@@ -1673,12 +1680,12 @@ class MainWindow(QMainWindow):
         if i < 0:
             return
         menu = Menu(self)
-        menu.addAction("重新命名…", lambda: self.timeline_action("rename", i))
-        menu.addAction("建立副本", lambda: self.timeline_action("duplicate", i))
-        a = menu.addAction("關閉時間線", lambda: self.close_timeline(self.tl_tabs.tabData(i)))
+        menu.addAction(tr("重新命名…"), lambda: self.timeline_action("rename", i))
+        menu.addAction(tr("建立副本"), lambda: self.timeline_action("duplicate", i))
+        a = menu.addAction(tr("關閉時間線"), lambda: self.close_timeline(self.tl_tabs.tabData(i)))
         a.setEnabled(self.tl_tabs.count() > 1)
         menu.addSeparator()
-        a = menu.addAction("刪除時間線", lambda: self.timeline_action("delete", i))
+        a = menu.addAction(tr("刪除時間線"), lambda: self.timeline_action("delete", i))
         a.setEnabled(self.tl_tabs.count() > 1)
         menu.exec(self.tl_tabs.mapToGlobal(pos))
 
@@ -1698,19 +1705,19 @@ class MainWindow(QMainWindow):
         elif action == "duplicate":
             self.apply_root("複製時間線", lambda root: edit.add_timeline(root, copy_of=tid))
         elif action == "delete":
-            if questions.question(self, "delete_timeline", "刪除時間線", f"刪除「{tl['name']}」和上面的片段？"):
+            if questions.question(self, "delete_timeline", tr("刪除時間線"), tr("刪除「{name}」和上面的片段？").format(name=tl['name'])):
                 self.apply_root("刪除時間線", edit.delete_timeline, tid)
 
     def _update_crumb(self):
         self._update_timeline_tabs()
         self.viewer_lbl.setText(project.timeline(self.proj)["name"] if self.proj else "")
-        names = [project.timeline(self.proj)["name"] if self.proj else "主時間軸"]
+        names = [project.timeline(self.proj)["name"] if self.proj else tr("主時間軸")]
         for c, node, _ref in walk_path(self.proj, self.path_ids) if self.proj else []:
             if c is None:                                # a compound opened by itself: no timeline around it
-                names = ["複合片段：" + (node.get("name") or "複合片段")]
+                names = [tr("複合片段：") + (node.get("name") or tr("複合片段"))]
                 self.viewer_lbl.setText(names[0])
             else:
-                names.append(c.get("name") or "複合片段")
+                names.append(c.get("name") or tr("複合片段"))
         self.crumb.setText(" › ".join(names) if self.path_ids else "")
         self.compounds.set_project(self.proj, self.path_ids)
         self._update_library_tabs()
@@ -1857,7 +1864,7 @@ class MainWindow(QMainWindow):
     def maybe_save(self):
         if not self.dirty:
             return True
-        ans = QMessageBox.question(self, "尚未儲存", "專案有未儲存的修改，要先儲存嗎？",
+        ans = QMessageBox.question(self, tr("尚未儲存"), tr("專案有未儲存的修改，要先儲存嗎？"),
                                    QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
         if ans == QMessageBox.Save:
             return self.save_project()
@@ -1915,10 +1922,10 @@ class MainWindow(QMainWindow):
         for p in have:
             m.addAction(f"{workspace.project_name(p)}    {workspace.root_of(p)}", lambda p=p: self.open_recent(p))
         if not have:
-            m.addAction("（沒有）").setEnabled(False)
+            m.addAction(tr("（沒有）")).setEnabled(False)
         else:
             m.addSeparator()
-            m.addAction("清除清單", lambda: self.settings().setValue("recent", []))
+            m.addAction(tr("清除清單"), lambda: self.settings().setValue("recent", []))
 
     def open_recent(self, path):
         if self.maybe_save():
@@ -1950,18 +1957,17 @@ class MainWindow(QMainWindow):
         without what is there for editing; while the preview is locked (nothing is computed then),
         the picture it is frozen on, as it is."""
         if not self.proj or not self.path:
-            QMessageBox.information(self, "專案縮圖", "先儲存專案，才能替它做縮圖。")
+            QMessageBox.information(self, tr("專案縮圖"), tr("先儲存專案，才能替它做縮圖。"))
             return
         if project.thumbnail_compound(self.proj) is not None:
-            QMessageBox.information(self, "專案縮圖", f"這個專案有「{project.THUMBNAIL}」靜態複合片段，縮圖會用它的畫面。\n"
-                                                    f"要改用目前的畫面，先把它改名或刪掉。")
+            QMessageBox.information(self, tr("專案縮圖"), tr("這個專案有「{THUMBNAIL}」靜態複合片段，縮圖會用它的畫面。\n要改用目前的畫面，先把它改名或刪掉。").format(THUMBNAIL=project.THUMBNAIL))
             return
-        said = "已把目前的畫面設為專案縮圖"
+        said = tr("已把目前的畫面設為專案縮圖")
         if self.preview_lock.on:
             try:
                 thumbnail.save_image(self.preview.canvas_image(), self.path)
             except (OSError, ValueError) as exc:
-                QMessageBox.warning(self, "專案縮圖", str(exc))
+                QMessageBox.warning(self, tr("專案縮圖"), str(exc))
                 return
             self.statusBar().showMessage(said, 4000)
             return
@@ -1970,7 +1976,7 @@ class MainWindow(QMainWindow):
         view.pop("matte_preview", None)
         view.pop("thumbs", None)
         if self.player.worker.playing:
-            self.statusBar().showMessage("停止播放後存成縮圖", 4000)
+            self.statusBar().showMessage(tr("停止播放後存成縮圖"), 4000)
         self.draw_thumbnail(view, self.pos, self.path, said)
 
     def open_tool(self, kind):
@@ -2052,8 +2058,7 @@ class MainWindow(QMainWindow):
         comp = project.thumbnail_compound(self.proj)
         if comp is None:
             if any(c.get("name") == project.THUMBNAIL for c in self.proj.get("compounds", {}).values()):
-                QMessageBox.information(self, "自己做縮圖", f"已經有一個叫「{project.THUMBNAIL}」的複合片段，但它不是靜態的。\n"
-                                                        f"把它改名，或轉為靜態複合片段。")
+                QMessageBox.information(self, tr("自己做縮圖"), tr("已經有一個叫「{THUMBNAIL}」的複合片段，但它不是靜態的。\n把它改名，或轉為靜態複合片段。").format(THUMBNAIL=project.THUMBNAIL))
                 return
 
             def make(root):
@@ -2067,15 +2072,15 @@ class MainWindow(QMainWindow):
             thumbnail.turn_on(self.path)
         if kid:
             self.open_compound_entry(kid)
-            self.statusBar().showMessage(f"在「{project.THUMBNAIL}」裡做縮圖：每次儲存都會用它的畫面更新縮圖", 6000)
+            self.statusBar().showMessage(tr("在「{THUMBNAIL}」裡做縮圖：每次儲存都會用它的畫面更新縮圖").format(THUMBNAIL=project.THUMBNAIL), 6000)
 
     def apply_thumbnail_compound(self):
         """套用縮圖: the _thumbnail compound is the thumbnail again (after the project manager's 拿掉縮圖)."""
         if not self.path:
-            QMessageBox.information(self, "專案縮圖", "先儲存專案，才能替它做縮圖。")
+            QMessageBox.information(self, tr("專案縮圖"), tr("先儲存專案，才能替它做縮圖。"))
             return
         thumbnail.turn_on(self.path)
-        self.update_thumbnail(said=f"已用「{project.THUMBNAIL}」的畫面當專案縮圖")
+        self.update_thumbnail(said=tr("已用「{THUMBNAIL}」的畫面當專案縮圖").format(THUMBNAIL=project.THUMBNAIL))
 
     def update_thumbnail(self, said=None):
         """After a save: draw the _thumbnail static compound (if any) into the thumbnail."""
@@ -2085,10 +2090,10 @@ class MainWindow(QMainWindow):
                 self.draw_thumbnail(thumbnail.compound_view(self.proj, project.thumbnail_compound(self.proj)), 0,
                                     self.path, said, compound=True)
         except Exception as exc:                          # a thumbnail must never spoil a save
-            self.statusBar().showMessage(f"縮圖沒有更新：{exc}", 6000)
+            self.statusBar().showMessage(tr("縮圖沒有更新：{exc}").format(exc=exc), 6000)
             return
         if what == "not static":
-            self.statusBar().showMessage(f"「{project.THUMBNAIL}」不是靜態複合片段，沒有拿來做縮圖", 6000)
+            self.statusBar().showMessage(tr("「{THUMBNAIL}」不是靜態複合片段，沒有拿來做縮圖").format(THUMBNAIL=project.THUMBNAIL), 6000)
 
     def draw_thumbnail(self, view, frame, path, said=None, compound=False):
         """Have frame `frame` of view drawn into the thumbnail of the project file path, on the
@@ -2132,7 +2137,7 @@ class MainWindow(QMainWindow):
     def _thumbnail_drawn(self, result):
         why, said = result
         if why is not None:
-            self.statusBar().showMessage(f"縮圖沒有更新：{why}", 8000)
+            self.statusBar().showMessage(tr("縮圖沒有更新：{why}").format(why=why), 8000)
         elif said:
             self.statusBar().showMessage(said, 4000)
 
@@ -2177,7 +2182,7 @@ class MainWindow(QMainWindow):
     def import_draft(self):
         if not self.maybe_save():
             return
-        fn, _ = QFileDialog.getOpenFileName(self, "匯入剪映草稿（已解密的 draft_content）", "",
+        fn, _ = QFileDialog.getOpenFileName(self, tr("匯入剪映草稿（已解密的 draft_content）"), "",
                                             "Jianying draft (*.json)")
         if fn:
             self.import_draft_file(fn)
@@ -2186,11 +2191,11 @@ class MainWindow(QMainWindow):
         try:
             proj, warnings = jianying.import_draft(fn)
         except Exception as exc:
-            QMessageBox.critical(self, "匯入失敗", str(exc))
+            QMessageBox.critical(self, tr("匯入失敗"), str(exc))
             return
         guess = os.path.basename(os.path.dirname(os.path.abspath(fn))) or "剪映草稿"
         dlg = NewProjectDialog(self, self.default_location(), guess, (proj["width"], proj["height"], proj["fps"]),
-                               "匯入剪映草稿")
+                               tr("匯入剪映草稿"))
         if dlg.exec() != QDialog.Accepted:
             return
         location, name = dlg.values()[:2]
@@ -2198,19 +2203,19 @@ class MainWindow(QMainWindow):
             os.makedirs(location, exist_ok=True)
             path = workspace.adopt(proj, location, name)
         except Exception as exc:
-            QMessageBox.critical(self, "無法建立專案", str(exc))
+            QMessageBox.critical(self, tr("無法建立專案"), str(exc))
             return
         if not self.open_loaded(proj, path):
             return
         if warnings:
-            QMessageBox.information(self, "匯入完成", "部分內容無法匯入：\n" + "\n".join(sorted(set(warnings))))
+            QMessageBox.information(self, tr("匯入完成"), tr("部分內容無法匯入：\n") + "\n".join(sorted(set(warnings))))
         # the draft's media stay where they are: the library's copy button brings them in
 
     def open_project(self):
         if not self.maybe_save():
             return
-        fn, _ = QFileDialog.getOpenFileName(self, "開啟專案", self.default_location(),
-                                            "KiaseCut 專案 (*.kiasecut.json *.tesetoa.json)")
+        fn, _ = QFileDialog.getOpenFileName(self, tr("開啟專案"), self.default_location(),
+                                            tr("KiaseCut 專案 (*.kiasecut.json *.tesetoa.json)"))
         if fn:
             self.open_path(fn)
 
@@ -2218,7 +2223,7 @@ class MainWindow(QMainWindow):
         try:
             proj = project.load(fn)
         except Exception as exc:
-            QMessageBox.critical(self, "無法開啟專案", f"{fn}\n{exc}")
+            QMessageBox.critical(self, tr("無法開啟專案"), f"{fn}\n{exc}")
             return False
         old_format = "info" not in proj
         workspace.opened(proj, fn)
@@ -2256,8 +2261,8 @@ class MainWindow(QMainWindow):
             return
         if not todo:
             return
-        dlg = QProgressDialog("正在編譯節點的 shader…", None, 0, len(todo), self)
-        dlg.setWindowTitle("開啟專案")
+        dlg = QProgressDialog(tr("正在編譯節點的 shader…"), None, 0, len(todo), self)
+        dlg.setWindowTitle(tr("開啟專案"))
         dlg.setWindowModality(Qt.WindowModal)
         dlg.setMinimumDuration(0)
         dlg.setAutoClose(False)
@@ -2287,7 +2292,7 @@ class MainWindow(QMainWindow):
             self.compile_done = min(dlg.maximum(), self.compile_done + 1)
             dlg.setValue(self.compile_done)
         else:
-            dlg.setLabelText(f"正在編譯節點的 shader…（{self.compile_done}／{dlg.maximum()}）\n{name}")
+            dlg.setLabelText(tr("正在編譯節點的 shader…（{compile_done}／{v}）\n{name}").format(compile_done=self.compile_done, v=dlg.maximum(), name=name))
 
     def close_compile_progress(self):
         dlg, self.compile_dialog = self.compile_dialog, None
@@ -2304,33 +2309,33 @@ class MainWindow(QMainWindow):
                 return False
         elif save_as:
             old = workspace.project_name(self.path)
-            name, ok = QInputDialog.getText(self, "另存新檔", "專案檔名稱",
+            name, ok = QInputDialog.getText(self, tr("另存新檔"), tr("專案檔名稱"),
                                             text=old + " 2")
             name = workspace.safe_name(name, "")
             if not ok or not name:
                 return False
             fn = workspace.project_file(self.root, name)
-            if os.path.exists(fn) and not questions.question(self, "overwrite_project", "覆蓋", f"「{name}」已經存在，要覆蓋嗎？"):
+            if os.path.exists(fn) and not questions.question(self, "overwrite_project", tr("覆蓋"), tr("「{name}」已經存在，要覆蓋嗎？").format(name=name)):
                 return False
             self.path = fn
         self.proj["view"] = self.view_state()
         try:
             workspace.save(self.proj, self.path)
         except OSError as exc:
-            QMessageBox.critical(self, "儲存失敗", str(exc))
+            QMessageBox.critical(self, tr("儲存失敗"), str(exc))
             return False
         self.dirty = False
         self._session(autosave=None)
         self.remember(self.path)
         self._update_title()
-        self.statusBar().showMessage("已儲存", 3000)
+        self.statusBar().showMessage(tr("已儲存"), 3000)
         self.update_thumbnail()
         return True
 
     def new_location_for_unsaved(self):
         """A project without a folder (made by a tool): ask where its folder goes."""
         dlg = NewProjectDialog(self, getattr(self, "new_location", None) or self.default_location(), "新專案",
-                               (self.proj["width"], self.proj["height"], self.proj["fps"]), "儲存專案")
+                               (self.proj["width"], self.proj["height"], self.proj["fps"]), tr("儲存專案"))
         if dlg.exec() != QDialog.Accepted:
             return False
         location, name = dlg.values()[:2]
@@ -2338,7 +2343,7 @@ class MainWindow(QMainWindow):
             os.makedirs(location, exist_ok=True)
             self.path = workspace.adopt(self.proj, location, name)
         except Exception as exc:
-            QMessageBox.critical(self, "無法建立專案", str(exc))
+            QMessageBox.critical(self, tr("無法建立專案"), str(exc))
             return False
         self.root = workspace.root_of(self.path)
         self.collect_external(ask=False)
@@ -2423,9 +2428,7 @@ class MainWindow(QMainWindow):
         items = library.lib(self.proj)["items"]
         n_clips = sum(1 for _ in project.all_clips(self.proj))
         size = workspace.show_size(workspace.folder_size(mroot)) if mroot and os.path.isdir(mroot) else "—"
-        stats = (f"{len(self.proj.get('compounds') or {})} 個複合片段，{n_clips} 個片段\n"
-                 f"素材庫 {len(items)} 個檔案（Media 資料夾 {size}）\n"
-                 f"長度 {timecode(self.proj['duration_us'], self.proj['fps'])}")
+        stats = (tr("{n} 個複合片段，{n_clips} 個片段\n素材庫 {n2} 個檔案（Media 資料夾 {size}）\n長度 {v}").format(n=len(self.proj.get('compounds') or {}), n_clips=n_clips, n2=len(items), size=size, v=timecode(self.proj['duration_us'], self.proj['fps'])))
         dlg = ProjectInfoDialog(self, self.proj, self.path, stats)
         dlg.openFolder.connect(lambda: self.reveal(None))
         dlg.exec()                                       # (closed with Esc too: the text is kept)
@@ -2463,7 +2466,7 @@ class MainWindow(QMainWindow):
             recovery.autosave(self.autosave_dir, self.proj, self.path, self.autosave_limit())
             self._autosaved = state
         except OSError as exc:
-            self.statusBar().showMessage(f"自動存檔失敗：{exc}", 6000)
+            self.statusBar().showMessage(tr("自動存檔失敗：{exc}").format(exc=exc), 6000)
 
     def begin_session(self):
         """At start: this program's session in the autosave folder (~/Documents/KiaseCut/auto-save)."""
@@ -2484,12 +2487,10 @@ class MainWindow(QMainWindow):
         session, data = found[0]                         # (others are offered at the next start)
         save, path = data["autosave"], data.get("project")
         when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(save)))
-        box = QMessageBox(QMessageBox.Warning, "回復自動存檔",
-                          "KiaseCut 上次沒有正常結束，留下了尚未儲存的修改。\n\n"
-                          f"專案：{recovery.stem(path)}\n自動存檔時間：{when}\n\n"
-                          "要打開自動存檔的內容嗎？打開後記得儲存（Ctrl+S）。", parent=self)
-        yes = box.addButton("回復", QMessageBox.AcceptRole)
-        box.addButton("不要", QMessageBox.RejectRole)
+        box = QMessageBox(QMessageBox.Warning, tr("回復自動存檔"),
+                          tr("KiaseCut 上次沒有正常結束，留下了尚未儲存的修改。\n\n專案：{v}\n自動存檔時間：{when}\n\n要打開自動存檔的內容嗎？打開後記得儲存（Ctrl+S）。").format(v=recovery.stem(path), when=when), parent=self)
+        yes = box.addButton(tr("回復"), QMessageBox.AcceptRole)
+        box.addButton(tr("不要"), QMessageBox.RejectRole)
         box.setDefaultButton(yes)
         box.exec()
         recovery.forget(session)
@@ -2498,7 +2499,7 @@ class MainWindow(QMainWindow):
         try:
             proj = project.load(save)
         except Exception as exc:
-            QMessageBox.critical(self, "無法回復", f"{save}\n{exc}")
+            QMessageBox.critical(self, tr("無法回復"), f"{save}\n{exc}")
             return False
         if path and os.path.exists(path):
             if not self.open_loaded(proj, path):
@@ -2511,7 +2512,7 @@ class MainWindow(QMainWindow):
         self.dirty = True
         self._session(autosave=save)                     # (still unsaved: kept for another time)
         self._update_title()
-        self.statusBar().showMessage(f"已從自動存檔回復（{when}）：記得儲存", 10000)
+        self.statusBar().showMessage(tr("已從自動存檔回復（{when}）：記得儲存").format(when=when), 10000)
         return True
 
     def reveal(self, ident):
@@ -2573,12 +2574,12 @@ class MainWindow(QMainWindow):
                 self.request_sync(3000)
             else:
                 if res["failed"]:
-                    self.statusBar().showMessage(f"無法讀取：{os.path.basename(res['failed'][0])}", 6000)
+                    self.statusBar().showMessage(tr("無法讀取：{v}").format(v=os.path.basename(res['failed'][0])), 6000)
                 self.sync_retries = 0
 
         def failed(msg):
             self.sync_busy = False
-            self.statusBar().showMessage(f"整理素材庫失敗：{msg}", 6000)
+            self.statusBar().showMessage(tr("整理素材庫失敗：{msg}").format(msg=msg), 6000)
 
         self.run_task(lambda _p: library.scan(root, known), done, failed)
 
@@ -2611,13 +2612,13 @@ class MainWindow(QMainWindow):
             return
         plan = library.external_media(self.proj, self.root)
         if not plan:
-            self.statusBar().showMessage("所有素材都已經在專案資料夾裡了", 4000)
+            self.statusBar().showMessage(tr("所有素材都已經在專案資料夾裡了"), 4000)
             return
         if ask and not questions.question(
-                self, "collect_media", "整理素材",
-                f"有 {len(plan)} 個素材在專案資料夾外面。\n要把它們複製到專案的 Media 資料夾嗎？\n（原檔不會被動到）"):
+                self, "collect_media", tr("整理素材"),
+                tr("有 {n} 個素材在專案資料夾外面。\n要把它們複製到專案的 Media 資料夾嗎？\n（原檔不會被動到）").format(n=len(plan))):
             return
-        prog = QProgressDialog("複製素材到專案資料夾…", None, 0, 1000, self)
+        prog = QProgressDialog(tr("複製素材到專案資料夾…"), None, 0, 1000, self)
         prog.setWindowModality(Qt.WindowModal)
         prog.setMinimumDuration(0)
         root = self.root
@@ -2632,12 +2633,12 @@ class MainWindow(QMainWindow):
                 pairs.append((src, dst, False))
             self.paths_changed(pairs, "已整理素材")
             if len(copied) < len(plan):
-                QMessageBox.warning(self, "部分素材找不到",
-                                    f"{len(plan) - len(copied)} 個素材的檔案不存在，沒有複製（片段保留原路徑）。")
+                QMessageBox.warning(self, tr("部分素材找不到"),
+                                    tr("{v} 個素材的檔案不存在，沒有複製（片段保留原路徑）。").format(v=len(plan) - len(copied)))
             self.dirty = True
 
         self.run_task(lambda progress: library.collect(plan, progress), done,
-                      lambda m: (prog.close(), QMessageBox.critical(self, "複製失敗", m)),
+                      lambda m: (prog.close(), QMessageBox.critical(self, tr("複製失敗"), m)),
                       lambda p: prog.setValue(int(p * 1000)))
 
     def relink(self, proj):
@@ -2649,12 +2650,12 @@ class MainWindow(QMainWindow):
         missing = sorted({x["path"] for x in refs if not os.path.exists(x["path"])})
         if not missing:
             return True
-        box = QMessageBox(QMessageBox.Question, "找不到素材",
-                          f"有 {len(missing)} 個素材檔案找不到，例如：\n{missing[0]}\n\n要選一個資料夾自動尋找嗎？",
+        box = QMessageBox(QMessageBox.Question, tr("找不到素材"),
+                          tr("有 {n} 個素材檔案找不到，例如：\n{v}\n\n要選一個資料夾自動尋找嗎？").format(n=len(missing), v=missing[0]),
                           parent=self)
-        find = box.addButton("選資料夾尋找", QMessageBox.AcceptRole)
-        skip = box.addButton("直接開啟", QMessageBox.RejectRole)
-        back = box.addButton("那先不要開好了", QMessageBox.DestructiveRole)
+        find = box.addButton(tr("選資料夾尋找"), QMessageBox.AcceptRole)
+        skip = box.addButton(tr("直接開啟"), QMessageBox.RejectRole)
+        back = box.addButton(tr("那先不要開好了"), QMessageBox.DestructiveRole)
         box.setDefaultButton(find)
         box.setEscapeButton(skip)
         box.exec()
@@ -2662,7 +2663,7 @@ class MainWindow(QMainWindow):
             return False
         if box.clickedButton() is not find:
             return True
-        root = QFileDialog.getExistingDirectory(self, "選擇素材所在的資料夾")
+        root = QFileDialog.getExistingDirectory(self, tr("選擇素材所在的資料夾"))
         if not root:
             return True
         found = {}
@@ -2675,7 +2676,7 @@ class MainWindow(QMainWindow):
             if not os.path.exists(x["path"]) and name in found:
                 x["path"] = found[name]
                 fixed += 1
-        self.statusBar().showMessage(f"已重新連結 {fixed} 個素材", 8000)
+        self.statusBar().showMessage(tr("已重新連結 {fixed} 個素材").format(fixed=fixed), 8000)
         return True
 
     # -- editing ----------------------------------------------------------------------------------
@@ -2701,12 +2702,12 @@ class MainWindow(QMainWindow):
         try:
             result = self.history.do(label, fn, *args, merge=merge)
         except edit.EditError as exc:
-            self.statusBar().showMessage(f"{label}：{exc}", 4000)
+            self.statusBar().showMessage(tr("{label}：{exc}").format(label=tr(label, "undo"), exc=exc), 4000)
             self.timeline.update()
             self.rebuild()                              # (a live value let go for this edit is no longer drawn)
             return None
         except Exception as exc:                       # a file that cannot be read, say
-            self.statusBar().showMessage(f"{label}失敗：{exc}", 6000)
+            self.statusBar().showMessage(tr("{label}失敗：{exc}").format(label=tr(label, "undo"), exc=exc), 6000)
             self.rebuild()
             return None
         if self.path_ids and not self.editing_static():  # content may outgrow the compound
@@ -2747,7 +2748,7 @@ class MainWindow(QMainWindow):
             self.audio_page.refresh()
         if getattr(self, "beat_editor", None) is not None and not self.beat_editor.show_clip(self.container()):
             self.beat_editor.close()                               # (its clip is gone)
-        self.statusBar().showMessage(label, 2000)
+        self.statusBar().showMessage(tr(label, "undo"), 2000)      # (a name as written, or already put together)
         self.rebuild()
         self.sound_meter.request()
 
@@ -2766,12 +2767,12 @@ class MainWindow(QMainWindow):
     def do_undo(self):
         self.settle()                                   # (what is still being typed is what is taken back)
         if self.history and (label := self.history.undo()):
-            self.after_edit(f"已復原：{label}")
+            self.after_edit(tr("已復原：{label}").format(label=tr(label, "undo")))
 
     def do_redo(self):
         self.settle()                                   # (what is still being typed is what is taken back)
         if self.history and (label := self.history.redo()):
-            self.after_edit(f"已重做：{label}")
+            self.after_edit(tr("已重做：{label}").format(label=tr(label, "undo")))
 
     def playhead_us(self):
         return self.pos / self.fps * US
@@ -2805,11 +2806,11 @@ class MainWindow(QMainWindow):
         t = self.edge_us()
         sel = self.timeline.selected_clips()
         starts = edit.abs_starts(self.container())
-        targets = [k for k in (sel and [self.placed(k, starts) for k in sel] or [k for tr in self.container()["tracks"]
-                                                                       for k in tr["clips"]])
+        targets = [k for k in (sel and [self.placed(k, starts) for k in sel] or [k for track in self.container()["tracks"]
+                                                                       for k in track["clips"]])
                    if k["start_us"] < t < k["start_us"] + k["duration_us"]]
         if not targets:
-            self.statusBar().showMessage("播放頭下沒有片段", 3000)
+            self.statusBar().showMessage(tr("播放頭下沒有片段"), 3000)
             return
         ids = [k["id"] for k in targets]
 
@@ -2826,8 +2827,11 @@ class MainWindow(QMainWindow):
         if not self.proj:
             return
         ids = [c["id"] for c in self.timeline.selected_clips()] or [
-            k["id"] for tr in self.container()["tracks"] if not project.locked(tr) for k in tr["clips"]]
-        label = ("波紋" if ripple else "") + ("向左裁剪" if side == "start" else "向右裁剪")
+            k["id"] for track in self.container()["tracks"] if not project.locked(track) for k in track["clips"]]
+        if side == "start":
+            label = tr("波紋向左裁剪") if ripple else tr("向左裁剪")
+        else:
+            label = tr("波紋向右裁剪") if ripple else tr("向右裁剪")
         self.apply(label, edit.trim_to, ids, self.edge_us(), side, ripple)
 
     def do_ripple_delete(self):
@@ -2855,13 +2859,13 @@ class MainWindow(QMainWindow):
         elif len(tl.selected_tracks) == 1:
             self.on_track_action("rename", next(iter(tl.selected_tracks)))
         else:
-            self.statusBar().showMessage("先選取要重新命名的片段或軌道", 3000)
+            self.statusBar().showMessage(tr("先選取要重新命名的片段或軌道"), 3000)
 
     def do_make_compound(self):
         """Alt+G: the selected clips into a new compound clip."""
         ids = sorted(self.timeline.selected_ids)
         if not self.proj or not ids:
-            self.statusBar().showMessage("先在時間軸上選取片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取片段"), 3000)
             return
         self.on_clip_action("make_compound", ids[0])
 
@@ -2872,7 +2876,7 @@ class MainWindow(QMainWindow):
         ids = [c["id"] for c in self.timeline.selected_clips()]
         if ids:
             self.timeline.selected_id = None
-            self.apply("刪除" if len(ids) == 1 else f"刪除 {len(ids)} 個片段", edit.delete_many, ids)
+            self.apply("刪除" if len(ids) == 1 else tr("刪除 {n} 個片段").format(n=len(ids)), edit.delete_many, ids)
 
     def do_move_rows(self, d_rows):
         """Ctrl+Up / Ctrl+Down: the selected clips one track up (-1) or down (+1) the screen, at
@@ -2881,18 +2885,18 @@ class MainWindow(QMainWindow):
             return
         ids = [c["id"] for c in self.timeline.selected_clips()]
         if not ids:
-            self.statusBar().showMessage("先在時間軸上選取片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取片段"), 3000)
             return
-        where = "上面" if d_rows < 0 else "下面"
+        where = tr("上面") if d_rows < 0 else tr("下面")
 
         def move(level):
             try:
                 return edit.move_many(level, ids, 0, d_rows)
             except edit.EditError as exc:                # say why in words the user reads
-                why = "被其他片段擋住了" if str(exc) == "no room there" else f"{where}沒有同類的軌道"
+                why = tr("被其他片段擋住了") if str(exc) == "no room there" else tr("{where}沒有同類的軌道").format(where=where)
                 raise edit.EditError(why) from exc
 
-        self.apply(f"移到{where}的軌道", move)
+        self.apply(tr("移到{where}的軌道").format(where=where), move)
 
     def _typing_widget(self):
         """The text field with the keyboard focus, if any: copy / paste then belong to it."""
@@ -2906,10 +2910,10 @@ class MainWindow(QMainWindow):
             return
         ids = [c["id"] for c in self.timeline.selected_clips()]
         if not self.proj or not ids:
-            self.statusBar().showMessage("先在時間軸上選取片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取片段"), 3000)
             return
         self.clipboard = edit.copy_clips(self.container(), ids)
-        self.statusBar().showMessage(f"已{'剪下' if cut else '複製'} {len(ids)} 個片段", 3000)
+        self.statusBar().showMessage((tr("已剪下 {n} 個片段") if cut else tr("已複製 {n} 個片段")).format(n=len(ids)), 3000)
         if cut:
             self.do_delete()
 
@@ -2919,7 +2923,7 @@ class MainWindow(QMainWindow):
             fw.paste()
             return
         if not self.proj or not self.clipboard:
-            self.statusBar().showMessage("沒有複製的片段", 3000)
+            self.statusBar().showMessage(tr("沒有複製的片段"), 3000)
             return
         self._select_new(self.apply_root("貼上", lambda root: edit.paste_clips(
             root, self.container(root), self.clipboard, self.edge_us())))
@@ -2927,7 +2931,7 @@ class MainWindow(QMainWindow):
     def do_duplicate(self):
         ids = [c["id"] for c in self.timeline.selected_clips()]
         if not self.proj or not ids:
-            self.statusBar().showMessage("先在時間軸上選取片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取片段"), 3000)
             return
         self._select_new(self.apply_root("建立副本", lambda root: edit.duplicate_clips(
             root, self.container(root), ids)))
@@ -2936,7 +2940,7 @@ class MainWindow(QMainWindow):
         """Alt+Q: the selected clips' starts and ends trimmed to the nearest beats."""
         ids = [c["id"] for c in self.timeline.selected_clips()]
         if not self.proj or not ids:
-            self.statusBar().showMessage("先在時間軸上選取片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取片段"), 3000)
             return
         self.apply("頭尾對齊拍子", edit.snap_to_beats, ids)
 
@@ -2944,7 +2948,7 @@ class MainWindow(QMainWindow):
         """Alt+B: BPM alignment of the selected sound clips switched together - all to the opposite of the first one's."""
         clips = [c for c in self.timeline.selected_clips_primary_first() if edit.has_sound(c)]
         if not self.proj or not clips:
-            self.statusBar().showMessage("先在時間軸上選取有聲音的片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取有聲音的片段"), 3000)
             return
         on = not (clips[0].get("beat") or {}).get("on")
         ids = [c["id"] for c in clips]
@@ -2955,7 +2959,7 @@ class MainWindow(QMainWindow):
         """Alt+Shift+B: the 進階對齊編輯器 for the selected sound clip (the primary one when several)."""
         clips = [c for c in self.timeline.selected_clips_primary_first() if edit.has_sound(c)]
         if not self.proj or not clips:
-            self.statusBar().showMessage("先在時間軸上選取有聲音的片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取有聲音的片段"), 3000)
             return
         self.open_beat_editor(clips[0]["id"])
 
@@ -2981,7 +2985,7 @@ class MainWindow(QMainWindow):
         """Alt+R: the selected clips in a random order (each track's run of them)."""
         ids = [c["id"] for c in self.timeline.selected_clips()]
         if not self.proj or len(ids) < 2:
-            self.statusBar().showMessage("先在時間軸上選取兩個以上的片段", 3000)
+            self.statusBar().showMessage(tr("先在時間軸上選取兩個以上的片段"), 3000)
             return
         self.apply("打亂順序", edit.shuffle_clips, ids)
 
@@ -2989,7 +2993,7 @@ class MainWindow(QMainWindow):
         """反轉排序: the selected clips' tracks the other way up (edit.reverse_rows)."""
         ids = [c["id"] for c in self.timeline.selected_clips()]
         if not self.proj or not edit.can_reverse_rows(self.container(), ids):
-            self.statusBar().showMessage("先選取上下疊在一起（兩條以上軌道）的片段", 3000)
+            self.statusBar().showMessage(tr("先選取上下疊在一起（兩條以上軌道）的片段"), 3000)
             return
         self.apply("反轉排序", edit.reverse_rows, ids)
 
@@ -3006,9 +3010,9 @@ class MainWindow(QMainWindow):
             self.apply_root("刪除資料夾", edit.delete_compound_folder, kid)
             return
         n = len(project.compound_uses(self.proj).get(kid, []))
-        name = self.proj["compounds"][kid].get("name") or "複合片段"
-        msg = f"刪除「{name}」？" + (f"\n時間軸上有 {n} 個片段在使用它，會一起刪除。" if n else "")
-        if questions.question(self, "delete_compound", "刪除複合片段", msg):
+        name = self.proj["compounds"][kid].get("name") or tr("複合片段")
+        msg = tr("刪除「{name}」？").format(name=name) + (tr("\n時間軸上有 {n} 個片段在使用它，會一起刪除。").format(n=n) if n else "")
+        if questions.question(self, "delete_compound", tr("刪除複合片段"), msg):
             self.timeline.selected_id = None
             self.apply_root("刪除複合片段", lambda root: edit.delete_compound(root, kid, force=True))
 
@@ -3029,7 +3033,7 @@ class MainWindow(QMainWindow):
             return
         component = kind in ("component", "static_component")
         static = kind in ("static", "static_component")
-        label = "新增" + edit.kind_name(static, component)
+        label = tr("新增{kind}").format(kind=tr(edit.kind_name(static, component)))
         dlg = CompoundSizeDialog(self, edit.new_name(self.proj.get("compounds", {}), static, component),
                                  self.proj["width"], self.proj["height"], static, label)
         if dlg.exec() != QDialog.Accepted:
@@ -3051,10 +3055,9 @@ class MainWindow(QMainWindow):
         if on:
             self.apply_root("轉為元件", edit.make_component, kid)
             return
-        label = "轉回" + edit.kind_name(self.proj["compounds"][kid].get("static"))
+        label = tr("轉回{kind}").format(kind=tr(edit.kind_name(self.proj["compounds"][kid].get("static"))))
         n = sum(1 for _tl, _p, c in project.compound_uses(self.proj).get(kid) or [] if c.get("params"))
-        if n and not questions.question(self, "unmake_component", label, f"有 {n} 個片段自己設定了這個元件的參數，"
-                                  f"{label}後這些設定會消失。要繼續嗎？"):
+        if n and not questions.question(self, "unmake_component", label, tr("有 {n} 個片段自己設定了這個元件的參數，{label}後這些設定會消失。要繼續嗎？").format(n=n, label=label)):
             return
         self.apply_root(label, edit.unmake_component, kid)
 
@@ -3065,14 +3068,14 @@ class MainWindow(QMainWindow):
             return "keep"
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Question)
-        box.setWindowTitle("保留 LFO？")
-        box.setText("這些片段上有 LFO。")
-        box.setInformativeText("靜態片段沒有關鍵幀，但 LFO 可以留著：把靜態片段放到時間軸上就會依片段的時間擺動"
+        box.setWindowTitle(tr("保留 LFO？"))
+        box.setText(tr("這些片段上有 LFO。"))
+        box.setInformativeText(tr("靜態片段沒有關鍵幀，但 LFO 可以留著：把靜態片段放到時間軸上就會依片段的時間擺動"
                                "（在靜態片段裡面編輯時，看到的是 LFO 起點的樣子）。\n\n"
-                               "「烘焙」是把 LFO 換成現在這一刻的數值，之後不會動。")
-        keep = box.addButton("保留 LFO", QMessageBox.AcceptRole)
-        bake = box.addButton("烘焙成現在的值", QMessageBox.DestructiveRole)
-        box.addButton("取消", QMessageBox.RejectRole)
+                               "「烘焙」是把 LFO 換成現在這一刻的數值，之後不會動。"))
+        keep = box.addButton(tr("保留 LFO"), QMessageBox.AcceptRole)
+        bake = box.addButton(tr("烘焙成現在的值"), QMessageBox.DestructiveRole)
+        box.addButton(tr("取消"), QMessageBox.RejectRole)
         box.setDefaultButton(keep)
         box.exec()
         return "keep" if box.clickedButton() is keep else "bake" if box.clickedButton() is bake else None
@@ -3136,8 +3139,9 @@ class MainWindow(QMainWindow):
         playhead time, so keyframed ones get or edit the keyframe there)."""
         if self.take_commit(self.live_items(ids, group, key, value), "panel"):
             return
-        label = ("調整效果" if group.startswith("fx") else "調整素材" if group == "asset" else
-                 "調整元件參數" if group == "params" else "調整" + self.PARAM_LABELS.get((group, key), "遮罩"))
+        label = (tr("調整效果") if group.startswith("fx") else tr("調整素材") if group == "asset" else
+                 tr("調整元件參數") if group == "params" else
+                 tr("調整{name}").format(name=tr(self.PARAM_LABELS.get((group, key), N_("遮罩")), "undo")))
         times = self.key_times(ids)
         values = {i[0]: i[3] for i in self.live_items(ids, group, key, value) if i[2] == key} \
             if key in project.PIVOT_KEYS else {}
@@ -3155,7 +3159,7 @@ class MainWindow(QMainWindow):
         targets = [(cid, g) for cid, g in targets
                    if 0 <= times[cid] <= edit.find(level, cid)[1]["duration_us"]]
         if not targets:
-            self.statusBar().showMessage("播放頭不在選取的片段上", 3000)
+            self.statusBar().showMessage(tr("播放頭不在選取的片段上"), 3000)
             return
 
         def has(cid, g):
@@ -3168,7 +3172,7 @@ class MainWindow(QMainWindow):
             for cid, g in todo:
                 edit.toggle_key(lvl, cid, g, key, times[cid])
 
-        self.apply("關鍵幀" + (f"（{len(todo)} 個片段）" if len(todo) > 1 else ""), toggle_all)
+        self.apply(tr("關鍵幀") + (tr("（{n} 個片段）").format(n=len(todo)) if len(todo) > 1 else ""), toggle_all)
         self.curves.select_param(group, key)
 
     def add_key_at_playhead(self, cid, params):
@@ -3186,7 +3190,7 @@ class MainWindow(QMainWindow):
                 if 0 <= t <= c["duration_us"] and edit.key_at(group_holder(c, cg).get(k), t) is None:
                     todo.append((c_id, cg, k, t))
         if not todo:
-            self.statusBar().showMessage("播放頭上已經有關鍵幀", 2000)
+            self.statusBar().showMessage(tr("播放頭上已經有關鍵幀"), 2000)
             return
 
         def add_all(level):
@@ -3194,7 +3198,7 @@ class MainWindow(QMainWindow):
                 edit.toggle_key(level, c_id, g, k, t)
 
         n = len({x[0] for x in todo})
-        self.apply("關鍵幀" + (f"（{n} 個片段）" if n > 1 else ""), add_all)
+        self.apply(tr("關鍵幀") + (tr("（{n} 個片段）").format(n=n) if n > 1 else ""), add_all)
 
     def key_targets(self, ids, group, key):
         """[(clip id, its group)] that a ◆ of group / key on clips ids reaches: those, and when
@@ -3265,8 +3269,8 @@ class MainWindow(QMainWindow):
                         edit.clear_keys(level, c_id, g, k, keep)
 
             n = len({e[0] for e in every}) - 1
-            label = "刪除關鍵幀" if all(not ch[2] for ch in changes) else "編輯曲線"
-            self.apply(label + (f"（另 {n} 個片段）" if n else ""), set_all)
+            label = tr("刪除關鍵幀") if all(not ch[2] for ch in changes) else tr("編輯曲線")
+            self.apply(label + (tr("（另 {n} 個片段）").format(n=n) if n else ""), set_all)
             return
         self.sync.hold_whole([(c_id, g, k, {"keys": keys} if keys else keep) for c_id, g, k, keys, keep in every], "curves")
         self.push_view()
@@ -3357,8 +3361,8 @@ class MainWindow(QMainWindow):
         if self.proj is not None:                            # (the lists the panels choose from, made once for all of them)
             images, videos, comps, tracks = self.mask_images(), self.mask_videos(), self.mask_compounds(), self.mask_tracks()
         if self.proj is not None and any(c.get("viz") for c in clips):       # (what an Audio Visualizer can listen to)
-            self.inspector.set_sound_tracks([(tr["id"], tr.get("name") or tr["id"])
-                                             for tr in reversed(self.container()["tracks"]) if self.sound_track(tr)])
+            self.inspector.set_sound_tracks([(track["id"], track.get("name") or track["id"])
+                                             for track in reversed(self.container()["tracks"]) if self.sound_track(track)])
             self.inspector.set_compounds(comps)
         self.inspector.show_clips(clips, t, self.fps, [times[c["id"]] for c in clips])
         if self.proj is not None:
@@ -3449,7 +3453,7 @@ class MainWindow(QMainWindow):
             for cid in ids:
                 done += ease_clip(level, cid, times[cid])
             if not done:
-                raise edit.EditError("需要播放頭上有關鍵幀，而且後面還有下一個")
+                raise edit.EditError(tr("需要播放頭上有關鍵幀，而且後面還有下一個"))
 
         def ease_clip(level, cid, t):
             c = edit.find(level, cid)[1]
@@ -3481,20 +3485,20 @@ class MainWindow(QMainWindow):
         pts = {min(f, max(0, self.length - 1)) for f in pts}
         cands = [f for f in pts if (f > self.pos if d > 0 else f < self.pos)]
         if not cands:
-            self.statusBar().showMessage("沒有更多剪輯點", 2000)
+            self.statusBar().showMessage(tr("沒有更多剪輯點"), 2000)
             return
         self.seek(min(cands) if d > 0 else max(cands))
 
     def jump_key(self, direction):
         c = self.timeline.selected
         if c is None:
-            self.statusBar().showMessage("先在時間軸上選取片段", 2000)
+            self.statusBar().showMessage(tr("先在時間軸上選取片段"), 2000)
             return
         t = self.clip_time(c["id"])
         times = edit.key_times(c)
         cands = [k for k in times if (k > t + edit.KEY_TOL_US if direction > 0 else k < t - edit.KEY_TOL_US)]
         if not cands:
-            self.statusBar().showMessage("沒有更多關鍵幀", 2000)
+            self.statusBar().showMessage(tr("沒有更多關鍵幀"), 2000)
             return
         k = min(cands) if direction > 0 else max(cands)
         self.seek(round((self.placed(c)["start_us"] + k) / US * self.fps))
@@ -3509,23 +3513,23 @@ class MainWindow(QMainWindow):
         if self.take_commit(self.canvas_items(cid, group, values), "preview"):
             return
         if group == "mask" or group.startswith("fxmask:"):
-            label = "遮罩路徑" if "paths" in values else "遮罩"
+            label = tr("遮罩路徑") if "paths" in values else tr("遮罩")
         elif group.startswith("place:"):
-            label = "圖片位置"
+            label = tr("圖片位置")
         elif group.startswith("fxsrc:"):
-            label = "效果來源位置"
+            label = tr("效果來源位置")
         elif group == "multi":                          # a built-in asset or a 文字框 resized: size and place
-            label = "編輯路徑" if "nodes" in (values.get("asset") or {}) else "調整大小"
+            label = tr("編輯路徑") if "nodes" in (values.get("asset") or {}) else tr("調整大小")
         elif group.startswith("fx:"):
-            label = "效果控制點"
+            label = tr("效果控制點")
         elif group == "asset":
-            label = "粒子控制點"
+            label = tr("粒子控制點")
         elif group == "camera":
-            label = "攝影機"
+            label = tr("攝影機")
         else:
-            label = "路徑進度" if "path_progress" in values else "翻轉" if "flip_h" in values or "flip_v" in values else \
-                "旋轉" if "rotation" in values else "縮放" if "scale" in values else \
-                "中心點" if "pivot_x" in values else "錨點" if "anchor_x" in values else "移動位置"
+            label = tr("路徑進度") if "path_progress" in values else tr("翻轉") if "flip_h" in values or "flip_v" in values else \
+                tr("旋轉") if "rotation" in values else tr("縮放") if "scale" in values else \
+                tr("中心點") if "pivot_x" in values else tr("錨點") if "anchor_x" in values else tr("移動位置")
 
         def set_all(level):
             for g, vals in (values.items() if group == "multi" else [(group, values)]):
@@ -3599,7 +3603,7 @@ class MainWindow(QMainWindow):
         self.apply(label, fn, select=lambda c: c["id"])
 
     def ask_grid_size(self):
-        n, ok = QInputDialog.getInt(self, "格線間距", "格線間距（畫布像素）：", self.preview.grid_size, 1, 2000)
+        n, ok = QInputDialog.getInt(self, tr("格線間距"), tr("格線間距（畫布像素）："), self.preview.grid_size, 1, 2000)
         if ok:
             self.settings().setValue("grid_size", n)
             self.preview.set_grid(size=n)
@@ -3623,7 +3627,7 @@ class MainWindow(QMainWindow):
             return
 
         def set_all(level):
-            by = {c["id"]: c for tr in project.all_tracks(level["tracks"]) for c in tr["clips"]}
+            by = {c["id"]: c for track in project.all_tracks(level["tracks"]) for c in track["clips"]}
             for cid, vals in sorted(moves.items(), key=lambda kv: len(parenting.chain(by[kv[0]], by)) if kv[0] in by else 0):    # (parents first)
                 vals = self.own_numbers(level, cid, times[cid], vals)
                 for key, v in vals.items():
@@ -3697,25 +3701,25 @@ class MainWindow(QMainWindow):
         if components.is_check_prop(prop) or components.is_inst_prop(prop):       # (a filter's on / off or a check box of it, a nested component's text / colour...: only a component's parameter)
             comp = self.open_component()
             if comp is not None and prop in components.props_of(c):
-                sub = menu.addMenu("設為元件參數")
-                sub.addAction("新參數", lambda: self.layer_param_bind("", prop, ids))
+                sub = menu.addMenu(tr("設為元件參數"))
+                sub.addAction(tr("新參數"), lambda: self.layer_param_bind("", prop, ids))
                 checks = [p for p in components.params(comp) if p["kind"] == components.prop_kind(prop)]
                 if checks:
                     sub.addSeparator()
                 for p in checks:
-                    sub.addAction(f"交給「{p['name']}」", lambda pid=p["id"]: self.layer_param_bind(pid, prop, ids))
+                    sub.addAction(tr("交給「{name}」").format(name=p['name']), lambda pid=p["id"]: self.layer_param_bind(pid, prop, ids))
                 pairs = self.bind_pairs(ids, prop)
                 mine = [p for cid, pr0 in pairs for p, pr in components.bound(comp).get(cid, ()) if pr == pr0]
                 if mine:
-                    menu.addAction("解除元件參數「" + "、".join(dict.fromkeys(p["name"] for p in mine)) + "」",
+                    menu.addAction(tr("解除元件參數「{names}」").format(names=tr("、", "list").join(dict.fromkeys(p["name"] for p in mine))),
                                    lambda: self.unbind_params(pairs))
             return
         if prop not in components.number_props_of(c) + components.instance_props(c):
             return
         menu.addSeparator()
         have = (c.get("expr") or {}).get(prop)
-        sub = menu.addMenu("綁定全局參數")
-        sub.addAction("新增全局參數並綁定…", lambda: self.new_rack_and_bind(ids, prop))
+        sub = menu.addMenu(tr("綁定全局參數"))
+        sub.addAction(tr("新增全局參數並綁定…"), lambda: self.new_rack_and_bind(ids, prop))
         names = [p["name"] for p in rack.params(self.proj) if rack.kind_of(p) in rack.NUMERIC]
         vectors = [p for p in rack.params(self.proj) if rack.kind_of(p) in rack.SIZES]
         if names or vectors:
@@ -3726,27 +3730,27 @@ class MainWindow(QMainWindow):
             parts = sub.addMenu(p["name"])
             for i, axis in enumerate("XYZ"[:rack.SIZES[rack.kind_of(p)]]):
                 text = f"{p['name']}[{i}]"
-                parts.addAction(f"{axis}　{text}", lambda text=text: self.apply_each("綁定全局參數", edit.set_prop_expr,
+                parts.addAction(tr("{axis}　{text}").format(axis=axis, text=text), lambda text=text: self.apply_each("綁定全局參數", edit.set_prop_expr,
                                                                                   ids, prop, text))
         if mapping.is_mapping(have) and have.get("src"):
-            menu.addAction(f"映射…（{mapping.label(have)}）", lambda: self.bind_rack(ids, prop, have["src"]))
-        menu.addAction("自訂表達式…", lambda: self.ask_prop_expr(ids, prop))
-        menu.addAction(f"LFO…（{lfo.label(have)}）" if lfo.is_lfo(have) else "LFO…", lambda: self.ask_prop_lfo(ids, prop))
+            menu.addAction(tr("映射…（{v}）").format(v=mapping.label(have)), lambda: self.bind_rack(ids, prop, have["src"]))
+        menu.addAction(tr("自訂表達式…"), lambda: self.ask_prop_expr(ids, prop))
+        menu.addAction(tr("LFO…（{v}）").format(v=lfo.label(have)) if lfo.is_lfo(have) else "LFO…", lambda: self.ask_prop_lfo(ids, prop))
         if have:
-            menu.addAction("解除綁定／清除表達式", lambda: self.apply_each("清除表達式", edit.set_prop_expr, ids, prop, ""))
+            menu.addAction(tr("解除綁定／清除表達式"), lambda: self.apply_each("清除表達式", edit.set_prop_expr, ids, prop, ""))
         comp = self.open_component()
         if comp is not None:
-            sub = menu.addMenu("設為元件參數")
-            sub.addAction("新參數", lambda: self.layer_param_bind("", prop, ids))
+            sub = menu.addMenu(tr("設為元件參數"))
+            sub.addAction(tr("新參數"), lambda: self.layer_param_bind("", prop, ids))
             nums = [p for p in components.params(comp) if p["kind"] == "number"]
             if nums:
                 sub.addSeparator()
             for p in nums:
-                sub.addAction(f"交給「{p['name']}」", lambda pid=p["id"]: self.layer_param_bind(pid, prop, ids))
+                sub.addAction(tr("交給「{name}」").format(name=p['name']), lambda pid=p["id"]: self.layer_param_bind(pid, prop, ids))
             pairs = self.bind_pairs(ids, prop)
             mine = [(cid, p) for cid, pr0 in pairs for p, pr in components.bound(comp).get(cid, ()) if pr == pr0]
             if mine:
-                menu.addAction("解除元件參數「" + "、".join(dict.fromkeys(p["name"] for _c, p in mine)) + "」",
+                menu.addAction(tr("解除元件參數「{names}」").format(names=tr("、", "list").join(dict.fromkeys(p["name"] for _c, p in mine))),
                                lambda: self.unbind_params(pairs))
 
     def link_pairs(self, ids, prop):
@@ -3768,19 +3772,19 @@ class MainWindow(QMainWindow):
         """綁定全局參數 of a value that is no number (racklinks.py): the parameters of a fitting kind."""
         menu.addSeparator()
         have = (c.get("links") or {}).get(prop)
-        sub = menu.addMenu(f"綁定全局參數（{have}）" if have else "綁定全局參數")
-        sub.addAction("新增全局參數並綁定…", lambda: self.new_rack_and_link(ids, prop))
+        sub = menu.addMenu(tr("綁定全局參數（{have}）").format(have=have) if have else tr("綁定全局參數"))
+        sub.addAction(tr("新增全局參數並綁定…"), lambda: self.new_rack_and_link(ids, prop))
         kinds = racklinks.kinds(c, prop)
         fit = [p for p in rack.params(self.proj) if rack.kind_of(p) in kinds]
         if fit:
             sub.addSeparator()
         for p in fit:
-            a = sub.addAction(f"{p['name']}（{rack.KINDS[rack.kind_of(p)]}）",
+            a = sub.addAction(tr("{name}（{v}）").format(name=p['name'], v=tr(rack.KINDS[rack.kind_of(p)], "rack")),
                               lambda n=p["name"]: self.set_links(self.link_pairs(ids, prop), n))
             a.setCheckable(True)
             a.setChecked(p["name"] == have)
         if have:
-            menu.addAction(f"解除全局參數「{have}」", lambda: self.set_links(self.link_pairs(ids, prop), ""))
+            menu.addAction(tr("解除全局參數「{have}」").format(have=have), lambda: self.set_links(self.link_pairs(ids, prop), ""))
 
     def new_rack_and_link(self, ids, prop):
         """新增全局參數並綁定: a parameter of the field's kind with what it holds now, and the field follows it."""
@@ -3827,7 +3831,7 @@ class MainWindow(QMainWindow):
         m = have if mapping.is_mapping(have) and have.get("src") == name else mapping.make(src=name)
         vals = rack.values(self.proj, self.playhead_us())
         x = vals.get(name)
-        out = mapdialog.ask_mapping(self, f"綁定：{components.prop_label(c, prop)}", m, f"全局參數「{name}」",
+        out = mapdialog.ask_mapping(self, tr("綁定：{v}").format(v=components.prop_label(c, prop)), m, tr("全局參數「{name}」").format(name=name),
                                     None if x is None else float(x), vals, self.field_range(c, prop))
         if out is not None:
             self.apply_each("綁定全局參數", edit.set_prop_expr, ids, prop, out)
@@ -3841,7 +3845,7 @@ class MainWindow(QMainWindow):
         name, k = "param", 1
         while f"{name}{k}" in taken:
             k += 1
-        name, ok = QInputDialog.getText(self, "新增全局參數", "名稱（在表達式裡直接寫它；英文字母、數字、_）：", text=f"{name}{k}")
+        name, ok = QInputDialog.getText(self, tr("新增全局參數"), tr("名稱（在表達式裡直接寫它；英文字母、數字、_）："), text=f"{name}{k}")
         name = name.strip()
         if not ok or not name:
             return
@@ -3850,8 +3854,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(why, 5000)
             return
 
-        out = mapdialog.ask_mapping(self, f"綁定：{components.prop_label(c, prop)}", mapping.make(src=name),
-                                    f"新的全局參數「{name}」", cur, {name: cur}, self.field_range(c, prop))
+        out = mapdialog.ask_mapping(self, tr("綁定：{v}").format(v=components.prop_label(c, prop)), mapping.make(src=name),
+                                    tr("新的全局參數「{name}」").format(name=name), cur, {name: cur}, self.field_range(c, prop))
         if out is None:
             return
 
@@ -3868,12 +3872,12 @@ class MainWindow(QMainWindow):
         label = components.prop_label(c, prop)
         have = (c.get("expr") or {}).get(prop, "")
         text = exprdialog.ask_expression(
-            self, f"表達式：{label}", have if isinstance(have, str) else "",       # (an LFO or a 映射 there: no words to start from)
+            self, tr("表達式：{label}").format(label=label), have if isinstance(have, str) else "",       # (an LFO or a 映射 there: no words to start from)
             {"value": components.number_at(c, prop, 0), "time": 0.0, "progress": 0.0, "duration": 1.0,
              **rack.values(self.proj, self.playhead_us())},
             default="value",
-            note="value 是這個數字原本的值（關鍵幀的結果）；time 是片段內的秒數、progress 是 0–1 的進度；"
-                 "全局參數直接寫名字。例：value + wiggle(2, 30)、100 * Math.abs(Math.sin(time))。")
+            note=tr("value 是這個數字原本的值（關鍵幀的結果）；time 是片段內的秒數、progress 是 0–1 的進度；"
+                 "全局參數直接寫名字。例：value + wiggle(2, 30)、100 * Math.abs(Math.sin(time))。"))
         if text is not None:
             self.apply_each("表達式", edit.set_prop_expr, ids, prop, "" if text == "value" else text)
 
@@ -3887,8 +3891,8 @@ class MainWindow(QMainWindow):
             lo, hi = self.field_range(c, prop)
             specs.append(have if lfo.is_lfo(have) else lfo.make(offset=components.number_at(c, prop, 0), amp=(hi - lo) / 10))
         c = edit.find(self.container(), ids[0])[1]
-        out = lfodialog.ask_lfo_each(self, f"LFO：{components.prop_label(c, prop)}", specs,
-                                     "這個數字會跟著低頻振盪器擺動（時間是片段內的秒數）：數字 = 偏移 ± 振幅 × 波形。", clip=True)
+        out = lfodialog.ask_lfo_each(self, tr("LFO：{v}").format(v=components.prop_label(c, prop)), specs,
+                                     tr("這個數字會跟著低頻振盪器擺動（時間是片段內的秒數）：數字 = 偏移 ± 振幅 × 波形。"), clip=True)
         if out is not None:
             by = dict(zip(ids, out))
             self.apply("LFO", lambda level: [edit.set_prop_expr(level, cid, prop, by[cid]) for cid in ids])
@@ -3911,8 +3915,8 @@ class MainWindow(QMainWindow):
         k = 1
         while f"param{k}" in taken:
             k += 1
-        name, ok = QInputDialog.getText(self, f"新增全局參數（{rack.KINDS[kind]}）",
-                                        "名稱（在表達式裡直接寫它；英文字母、數字、_）：", text=f"param{k}")
+        name, ok = QInputDialog.getText(self, tr("新增全局參數（{v}）").format(v=tr(rack.KINDS[kind], "rack")),
+                                        tr("名稱（在表達式裡直接寫它；英文字母、數字、_）："), text=f"param{k}")
         name = name.strip()
         why = rack.name_problem(self.proj, name) if ok and name else None
         if why:
@@ -3921,10 +3925,10 @@ class MainWindow(QMainWindow):
 
     def ask_rack_items(self, title, items):
         """A menu parameter's choices, one a line (None: given up, or none left)."""
-        text, ok = QInputDialog.getMultiLineText(self, title, "選項（一行一個）：", "\n".join(items))
+        text, ok = QInputDialog.getMultiLineText(self, title, tr("選項（一行一個）："), "\n".join(items))
         got = rack.clean_items(text.split("\n")) if ok else []
         if ok and not got:
-            self.statusBar().showMessage("選單至少要有一個選項", 5000)
+            self.statusBar().showMessage(tr("選單至少要有一個選項"), 5000)
         return got or None
 
     def add_rack_param(self, kind="number"):
@@ -3933,7 +3937,7 @@ class MainWindow(QMainWindow):
             return
         items = None
         if kind == "menu":
-            items = self.ask_rack_items(f"{name} 的選項", rack.DEFAULT_ITEMS)
+            items = self.ask_rack_items(tr("{name} 的選項").format(name=name), rack.DEFAULT_ITEMS)
             if items is None:
                 return
         self.apply_root("新增全局參數", edit.add_rack_param, name, None, kind, items)
@@ -3955,26 +3959,26 @@ class MainWindow(QMainWindow):
         elif action in ("up", "down"):
             self.apply_root("全局參數順序", edit.move_rack_param, rid, -1 if action == "up" else 1)
         elif action == "items":
-            items = self.ask_rack_items(f"{p['name']} 的選項", p.get("items") or [])
+            items = self.ask_rack_items(tr("{name} 的選項").format(name=p['name']), p.get("items") or [])
             if items is not None:
                 self.apply_root("全局參數選項", edit.set_rack_items, rid, items)
         elif action == "rename":
-            name, ok = QInputDialog.getText(self, "重新命名全局參數", "名稱：", text=p["name"])
+            name, ok = QInputDialog.getText(self, tr("重新命名全局參數"), tr("名稱："), text=p["name"])
             if ok and name.strip() != p["name"]:
                 self.apply_root("重新命名全局參數", edit.rename_rack_param, rid, name)
         elif action == "expr":
             others = {q["name"]: v for q, v in ((q, rack.values(self.proj, t).get(q["name"], 0.0))
                                                  for q in rack.params(self.proj)) if q is not p}
             text = exprdialog.ask_expression(
-                self, f"表達式：{p['name']}", p.get("expr", ""), {"input": float(curves.value(p.get("value", 0.0), t)),
+                self, tr("表達式：{name}").format(name=p['name']), p.get("expr", ""), {"input": float(curves.value(p.get("value", 0.0), t)),
                                                                  "time": t / US, **others},
-                note="input 是這個參數自己的值；time 是時間線的秒數；其他全局參數直接寫名字（不能繞一圈讀回自己）。")
+                note=tr("input 是這個參數自己的值；time 是時間線的秒數；其他全局參數直接寫名字（不能繞一圈讀回自己）。"))
             if text is not None:
                 self.apply_root("全局參數表達式", edit.set_rack_expr, rid, "" if text == "input" else text)
         elif action == "lfo":
-            out = lfodialog.ask_lfo(self, f"LFO：{p['name']}", p.get("lfo") or lfo.make(offset=float(curves.value(p.get("value", 0.0), t))),
-                                    "這個全局參數會是低頻振盪器的輸出（時間是時間線的秒數）：值 = 偏移 ± 振幅 × 波形；"
-                                    "原本的值不再用，表達式的 input 會是 LFO 的輸出。")
+            out = lfodialog.ask_lfo(self, tr("LFO：{name}").format(name=p['name']), p.get("lfo") or lfo.make(offset=float(curves.value(p.get("value", 0.0), t))),
+                                    tr("這個全局參數會是低頻振盪器的輸出（時間是時間線的秒數）：值 = 偏移 ± 振幅 × 波形；"
+                                    "原本的值不再用，表達式的 input 會是 LFO 的輸出。"))
             if out is not None:
                 self.apply_root("全局參數 LFO", edit.set_rack_lfo, rid, out)
         elif action == "lfo_off":
@@ -3982,7 +3986,7 @@ class MainWindow(QMainWindow):
         elif action == "sound":
             steps = walk_path(self.proj, self.path_ids)
             level = steps[-1][2] if steps else self.proj["active_timeline"]
-            out = sounddialog.ask_sound(self, f"聲音來源：{p['name']}", self.proj, p.get("sound"), level,
+            out = sounddialog.ask_sound(self, tr("聲音來源：{name}").format(name=p['name']), self.proj, p.get("sound"), level,
                                         self.cache_dir(), t, _Transport(self))
             if out is not None:
                 self.apply_root("全局參數聲音來源", edit.set_rack_sound, rid, out)
@@ -3990,33 +3994,32 @@ class MainWindow(QMainWindow):
             self.apply_root("取消全局參數聲音來源", edit.set_rack_sound, rid, None)
         elif action == "delete":
             n = rack.users(self.proj, p["name"])
-            if n and not questions.question(self, "delete_rack", "刪除全局參數", f"有 {n} 個片段用到「{p['name']}」，"
-                                            "刪除後它們會讀不到這個名字（欄位維持原樣）。要繼續嗎？"):
+            if n and not questions.question(self, "delete_rack", tr("刪除全局參數"), tr("有 {n} 個片段用到「{name}」，刪除後它們會讀不到這個名字（欄位維持原樣）。要繼續嗎？").format(n=n, name=p['name'])):
                 return
             self.apply_root("刪除全局參數", edit.delete_rack_param, rid)
 
     def import_rack(self):
-        path, _ = QFileDialog.getOpenFileName(self, "匯入全局參數", self.app_root(), "全局參數架 (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("匯入全局參數"), self.app_root(), tr("全局參數架 (*.json)"))
         if not path:
             return
         try:
             with open(path, encoding="utf-8") as fh:
                 items = rack.parse_import(fh.read())
         except (OSError, ValueError) as exc:
-            self.statusBar().showMessage(f"匯入失敗：{exc}", 5000)
+            self.statusBar().showMessage(tr("匯入失敗：{exc}").format(exc=exc), 5000)
             return
         self.apply_root("匯入全局參數", edit.import_rack, items)
 
     def export_rack(self):
         if not rack.params(self.proj):
-            self.statusBar().showMessage("還沒有全局參數可以匯出", 3000)
+            self.statusBar().showMessage(tr("還沒有全局參數可以匯出"), 3000)
             return
-        path, _ = QFileDialog.getSaveFileName(self, "匯出全局參數", os.path.join(self.app_root(), "參數架.json"),
-                                              "全局參數架 (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("匯出全局參數"), os.path.join(self.app_root(), "參數架.json"),
+                                              tr("全局參數架 (*.json)"))
         if path:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(rack.export_text(self.proj))
-            self.statusBar().showMessage(f"已匯出 {path}", 4000)
+            self.statusBar().showMessage(tr("已匯出 {path}").format(path=path), 4000)
 
     def open_component(self):
         """The component being edited (its content), or None."""
@@ -4044,8 +4047,8 @@ class MainWindow(QMainWindow):
         else:
             m = mapping.make()
         cur = components.default(comp, p)
-        out = mapdialog.ask_mapping(self, f"映射：{p['name']} → {components.prop_label(c, prop)}", m,
-                                    f"元件參數「{p['name']}」", cur, {}, self.field_range(c, prop))
+        out = mapdialog.ask_mapping(self, tr("映射：{name} → {v}").format(name=p['name'], v=components.prop_label(c, prop)), m,
+                                    tr("元件參數「{name}」").format(name=p['name']), cur, {}, self.field_range(c, prop))
         if out is not None:
             self.apply_root("參數映射", lambda root: [edit.set_bind_expr(root, kid, pid, cid, pr, out) for cid, pr in self.bind_pairs(ids, prop)])
 
@@ -4080,7 +4083,7 @@ class MainWindow(QMainWindow):
         else:
             c = edit.find(comp, ids[0])[1]
             label = components.prop_label(c, prop)
-            name, ok = QInputDialog.getText(self, "新參數", "參數名稱：",
+            name, ok = QInputDialog.getText(self, tr("新參數"), tr("參數名稱："),
                                             text=label if len(ids) > 1 else f"{clip_name(c)} {label}")
             if not ok:
                 return
@@ -4095,7 +4098,7 @@ class MainWindow(QMainWindow):
         comp = self.proj["compounds"].get(kid) if kid and self.proj else None
         if comp is None:
             return
-        name, ok = QInputDialog.getText(self, "新參數", "參數名稱：", text=components.KINDS[kind])
+        name, ok = QInputDialog.getText(self, tr("新參數"), tr("參數名稱："), text=components.KINDS[kind])
         if ok:
             self.apply_root("新增參數", lambda root: edit.add_param(root, kid, kind, name, [], make=True))
 
@@ -4117,22 +4120,21 @@ class MainWindow(QMainWindow):
         elif action == "delete":
             n = sum(1 for _tl, _p, c in project.compound_uses(self.proj).get(kid) or []
                     if pid in (c.get("params") or {}))
-            if n and not questions.question(self, "delete_param", "刪除參數", f"有 {n} 個片段自己設定了「{p['name']}」，"
-                                      "刪除後這些設定會消失。要繼續嗎？"):
+            if n and not questions.question(self, "delete_param", tr("刪除參數"), tr("有 {n} 個片段自己設定了「{name}」，刪除後這些設定會消失。要繼續嗎？").format(n=n, name=p['name'])):
                 return
             self.apply_root("刪除參數", edit.delete_param, kid, pid)
         elif action == "default":
             v = components.default(comp, p)
             if p["kind"] == "text":
-                v, ok = QInputDialog.getMultiLineText(self, p["name"], "預設的文字：", v)
+                v, ok = QInputDialog.getMultiLineText(self, p["name"], tr("預設的文字："), v)
             elif p["kind"] == "color":
                 col = pick_color(self, qcolor(assets.hex_of(v)), p["name"])
                 v, ok = (rgba(col), True) if col is not None else (None, False)
             elif p["kind"] == "number":
-                v, ok = QInputDialog.getDouble(self, p["name"], "預設的值：", float(v), -1e9, 1e9, 4)
+                v, ok = QInputDialog.getDouble(self, p["name"], tr("預設的值："), float(v), -1e9, 1e9, 4)
             elif p["kind"] == "image":
                 v, _ = QFileDialog.getOpenFileName(self, p["name"], self.root or "",
-                                                   "圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.svg)")
+                                                   tr("圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.svg)"))
                 v, ok = v.replace("\\", "/"), bool(v)
             else:
                 v, ok = not v, True
@@ -4457,7 +4459,7 @@ class MainWindow(QMainWindow):
         try:                                             # (part of the same undo step)
             edit.move_into_group(self.proj, level, new, gid, tid, start)
         except edit.EditError as exc:
-            self.statusBar().showMessage(f"沒有放進群組：{exc}", 5000)
+            self.statusBar().showMessage(tr("沒有放進群組：{exc}").format(exc=exc), 5000)
             return
         self.timeline.open_groups.add(gid)
 
@@ -4488,7 +4490,7 @@ class MainWindow(QMainWindow):
             try:
                 edit.move_into_group(self.proj, level, new, group)
             except edit.EditError as exc:
-                self.statusBar().showMessage(f"沒有放進群組：{exc}", 5000)
+                self.statusBar().showMessage(tr("沒有放進群組：{exc}").format(exc=exc), 5000)
                 return
             g = edit.find(level, group)[1]
             inner = [c["id"] for c in edit.layers(g) if c["id"] not in new]
@@ -4522,8 +4524,7 @@ class MainWindow(QMainWindow):
         if not groups:
             return
         on = not all((g.get("matte") or {}).get(field) for g in groups)
-        name = {"on": "群組遮罩", "invert": "反轉遮罩"}[field]
-        self.apply(name if on else "取消" + name,
+        self.apply(MainWindow.MATTE_UNDO[field, bool(on)],
                    lambda lvl: [edit.set_group_matte(lvl, g["id"], **{field: on}) for g in groups])
 
     def toggle_group_anchor(self, ids):
@@ -4539,7 +4540,7 @@ class MainWindow(QMainWindow):
         """建立群組 (Ctrl+G): the selected picture clips into a new group, opened."""
         ids = ids if ids else sorted(self.timeline.selected_ids)
         if not self.proj or not ids:
-            self.statusBar().showMessage("先選取要放進群組的片段", 3000)
+            self.statusBar().showMessage(tr("先選取要放進群組的片段"), 3000)
             return
         g = self.apply_root("建立群組", lambda root: edit.make_group(root, self.container(root), ids),
                             select=lambda g: g["id"])
@@ -4556,7 +4557,7 @@ class MainWindow(QMainWindow):
         else:
             ids = [c["id"] for c in self.timeline.selected_clips() if project.is_group(c)]
         if not self.proj or not ids:
-            self.statusBar().showMessage("先選取群組", 3000)
+            self.statusBar().showMessage(tr("先選取群組"), 3000)
             return
         self._select_new(self.apply_root("解散群組", lambda root: edit.ungroup_many(root, self.container(root), ids)))
 
@@ -4657,7 +4658,7 @@ class MainWindow(QMainWindow):
             self.add_path_clip(paths, "轉成路徑", got[1], remove=[old["id"]], keep=keep, blend=blend)
             done += 1
         if not done:
-            self.statusBar().showMessage("轉成路徑：只能轉形狀和文字", 4000)
+            self.statusBar().showMessage(tr("轉成路徑：只能轉形狀和文字"), 4000)
 
     def preview_menu(self, pos, cid):
         """The right-click menu of the preview."""
@@ -4670,33 +4671,33 @@ class MainWindow(QMainWindow):
         m = Menu(self)
         if cid is not None:
             if pv.pen_can_edit():
-                m.addAction("編輯路徑（Enter）").triggered.connect(lambda: pv.pen_edit())
+                m.addAction(tr("編輯路徑（Enter）")).triggered.connect(lambda: pv.pen_edit())
             if shapes:
-                m.addAction("轉成路徑" + (f"（{len(shapes)} 個）" if len(shapes) > 1 else "")).triggered.connect(
+                m.addAction(tr("轉成路徑") + (tr("（{n} 個）").format(n=len(shapes)) if len(shapes) > 1 else "")).triggered.connect(
                     lambda: self.to_path(shapes))
             paths = [b for b in boxes if b.clip.get("asset") and b.clip["asset"].get("family") not in self.SHAPE_FAMILIES_NOT]
             if len(paths) >= 2:
-                sub = m.addMenu("路徑運算")
+                sub = m.addMenu(tr("路徑運算"))
                 for name, op in pentool.OPS:
                     sub.addAction(name).triggered.connect(lambda _=False, op=op, name=name: self.path_boolean(op, name))
             if paths and len(boxes) >= 2:
-                m.addAction("用路徑／形狀當遮罩").triggered.connect(self.mask_by_shape)
+                m.addAction(tr("用路徑／形狀當遮罩")).triggered.connect(self.mask_by_shape)
             hidden = [b.clip["id"] for b in boxes if b.clip.get("matte_only")]
             if hidden:
-                m.addAction("顯示這個片段（不再只當遮罩）").triggered.connect(
+                m.addAction(tr("顯示這個片段（不再只當遮罩）")).triggered.connect(
                     lambda: self.apply_each("顯示遮罩形狀", edit.set_matte_only, hidden, False))
             m.addSeparator()
-            for key, text in (("flip_h", "水平翻轉（Shift+H）"), ("flip_v", "垂直翻轉（Shift+V）")):
+            for key, text in (("flip_h", tr("水平翻轉（Shift+H）")), ("flip_v", tr("垂直翻轉（Shift+V）"))):
                 m.addAction(text).triggered.connect(lambda _=False, key=key: pv.flip(key))
             m.addSeparator()
-        m.addAction("鋼筆工具（P）").triggered.connect(lambda: self.pen_btn.setChecked(True) or self.toggle_pen())
-        for key, text in (("show_rulers", "標尺"), ("show_grid", "格線"), ("snap_grid", "吸附到格線")):
+        m.addAction(tr("鋼筆工具（P）")).triggered.connect(lambda: self.pen_btn.setChecked(True) or self.toggle_pen())
+        for key, text in (("show_rulers", tr("標尺")), ("show_grid", tr("格線")), ("snap_grid", tr("吸附到格線"))):
             a = m.addAction(text)
             a.setCheckable(True)
             a.setChecked(self.view_actions[key].isChecked())
             a.triggered.connect(lambda on, key=key: self.view_actions[key].setChecked(bool(on)))
         if (self.container().get("guides") or {}).get("x") or (self.container().get("guides") or {}).get("y"):
-            m.addAction("清除所有參考線").triggered.connect(lambda: self.on_guides({"x": [], "y": []}))
+            m.addAction(tr("清除所有參考線")).triggered.connect(lambda: self.on_guides({"x": [], "y": []}))
         m.exec(pos)
 
     def path_boolean(self, op, name):
@@ -4706,7 +4707,7 @@ class MainWindow(QMainWindow):
         boxes = [b for b in reversed(self.preview.visible_boxes()) if not getattr(b, "group", False) and b.clip["id"] in ids
                  and b.clip.get("asset") and b.clip["asset"].get("family") not in self.SHAPE_FAMILIES_NOT]
         if len(boxes) < 2:
-            self.statusBar().showMessage("路徑運算：先選兩個以上的形狀或鋼筆路徑（Ctrl+點）", 5000)
+            self.statusBar().showMessage(tr("路徑運算：先選兩個以上的形狀或鋼筆路徑（Ctrl+點）"), 5000)
             return
         qpaths = []
         for b in boxes:
@@ -4716,10 +4717,10 @@ class MainWindow(QMainWindow):
             qpaths.append(b.xf().map(qp))
         paths = pentool.paths_of_qpath(pentool.combine(op, qpaths))
         if not paths:
-            self.statusBar().showMessage(f"路徑運算（{name}）的結果是空的", 5000)
+            self.statusBar().showMessage(tr("路徑運算（{name}）的結果是空的").format(name=name), 5000)
             return
         color = assets.at(boxes[0].clip["asset"], boxes[0].t).get("color") or "#ffffff"
-        self.add_path_clip(paths, "路徑運算：" + name, color, remove=[b.clip["id"] for b in boxes])
+        self.add_path_clip(paths, tr("路徑運算：{name}").format(name=tr(name)), color, remove=[b.clip["id"] for b in boxes])
 
     def mask_by_shape(self):
         """選取一個內建形狀或鋼筆路徑，再加選要被切的片段：它們用那個形狀當遮罩（形狀本身只當遮罩、不畫出來；它的軌道不變）。"""
@@ -4731,7 +4732,7 @@ class MainWindow(QMainWindow):
         shape = next((c for c in shapes if c["asset"].get("family") == "path"), shapes[0] if shapes else None)
         others = [i for i in clips if shape is None or i != shape["id"]]
         if shape is None or not others:
-            self.statusBar().showMessage("先選一個形狀或鋼筆路徑，再加選要被它切的片段（Ctrl+點）", 5000)
+            self.statusBar().showMessage(tr("先選一個形狀或鋼筆路徑，再加選要被它切的片段（Ctrl+點）"), 5000)
             return
         size = self.level_size()
         self.apply("用路徑當遮罩", lambda lvl: edit.mask_by_shape(lvl, shape["id"], others, size))
@@ -4750,7 +4751,7 @@ class MainWindow(QMainWindow):
         tl = self.timeline
         ids = self.picked_tracks()
         if not ids:
-            self.statusBar().showMessage("先點軌道標頭（或選片段），再按 H / L", 4000)
+            self.statusBar().showMessage(tr("先點軌道標頭（或選片段），再按 H / L"), 4000)
             return
         on, tids = tl.switch_to(flag, ids)
         if not tids:
@@ -4775,15 +4776,14 @@ class MainWindow(QMainWindow):
             return
         on = not all(t.get("reference") for t in tracks)
         tids = [t["id"] for t in tracks]
-        self.apply(("設為" if on else "取消") + "參考軌道" + (f"（{len(tids)} 條）" if len(tids) > 1 else ""),
+        self.apply((tr("設為參考軌道") if on else tr("取消參考軌道")) + (tr("（{n} 條）").format(n=len(tids)) if len(tids) > 1 else ""),
                    lambda lvl: [edit.set_track_flag(lvl, i, "reference", on) for i in tids])
 
     def set_track_flags(self, flag, tids, on, merge=None, count=None):
         """Set or clear a switch of several tracks as one step. A drag over the header buttons
         gives its undo key and how many tracks it has set so far."""
-        label = {"muted": "靜音", "solo": "獨奏", "hidden": "隱藏", "locked": "鎖定"}[flag]
         n = count or len(tids)
-        self.apply(("" if on else "取消") + label + "軌道" + (f"（{n} 條）" if n > 1 else ""),
+        self.apply(tr(MainWindow.TRACK_FLAG_UNDO[flag, bool(on)]) + (tr("（{n} 條）").format(n=n) if n > 1 else ""),
                    lambda lvl: [edit.set_track_flag(lvl, i, flag, on) for i in tids], merge=merge)
 
     def on_track_action(self, action, tid):
@@ -4793,7 +4793,7 @@ class MainWindow(QMainWindow):
             if ok:
                 self.apply("重新命名軌道", edit.rename_track, tid, name)
         elif action == "color":
-            col = self.pick_live(QColor(t.get("color") or "#888888"), "軌道顏色", [t], self.track_anchor(tid))
+            col = self.pick_live(QColor(t.get("color") or "#888888"), tr("軌道顏色"), [t], self.track_anchor(tid))
             if col is not None:
                 self.apply("軌道顏色", edit.set_track_color, tid, col.name())
         elif action == "nocolor":
@@ -4802,7 +4802,7 @@ class MainWindow(QMainWindow):
             self.apply("片段顏色", edit.set_track_clip_colors, tid, t.get("color"))
         elif action == "clips:pick":
             first = next((c.get("color") for c in t["clips"] if c.get("color")), None)
-            col = self.pick_live(QColor(first or t.get("color") or "#888888"), "所有片段的顏色", t["clips"],
+            col = self.pick_live(QColor(first or t.get("color") or "#888888"), tr("所有片段的顏色"), t["clips"],
                                  self.track_anchor(tid))
             if col is not None:
                 self.apply("片段顏色", edit.set_track_clip_colors, tid, col.name())
@@ -4813,7 +4813,7 @@ class MainWindow(QMainWindow):
             if flag == "reference":                     # (the selected tracks together)
                 sel = self.timeline.selected_tracks
                 tids, on = sorted(sel) if tid in sel else [tid], not t.get(flag)
-                self.apply(("設為" if on else "取消") + "參考軌道" + (f"（{len(tids)} 條）" if len(tids) > 1 else ""),
+                self.apply((tr("設為參考軌道") if on else tr("取消參考軌道")) + (tr("（{n} 條）").format(n=len(tids)) if len(tids) > 1 else ""),
                            lambda lvl: [edit.set_track_flag(lvl, i, flag, on) for i in tids])
                 return
             self.set_track_flags(flag, [tid], not t.get(flag))
@@ -4825,7 +4825,7 @@ class MainWindow(QMainWindow):
                 self.set_track_flags(flag, tids, on == "1")
         elif action == "gain":
             g = t.get("gain", 1.0)
-            db, ok = QInputDialog.getDouble(self, "軌道音量", "音量（dB，-60 以下為靜音）",
+            db, ok = QInputDialog.getDouble(self, tr("軌道音量"), tr("音量（dB，-60 以下為靜音）"),
                                             20 * math.log10(g) if g > 0 else -60.0, -60.0, 12.0, 1)
             if ok:
                 self.apply("軌道音量", edit.set_track_gain, tid, 0.0 if db <= -60 else 10 ** (db / 20))
@@ -4843,17 +4843,17 @@ class MainWindow(QMainWindow):
         """Delete tracks of the open level (asking first when clips are on them), one undo step."""
         level = self.container()
         n = sum(len(edit.track_by_id(level, tid)["clips"]) for tid in tids)
-        what = "軌道上" if len(tids) == 1 else f"這 {len(tids)} 條軌道上"
-        if n and not questions.question(self, "delete_tracks", "刪除軌道", f"{what}有 {n} 個片段，一起刪除嗎？"):
+        what = tr("軌道上") if len(tids) == 1 else tr("這 {n} 條軌道上").format(n=len(tids))
+        if n and not questions.question(self, "delete_tracks", tr("刪除軌道"), tr("{what}有 {n} 個片段，一起刪除嗎？").format(what=what, n=n)):
             return
         self.timeline.selected_tracks = set()
-        self.apply("刪除軌道" if len(tids) == 1 else f"刪除 {len(tids)} 條軌道", edit.delete_tracks, tids)
+        self.apply("刪除軌道" if len(tids) == 1 else tr("刪除 {n} 條軌道").format(n=len(tids)), edit.delete_tracks, tids)
 
     def clear_empty_tracks(self):
         if self.proj is None:
             return
         if not any(not t["clips"] for t in self.container()["tracks"]):
-            self.statusBar().showMessage("沒有空軌道", 3000)
+            self.statusBar().showMessage(tr("沒有空軌道"), 3000)
             return
         self.apply("清除空軌道", edit.remove_empty_tracks)
 
@@ -4892,7 +4892,7 @@ class MainWindow(QMainWindow):
             mode = self.ask_lfo_kept([edit.find(self.container(), i)[1] for i in ids]) if static else "keep"
             if mode is None:
                 return
-            self.apply_root(f"建立{edit.kind_name(static, comp)}",
+            self.apply_root(tr("建立{kind}").format(kind=tr(edit.kind_name(static, comp))),
                             lambda root: edit.make_compound(root, self.container(root), ids, at, static, comp, mode),
                             select=lambda c: c["id"])
             return
@@ -4941,7 +4941,7 @@ class MainWindow(QMainWindow):
                 self.apply_each("片段顏色", edit.set_clip_color, ids, None)
             else:
                 level = self.container()
-                col = self.pick_live(QColor(c.get("color") or "#888888"), "片段顏色",
+                col = self.pick_live(QColor(c.get("color") or "#888888"), tr("片段顏色"),
                                      [edit.find(level, i)[1] for i in ids], self.clip_anchor(cid))
                 if col is not None:
                     self.apply_each("片段顏色", edit.set_clip_color, ids, col.name())
@@ -4966,7 +4966,7 @@ class MainWindow(QMainWindow):
     def import_media(self, folder):
         if not self.ensure_project():
             return
-        files, _ = QFileDialog.getOpenFileNames(self, "匯入素材", "",
+        files, _ = QFileDialog.getOpenFileNames(self, tr("匯入素材"), "",
                                                 "Media (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.svg *.mp4 *.mov *.mkv "
                                                 "*.avi *.webm *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.obj *.gltf *.glb);;All files (*)")
         chosen = [f for f in files if models.is_model(f)]
@@ -5001,7 +5001,7 @@ class MainWindow(QMainWindow):
             return
         if not files:
             if not saved:
-                self.statusBar().showMessage("沒有可以匯入的圖片、影片或音訊檔案", 4000)
+                self.statusBar().showMessage(tr("沒有可以匯入的圖片、影片或音訊檔案"), 4000)
             return
         mine = [f for f in files if library.in_user_library(f)]      # in the Library: used where they are
         if mine:
@@ -5019,9 +5019,9 @@ class MainWindow(QMainWindow):
         if not self.ensure_project():
             return
         root = self.root
-        self.statusBar().showMessage(f"匯入 {len(files)} 個檔案…")
+        self.statusBar().showMessage(tr("匯入 {n} 個檔案…").format(n=len(files)))
         job = object()
-        self.status.task(job, "匯入中", 0.0)
+        self.status.task(job, tr("匯入中"), 0.0)
 
         def work(progress):                            # probing reads the files: off the UI thread
             probes, bad = {}, []
@@ -5056,19 +5056,19 @@ class MainWindow(QMainWindow):
                                                  select=lambda cs: cs[-1]["id"]))
             elif items:
                 new = len({id(i) for i in items}) - had
-                self.statusBar().showMessage(f"已匯入 {new} 個素材" + (f"（{had} 個已經在素材庫裡，沒有重複加入）" if had else ""),
+                self.statusBar().showMessage(tr("已匯入 {new} 個素材").format(new=new) + (tr("（{had} 個已經在素材庫裡，沒有重複加入）").format(had=had) if had else ""),
                                              5000)
             if bad:
-                QMessageBox.warning(self, "部分檔案無法匯入", "讀不到：\n" + "\n".join(bad))
+                QMessageBox.warning(self, tr("部分檔案無法匯入"), tr("讀不到：\n") + "\n".join(bad))
 
         def failed(m):
             self.status.task_done(job)
-            QMessageBox.critical(self, "匯入失敗", m)
+            QMessageBox.critical(self, tr("匯入失敗"), m)
 
         def progressed(p):
             if job in self.status.tasks:                 # (a late one, after the end, would stay for good)
-                self.status.task(job, "匯入中", p)
-            self.statusBar().showMessage(f"匯入中… {int(p * 100)}%")
+                self.status.task(job, tr("匯入中"), p)
+            self.statusBar().showMessage(tr("匯入中… {v}%").format(v=int(p * 100)))
 
         self.run_task(work, done, failed, progressed)
 
@@ -5077,7 +5077,7 @@ class MainWindow(QMainWindow):
         the undo history and the library follow the files."""
         if not self.proj or not self.root:
             if self.proj:
-                self.statusBar().showMessage("先儲存專案（Ctrl+S），才有專案資料夾可以放素材", 6000)
+                self.statusBar().showMessage(tr("先儲存專案（Ctrl+S），才有專案資料夾可以放素材"), 6000)
             return False, None
         try:
             result = fn()
@@ -5093,7 +5093,7 @@ class MainWindow(QMainWindow):
     def new_folder(self, parent):
         if not self.ensure_project():
             return
-        name, ok = QInputDialog.getText(self, "新資料夾", "名稱", text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text="新資料夾")
         if ok:
             self.library_do("新資料夾", lambda: library.make_folder(self.proj, self.root, name, parent))
 
@@ -5113,13 +5113,13 @@ class MainWindow(QMainWindow):
     def trash(self, path):
         if QFile.moveToTrash(path):
             return
-        if QMessageBox.question(self, "無法移到資源回收筒", f"{os.path.basename(path)}\n要直接永久刪除嗎？") != QMessageBox.Yes:
-            raise OSError("已取消")
+        if QMessageBox.question(self, tr("無法移到資源回收筒"), tr("{v}\n要直接永久刪除嗎？").format(v=os.path.basename(path))) != QMessageBox.Yes:
+            raise OSError(tr("已取消"))
         shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
 
     def delete_library(self, idents):
         folders = any(i.startswith("f") for i in idents)
-        what = "資料夾和裡面所有的檔案" if folders else "素材檔案"
+        what = tr("資料夾和裡面所有的檔案") if folders else tr("素材檔案")
         gone = set()
         for ident in idents:
             if ident.startswith("f"):
@@ -5127,9 +5127,9 @@ class MainWindow(QMainWindow):
             else:
                 gone.add(library.item(self.proj, ident)["path"])
         used = sum(1 for c in project.all_clips(self.proj) if c.get("media") and c["media"]["path"] in gone)
-        note = f"\n\n時間軸上有 {used} 個片段用到，刪除後它們會找不到素材。" if used else ""
-        text = f"要刪除這個{what}嗎？" if len(idents) == 1 else f"要刪除這 {len(idents)} 個項目（{what}）嗎？"
-        if questions.question(self, "delete_media", "刪除", f"{text}它們會被移到資源回收筒。{note}"):
+        note = tr("\n\n時間軸上有 {used} 個片段用到，刪除後它們會找不到素材。").format(used=used) if used else ""
+        text = tr("要刪除這個{what}嗎？").format(what=what) if len(idents) == 1 else tr("要刪除這 {n} 個項目（{what}）嗎？").format(n=len(idents), what=what)
+        if questions.question(self, "delete_media", tr("刪除"), tr("{text}它們會被移到資源回收筒。{note}").format(text=text, note=note)):
             def run():
                 for ident in idents:
                     library.delete_on_disk(self.proj, self.root, ident, self.trash)
@@ -5144,7 +5144,7 @@ class MainWindow(QMainWindow):
         try:
             pack = userlib.load_compound(path)
         except (OSError, ValueError) as exc:
-            self.statusBar().showMessage(f"讀不到複合片段：{exc}", 5000)
+            self.statusBar().showMessage(tr("讀不到複合片段：{exc}").format(exc=exc), 5000)
             return
 
         def fn(root):
@@ -5159,25 +5159,25 @@ class MainWindow(QMainWindow):
         if not self.proj or not self.ulib or kid not in self.proj.get("compounds", {}):
             return
         comp = self.proj["compounds"][kid]
-        name, ok = QInputDialog.getText(self, "存到 Library", "名稱", text=comp.get("name") or "複合片段")
+        name, ok = QInputDialog.getText(self, tr("存到 Library"), tr("名稱"), text=comp.get("name") or "複合片段")
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("compounds"), self.ulib.mirror("compounds"), folder)
         try:
             userlib.save_compound(self.ulib.root, base, name.strip(), self.proj, kid)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "存到 Library", str(exc))
+            QMessageBox.warning(self, tr("存到 Library"), str(exc))
             return
         self.ul_epoch += 1
         self.request_ul_sync(0)
         self.show_library_category("compounds")
-        self.statusBar().showMessage(f"已存到 Library > 複合片段：{name.strip()}", 4000)
+        self.statusBar().showMessage(tr("已存到 Library > 複合片段：{v}").format(v=name.strip()), 4000)
 
     def save_selected_compound(self, folder):
         """The Library's 存選取的複合片段: the compound the selected compound clip shows."""
         c = next((k for k in self.timeline.selected_clips_primary_first() if k.get("compound_id")), None)
         if c is None:
-            self.statusBar().showMessage("先在時間軸選一個複合片段（或在「複合片段」分頁按右鍵 > 存到 Library）", 5000)
+            self.statusBar().showMessage(tr("先在時間軸選一個複合片段（或在「複合片段」分頁按右鍵 > 存到 Library）"), 5000)
             return
         self.save_compound_to_library(c["compound_id"], folder)
 
@@ -5191,7 +5191,7 @@ class MainWindow(QMainWindow):
     def new_compound_folder(self, parent):
         if not self.proj:
             return
-        name, ok = QInputDialog.getText(self, "新資料夾", "名稱", text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text="新資料夾")
         if ok:
             self.apply_root("新資料夾", edit.add_compound_folder, name, parent)
 
@@ -5268,7 +5268,7 @@ class MainWindow(QMainWindow):
         try:
             return assets.store(self.asset_media_dir(), params)
         except OSError as exc:
-            QMessageBox.critical(self, "無法建立素材", str(exc))
+            QMessageBox.critical(self, tr("無法建立素材"), str(exc))
             return None
 
     def viz_media(self):
@@ -5288,11 +5288,11 @@ class MainWindow(QMainWindow):
         if not self.ensure_project():
             return
         level = self.container()
-        tr = next((t for t in level["tracks"] if self.sound_track(t)), None)
+        track = next((t for t in level["tracks"] if self.sound_track(t)), None)
         start = round(self.edge_us() if start_us is None else start_us)
-        if tr is not None:
-            source = {"type": "track", "id": tr["id"]}
-            dur = max(US, project.end_us([tr]) - start) if project.end_us([tr]) > start else 5 * US
+        if track is not None:
+            source = {"type": "track", "id": track["id"]}
+            dur = max(US, project.end_us([track]) - start) if project.end_us([track]) > start else 5 * US
         else:                                           # (no sound yet: the source is chosen in 屬性 afterwards)
             source, dur = {"type": "track", "id": ""}, 10 * US
         media = self.viz_media()
@@ -5339,15 +5339,15 @@ class MainWindow(QMainWindow):
                 if made is not None:
                     params, path = made
                     kind = ident[8:]
-                    self.apply("加入" + lights.KINDS[kind], lambda lvl: edit.new_light(lvl, kind, params, path, round(start_us), track_id or None),
+                    self.apply(tr("加入{name}").format(name=tr(lights.KINDS[kind], "inspector")), lambda lvl: edit.new_light(lvl, kind, params, path, round(start_us), track_id or None),
                                select=lambda c: c["id"])
                     if not camera.on(self.view().get("camera")) and not camera.has_clips(self.view()["tracks"]):
-                        self.statusBar().showMessage("燈光在 3D 場景裡才有作用：先放一台相機，或進入一個 3D 場景", 5000)
+                        self.statusBar().showMessage(tr("燈光在 3D 場景裡才有作用：先放一台相機，或進入一個 3D 場景"), 5000)
             return
         if ident == "scene3d:model":                       # 匯入模型: an OBJ or glTF file made an object of a 3D 場景
             if self.ensure_project():
-                files, _ = QFileDialog.getOpenFileNames(self, "匯入 3D 模型", self.root or "",
-                                                        "3D 模型 (*.obj *.gltf *.glb);;All files (*)")
+                files, _ = QFileDialog.getOpenFileNames(self, tr("匯入 3D 模型"), self.root or "",
+                                                        tr("3D 模型 (*.obj *.gltf *.glb);;All files (*)"))
                 if files:
                     self.import_models(files, track_id, start_us)
             return
@@ -5357,11 +5357,11 @@ class MainWindow(QMainWindow):
                 if made is not None:
                     params, path = made
                     kind, color = ident[8:], self.assets.colors[0]
-                    self.apply("加入" + mesh.PRIMITIVES[kind][0],
+                    self.apply(tr("加入{name}").format(name=tr(mesh.PRIMITIVES[kind][0], "asset")),
                                lambda lvl: edit.new_primitive(lvl, kind, params, path, round(start_us), track_id or None, color),
                                select=lambda c: c["id"])
                     if not camera.on(self.view().get("camera")) and not camera.has_clips(self.view()["tracks"]):
-                        self.statusBar().showMessage("基礎物件在 3D 場景裡才看得到：先放一台相機，或進入一個 3D 場景", 5000)
+                        self.statusBar().showMessage(tr("基礎物件在 3D 場景裡才看得到：先放一台相機，或進入一個 3D 場景"), 5000)
             return
         if ident.startswith("scene3d:"):                   # 3D 場景: a compound with a camera, entered to put clips in it
             if self.ensure_project():
@@ -5392,9 +5392,9 @@ class MainWindow(QMainWindow):
             return
         params, path = made
         root, folder = self.root, os.path.join(self.asset_media_dir(), assets.FOLDER, "models")
-        self.statusBar().showMessage(f"讀取 {len(files)} 個模型…")
+        self.statusBar().showMessage(tr("讀取 {n} 個模型…").format(n=len(files)))
         job = object()
-        self.status.task(job, "讀取模型", 0.0)
+        self.status.task(job, tr("讀取模型"), 0.0)
 
         def work(progress):                            # reading a big model takes a while: off the UI thread
             good, bad = [], []
@@ -5403,7 +5403,7 @@ class MainWindow(QMainWindow):
                     kept, size = models.convert(f, folder)
                     good.append((os.path.splitext(os.path.basename(f))[0], kept, size))
                 except (models.ModelError, OSError, MemoryError) as exc:
-                    bad.append(f"{os.path.basename(f)}：{exc}")
+                    bad.append(tr("{v}：{exc}").format(v=os.path.basename(f), exc=exc))
                 progress((i + 1) / len(files))
             return good, bad
 
@@ -5419,20 +5419,20 @@ class MainWindow(QMainWindow):
             if good:
                 self.apply("匯入模型", add, select=lambda cs: cs[-1]["id"])
                 if not camera.on(self.view().get("camera")) and not camera.has_clips(self.view()["tracks"]):
-                    self.statusBar().showMessage("模型在 3D 場景裡才看得到：先放一台相機，或進入一個 3D 場景", 5000)
+                    self.statusBar().showMessage(tr("模型在 3D 場景裡才看得到：先放一台相機，或進入一個 3D 場景"), 5000)
                 else:
-                    self.statusBar().showMessage(f"已匯入 {len(good)} 個模型", 3000)
+                    self.statusBar().showMessage(tr("已匯入 {n} 個模型").format(n=len(good)), 3000)
             if bad:
-                QMessageBox.warning(self, "模型無法匯入", "\n".join(bad))
+                QMessageBox.warning(self, tr("模型無法匯入"), "\n".join(bad))
 
         def failed(m):
             self.status.task_done(job)
-            QMessageBox.critical(self, "匯入失敗", m)
+            QMessageBox.critical(self, tr("匯入失敗"), m)
 
         def progressed(p):
             if job in self.status.tasks:
-                self.status.task(job, "讀取模型", p)
-            self.statusBar().showMessage(f"讀取模型… {int(p * 100)}%")
+                self.status.task(job, tr("讀取模型"), p)
+            self.statusBar().showMessage(tr("讀取模型… {v}%").format(v=int(p * 100)))
 
         self.run_task(work, done, failed, progressed)
 
@@ -5444,7 +5444,7 @@ class MainWindow(QMainWindow):
             return
         picture = True
         if ident.startswith(("viz:", textpresets.PREFIX)):
-            self.statusBar().showMessage("Audio Visualizer 和文字不能用來替換素材", 4000)
+            self.statusBar().showMessage(tr("Audio Visualizer 和文字不能用來替換素材"), 4000)
             return
         if ident.startswith(assets.PREFIX):
             made = self.new_asset(ident)
@@ -5458,7 +5458,7 @@ class MainWindow(QMainWindow):
             if ident.startswith("mu"):                     # an item of the user's Library
                 key, it = self.ulib.find(ident)
                 if it is None or key not in ("videos", "images", "sounds", "compounds"):
-                    self.statusBar().showMessage("替換素材：只能換成圖片、影片、聲音或複合片段", 4000)
+                    self.statusBar().showMessage(tr("替換素材：只能換成圖片、影片、聲音或複合片段"), 4000)
                     return
             else:
                 key = None
@@ -5470,7 +5470,7 @@ class MainWindow(QMainWindow):
                 try:
                     pack = userlib.load_compound(it["path"])
                 except (OSError, ValueError) as exc:
-                    self.statusBar().showMessage(f"讀不到複合片段：{exc}", 5000)
+                    self.statusBar().showMessage(tr("讀不到複合片段：{exc}").format(exc=exc), 5000)
                     return
 
                 def one(root, level, k):
@@ -5488,7 +5488,7 @@ class MainWindow(QMainWindow):
         if len(targets) == 1:
             self.apply_root("替換素材", fn, select=lambda cs: cs[0]["id"])
         else:                                            # (the selection stays as it was)
-            self.apply_root(f"替換素材（{len(targets)} 個）", fn)
+            self.apply_root(tr("替換素材（{n} 個）").format(n=len(targets)), fn)
 
     def replace_targets(self, cid, picture):
         """The clips a source dropped on clip cid replaces: cid, and when it is selected, the
@@ -5748,9 +5748,9 @@ class MainWindow(QMainWindow):
                            next(e for e in edit.find(self.container(), ids[0])[1]["effects"] if e["id"] == eid)["graph"]["nodes"][name].get("svg"))
             except (KeyError, StopIteration, TypeError, edit.EditError):
                 pass
-            what = "SVG 向量圖 (*.svg)" if svg else "圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.svg)" if kind == "image" else \
-                "影片 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v *.gif)"
-            value, _ = QFileDialog.getOpenFileName(self, "效果來源", self.root or "", what)
+            what = tr("SVG 向量圖 (*.svg)") if svg else tr("圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.svg)") if kind == "image" else \
+                tr("影片 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v *.gif)")
+            value, _ = QFileDialog.getOpenFileName(self, tr("效果來源"), self.root or "", what)
             if not value:
                 self.refresh_inspector()
                 return
@@ -5760,7 +5760,7 @@ class MainWindow(QMainWindow):
         except Exception:
             info = {}
         if info.get("kind") != kind or not info.get("width"):
-            self.statusBar().showMessage("讀不到這個檔案", 4000)
+            self.statusBar().showMessage(tr("讀不到這個檔案"), 4000)
             self.refresh_inspector()
             return
         media = {"image": (value, info["width"], info["height"])} if kind == "image" else \
@@ -5775,8 +5775,8 @@ class MainWindow(QMainWindow):
     def on_mask_video(self, ids, path):
         """A video mask's video: one of the library's, or ("") a file picked now."""
         if not path:
-            path, _ = QFileDialog.getOpenFileName(self, "遮罩影片", self.root or "",
-                                                  "影片 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v *.gif)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("遮罩影片"), self.root or "",
+                                                  tr("影片 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v *.gif)"))
             if not path:
                 self.refresh_inspector()
                 return
@@ -5786,7 +5786,7 @@ class MainWindow(QMainWindow):
         except Exception:
             info = {}
         if info.get("kind") != "video":
-            self.statusBar().showMessage("讀不到這個影片", 4000)
+            self.statusBar().showMessage(tr("讀不到這個影片"), 4000)
             self.refresh_inspector()
             return
         self.apply_each("遮罩影片", lambda lvl, cid: edit.set_mask_video(
@@ -5795,8 +5795,8 @@ class MainWindow(QMainWindow):
     def on_mask_image(self, ids, path):
         """An image mask's picture: one of the library's, or ("") a file picked now."""
         if not path:
-            path, _ = QFileDialog.getOpenFileName(self, "遮罩圖片", self.root or "",
-                                                  "圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.svg)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("遮罩圖片"), self.root or "",
+                                                  tr("圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.svg)"))
             if not path:
                 self.refresh_inspector()
                 return
@@ -5937,7 +5937,7 @@ class MainWindow(QMainWindow):
         """The same of several clips dragged together ({clip id: {x, y}}): a parent first, so
         its bound children are placed against where it is being put."""
         level, times = self.container(), self.clip_times(moves)
-        by = {c["id"]: c for tr in project.all_tracks(level["tracks"]) for c in tr["clips"]}
+        by = {c["id"]: c for track in project.all_tracks(level["tracks"]) for c in track["clips"]}
         holds, out = liveedit.Holds(), []
         holds.values.update(self.sync.holds.values)
         for cid, vals in sorted(moves.items(), key=lambda kv: len(parenting.chain(by[kv[0]], by)) if kv[0] in by else 0):
@@ -6030,9 +6030,8 @@ class MainWindow(QMainWindow):
         if self.audio_page_open():
             self.audio_page.refresh()                   # (it arrives after every change of what is shown)
         if not self.statusBar().currentMessage():        # (it arrives after every edit: never hide what an edit said)
-            fine = f"，時間線每秒 {self.fps:g} 格" if self.fps != self.proj["fps"] else ""
-            self.statusBar().showMessage(f"{info['width']}×{info['height']} {self.proj['fps']:g}fps{fine}，"
-                                         f"長度 {timecode(self.length / self.fps * US, self.fps)}", 3000)
+            fine = tr("，時間線每秒 {fps:g} 格").format(fps=self.fps) if self.fps != self.proj["fps"] else ""
+            self.statusBar().showMessage(tr("{width}×{height} {fps:g}fps{fine}，長度 {v}").format(width=info['width'], height=info['height'], fps=self.proj['fps'], fine=fine, v=timecode(self.length / self.fps * US, self.fps)), 3000)
 
     def on_frame(self, img, pos):
         if self.preview_lock.on:                         # (one that was on its way as the lock went on: not shown)
@@ -6087,10 +6086,10 @@ class MainWindow(QMainWindow):
     def on_preview_failed(self, message):
         """The player's error, never modal. A method, not a lambda: a lambda ran on the player's thread and made the status bar's
         label there (Qt: "Cannot create children for a parent that is in a different thread")."""
-        self.statusBar().showMessage(f"預覽錯誤：{message}", 10000)
+        self.statusBar().showMessage(tr("預覽錯誤：{message}").format(message=message), 10000)
 
     def texture_failed(self, why):
-        self.statusBar().showMessage(f"預覽直接用 GPU 貼圖失敗，改用一般方式：{why}", 10000)
+        self.statusBar().showMessage(tr("預覽直接用 GPU 貼圖失敗，改用一般方式：{why}").format(why=why), 10000)
         self.seek(self.pos)                              # (the frame again, as a picture)
 
     def after_frame(self, img, pos):
@@ -6195,7 +6194,7 @@ class MainWindow(QMainWindow):
         (0: 跟專案, the project's frame rate)."""
         box, bpm = self.edit_fps_box, self.timebase["kind"] == "bpm"
         box.blockSignals(True)
-        box.setSuffix(" 格/拍" if bpm else " 格/秒")
+        box.setSuffix(tr(" 格/拍") if bpm else tr(" 格/秒"))
         box.setRange(0, int(1000 * 60 / self.timebase["bpm"]) if bpm else 1000)
         own = self.proj is not None and self.fps != self.proj["fps"]
         box.setValue(round(self.per_beat() if bpm else self.fps) if own else 0)
@@ -6345,27 +6344,27 @@ class MainWindow(QMainWindow):
 
     def on_beat_edited(self, cid, fields):
         if "on" in fields:
-            label = "啟用 BPM 對齊" if fields["on"] else "關閉 BPM 對齊"
+            label = tr("啟用 BPM 對齊") if fields["on"] else tr("關閉 BPM 對齊")
         else:
-            label = "調整 BPM" if "bpm" in fields else "BPM 細分" if "div" in fields else "調整起頭偏移"
+            label = tr("調整 BPM") if "bpm" in fields else tr("BPM 細分") if "div" in fields else tr("調整起頭偏移")
         self.apply(label, lambda level: edit.set_beat(level, cid, **fields), merge=None if "on" in fields else ("beat", cid, tuple(fields)))
 
     def on_beat_point(self, cid, op, args):
         """The 進階對齊編輯器's change points (變速點 / 變拍點): op is add / move / set / remove."""
-        fn, label = {"add": (edit.add_beat_point, "新增變速點"), "move": (edit.move_beat_point, "移動變速點"),
-                     "set": (edit.set_beat_point, "改變速點"), "remove": (edit.remove_beat_point, "刪除變速點")}[op]
+        fn, label = {"add": (edit.add_beat_point, tr("新增變速點")), "move": (edit.move_beat_point, tr("移動變速點")),
+                     "set": (edit.set_beat_point, tr("改變速點")), "remove": (edit.remove_beat_point, tr("刪除變速點"))}[op]
         self.apply(label, lambda level: fn(level, cid, **args),
                    merge=("beatpt", cid, op, args["index"]) if op in ("move", "set") else None)
 
     def set_follow_play(self, on):
         self.timeline.follow_play = on
-        self.statusBar().showMessage("跟隨播放頭：開" if on else "跟隨播放頭：關", 2000)
+        self.statusBar().showMessage(tr("跟隨播放頭：開") if on else tr("跟隨播放頭：關"), 2000)
         if on and self.playing:
             self.timeline.set_position(self.timeline.pos, follow=True, playing=True)
 
     def set_snapping(self, on):
         self.timeline.snapping = on
-        self.statusBar().showMessage("自動吸附：開" if on else "自動吸附：關", 2000)
+        self.statusBar().showMessage(tr("自動吸附：開") if on else tr("自動吸附：關"), 2000)
 
     def marks_changed(self):
         """The time selection: playback loops inside it."""
@@ -6400,7 +6399,7 @@ class MainWindow(QMainWindow):
         elif action.startswith("color:"):
             self.apply("標記顏色", edit.set_marker_color, mid, action[len("color:"):])
         elif action == "color":
-            col = self.pick_live(QColor(m.get("color") or "#4c8dff"), "標記顏色", [m], anchor)
+            col = self.pick_live(QColor(m.get("color") or "#4c8dff"), tr("標記顏色"), [m], anchor)
             if col is not None:
                 self.apply("標記顏色", edit.set_marker_color, mid, col.name())
 
@@ -6420,7 +6419,7 @@ class MainWindow(QMainWindow):
         c = self.timeline.selected
         if c is None or c["type"] not in edit.MASKABLE or len(self.timeline.selected_ids) != 1:
             if not self.mask_panel.mask_edit:
-                self.statusBar().showMessage("先選一個畫面片段", 4000)
+                self.statusBar().showMessage(tr("先選一個畫面片段"), 4000)
             self.mask_panel.set_mask_edit(False)
             return
         if not self.panels.docks["mask"].isVisible():
@@ -6482,7 +6481,7 @@ class MainWindow(QMainWindow):
         self._menus_off = [a for a in self.menuBar().actions() if a.isEnabled()]
         for a in self._menus_off:
             a.setEnabled(False)
-        self.status.task("export", "匯出中", 0.0)
+        self.status.task("export", tr("匯出中"), 0.0)
 
     def end_export(self):
         """The export is over (done, failed or stopped): everything is as it was."""
@@ -6556,12 +6555,12 @@ class MainWindow(QMainWindow):
         cache = self.cache_dir()
         f = dlg.format()
         own = follows or renderexport.needs_renderer(snapshot) or not renderexport.uses_mlt(spec)
-        desc = [f.label]
+        desc = [tr(f.label)]
         if f.has_video:
             desc += [f"{fmt['width']}×{fmt['height']}", f"{fps:g} fps"]
         if f.quality:
-            desc.append(QUALITY[dlg.quality.currentIndex()][0])
-        desc.append("KiaseCut 渲染器" if own else "MLT")
+            desc.append(tr(QUALITY[dlg.quality.currentIndex()][0]))
+        desc.append(tr("KiaseCut 渲染器") if own else "MLT")
         cancel = threading.Event()
         running = {"engine": None, "why": None}   # the MLT engine process now exporting, killed on 取消;
                                                   # why it was stopped for the user (memory), None: by them
@@ -6579,7 +6578,7 @@ class MainWindow(QMainWindow):
         def show_progress(p):
             prog.set_progress(p)
             if self.export_panel is prog:
-                self.status.task("export", "匯出中", prog.p)
+                self.status.task("export", tr("匯出中"), prog.p)
 
         def send_picture(_frame, img):
             self.taskCall.emit(prog.set_picture, img)
@@ -6598,7 +6597,7 @@ class MainWindow(QMainWindow):
 
         def check():
             if cancelled():
-                raise RuntimeError("已取消")
+                raise RuntimeError(tr("已取消"))
 
         def cancelled():
             """Asked between frames: also stops at once when the system's memory runs low (the
@@ -6613,7 +6612,7 @@ class MainWindow(QMainWindow):
             os.makedirs(cache, exist_ok=True)
             os.makedirs(os.path.dirname(out), exist_ok=True)
             if heard:
-                stage("分析聲音")
+                stage(tr("分析聲音"))
                 soundmeter.require(snapshot, cache, cancelled)
                 pathfollow.resolve(snapshot)
             if own:
@@ -6622,13 +6621,13 @@ class MainWindow(QMainWindow):
                                            progress, cache, cancelled, spec, stage, on_picture)
             r = mlt_export(progress)
             if spec.get("stems"):
-                stage("分軌音檔")
+                stage(tr("分軌音檔"))
                 r = dict(r, stems=renderexport.stems(snapshot, out, fps, first, last, spec["stems"], cache,
                                                      cancelled))
             return r
 
         def mlt_export(progress):
-            stage("建立 MLT 文件")
+            stage(tr("建立 MLT 文件"))
             xml = build.build(snapshot, cache, os.path.join(cache, "export.mlt"),   # originals, no proxies
                               size=(fmt["width"], fmt["height"]), fps=fps)
             enc = gpu.mlt_video_opts(opts, (fmt["width"], fmt["height"]))
@@ -6650,7 +6649,7 @@ class MainWindow(QMainWindow):
         def mlt_encode(xml, enc, progress):
             for attempt in ([enc] if enc else []) + [None]:          # NVENC first; x264 if it fails
                 check()
-                stage("編碼（NVENC / GPU）" if attempt else "編碼（x264 / CPU）")
+                stage(tr("編碼（NVENC / GPU）") if attempt else tr("編碼（x264 / CPU）"))
                 eng = EngineClient(16, 16)        # its own process; the preview stays usable
                 running["engine"] = eng
                 try:
@@ -6671,7 +6670,7 @@ class MainWindow(QMainWindow):
         def failed(m):
             self.end_export()
             if not cancel.is_set():
-                QMessageBox.critical(self, "匯出失敗", m)
+                QMessageBox.critical(self, tr("匯出失敗"), m)
                 return
             if f.kind != "sequence" and os.path.isfile(out):          # the half-written file is no use
                 try:
@@ -6679,32 +6678,32 @@ class MainWindow(QMainWindow):
                 except OSError:
                     pass
             if running["why"]:
-                peak = f"，KiaseCut 記憶體最高 {sysmem.gb(prog.peak)}" if prog.peak else ""
-                QMessageBox.warning(self, "已自動取消匯出",
-                                    f"{running['why']}\n\n已完成 {prog.count_text()} 幀{peak}。")
+                peak = tr("，KiaseCut 記憶體最高 {v}").format(v=sysmem.gb(prog.peak)) if prog.peak else ""
+                QMessageBox.warning(self, tr("已自動取消匯出"),
+                                    tr("{why}\n\n已完成 {v} 幀{peak}。").format(why=running['why'], v=prog.count_text(), peak=peak))
             else:
-                self.statusBar().showMessage(f"已取消匯出（{prog.count_text()} 幀）", 6000)
+                self.statusBar().showMessage(tr("已取消匯出（{v} 幀）").format(v=prog.count_text()), 6000)
 
         def done(r):
             self.end_export()
             extra = ("\n\n" + "\n".join(r["errors"])) if r.get("errors") else ""
-            enc = f"，{r['encoder']}" if r.get("encoder") else ""
-            what = (f"{fmt['width']}×{fmt['height']}，{fps:g} fps{enc}" if dlg.format().has_video
-                    else enc.lstrip("，"))
-            stems = (f"\n分軌音檔 {len(r['stems'])} 個：{renderexport.stems_dir(out)}" if r.get("stems")
-                     else "\n沒有可分軌的聲音" if spec.get("stems") else "")
+            enc = tr("，{encoder}").format(encoder=r['encoder']) if r.get("encoder") else ""
+            what = (tr("{width}×{height}，{fps:g} fps{enc}").format(width=fmt['width'], height=fmt['height'], fps=fps, enc=enc) if dlg.format().has_video
+                    else enc.lstrip(tr("，", "list")))
+            stems = (tr("\n分軌音檔 {n} 個：{v}").format(n=len(r['stems']), v=renderexport.stems_dir(out)) if r.get("stems")
+                     else tr("\n沒有可分軌的聲音") if spec.get("stems") else "")
             made = r.get("done", out)
             size = (sum(e.stat().st_size for e in os.scandir(made) if e.is_file()) if os.path.isdir(made)
                     else os.path.getsize(made) if os.path.isfile(made) else None)
             n = last - first + 1
-            facts = [f"耗時 {r['elapsed']:.0f} 秒"]
+            facts = [tr("耗時 {elapsed:.0f} 秒").format(elapsed=r['elapsed'])]
             if f.has_video and r["elapsed"] > 0:
-                facts.append(f"平均 {n / r['elapsed']:.1f} 幀/秒（{n:,} 幀）")
+                facts.append(tr("平均 {v:.1f} 幀/秒（{n:,} 幀）").format(v=n / r['elapsed'], n=n))
             if size is not None:
-                facts.append(f"檔案 {sysmem.gb(size)}")
+                facts.append(tr("檔案 {v}").format(v=sysmem.gb(size)))
             if prog.peak:
-                facts.append(f"記憶體最高 {sysmem.gb(prog.peak)}")
-            QMessageBox.information(self, "匯出完成", f"{made}\n{what}{stems}\n" + "，".join(facts) + extra)
+                facts.append(tr("記憶體最高 {v}").format(v=sysmem.gb(prog.peak)))
+            QMessageBox.information(self, tr("匯出完成"), f"{made}\n{what}{stems}\n" + tr("，", "list").join(facts) + extra)
 
         self.begin_export(prog)
         self.run_task(work, done, failed, show_progress)
@@ -6740,10 +6739,10 @@ class MainWindow(QMainWindow):
             return renderexport.still(view, t, size, out, alpha, bg, quality, cache)
 
         def done(errors):
-            self.statusBar().showMessage(f"已匯出目前畫面：{out}" + (f"（{len(errors)} 個片段畫不出來）" if errors else ""),
+            self.statusBar().showMessage(tr("已匯出目前畫面：{out}").format(out=out) + (tr("（{n} 個片段畫不出來）").format(n=len(errors)) if errors else ""),
                                          6000)
 
-        self.run_task(work, done, lambda m: QMessageBox.warning(self, "匯出目前畫面", m))
+        self.run_task(work, done, lambda m: QMessageBox.warning(self, tr("匯出目前畫面"), m))
 
     def documents_dir(self):
         if sys.platform == "android" and androidfs.documents():          # (the shared Documents folder, where the user can find projects)
@@ -6808,14 +6807,13 @@ class MainWindow(QMainWindow):
             dirs = [self.cache_dir()]
         size = sum(workspace.folder_size(d) for d in dirs if os.path.isdir(d))
         if not size:
-            self.statusBar().showMessage("這個專案沒有緩存", 4000)
+            self.statusBar().showMessage(tr("這個專案沒有緩存"), 4000)
             return
-        if not questions.question(self, "clear_cache", "清除專案緩存",
-                            f"要刪除這個專案的緩存（{workspace.show_size(size)}）嗎？\n"
-                            "波形、聲音、文字和遮罩的圖片、代理圖片會在需要時重新產生，素材和專案不受影響。"):
+        if not questions.question(self, "clear_cache", tr("清除專案緩存"),
+                            tr("要刪除這個專案的緩存（{v}）嗎？\n波形、聲音、文字和遮罩的圖片、代理圖片會在需要時重新產生，素材和專案不受影響。").format(v=workspace.show_size(size))):
             return
         freed = workspace.clear_cache(dirs)
-        self.statusBar().showMessage(f"已清除專案緩存（{workspace.show_size(freed)}）", 4000)
+        self.statusBar().showMessage(tr("已清除專案緩存（{v}）").format(v=workspace.show_size(freed)), 4000)
 
     def autosave_min(self):
         try:
@@ -6898,11 +6896,11 @@ class MainWindow(QMainWindow):
     def restart_for_scale(self):
         """界面縮放 only takes hold as the program starts: offer to start it again now, with the project that is open."""
         if self.tasks:
-            QMessageBox.information(self, "界面縮放", "有工作正在進行（匯出、載入…），所以沒有重新開啟。\n"
-                                    "新的縮放比例下次開啟程式時生效。")
+            QMessageBox.information(self, tr("界面縮放"), tr("有工作正在進行（匯出、載入…），所以沒有重新開啟。\n"
+                                    "新的縮放比例下次開啟程式時生效。"))
             return
-        ans = QMessageBox.question(self, "界面縮放", "要現在重新開啟程式，讓新的縮放比例生效嗎？\n"
-                                   "（未儲存的修改會先問你要不要儲存，開著的專案會再開起來。）")
+        ans = QMessageBox.question(self, tr("界面縮放"), tr("要現在重新開啟程式，讓新的縮放比例生效嗎？\n"
+                                   "（未儲存的修改會先問你要不要儲存，開著的專案會再開起來。）"))
         if ans != QMessageBox.Yes:
             return
         if self.dirty:
@@ -6917,11 +6915,11 @@ class MainWindow(QMainWindow):
     def change_library_root(self, new, copy):
         old = self.ulib.root if self.ulib else None
         if copy and old and library.within(new, old):
-            QMessageBox.warning(self, "Library", "新的位置不能放在目前的 Library 資料夾裡面。")
+            QMessageBox.warning(self, "Library", tr("新的位置不能放在目前的 Library 資料夾裡面。"))
             return
         prog = None
         if copy and old and os.path.isdir(old):
-            prog = QProgressDialog("複製 Library…", None, 0, 0, self)
+            prog = QProgressDialog(tr("複製 Library…"), None, 0, 0, self)
             prog.setWindowModality(Qt.WindowModal)
             prog.setMinimumDuration(0)
 
@@ -6939,12 +6937,12 @@ class MainWindow(QMainWindow):
             if was and self.proj:                  # clips that use Library files follow it
                 library.retarget(self.proj, was, new, True)
                 self.paths_changed([(was, new, True)], "變更 Library 位置")
-            self.statusBar().showMessage(f"Library 已改為 {new}", 5000)
+            self.statusBar().showMessage(tr("Library 已改為 {new}").format(new=new), 5000)
 
         def failed(msg):
             if prog is not None:
                 prog.close()
-            QMessageBox.critical(self, "無法複製 Library", msg)
+            QMessageBox.critical(self, tr("無法複製 Library"), msg)
 
         self.run_task(work, done, failed)
 
@@ -6955,7 +6953,7 @@ class MainWindow(QMainWindow):
             os.makedirs(root, exist_ok=True)
             userlib.ensure_layout(root)
         except OSError as exc:
-            QMessageBox.warning(self, "Library", f"無法使用這個資料夾：\n{root}\n{exc}")
+            QMessageBox.warning(self, "Library", tr("無法使用這個資料夾：\n{root}\n{exc}").format(root=root, exc=exc))
             return False
         project.LIBRARY_ROOT = root
         self.ulib = userlib.UserLibrary(root)
@@ -7011,7 +7009,7 @@ class MainWindow(QMainWindow):
 
         def failed(msg):
             self.ul_busy = False
-            self.statusBar().showMessage(f"整理 Library 失敗：{msg}", 6000)
+            self.statusBar().showMessage(tr("整理 Library 失敗：{msg}").format(msg=msg), 6000)
 
         self.run_task(work, done, failed)
 
@@ -7055,7 +7053,7 @@ class MainWindow(QMainWindow):
         self.request_ul_sync(300)
 
     def ul_new_folder(self, key, parent):
-        name, ok = QInputDialog.getText(self, "新資料夾", "名稱", text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text="新資料夾")
         if ok:
             self.ul_do(key, lambda: library.make_folder(self.ulib.proj(key), self.ulib.mirror(key), name, parent), "新資料夾")
 
@@ -7075,7 +7073,7 @@ class MainWindow(QMainWindow):
     def ul_delete(self, key, idents):
         proj = self.ulib.proj(key)
         folders = any(i.startswith("f") for i in idents)
-        what = "資料夾和裡面所有的檔案" if folders else "檔案"
+        what = tr("資料夾和裡面所有的檔案") if folders else tr("檔案")
         gone = set()
         for ident in idents:
             if ident.startswith("f"):
@@ -7087,10 +7085,9 @@ class MainWindow(QMainWindow):
             for c in project.all_clips(self.proj):
                 used += bool(c.get("media") and c["media"]["path"] in gone)
                 used += sum(1 for e in c.get("effects") or [] if e["filter"] in gone)
-        note = f"\n\n目前的專案有 {used} 個地方用到，刪除後它們會找不到檔案。" if used else ""
-        text = f"要刪除這個{what}嗎？" if len(idents) == 1 else f"要刪除這 {len(idents)} 個項目（{what}）嗎？"
-        if not questions.question(self, "delete_library", "刪除", f"{text}它們會被移到資源回收筒。\n"
-                            f"（Library 是所有專案共用的）{note}"):
+        note = tr("\n\n目前的專案有 {used} 個地方用到，刪除後它們會找不到檔案。").format(used=used) if used else ""
+        text = tr("要刪除這個{what}嗎？").format(what=what) if len(idents) == 1 else tr("要刪除這 {n} 個項目（{what}）嗎？").format(n=len(idents), what=what)
+        if not questions.question(self, "delete_library", tr("刪除"), tr("{text}它們會被移到資源回收筒。\n（Library 是所有專案共用的）{note}").format(text=text, note=note)):
             return
 
         def run():
@@ -7125,14 +7122,14 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(target)))
 
     IMPORT_FILTERS = {
-        "videos": "影片 (*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.flv *.wmv *.ts *.mts)",
-        "images": "圖片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.svg)",
-        "sounds": "音效 (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma)",
-        "filters": "GLSL 濾鏡 (*.glsl)", "textstyles": "文字樣式 (*.json)", "compounds": "複合片段 (*.kccomp)",
-        "presets": "效果預設 (*.kcfx)"}
+        "videos": N_("影片 (*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.flv *.wmv *.ts *.mts)"),
+        "images": N_("圖片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.svg)"),
+        "sounds": N_("音效 (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma)"),
+        "filters": N_("GLSL 濾鏡 (*.glsl)"), "textstyles": N_("文字樣式 (*.json)"), "compounds": N_("複合片段 (*.kccomp)"),
+        "presets": N_("效果預設 (*.kcfx)")}
 
     def ul_import(self, key, folder):
-        files, _ = QFileDialog.getOpenFileNames(self, "加入 Library", "", self.IMPORT_FILTERS[key] + ";;All files (*)")
+        files, _ = QFileDialog.getOpenFileNames(self, tr("加入 Library"), "", self.IMPORT_FILTERS[key] + ";;All files (*)")
         if files:
             self.ul_add_files(key, files, folder)
 
@@ -7148,7 +7145,7 @@ class MainWindow(QMainWindow):
             if cat is not None and not userlib.inside(f, self.ulib.root):
                 todo.setdefault(cat, []).append(f)
         if not todo:
-            self.statusBar().showMessage("沒有可以加入的檔案（或它們已經在 Library 裡了）", 4000)
+            self.statusBar().showMessage(tr("沒有可以加入的檔案（或它們已經在 Library 裡了）"), 4000)
             return
         ulib = self.ulib
         dests = {cat: library.folder_dir(ulib.proj(cat), ulib.mirror(cat), folder if cat == key else None)
@@ -7167,10 +7164,10 @@ class MainWindow(QMainWindow):
             self.ul_epoch += 1
             self.request_ul_sync(0)
             self.show_library_category(key if key in todo else next(iter(todo)))
-            self.statusBar().showMessage(f"已加入 {sum(len(v) for v in todo.values())} 個檔案到 Library", 4000)
+            self.statusBar().showMessage(tr("已加入 {v} 個檔案到 Library").format(v=sum(len(v) for v in todo.values())), 4000)
 
-        self.run_task(work, done, lambda m: QMessageBox.critical(self, "加入失敗", m),
-                      lambda p: self.statusBar().showMessage(f"複製中… {int(p * 100)}%"))
+        self.run_task(work, done, lambda m: QMessageBox.critical(self, tr("加入失敗"), m),
+                      lambda p: self.statusBar().showMessage(tr("複製中… {v}%").format(v=int(p * 100))))
 
     def ul_use_files(self, files, place):
         """Files that are in the Library are used where they are: onto the timeline when
@@ -7186,7 +7183,7 @@ class MainWindow(QMainWindow):
         if cat in dict(userlib.CATEGORIES):
             self.show_library_category(cat)
         if place is None:
-            self.statusBar().showMessage(f"{len(items)} 個檔案已經在 Library 裡，不需要複製到專案", 5000)
+            self.statusBar().showMessage(tr("{n} 個檔案已經在 Library 裡，不需要複製到專案").format(n=len(items)), 5000)
             return
         track_id, start, across = place
         self._select_new(self.apply_root("加入 Library 素材", lambda root: library.place_items(
@@ -7199,18 +7196,18 @@ class MainWindow(QMainWindow):
         if it is None:
             return
         if key == "filters":
-            menu.addAction("放成濾鏡片段（播放頭位置）", lambda: self.add_filter_clip(it["path"]))
-            menu.addAction("套用到選取的片段", lambda: self.apply_filter_to_selected(it["path"]))
-            menu.addAction("用編輯器開啟（改完存檔就會更新）", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(it["path"])))
+            menu.addAction(tr("放成濾鏡片段（播放頭位置）"), lambda: self.add_filter_clip(it["path"]))
+            menu.addAction(tr("套用到選取的片段"), lambda: self.apply_filter_to_selected(it["path"]))
+            menu.addAction(tr("用編輯器開啟（改完存檔就會更新）"), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(it["path"])))
         elif key == "compounds":
-            menu.addAction("放到播放頭", lambda: self.place_library_compound(it["path"], "", self.edge_us()))
+            menu.addAction(tr("放到播放頭"), lambda: self.place_library_compound(it["path"], "", self.edge_us()))
         elif key == "presets":
-            menu.addAction("套用到選取的片段", lambda: self.use_effect_preset(it["path"], "", None, clip_ids=True))
-            menu.addAction("放成濾鏡片段（播放頭位置）", lambda: self.use_effect_preset(it["path"], "", self.edge_us(),
+            menu.addAction(tr("套用到選取的片段"), lambda: self.use_effect_preset(it["path"], "", None, clip_ids=True))
+            menu.addAction(tr("放成濾鏡片段（播放頭位置）"), lambda: self.use_effect_preset(it["path"], "", self.edge_us(),
                                                                                   clip_ids=False))
         elif key == "textstyles":
-            menu.addAction("套用到選取的文字", lambda: self.apply_text_style(it["path"], new_if_none=False))
-            menu.addAction("用這個樣式新增文字", lambda: self.apply_text_style(it["path"], force_new=True))
+            menu.addAction(tr("套用到選取的文字"), lambda: self.apply_text_style(it["path"], new_if_none=False))
+            menu.addAction(tr("用這個樣式新增文字"), lambda: self.apply_text_style(it["path"], force_new=True))
 
     # -- filters ----------------------------------------------------------------------------------
     def _fill_filter_menu(self, menu, fn):
@@ -7303,7 +7300,7 @@ class MainWindow(QMainWindow):
                 self.fx_each("調整效果順序", ids, effect["id"],
                              lambda lvl, cid, e: edit.move_effect_to(lvl, cid, e, index))
         else:
-            self.apply(("複製效果" if effect else "新增效果") + many(ids),
+            self.apply((tr("複製效果") if effect else tr("新增效果")) + many(ids),
                        lambda lvl: [edit.put_effect(lvl, cid, effect or ref, index) for cid in ids])
 
     def effect_swapped(self, ids, eid, payload):
@@ -7318,8 +7315,8 @@ class MainWindow(QMainWindow):
         kept = []
         self.fx_each("替換濾鏡", ids, eid, lambda lvl, cid, e: kept.append(edit.swap_filter(lvl, cid, e, effect or ref)))
         if kept:
-            self.statusBar().showMessage("參數位置相同，沿用原本的參數" if all(kept) else
-                                         "參數不同，改用" + ("拖過來的效果的設定" if effect else "新濾鏡的預設值"), 4000)
+            self.statusBar().showMessage(tr("參數位置相同，沿用原本的參數") if all(kept) else
+                                         (tr("參數不同，改用拖過來的效果的設定") if effect else tr("參數不同，改用新濾鏡的預設值")), 4000)
 
     def effects_dropped(self, ids, payload):
         """A filter or an effect (a copy with its settings) dropped in the effects panel while
@@ -7338,14 +7335,14 @@ class MainWindow(QMainWindow):
         try:
             effects = userlib.load_preset(path)
         except (OSError, ValueError) as exc:
-            self.statusBar().showMessage(f"讀不到效果預設：{exc}", 5000)
+            self.statusBar().showMessage(tr("讀不到效果預設：{exc}").format(exc=exc), 5000)
             return
         ids = [c["id"] for c in self.timeline.selected_clips_primary_first() if c["type"] in edit.VISUAL]
         if clip_ids is None:
             clip_ids = bool(ids) and not track_id
         if clip_ids:
             if not ids:
-                self.statusBar().showMessage("先在時間軸選一個畫面片段", 4000)
+                self.statusBar().showMessage(tr("先在時間軸選一個畫面片段"), 4000)
                 return
             self.apply("套用效果預設", lambda lvl: [edit.put_effect(lvl, cid, e) for cid in ids for e in effects])
             self.panels.show("effects")
@@ -7366,25 +7363,25 @@ class MainWindow(QMainWindow):
         if effects is None:
             c = next((k for k in self.timeline.selected_clips_primary_first() if k.get("effects")), None)
             if c is None:
-                self.statusBar().showMessage("先在時間軸選一個有效果的片段", 5000)
+                self.statusBar().showMessage(tr("先在時間軸選一個有效果的片段"), 5000)
                 return
             effects = c["effects"]
         if not self.ulib:
-            self.statusBar().showMessage("先開啟專案，Library 才找得到", 5000)
+            self.statusBar().showMessage(tr("先開啟專案，Library 才找得到"), 5000)
             return
-        name, ok = QInputDialog.getText(self, "存成效果預設", "名稱", text=default_name)
+        name, ok = QInputDialog.getText(self, tr("存成效果預設"), tr("名稱"), text=default_name)
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("presets"), self.ulib.mirror("presets"), folder)
         try:
             userlib.save_preset(base, name.strip(), effects, self.ulib.root)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "存成效果預設", str(exc))
+            QMessageBox.warning(self, tr("存成效果預設"), str(exc))
             return
         self.ul_epoch += 1
         self.request_ul_sync(0)
         self.show_library_category("presets")
-        self.statusBar().showMessage(f"已存到 Library > 效果預設：{name.strip()}", 4000)
+        self.statusBar().showMessage(tr("已存到 Library > 效果預設：{v}").format(v=name.strip()), 4000)
 
     def save_node_preset(self, eid):
         """存成自定效果 in the node editor: this node effect (graph, settings, pictures) as a 效果預設."""
@@ -7398,7 +7395,7 @@ class MainWindow(QMainWindow):
     def apply_filter_to_selected(self, ref):
         ids = [c["id"] for c in self.timeline.selected_clips_primary_first() if c["type"] in edit.VISUAL]
         if not ids:
-            self.statusBar().showMessage("先在時間軸選一個畫面片段（圖片、影片、文字、複合片段）", 4000)
+            self.statusBar().showMessage(tr("先在時間軸選一個畫面片段（圖片、影片、文字、複合片段）"), 4000)
             return
         self.apply("新增效果", lambda lvl: [edit.add_effect(lvl, cid, ref) for cid in ids])
         self.panels.show("effects")
@@ -7410,7 +7407,7 @@ class MainWindow(QMainWindow):
             return
         name = None
         if not vid:
-            name, ok = QInputDialog.getText(self, "新增 VFX Node", "名稱",
+            name, ok = QInputDialog.getText(self, tr("新增 VFX Node"), tr("名稱"),
                                             text=f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
             if not ok or not name.strip():
                 return
@@ -7419,7 +7416,7 @@ class MainWindow(QMainWindow):
             v = vid or edit.new_vfx_node(root, name)
             level = self.container(root)
             return [edit.add_vfx_effect(root, cid, v, level=level) for cid in ids]
-        self.apply_root("新增效果" + many(ids), fn)
+        self.apply_root(tr("新增效果") + many(ids), fn)
 
     def save_effect_as_vfx(self, eid):
         """存成 VFX Node: the selected clip's node effect eid becomes a VFX Node of the project (and this clip uses it)."""
@@ -7427,7 +7424,7 @@ class MainWindow(QMainWindow):
         if len(sel) != 1 or not self.proj:
             return
         cid = sel[0]["id"]
-        name, ok = QInputDialog.getText(self, "存成 VFX Node", "名稱", text=f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
+        name, ok = QInputDialog.getText(self, tr("存成 VFX Node"), tr("名稱"), text=f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
         if ok and name.strip():
             self.apply_root("存成 VFX Node", lambda root: edit.vfx_from_effect(root, cid, eid, name, level=self.container(root)))
 
@@ -7437,21 +7434,21 @@ class MainWindow(QMainWindow):
         c = sel[0] if len(sel) == 1 else None
         effects = (c or {}).get("effects") or []
         if not effects:
-            self.statusBar().showMessage("先選一個有效果的片段", 4000)
+            self.statusBar().showMessage(tr("先選一個有效果的片段"), 4000)
             return
         dlg = QDialog(self)
-        dlg.setWindowTitle("合併成節點效果")
+        dlg.setWindowTitle(tr("合併成節點效果"))
         lay = QVBoxLayout(dlg)
-        lay.addWidget(QLabel("選要合併的效果：照它們現在的順序接成一個節點效果（輸入 → … → 輸出），放在第一個被選的效果的位置。"))
+        lay.addWidget(QLabel(tr("選要合併的效果：照它們現在的順序接成一個節點效果（輸入 → … → 輸出），放在第一個被選的效果的位置。")))
         boxes = []
         for e in effects:
             why = edit.merge_problem(e)
-            box = QCheckBox(fx.words(fx.get(e["filter"]), fx.label(e["filter"])) + (f"　（不能合併：{why}）" if why else ""))
+            box = QCheckBox(fx.words(fx.get(e["filter"]), fx.label(e["filter"])) + (tr("　（不能合併：{why}）").format(why=why) if why else ""))
             box.setEnabled(why is None)
             box.setChecked(why is None)
             lay.addWidget(box)
             boxes.append((box, e["id"]))
-        share = QCheckBox("同時存成 VFX Node（專案裡共用，之後可以直接拖到別的片段上）")
+        share = QCheckBox(tr("同時存成 VFX Node（專案裡共用，之後可以直接拖到別的片段上）"))
         name = QLineEdit(f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
         name.setEnabled(False)
         share.toggled.connect(name.setEnabled)
@@ -7483,7 +7480,7 @@ class MainWindow(QMainWindow):
     def apply_vfx_to_selected(self, vid):
         ids = self.selected_visual_ids()
         if not ids:
-            self.statusBar().showMessage("先在時間軸選一個畫面片段（圖片、影片、文字、複合片段）", 4000)
+            self.statusBar().showMessage(tr("先在時間軸選一個畫面片段（圖片、影片、文字、複合片段）"), 4000)
             return
         self.add_vfx_to(ids, vid)
         self.panels.show("effects")
@@ -7492,12 +7489,12 @@ class MainWindow(QMainWindow):
         """Select the first clip that uses VFX Node vid, and open the node editor on it."""
         use = next(iter(project.vfx_uses(self.proj).get(vid) or ()), None)
         if use is None:
-            self.statusBar().showMessage("還沒有片段在用這個 VFX Node：先套用到一個片段", 4000)
+            self.statusBar().showMessage(tr("還沒有片段在用這個 VFX Node：先套用到一個片段"), 4000)
             return
         c, e = use
         level = self.container()
         if all(k["id"] != c["id"] for k in project.walk_clips(level["tracks"])):
-            self.statusBar().showMessage("它用在別的時間線或複合片段裡：先打開那裡", 5000)
+            self.statusBar().showMessage(tr("它用在別的時間線或複合片段裡：先打開那裡"), 5000)
             return
         self.timeline.select(c)
         self.open_node_editor(e["id"])
@@ -7506,14 +7503,14 @@ class MainWindow(QMainWindow):
         m = (self.proj.get("vfx_nodes") or {}).get(vid)
         if m is None:
             return
-        name, ok = QInputDialog.getText(self, "重新命名 VFX Node", "名稱", text=m["name"])
+        name, ok = QInputDialog.getText(self, tr("重新命名 VFX Node"), tr("名稱"), text=m["name"])
         if ok and name.strip():
             self.apply_root("重新命名 VFX Node", edit.rename_vfx_node, vid, name)
 
     def delete_vfx(self, vid):
         n = len(project.vfx_uses(self.proj).get(vid) or ())
-        if questions.question(self, "delete_vfx_node", "刪除 VFX Node",
-                              "刪除這個 VFX Node？" + (f"\n{n} 個使用它的片段會各自留下一份節點效果。" if n else "")):
+        if questions.question(self, "delete_vfx_node", tr("刪除 VFX Node"),
+                              tr("刪除這個 VFX Node？") + (tr("\n{n} 個使用它的片段會各自留下一份節點效果。").format(n=n) if n else "")):
             self.apply_root("刪除 VFX Node", edit.delete_vfx_node, vid)
 
     def vfx_effect(self, vid):
@@ -7532,11 +7529,11 @@ class MainWindow(QMainWindow):
     def import_vfx_from_library(self):
         """從 Library 匯入: a node effect of a 效果預設 file becomes a VFX Node of the project."""
         if not self.ulib or not self.proj:
-            self.statusBar().showMessage("先開啟專案，Library 才找得到", 5000)
+            self.statusBar().showMessage(tr("先開啟專案，Library 才找得到"), 5000)
             return
         items = sorted(self.ulib.lib("presets")["items"], key=lambda it: it["name"])
         if not items:
-            self.statusBar().showMessage("Library 的「效果預設」還沒有檔案：先在 VFX Node 上按右鍵 > 存到 Library", 5000)
+            self.statusBar().showMessage(tr("Library 的「效果預設」還沒有檔案：先在 VFX Node 上按右鍵 > 存到 Library"), 5000)
             return
         menu = Menu(self)
         for it in items:
@@ -7547,10 +7544,10 @@ class MainWindow(QMainWindow):
         try:
             nodes = [e for e in userlib.load_preset(it["path"]) if e.get("filter") == fx.GRAPH]
         except (OSError, ValueError) as exc:
-            self.statusBar().showMessage(f"讀不到效果預設：{exc}", 5000)
+            self.statusBar().showMessage(tr("讀不到效果預設：{exc}").format(exc=exc), 5000)
             return
         if not nodes:
-            self.statusBar().showMessage("這個預設裡沒有節點效果", 4000)
+            self.statusBar().showMessage(tr("這個預設裡沒有節點效果"), 4000)
             return
         base = os.path.splitext(it["name"])[0]
 
@@ -7561,15 +7558,15 @@ class MainWindow(QMainWindow):
         self.panels.show("vfx")
         self.browsers["vfx"].set_source("project")
 
-    def add_effects_to(self, ids, whats, label="新增效果"):
+    def add_effects_to(self, ids, whats, label=N_("新增效果")):
         """Filters or effects (put_effect's) added to each of clips ids (批量: the picture clips of
         a selection), one undo step; when the clips' effects are not the same filters in the same
         order, they replace all of them."""
         level = self.container()
         if len({tuple(e["filter"] for e in edit.find(level, cid)[1].get("effects") or []) for cid in ids}) > 1:
-            self.apply("覆寫效果" + many(ids), lambda lvl: [edit.replace_effects(lvl, cid, whats) for cid in ids])
+            self.apply(tr("覆寫效果") + many(ids), lambda lvl: [edit.replace_effects(lvl, cid, whats) for cid in ids])
         else:
-            self.apply(label + many(ids), lambda lvl: [edit.put_effect(lvl, cid, w) for cid in ids for w in whats])
+            self.apply(tr(label, "undo") + many(ids), lambda lvl: [edit.put_effect(lvl, cid, w) for cid in ids for w in whats])
 
     def fx_targets(self, ids, group):
         """[(clip id, its group)] for an effect's group (fx:<id> / fxmask:<id> / fxmix:<id>) of clip ids[0] in
@@ -7598,7 +7595,7 @@ class MainWindow(QMainWindow):
             for cid, g in targets:
                 fn(level, cid, g.split(":", 1)[1])
 
-        self.apply(label + many(targets), each)
+        self.apply(tr(label, "undo") + many(targets), each)
 
     # -- the node editor (節點): one clip's node effect, every change an undo step ------------------------
     def node_clip(self):
@@ -7639,7 +7636,7 @@ class MainWindow(QMainWindow):
     def on_node_item(self, eid, nid, action, sock, name, src, out):
         cid = self.node_clip()
         if cid:
-            label = {"add": "新增選項", "rename": "重新命名選項", "remove": "刪除選項"}.get(action, "移動選項")
+            label = {"add": tr("新增選項"), "rename": tr("重新命名選項"), "remove": tr("刪除選項")}.get(action, tr("移動選項"))
             self.apply(label, lambda lvl: edit.node_item(lvl, cid, eid, nid, action, sock, name, src, out))
 
     def on_node_add_exposed(self, eid, kind):
@@ -7678,7 +7675,7 @@ class MainWindow(QMainWindow):
 
     def node_sounds(self):
         """[(level id, name, [(channel id, label)])] a 聲音來源 node can hear: every timeline and compound."""
-        kinds = {"track": "軌道　", "bus": "Bus　", "master": ""}
+        kinds = {"track": tr("軌道　"), "bus": tr("Bus　"), "master": ""}
         return [(kid, comp.get("name") or kid, [(i, kinds[kind] + name) for i, kind, name in soundmeter.channels(comp)])
                 for kid, comp in (self.proj.get("compounds") or {}).items() if not comp.get("static")]
 
@@ -7769,7 +7766,7 @@ class MainWindow(QMainWindow):
             if info.get("kind") in ("image", "video") and info.get("width"):
                 found.append((info["kind"], self._node_media(info["kind"], path.replace("\\", "/"), info)))
         if not found:
-            self.statusBar().showMessage("節點編輯器只收圖片、影片、複合片段、內建形狀和文字", 4000)
+            self.statusBar().showMessage(tr("節點編輯器只收圖片、影片、複合片段、內建形狀和文字"), 4000)
             return
         made = []
         level = self.nodes.level
@@ -7925,7 +7922,7 @@ class MainWindow(QMainWindow):
             for cid, g in targets:
                 edit.set_param(level, cid, g, key, value, times[cid])
 
-        self.apply("調整效果" + many(targets), each, merge=("param", tuple(ids), group, key, round(times[ids[0]])))
+        self.apply(tr("調整效果") + many(targets), each, merge=("param", tuple(ids), group, key, round(times[ids[0]])))
 
     def on_fx_live_edit(self, ids, group, key, value):
         """An effect's value being typed or scrubbed: the preview shows it at once, on each clip."""
@@ -7937,12 +7934,12 @@ class MainWindow(QMainWindow):
         """套用至背景 / 隱藏本體 for clips ids (a filter clip has none)."""
         level = self.container()
         ids = [cid for cid in ids if edit.find(level, cid)[1]["type"] != "filter"]
-        self.apply(("套用至背景" if on else "取消套用至背景" if on is not None else "隱藏本體") + many(ids),
+        self.apply((tr("套用至背景") if on else tr("取消套用至背景") if on is not None else tr("隱藏本體")) + many(ids),
                    lambda lvl: [edit.set_backdrop(lvl, cid, on, hide) for cid in ids])
 
     def browse_effect(self, ids):
         start = self.ulib.mirror("filters") if self.ulib else ""
-        paths, _ = QFileDialog.getOpenFileNames(self, "選擇濾鏡檔案", str(start), "GLSL 濾鏡 (*.glsl)")
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("選擇濾鏡檔案"), str(start), tr("GLSL 濾鏡 (*.glsl)"))
         if paths:                                   # several at once: one undo step
             self.add_effects_to(ids, [library.norm(p) for p in paths])
 
@@ -7950,7 +7947,7 @@ class MainWindow(QMainWindow):
         """A new filter file made from the template, opened in the user's editor."""
         if not self.ulib:
             return
-        name, ok = QInputDialog.getText(self, "新增濾鏡", "名稱", text="我的濾鏡")
+        name, ok = QInputDialog.getText(self, tr("新增濾鏡"), tr("名稱"), text="我的濾鏡")
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("filters"), self.ulib.mirror("filters"), folder)
@@ -7965,11 +7962,11 @@ class MainWindow(QMainWindow):
         self.request_ul_sync(0)
         self.show_library_category("filters")
         QDesktopServices.openUrl(QUrl.fromLocalFile(dst))
-        self.statusBar().showMessage("已建立濾鏡檔，用編輯器改完存檔，預覽會自動更新（說明：Library > 濾鏡 > 說明）", 8000)
+        self.statusBar().showMessage(tr("已建立濾鏡檔，用編輯器改完存檔，預覽會自動更新（說明：Library > 濾鏡 > 說明）"), 8000)
 
     def show_filter_doc(self):
         dlg = QDialog(self)
-        dlg.setWindowTitle("濾鏡寫法說明")
+        dlg.setWindowTitle(tr("濾鏡寫法說明"))
         dlg.resize(760, 640)
         view = QTextBrowser()
         view.setOpenExternalLinks(True)
@@ -7977,16 +7974,16 @@ class MainWindow(QMainWindow):
             with open(fx.DOC_PATH, encoding="utf-8") as fh:
                 view.setMarkdown(fh.read())
         except OSError as exc:
-            view.setPlainText(f"找不到說明文件：{exc}")
+            view.setPlainText(tr("找不到說明文件：{exc}").format(exc=exc))
         lay = QVBoxLayout(dlg)
         lay.addWidget(view)
         row = QHBoxLayout()
         if self.ulib:
-            open_dir = QPushButton("開啟 Library 的濾鏡資料夾")
+            open_dir = QPushButton(tr("開啟 Library 的濾鏡資料夾"))
             open_dir.clicked.connect(lambda: self.reveal_path(self.ulib.mirror("filters")))
             row.addWidget(open_dir)
         row.addStretch(1)
-        close = QPushButton("關閉")
+        close = QPushButton(tr("關閉"))
         close.clicked.connect(dlg.accept)
         row.addWidget(close)
         lay.addLayout(row)
@@ -8001,9 +7998,9 @@ class MainWindow(QMainWindow):
             if err:
                 bad.append(f"{fx.get(ref).name}\n    {err.strip().splitlines()[0] if err.strip() else err}")
         if bad:
-            QMessageBox.warning(self, "濾鏡檢查", f"{len(bad)} / {len(refs)} 個濾鏡有問題：\n\n" + "\n\n".join(bad))
+            QMessageBox.warning(self, tr("濾鏡檢查"), tr("{n} / {n2} 個濾鏡有問題：\n\n").format(n=len(bad), n2=len(refs)) + "\n\n".join(bad))
         else:
-            QMessageBox.information(self, "濾鏡檢查", f"{len(refs)} 個濾鏡都可以使用。")
+            QMessageBox.information(self, tr("濾鏡檢查"), tr("{n} 個濾鏡都可以使用。").format(n=len(refs)))
 
     # -- text: styles and fonts -------------------------------------------------------------------
     def font_cache_file(self):
@@ -8023,7 +8020,7 @@ class MainWindow(QMainWindow):
         """重新掃描字體: read them all again, whether or not a change shows."""
         if self.font_reading:
             return
-        self.statusBar().showMessage("正在重新掃描字體…", 3000)
+        self.statusBar().showMessage(tr("正在重新掃描字體…"), 3000)
         self._read_fonts(None, tell=True)
 
     def _read_fonts(self, known, tell=False):
@@ -8041,11 +8038,11 @@ class MainWindow(QMainWindow):
             if changed:
                 self.redraw_fonts()
             if tell:
-                self.statusBar().showMessage(f"找到 {len(found)} 個字體", 4000)
+                self.statusBar().showMessage(tr("找到 {n} 個字體").format(n=len(found)), 4000)
 
         def failed(message):
             self.font_reading = False
-            self.statusBar().showMessage(f"讀取字體失敗：{message}", 5000)
+            self.statusBar().showMessage(tr("讀取字體失敗：{message}").format(message=message), 5000)
 
         self.run_task(lambda _p: fonts.refresh(cache, known, cancelled=lambda: self.closing), done, failed)
 
@@ -8102,7 +8099,7 @@ class MainWindow(QMainWindow):
         if not self.fonts:
             self.font_check = auto
             if not auto:
-                self.statusBar().showMessage("還在讀取這台電腦的字體清單，讀完就會打開字體對應", 4000)
+                self.statusBar().showMessage(tr("還在讀取這台電腦的字體清單，讀完就會打開字體對應"), 4000)
             return
         mapping = self.font_map_here()
         gone = fonts.missing(self.proj, mapping)
@@ -8114,7 +8111,7 @@ class MainWindow(QMainWindow):
             rows += [(p, None, "here") for p in sorted(used) if p not in gone and p not in mapping
                      and os.path.exists(p)]
             if not rows:
-                self.statusBar().showMessage("專案裡還沒有文字", 4000)
+                self.statusBar().showMessage(tr("專案裡還沒有文字"), 4000)
                 return
         if not rows:
             return
@@ -8156,19 +8153,19 @@ class MainWindow(QMainWindow):
         self.refresh_inspector()
         self.timeline.update()
         n = sum(1 for r in choices.values() if r)
-        self.statusBar().showMessage(f"已設定 {n} 個字體對應（只用在這個系統）", 4000)
+        self.statusBar().showMessage(tr("已設定 {n} 個字體對應（只用在這個系統）").format(n=n), 4000)
 
     def replace_fonts(self, swaps):
         """字體對應's 換成: {font file: new font file} in every text of the project (an edit)."""
         n = self.apply_root("更換字體", edit.replace_fonts, swaps)
         if n:
-            self.statusBar().showMessage(f"已更換 {len(swaps)} 個字體（{n} 個文字）", 4000)
+            self.statusBar().showMessage(tr("已更換 {n} 個字體（{n2} 個文字）").format(n=len(swaps), n2=n), 4000)
 
     def apply_text_style(self, path, new_if_none=True, force_new=False):
         try:
             style = userlib.load_style(path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "文字樣式", f"讀不到樣式：{exc}")
+            QMessageBox.warning(self, tr("文字樣式"), tr("讀不到樣式：{exc}").format(exc=exc))
             return
         ids = [] if force_new else [c["id"] for c in self.timeline.selected_clips_primary_first() if c["type"] == "text"]
         if ids:
@@ -8179,14 +8176,14 @@ class MainWindow(QMainWindow):
                 return edit.apply_text_style(level, c["id"], style)
             self.apply("用樣式新增文字", make, select=lambda c: c["id"])
         else:
-            self.statusBar().showMessage("先在時間軸選一個文字片段", 4000)
+            self.statusBar().showMessage(tr("先在時間軸選一個文字片段"), 4000)
 
     def save_text_style(self, folder):
         clips = [c for c in self.timeline.selected_clips_primary_first() if c["type"] == "text"]
         if not clips:
-            self.statusBar().showMessage("先在時間軸選一個文字片段，再把它的樣式存進 Library", 5000)
+            self.statusBar().showMessage(tr("先在時間軸選一個文字片段，再把它的樣式存進 Library"), 5000)
             return
-        name, ok = QInputDialog.getText(self, "存成文字樣式", "樣式名稱", text="我的樣式")
+        name, ok = QInputDialog.getText(self, tr("存成文字樣式"), tr("樣式名稱"), text="我的樣式")
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("textstyles"), self.ulib.mirror("textstyles"), folder)
@@ -8194,7 +8191,7 @@ class MainWindow(QMainWindow):
         self.ul_epoch += 1
         self.request_ul_sync(0)
         self.show_library_category("textstyles")
-        self.statusBar().showMessage(f"已存到 Library > 文字樣式：{name.strip()}", 4000)
+        self.statusBar().showMessage(tr("已存到 Library > 文字樣式：{v}").format(v=name.strip()), 4000)
 
     # -- layouts (佈局) -----------------------------------------------------------------------------
     def layout_dir(self):
@@ -8239,7 +8236,7 @@ class MainWindow(QMainWindow):
             except ValueError as exc:
                 self.statusBar().showMessage(str(exc), 6000)
         if got is not None and not self.panels.restore(*got):
-            self.statusBar().showMessage(f"佈局「{layouts.title(key)}」用不了，面板照預設排", 6000)
+            self.statusBar().showMessage(tr("佈局「{v}」用不了，面板照預設排").format(v=layouts.title(key)), 6000)
         self.layout_key = key
         self.settings().setValue("layout", key)
         self._update_side_tabs(self.timeline.selected_clips_primary_first())
@@ -8265,16 +8262,16 @@ class MainWindow(QMainWindow):
         self._write_layout(name)
 
     def save_layout_as(self):
-        name, ok = QInputDialog.getText(self, "另存為新佈局", "佈局名稱", text="我的佈局")
+        name, ok = QInputDialog.getText(self, tr("另存為新佈局"), tr("佈局名稱"), text="我的佈局")
         if not ok:
             return
         try:
             name = layouts.clean_name(name)
         except ValueError as exc:
-            QMessageBox.warning(self, "另存為新佈局", str(exc))
+            QMessageBox.warning(self, tr("另存為新佈局"), str(exc))
             return
         if name in layouts.list_user(self.layout_dir()) and not questions.question(
-                self, "overwrite_layout", "另存為新佈局", f"已經有叫「{name}」的佈局，要覆寫它嗎？"):
+                self, "overwrite_layout", tr("另存為新佈局"), tr("已經有叫「{name}」的佈局，要覆寫它嗎？").format(name=name)):
             return
         self.keep_layout()                               # the one left keeps its arrangement too
         self._write_layout(name)
@@ -8283,14 +8280,14 @@ class MainWindow(QMainWindow):
         try:
             path = layouts.write(self.layout_dir(), name, self.panels.state(), self.panels.closed())
         except OSError as exc:
-            QMessageBox.warning(self, "儲存佈局", f"存不了佈局：{exc}")
+            QMessageBox.warning(self, tr("儲存佈局"), tr("存不了佈局：{exc}").format(exc=exc))
             return
         key = layouts.user_key(name)
         self.settings().remove("layout_live/" + key)     # the file is now how it is
         self.layout_key = key
         self.settings().setValue("layout", key)
         self._fill_layout_tabs()
-        self.statusBar().showMessage(f"已儲存佈局「{name}」：{path}", 5000)
+        self.statusBar().showMessage(tr("已儲存佈局「{name}」：{path}").format(name=name, path=path), 5000)
 
     def rename_layout(self, key):
         old = key.partition(":")[2]
@@ -8302,7 +8299,7 @@ class MainWindow(QMainWindow):
             name = layouts.clean_name(name)
             layouts.rename(self.layout_dir(), old, name)
         except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "重新命名佈局", str(exc))
+            QMessageBox.warning(self, tr("重新命名佈局"), str(exc))
             return
         new = layouts.user_key(name)
         live = self.settings().value("layout_live/" + key)
@@ -8316,12 +8313,12 @@ class MainWindow(QMainWindow):
 
     def delete_layout(self, key):
         name = key.partition(":")[2]
-        if not questions.question(self, "delete_layout", "刪除佈局", f"刪除佈局「{name}」？\n（它的檔案會從 KiaseCut/preset/layout 移除）"):
+        if not questions.question(self, "delete_layout", tr("刪除佈局"), tr("刪除佈局「{name}」？\n（它的檔案會從 KiaseCut/preset/layout 移除）").format(name=name)):
             return
         try:
             layouts.remove(self.layout_dir(), name)
         except OSError as exc:
-            QMessageBox.warning(self, "刪除佈局", str(exc))
+            QMessageBox.warning(self, tr("刪除佈局"), str(exc))
             return
         self.settings().remove("layout_live/" + key)
         if self.layout_key == key:
@@ -8493,7 +8490,7 @@ def run(argv):
     else:
         win.show()
     if sys.platform == "android" and not androidfs.can_read():
-        QMessageBox.information(win, "需要權限", androidfs.HOW_TO_ALLOW)
+        QMessageBox.information(win, tr("需要權限"), tr(androidfs.HOW_TO_ALLOW))
     win.begin_session()
     win.start_prewarm()                              # (it waits a few seconds, and while the program is at work)
     if win.offer_recovery():

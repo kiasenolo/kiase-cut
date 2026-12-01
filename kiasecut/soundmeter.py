@@ -37,6 +37,7 @@ import threading
 import numpy as np
 
 from . import dsp, project, soundfx, soundnodes
+from .i18n import tr
 
 RATE = 48000
 N, HOP = 2048, 512                      # the window a level is taken from, and the step between two (the engine's block)
@@ -77,11 +78,11 @@ def is_spec(x):
 def check(spec):
     """None when the spec is usable, else why not."""
     if not is_spec(spec) or not isinstance(spec.get("level"), str) or not isinstance(spec.get("channel"), str):
-        return "沒有聲音來源"
+        return tr("沒有聲音來源")
     for k in RANGES:
         v = spec.get(k)
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            return "框選和時間要是有限的數字"
+            return tr("框選和時間要是有限的數字")
     return None
 
 
@@ -302,7 +303,7 @@ def holder(root, level):
     """The compound a level id names, or raise."""
     comp = (root.get("compounds") or {}).get(level)
     if comp is None:
-        raise MeterError("找不到聲音來源的時間線")
+        raise MeterError(tr("找不到聲音來源的時間線"))
     return comp
 
 
@@ -319,7 +320,7 @@ def upstream(comp, channel):
     holders.update({b["id"]: b for b in comp.get("buses") or ()})
     holders[soundfx.MASTER] = comp.get(soundfx.MASTER) or {}
     if channel not in holders:
-        raise MeterError("找不到聲音來源的軌道或 bus")
+        raise MeterError(tr("找不到聲音來源的軌道或 bus"))
     needs = {i: set() for i in holders}
     for i, h in holders.items():
         if i != soundfx.MASTER:
@@ -555,7 +556,7 @@ def listeners(root):
                     continue
                 names = out.setdefault(node_key(spec), (spec, []))[1]
                 if nid in used:
-                    names.append(f"片段「{c.get('name') or c.get('type')}」節點效果的「{nodegraph.title(node)}」")
+                    names.append(tr("片段「{v}」節點效果的「{v2}」").format(v=c.get('name') or c.get('type'), v2=nodegraph.title(node)))
     return out
 
 
@@ -620,14 +621,14 @@ def loops(root):
     """{id: what to say} of the parameters whose meter hears something their own number has a say in."""
     by, found, _problems = _looked_at(root)
     circles = _circles({i: x[2] for i, x in found.items()})
-    return {i: "循環依賴：" + " → ".join(by[j]["name"] for j in path) for i, path in circles.items()}
+    return {i: tr("循環依賴：") + " → ".join(by[j]["name"] for j in path) for i, path in circles.items()}
 
 
 def refuse_new_loops(root, before):
     """Raise MeterError when root has a circle that was not among `before` (loops() before an edit)."""
     new = [why for i, why in loops(root).items() if i not in before]
     if new:
-        raise MeterError(new[0] + "（聲音來源聽到的聲音會用到它自己的值）")
+        raise MeterError(new[0] + tr("（聲音來源聽到的聲音會用到它自己的值）"))
 
 
 class Job:
@@ -665,10 +666,10 @@ def plan(root):
     if dsp.error():
         for i, (snap, _names, _waits) in found.items():
             if snap.entries:
-                problems[i] = "聲音效果函式庫無法使用"
+                problems[i] = tr("聲音效果函式庫無法使用")
     circles = _circles({i: x[2] for i, x in found.items()})
     for i, path in circles.items():
-        problems[i] = "循環依賴：" + " → ".join(by[j]["name"] for j in path)
+        problems[i] = tr("循環依賴：") + " → ".join(by[j]["name"] for j in path)
     jobs, done = [], {}
 
     def add(i):
@@ -694,7 +695,7 @@ def plan(root):
             problems[key] = str(exc)
             continue
         if dsp.error() and snap.entries:
-            problems[key] = "聲音效果函式庫無法使用"
+            problems[key] = tr("聲音效果函式庫無法使用")
             continue
         for j in waits:
             add(j)
@@ -887,11 +888,11 @@ def require(root, cache_dir, cancelled=lambda: False, on_progress=None, allow_er
     try:
         problems = prepare(root, cache_dir, cancelled, on_progress)
     except Cancelled:
-        raise RuntimeError("已取消") from None
-    bad = [f"  全局參數 {p['name']}：{problems[p['id']]}" for p in sounding(root) if p["id"] in problems and in_use(root, p)]
-    bad += [f"  {names[0]}：{problems[key]}" for key, (_spec, names) in nodes.items() if key in problems and names]
+        raise RuntimeError(tr("已取消")) from None
+    bad = [tr("  全局參數 {name}：{v}").format(name=p['name'], v=problems[p['id']]) for p in sounding(root) if p["id"] in problems and in_use(root, p)]
+    bad += [tr("  {v}：{v2}").format(v=names[0], v2=problems[key]) for key, (_spec, names) in nodes.items() if key in problems and names]
     if bad:
-        text = "有聲音來源算不出來：\n" + "\n".join(bad)
+        text = tr("有聲音來源算不出來：\n") + "\n".join(bad)
         if not allow_errors:
             raise RuntimeError(text)
         if say:

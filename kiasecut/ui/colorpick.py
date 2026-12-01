@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QGridLayout, QHBoxLayout
                                QVBoxLayout, QWidget)
 
 from . import inplace
+from ..i18n import tr
 
 PRESETS = ["#e05252", "#e8893a", "#e8c547", "#6cc24a", "#3fb8a6", "#4a90e2", "#8b6be0", "#d461b4",
            "#ffffff", "#c0c0c4", "#888888", "#55555a", "#2b2b2f", "#000000", "#8a5a3c", "#3c6e8a"]
@@ -168,10 +169,10 @@ class ColorPopup(inplace.Overlay):
         top = QHBoxLayout()
         top.addWidget(QLabel(title))
         top.addStretch(1)
-        self.dropper = QPushButton("滴管")
+        self.dropper = QPushButton(tr("滴管"))
         self.dropper.setCheckable(True)
         self.dropper.setFocusPolicy(Qt.NoFocus)
-        self.dropper.setToolTip("從視窗裡任何地方取色（預覽、縮圖、時間軸…）：移動看顏色，按一下取用，Esc 取消")
+        self.dropper.setToolTip(tr("從視窗裡任何地方取色（預覽、縮圖、時間軸…）：移動看顏色，按一下取用，Esc 取消"))
         self.dropper.setStyleSheet("QPushButton { padding: 0 6px; }")
         self.dropper.toggled.connect(self._sample)
         top.addWidget(self.dropper)
@@ -233,7 +234,7 @@ class ColorPopup(inplace.Overlay):
         bottom.setSpacing(6)
         self.was = _Swatch()
         self.was.set(self.initial)
-        self.was.setToolTip("原本的顏色（按一下改回）")
+        self.was.setToolTip(tr("原本的顏色（按一下改回）"))
         self.was.picked.connect(self._pick)
         self.now = _Swatch()
         self.now.setCursor(Qt.ArrowCursor)

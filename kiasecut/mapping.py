@@ -41,17 +41,17 @@ def is_mapping(x):
 def check(m):
     """None when the mapping is usable, else why not."""
     if m.get("mode") not in dict(MODES):
-        return "不認得的映射方式"
+        return tr("不認得的映射方式")
     nums = list(m.get("in", [])) + list(m.get("out", [])) + list(m.get("bezier", []))
     if len(m.get("in", [])) != 2 or len(m.get("out", [])) != 2 or len(m.get("bezier", [])) != 4 \
             or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in nums):
-        return "範圍和曲線要是有限的數字"
+        return tr("範圍和曲線要是有限的數字")
     if m["mode"] == "bezier" and not (0.0 <= m["bezier"][0] <= 1.0 and 0.0 <= m["bezier"][2] <= 1.0):
-        return "cubic-bezier 的 x1、x2 要在 0 到 1 之間"
+        return tr("cubic-bezier 的 x1、x2 要在 0 到 1 之間")
     keys = m.get("curve")
     if keys is not None and not (isinstance(keys, list) and keys and all(
             isinstance(k, (list, tuple)) and len(k) == 6 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in k) for k in keys)):
-        return "曲線的點要是有限的數字"
+        return tr("曲線的點要是有限的數字")
     if m["mode"] == "js":
         return expr.check(m.get("js", ""))
     return None

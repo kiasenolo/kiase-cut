@@ -13,6 +13,7 @@ import time
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QWidget
+from ..i18n import tr
 
 PATH = os.path.join(tempfile.gettempdir(), "kiasecut-input-state.txt")
 
@@ -87,7 +88,7 @@ def install(win):
     """Ctrl+Alt+Shift+R on the main window, and a report when the screens change."""
     def manual():
         done = report("Ctrl+Alt+Shift+R")
-        win.statusBar().showMessage(f"已解除輸入卡住（{', '.join(done) or '沒有東西抓著滑鼠'}）；狀態寫在 {PATH}", 8000)
+        win.statusBar().showMessage(tr("已解除輸入卡住（{v}）；狀態寫在 {PATH}").format(v=', '.join(done) or tr('沒有東西抓著滑鼠'), PATH=PATH), 8000)
 
     sc = QShortcut(QKeySequence("Ctrl+Alt+Shift+R"), win)
     sc.setContext(Qt_ApplicationShortcut())

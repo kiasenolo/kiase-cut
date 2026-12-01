@@ -579,7 +579,7 @@ class NodeItem(QGraphicsItem):
             if kind == "out":
                 label = r["shown"]
                 if self.node["type"] == ng.SOUND_LEVEL:           # (the number at the playhead)
-                    label += f"　{self.editor.meter_number(self.nid):.2f}"
+                    label += tr("　{v:.2f}").format(v=self.editor.meter_number(self.nid))
                 p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, label)
                 self._socket(p, QPointF(self.w, y + ROW / 2), self.out_colour(r["p"] or ""), self.out_shape(r["p"] or ""))
                 continue
@@ -3344,7 +3344,7 @@ class NodeEditor(QWidget):
                 self.frameEdited.emit(self.eid, item.nid, {key: got})
         menu.addAction(tr("改標籤…"), lambda: ask("label", tr("標籤"), False))
         menu.addAction(tr("改文字…"), lambda: ask("text", tr("文字"), True))
-        colors = menu.addMenu("顏色")
+        colors = menu.addMenu(tr("顏色"))
         names = {"gray": N_("灰"), "red": N_("紅"), "orange": N_("橘"), "green": N_("綠"), "blue": N_("藍"), "purple": N_("紫")}
         for key in ng.FRAME_COLORS:
             colors.addAction(tr(names[key]), lambda _=False, k=key: self.frameEdited.emit(self.eid, item.nid, {"color": k}))

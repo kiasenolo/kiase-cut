@@ -82,7 +82,7 @@ def new_node_id(graph, base):
 def add_node(graph, node, x=0.0, y=0.0, base=None):
     """Put node ({"type": ...}) in the graph at (x, y); returns its id."""
     if node["type"] == OUTPUT and any(n["type"] == OUTPUT for n in graph["nodes"].values()):
-        raise GraphError("只能有一個輸出節點")
+        raise GraphError(tr("只能有一個輸出節點"))
     nid = new_node_id(graph, base or (node.get("ref") or node["type"]).rsplit("/", 1)[-1].replace(":", "_"))
     graph["nodes"][nid] = {**node, "x": float(x), "y": float(y)}
     if node["type"] == FILTER and fx.get(node["ref"]).dynamic and not node.get("items"):
@@ -153,7 +153,7 @@ def add_item(graph, params, nid, name=None):
     node = graph["nodes"][nid]
     if is_vecop(node):
         if node.get("op") in SINGLE_OPS:
-            raise GraphError("這個節點只有一個輸入")
+            raise GraphError(tr("這個節點只有一個輸入"))
         items = vecop_items(node)
         node["items"] = items
         node["next_item"] = max(node.get("next_item", 0), len(items), *(int(it["sock"][1:]) for it in items)) + 1
@@ -161,7 +161,7 @@ def add_item(graph, params, nid, name=None):
         items.append({"sock": sock})
         return sock
     if not is_dynamic(node):
-        raise GraphError("這個節點沒有選項")
+        raise GraphError(tr("這個節點沒有選項"))
     items = _items(node)
     old = {id(it): it["name"] for it in items}
     node["next_item"] = max(node.get("next_item", 0), len(items) + 1, *(int(it["sock"][1:]) for it in items if it["sock"] != "src")) + 1
@@ -174,12 +174,12 @@ def add_item(graph, params, nid, name=None):
 def rename_item(graph, params, nid, sock, name):
     node = graph["nodes"][nid]
     if is_vecop(node):
-        raise GraphError("矢量節點的輸入不用命名")
+        raise GraphError(tr("矢量節點的輸入不用命名"))
     items = _items(node)
     old = {id(it): it["name"] for it in items}
     it = next((i for i in items if i["sock"] == sock), None)
     if it is None:
-        raise GraphError("找不到這個選項")
+        raise GraphError(tr("找不到這個選項"))
     it["name"] = name
     _settle_items(graph, params, nid, old)
 
@@ -189,18 +189,18 @@ def remove_item(graph, params, nid, sock):
     if is_vecop(node):
         items = vecop_items(node)
         if len(items) <= 2:
-            raise GraphError("矢量節點至少要有兩個輸入")
+            raise GraphError(tr("矢量節點至少要有兩個輸入"))
         if not any(it["sock"] == sock for it in items):
-            raise GraphError("找不到這個輸入")
+            raise GraphError(tr("找不到這個輸入"))
         node["items"] = [it for it in items if it["sock"] != sock]
         graph["links"] = [l for l in graph["links"] if not (l["to"] == nid and l["socket"] == sock)]
         return
     items = _items(node)
     if len(items) <= 2:
-        raise GraphError("選單切換至少要有兩個選項")
+        raise GraphError(tr("選單切換至少要有兩個選項"))
     old = {id(it): it["name"] for it in items}
     if not any(it["sock"] == sock for it in items):
-        raise GraphError("找不到這個選項")
+        raise GraphError(tr("找不到這個選項"))
     node["items"] = [it for it in items if it["sock"] != sock]
     gone = dynamic.selected_output(sock)
     graph["links"] = [l for l in graph["links"] if not (l["to"] == nid and l["socket"] == sock) and not (l["from"] == nid and l.get("out") == gone)]
@@ -838,10 +838,10 @@ def make_group(graph, ids, label="群組"):
     nodes = graph["nodes"]
     ids = [i for i in ids if i in nodes and nodes[i]["type"] not in (OUTPUT, FRAME)]
     if not ids:
-        raise GraphError("沒有可以群組的節點")
+        raise GraphError(tr("沒有可以群組的節點"))
     level = {nodes[i].get("group") for i in ids}
     if len(level) != 1:
-        raise GraphError("要群組的節點要在同一層")
+        raise GraphError(tr("要群組的節點要在同一層"))
     parent = level.pop()
     inside = set(ids)
     gid = new_node_id(graph, "group")
@@ -885,7 +885,7 @@ def ungroup(graph, gid):
     """Take group gid apart: its members go to the group's level and its links are joined again."""
     g = graph["nodes"].get(gid)
     if g is None or g["type"] != GROUP:
-        raise GraphError("這不是群組")
+        raise GraphError(tr("這不是群組"))
     links = []
     for l in graph["links"]:
         if l["to"] == gid:
@@ -914,9 +914,9 @@ def group_input(graph, gid, member, socket, name=None):
     """Feed socket of member from the group's input name (a new one when None): what fed it inside goes."""
     g = graph["nodes"][gid]
     if graph["nodes"].get(member, {}).get("group") != gid:
-        raise GraphError("節點不在這個群組裡")
+        raise GraphError(tr("節點不在這個群組裡"))
     if socket not in [s for s, _ in sockets(graph["nodes"][member])]:
-        raise GraphError("這個節點沒有這個輸入")
+        raise GraphError(tr("這個節點沒有這個輸入"))
     for i in g["inputs"]:
         i["to"] = [t for t in i["to"] if t != [member, socket]]
     graph["links"] = [l for l in graph["links"] if not (l["to"] == member and l["socket"] == socket)]
@@ -937,7 +937,7 @@ def group_output(graph, gid, member, out="", name=None):
     g = graph["nodes"][gid]
     node = graph["nodes"].get(member)
     if node is None or node.get("group") != gid or not has_output(node):
-        raise GraphError("節點不在這個群組裡")
+        raise GraphError(tr("節點不在這個群組裡"))
     entry = next((o for o in g["outputs"] if o["name"] == name), None)
     if entry is None:
         n = 1
@@ -1282,13 +1282,13 @@ def connect(graph, src, dst, socket, out=None):
     there); GraphError when it would make a loop, the socket does not exist or the kinds do not fit."""
     nodes = graph["nodes"]
     if src not in nodes or dst not in nodes or not has_output(nodes[src]):
-        raise GraphError("找不到這個節點")
+        raise GraphError(tr("找不到這個節點"))
     if socket not in [s for s, _ in sockets(nodes[dst])]:
-        raise GraphError("這個節點沒有這個輸入")
+        raise GraphError(tr("這個節點沒有這個輸入"))
     given = next((x for x in exposed(graph) if x["name"] == out), None) if gives_params(nodes[src], out) else None
     if nodes[dst]["type"] == SOUND_SOURCE or given is not None and given["type"] == "sound":     # (which sound a source hears: a parameter of its own type)
         if not (nodes[dst]["type"] == SOUND_SOURCE and given is not None and given["type"] == "sound"):
-            raise GraphError("「聲音來源」節點的插槽只能接「聲音來源」種類的效果參數（參數輸入節點）")
+            raise GraphError(tr("「聲音來源」節點的插槽只能接「聲音來源」種類的效果參數（參數輸入節點）"))
         graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
         graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
         return
@@ -1296,12 +1296,12 @@ def connect(graph, src, dst, socket, out=None):
         if gives_params(nodes[src], out):
             x = next((x for x in exposed(graph) if x["name"] == out), None)
             if x is None or socket not in WORDS.values() or not is_text(nodes[dst]) or x["type"] != word_param(socket).type:
-                raise GraphError("字串只能接到文字節點的「文字」，字體只能接到「字體」")
+                raise GraphError(tr("字串只能接到文字節點的「文字」，字體只能接到「字體」"))
             graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
             graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
             return
         if WORDS.get(nodes[src]["type"]) != socket or not is_text(nodes[dst]):
-            raise GraphError("字串只能接到文字節點的「文字」，字體只能接到「字體」")
+            raise GraphError(tr("字串只能接到文字節點的「文字」，字體只能接到「字體」"))
         graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
         graph["links"].append({"from": src, "to": dst, "socket": socket})
         return
@@ -1309,27 +1309,27 @@ def connect(graph, src, dst, socket, out=None):
     if gives_params(nodes[src], out):
         x = next((x for x in exposed(graph) if x["name"] == out), None)
         if x is None or p is None:
-            raise GraphError("參數只能接到節點的參數插槽")
+            raise GraphError(tr("參數只能接到節點的參數插槽"))
         if (x["type"], x.get("items") or []) != (p.type, list(p.items)):
-            raise GraphError("參數的種類和這個插槽不一樣")
+            raise GraphError(tr("參數的種類和這個插槽不一樣"))
     else:
         if out not in [o for o, _ in outputs(nodes[src])]:
             out = outputs(nodes[src])[0][0]
         if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not gives_vector(nodes[src]):
-            raise GraphError("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點")
+            raise GraphError(tr("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點"))
         if p is not None and is_drawn(nodes[dst]) and \
                 p.type not in fx.SOURCE_TYPES + CONTROL_TYPES + (VECTOR_TYPES if is_vecop(nodes[dst]) else ()):
-            raise GraphError("這個參數只能接效果自己的參數（參數輸入節點）")
+            raise GraphError(tr("這個參數只能接效果自己的參數（參數輸入節點）"))
         if p is not None and p.type not in fx.SOURCE_TYPES + CONTROL_TYPES + VECTOR_TYPES:
-            raise GraphError("這個參數只能接效果自己的參數（參數輸入節點）")
+            raise GraphError(tr("這個參數只能接效果自己的參數（參數輸入節點）"))
     if src == dst or reaches(graph, dst, src):
-        raise GraphError("節點不能連成迴圈")
+        raise GraphError(tr("節點不能連成迴圈"))
     link = {"from": src, "to": dst, "socket": socket}
     if out:
         link["out"] = out
     links = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)] + [link]
     if sounds_crossed({**graph, "links": links}):
-        raise GraphError("聲音線只能從「聲音來源」接到分析節點的「聲音」（可以經過繞線點）")
+        raise GraphError(tr("聲音線只能從「聲音來源」接到分析節點的「聲音」（可以經過繞線點）"))
     graph["links"] = links
 
 
@@ -1425,7 +1425,7 @@ def expose(graph, params, src, dst, socket, sources=None):
     pick = socket == SOUND_PICK and (graph["nodes"].get(dst) or {}).get("type") == SOUND_SOURCE
     p = word_param(socket) if words else fx.Param(SOUND_PICK, "sound", "", label="聲音來源") if pick else param_of(graph, dst, socket)
     if p is None or graph["nodes"].get(src, {}).get("type") not in (PARAMS, INPUT):
-        raise GraphError("參數只能接到節點的參數插槽")
+        raise GraphError(tr("參數只能接到節點的參數插槽"))
     names = {x["name"] for x in exposed(graph)}
     base = {TEXT_SOCKET: "text", FONT_SOCKET: "font"}[socket] if words else "sound" if pick else p.name
     name, n = base, 1
@@ -1477,7 +1477,7 @@ def add_exposed(graph, params, kind, label=None):
     """A new effect parameter made by hand (the 參數 panel's 新增參數) of type kind (MANUAL_TYPES); it is bound to nothing
     until a link from the 參數輸入 node's row of it goes into a socket of that type. Returns its name."""
     if kind not in MANUAL_TYPES:
-        raise GraphError("不能新增這種參數")
+        raise GraphError(tr("不能新增這種參數"))
     text, _default, lo, hi = MANUAL_TYPES[kind]
     default = manual_default(kind)
     names = {x["name"] for x in exposed(graph)}
@@ -1502,7 +1502,7 @@ def edit_exposed(graph, params, name, fields):
     default. The value it has now follows the range."""
     x = next((x for x in exposed(graph) if x["name"] == name), None)
     if x is None:
-        raise GraphError("找不到這個參數")
+        raise GraphError(tr("找不到這個參數"))
     fields = dict(fields)
     if "label" in fields:
         fields["label"] = str(fields["label"]).strip() or x["label"]
@@ -1512,16 +1512,16 @@ def edit_exposed(graph, params, name, fields):
             pass
         elif x["type"] in MANUAL_TYPES and fields["type"] in MANUAL_TYPES:
             if any(l.get("out") == name for l in graph["links"]):
-                raise GraphError("這個參數已經接在節點上，先斷開連線才能改種類")
+                raise GraphError(tr("這個參數已經接在節點上，先斷開連線才能改種類"))
             _t, _d, lo, hi = MANUAL_TYPES[fields["type"]]
             default = manual_default(fields["type"])
             x.update({"type": fields.pop("type"), "default": copy.deepcopy(default), "lo": lo, "hi": hi})
             params[expose_key(name)] = copy.deepcopy(default)
             number = x["type"] in ("float", "int")
         else:
-            raise GraphError("這種參數不能改種類")
+            raise GraphError(tr("這種參數不能改種類"))
     if not number and {"lo", "hi"} & fields.keys():
-        raise GraphError("這個參數沒有範圍")
+        raise GraphError(tr("這個參數沒有範圍"))
     x.update({k: v for k, v in fields.items() if k in ("label", "type", "lo", "hi", "default")})
     if x["type"] in ("float", "int"):
         whole = x["type"] == "int"
@@ -1542,7 +1542,7 @@ def move_exposed(graph, name, delta):
     xs = graph.get("exposed") or []
     i = next((i for i, x in enumerate(xs) if x["name"] == name), None)
     if i is None:
-        raise GraphError("找不到這個參數")
+        raise GraphError(tr("找不到這個參數"))
     j = i + delta
     if 0 <= j < len(xs):
         xs[i], xs[j] = xs[j], xs[i]
@@ -1554,9 +1554,9 @@ def insert_on_link(graph, nid, src, dst, socket, out=None):
     node = nodes[nid]
     ins = [s for s, _ in sockets(node) if not s.startswith(PARAM)]
     if not ins or not has_output(node):
-        raise GraphError("這個節點不能放在連線上")
+        raise GraphError(tr("這個節點不能放在連線上"))
     if any(l["from"] == nid or l["to"] == nid for l in graph["links"]):
-        raise GraphError("節點已經有連線")
+        raise GraphError(tr("節點已經有連線"))
     connect(graph, nid, dst, socket)
     connect(graph, src, nid, ins[0], out)
 
@@ -1663,14 +1663,14 @@ def check(graph):
     """A message when the graph cannot run (no output, a loop, a missing filter), else None."""
     nodes = graph.get("nodes") or {}
     if sum(n["type"] == OUTPUT for n in nodes.values()) != 1:
-        return "節點圖要有一個輸出節點"
+        return tr("節點圖要有一個輸出節點")
     if has_loop(flatten(graph)):
-        return "節點連成了迴圈"
+        return tr("節點連成了迴圈")
     for n in nodes.values():
         if n["type"] == FILTER:
             d = fx.for_node(n)
             if d.error:
-                return f"{d.name}：{d.error}"
+                return tr("{name}：{error}").format(name=d.name, error=d.error)
     return None
 
 
@@ -2127,7 +2127,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
         if state.get(n) == 2:
             return
         if state.get(n) == 1:
-            raise GraphError("節點連成了迴圈")
+            raise GraphError(tr("節點連成了迴圈"))
         state[n] = 1
         for f in feeds_of.get(n, ()):
             visit(f[0])
@@ -2257,7 +2257,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
         names = [o for o, _ in outputs(node)]
         if node.get("mute") or d.error:
             if d.error:
-                errors.append(f"{d.name}：{d.error}")
+                errors.append(tr("{name}：{error}").format(name=d.name, error=d.error))
             for o in names:
                 alias(n, main, o)
         else:
@@ -2498,5 +2498,5 @@ def _run(eng, d, vals, src, w, h, outs, time, prog, frame, unit, sources, inputs
                         unit=unit, sources=sources, inputs=inputs, src_on=src_on)
         return True
     except fx.FilterError as exc:
-        errors.append(f"節點「{d.name}」：{exc}")
+        errors.append(tr("節點「{name}」：{exc}").format(name=d.name, exc=exc))
         return False

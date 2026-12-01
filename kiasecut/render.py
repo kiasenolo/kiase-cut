@@ -40,6 +40,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QTransform
 
 from . import assets, camera, components, curves, fonts, fx, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
+from .i18n import tr
 
 US = 1_000_000
 TEXT_FIELDS = textlayout.ANIM_FIELDS + tuple(textlayout.DECOR)
@@ -476,14 +477,14 @@ class Renderer:
             tracks, W, H, t_us = self.track_ctx or ((), 0, 0, 0)
             tid, cid = mask.get("track_id"), mask.get("clip_id")
             if cid:                                      # 用路徑當遮罩: that one clip, wherever it went
-                tr = next((x for x in project.all_tracks(tracks) if any(k["id"] == cid for k in x["clips"])), None)
-                tr = tr and dict(tr, clips=[k for k in tr["clips"] if k["id"] == cid])
+                track = next((x for x in project.all_tracks(tracks) if any(k["id"] == cid for k in x["clips"])), None)
+                track = track and dict(track, clips=[k for k in track["clips"] if k["id"] == cid])
             else:
-                tr = next((x for x in project.all_tracks(tracks) if x["id"] == tid), None)
-            if tr is None or "track:" + str(tid) in self._matting or not W:
+                track = next((x for x in project.all_tracks(tracks) if x["id"] == tid), None)
+            if track is None or "track:" + str(tid) in self._matting or not W:
                 return None
-            tr = dict(tr, reference=False)               # (a 參考 track cuts in an export too: it is not drawn, not left out)
-            return {"width": W, "height": H, "tracks": [tr], "level_t": t_us, "track_id": tid}
+            track = dict(track, reference=False)               # (a 參考 track cuts in an export too: it is not drawn, not left out)
+            return {"width": W, "height": H, "tracks": [track], "level_t": t_us, "track_id": tid}
         if kind != "compound":
             return None
         kid = mask.get("compound_id")
@@ -719,10 +720,10 @@ class Renderer:
         else the level's own cam, else - with a 相機 object somewhere in the level - the default camera (which changes nothing)."""
         if cam and cam.get("free"):
             return cam
-        for tr in reversed(tracks):
-            if tr["kind"] == "audio" or not project.visible(tr, self.level):
+        for track in reversed(tracks):
+            if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in reversed(tr["clips"]):
+            for c in reversed(track["clips"]):
                 if camera.is_clip(c) and on_frame(c, t_us, fps):
                     return camera.from_clip(c, project.stepped(c, t_us - c["start_us"]))
         if camera.on(cam):
@@ -743,10 +744,10 @@ class Renderer:
             self.track_ctx = outer
 
     def _draw_tracks(self, p, tracks, W, H, fps, t_us, px_per_unit):
-        for i, tr in enumerate(tracks):
-            if tr["kind"] == "audio" or not project.visible(tr, self.level):
+        for i, track in enumerate(tracks):
+            if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in tr["clips"]:
+            for c in track["clips"]:
                 if on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok):
                     try:
                         times = project.shutter_times(c, t_us, fps) if isinstance(p.device(), QImage) else None
@@ -768,10 +769,10 @@ class Renderer:
         base = p.worldTransform()
         inv_base, _ = base.inverted()
         items = []
-        for i, tr in enumerate(tracks):
-            if tr["kind"] == "audio" or not project.visible(tr, self.level):
+        for i, track in enumerate(tracks):
+            if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in tr["clips"]:
+            for c in track["clips"]:
                 if on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok) and not camera.is_clip(c) and not lights.is_clip(c):
                     c = propexpr.at(c, t_us - c["start_us"], self.names)
                     t = project.stepped(c, t_us - c["start_us"])
@@ -1070,7 +1071,7 @@ class Renderer:
                 self._fx = fx.Engine()
             except fx.FilterError as exc:
                 self._fx_error = str(exc)
-                self.errors.append(f"濾鏡：{exc}")
+                self.errors.append(tr("濾鏡：{exc}").format(exc=exc))
         return self._fx
 
     def thumb_tap(self, e):
@@ -1119,7 +1120,7 @@ class Renderer:
                                                 heard=soundmeter.hearing(e, start + t))
                 out = nodegraph.read_rgba8(tex).copy() if tex is not None else None
             except nodegraph.GraphError as exc:
-                self.errors.append(f"節點效果：{exc}")
+                self.errors.append(tr("節點效果：{exc}").format(exc=exc))
                 out = None
             finally:
                 for tex in texs:
@@ -1168,7 +1169,7 @@ class Renderer:
                 out = eng.run(d, vals, arr, time=t / US, progress=min(1.0, max(0.0, t / max(1, duration))),
                               frame=max(0, round(t * fps / US)), unit=unit, sources=sources)
             except fx.FilterError as exc:
-                self.errors.append(f"濾鏡「{d.name}」：{exc}")
+                self.errors.append(tr("濾鏡「{name}」：{exc}").format(name=d.name, exc=exc))
                 continue
             mk = e.get("mask")
             if mk or amount < 1:
@@ -1343,12 +1344,12 @@ def rounded_path(disp, radii):
     """A (w, h) frame round its centre with corners (top left, top right, bottom right, bottom
     left) of these radii, as a QPainterPath (y down)."""
     w, h = disp
-    tl, tr, br, bl = radii
+    tl, track, br, bl = radii
     x0, y0, x1, y1 = -w / 2, -h / 2, w / 2, h / 2
     path = QPainterPath()
     path.moveTo(x0 + tl, y0)
-    path.lineTo(x1 - tr, y0)
-    path.arcTo(x1 - 2 * tr, y0, 2 * tr, 2 * tr, 90, -90)
+    path.lineTo(x1 - track, y0)
+    path.arcTo(x1 - 2 * track, y0, 2 * track, 2 * track, 90, -90)
     path.lineTo(x1, y1 - br)
     path.arcTo(x1 - 2 * br, y1 - 2 * br, 2 * br, 2 * br, 0, -90)
     path.lineTo(x0 + bl, y1)

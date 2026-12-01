@@ -22,6 +22,7 @@ import tempfile
 import threading
 
 import numpy as np
+from ..i18n import tr
 
 ABI = 1
 RATE = 48000
@@ -73,7 +74,7 @@ def compile_to(out, cc=None, windows=None, extra=()):
     windows = sys.platform == "win32" if windows is None else windows
     cc = cc or compiler()
     if not cc:
-        raise DspError("找不到 C 編譯器（gcc 或 clang）")
+        raise DspError(tr("找不到 C 編譯器（gcc 或 clang）"))
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     fd, tmp = tempfile.mkstemp(suffix=".dll" if windows else SUFFIX, dir=os.path.dirname(os.path.abspath(out)))
     os.close(fd)
@@ -86,7 +87,7 @@ def compile_to(out, cc=None, windows=None, extra=()):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if r.returncode != 0:
-            raise DspError("聲音效果函式庫編譯失敗：\n" + r.stderr[-2000:])
+            raise DspError(tr("聲音效果函式庫編譯失敗：\n") + r.stderr[-2000:])
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
@@ -110,7 +111,7 @@ def find_library():
     if os.path.exists(ready) and (not from_source or _read(ready + ".stamp") == _stamp()):
         return ready
     if not from_source:
-        raise DspError("沒有這個平台的聲音效果函式庫：" + platform_tag())
+        raise DspError(tr("沒有這個平台的聲音效果函式庫：") + platform_tag())
     name = f"kcdsp-{platform_tag()}-{_stamp()}{SUFFIX}"
     for d in _build_dirs():
         if os.path.exists(os.path.join(d, name)):
@@ -122,7 +123,7 @@ def find_library():
                 return compile_to(os.path.join(d, name))
             except OSError as exc:                  # (a folder that cannot be written)
                 failure = exc
-        raise DspError(f"聲音效果函式庫無法寫入：{failure}")
+        raise DspError(tr("聲音效果函式庫無法寫入：{failure}").format(failure=failure))
     except DspError:
         if os.path.exists(ready):                   # an older ready-made one: the ABI check decides
             return ready
@@ -167,13 +168,13 @@ def load():
             lib = ctypes.CDLL(path)
             _bind(lib)
             if lib.kc_abi() != ABI:
-                raise DspError("聲音效果函式庫的版本不合：" + path)
+                raise DspError(tr("聲音效果函式庫的版本不合：") + path)
             for t in range(lib.kc_type_count()):
                 names = [lib.kc_param_name(t, i).decode() for i in range(lib.kc_param_count(t))]
                 _types[lib.kc_type_name(t).decode()] = (t, {n: i for i, n in enumerate(names)},
                                                        {n: lib.kc_param_default(t, i) for i, n in enumerate(names)})
         except (OSError, AttributeError, DspError) as exc:
-            _error = exc if isinstance(exc, DspError) else DspError(f"聲音效果函式庫載入失敗：{exc}")
+            _error = exc if isinstance(exc, DspError) else DspError(tr("聲音效果函式庫載入失敗：{exc}").format(exc=exc))
             raise _error
         _lib = lib
         return lib
@@ -219,12 +220,12 @@ class Processor:
     def __init__(self, kind, rate=RATE):
         self.lib = load()
         if kind not in _types:
-            raise DspError("沒有這個聲音效果：" + str(kind))
+            raise DspError(tr("沒有這個聲音效果：") + str(kind))
         self.kind = kind
         t, self.index, _ = _types[kind]
         self.fx = self.lib.kc_new(t, float(rate))
         if not self.fx:
-            raise DspError("無法建立聲音效果：" + kind)
+            raise DspError(tr("無法建立聲音效果：") + kind)
 
     def set(self, name, value):
         """A parameter by its name; one the effect does not have is ignored."""

@@ -11,11 +11,12 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .. import edit
+from ..i18n import N_, tr
 from . import ask
 from .inspector import ComboBox, SpinBox, section
 from .timeline import BEAT_COLORS, US
 
-DIV_NAMES = {0.25: "BPM ÷4（每 4 拍）", 0.5: "BPM ÷2（每 2 拍）", 1: "1", 2: "1/2", 3: "1/3", 4: "1/4", 6: "1/6"}
+DIV_NAMES = {0.25: N_("BPM ÷4（每 4 拍）"), 0.5: N_("BPM ÷2（每 2 拍）"), 1: "1", 2: "1/2", 3: "1/3", 4: "1/4", 6: "1/6"}
 
 
 class BeatPanel(QWidget):
@@ -27,11 +28,11 @@ class BeatPanel(QWidget):
         super().__init__(parent)
         self.clip_id = None
         lay = QVBoxLayout(self)
-        lay.addWidget(section("BPM 對齊"))
+        lay.addWidget(section(tr("BPM 對齊")))
         self.body = QWidget()
         form = QFormLayout(self.body)
         form.setContentsMargins(0, 0, 0, 0)
-        self.on = QCheckBox("啟用 BPM 對齊")
+        self.on = QCheckBox(tr("啟用 BPM 對齊"))
         self.on.toggled.connect(lambda v: self._emit(on=v))
         form.addRow(self.on)
         self.bpm = SpinBox()
@@ -42,37 +43,37 @@ class BeatPanel(QWidget):
         form.addRow("BPM", self.bpm)
         self.div = ComboBox()
         for d, name in DIV_NAMES.items():
-            self.div.addItem(name, d)
+            self.div.addItem(tr(name), d)
             self.div.setItemData(self.div.count() - 1, QColor(BEAT_COLORS.get(d, BEAT_COLORS[1])), Qt.ForegroundRole)
-        self.div.setToolTip("每拍再分成幾格，或隔幾拍一格（BPM ÷2：180 → 90，填的 BPM 不變）；格線都會吸附")
+        self.div.setToolTip(tr("每拍再分成幾格，或隔幾拍一格（BPM ÷2：180 → 90，填的 BPM 不變）；格線都會吸附"))
         self.div.currentIndexChanged.connect(lambda i: self._emit(div=self.div.itemData(i)))
-        form.addRow("細分", self.div)
-        legend = QLabel("　".join(f'<span style="color:{BEAT_COLORS[d]}">{"拍" if d == 1 else name}</span>'
+        form.addRow(tr("細分", "beat"), self.div)
+        legend = QLabel("　".join(f'<span style="color:{BEAT_COLORS[d]}">{tr("拍", "beat") if d == 1 else tr(name)}</span>'
                                  for d, name in DIV_NAMES.items() if d in BEAT_COLORS))
         self.meter = ComboBox()
         for n in edit.METERS:
-            self.meter.addItem("不分小節" if n == 0 else f"{n}/{8 if n in (6, 9, 12) else 4}", n)
-        self.meter.setToolTip("一小節幾拍：每小節第一拍的刻度比較長，方便看出小節的開始")
+            self.meter.addItem(tr("不分小節") if n == 0 else f"{n}/{8 if n in (6, 9, 12) else 4}", n)
+        self.meter.setToolTip(tr("一小節幾拍：每小節第一拍的刻度比較長，方便看出小節的開始"))
         self.meter.currentIndexChanged.connect(lambda i: self._emit(meter=self.meter.itemData(i)))
-        form.addRow("拍號", self.meter)
-        legend.setToolTip("片段上方刻度的顏色：格線落在拍子的哪個位置")
+        form.addRow(tr("拍號"), self.meter)
+        legend.setToolTip(tr("片段上方刻度的顏色：格線落在拍子的哪個位置"))
         form.addRow("", legend)
         self.offset = SpinBox()
         self.offset.setRange(-3600.0, 3600.0)
         self.offset.setDecimals(3)
         self.offset.setSingleStep(0.001)
-        self.offset.setSuffix(" 秒")
-        self.offset.setToolTip("第一拍在這段聲音裡的時間（從素材開頭算，修剪片段時拍子不會跑掉）")
+        self.offset.setSuffix(tr(" 秒"))
+        self.offset.setToolTip(tr("第一拍在這段聲音裡的時間（從素材開頭算，修剪片段時拍子不會跑掉）"))
         self.offset.edited.connect(lambda v: self._emit(offset_us=v * US))
-        form.addRow("起頭偏移", self.offset)
+        form.addRow(tr("起頭偏移"), self.offset)
         self.period = QLabel()
         self.period.setStyleSheet("color: #8a8a90")
-        form.addRow("每拍", self.period)
-        self.reset = QPushButton("重置")
-        self.reset.setToolTip("刪除這個片段的 BPM 設定並關閉 BPM 對齊")
+        form.addRow(tr("每拍", "beat"), self.period)
+        self.reset = QPushButton(tr("重置", "beat"))
+        self.reset.setToolTip(tr("刪除這個片段的 BPM 設定並關閉 BPM 對齊"))
         self.reset.clicked.connect(self._reset)
-        self.advanced = QPushButton("進階設定…")
-        self.advanced.setToolTip("進階對齊編輯器（Alt+Shift+B）：看波形、調節拍線")
+        self.advanced = QPushButton(tr("進階設定…"))
+        self.advanced.setToolTip(tr("進階對齊編輯器（Alt+Shift+B）：看波形、調節拍線"))
         self.advanced.clicked.connect(lambda: self.clip_id and self.advancedRequested.emit(self.clip_id))
         row = QHBoxLayout()
         row.addWidget(self.reset)
@@ -104,7 +105,8 @@ class BeatPanel(QWidget):
         for w in (self.bpm, self.offset, self.div, self.meter):
             w.setEnabled(bool(beat["on"]))
         step = 60 / beat["bpm"]
-        self.period.setText(f"{step:.3f} 秒" + (f"（每格 {step / beat['div']:.3f} 秒）" if beat["div"] != 1 else ""))
+        each = tr("（每格 {s} 秒）").format(s=f"{step / beat['div']:.3f}") if beat["div"] != 1 else ""
+        self.period.setText(tr("{s} 秒").format(s=f"{step:.3f}") + each)
         self.reset.setEnabled("beat" in c)
 
     def _emit(self, **fields):
@@ -113,5 +115,5 @@ class BeatPanel(QWidget):
 
     def _reset(self):
         if self.clip_id and ask.question(
-                self, "reset_bpm", "重置 BPM 對齊", "刪除這個片段的 BPM 和起頭偏移，並關閉 BPM 對齊？"):
+                self, "reset_bpm", tr("重置 BPM 對齊"), tr("刪除這個片段的 BPM 和起頭偏移，並關閉 BPM 對齊？")):
             self.resetRequested.emit(self.clip_id)

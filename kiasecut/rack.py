@@ -32,6 +32,7 @@ import math
 import re
 
 from . import curves, expr, lfo, mapping, soundmeter
+from .i18n import tr
 
 RESERVED = ({"input", "value", "time", "progress", "duration", "Math", "undefined", "null"}
             | set(expr.CONSTANTS) | set(expr.FUNCTIONS) | set(expr.NEEDS_ENV))
@@ -70,7 +71,7 @@ def clean(kind, v, items=()):
     """v as a value of kind; ValueError when it cannot be one."""
     def num(x):
         if not isinstance(x, (int, float)) or not math.isfinite(x):
-            raise ValueError("要是有限的數字")
+            raise ValueError(tr("要是有限的數字"))
         return float(x)
     if kind == "number":
         return num(float(v) if isinstance(v, bool) else v)
@@ -78,7 +79,7 @@ def clean(kind, v, items=()):
         return int(round(num(v)))
     if kind == "bool":
         if not isinstance(v, (bool, int, float)):
-            raise ValueError("要是開或關")
+            raise ValueError(tr("要是開或關"))
         return bool(v)
     if kind == "menu":
         items = list(items)
@@ -86,20 +87,20 @@ def clean(kind, v, items=()):
             return v
         if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= int(v) < len(items):
             return items[int(v)]
-        raise ValueError("選單裡沒有這個選項")
+        raise ValueError(tr("選單裡沒有這個選項"))
     if kind in SIZES:
         if not isinstance(v, (list, tuple)) or len(v) != SIZES[kind]:
-            raise ValueError("向量的長度不對")
+            raise ValueError(tr("向量的長度不對"))
         return [num(x) for x in v]
     if kind == "color":
         if not isinstance(v, (list, tuple)) or len(v) not in (3, 4):
-            raise ValueError("要是顏色")
+            raise ValueError(tr("要是顏色"))
         return [min(1.0, max(0.0, num(x))) for x in (list(v) + [1.0])[:4]]
     if kind in ("text", "font"):
         if not isinstance(v, str):
-            raise ValueError("要是文字")
+            raise ValueError(tr("要是文字"))
         return v
-    raise ValueError("不認得的參數類型")
+    raise ValueError(tr("不認得的參數類型"))
 
 
 def value_at(p, t_us):
@@ -126,12 +127,12 @@ def by_name(root, name):
 def name_problem(root, name, rid=None):
     """Why name cannot be a parameter's name (None: it can)."""
     if not NAME.match(name or ""):
-        return "名稱只能用英文字母、數字和 _，而且不能以數字開頭"
+        return tr("名稱只能用英文字母、數字和 _，而且不能以數字開頭")
     if name in RESERVED:
-        return f"「{name}」已經是表達式裡的名稱"
+        return tr("「{name}」已經是表達式裡的名稱").format(name=name)
     other = by_name(root, name)
     if other is not None and other["id"] != rid:
-        return f"已經有叫「{name}」的參數"
+        return tr("已經有叫「{name}」的參數").format(name=name)
     return None
 
 
@@ -312,10 +313,10 @@ def parse_import(text):
     try:
         data = json.loads(text)
     except ValueError:
-        raise ValueError("這不是參數架檔案") from None
+        raise ValueError(tr("這不是參數架檔案")) from None
     items = data.get("params") if isinstance(data, dict) and data.get("format") == FORMAT else None
     if not isinstance(items, list):
-        raise ValueError("這不是參數架檔案")
+        raise ValueError(tr("這不是參數架檔案"))
     out = []
     for d in items:
         if not isinstance(d, dict) or not NAME.match(str(d.get("name", ""))):
@@ -334,5 +335,5 @@ def parse_import(text):
                     **({"lfo": l} if kind in DRIVEN and lfo.is_lfo(l) and lfo.check(l) is None else {}),
                     **({"sound": soundmeter.clean(heard)} if kind == "number" and soundmeter.check(heard) is None else {})})
     if not out:
-        raise ValueError("檔案裡沒有參數")
+        raise ValueError(tr("檔案裡沒有參數"))
     return out

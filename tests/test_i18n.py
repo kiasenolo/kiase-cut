@@ -4,6 +4,7 @@ as in Chinese. A search in English finds the Chinese names too."""
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import types
@@ -23,7 +24,13 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QCheckBox, QComboBo
 import i18n_check  # noqa: E402
 from kiasecut import assets, dsp, dynamic, edit, fx, i18n, nodegraph as ng, nodemenu, soundedit, soundfx, soundnodes, soundnumbers  # noqa: E402
 from kiasecut import lights, project, textvars, viz  # noqa: E402
-from kiasecut.ui import timeline  # noqa: E402
+from kiasecut import lfo, mapping, rack  # noqa: E402
+from kiasecut.ui import layers, rack_panel, timeline  # noqa: E402
+from kiasecut.ui.beat_dialog import BeatDialog  # noqa: E402
+from kiasecut.ui.beat_panel import BeatPanel  # noqa: E402
+from kiasecut.ui.curve_editor import CurveEditor  # noqa: E402
+from kiasecut.ui.layers import LayerPanel  # noqa: E402
+from kiasecut.ui.rack_panel import RackPanel  # noqa: E402
 from kiasecut.ui.assets_panel import AssetsPanel  # noqa: E402
 from kiasecut.ui.inspector import Inspector  # noqa: E402
 from kiasecut.ui.subtitle_panel import SubtitlePanel  # noqa: E402
@@ -556,6 +563,44 @@ class SidePanelTests(unittest.TestCase):
         self.assertIn("Sun light", texts)
         self.assertEqual(sorted({t for t in texts if CHINESE.search(t)}), [])
 
+    def test_the_effects_side_panels_are_english(self):
+        i18n.set_language("en")
+        asked, texts = [], []
+
+        class Quiet(QMenu):
+            def exec(self, *_a):
+                asked.append(self)
+
+        level = proj()
+        title = edit.add_text(level, 0, "HI")
+        edit.add_effect(level, title["id"], "builtin:blur")
+        for n, kind in enumerate(rack.KINDS):
+            edit.add_rack_param(level, f"p{n}", kind=kind)
+
+        racks, beats, curves_, layers_ = RackPanel(), BeatPanel(), CurveEditor(), LayerPanel()
+        edit.set_beat(level, "c3", on=True, bpm=120.0, div=2)
+        edit.add_beat_point(level, "c3", 2_000_000, bpm=90.0)
+        dialog = BeatDialog("c3")
+        racks.fill(level, 0)
+        beats.show_clips([edit.find(level, "c3")[1]])
+        curves_.set_clip(title, 0, 30)
+        dialog.show_clip(level)
+        layers_.set_layers(level, {title["id"]}, title["id"])
+        with mock.patch.object(rack_panel, "Menu", Quiet), mock.patch.object(layers, "Menu", Quiet):
+            kinds = {row.kind: rid for rid, row in racks.rows.items()}
+            for kind in ("number", "menu"):
+                racks.row_menu(kinds[kind], racks)
+            layers_._menu(QPoint(10, 10))
+        for panel in (racks, beats, curves_, layers_, dialog):
+            self.addCleanup(panel.deleteLater)
+            texts += widget_texts(panel)
+        texts += [curves_.params.item(i).text() for i in range(curves_.params.count())]
+        texts += [t for m in asked + [racks.add_menu] for t in menu_texts(m)]
+        self.assertIn("    Position X", texts)          # (the curve editor's list, with its keyframe mark's room)
+        self.assertIn("Vector 3", texts)
+        # (a menu parameter's first choices are saved values: they stay as written)
+        self.assertEqual(sorted({t for t in texts if CHINESE.search(t)}), sorted(rack.DEFAULT_ITEMS))
+
     def test_the_timelines_menus_are_english_and_do_the_same(self):
         class Quiet(QMenu):
             def exec(self, *_a):
@@ -586,6 +631,71 @@ class SidePanelTests(unittest.TestCase):
         self.assertIn("Split at playhead", english)
         self.assertIn("Delete track", english)
         self.assertEqual(sorted({t for t in english if CHINESE.search(t)}), [])
+
+
+class DialogTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language(i18n.SOURCE)
+
+    def dialogs(self):
+        from kiasecut.ui.export_dialog import ExportDialog
+        from kiasecut.ui.lfodialog import LfoDialog
+        from kiasecut.ui.mapdialog import MapDialog
+        from kiasecut.ui.project_dialogs import CompoundSizeDialog, NewProjectDialog, ProjectInfoDialog
+        from kiasecut.ui.project_manager import ProjectManager
+        from kiasecut.ui.settings_dialog import QuestionsDialog, SettingsDialog
+        from kiasecut.ui.still_dialog import StillDialog
+        from kiasecut.ui.tools import BezierTool, PaletteTool
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        level = proj()
+        return [SettingsDialog(None, folder, folder, folder, 5), QuestionsDialog(None),
+                ExportDialog(None, os.path.join(folder, "out.mp4"), 30, 300, None, None),
+                StillDialog(None, os.path.join(folder, "out.png"), 1920, 1080), NewProjectDialog(None, folder),
+                CompoundSizeDialog(None, "x", 1920, 1080), ProjectManager(None, folder),
+                ProjectInfoDialog(None, level, os.path.join(folder, "x.kiasecut.json"), ""),
+                LfoDialog(None, "LFO", lfo.make()), MapDialog(None, "m", mapping.make(src="a"), "a"),
+                BezierTool(lambda: folder), PaletteTool(lambda: folder)]
+
+    def test_the_other_windows_are_english(self):
+        i18n.set_language("en")
+        left = {}
+        for dialog in self.dialogs():
+            self.addCleanup(dialog.deleteLater)
+            found = {t for t in widget_texts(dialog) + [dialog.windowTitle()] if CHINESE.search(t)}
+            # (the language's own names, the note written in both, and a new project's name: it is saved)
+            found -= {"語言 / Language", "繁體中文", "新專案"}
+            found = {t for t in found if not t.endswith(os.sep + "新專案")}
+            found = {t for t in found if "Takes effect after a restart" not in t}
+            if found:
+                left[type(dialog).__name__] = sorted(found)
+        self.assertEqual(left, {})
+
+    def test_the_undo_names_and_errors_are_english(self):
+        i18n.set_language("en")
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.set_project(make())
+        APP.processEvents()
+        said = []
+        with mock.patch.object(win.statusBar(), "showMessage", lambda text, *_a: said.append(text)):
+            first = win.container()["tracks"]
+            clip = next(c for track in first for c in track["clips"])
+            win.apply("刪除片段", edit.delete_many, [clip["id"]])
+            win.do_undo()
+            win.do_redo()
+            win.apply("分割", edit.delete_tracks, [])
+            win.set_track_flags("muted", [first[0]["id"]], True)
+        self.assertIn("Delete clip", said)
+        self.assertIn("Undone: Delete clip", said)
+        self.assertIn("Redone: Delete clip", said)
+        self.assertIn("Mute track", said)
+        self.assertEqual([t for t in said if CHINESE.search(t)], [])
+        with self.assertRaises(edit.EditError) as raised:
+            edit.set_param(win.container(), "no such clip", "transform", "x", 0)
+        self.assertNotRegex(str(raised.exception), CHINESE)
 
 
 if __name__ == "__main__":

@@ -119,19 +119,19 @@ def _color(text):
         return v + [1.0] * (4 - len(v))
     parts = [float(x) for x in t.split(",")]
     if len(parts) not in (3, 4):
-        raise ValueError("顏色要寫成 #rrggbb 或 #rrggbbaa")
+        raise ValueError(tr("顏色要寫成 #rrggbb 或 #rrggbbaa"))
     return parts + [1.0] * (4 - len(parts))
 
 
 def _param(rest):
     tok = shlex.split(rest)
     if len(tok) < 3:
-        raise ValueError("@param 需要：名稱 型別 預設值")
+        raise ValueError(tr("@param 需要：名稱 型別 預設值"))
     name, typ, default, extra = tok[0], tok[1].lower(), tok[2], tok[3:]
     if not IDENT.match(name) or name in RESERVED:
-        raise ValueError(f"參數名稱不能用「{name}」")
+        raise ValueError(tr("參數名稱不能用「{name}」").format(name=name))
     if typ not in TYPES:
-        raise ValueError(f"參數型別要是 {'、'.join(TYPES)}，不是「{typ}」")
+        raise ValueError(tr("參數型別要是 {v}，不是「{typ}」").format(v=tr('、').join(TYPES), typ=typ))
     lo, hi, label = -1000.0, 1000.0, None
     nums = []
     while extra:
@@ -157,14 +157,14 @@ def _param(rest):
     elif typ == "curve":
         d = [float(x) for x in default.split(",")]
         if len(d) != 4 or not (0 <= d[0] <= 1 and 0 <= d[2] <= 1):
-            raise ValueError("curve 的預設值要寫成 x1,y1,x2,y2（cubic-bezier 的兩個控制點，x 在 0 - 1）")
+            raise ValueError(tr("curve 的預設值要寫成 x1,y1,x2,y2（cubic-bezier 的兩個控制點，x 在 0 - 1）"))
     elif typ == "gradient":
         d = _gradient_default(default)
     else:
         n = 2 if typ == "vec2" else 3
         d = [float(x) for x in default.split(",")]
         if len(d) != n:
-            raise ValueError(f"{typ} 的預設值要寫成 {','.join('xyz'[:n])}")
+            raise ValueError(tr("{typ} 的預設值要寫成 {v}").format(typ=typ, v=','.join('xyz'[:n])))
     return Param(name, typ, d, lo, hi, label)
 
 
@@ -173,9 +173,9 @@ def _gradient_default(text):
     try:
         stops = [[float(a), _color(b)] for a, b in (x.split(":", 1) for x in text.split(","))]
     except ValueError:
-        raise ValueError("gradient 的預設值要寫成 位置:顏色,位置:顏色…（例如 0:#000000,1:#ffffff）") from None
+        raise ValueError(tr("gradient 的預設值要寫成 位置:顏色,位置:顏色…（例如 0:#000000,1:#ffffff）")) from None
     if len(stops) < 2 or len(stops) > GRADIENT_N or not all(0 <= x[0] <= 1 for x in stops):
-        raise ValueError(f"gradient 要有 2 - {GRADIENT_N} 個色標，位置在 0 - 1")
+        raise ValueError(tr("gradient 要有 2 - {GRADIENT_N} 個色標，位置在 0 - 1").format(GRADIENT_N=GRADIENT_N))
     return sorted(stops, key=lambda x: x[0])
 
 
@@ -184,14 +184,14 @@ def _menu_param(name, default, extra):
     number (0 is the first)."""
     items = [x.strip() for x in extra[0].split("|")] if extra else []
     if not items or not all(items):
-        raise ValueError("menu 要寫出選項，用 | 隔開，例如 \"線性|平滑|銳利\"")
+        raise ValueError(tr("menu 要寫出選項，用 | 隔開，例如 \"線性|平滑|銳利\""))
     if len(set(items)) != len(items):
-        raise ValueError("menu 的選項重複了")
+        raise ValueError(tr("menu 的選項重複了"))
     if default not in items:
         try:
             default = items[int(default)]
         except (ValueError, IndexError):
-            raise ValueError(f"menu 的預設值要是其中一個選項（{'、'.join(items)}）") from None
+            raise ValueError(tr("menu 的預設值要是其中一個選項（{v}）").format(v=tr('、').join(items))) from None
     return Param(name, "menu", default, 0, len(items) - 1, extra[1] if len(extra) > 1 else None, items)
 
 
@@ -203,7 +203,7 @@ def _enable(rest, params, inputs=(), show=None, word=None):
     `other != A` (a menu's choices, or numbers)."""
     m = ENABLE.match(rest.strip())
     if not m:
-        raise ValueError("@enable 要寫成：參數 條件（例如 size type == Bloom|Fog Glow，或 maximum clamp_on）")
+        raise ValueError(tr("@enable 要寫成：參數 條件（例如 size type == Bloom|Fog Glow，或 maximum clamp_on）"))
     target, neg, flag, other, op, vals = m.groups()
     by = {p.name: p for p in params}
     word = word or ("@enable" if show is None else "@show" if "src" not in inputs else "@use")
@@ -213,9 +213,9 @@ def _enable(rest, params, inputs=(), show=None, word=None):
     elif show is not None and target in inputs:
         into = show.setdefault(target, [])
     else:
-        raise ValueError(f"{word}：沒有叫「{target}」的參數")
+        raise ValueError(tr("{word}：沒有叫「{target}」的參數").format(word=word, target=target))
     if name not in by:
-        raise ValueError(f"{word}：沒有叫「{name}」的參數")
+        raise ValueError(tr("{word}：沒有叫「{name}」的參數").format(word=word, name=name))
     if flag:
         into.append((name, bool(neg), None))
     else:
@@ -226,7 +226,7 @@ def _pass_list(word):
     """`30-125/6` (every 6th from 30 to 125), `30-35` or `30`: the pass numbers."""
     m = re.fullmatch(r"(\d+)(?:-(\d+)(?:/(\d+))?)?", word)
     if not m:
-        raise ValueError(f"@slot：看不懂「{word}」（要寫 30、30-35 或 30-125/6）")
+        raise ValueError(tr("@slot：看不懂「{word}」（要寫 30、30-35 或 30-125/6）").format(word=word))
     first = int(m.group(1))
     return list(range(first, int(m.group(2) or first) + 1, int(m.group(3) or 1)))
 
@@ -239,10 +239,10 @@ def _skip(rest, params):
     the condition holds (a menu parameter's choices, or numbers, as @enable's). [(first, last, conditions)]"""
     m = SKIP.match(rest.strip())
     if not m:
-        raise ValueError("@skip 要寫成：第幾次（或 起-訖、起-訖/間隔） 參數 == 選項（例如 1-23 type != Bloom）")
+        raise ValueError(tr("@skip 要寫成：第幾次（或 起-訖、起-訖/間隔） 參數 == 選項（例如 1-23 type != Bloom）"))
     first, last, step, name, op, vals = m.groups()
     if all(q.name != name for q in params):
-        raise ValueError(f"@skip：沒有叫「{name}」的參數")
+        raise ValueError(tr("@skip：沒有叫「{name}」的參數").format(name=name))
     first, last = int(first), int(last if last is not None else first)
     conds = [(name, op == "!=", [v.strip() for v in vals.split("|")])]
     if step:
@@ -323,7 +323,7 @@ def parse(text, ref, fallback_name="濾鏡"):
             if key == "param":
                 p = _param(rest)
                 if any(q.name == p.name for q in params):
-                    raise ValueError(f"參數「{p.name}」重複了")
+                    raise ValueError(tr("參數「{name}」重複了").format(name=p.name))
                 p.panel = panel
                 params.append(p)
             elif key == "panel":                          # the params after it go in a folding panel
@@ -339,32 +339,32 @@ def parse(text, ref, fallback_name="濾鏡"):
             elif key == "input":                          # a picture more than src(): input_<name>(uv)
                 words = shlex.split(rest)
                 if not words or not IDENT.match(words[0]) or words[0] in RESERVED or any(words[0] == n for n, _ in inputs):
-                    raise ValueError("@input 要寫：名稱（英文、數字、底線，不重複）[\"顯示名稱\"]")
+                    raise ValueError(tr("@input 要寫：名稱（英文、數字、底線，不重複）[\"顯示名稱\"]"))
                 inputs.append((words[0], words[1] if len(words) > 1 else words[0]))
                 if len(words) > 2:
                     input_param[words[0]] = words[2]
             elif key == "output":                         # a picture more than one a node gives: drawn again with output_index = its place
                 words = shlex.split(rest)
                 if not words or not IDENT.match(words[0]) or any(words[0] == n for n, _ in outputs):
-                    raise ValueError("@output 要寫：名稱（英文、數字、底線，不重複）[\"顯示名稱\"]")
+                    raise ValueError(tr("@output 要寫：名稱（英文、數字、底線，不重複）[\"顯示名稱\"]"))
                 outputs.append((words[0], words[1] if len(words) > 1 else words[0]))
             elif key == "socket":                         # @socket in|out name|- type ["label"]: a socket that carries a value, not a picture
                 words = shlex.split(rest)
                 if len(words) < 3 or words[0] not in ("in", "out") or words[2] not in SOCKET_TYPES:
-                    raise ValueError("@socket 要寫：in 或 out、插槽名稱（- 是主要的）、種類（" + " / ".join(SOCKET_TYPES) + "）[\"顯示名稱\"]")
+                    raise ValueError(tr("@socket 要寫：in 或 out、插槽名稱（- 是主要的）、種類（") + " / ".join(SOCKET_TYPES) + tr("）[\"顯示名稱\"]"))
                 sockets.append((words[0], "" if words[1] == "-" and words[0] == "out" else "src" if words[1] == "-" else words[1],
                                 words[2], words[3] if len(words) > 3 else None))
             elif key == "particles":                      # @particles most [count param]: particle() / sprite(), drawn as instanced quads over the last pass
                 words = rest.split()
                 counted = PARTICLE_COUNT.match(words[1]) if len(words) == 2 else None
                 if not words or not words[0].isdigit() or not 1 <= int(words[0]) <= MAX_PARTICLES or len(words) > 2 or (len(words) == 2 and not counted):
-                    raise ValueError(f"@particles 要寫：最多幾個粒子（1 到 {MAX_PARTICLES}）[數量參數的名稱，或 名稱*(拖尾參數+1)]")
+                    raise ValueError(tr("@particles 要寫：最多幾個粒子（1 到 {MAX_PARTICLES}）[數量參數的名稱，或 名稱*(拖尾參數+1)]").format(MAX_PARTICLES=MAX_PARTICLES))
                 head["particles"] = (int(words[0]), *(counted.groups() if counted else (None, None, None)))
             elif key == "sprite":                         # @sprite name: a colour parameter whose picture the particles are drawn with
                 head["sprite"] = rest.strip()
             elif key == "data":                           # @data name: numbers worked out on the CPU that the shader reads: data_<name>_ (noisedata.py)
                 if rest not in noisedata.TABLES or head.get("data"):
-                    raise ValueError("@data 要寫一個：" + " / ".join(noisedata.TABLES))
+                    raise ValueError(tr("@data 要寫一個：") + " / ".join(noisedata.TABLES))
                 head["data"] = rest
             elif key == "shared":
                 head["shared"] = True
@@ -397,11 +397,11 @@ def parse(text, ref, fallback_name="濾鏡"):
             elif key == "slot":                           # @slot name passes...: those passes draw into one picture
                 words = rest.split()
                 if len(words) < 2:
-                    raise ValueError("@slot 要寫：名字 第幾次…（例如 a 30-125/6，起-訖/間隔）")
+                    raise ValueError(tr("@slot 要寫：名字 第幾次…（例如 a 30-125/6，起-訖/間隔）"))
                 head.setdefault("slots", []).append((words[0], [i for w in words[1:] for i in _pass_list(w)]))
             elif key == "precision":
                 if rest.lower() not in ("float", "8bit"):
-                    raise ValueError("@precision 要寫 float 或 8bit")
+                    raise ValueError(tr("@precision 要寫 float 或 8bit"))
                 head["precise"] = rest.lower() == "float"
         except ValueError as exc:
             error = error or f"{line.strip()}\n{exc}"
@@ -410,7 +410,7 @@ def parse(text, ref, fallback_name="濾鏡"):
             words = rest.split()
             by = {p.name: p for p in params}
             if len(words) < 2 or float(words[0]) <= 0 or any(w not in by or by[w].type not in ("float", "vec2", "vec3") for w in words[1:]):
-                raise ValueError("@step 要寫：每一步的大小（大於 0）、數字參數的名稱…")
+                raise ValueError(tr("@step 要寫：每一步的大小（大於 0）、數字參數的名稱…"))
             for w in words[1:]:
                 by[w].step = float(words[0])
         except ValueError as exc:
@@ -430,41 +430,41 @@ def parse(text, ref, fallback_name="濾鏡"):
             error = error or f"{line.strip()}\n{exc}"
     for name in bakes:
         if all(q.name != name or q.type not in BAKEABLE for q in params):
-            error = error or f"@bake：「{name}」不是選單、整數或勾選參數"
+            error = error or tr("@bake：「{name}」不是選單、整數或勾選參數").format(name=name)
     for name in alone:
         if all(name != n for n, _ in outputs):
-            error = error or f"@alone：沒有叫「{name}」的 @output"
+            error = error or tr("@alone：沒有叫「{name}」的 @output").format(name=name)
     levels, level_param, fixed = [], None, []
     words = head.get("levels", [])
     if words and not words[-1].rstrip("f").lstrip("-").isdigit():
         level_param = words.pop()
         if not any(q.name == level_param and q.type == "menu" for q in params):
-            error = error or f"@levels：「{level_param}」不是選單參數"
+            error = error or tr("@levels：「{level_param}」不是選單參數").format(level_param=level_param)
     try:
         levels = [max(0, int(w.rstrip("f"))) for w in words]
         fixed = [w.endswith("f") for w in words]
     except ValueError:
-        error = error or "@levels 要寫一串數字（每一次繪製縮小幾次），最後可以接一個選單參數的名字"
+        error = error or tr("@levels 要寫一串數字（每一次繪製縮小幾次），最後可以接一個選單參數的名字")
     n = head.get("passes", 1)
     if len(levels) > n or any(e is not None and not 0 <= e < i for i, e in enumerate(head.get("extras", []))):
-        error = error or "@levels 不能比 @passes 多；@extras 只能讀前面的繪製"
+        error = error or tr("@levels 不能比 @passes 多；@extras 只能讀前面的繪製")
     if "particles" in head:
         for pcount in head["particles"][1:]:               # (the names in the count)
             if pcount and not any(q.name == pcount and q.type == "int" for q in params):
-                error = error or f"@particles：「{pcount}」不是整數參數"
+                error = error or tr("@particles：「{pcount}」不是整數參數").format(pcount=pcount)
         if head.get("sprite") and not any(q.name == head["sprite"] and q.type == "color" for q in params):
-            error = error or f"@sprite：「{head['sprite']}」不是顏色參數"
+            error = error or tr("@sprite：「{sprite}」不是顏色參數").format(sprite=head['sprite'])
         if not re.search(r"\bparticle\s*\(", text):
-            error = error or "找不到 particle() 函式"
+            error = error or tr("找不到 particle() 函式")
     elif "effect" not in text:
-        error = error or "找不到 effect() 函式"
+        error = error or tr("找不到 effect() 函式")
     d = FilterDef(ref, head.get("filter") or fallback_name, text, params, head.get("category", ""),
                   head.get("description", ""), n, error, head.get("precise", False), panels, levels, level_param,
                   head.get("extras", []), fixed)
     d.inputs = inputs
     d.data = head.get("data")
     if d.data and len(inputs) > DATA_UNIT - 8:
-        d.error = d.error or f"@data：@input 最多 {DATA_UNIT - 8} 個"
+        d.error = d.error or tr("@data：@input 最多 {v} 個").format(v=DATA_UNIT - 8)
     d.particles, d.particle_param, d.particle_copies, d.particle_children = head.get("particles", (0, None, None, None))
     d.sprite = head.get("sprite")
     d.input_show = input_show
@@ -476,24 +476,24 @@ def parse(text, ref, fallback_name="濾鏡"):
         m = ENABLE.match("_ " + rest.strip())
         name = m and (m.group(3) or m.group(4))
         if not m or all(q.name != name for q in params):
-            d.error = d.error or f"{line.strip()}\n@time 要寫成：勾選參數、!勾選參數，或 參數 == 值|值（例如 animated、rate != 0）"
+            d.error = d.error or tr("{v}\n@time 要寫成：勾選參數、!勾選參數，或 參數 == 值|值（例如 animated、rate != 0）").format(v=line.strip())
             continue
         d.time_when.append([(name, bool(m.group(2)), None)] if m.group(3) else
                            [(name, m.group(5) == "!=", [v.strip() for v in m.group(6).split("|")])])
     for name, passes in head.get("slots", []):
         for i in passes:
             if not 0 <= i < len(levels):
-                error = error or f"@slot {name}：第 {i} 次不在 @levels 裡"
+                error = error or tr("@slot {name}：第 {i} 次不在 @levels 裡").format(name=name, i=i)
             d.slots[i] = name
     for i in head.get("mipmaps", []):
         if not 0 <= i < len(levels) or i in d.slots:
-            error = error or f"@mipmap：第 {i} 次要在 @levels 裡、不能和別次共用圖（@slot）"
+            error = error or tr("@mipmap：第 {i} 次要在 @levels 裡、不能和別次共用圖（@slot）").format(i=i)
         d.mipmaps.add(i)
     d.error = d.error or error
     d.input_param = input_param
     for iname, pname in input_param.items():
         if not any(q.name == pname and q.type in ("float", "int") for q in params):
-            d.error = d.error or f"@input {iname}：「{pname}」不是數字參數"
+            d.error = d.error or tr("@input {iname}：「{pname}」不是數字參數").format(iname=iname, pname=pname)
     d.outputs = outputs
     d.shared, d.alone, d.skips = head.get("shared", False), alone, skipped
     d.bakes = bakes
@@ -524,7 +524,7 @@ def _file_def(path, ref, fallback):
     try:
         st = os.stat(path)
     except OSError:
-        return FilterDef(ref, fallback, "", error="找不到濾鏡檔案")
+        return FilterDef(ref, fallback, "", error=tr("找不到濾鏡檔案"))
     key = (path, st.st_mtime_ns, st.st_size)
     if hit and hit[0] == key:
         _cache[path] = (key, hit[1], now)
@@ -533,7 +533,7 @@ def _file_def(path, ref, fallback):
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
     except (OSError, UnicodeDecodeError) as exc:
-        d = FilterDef(ref, fallback, "", error=f"讀不到檔案：{exc}")
+        d = FilterDef(ref, fallback, "", error=tr("讀不到檔案：{exc}").format(exc=exc))
     else:
         d = parse(text, ref, fallback)
     global generation
@@ -1152,11 +1152,11 @@ def make_context():
         try:
             return gles, gles.create_standalone_context()
         except Exception as exc:
-            raise FilterError(f"無法建立 OpenGL ES（{exc}）") from exc
+            raise FilterError(tr("無法建立 OpenGL ES（{exc}）").format(exc=exc)) from exc
     try:
         import moderngl
     except ImportError as exc:
-        raise FilterError("濾鏡需要 moderngl：pip install moderngl") from exc
+        raise FilterError(tr("濾鏡需要 moderngl：pip install moderngl")) from exc
     # On Linux EGL goes first: a GLX context made while Qt has a QOpenGLWidget (the preview, the node editor) ends the program with
     # an X error (GLXMakeCurrent: BadAccess) - which no exception tells. KIASECUT_GL_BACKEND=glx puts GLX first.
     order = ["egl", None] if sys.platform.startswith("linux") and os.environ.get("KIASECUT_GL_BACKEND") != "glx" else [None, "egl"]
@@ -1166,7 +1166,7 @@ def make_context():
             return moderngl, (moderngl.create_standalone_context(backend=backend) if backend else moderngl.create_standalone_context())
         except Exception as exc:
             last = exc
-    raise FilterError(f"無法建立 OpenGL（{last}）") from last
+    raise FilterError(tr("無法建立 OpenGL（{last}）").format(last=last)) from last
 
 
 _UNSET = object()
@@ -1249,7 +1249,7 @@ class Engine:
                 try:
                     prog = self.ctx.program(vertex_shader=VERTEX, fragment_shader=shader_source(d, sampled, baked))
                 except Exception as exc:
-                    raise FilterError(f"{d.name}：{exc}") from exc
+                    raise FilterError(tr("{name}：{exc}").format(name=d.name, exc=exc)) from exc
             finally:
                 compiled.add((d.key(), baked))
                 for fn in compile_listeners:
@@ -1263,7 +1263,7 @@ class Engine:
                 try:
                     pprog = self.ctx.program(vertex_shader=vs, fragment_shader=fs)
                 except Exception as exc:
-                    raise FilterError(f"{d.name}：{exc}") from exc
+                    raise FilterError(tr("{name}：{exc}").format(name=d.name, exc=exc)) from exc
                 parts = (Prog(pprog), self.ctx.vertex_array(pprog, [(self.quad, "2f", "pos")]))
             if len(self.programs) > 64:
                 self.programs.clear()
@@ -1620,11 +1620,11 @@ def missing():
     """Why filters cannot run on this computer (the panels show it), or None."""
     if use_gles():
         from . import gles
-        return None if gles.available() else "這台裝置沒有 OpenGL ES 3，預覽和匯出都看不到效果。"
+        return None if gles.available() else tr("這台裝置沒有 OpenGL ES 3，預覽和匯出都看不到效果。")
     try:
         import moderngl  # noqa: F401
     except ImportError:
-        return "濾鏡引擎沒有安裝，預覽和匯出都看不到效果。請執行：python -m pip install moderngl"
+        return tr("濾鏡引擎沒有安裝，預覽和匯出都看不到效果。請執行：python -m pip install moderngl")
     return None
 
 

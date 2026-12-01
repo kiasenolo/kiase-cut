@@ -10,6 +10,7 @@ import os
 import re
 
 from . import workspace
+from .i18n import tr
 
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
@@ -120,8 +121,8 @@ def import_colors(path):
     if isinstance(data, dict):
         data = data.get("colors") or []
     if not isinstance(data, list):
-        raise ValueError("色卡檔要是顏色字串的陣列，例如 [\"#ff0000\", \"#00ff00\"]")
+        raise ValueError(tr("色卡檔要是顏色字串的陣列，例如 [\"#ff0000\", \"#00ff00\"]"))
     colors = clean_colors(data)
     if not colors:
-        raise ValueError("檔案裡沒有 #rrggbb 這樣的顏色")
+        raise ValueError(tr("檔案裡沒有 #rrggbb 這樣的顏色"))
     return colors

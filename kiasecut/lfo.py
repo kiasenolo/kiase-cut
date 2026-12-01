@@ -54,25 +54,25 @@ def is_lfo(x):
 def check(s):
     """None when the spec is usable, else why not."""
     if s.get("wave") not in dict(WAVES):
-        return "不認得的波形"
+        return tr("不認得的波形")
     if s.get("unit") not in dict(UNITS) or s.get("loop") not in dict(LOOPS):
-        return "不認得的單位或循環方式"
+        return tr("不認得的單位或循環方式")
     nums = [s.get(k) for k in ("rate", "amp", "offset", "phase", "fade", "width")] + [s.get("fade_out", 0.0), s.get("ramp", 0.0), s.get("ramp_out", 0.0), s.get("hold", 0.0), s.get("predelay", 0.0), s.get("ramp_from", 0.2)] + list(s.get("bezier") or [])
     if len(s.get("bezier") or []) != 4 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in nums):
-        return "數字要是有限的"
+        return tr("數字要是有限的")
     if s["unit"] == "sec" and s["rate"] <= 0:
-        return "週期要大於 0 秒"
+        return tr("週期要大於 0 秒")
     if s["rate"] < 0 or s["fade"] < 0 or s.get("fade_out", 0.0) < 0 or s.get("ramp", 0.0) < 0 or s.get("ramp_out", 0.0) < 0 or s.get("hold", 0.0) < 0 or s.get("predelay", 0.0) < 0:
-        return "頻率和漸入不能是負的"
+        return tr("頻率和漸入不能是負的")
     if not 0.0 <= s.get("ramp_from", 0.2) <= 1.0:
-        return "起始速度要在 0 到 100% 之間"
+        return tr("起始速度要在 0 到 100% 之間")
     if s["wave"] == "bezier" and not (0.0 <= s["bezier"][0] <= 1.0 and 0.0 <= s["bezier"][2] <= 1.0):
-        return "cubic-bezier 的 x1、x2 要在 0 到 1 之間"
+        return tr("cubic-bezier 的 x1、x2 要在 0 到 1 之間")
     keys = s.get("curve")
     if keys is not None and not (isinstance(keys, list) and keys and all(
             isinstance(k, (list, tuple)) and len(k) == 6 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in k)
             for k in keys)):
-        return "曲線的點要是有限的數字"
+        return tr("曲線的點要是有限的數字")
     return None
 
 

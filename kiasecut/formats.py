@@ -8,6 +8,7 @@ and audio_args. Quality is the export dialog's {crf, preset}: each codec maps it
 import subprocess
 
 from . import gpu
+from .i18n import N_, tr
 from .build import find_ffmpeg
 
 STEM_FORMATS = ("wav", "flac", "mp3", "m4a")      # what a stem file (one track's sound) can be
@@ -36,20 +37,20 @@ class Format:
 
 
 FORMATS = (
-    Format("mp4_h264", "MP4 · H.264（最通用）", ".mp4", audio="aac", gpu_codec="h264_nvenc"),
-    Format("mp4_h265", "MP4 · H.265 / HEVC（檔案較小）", ".mp4", audio="aac", gpu_codec="hevc_nvenc"),
-    Format("mov_prores", "MOV · ProRes 422（剪輯用）", ".mov", audio="pcm_s16le"),
-    Format("mov_prores4444", "MOV · ProRes 4444（透明）", ".mov", alpha=True, audio="pcm_s16le", quality=False),
-    Format("mov_qtrle", "MOV · Animation（透明，無損）", ".mov", alpha=True, audio="pcm_s16le", quality=False),
-    Format("mov_png", "MOV · PNG（透明，無損）", ".mov", alpha=True, audio="pcm_s16le", quality=False),
-    Format("webm_vp9", "WebM · VP9（網頁用，可透明）", ".webm", alpha=False, audio="libopus"),
-    Format("mkv_ffv1", "MKV · FFV1（無損封存）", ".mkv", alpha=False, audio="flac", quality=False),
-    Format("gif", "GIF 動圖", ".gif", kind="gif", quality=False),
-    Format("png_seq", "PNG 圖片序列（透明）", ".png", kind="sequence", alpha=True, quality=False),
-    Format("wav", "WAV 音訊（無損）", ".wav", kind="audio", audio="pcm_s16le", quality=False),
-    Format("flac", "FLAC 音訊（無損壓縮）", ".flac", kind="audio", audio="flac", quality=False),
-    Format("mp3", "MP3 音訊", ".mp3", kind="audio", audio="libmp3lame", quality=False),
-    Format("m4a", "M4A / AAC 音訊", ".m4a", kind="audio", audio="aac", quality=False),
+    Format("mp4_h264", N_("MP4 · H.264（最通用）"), ".mp4", audio="aac", gpu_codec="h264_nvenc"),
+    Format("mp4_h265", N_("MP4 · H.265 / HEVC（檔案較小）"), ".mp4", audio="aac", gpu_codec="hevc_nvenc"),
+    Format("mov_prores", N_("MOV · ProRes 422（剪輯用）"), ".mov", audio="pcm_s16le"),
+    Format("mov_prores4444", N_("MOV · ProRes 4444（透明）"), ".mov", alpha=True, audio="pcm_s16le", quality=False),
+    Format("mov_qtrle", N_("MOV · Animation（透明，無損）"), ".mov", alpha=True, audio="pcm_s16le", quality=False),
+    Format("mov_png", N_("MOV · PNG（透明，無損）"), ".mov", alpha=True, audio="pcm_s16le", quality=False),
+    Format("webm_vp9", N_("WebM · VP9（網頁用，可透明）"), ".webm", alpha=False, audio="libopus"),
+    Format("mkv_ffv1", N_("MKV · FFV1（無損封存）"), ".mkv", alpha=False, audio="flac", quality=False),
+    Format("gif", N_("GIF 動圖"), ".gif", kind="gif", quality=False),
+    Format("png_seq", N_("PNG 圖片序列（透明）"), ".png", kind="sequence", alpha=True, quality=False),
+    Format("wav", N_("WAV 音訊（無損）"), ".wav", kind="audio", audio="pcm_s16le", quality=False),
+    Format("flac", N_("FLAC 音訊（無損壓縮）"), ".flac", kind="audio", audio="flac", quality=False),
+    Format("mp3", N_("MP3 音訊"), ".mp3", kind="audio", audio="libmp3lame", quality=False),
+    Format("m4a", N_("M4A / AAC 音訊"), ".m4a", kind="audio", audio="aac", quality=False),
 )
 BY_KEY = {f.key: f for f in FORMATS}
 DEFAULT = "mp4_h264"
@@ -145,4 +146,4 @@ def encoder_name(fmt, size):
         return "NVENC (GPU)" if gpu.nvenc_for(size) else "x264 (CPU)"
     if fmt.key == "mp4_h265":
         return "NVENC HEVC (GPU)" if gpu.nvenc_for(size, "hevc") else "x265 (CPU)"
-    return fmt.label.split("（")[0]
+    return tr(fmt.label).split("（")[0].split(" (")[0]

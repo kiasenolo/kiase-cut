@@ -5,6 +5,7 @@ import random
 
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QPushButton, QSpinBox,
                                QVBoxLayout)
+from ..i18n import tr
 
 DEFAULTS = {"move_x": 15.0, "move_y": 15.0, "rot": 20.0, "scale_lo": 75.0, "scale_hi": 130.0, "stretch": 0.0,
             "differ": True, "force": False, "gap": 20.0, "seed": 1}
@@ -67,7 +68,7 @@ class RandomDialog(QDialog):
         super().__init__(parent)
         self.boxes, self.live, self.commit, self.cancel = boxes, live, commit, cancel
         self.done_ok = False
-        self.setWindowTitle("隨機變形")
+        self.setWindowTitle(tr("隨機變形"))
         p = _last
         lay = QVBoxLayout(self)
         form = QFormLayout()
@@ -84,19 +85,19 @@ class RandomDialog(QDialog):
             s.valueChanged.connect(self.changed)
             self.spins[key] = s
             form.addRow(label, s)
-        add("move_x", "左右移動（±）", 0, 200, " %", "畫面寬度的百分比")
-        add("move_y", "上下移動（±）", 0, 200, " %", "畫面高度的百分比")
-        add("rot", "旋轉（±）", 0, 360, " °")
-        add("scale_lo", "縮放 最小", 1, 1000, " %", "相對於現在的大小")
-        add("scale_hi", "縮放 最大", 1, 1000, " %", "相對於現在的大小")
-        add("stretch", "形變（橫、縱各自 ±）", 0, 100, " %", "橫向、縱向再各自隨機多拉長或壓扁多少；0 則保持比例")
-        self.differ = QCheckBox("每個片段都不一樣")
+        add("move_x", tr("左右移動（±）"), 0, 200, " %", tr("畫面寬度的百分比"))
+        add("move_y", tr("上下移動（±）"), 0, 200, " %", tr("畫面高度的百分比"))
+        add("rot", tr("旋轉（±）"), 0, 360, " °")
+        add("scale_lo", tr("縮放 最小"), 1, 1000, " %", tr("相對於現在的大小"))
+        add("scale_hi", tr("縮放 最大"), 1, 1000, " %", tr("相對於現在的大小"))
+        add("stretch", tr("形變（橫、縱各自 ±）"), 0, 100, " %", tr("橫向、縱向再各自隨機多拉長或壓扁多少；0 則保持比例"))
+        self.differ = QCheckBox(tr("每個片段都不一樣"))
         self.differ.setChecked(p["differ"])
         self.differ.toggled.connect(self.changed)
         form.addRow("", self.differ)
-        self.force = QCheckBox("強制間隔")
-        self.force.setToolTip("選了多個片段時：隨機到片段重疊或靠太近就重抽，直到每個片段之間至少隔著下面的距離（同一個種子結果一樣）；"
-                              "實在排不開就用重疊最少的")
+        self.force = QCheckBox(tr("強制間隔"))
+        self.force.setToolTip(tr("選了多個片段時：隨機到片段重疊或靠太近就重抽，直到每個片段之間至少隔著下面的距離（同一個種子結果一樣）；"
+                              "實在排不開就用重疊最少的"))
         self.force.setChecked(p["force"] and len(boxes) > 1)
         self.force.setEnabled(len(boxes) > 1)
         self.gap = QDoubleSpinBox()
@@ -105,7 +106,7 @@ class RandomDialog(QDialog):
         self.gap.setSuffix(" px")
         self.gap.setValue(p["gap"])
         self.gap.setKeyboardTracking(False)
-        self.gap.setToolTip("1080 高的畫面的像素")
+        self.gap.setToolTip(tr("1080 高的畫面的像素"))
         self.gap.valueChanged.connect(self.changed)
         self.force.toggled.connect(lambda on: (self.differ.setEnabled(not on), self.gap.setEnabled(on), self.changed()))
         self.differ.setEnabled(not self.force.isChecked())
@@ -119,12 +120,12 @@ class RandomDialog(QDialog):
         self.seed.setValue(p["seed"])
         self.seed.setKeyboardTracking(False)
         self.seed.valueChanged.connect(self.changed)
-        dice = QPushButton("🎲 換一個")
+        dice = QPushButton(tr("🎲 換一個"))
         dice.clicked.connect(lambda: self.seed.setValue(random.randrange(1, 1000000)))
         row = QHBoxLayout()
         row.addWidget(self.seed, 1)
         row.addWidget(dice)
-        form.addRow("種子", row)
+        form.addRow(tr("種子"), row)
         lay.addLayout(form)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)

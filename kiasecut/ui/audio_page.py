@@ -37,8 +37,8 @@ US = 1_000_000
 RATE = 48000
 STRIP_W = 104
 KIND_COLOR = {"track": "#3f8a5a", "bus": "#3f6fa8", "master": "#a8473f", "clip": "#b3702f"}
-STRIP_COLORS = (("紅", "#b5433c"), ("橙", "#c2762c"), ("黃", "#c9b23a"), ("綠", "#3f8a5a"), ("青", "#2f8f95"),
-                ("藍", "#3f6fa8"), ("紫", "#7255a8"), ("粉紅", "#a84f83"), ("灰", "#66666e"))
+STRIP_COLORS = ((N_("紅"), "#b5433c"), (N_("橙"), "#c2762c"), (N_("黃"), "#c9b23a"), (N_("綠"), "#3f8a5a"), (N_("青"), "#2f8f95"),
+                (N_("藍"), "#3f6fa8"), (N_("紫"), "#7255a8"), (N_("粉紅"), "#a84f83"), (N_("灰"), "#66666e"))
 SLIDER_STEPS = 1000
 
 
@@ -489,7 +489,7 @@ class Strip(QFrame):
             self.pan = SpinBox()
             self.pan.setDecimals(0)
             self.pan.set_limits(-100, 100, -100, 100)
-            self.pan.setPrefix("聲像 ")
+            self.pan.setPrefix(tr("聲像 "))
             self.pan.edited.connect(self.pan_set)
             lay.addWidget(self.pan)
         row = QHBoxLayout()
@@ -499,7 +499,7 @@ class Strip(QFrame):
         self.fader = Fader(Qt.Vertical)
         self.fader.setRange(round(FADER_LO * 10), round(FADER_HI * 10))
         self.fader.setFocusPolicy(Qt.NoFocus)
-        self.fader.setToolTip("音量；按兩下回到 0 dB")
+        self.fader.setToolTip(tr("音量；按兩下回到 0 dB"))
         self.fader.valueChanged.connect(self.fader_moved)
         self.fader.sliderReleased.connect(lambda: self.fader_done())
         row.addWidget(self.bars, 1)
@@ -513,13 +513,14 @@ class Strip(QFrame):
         if self.kind != "master":
             row = QHBoxLayout()
             row.setSpacing(3)
-            self.mute = small_button("M", "靜音", True, 0)
-            self.solo = small_button("S", "獨奏", True, 0)
-            for b, flag, label, colour in ((self.mute, "muted", "靜音", "#c0504a"), (self.solo, "solo", "獨奏", "#c9a63a")):
+            self.mute = small_button("M", tr("靜音"), True, 0)
+            self.solo = small_button("S", tr("獨奏"), True, 0)
+            for b, flag, label, off, colour in ((self.mute, "muted", N_("靜音"), N_("取消靜音"), "#c0504a"),
+                                                (self.solo, "solo", N_("獨奏"), N_("取消獨奏"), "#c9a63a")):
                 b.setStyleSheet("QPushButton { background: #222226; color: #8e8e94; border: none; padding: 3px; }"
                                 f"QPushButton:checked {{ background: {colour}; color: #000000; }}")
-                b.clicked.connect(lambda on, flag=flag, label=label: page.edit_many(
-                    self.group(), label if on else "取消" + label, soundedit.set_flags, flag, on))
+                b.clicked.connect(lambda on, flag=flag, label=label, off=off: page.edit_many(
+                    self.group(), label if on else off, soundedit.set_flags, flag, on))
                 row.addWidget(b)
             lay.addLayout(row)
         # -- the line from what is selected to this one
@@ -607,19 +608,19 @@ class Strip(QFrame):
         channels = [t for t in group if t[0] != "master"]
         menu = Menu(self)
         if self.kind != "master" and len(group) == 1:
-            menu.addAction("重新命名…", self.rename)
-        colours = menu.addMenu("顏色")
+            menu.addAction(tr("重新命名…"), self.rename)
+        colours = menu.addMenu(tr("顏色", "mixer"))
         for label, colour in STRIP_COLORS:
             pix = QPixmap(14, 14)
             pix.fill(QColor(colour))
-            colours.addAction(QIcon(pix), label, lambda colour=colour: page.color_strips(group, colour))
+            colours.addAction(QIcon(pix), tr(label, "color"), lambda colour=colour: page.color_strips(group, colour))
         colours.addSeparator()
-        colours.addAction("自訂…", lambda: page.ask_color(group))
-        colours.addAction("預設顏色", lambda: page.color_strips(group, None))
+        colours.addAction(tr("自訂…"), lambda: page.ask_color(group))
+        colours.addAction(tr("預設顏色"), lambda: page.color_strips(group, None))
         if channels:
-            menu.addAction("改送到新的 bus", lambda: page.to_new_bus(channels))
+            menu.addAction(tr("改送到新的 bus"), lambda: page.to_new_bus(channels))
         if buses:
-            menu.addAction("刪除 bus" if len(buses) == 1 else f"刪除 {len(buses)} 條 bus", lambda: page.remove_buses(buses))
+            menu.addAction(tr("刪除 bus") if len(buses) == 1 else tr("刪除 {n} 條 bus").format(n=len(buses)), lambda: page.remove_buses(buses))
         menu.exec(self.name.mapToGlobal(at))
 
     def wire_menu(self, at):
@@ -630,18 +631,18 @@ class Strip(QFrame):
         found = [(s, soundedit.route_to(level, s, dest)) for s in sources]
         found = [(s, r) for s, r in found if r is not None]
         menu = Menu(self)
-        only = menu.addAction("只接到這條", lambda: page.edit_many(sources, "只接到這條", soundedit.route_only, dest))
+        only = menu.addAction(tr("只接到這條"), lambda: page.edit_many(sources, "只接到這條", soundedit.route_only, dest))
         only.setEnabled(any(soundedit.can_route(level, s, dest) for s in sources))
         if found:
             first, route = found[0]
-            pre = menu.addAction("推桿前送出", lambda: page.wire_each([s for s, _ in found], "送出位置",
+            pre = menu.addAction(tr("推桿前送出"), lambda: page.wire_each([s for s, _ in found], "送出位置",
                                                                   dest, None, not route.get("pre")))
             pre.setCheckable(True)
             pre.setChecked(bool(route.get("pre")))
-            menu.addAction("送出量回到 0 dB", lambda: page.wire_each([s for s, _ in found], "送出量", dest, 0.0))
+            menu.addAction(tr("送出量回到 0 dB"), lambda: page.wire_each([s for s, _ in found], "送出量", dest, 0.0))
             keyed = curves.is_animated(route.get("gain"))
             here = keyed and edit.key_at(route["gain"], page.level_time()) is not None
-            menu.addAction("移除這裡的關鍵幀" if here else "在播放頭加關鍵幀", lambda: page.edit_target(
+            menu.addAction(tr("移除這裡的關鍵幀") if here else tr("在播放頭加關鍵幀"), lambda: page.edit_target(
                 first, "送出量關鍵幀", soundedit.toggle_route_key, dest, page.level_time()))
         menu.exec(at)
 
@@ -656,7 +657,7 @@ class Strip(QFrame):
 
     def slot_menu(self, widget, at, effect_id):
         menu = Menu(self)
-        menu.addAction("移除", lambda: self.page.edit_target(self.target, "移除聲音效果", soundedit.remove_effect, effect_id))
+        menu.addAction(tr("移除", "mixer"), lambda: self.page.edit_target(self.target, "移除聲音效果", soundedit.remove_effect, effect_id))
         menu.exec(widget.mapToGlobal(at))
 
     # -- showing --------------------------------------------------------------------------------------
@@ -717,8 +718,8 @@ class Strip(QFrame):
         else:
             style = "background: #222226; color: %s; border: 1px solid #3a3a40;" % ("#c8c8ce" if able else "#4a4a50")
         look.set_sheet(self.wire, f"QPushButton {{ {style} padding: 0; }}")
-        self.wire.setToolTip(("拔掉接到這條的線" if found and len(found) == len(sources) else "接到這條")
-                             if able else "會接成迴圈")
+        self.wire.setToolTip((tr("拔掉接到這條的線") if found and len(found) == len(sources) else tr("接到這條"))
+                             if able else tr("會接成迴圈"))
         if found:
             gain = found[0].get("gain", 0.0)
             self.knob.show_value(curves.value(gain, self.page.level_time()), curves.is_animated(gain))
@@ -734,7 +735,7 @@ class Strip(QFrame):
             b.setContextMenuPolicy(Qt.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda at, b=b, eid=e["id"]: self.slot_menu(b, at, eid))
             self.slots.addWidget(b)
-        plus = small_button("＋", "新增效果", width=0)
+        plus = small_button(tr("＋"), tr("新增效果"), width=0)
         plus.clicked.connect(lambda: effect_menu(self, lambda kind: self.page.add_effect(kind, self.target)).exec(
             plus.mapToGlobal(plus.rect().bottomLeft())))
         self.slots.addWidget(plus)
@@ -807,16 +808,16 @@ class AudioPage(QWidget):
         row.addWidget(self.time_label)
         row.addStretch()
         self.play_btn = None
-        for name, tip, fn in (("start", "到開頭（Home）", lambda: win.seek(0)), ("prev", "上一幀（←）", lambda: win.step(-1)),
-                              ("play", "播放 / 暫停（空白鍵）", win.toggle_play), ("next", "下一幀（→）", lambda: win.step(1)),
-                              ("end", "到結尾（End）", lambda: win.seek(win.length - 1))):
+        for name, tip, fn in (("start", tr("到開頭（Home）"), lambda: win.seek(0)), ("prev", tr("上一幀（←）"), lambda: win.step(-1)),
+                              ("play", tr("播放 / 暫停（空白鍵）"), win.toggle_play), ("next", tr("下一幀（→）"), lambda: win.step(1)),
+                              ("end", tr("到結尾（End）"), lambda: win.seek(win.length - 1))):
             b = win.tool(name, tip, fn)
             b.setFocusPolicy(Qt.NoFocus)
             row.addWidget(b)
             if name == "play":
                 self.play_btn = b
         row.addStretch()
-        self.preview_btn = QPushButton("預覽畫面")
+        self.preview_btn = QPushButton(tr("預覽畫面"))
         self.preview_btn.setCheckable(True)
         self.preview_btn.setFocusPolicy(Qt.NoFocus)
         self.preview_btn.setChecked(str(win.settings().value("audio/preview", "true")).lower() not in ("false", "0"))
@@ -1100,7 +1101,7 @@ class AudioPage(QWidget):
         self.edit_many(targets, "混音台顏色", soundedit.set_color, color)
 
     def ask_color(self, targets):
-        color = QColorDialog.getColor(QColor(self.strip_colour(targets[0])), self.win, "顏色")
+        color = QColorDialog.getColor(QColor(self.strip_colour(targets[0])), self.win, tr("顏色", "mixer"))
         if color.isValid():
             self.color_strips(targets, color.name())
 
@@ -1367,10 +1368,10 @@ class AudioPage(QWidget):
         for t in targets:
             self.strips[t] = Strip(self, t)
             self.strip_row.addWidget(self.strips[t])
-        add = QPushButton("＋\nBus")
+        add = QPushButton(tr("＋\nBus"))
         add.setFocusPolicy(Qt.NoFocus)
         add.setFixedSize(40, 60)
-        add.setToolTip("新增一條 bus")
+        add.setToolTip(tr("新增一條 bus"))
         add.clicked.connect(lambda: self.add_bus())
         self.strip_row.addWidget(add, 0, Qt.AlignTop)
         self.strip_row.addStretch()

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLa
                                QVBoxLayout, QWidget)
 
 from .. import curves, toolsdata
+from ..i18n import tr
 from .colorpick import pick_color, qcolor
 from .curve_editor import PRESETS
 from .menukeys import Menu
@@ -224,28 +225,28 @@ class BezierTool(QWidget):
     def __init__(self, root_of):
         super().__init__(None, Qt.Window)
         self.root_of = root_of                           # () -> the KiaseCut root folder (設定 > 根資料夾)
-        self.setWindowTitle("cubic-bezier 編輯器")
+        self.setWindowTitle(tr("cubic-bezier 編輯器"))
         self.resize(760, 560)
         self.field = BezierField()
         self.preview = BezierPreview()
         self.text = QLineEdit()
         self.text.editingFinished.connect(self._typed)
-        copy = QPushButton("複製")
+        copy = QPushButton(tr("複製", "tools"))
         copy.clicked.connect(lambda: self._copy(self.field.v))
         left = QVBoxLayout()
         left.addWidget(self.field, 1)
         left.addWidget(self.preview)
         play = QHBoxLayout()                             # (nothing moves until 播放 is pressed)
-        self.play_btn = QPushButton("▶ 播放")
-        self.play_btn.setToolTip("讓下面的球照這條曲線跑一次（上面藍色的是曲線，下面灰色的是等速）")
+        self.play_btn = QPushButton(tr("▶ 播放"))
+        self.play_btn.setToolTip(tr("讓下面的球照這條曲線跑一次（上面藍色的是曲線，下面灰色的是等速）"))
         self.play_btn.clicked.connect(self.preview.play)
         play.addWidget(self.play_btn)
-        play.addWidget(QLabel("時間長度"))
+        play.addWidget(QLabel(tr("時間長度")))
         self.seconds = QDoubleSpinBox()
         self.seconds.setRange(0.1, 30.0)
         self.seconds.setDecimals(2)
         self.seconds.setSingleStep(0.1)
-        self.seconds.setSuffix(" 秒")
+        self.seconds.setSuffix(tr(" 秒"))
         self.seconds.setValue(self.preview.seconds)
         self.seconds.valueChanged.connect(self._seconds)
         play.addWidget(self.seconds)
@@ -257,7 +258,7 @@ class BezierTool(QWidget):
         left.addLayout(row)
         grid = QGridLayout()
         for i, (name, spec) in enumerate(PRESETS):
-            b = QPushButton(name)
+            b = QPushButton(tr(name))
             b.clicked.connect(lambda _=False, s=spec: self.set_value(s))
             grid.addWidget(b, 0, i)
         left.addLayout(grid)
@@ -265,10 +266,10 @@ class BezierTool(QWidget):
         self.list.itemDoubleClicked.connect(lambda it: self.set_value(it.data(Qt.UserRole)["value"]))
         self.list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)
-        save = QPushButton("儲存目前的曲線…")
+        save = QPushButton(tr("儲存目前的曲線…"))
         save.clicked.connect(self._save)
         right = QVBoxLayout()
-        right.addWidget(QLabel("我的曲線"))
+        right.addWidget(QLabel(tr("我的曲線")))
         right.addWidget(self.list, 1)
         right.addWidget(save)
         lw, rw = QWidget(), QWidget()
@@ -324,7 +325,7 @@ class BezierTool(QWidget):
         self.fill()
 
     def _save(self):
-        name, ok = QInputDialog.getText(self, "儲存曲線", "名稱", text="我的曲線")
+        name, ok = QInputDialog.getText(self, tr("儲存曲線"), tr("名稱"), text="我的曲線")
         if ok and name.strip():
             self._saved(lambda cs: cs.append({"name": name.strip(), "value": list(self.field.v)}))
 
@@ -335,16 +336,16 @@ class BezierTool(QWidget):
         row = self.list.row(it)
         c = it.data(Qt.UserRole)
         menu = Menu(self)
-        menu.addAction("套用", lambda: self.set_value(c["value"]))
-        menu.addAction("複製數值", lambda: self._copy(c["value"]))
-        menu.addAction("用目前的曲線覆寫", lambda: self._saved(lambda cs: cs[row].update(value=list(self.field.v))))
+        menu.addAction(tr("套用"), lambda: self.set_value(c["value"]))
+        menu.addAction(tr("複製數值"), lambda: self._copy(c["value"]))
+        menu.addAction(tr("用目前的曲線覆寫"), lambda: self._saved(lambda cs: cs[row].update(value=list(self.field.v))))
 
         def rename():
-            name, ok = QInputDialog.getText(self, "重新命名", "名稱", text=c["name"])
+            name, ok = QInputDialog.getText(self, tr("重新命名"), tr("名稱"), text=c["name"])
             if ok and name.strip():
                 self._saved(lambda cs: cs[row].update(name=name.strip()))
-        menu.addAction("重新命名…", rename)
-        menu.addAction("刪除", lambda: self._saved(lambda cs: cs.pop(row)))
+        menu.addAction(tr("重新命名…"), rename)
+        menu.addAction(tr("刪除"), lambda: self._saved(lambda cs: cs.pop(row)))
         menu.exec(self.list.viewport().mapToGlobal(pos))
 
 
@@ -353,7 +354,7 @@ class Swatch(QPushButton):
         super().__init__()
         self.col = col
         self.setFixedSize(40, 40)
-        self.setToolTip(col + "（按一下複製；右鍵：修改、刪除）")
+        self.setToolTip(col + tr("（按一下複製；右鍵：修改、刪除）"))
         c = qcolor(col)
         self.setStyleSheet(f"background: {c.name()}; border: 1px solid #555; border-radius: 0;")
 
@@ -362,13 +363,13 @@ class PaletteTool(QWidget):
     def __init__(self, root_of):
         super().__init__(None, Qt.Window)
         self.root_of = root_of
-        self.setWindowTitle("調色盤")
+        self.setWindowTitle(tr("調色盤"))
         self.resize(720, 480)
         self.cards = []
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._shown)
         buttons = QHBoxLayout()
-        for text, fn in (("新增色卡", self._new), ("匯入…", self._import), ("匯出…", self._export), ("刪除", self._delete)):
+        for text, fn in ((tr("新增色卡"), self._new), (tr("匯入…"), self._import), (tr("匯出…"), self._export), (tr("刪除"), self._delete)):
             b = QPushButton(text)
             b.clicked.connect(fn)
             buttons.addWidget(b)
@@ -378,20 +379,20 @@ class PaletteTool(QWidget):
         self.name = QLineEdit()
         self.name.editingFinished.connect(self._renamed)
         self.info = QPlainTextEdit()
-        self.info.setPlaceholderText("Info：這張色卡的說明（用在哪裡、出處…）")
+        self.info.setPlaceholderText(tr("Info：這張色卡的說明（用在哪裡、出處…）"))
         self.info.setFixedHeight(80)
         self.info.textChanged.connect(self._info_changed)
         self.colors = QWidget()
         self.grid = QGridLayout(self.colors)
         self.grid.setAlignment(Qt.AlignLeft | Qt.AlignTop)
-        add = QPushButton("＋ 新增顏色")
+        add = QPushButton(tr("＋ 新增顏色"))
         add.clicked.connect(self._add_color)
         right = QVBoxLayout()
-        right.addWidget(QLabel("名稱"))
+        right.addWidget(QLabel(tr("名稱")))
         right.addWidget(self.name)
         right.addWidget(QLabel("Info"))
         right.addWidget(self.info)
-        right.addWidget(QLabel("顏色"))
+        right.addWidget(QLabel(tr("顏色")))
         right.addWidget(self.colors, 1)
         right.addWidget(add)
         lw, rw = QWidget(), QWidget()
@@ -450,7 +451,7 @@ class PaletteTool(QWidget):
             self.fill(c["file"])
 
     def _new(self):
-        name, ok = QInputDialog.getText(self, "新增色卡", "名稱", text="我的色卡")
+        name, ok = QInputDialog.getText(self, tr("新增色卡"), tr("名稱"), text="我的色卡")
         if ok and name.strip():
             path = toolsdata.save_card(self.root_of(), {"name": name.strip(), "info": "", "colors": []})
             self.fill(path)
@@ -471,7 +472,7 @@ class PaletteTool(QWidget):
         c = self.card()
         if c is None:
             return
-        col = pick_color(self, QColor(c["colors"][-1] if c["colors"] else "#ffffff"), "新增顏色", alpha=True)
+        col = pick_color(self, QColor(c["colors"][-1] if c["colors"] else "#ffffff"), tr("新增顏色"), alpha=True)
         if col is not None:
             c["colors"].append(col.name(QColor.HexRgb) if col.alpha() == 255 else
                                col.name(QColor.HexRgb) + f"{col.alpha():02x}")
@@ -480,31 +481,31 @@ class PaletteTool(QWidget):
     def _color_menu(self, k, swatch, pos):
         c = self.card()
         menu = Menu(self)
-        menu.addAction("複製 HEX", lambda: QGuiApplication.clipboard().setText(c["colors"][k]))
+        menu.addAction(tr("複製 HEX"), lambda: QGuiApplication.clipboard().setText(c["colors"][k]))
 
         def change():
-            col = pick_color(self, qcolor(c["colors"][k]), "修改顏色", alpha=True, anchor=swatch)
+            col = pick_color(self, qcolor(c["colors"][k]), tr("修改顏色"), alpha=True, anchor=swatch)
             if col is not None:
                 c["colors"][k] = col.name(QColor.HexRgb) + ("" if col.alpha() == 255 else f"{col.alpha():02x}")
                 self._keep(refill=True)
-        menu.addAction("修改…", change)
-        menu.addAction("刪除", lambda: (c["colors"].pop(k), self._keep(refill=True)))
+        menu.addAction(tr("修改…"), change)
+        menu.addAction(tr("刪除"), lambda: (c["colors"].pop(k), self._keep(refill=True)))
         menu.exec(swatch.mapToGlobal(pos))
 
     def _delete(self):
         c = self.card()
-        if c is not None and QMessageBox.question(self, "刪除色卡", f"刪除色卡「{c['name']}」？") == QMessageBox.Yes:
+        if c is not None and QMessageBox.question(self, tr("刪除色卡"), tr("刪除色卡「{name}」？").format(name=c['name'])) == QMessageBox.Yes:
             toolsdata.delete_card(c)
             self.fill()
 
     def _import(self):
-        path, _ = QFileDialog.getOpenFileName(self, "匯入色卡", "", "色卡 (*.json);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("匯入色卡"), "", tr("色卡 (*.json);;All files (*)"))
         if not path:
             return
         try:
             colors = toolsdata.import_colors(path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "匯入色卡", str(exc))
+            QMessageBox.warning(self, tr("匯入色卡"), str(exc))
             return
         name = os.path.splitext(os.path.basename(path))[0]
         self.fill(toolsdata.save_card(self.root_of(), {"name": name, "info": "", "colors": colors}))
@@ -513,10 +514,10 @@ class PaletteTool(QWidget):
         c = self.card()
         if c is None:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "匯出色卡", c["name"] + ".json", "色卡 (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("匯出色卡"), c["name"] + ".json", tr("色卡 (*.json)"))
         if path:
             try:
                 toolsdata.export_colors(c, path)
             except OSError as exc:
-                QMessageBox.warning(self, "匯出色卡", str(exc))
+                QMessageBox.warning(self, tr("匯出色卡"), str(exc))
 

@@ -36,6 +36,7 @@ frame). It reaches the layer as layer["place"] (the renderers draw the picture t
 import os
 
 from . import assets, curves, expr, fx, lfo, mapping, project, svgimage, textvars
+from .i18n import tr
 
 ICON = "❖"
 KINDS = {"text": "文字", "number": "數字", "color": "顏色", "image": "圖片", "visible": "勾選"}
@@ -207,18 +208,18 @@ def number_info(c, prop):
     if group == "asset":
         info = assets.FIELD_INFO[key]
         lo, hi = assets.hard_range(key)
-        return info[0], float(assets._DEFAULTS.get(key, info[2])), 1, lo, hi
+        return tr(info[0], "node"), float(assets._DEFAULTS.get(key, info[2])), 1, lo, hi
     if group.startswith("fx:"):                          # a filter's own number: "fx:<effect id>.<name>"
         e = _effect_of(c, group[3:])
         d = fx.def_of(e)
         q = next(q for q in d.params if q.name == key)
-        return f"{d.name}·{q.label}", float(q.default), 1, None, None
+        return f"{fx.words(d, d.name)}·{fx.words(d, q.label)}", float(q.default), 1, None, None
     if group.startswith("tvar:"):                        # a text variable's value
-        return "變數 " + group[5:], 0.0, 1, None, None
+        return tr("變數 {name}").format(name=group[5:]), 0.0, 1, None, None
     if group == "params":                                # a component instance's own value
         p = param(c["compound"], key)
         return p["name"], 0.0, 1, None, None
-    return NUMBERS[prop]
+    return (tr(NUMBERS[prop][0], "inspector"), *NUMBERS[prop][1:])
 
 
 def _effect_of(c, eid):
@@ -277,20 +278,20 @@ def number_prop_for(c, group, key):
 def prop_label(c, prop):
     """What prop of layer c is called (a shape's colour is its 填充顏色)."""
     if not prop_alive(c, prop):
-        return "（已刪除的參數）" if is_inst_prop(prop) or prop.startswith("params.") else "（已刪除的效果）"
+        return tr("（已刪除的參數）") if is_inst_prop(prop) or prop.startswith("params.") else tr("（已刪除的效果）")
     if is_inst_prop(prop):
         return param(c["compound"], prop.split(":", 2)[2])["name"]
     if is_check_prop(prop):
         e = _effect_of(c, prop.split(":", 1)[1].split(".")[0])
         d = fx.def_of(e)
         if prop.startswith(FX_ON):
-            return f"{d.name}（開／關）"
-        return f"{d.name}·{next(q for q in d.params if q.name == prop.split('.', 1)[1]).label}"
+            return tr("{name}（開／關）").format(name=fx.words(d, d.name))
+        return f"{fx.words(d, d.name)}·{fx.words(d, next(q for q in d.params if q.name == prop.split('.', 1)[1]).label)}"
     if "." in prop:
         return number_info(c, prop)[0]
     if prop == "color" and c is not None and "fill" in assets.fields_of((c.get("asset") or {}).get("family")):
-        return "填充顏色"
-    return PROPS[prop][1]
+        return tr("填充顏色")
+    return tr(PROPS[prop][1], "prop")
 
 
 def layer_index(comp):

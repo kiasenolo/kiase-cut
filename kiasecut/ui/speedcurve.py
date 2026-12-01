@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .. import project
+from ..i18n import tr
 
 LO, HI = math.log(project.CURVE_MIN), math.log(project.CURVE_MAX)
 GRID = (0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0)
@@ -134,8 +135,8 @@ class SpeedCurveEditor(QWidget):
         self.span_us = 0.0                               # the part of the source the clip plays
         self.length = QLabel()
         self.length.setStyleSheet("color: #9a9aa0;")
-        reset = QPushButton("重設")
-        reset.setToolTip("全部回到 1x")
+        reset = QPushButton(tr("重設"))
+        reset.setToolTip(tr("全部回到 1x"))
         reset.clicked.connect(lambda: self.curveChosen.emit([[u, 1.0] for u, _s in self.field.points]))
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
@@ -157,5 +158,4 @@ class SpeedCurveEditor(QWidget):
         self._show_length(self.field.points)
 
     def _show_length(self, points):
-        self.length.setText(f"長度 {self.span_us / project.curve_mean(points) / 1_000_000:.2f} 秒"
-                            f"（平均 {project.curve_mean(points):.2f}x）")
+        self.length.setText(tr("長度 {v:.2f} 秒（平均 {v2:.2f}x）").format(v=self.span_us / project.curve_mean(points) / 1_000_000, v2=project.curve_mean(points)))

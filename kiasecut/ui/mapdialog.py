@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpin
                                QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from .. import mapping
+from ..i18n import tr
 from .curvefield import CurveField
 from .tools import BezierField
 
@@ -49,7 +50,7 @@ class CurvePreview(QWidget):
         m = self.m
         if mapping.check(m):
             p.setPen(QColor("#ff7a7a"))
-            p.drawText(area, Qt.AlignCenter, "（這個映射算不出來）")
+            p.drawText(area, Qt.AlignCenter, tr("（這個映射算不出來）"))
             return
         lo, hi = (m["in"] if m["mode"] != "direct" else (0.0, 1.0))
         pts = [(lo + (hi - lo) * i / 96, mapping.apply(m, lo + (hi - lo) * i / 96, self.env)) for i in range(97)]
@@ -98,23 +99,23 @@ class MapDialog(QDialog):
                                              "bezier": m["bezier"], "curve": m.get("curve"), "js": m.get("js") or mapping.DEFAULT_JS}.items()})
         self.src = m["src"]
         lay = QVBoxLayout(self)
-        head = QLabel(f"數字跟著{src_label}走。選它的值怎麼變成這個數字：")
+        head = QLabel(tr("數字跟著{src_label}走。選它的值怎麼變成這個數字：").format(src_label=src_label))
         head.setWordWrap(True)
         lay.addWidget(head)
         self.form = QFormLayout()
         self.mode = QComboBox()
         for k, name in mapping.MODES:
-            self.mode.addItem(name, k)
+            self.mode.addItem(tr(name), k)
         self.mode.setCurrentIndex(self.mode.findData(m["mode"]))
-        self.form.addRow("映射方式", self.mode)
+        self.form.addRow(tr("映射方式"), self.mode)
         self.in_lo, self.in_hi = spin(m["in"][0]), spin(m["in"][1])
         self.out_lo, self.out_hi = spin(m["out"][0]), spin(m["out"][1])
         if out_hint is not None and m["mode"] == "direct":
             self.out_lo.setValue(out_hint[0])
             self.out_hi.setValue(out_hint[1])
         self.rows = {}
-        for key, label, (a, b) in (("in", f"{src_label}的最小值 | 最大值", (self.in_lo, self.in_hi)),
-                                   ("out", "數字的最小值 | 最大值", (self.out_lo, self.out_hi))):
+        for key, label, (a, b) in (("in", tr("{src_label}的最小值 | 最大值").format(src_label=src_label), (self.in_lo, self.in_hi)),
+                                   ("out", tr("數字的最小值 | 最大值"), (self.out_lo, self.out_hi))):
             box = QWidget()
             hl = QHBoxLayout(box)
             hl.setContentsMargins(0, 0, 0, 0)
@@ -129,19 +130,19 @@ class MapDialog(QDialog):
         for s in self.bz:
             hl.addWidget(s)
         self.presets = QComboBox()
-        self.presets.addItem("預設曲線…", None)
+        self.presets.addItem(tr("預設曲線…"), None)
         for name, v in mapping.BEZIER_PRESETS:
-            self.presets.addItem(name, v)
+            self.presets.addItem(tr(name), v)
         self.fill_saved()
-        keep = QPushButton("存成我的曲線…")
-        keep.setToolTip("把現在這條曲線存進 工具 > cubic-bezier 編輯器 的「我的曲線」")
+        keep = QPushButton(tr("存成我的曲線…"))
+        keep.setToolTip(tr("把現在這條曲線存進 工具 > cubic-bezier 編輯器 的「我的曲線」"))
         keep.clicked.connect(self._keep)
         row = QWidget()
         pl = QHBoxLayout(row)
         pl.setContentsMargins(0, 0, 0, 0)
         pl.addWidget(self.presets, 1)
         pl.addWidget(keep)
-        self.form.addRow("曲線預設", row)
+        self.form.addRow(tr("曲線預設"), row)
         self.form.addRow("cubic-bezier (x1, y1, x2, y2)", box)
         self.rows["bezier"] = (box, self.form.labelForField(box))
         self.rows["presets"] = (row, self.form.labelForField(row))
@@ -156,11 +157,11 @@ class MapDialog(QDialog):
         self.field = BezierField()                         # (the curve's own editor: drag its two handles)
         self.field.setMinimumSize(240, 380)
         self.field.set_value(m["bezier"])
-        self.field.setToolTip("拖曳兩個圓點調整曲線（y 可以超出 0 - 1，會有回彈）")
+        self.field.setToolTip(tr("拖曳兩個圓點調整曲線（y 可以超出 0 - 1，會有回彈）"))
         self.cfield = CurveField()                         # (a curve of any number of points: its own mode, and what curve(x) reads)
         self.cfield.set_value(m["curve"])
         self.cfield.setMinimumWidth(240)
-        self.cfield.setToolTip("拖曳點調整曲線，點一下新增點，Delete 刪除；點可以拖過其他的點，其他的點會留著")
+        self.cfield.setToolTip(tr("拖曳點調整曲線，點一下新增點，Delete 刪除；點可以拖過其他的點，其他的點會留著"))
         pic = QHBoxLayout()
         pic.addWidget(self.preview, 1)
         pic.addWidget(self.field, 1)
@@ -185,13 +186,13 @@ class MapDialog(QDialog):
     def fill_saved(self):
         """The curves of 我的曲線 after the built-in ones."""
         for i in range(self.presets.count() - 1, 0, -1):
-            if self.presets.itemText(i).startswith("我的："):
+            if self.presets.itemText(i).startswith(tr("我的：")):
                 self.presets.removeItem(i)
         for c in saved_curves():
-            self.presets.addItem("我的：" + c["name"], tuple(c["value"]))
+            self.presets.addItem(tr("我的：") + c["name"], tuple(c["value"]))
 
     def _keep(self):
-        name, ok = QInputDialog.getText(self, "存成我的曲線", "曲線的名字：")
+        name, ok = QInputDialog.getText(self, tr("存成我的曲線"), tr("曲線的名字："))
         if ok and name.strip():
             save_curve(name.strip(), [s.value() for s in self.bz])
             self.fill_saved()

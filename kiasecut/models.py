@@ -14,6 +14,7 @@ import struct
 import urllib.parse
 
 import numpy as np
+from .i18n import tr
 
 EXTS = (".obj", ".gltf", ".glb")
 SUFFIX = ".kmodel"
@@ -38,7 +39,7 @@ def _beside(folder, name):
     """The file a model names, which has to be relative to the model's own folder."""
     name = name.replace("\\", "/")
     if "://" in name or os.path.isabs(name) or (len(name) > 1 and name[1] == ":"):
-        raise ModelError(f"模型指向外面的檔案：{name}")
+        raise ModelError(tr("模型指向外面的檔案：{name}").format(name=name))
     return os.path.join(folder, name)
 
 
@@ -137,20 +138,20 @@ def read_obj(path):
                     made.append((corners[0], corners[i], corners[i + 1]))
                     total += 1
                 if total > MOST_TRIANGLES:
-                    raise ModelError(f"模型的三角面超過 {MOST_TRIANGLES:,} 個")
+                    raise ModelError(tr("模型的三角面超過 {MOST_TRIANGLES:,} 個").format(MOST_TRIANGLES=MOST_TRIANGLES))
             elif key == "usemtl":
                 current = " ".join(parts[1:])
             elif key == "mtllib":
                 materials.update(_read_mtl(_beside(os.path.dirname(path), line.split(None, 1)[1].strip())))
     if not total:
-        raise ModelError("檔案裡沒有任何面")
+        raise ModelError(tr("檔案裡沒有任何面"))
     points, colours = np.array(points, float), np.array(colours, float)
     pieces = []
     for name, tris in groups.items():
         index = np.array(tris, np.int64)                               # (n, 3 corners, (v, vt, vn))
         vi, ti, ni = index[..., 0], index[..., 1], index[..., 2]
         if vi.min() < 0 or vi.max() >= len(points):
-            raise ModelError("面用到了不存在的頂點")
+            raise ModelError(tr("面用到了不存在的頂點"))
         m = materials.get(name) or {"color": None, "alpha": 1.0, "texture": None, "metallic": 0.0, "roughness": 0.5}
         pos = points[vi]
         if normals and ni.min() >= 0 and ni.max() < len(normals):
@@ -188,7 +189,7 @@ class _Gltf:
         binary = None
         if raw[:4] == b"glTF":
             if struct.unpack_from("<I", raw, 4)[0] != 2:
-                raise ModelError("只支援 glTF 2.0")
+                raise ModelError(tr("只支援 glTF 2.0"))
             at, chunks = 12, {}
             while at + 8 <= len(raw):
                 length, kind = struct.unpack_from("<I4s", raw, at)
@@ -196,14 +197,14 @@ class _Gltf:
                 at += 8 + length
             doc, binary = chunks.get(b"JSON"), chunks.get(b"BIN\x00")
             if doc is None:
-                raise ModelError("GLB 檔案壞了")
+                raise ModelError(tr("GLB 檔案壞了"))
             raw = doc
         self.doc = json.loads(raw.decode("utf-8-sig"))
         if str((self.doc.get("asset") or {}).get("version", "")).split(".")[0] != "2":
-            raise ModelError("只支援 glTF 2.0")
+            raise ModelError(tr("只支援 glTF 2.0"))
         for ext in self.doc.get("extensionsRequired") or []:
             if ext in ("KHR_draco_mesh_compression", "EXT_meshopt_compression"):
-                raise ModelError(f"不支援壓縮過的 glTF（{ext}）；匯出時請關掉壓縮")
+                raise ModelError(tr("不支援壓縮過的 glTF（{ext}）；匯出時請關掉壓縮").format(ext=ext))
         self.buffers = [self.uri(b["uri"]) if "uri" in b else binary for b in self.doc.get("buffers") or []]
 
     def uri(self, uri):
@@ -222,14 +223,14 @@ class _Gltf:
         a = self.doc["accessors"][i]
         kind, size, count = _TYPES[a["componentType"]], _SIZES[a["type"]], a["count"]
         if count > MOST_TRIANGLES * 3:
-            raise ModelError(f"模型的三角面超過 {MOST_TRIANGLES:,} 個")
+            raise ModelError(tr("模型的三角面超過 {MOST_TRIANGLES:,} 個").format(MOST_TRIANGLES=MOST_TRIANGLES))
         item = size * np.dtype(kind).itemsize
         if "bufferView" in a:
             data, stride = self.view(a["bufferView"])
             start, stride = a.get("byteOffset", 0), stride or item
             raw = np.frombuffer(data, np.uint8)
             if count and start + stride * (count - 1) + item > len(raw):
-                raise ModelError("glTF 的資料不完整")
+                raise ModelError(tr("glTF 的資料不完整"))
             rows = start + np.arange(count)[:, None] * stride + np.arange(item)[None, :]
             out = np.frombuffer(raw[rows].tobytes(), kind).reshape(count, size)
         else:
@@ -342,10 +343,10 @@ def read_gltf(path):
             if not len(tris):
                 continue
             if tris.min() < 0 or tris.max() >= len(points):
-                raise ModelError("面用到了不存在的頂點")
+                raise ModelError(tr("面用到了不存在的頂點"))
             total += len(tris)
             if total > MOST_TRIANGLES:
-                raise ModelError(f"模型的三角面超過 {MOST_TRIANGLES:,} 個")
+                raise ModelError(tr("模型的三角面超過 {MOST_TRIANGLES:,} 個").format(MOST_TRIANGLES=MOST_TRIANGLES))
             m = g.material(prim.get("material"))
             turn = world[:3, :3]
             pos = (points @ turn.T + world[:3, 3])[tris]
@@ -370,7 +371,7 @@ def read_gltf(path):
             pieces.append({"data": data, "texture": m["texture"], "metallic": m["metallic"], "roughness": m["roughness"],
                            "cutoff": m["cutoff"]})
     if not pieces:
-        raise ModelError("檔案裡沒有任何面")
+        raise ModelError(tr("檔案裡沒有任何面"))
     return pieces
 
 
@@ -380,9 +381,9 @@ def read(path):
     except ModelError:
         raise
     except OSError as exc:
-        raise ModelError(f"讀不到檔案：{exc}") from None
+        raise ModelError(tr("讀不到檔案：{exc}").format(exc=exc)) from None
     except (ValueError, KeyError, IndexError, TypeError, struct.error) as exc:
-        raise ModelError(f"模型檔的內容看不懂（{type(exc).__name__}: {exc}）") from None
+        raise ModelError(tr("模型檔的內容看不懂（{name}: {exc}）").format(name=type(exc).__name__, exc=exc)) from None
 
 
 # -- .kmodel ---------------------------------------------------------------------------------------------------------------------
@@ -407,11 +408,11 @@ def convert(path, folder):
     pieces = read(path)
     every = np.concatenate([p["data"][:, :3] for p in pieces])
     if not np.isfinite(every).all():
-        raise ModelError("模型裡有不是數字的座標")
+        raise ModelError(tr("模型裡有不是數字的座標"))
     lo, hi = every.min(axis=0), every.max(axis=0)
     longest = float((hi - lo).max())
     if longest <= 0:
-        raise ModelError("模型沒有大小")
+        raise ModelError(tr("模型沒有大小"))
     size = [float(x) for x in (hi - lo) / longest]
     arrays, meta, textures = {}, [], {}
     for i, p in enumerate(pieces):
@@ -456,7 +457,7 @@ def load(path):
     try:
         stamp = os.path.getmtime(path)
     except OSError:
-        raise ModelError(f"找不到模型檔：{os.path.basename(path)}") from None
+        raise ModelError(tr("找不到模型檔：{v}").format(v=os.path.basename(path))) from None
     got = _loaded.get(path)
     if got is None or got[0] != stamp:
         try:
@@ -471,7 +472,7 @@ def load(path):
                         pictures[name] = None if img.isNull() else img
                     pieces.append(dict(m, data=z[f"mesh{i}"], texture=pictures.get(name) if name else None))
         except (OSError, ValueError, KeyError) as exc:
-            raise ModelError(f"模型檔壞了：{os.path.basename(path)}（{exc}）") from None
+            raise ModelError(tr("模型檔壞了：{v}（{exc}）").format(v=os.path.basename(path), exc=exc)) from None
         while len(_loaded) >= MAX_LOADED:
             _loaded.pop(next(iter(_loaded)))
         got = _loaded[path] = (stamp, {"size": meta["size"], "pieces": pieces})

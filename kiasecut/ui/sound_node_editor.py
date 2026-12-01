@@ -227,7 +227,7 @@ class NodeItem(QGraphicsItem):
             if row.name == "rack":              # (全局參數: which one, and what it reads)
                 source = (node.get("expr") or {}).get("value")
                 got = soundfx.followed(node, "value", 0.0, t, names)
-                row.text = f"{sound_follow.said(source)}　{got:.4g}" if source else tr("（沒有選）")
+                row.text = tr("{v}　{got:.4g}").format(v=sound_follow.said(source), got=got) if source else tr("（沒有選）")
             elif row.name == "channel":
                 row.text = self.editor.channel_name(node.get("channel"))
             elif row.name == "band":
@@ -294,7 +294,7 @@ class NodeItem(QGraphicsItem):
         for i, ((label, _), at) in enumerate(zip(soundnodes.outputs(self.node), self.out_at)):
             label = say(self.node, label)
             if i < len(self.results) and self.results[i]:   # (a number node: what it gives, by its output)
-                label = f"{label}　{self.results[i]}"
+                label = tr("{label}　{v}").format(label=label, v=self.results[i])
             p.drawText(QRectF(8, at.y() - ROW / 2, self.w - 18, ROW), Qt.AlignVCenter | Qt.AlignRight, label)
         for i, ((label, _), at) in enumerate(zip(soundnodes.inputs(self.node), self.in_at)):
             p.drawText(QRectF(11, at.y() - ROW / 2, self.w - 18, ROW), Qt.AlignVCenter | Qt.AlignLeft, input_text(self.node, i, label))
@@ -1179,7 +1179,7 @@ class SoundNodeEditor(QWidget):
         menu = Menu(self)
         win, address = self.page.win, f"{self.eid}/{nid}"
 
-        def put(source, label="全局參數節點"):
+        def put(source, label=N_("全局參數節點")):
             win.apply_root(label, lambda root: soundedit.bind(root, win.container(root), self.target, address,
                                                               "value", source))
             self.refresh()
@@ -1192,7 +1192,7 @@ class SoundNodeEditor(QWidget):
                 parts = menu.addMenu(name)
                 for i, axis in enumerate("XYZ"[:rack.SIZES[kind]]):
                     part = f"{name}[{i}]"
-                    parts.addAction(f"{axis}　{part}", lambda part=part: put(part))
+                    parts.addAction(tr("{axis}　{part}").format(axis=axis, part=part), lambda part=part: put(part))
 
         def new():
             made = win.ask_rack_name()

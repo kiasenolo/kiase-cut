@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout,
                                QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget)
 
 from .. import assets, components, curves, edit, fx, soundfx, textvars
+from ..i18n import tr
 from . import touch, viewglide, wheel
 from .inspector import PARAMS, PLACE_ROWS, SpinBox
 from .toolbarscroll import ToolbarScroll
@@ -52,41 +53,44 @@ def param_rows(c):
     """(group, key, label, factor, default) of every parameter clip c can animate."""
     out = []
     if c.get("transform") is not None:
-        out += [("transform", r[0], r[1], r[6], r[7]) for r in PARAMS["transform"]
+        out += [("transform", r[0], tr(r[1], "inspector"), r[6], r[7]) for r in PARAMS["transform"]
                 if r[0] != "scale_y" or "scale_y" in c["transform"]]       # (absent: Y follows X)
     if c.get("asset"):                                  # a built-in asset's numbers (assets.py)
-        out += [("asset", f, "素材" + assets.FIELD_INFO[f][0], 1, assets.clean(f, None))
+        out += [("asset", f, tr("素材{name}").format(name=tr(assets.FIELD_INFO[f][0], "node")), 1, assets.clean(f, None))
                 for f in assets.fields_of(c["asset"].get("family")) if assets.FIELD_INFO[f][1] == "number"]
     if c.get("text"):
-        out += [("text", r[0], r[1], r[6], r[7]) for r in PARAMS["text"]]
-        out.append(("text", "color", "文字顏色", 1, [1.0, 1.0, 1.0]))
-        out += [("tvar:" + v["name"], "value", "變數 " + v["name"], 1, textvars.default_value(v["kind"]))
+        out += [("text", r[0], tr(r[1], "inspector"), r[6], r[7]) for r in PARAMS["text"]]
+        out.append(("text", "color", tr("文字顏色"), 1, [1.0, 1.0, 1.0]))
+        out += [("tvar:" + v["name"], "value", tr("變數 {name}").format(name=v["name"]), 1, textvars.default_value(v["kind"]))
                 for v in textvars.variables(c["text"]) if v["kind"] in ("number", "float", "time", "color")]
     if c.get("mask"):
-        out += [("mask", r[0], "遮罩" + r[1], r[6], r[7]) for r in PARAMS["mask"]]
+        out += [("mask", r[0], tr("遮罩{name}").format(name=tr(r[1], "mask")), r[6], r[7]) for r in PARAMS["mask"]]
     if "volume" in c:
-        out.append(("clip", "volume", "音量 %", 100, 1.0))
+        out.append(("clip", "volume", tr("音量 %"), 100, 1.0))
     for e in c.get("effects") or []:                    # the numbers of the clip's filters and their masks
         d = fx.def_of(e)
         said = fx.words(d, d.name)
         name = said if len(c["effects"]) == 1 else f"{said} #{c['effects'].index(e) + 1}"
-        out.append(("fxmix:" + e["id"], "mix", f"{name}·混合程度 %", 100, 1.0))
+        out.append(("fxmix:" + e["id"], "mix", tr("{name}·混合程度 %").format(name=name), 100, 1.0))
         for p in d.params:
             if p.type in ("float", "int"):
                 out.append(("fx:" + e["id"], p.name, f"{name}·{fx.words(d, p.label)}", 1, p.default))
         if e.get("mask"):
-            out += [("fxmask:" + e["id"], r[0], f"{name}·遮罩{r[1]}", r[6], r[7]) for r in PARAMS["mask"]]
+            out += [("fxmask:" + e["id"], r[0], tr("{name}·遮罩{what}").format(name=name, what=tr(r[1], "mask")), r[6], r[7])
+                    for r in PARAMS["mask"]]
         for n in e.get("sources") or {}:               # where its colours' pictures sit
             label = next((fx.words(d, p.label) for p in d.params if p.name == n), n)
-            out += [(f"fxsrc:{e['id']}:{n}", r[0], f"{name}·{label}來源{r[1]}", r[6], r[7]) for r in PARAMS["mask"]
+            out += [(f"fxsrc:{e['id']}:{n}", r[0], tr("{name}·{label}來源{what}").format(name=name, label=label, what=tr(r[1], "mask")),
+                     r[6], r[7]) for r in PARAMS["mask"]
                     if r[0] in edit.SOURCE_FIELDS]
             if e.get("filter") == fx.GRAPH:            # (a node's anchor, 錨點)
-                out += [(f"fxsrc:{e['id']}:{n}", k, f"{name}·{label}來源錨點 {k[-1].upper()}", 1, 0.0) for k in ("anchor_x", "anchor_y")]
+                out += [(f"fxsrc:{e['id']}:{n}", k, tr("{name}·{label}來源錨點 {axis}").format(name=name, label=label, axis=k[-1].upper()),
+                         1, 0.0) for k in ("anchor_x", "anchor_y")]
     for p in components.params(components.of_clip(c)):  # where a component's pictures sit (元件參數)
         if p["kind"] == "number":
             out.append(("params", p["id"], p["name"], 1, components.default(c["compound"], p)))
         if p["kind"] == "image":
-            out += [("place:" + p["id"], r[0], f"{p['name']}·{'位置' if r[0] in ('cx', 'cy') else '大小'} {r[1]}",
+            out += [("place:" + p["id"], r[0], f"{p['name']}·{tr('位置', 'inspector') if r[0] in ('cx', 'cy') else tr('大小', 'inspector')} {tr(r[1], 'inspector')}",
                      r[6], r[7]) for r in PLACE_ROWS]
     out += soundfx.clip_rows(c.get("sound_effects"))
     return out
@@ -374,10 +378,10 @@ class CurveCanvas(QWidget):
         p.restore()
         if not self.curves:
             p.setPen(QColor("#9a9aa0"))
-            p.drawText(area, Qt.AlignCenter, "在上方勾選要顯示的參數")
+            p.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, tr("在上方勾選要顯示的參數"))
         elif not any(c["keys"] for c in self.curves):
             p.setPen(QColor("#9a9aa0"))
-            p.drawText(area, Qt.AlignCenter, "沒有關鍵幀：在曲線區雙擊，或按「在播放頭新增」")
+            p.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, tr("沒有關鍵幀：在曲線區雙擊，或按「在播放頭新增」"))
 
     # -- mouse ------------------------------------------------------------------------------------
     def _hit(self, pos):
@@ -721,17 +725,17 @@ class CurveEditor(QWidget):
         lay = QVBoxLayout(rest)
         lay.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout()
-        self.norm = QCheckBox("正規化")
-        self.norm.setToolTip("每條曲線拉到同樣高度；取消則共用一個數值軸")
+        self.norm = QCheckBox(tr("正規化"))
+        self.norm.setToolTip(tr("每條曲線拉到同樣高度；取消則共用一個數值軸"))
         self.norm.setChecked(True)
         self.norm.toggled.connect(lambda on: self.canvas.set_normalize(on))
-        only = QPushButton("只看有關鍵幀的")
+        only = QPushButton(tr("只看有關鍵幀的"))
         only.clicked.connect(self._only_animated)
-        fit = QPushButton("全部顯示")
+        fit = QPushButton(tr("全部顯示"))
         fit.clicked.connect(lambda: self.canvas.fit())
         top.addWidget(self.norm)
         self.typing = False                 # a value is being typed (set, not moved, on 批量's keys)
-        self.batch = QCheckBox("一起修改")
+        self.batch = QCheckBox(tr("一起修改"))
         self.batch.setChecked(True)
         self.batch.setStyleSheet("QCheckBox { color: #5ad6ff; }")
         self.batch.toggled.connect(lambda _on: self._show_links())
@@ -763,42 +767,42 @@ class CurveEditor(QWidget):
         self.time.edited.connect(self._time_typed)
         self.value.edited.connect(self._value_typed)
         row.addWidget(self.time)
-        row.addWidget(QLabel("數值"))
+        row.addWidget(QLabel(tr("數值", "curve")))
         row.addWidget(self.value)
-        form.addRow("時間", row)
+        form.addRow(tr("時間", "curve"), row)
         brow = QHBoxLayout()
         self.bezier = QLineEdit()
-        self.bezier.setPlaceholderText("cubic-bezier，例：0.42, 0, 0.58, 1")
+        self.bezier.setPlaceholderText(tr("cubic-bezier，例：0.42, 0, 0.58, 1"))
         self.bezier.returnPressed.connect(self._apply_bezier)
-        apply = QPushButton("套用")
+        apply = QPushButton(tr("套用"))
         apply.clicked.connect(self._apply_bezier)
         brow.addWidget(self.bezier, 1)
         brow.addWidget(apply)
-        form.addRow("曲線", brow)
+        form.addRow(tr("曲線", "curve"), brow)
         grid = QGridLayout()
         for i, (name, spec) in enumerate(PRESETS):
-            b = QPushButton(name)
+            b = QPushButton(tr(name))
             b.clicked.connect(lambda _=False, s=spec: self._set_bezier(s))
             grid.addWidget(b, 0, i)
-        mine = QPushButton("我的曲線")
-        mine.setToolTip("在「工具 > cubic-bezier 編輯器」存的曲線")
+        mine = QPushButton(tr("我的曲線"))
+        mine.setToolTip(tr("在「工具 > cubic-bezier 編輯器」存的曲線"))
         mine.setMenu(QMenu(mine))
         mine.menu().aboutToShow.connect(lambda: self._fill_mine(mine.menu()))
         grid.addWidget(mine, 0, len(PRESETS))
         form.addRow("", ToolbarScroll(grid))
         lay.addLayout(form)
         acts = QHBoxLayout()
-        for text, d, tip in (("◀", -1, "上一個關鍵幀"), ("▶", 1, "下一個關鍵幀")):
+        for text, d, tip in (("◀", -1, tr("上一個關鍵幀")), ("▶", 1, tr("下一個關鍵幀"))):
             b = QPushButton(text)
             b.setFixedWidth(30)
-            b.setToolTip(tip + "（播放頭跳過去）")
+            b.setToolTip(tip + tr("（播放頭跳過去）"))
             b.clicked.connect(lambda _=False, d=d: self.keyJump.emit(d))
             acts.addWidget(b)
-        add = QPushButton("在播放頭新增")
-        add.setToolTip("替勾選的每個參數在播放頭加一個關鍵幀")
+        add = QPushButton(tr("在播放頭新增"))
+        add.setToolTip(tr("替勾選的每個參數在播放頭加一個關鍵幀"))
         add.clicked.connect(lambda: self.clip and self.addAtPlayhead.emit(
             self.clip["id"], [(g, k) for g, k, *_ in self.shown]))
-        delete = QPushButton("刪除選取的關鍵幀")
+        delete = QPushButton(tr("刪除選取的關鍵幀"))
         delete.clicked.connect(self.canvas.delete_selected)
         acts.addWidget(add)
         acts.addWidget(delete)
@@ -885,7 +889,7 @@ class CurveEditor(QWidget):
             return
         anim = {(g, k) for g, k, *_ in self.rows if curves.is_animated(holder(self.clip, g).get(k))}
         if not anim:
-            self.hint.setText("這個片段沒有關鍵幀")
+            self.hint.setText(tr("這個片段沒有關鍵幀"))
             return
         self.checked -= {r[:2] for r in self.rows}
         self.checked |= anim
@@ -918,9 +922,9 @@ class CurveEditor(QWidget):
         others, linked, links = self.links
         self.batch.setVisible(others > 0)
         self.batch.setEnabled(linked > 0)
-        self.batch.setText(f"一起修改另外 {linked} 個片段" if linked else "其他選取的片段沒有同時間的關鍵幀")
-        self.batch.setToolTip("多選時，其他片段在同一參數、相差一幀內的關鍵幀（藍框，數值不同也算）會跟著一起改："
-                              "移動、改曲線、刪除、新增；拖曳數值時各自加減一樣多，輸入數值時全部設成那個數值")
+        self.batch.setText(tr("一起修改另外 {n} 個片段").format(n=linked) if linked else tr("其他選取的片段沒有同時間的關鍵幀"))
+        self.batch.setToolTip(tr("多選時，其他片段在同一參數、相差一幀內的關鍵幀（藍框，數值不同也算）會跟著一起改："
+                              "移動、改曲線、刪除、新增；拖曳數值時各自加減一樣多，輸入數值時全部設成那個數值"))
         on = linked > 0 and self.batch.isChecked()
         self.canvas.linked = {ci: links.get(r[:2], {}) for ci, r in enumerate(self.shown)} if on else {}
         self.canvas.update()
@@ -958,7 +962,7 @@ class CurveEditor(QWidget):
                 self.hint.setText("")
             else:
                 self.bezier.clear()
-                self.hint.setText(f"{cv.curves[ci]['label']}：最後一個關鍵幀之後沒有曲線")
+                self.hint.setText(tr("{name}：最後一個關鍵幀之後沒有曲線").format(name=cv.curves[ci]["label"]))
         elif sel:
             segs = {curves.segment_bezier(cv.curves[ci]["keys"][i], cv.curves[ci]["keys"][i + 1])
                     for ci, i in sel if i + 1 < len(cv.curves[ci]["keys"])}
@@ -1028,13 +1032,13 @@ class CurveEditor(QWidget):
         for c in self.saved_curves():
             menu.addAction(c["name"], lambda v=c["value"]: self._set_bezier(tuple(v)))
         if menu.isEmpty():
-            menu.addAction("（還沒有：在 工具 > cubic-bezier 編輯器 存）").setEnabled(False)
+            menu.addAction(tr("（還沒有：在 工具 > cubic-bezier 編輯器 存）")).setEnabled(False)
 
     def _set_bezier(self, spec):
         cv = self.canvas
         targets = [(ci, i) for ci, i in sorted(cv.sel) if i + 1 < len(cv.curves[ci]["keys"])]
         if not targets:
-            self.hint.setText("先選一個後面還有關鍵幀的關鍵幀")
+            self.hint.setText(tr("先選一個後面還有關鍵幀的關鍵幀"))
             return
         changed = {}
         for ci, i in targets:

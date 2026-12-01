@@ -17,6 +17,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QMenu, QWidget
 
 from .. import build, edit, project, waveform
+from ..i18n import tr
 from . import inertia, touch, viewglide, wheel
 from .timeline import BEAT_COLORS, BEAT_PX, US
 from .wrapdrag import WrapDrag
@@ -162,10 +163,10 @@ class WaveView(QWidget):
         t = max(0.0, self.snapped(self.t_of(e.pos().x())))
         menu = QMenu(self)
         if i is None:
-            menu.addAction("在此處新增變速點／變拍點", lambda: self.pointAdd.emit(t))
+            menu.addAction(tr("在此處新增變速點／變拍點"), lambda: self.pointAdd.emit(t))
         else:
             self.select_point(i)
-            menu.addAction("刪除", lambda: self.pointRemove.emit(i))
+            menu.addAction(tr("刪除"), lambda: self.pointRemove.emit(i))
         menu.exec(e.globalPos())
 
     def mouseDoubleClickEvent(self, e):
@@ -345,7 +346,7 @@ class WaveView(QWidget):
             p.setPen(pen)
             p.drawLine(QLineF(x, 0, x, r.height()))
             text = " · ".join(([f"{pt['bpm']:g} BPM"] if pt.get("bpm") else [])
-                              + ([f"{pt['meter']} 拍" if pt["meter"] else "不分小節"] if pt.get("meter") is not None else []))
+                              + ([tr("{n} 拍").format(n=pt["meter"]) if pt["meter"] else tr("不分小節")] if pt.get("meter") is not None else []))
             box = QRectF(x + 3, 3, p.fontMetrics().horizontalAdvance(text) + 10, 18)
             p.fillRect(box, col)
             p.setPen(QColor("#101012"))
@@ -355,7 +356,7 @@ class WaveView(QWidget):
         res = self._res()
         if res is None:
             p.setPen(QColor("#8a8a90"))
-            p.drawText(r, Qt.AlignCenter, "波形讀取中…")
+            p.drawText(r, Qt.AlignCenter, tr("波形讀取中…"))
             return
         peaks, lead = res
         n = max(1, self.width())
@@ -391,7 +392,7 @@ class WaveView(QWidget):
                 p.drawLine(QLineF(x, 0, x, r.height() * (1 if d == 1 else 0.35)))
         if not on:
             p.setPen(QColor("#ffb86b"))
-            p.drawText(r.adjusted(8, 6, -8, 0), Qt.AlignTop | Qt.AlignLeft, "BPM 對齊未啟用（格線只供參考）")
+            p.drawText(r.adjusted(8, 6, -8, 0), Qt.AlignTop | Qt.AlignLeft, tr("BPM 對齊未啟用（格線只供參考）"))
 
     def _draw_ruler(self, p, h):
         y = h - RULER_H
@@ -477,7 +478,7 @@ class Overview(QWidget):
                              for x, t, b_ in zip(xs[keep], hi[keep], lo[keep])])
         else:
             p.setPen(QColor("#8a8a90"))
-            p.drawText(self.rect(), Qt.AlignCenter, "波形讀取中…")
+            p.drawText(self.rect(), Qt.AlignCenter, tr("波形讀取中…"))
         p.setPen(QPen(QColor("#e8e8ea"), 1.5))                  # the clip's in / out
         for x in (xa, xb):
             p.drawLine(QLineF(x, 0, x, h))

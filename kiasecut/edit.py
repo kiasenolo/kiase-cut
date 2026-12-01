@@ -15,6 +15,7 @@ import time
 import uuid
 
 from . import assets, components, curves, expr, fonts, fx, lfo, mapping, masks, nodegraph, project, rack, racklinks, soundfx, soundmeter, textlayout, textvars, viz
+from .i18n import N_, tr
 
 MIN_US = 1_000_000 // 60          # a clip never gets shorter than one 60 fps frame
 MERGE_S = 2.0
@@ -243,13 +244,13 @@ def move(proj, clip_id, start_us, track_id=None):
     src, c = find(proj, clip_id)
     dst = track_by_id(proj, track_id) if track_id else src
     if dst is not src and project.locked(dst):
-        raise EditError("那條軌道已鎖定")
+        raise EditError(tr("那條軌道已鎖定"))
     if (dst["kind"] == "audio") != (src["kind"] == "audio"):
         raise EditError("audio clips stay on audio tracks, pictures on picture tracks")
     dur = c["duration_us"]
     g = group_of(proj, dst)
     if (g is None) != (group_of(proj, src) is None) or (g is not None and g is not group_of(proj, src)):
-        raise EditError("片段只能在同一個群組裡的軌道之間移動")
+        raise EditError(tr("片段只能在同一個群組裡的軌道之間移動"))
     limit = group_end(g) if g is not None else float("inf")      # a group's clips stay inside what it shows
     # land in the gap nearest to where it was dropped
     best = None
@@ -478,7 +479,7 @@ def trim_to(proj, clip_ids, at_us, side, ripple=False):
             done.append(c)
             cut.setdefault(id(t), (t, []))[1].append(span)
     if not done:
-        raise EditError("播放頭下沒有片段")
+        raise EditError(tr("播放頭下沒有片段"))
     if ripple:
         for t, spans in cut.values():
             for c in t["clips"]:
@@ -510,7 +511,7 @@ def move_many(proj, clip_ids, d_us, d_rows=0):
         group = sound if t["kind"] == "audio" else pictures
         j = next((i for i, x in enumerate(group) if x is t), None)
         if j is None:
-            raise EditError("群組裡的片段只能在群組的軌道之間移動")
+            raise EditError(tr("群組裡的片段只能在群組的軌道之間移動"))
         j += int(d_rows)
         if not 0 <= j < len(group):
             raise EditError("no track there")
@@ -598,12 +599,12 @@ def reverse_rows(proj, clip_ids):
         for i, (t, clips) in enumerate(zip(used, moving)):
             plan += [(c, t, used[-1 - i]) for c in clips]
     if not any(src is not dst for _, src, dst in plan):
-        raise EditError("選取的片段要在兩條以上的軌道上")
+        raise EditError(tr("選取的片段要在兩條以上的軌道上"))
     going = {c["id"] for c, src, dst in plan if src is not dst}
     for c, src, dst in plan:
         if src is not dst and any(o["id"] not in going and o["start_us"] < end(c) and end(o) > c["start_us"]
                                   for o in dst["clips"]):
-            raise EditError(f"「{dst.get('name') or '軌道'}」上沒有位置")
+            raise EditError(tr("「{v}」上沒有位置").format(v=dst.get('name') or tr('軌道')))
     for c, src, dst in plan:
         if src is not dst:
             src["clips"].remove(c)
@@ -712,7 +713,7 @@ def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=No
             if last > group_end(holder):
                 _grow_group(level, holder, last)
             if last > group_end(holder):
-                raise EditError("群組後面沒有空間放這些片段")
+                raise EditError(tr("群組後面沒有空間放這些片段"))
         copies = paste_clips(root, holder, {"anchor_us": anchor, "items": items}, at)
         made.update((id(item), c) for item, c in zip(items, copies))
     new = [made[id(item)] for item in payload["items"]]
@@ -843,7 +844,7 @@ def replace_fonts(proj, mapping):
         n += new != d[k]
         d[k] = new
     if not n:
-        raise EditError("沒有文字用到這些字體")
+        raise EditError(tr("沒有文字用到這些字體"))
     return n
 
 
@@ -889,7 +890,7 @@ def set_viz(proj, clip_id, **fields):
     """Change an Audio Visualizer's settings (viz.py DEFAULTS' names, kind, source); the rest is cleaned."""
     _, c = find(proj, clip_id)
     if not c.get("viz"):
-        raise EditError("不是 Audio Visualizer")
+        raise EditError(tr("不是 Audio Visualizer"))
     new = dict(c["viz"])
     for k, v in fields.items():
         if k not in viz.DEFAULTS and k != "source":
@@ -899,7 +900,7 @@ def set_viz(proj, clip_id, **fields):
         raise EditError(f"unknown visualizer {new.get('kind')}")
     src = new.get("source") or {}
     if src.get("type") not in viz.SOURCE_TYPES:
-        raise EditError("來源要是檔案、複合片段或軌道")
+        raise EditError(tr("來源要是檔案、複合片段或軌道"))
     c["viz"] = viz.clean(viz.with_palette(new, fields))
     c["media"]["width"], c["media"]["height"] = int(round(c["viz"]["w"])), int(round(c["viz"]["h"]))   # (what the picture is)
     c["name"] = c["name"] if c.get("named") else viz.KINDS[c["viz"]["kind"]]
@@ -910,7 +911,7 @@ def add_text_var(proj, clip_id, kind="number"):
     """新增變數: a new variable of a text (named value, value2, …); returns it."""
     _, c = find(proj, clip_id)
     if not c.get("text"):
-        raise EditError("只有文字片段有變數")
+        raise EditError(tr("只有文字片段有變數"))
     if kind not in textvars.KINDS:
         raise EditError(f"unknown kind {kind}")
     names = {v["name"] for v in textvars.variables(c["text"])}
@@ -942,7 +943,7 @@ def set_text_var(proj, clip_id, name, new_name=None, kind=None, decimals=None, f
     _, c = find(proj, clip_id)
     v = textvars.find(c.get("text") or {}, name)
     if v is None:
-        raise EditError("沒有這個文字變數")
+        raise EditError(tr("沒有這個文字變數"))
     if kind is not None and kind != v["kind"]:
         if kind not in textvars.KINDS:
             raise EditError(f"unknown kind {kind}")
@@ -960,9 +961,9 @@ def set_text_var(proj, clip_id, name, new_name=None, kind=None, decimals=None, f
     if new_name is not None and new_name != name:
         new_name = new_name.strip()
         if not textvars.NAME.match(new_name):
-            raise EditError("變數名稱只能用文字、數字和底線，不能以數字開頭")
+            raise EditError(tr("變數名稱只能用文字、數字和底線，不能以數字開頭"))
         if textvars.find(c["text"], new_name) is not None:
-            raise EditError(f"已經有叫「{new_name}」的變數")
+            raise EditError(tr("已經有叫「{new_name}」的變數").format(new_name=new_name))
         c["text"]["content"] = textvars.REF.sub(
             lambda m: m.group(0) if m.group(1) != name else "{" + new_name + (":" + m.group(2) if m.group(2) is not None
                                                                                  else "") + "}",
@@ -1118,7 +1119,7 @@ def holder(c, group):
 def _sound(c, group):
     found = next((e for path, e in soundfx.entries(c.get("sound_effects")) if path == group[4:]), None)
     if found is None:
-        raise EditError("找不到這個聲音效果")
+        raise EditError(tr("找不到這個聲音效果"))
     return found
 
 
@@ -1144,20 +1145,20 @@ def _holder(c, group):
         return c["mask"]
     if group == "camera":
         if c["type"] not in ("group", "compound") and not (c["type"] == "image" and c.get("camera")):
-            raise EditError("只有群組、複合片段和相機物件有攝影機")
+            raise EditError(tr("只有群組、複合片段和相機物件有攝影機"))
         return c.setdefault("camera", {})
     if group == "shade":                                        # 投射陰影 / 接收陰影 of a clip in a scene (lights.shaded)
         if c["type"] not in VISUAL or c["type"] == "filter" or c.get("camera") or c.get("light"):
-            raise EditError("這個片段沒有陰影設定")
+            raise EditError(tr("這個片段沒有陰影設定"))
         return c.setdefault("shade", {})
     if group == "light":
         if not c.get("light"):
-            raise EditError("只有燈光物件有燈光設定")
+            raise EditError(tr("只有燈光物件有燈光設定"))
         return c["light"]
     if group == "solid":
         from . import mesh3d
         if not mesh3d.can(c):
-            raise EditError("只有文字、形狀和基礎物件可以做成立體")
+            raise EditError(tr("只有文字、形狀和基礎物件可以做成立體"))
         return c.setdefault("solid", {})
     if group == "text":
         if not c.get("text"):
@@ -1169,16 +1170,16 @@ def _holder(c, group):
         return c["asset"]
     if group == "params":
         if components.of_clip(c) is None:
-            raise EditError("不是元件")
+            raise EditError(tr("不是元件"))
         return c.setdefault("params", {})
     if group.startswith("tvar:"):
         v = textvars.find(c.get("text") or {}, group[5:])
         if v is None:
-            raise EditError("沒有這個文字變數")
+            raise EditError(tr("沒有這個文字變數"))
         return v
     if group.startswith("place:"):
         if components.of_clip(c) is None:
-            raise EditError("不是元件")
+            raise EditError(tr("不是元件"))
         return c.setdefault("places", {}).setdefault(group[6:], {})
     return c.setdefault("transform", {})
 
@@ -1283,7 +1284,7 @@ def set_param(proj, clip_id, group, key, value, t=None):
     _, c = find(proj, clip_id)
     if group.startswith("place:"):
         if not _valid_key(c, group, key):
-            raise EditError("元件沒有這個圖片參數")
+            raise EditError(tr("元件沒有這個圖片參數"))
         value = max(0.01, float(value)) if key in ("w", "h") else float(value)
     h = _holder(c, group)
     if group == "transform" and key in ("scale", "scale_y"):
@@ -1328,7 +1329,7 @@ def set_param(proj, clip_id, group, key, value, t=None):
     if group == "params":
         p = components.param(components.of_clip(c), key)
         if p is None:
-            raise EditError("元件沒有這個參數")
+            raise EditError(tr("元件沒有這個參數"))
         value = components.clean(p, value)
     _set_one(c, h, group, key, value, t)
     return c
@@ -1366,7 +1367,7 @@ def _held_value(c, h, group, key, value):
     elif group == "params":
         p = components.param(components.of_clip(c), key)
         if p is None:
-            raise EditError("元件沒有這個參數")
+            raise EditError(tr("元件沒有這個參數"))
         value = components.clean(p, value)
     value = _coerce(value)
     _check_choice(c, group, key, value)
@@ -1627,7 +1628,7 @@ def set_mask_path(proj, clip_id, paths):
     paths = [{"nodes": [[float(v) for v in n] for n in sub["nodes"]], "closed": bool(sub.get("closed"))}
              for sub in paths if len(sub.get("nodes") or []) >= 2]
     if not paths:
-        raise EditError("路徑至少要兩個點")
+        raise EditError(tr("路徑至少要兩個點"))
     old = c.get("mask") or {}
     c["mask"] = _new_mask(dict(old, paths=None, kind=None) if curves.is_animated(old.get("kind")) else dict(old, paths=None),
                           masks.PATH, _aspect(c))
@@ -1643,10 +1644,10 @@ def set_mask_compound(proj, clip_id, compound_id=None, comp=None, matte=None):
     _, c = find(proj, clip_id)
     m = c.get("mask")
     if not m or m.get("kind") not in PICTURE_MASKS or (compound_id is not None and m.get("kind") != "compound"):
-        raise EditError("這個片段的遮罩不是複合片段")
+        raise EditError(tr("這個片段的遮罩不是複合片段"))
     if compound_id is not None:
         if comp is None:
-            raise EditError("找不到這個複合片段")
+            raise EditError(tr("找不到這個複合片段"))
         a, b = _aspect(c), comp["width"] / comp["height"]      # the clip's material, the compound
         m["compound_id"] = compound_id
         m["w"], m["h"] = (1.0, round(a / b, 4)) if b > a else (round(b / a, 4), 1.0)
@@ -1663,9 +1664,9 @@ def set_mask_track(proj, clip_id, track_id, size):
     t, c = find(proj, clip_id)
     m = c.get("mask")
     if not m or m.get("kind") != "track":
-        raise EditError("這個片段的遮罩不是軌道")
-    if not any(tr["id"] == track_id for tr in project.all_tracks(proj["tracks"])):
-        raise EditError("找不到這條軌道")
+        raise EditError(tr("這個片段的遮罩不是軌道"))
+    if not any(track["id"] == track_id for track in project.all_tracks(proj["tracks"])):
+        raise EditError(tr("找不到這條軌道"))
     a, b = _aspect(c), size[0] / size[1]
     m.pop("clip_id", None)                     # (the whole track again: mask_by_shape's one clip is let go)
     m.update(track_id=track_id, trk_w=int(size[0]), trk_h=int(size[1]))
@@ -1678,7 +1679,7 @@ def set_path_follow(proj, clip_id, path_id):
     where the path had it (x / y take that offset). Following begins with x / y as the offset from the path (0, 0)."""
     _, c = find(proj, clip_id)
     if c.get("transform") is None:
-        raise EditError("這個片段沒有畫面可以跟隨路徑")
+        raise EditError(tr("這個片段沒有畫面可以跟隨路徑"))
     tf = c["transform"]
     if path_id is None:
         tf.pop("path_id", None)
@@ -1687,7 +1688,7 @@ def set_path_follow(proj, clip_id, path_id):
         return c
     _, target = find(proj, path_id)
     if not (target.get("asset") and target["asset"].get("family") not in ("solid", "gradient", "empty", "grid")) or path_id == clip_id:
-        raise EditError("要跟隨形狀或鋼筆路徑片段")
+        raise EditError(tr("要跟隨形狀或鋼筆路徑片段"))
     if not tf.get("path_id"):
         tf["x"], tf["y"] = 0.0, 0.0
         tf.setdefault("path_progress", 0.0)
@@ -1701,14 +1702,14 @@ def set_text_path(proj, clip_id, path_id):
     _, c = find(proj, clip_id)
     tx = c.get("text")
     if tx is None:
-        raise EditError("只有文字片段可以沿路徑排列")
+        raise EditError(tr("只有文字片段可以沿路徑排列"))
     if path_id is None:
         tx.pop("on_path", None)
         tx.pop("path_offset", None)
         return c
     _, target = find(proj, path_id)
     if not (target.get("asset") and target["asset"].get("family") not in ("solid", "gradient", "empty", "grid")):
-        raise EditError("要沿著形狀或鋼筆路徑片段排列")
+        raise EditError(tr("要沿著形狀或鋼筆路徑片段排列"))
     if not tx.get("on_path"):
         tf = c.setdefault("transform", {})
         tf["x"], tf["y"] = 0.0, 0.0
@@ -1723,7 +1724,7 @@ def mask_by_shape(proj, shape_id, clip_ids, size):
     other clips on it are left as they were. Returns the clips that got the mask."""
     track, shape = find(proj, shape_id)
     if not shape.get("asset"):
-        raise EditError("要用內建形狀或鋼筆路徑當遮罩")
+        raise EditError(tr("要用內建形狀或鋼筆路徑當遮罩"))
     out = []
     for cid in clip_ids:
         t, c = find(proj, cid)
@@ -1782,16 +1783,16 @@ def set_beat(proj, clip_id, **fields):
     the defaults first. Switching it off keeps the numbers."""
     _, c = find(proj, clip_id)
     if not has_sound(c):
-        raise EditError("只有有聲音的片段可以 BPM 對齊")
+        raise EditError(tr("只有有聲音的片段可以 BPM 對齊"))
     beat = c.setdefault("beat", dict(BEAT_DEFAULT))
     for k, v in fields.items():
         if k not in BEAT_DEFAULT:
             raise EditError(f"unknown beat field {k}")
         if k == "div" and v not in BEAT_DIVS:
-            raise EditError(f"細分只能是 {BEAT_DIVS}")
+            raise EditError(tr("細分只能是 {BEAT_DIVS}").format(BEAT_DIVS=BEAT_DIVS))
         if k == "meter":
             if int(v) not in METERS:
-                raise EditError(f"拍號只能是 {METERS} 拍一小節")
+                raise EditError(tr("拍號只能是 {METERS} 拍一小節").format(METERS=METERS))
             beat[k] = int(v)
             continue
         if k == "div":
@@ -1938,7 +1939,7 @@ def _points_grid(c, beat, lo, hi, bars, beyond):
 def _points(proj, clip_id):
     _, c = find(proj, clip_id)
     if not has_sound(c):
-        raise EditError("只有有聲音的片段可以 BPM 對齊")
+        raise EditError(tr("只有有聲音的片段可以 BPM 對齊"))
     return c, c.setdefault("beat", dict(BEAT_DEFAULT))
 
 
@@ -1948,10 +1949,10 @@ def _point_fields(bpm, meter):
         out["bpm"] = min(BPM_MAX, max(BPM_MIN, float(bpm)))
     if meter is not None:
         if int(meter) not in METERS:
-            raise EditError(f"拍號只能是 {METERS} 拍一小節")
+            raise EditError(tr("拍號只能是 {METERS} 拍一小節").format(METERS=METERS))
         out["meter"] = int(meter)
     if not out:
-        raise EditError("變速點要改 BPM 或拍號")
+        raise EditError(tr("變速點要改 BPM 或拍號"))
     return out
 
 
@@ -1965,7 +1966,7 @@ def add_beat_point(proj, clip_id, time_us, bpm=None, meter=None):
     time_us = int(round(time_us))
     pts = beat.setdefault("points", [])
     if any(abs(p["time_us"] - time_us) < POINT_GAP_US for p in pts):
-        raise EditError("這裡已經有變速點了")
+        raise EditError(tr("這裡已經有變速點了"))
     pts.append(dict(time_us=time_us, **_point_fields(bpm, meter)))
     pts.sort(key=lambda p: p["time_us"])
     return next(i for i, p in enumerate(pts) if p["time_us"] == time_us)
@@ -1974,7 +1975,7 @@ def add_beat_point(proj, clip_id, time_us, bpm=None, meter=None):
 def _point(beat, index):
     pts = beat.get("points") or []
     if not 0 <= index < len(pts):
-        raise EditError("沒有這個變速點")
+        raise EditError(tr("沒有這個變速點"))
     return pts, pts[index]
 
 
@@ -2026,7 +2027,7 @@ def snap_to_beats(proj, clip_ids):
     in go first, so neighbours make room for the ones that move out. Returns the clips."""
     beats = level_beats(proj)
     if not beats:
-        raise EditError("沒有拍子：先在有聲音的片段上開啟 BPM 對齊")
+        raise EditError(tr("沒有拍子：先在有聲音的片段上開啟 BPM 對齊"))
 
     def nearest(x):
         i = bisect.bisect_left(beats, x)
@@ -2058,7 +2059,7 @@ SPEED_MIN, SPEED_MAX = 0.01, 100.0
 
 def _timed(c):
     if c["type"] not in TIMED or project.is_static(c):
-        raise EditError("只有影片、聲音和複合片段可以調速度或凍結")
+        raise EditError(tr("只有影片、聲音和複合片段可以調速度或凍結"))
 
 
 def scale_keys(c, k):
@@ -2122,7 +2123,7 @@ def set_normalize(proj, clip_id, target_db):
     top of its 音量 (normalize.py); None turns it off."""
     _, c = find(proj, clip_id)
     if "volume" not in c and c["type"] not in ("audio", "video"):
-        raise EditError("這個片段沒有聲音")
+        raise EditError(tr("這個片段沒有聲音"))
     if target_db is None:
         c.pop("normalize", None)
     else:
@@ -2137,7 +2138,7 @@ def _clean_curve(points):
     pts = sorted([min(1.0, max(0.0, float(u))), min(project.CURVE_MAX, max(project.CURVE_MIN, float(s)))]
                  for u, s in points)
     if len(pts) < 2:
-        raise EditError("曲線變速至少要兩個點")
+        raise EditError(tr("曲線變速至少要兩個點"))
     pts[0][0], pts[-1][0] = 0.0, 1.0                     # (from the clip's start to its end)
     return [[round(u, 4), round(s, 4)] for u, s in pts]
 
@@ -2185,7 +2186,7 @@ def set_duration_by_speed(proj, clip_id, target_us):
     _, c = find(proj, clip_id)
     _timed(c)
     if target_us <= 0:
-        raise EditError("長度要大於 0")
+        raise EditError(tr("長度要大於 0"))
     return set_speed(proj, clip_id, project.speed(c) * c["duration_us"] / float(target_us))
 
 
@@ -2210,9 +2211,9 @@ def set_mask_image(proj, clip_id, path, width, height):
     _, c = find(proj, clip_id)
     m = c.get("mask")
     if not m or m.get("kind") != "image":
-        raise EditError("這個片段的遮罩不是圖片")
+        raise EditError(tr("這個片段的遮罩不是圖片"))
     if not path or not width or not height:
-        raise EditError("找不到這張圖片")
+        raise EditError(tr("找不到這張圖片"))
     a, b = _aspect(c), width / height
     m.update(image=path, img_w=int(width), img_h=int(height))
     m["w"], m["h"] = (1.0, round(a / b, 4)) if b > a else (round(b / a, 4), 1.0)
@@ -2225,9 +2226,9 @@ def set_mask_video(proj, clip_id, path, width, height, duration_us):
     _, c = find(proj, clip_id)
     m = c.get("mask")
     if not m or m.get("kind") != "video":
-        raise EditError("這個片段的遮罩不是影片")
+        raise EditError(tr("這個片段的遮罩不是影片"))
     if not path or not width or not height:
-        raise EditError("找不到這個影片")
+        raise EditError(tr("找不到這個影片"))
     a, b = _aspect(c), width / height
     m.update(video=path, vid_w=int(width), vid_h=int(height), vid_dur=int(duration_us or 0))
     m["w"], m["h"] = (1.0, round(a / b, 4)) if b > a else (round(b / a, 4), 1.0)
@@ -2240,7 +2241,7 @@ def set_mask_offset(proj, clip_id, t_off):
     _, c = find(proj, clip_id)
     m = c.get("mask")
     if not m or m.get("kind") not in ("compound", "video"):
-        raise EditError("這個片段的遮罩不是複合片段或影片")
+        raise EditError(tr("這個片段的遮罩不是複合片段或影片"))
     t_off = int(round(t_off))
     if t_off:
         m["t_off"] = t_off
@@ -2260,10 +2261,10 @@ def make_group(root, level, clip_ids):
     along on sound tracks of the group (version 6)."""
     picked = [find(level, cid) for cid in dict.fromkeys(clip_ids)]
     if not picked:
-        raise EditError("先選取要放進群組的片段")
+        raise EditError(tr("先選取要放進群組的片段"))
     owners = {id(group_of(level, t)) for t, _ in picked}
     if len(owners) > 1:
-        raise EditError("選取的片段在不同的群組裡")
+        raise EditError(tr("選取的片段在不同的群組裡"))
     outer = group_of(level, picked[0][0])
     holder = outer["tracks"] if outer is not None else level["tracks"]
     ids = {c["id"] for _, c in picked}
@@ -2306,7 +2307,7 @@ def ungroup(root, level, group_id):
     compound goes)."""
     t, g = find(level, group_id)
     if not project.is_group(g):
-        raise EditError("這不是群組")
+        raise EditError(tr("這不是群組"))
     from . import parenting
     for inside in [k for ct in g["tracks"] for k in ct["clips"] if k.get("parent")]:     # (the group's place is folded into each: unbound first)
         parenting.bind(g["tracks"], inside["id"], None, inside["start_us"], *_canvas(level))
@@ -2332,7 +2333,7 @@ def ungroup(root, level, group_id):
     tf = g.get("transform") or {}
     if any(curves.is_animated(v) for v in tf.values()) or abs(curves.value(tf.get("rotation", 0.0), 0)) > 1e-9 \
             or tf.get("flip_h") or tf.get("flip_v"):
-        raise EditError("群組有旋轉或關鍵幀動畫：先把它們歸零再解散")
+        raise EditError(tr("群組有旋轉或關鍵幀動畫：先把它們歸零再解散"))
     gs = float(tf.get("scale", 1.0))
     gsy = float(tf.get("scale_y", gs))
     gx, gy = _placed(tf, gs, gsy)
@@ -2386,7 +2387,7 @@ def move_out_of_group(root, level, clip_ids):
     picked = [find(level, cid) for cid in dict.fromkeys(clip_ids)]
     picked = [(t, c) for t, c in picked if group_of(level, t) is not None]
     if not picked:
-        raise EditError("片段已經在最上層")
+        raise EditError(tr("片段已經在最上層"))
     _sever(level, [c["id"] for _, c in picked])
     every = abs_starts(level)
     spaces = {id(c): _space(level, t, every[c["id"]]) for t, c in picked}    # (refused before anything changes)
@@ -2423,11 +2424,11 @@ def _flat_group(g):
     if any(curves.is_animated(tf.get(k)) for k in ("x", "y", "scale", "scale_y", "rotation", "pivot_x", "pivot_y",
                                               "anchor_x", "anchor_y")) \
             or abs(curves.value(tf.get("rotation", 0.0), 0)) > 1e-9 or tf.get("flip_h") or tf.get("flip_v"):
-        raise EditError(f"「{g.get('name') or '群組'}」有旋轉或關鍵幀動畫：片段沒辦法不移動地放進去")
+        raise EditError(tr("「{v}」有旋轉或關鍵幀動畫：片段沒辦法不移動地放進去").format(v=g.get('name') or tr('群組')))
     gs = float(tf.get("scale", 1.0))
     gsy = float(tf.get("scale_y", gs))
     if abs(gs) < 1e-9 or abs(gsy) < 1e-9:
-        raise EditError("群組的縮放是 0")
+        raise EditError(tr("群組的縮放是 0"))
     return _placed(tf, gs, gsy) + (gs, gsy)
 
 
@@ -2515,14 +2516,14 @@ def move_into_group(root, level, clip_ids, group_id, track_id=None, start_us=Non
     level's time (else they keep their times). Returns the clips."""
     gt, g = find(level, group_id)
     if not project.is_group(g):
-        raise EditError("這不是群組")
+        raise EditError(tr("這不是群組"))
     picked = [find(level, cid) for cid in dict.fromkeys(clip_ids)]
     picked = [(t, c) for t, c in picked if not any(t is x for x in g["tracks"])]   # (already in it)
     if not picked:
-        raise EditError("片段已經在這個群組裡")
+        raise EditError(tr("片段已經在這個群組裡"))
     for t, c in picked:
         if c is g or (project.is_group(c) and any(k is g for k in project.walk_clips(c["tracks"]))):
-            raise EditError("群組不能放進自己裡面")
+            raise EditError(tr("群組不能放進自己裡面"))
     into = [g] + _groups_around(level, gt)
     for x in into:
         _flat_group(x)                                             # (refused before anything changes)
@@ -2533,7 +2534,7 @@ def move_into_group(root, level, clip_ids, group_id, track_id=None, start_us=Non
     lo = min(starts.values()) + shift
     hi = max(starts[c["id"]] + c["duration_us"] for _, c in picked) + shift
     if lo < 0:
-        raise EditError("片段不能放到時間 0 之前")
+        raise EditError(tr("片段不能放到時間 0 之前"))
     ss = g.get("source_start_us", 0)
     g0 = abs_start(level, group_id)                                # (where it starts on the level: its content's time ss)
     leaving = {id(c) for _, c in picked}
@@ -2545,7 +2546,7 @@ def move_into_group(root, level, clip_ids, group_id, track_id=None, start_us=Non
     if lo < g0:                                                    # grows to the left: it shows earlier content
         d = g0 - lo
         if g["start_us"] - d < room[0]:
-            raise EditError("群組前面沒有空間放這些片段")
+            raise EditError(tr("群組前面沒有空間放這些片段"))
         if d > ss:                                                 # (before its content's start: the content moves on,
             more = d - ss                                          # and every clip showing it shows it as before)
             for ct in g["tracks"]:
@@ -2562,7 +2563,7 @@ def move_into_group(root, level, clip_ids, group_id, track_id=None, start_us=Non
         g0 = lo
     if hi > g0 + g["duration_us"]:                                 # and to the right
         if g["start_us"] + (hi - g0) > room[1]:
-            raise EditError("群組後面沒有空間放這些片段")
+            raise EditError(tr("群組後面沒有空間放這些片段"))
         g["duration_us"] = hi - g0
         g["compound"]["duration_us"] = max(g["compound"].get("duration_us") or 0, ss + hi - g0)
     spaces = {id(c): _space(level, t, starts[c["id"]]) for t, c in picked}
@@ -2616,9 +2617,9 @@ def set_canvas(root, kid, own, size=None):
     the same canvas size it looks the same either way. Not for static ones, components or fit ones (what timelines were)."""
     comp = (root.get("compounds") or {}).get(kid)
     if comp is None:
-        raise EditError("沒有這個複合片段")
+        raise EditError(tr("沒有這個複合片段"))
     if comp.get("static") or comp.get("fit") or components.is_component(comp):
-        raise EditError("靜態片段、元件和時間線的畫布不能改")
+        raise EditError(tr("靜態片段、元件和時間線的畫布不能改"))
     uses = [c for k in root["compounds"].values() for t in project.all_tracks(k["tracks"], inline=False)
             for c in t["clips"] if c.get("compound_id") == kid]
     if own:
@@ -2647,7 +2648,7 @@ def set_group_matte(proj, clip_id, on=None, show=None, invert=None, body=None):
     off): the clips above are drawn at all."""
     _, g = find(proj, clip_id)
     if not project.is_group(g):
-        raise EditError("這不是群組")
+        raise EditError(tr("這不是群組"))
     m = g.setdefault("matte", dict(GROUP_MATTE_DEFAULT))
     if on is not None:
         m["on"] = bool(on)
@@ -2666,7 +2667,7 @@ def set_group_anchor(proj, clip_id, on):
     off, gets back) the bottom object's centre at its own start."""
     _, g = find(proj, clip_id)
     if not project.is_group(g):
-        raise EditError("這不是群組")
+        raise EditError(tr("這不是群組"))
     holder = g.get("compound") or g                      # (its compound keeps it: every clip showing it alike)
     if project.group_anchor(g) == bool(on):
         return g
@@ -2686,7 +2687,7 @@ def set_backdrop(proj, clip_id, on=None, hide=None):
     """套用至背景 (on) and 隱藏本體 (hide) of a clip's effects (project.backdrop_of)."""
     _, c = find(proj, clip_id)
     if c["type"] not in VISUAL or c["type"] == "filter":
-        raise EditError("只有畫面片段可以把效果套用到背景")
+        raise EditError(tr("只有畫面片段可以把效果套用到背景"))
     b = c.setdefault("backdrop", {"on": False, "hide": False})
     if on is not None:
         b["on"] = bool(on)
@@ -2701,7 +2702,7 @@ def set_fx_through(proj, clip_id, on):
     """效果穿透 of a compound clip (project.passes_through)."""
     _, c = find(proj, clip_id)
     if c["type"] != "compound":
-        raise EditError("只有複合片段可以讓效果穿透")
+        raise EditError(tr("只有複合片段可以讓效果穿透"))
     if on:
         c["fx_through"] = True
     else:
@@ -2739,7 +2740,7 @@ def add_effect(proj, clip_id, ref):
 def _graph(c, effect_id):
     e = _effect(c, effect_id)
     if e.get("filter") != fx.GRAPH:
-        raise EditError("這不是節點效果")
+        raise EditError(tr("這不是節點效果"))
     return e, e["graph"]
 
 
@@ -2756,7 +2757,7 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
         node = {"type": nodegraph.FILTER, "ref": node["ref"]}
     elif node["type"] == nodegraph.SOURCE:
         if node.get("kind") not in nodegraph.SOURCE_KINDS:
-            raise EditError("來源節點要是圖片、影片、複合片段、軌道、形狀、文字、波形、頻譜或頻譜資料")
+            raise EditError(tr("來源節點要是圖片、影片、複合片段、軌道、形狀、文字、波形、頻譜或頻譜資料"))
         shape = node.get("shape")
         preset = node.get("preset")                      # (a text node: looks to start with)
         asset = node.get("asset")                        # {"key": a shape preset of assets.py, "colors": (c1, c2)}
@@ -2764,7 +2765,7 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
         if asset:
             preset = assets.get(asset.get("key", ""))
             if node["kind"] != "shape" or preset is None or preset.cat != "shape":
-                raise EditError("這不是內建形狀")
+                raise EditError(tr("這不是內建形狀"))
             asset = {"key": preset.key, "family": preset.family}
         node = {"type": nodegraph.SOURCE, "kind": node["kind"], **({"asset": asset} if asset else {}),
                 **({"op": node["op"] if node.get("op") in dict(nodegraph.VECOPS) else "add"} if node["kind"] == nodegraph.VECTOR else {}),
@@ -2782,7 +2783,7 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
     elif node["type"] == nodegraph.SOUND_LEVEL:
         node = {"type": nodegraph.SOUND_LEVEL, "meter": {k: soundmeter.DEFAULTS[k] for k in soundmeter.DEFAULTS}}
     else:
-        raise EditError("不能新增這種節點")
+        raise EditError(tr("不能新增這種節點"))
     if inside and (g["nodes"].get(inside) or {}).get("type") == nodegraph.GROUP:
         node["group"] = inside
     try:
@@ -2835,9 +2836,9 @@ def remove_graph_node(proj, clip_id, effect_id, nid):
     e, g = _graph(c, effect_id)
     node = g["nodes"].get(nid)
     if node is None:
-        raise EditError("找不到這個節點")
+        raise EditError(tr("找不到這個節點"))
     if node["type"] == nodegraph.OUTPUT:
-        raise EditError("輸出節點不能刪除")
+        raise EditError(tr("輸出節點不能刪除"))
     gone = {nid}                                         # (a group goes with its members, at any depth)
     todo = [nid]
     while todo:
@@ -2896,7 +2897,7 @@ def rename_graph_group(proj, clip_id, effect_id, gid, label):
     _, c = find(proj, clip_id)
     node = _graph(c, effect_id)[1]["nodes"].get(gid)
     if node is None or node["type"] != nodegraph.GROUP:
-        raise EditError("這不是群組")
+        raise EditError(tr("這不是群組"))
     node["label"] = label.strip() or "群組"
 
 
@@ -2936,7 +2937,7 @@ def set_effect_overscan(proj, clip_id, effect_id, value):
     elif value in nodegraph.OVERSCAN_STEPS:
         e["overscan"] = value
     else:
-        raise EditError("延伸範圍要是自動、0、25、50 或 100")
+        raise EditError(tr("延伸範圍要是自動、0、25、50 或 100"))
     return e
 
 
@@ -2946,11 +2947,11 @@ def node_item(proj, clip_id, effect_id, nid, action, sock="", name="", src="", o
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
     if nid not in g["nodes"]:
-        raise EditError("找不到這個節點")
+        raise EditError(tr("找不到這個節點"))
     try:
         if action == "add":
             if src and nodegraph.is_vecop(g["nodes"][nid]) and src in g["nodes"] and not nodegraph.gives_vector(g["nodes"][src], (e.get("sources") or {}).get(src)):
-                raise EditError("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點")
+                raise EditError(tr("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點"))
             sock = nodegraph.add_item(g, e["params"], nid, name or None)
             if src:
                 nodegraph.connect(g, src, nid, sock, out or None)
@@ -2961,7 +2962,7 @@ def node_item(proj, clip_id, effect_id, nid, action, sock="", name="", src="", o
         elif action in ("up", "down"):
             nodegraph.move_item(g, e["params"], nid, sock, -1 if action == "up" else 1)
         else:
-            raise EditError("不知道這個動作")
+            raise EditError(tr("不知道這個動作"))
     except nodegraph.GraphError as exc:
         raise EditError(str(exc)) from exc
     return sock
@@ -2998,7 +2999,7 @@ def remove_exposed_param(proj, clip_id, effect_id, name):
 def _vfx(proj, vid):
     m = (proj.get("vfx_nodes") or {}).get(vid)
     if m is None:
-        raise EditError("找不到這個 VFX Node")
+        raise EditError(tr("找不到這個 VFX Node"))
     return m
 
 
@@ -3049,9 +3050,9 @@ def vfx_from_effect(proj, clip_id, effect_id, name=None, level=None):
     _, c = find(level or proj, clip_id)
     e = _effect(c, effect_id)
     if e.get("filter") != fx.GRAPH:
-        raise EditError("這不是節點效果")
+        raise EditError(tr("這不是節點效果"))
     if e.get("vfx"):
-        raise EditError("這已經是 VFX Node")
+        raise EditError(tr("這已經是 VFX Node"))
     vid = new_vfx_node(proj, name, e["graph"], e.setdefault("sources", {}), e["params"])
     e["vfx"] = vid
     return vid
@@ -3062,7 +3063,7 @@ def unshare_vfx(proj, clip_id, effect_id):
     _, c = find(proj, clip_id)
     e = _effect(c, effect_id)
     if not e.get("vfx"):
-        raise EditError("這不是 VFX Node")
+        raise EditError(tr("這不是 VFX Node"))
     e["graph"], e["sources"] = copy.deepcopy(e["graph"]), copy.deepcopy(e.get("sources") or {})
     del e["vfx"]
 
@@ -3070,7 +3071,7 @@ def unshare_vfx(proj, clip_id, effect_id):
 def rename_vfx_node(proj, vid, name):
     name = (name or "").strip()
     if not name:
-        raise EditError("名字不能是空的")
+        raise EditError(tr("名字不能是空的"))
     _vfx(proj, vid)["name"] = name
 
 
@@ -3139,7 +3140,7 @@ def dissolve_graph_node(proj, clip_id, effect_id, nid):
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
     if (g["nodes"].get(nid) or {}).get("type") == nodegraph.OUTPUT:
-        raise EditError("輸出節點不能刪除")
+        raise EditError(tr("輸出節點不能刪除"))
     if (g["nodes"].get(nid) or {}).get("type") == nodegraph.GROUP:     # (a group: taken apart, nothing lost)
         nodegraph.ungroup(g, nid)
         return
@@ -3200,7 +3201,7 @@ def set_graph_frame(proj, clip_id, effect_id, nid, label=None, text=None, color=
     _, c = find(proj, clip_id)
     node = _graph(c, effect_id)[1]["nodes"].get(nid)
     if node is None or node["type"] != nodegraph.FRAME:
-        raise EditError("這不是框架")
+        raise EditError(tr("這不是框架"))
     if color is not None and color not in nodegraph.FRAME_COLORS:
         raise EditError(f"unknown colour {color}")
     for k, v in (("label", label), ("text", text), ("color", color)):
@@ -3217,7 +3218,7 @@ def set_graph_node_width(proj, clip_id, effect_id, nid, width):
     _, c = find(proj, clip_id)
     node = _graph(c, effect_id)[1]["nodes"].get(nid)
     if node is None:
-        raise EditError("沒有這個節點")
+        raise EditError(tr("沒有這個節點"))
     node["width"] = max(140.0, float(width))
 
 
@@ -3226,7 +3227,7 @@ def set_graph_node_lines(proj, clip_id, effect_id, nid, lines):
     _, c = find(proj, clip_id)
     node = _graph(c, effect_id)[1]["nodes"].get(nid)
     if node is None:
-        raise EditError("沒有這個節點")
+        raise EditError(tr("沒有這個節點"))
     lines = max(1, min(12, int(lines)))
     if lines > 1:
         node["lines"] = lines
@@ -3247,9 +3248,9 @@ def set_graph_viewer(proj, clip_id, effect_id, nid, out=""):
     node = g["nodes"].get(nid)
     if node is None or node["type"] in (nodegraph.PARAMS, nodegraph.FRAME, nodegraph.OUTPUT, nodegraph.GROUP, nodegraph.VIEWER,
                                         nodegraph.SOUND_SOURCE):
-        raise EditError("這個節點沒有圖可以預覽")
+        raise EditError(tr("這個節點沒有圖可以預覽"))
     if out not in [o for o, _ in nodegraph.outputs(node)]:
-        raise EditError("這個節點沒有這個輸出")
+        raise EditError(tr("這個節點沒有這個輸出"))
     if viewers:
         vid = viewers[-1]
     else:
@@ -3267,7 +3268,7 @@ def mute_graph_node(proj, clip_id, effect_id, nid, on):
     _, c = find(proj, clip_id)
     node = _graph(c, effect_id)[1]["nodes"].get(nid)
     if node is None or node["type"] != nodegraph.FILTER:
-        raise EditError("只有濾鏡節點可以停用")
+        raise EditError(tr("只有濾鏡節點可以停用"))
     if on:
         node["mute"] = True
     else:
@@ -3290,13 +3291,13 @@ def put_effect(proj, clip_id, what, index=None):
 def merge_problem(e):
     """Why effect e cannot be one of the nodes of a merged node effect (merge_effects), else None."""
     if e.get("filter") == fx.GRAPH:
-        return "已經是節點效果"
+        return tr("已經是節點效果")
     if e.get("mask"):
-        return "有遮罩"
+        return tr("有遮罩")
     if e.get("sources"):
-        return "有圖片來源"
+        return tr("有圖片來源")
     if "mix" in e and e["mix"] != 1.0:
-        return "混合程度不是 100%"
+        return tr("混合程度不是 100%")
     return None
 
 
@@ -3308,11 +3309,11 @@ def merge_effects(proj, clip_id, effect_ids):
     effects = c.get("effects") or []
     chosen = [e for e in effects if e["id"] in set(effect_ids)]
     if not chosen:
-        raise EditError("沒有選要合併的效果")
+        raise EditError(tr("沒有選要合併的效果"))
     for e in chosen:
         why = merge_problem(e)
         if why:
-            raise EditError(f"「{fx.label(e['filter'])}」不能合併：{why}")
+            raise EditError(tr("「{v}」不能合併：{why}").format(v=fx.label(e['filter']), why=why))
     g = nodegraph.new_graph()
     params = {}
     prev, x = "input", -240.0
@@ -3492,7 +3493,7 @@ def _source(c, group):
     eid, _, name = group[6:].partition(":")
     src = (_effect(c, eid).get("sources") or {}).get(name)
     if src is None:
-        raise EditError("這個顏色沒有來源")
+        raise EditError(tr("這個顏色沒有來源"))
     return src
 
 
@@ -3510,9 +3511,9 @@ def set_effect_source(proj, clip_id, effect_id, param, kind):
     e = _effect(c, effect_id)
     if e["filter"] == fx.GRAPH:                          # a node graph's picture / video / compound / track node
         if (e["graph"]["nodes"].get(param) or {}).get("type") != nodegraph.SOURCE:
-            raise EditError("這個節點不是來源節點")
+            raise EditError(tr("這個節點不是來源節點"))
     elif not any(p.name == param and p.type in fx.SOURCE_TYPES for p in fx.get(e["filter"]).params):
-        raise EditError("這個濾鏡沒有這個顏色或數字參數")
+        raise EditError(tr("這個濾鏡沒有這個顏色或數字參數"))
     sources = e.setdefault("sources", {})
     if kind is None:
         sources.pop(param, None)
@@ -3561,7 +3562,7 @@ def set_effect_shape(proj, clip_id, effect_id, nid, shape=None, color=None):
     _, c = find(proj, clip_id)
     src = _source(c, f"fxsrc:{effect_id}:{nid}")
     if src.get("kind") != "shape":
-        raise EditError("這不是形狀節點")
+        raise EditError(tr("這不是形狀節點"))
     if shape is not None:
         if shape not in dict(nodegraph.SHAPES):
             raise EditError(f"unknown shape {shape}")
@@ -3576,7 +3577,7 @@ def set_graph_string(proj, clip_id, effect_id, nid, value):
     _, c = find(proj, clip_id)
     _, g = _graph(c, effect_id)
     if (g["nodes"].get(nid) or {}).get("type") != nodegraph.STRING:
-        raise EditError("這不是字串節點")
+        raise EditError(tr("這不是字串節點"))
     g["nodes"][nid]["value"] = str(value)
 
 
@@ -3585,7 +3586,7 @@ def set_graph_font(proj, clip_id, effect_id, nid, path):
     _, c = find(proj, clip_id)
     _, g = _graph(c, effect_id)
     if (g["nodes"].get(nid) or {}).get("type") != nodegraph.FONT:
-        raise EditError("這不是字體節點")
+        raise EditError(tr("這不是字體節點"))
     g["nodes"][nid]["value"] = str(path)
 
 
@@ -3594,7 +3595,7 @@ def set_graph_sound(proj, clip_id, effect_id, nid, level, channel):
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
     if (g["nodes"].get(nid) or {}).get("type") != nodegraph.SOUND_SOURCE:
-        raise EditError("這不是聲音來源節點")
+        raise EditError(tr("這不是聲音來源節點"))
     e.setdefault("sources", {})[nid] = {"kind": "sound", "level": str(level), "channel": str(channel)}
 
 
@@ -3605,7 +3606,7 @@ def set_graph_meter(proj, clip_id, effect_id, nid, values):
     _, g = _graph(c, effect_id)
     node = g["nodes"].get(nid) or {}
     if node.get("type") != nodegraph.SOUND_LEVEL:
-        raise EditError("這不是「電平 → 數值」節點")
+        raise EditError(tr("這不是「電平 → 數值」節點"))
     merged = {**soundmeter.DEFAULTS, **(node.get("meter") or {}),
               **{k: v for k, v in values.items() if k in soundmeter.DEFAULTS}}
     try:
@@ -3620,7 +3621,7 @@ def set_effect_text(proj, clip_id, effect_id, nid, content=None, font_path=None)
     _, c = find(proj, clip_id)
     src = _source(c, f"fxsrc:{effect_id}:{nid}")
     if src.get("kind") != "text":
-        raise EditError("這不是文字節點")
+        raise EditError(tr("這不是文字節點"))
     if content is not None:
         src["content"] = str(content)
     if font_path is not None:
@@ -3636,24 +3637,24 @@ def set_effect_source_media(proj, clip_id, effect_id, param, image=None, video=N
     src = _source(c, f"fxsrc:{effect_id}:{param}")
     kind = "image" if image else "video" if video else "track" if track else "compound"
     if src["kind"] != kind:
-        raise EditError("來源的種類不對")
+        raise EditError(tr("來源的種類不對"))
     if track:                                            # (track id, (width, height) of its level)
         tid, (w, h) = track
         src.update(track_id=tid, trk_w=int(w), trk_h=int(h))
     elif image:
         path, w, h = image
         if not path or not w or not h:
-            raise EditError("找不到這張圖片")
+            raise EditError(tr("找不到這張圖片"))
         src.update(image=path, img_w=int(w), img_h=int(h))
     elif video:
         path, w, h, dur = video
         if not path or not w or not h:
-            raise EditError("找不到這個影片")
+            raise EditError(tr("找不到這個影片"))
         src.update(video=path, vid_w=int(w), vid_h=int(h), vid_dur=int(dur or 0))
     else:
         kid, comp = compound
         if comp is None:
-            raise EditError("找不到這個複合片段")
+            raise EditError(tr("找不到這個複合片段"))
         src["compound_id"] = kid
         w, h = comp["width"], comp["height"]
     a, b = _aspect(c), w / h
@@ -3667,7 +3668,7 @@ def set_effect_source_live(proj, clip_id, effect_id, param, on):
     _, c = find(proj, clip_id)
     src = _source(c, f"fxsrc:{effect_id}:{param}")
     if src["kind"] != "compound":
-        raise EditError("只有複合片段能讀取時間")
+        raise EditError(tr("只有複合片段能讀取時間"))
     if on:
         src["static_live"] = True
     else:
@@ -3680,7 +3681,7 @@ def set_effect_source_offset(proj, clip_id, effect_id, param, t_off):
     _, c = find(proj, clip_id)
     src = _source(c, f"fxsrc:{effect_id}:{param}")
     if src["kind"] not in ("compound", "video"):
-        raise EditError("圖片沒有時間")
+        raise EditError(tr("圖片沒有時間"))
     t_off = int(round(t_off))
     if t_off:
         src["t_off"] = t_off
@@ -3743,11 +3744,11 @@ REPLACEABLE = ("image", "video", "compound")          # clips whose picture can 
 
 def _source_check(c, picture):
     if c["type"] == "audio" and picture:
-        raise EditError("聲音片段只能換成聲音")
+        raise EditError(tr("聲音片段只能換成聲音"))
     if c["type"] in REPLACEABLE and not picture:
-        raise EditError("畫面片段只能換成圖片、影片或複合片段")
+        raise EditError(tr("畫面片段只能換成圖片、影片或複合片段"))
     if c["type"] not in REPLACEABLE + ("audio",):
-        raise EditError("文字和濾鏡片段沒有素材可以替換")
+        raise EditError(tr("文字和濾鏡片段沒有素材可以替換"))
 
 
 def _fit_source(c, length):
@@ -3760,7 +3761,7 @@ def _fit_source(c, length):
         c["source_start_us"] = int(max(0, min(s, length - c["duration_us"])))
         c["duration_us"] = int(min(c["duration_us"], length - c["source_start_us"]))
     if c["duration_us"] < MIN_US:
-        raise EditError("素材太短")
+        raise EditError(tr("素材太短"))
 
 
 def replace_media(proj, clip_id, it, asset=None):
@@ -3921,11 +3922,11 @@ def set_layer_order(level, ids_top_first, parent=None):
     parent: a group's id - its clips are restacked instead (inside it)."""
     holder = find(level, parent)[1] if parent else level
     if parent and not project.is_group(holder):
-        raise EditError("只有群組裡面有圖層")
+        raise EditError(tr("只有群組裡面有圖層"))
     ids = list(dict.fromkeys(ids_top_first))
     clips = {c["id"]: (t, c) for t in holder["tracks"] if t["kind"] != "audio" for c in t["clips"]}
     if set(ids) != set(clips):
-        raise EditError("圖層的順序要包含每一個圖層")
+        raise EditError(tr("圖層的順序要包含每一個圖層"))
     tracks, used = [], set()
     for cid in reversed(ids):                                   # bottom first
         t, c = clips[cid]
@@ -4014,7 +4015,7 @@ def remove_empty_tracks(proj):
     kept = [t for t in proj["tracks"] if t["clips"]]
     n = len(proj["tracks"]) - len(kept)
     if not n:
-        raise EditError("沒有空軌道")
+        raise EditError(tr("沒有空軌道"))
     proj["tracks"][:] = kept
     return n
 
@@ -4039,11 +4040,11 @@ def set_track_order(proj, ids_on_screen):
     by_id = {t["id"]: t for t in proj["tracks"]}
     ids = list(dict.fromkeys(ids_on_screen))
     if set(ids) != set(by_id) or len(ids) != len(proj["tracks"]):
-        raise EditError("軌道的順序要包含每一條軌道")
+        raise EditError(tr("軌道的順序要包含每一條軌道"))
     rows = [by_id[i] for i in ids]
     sound = [t["kind"] == "audio" for t in rows]
     if sound != sorted(sound):
-        raise EditError("畫面軌道要在聲音軌道上面")
+        raise EditError(tr("畫面軌道要在聲音軌道上面"))
     proj["tracks"][:] = [t for t in reversed(rows) if t["kind"] != "audio"] + [t for t in rows if t["kind"] == "audio"]
 
 
@@ -4072,7 +4073,7 @@ def move_beside(proj, clip_id, start_us, track_id):
     if (near["kind"] == "audio") != (src["kind"] == "audio"):
         raise EditError("audio clips stay on audio tracks, pictures on picture tracks")
     if group_of(proj, near) is not None:
-        raise EditError("群組裡沒有空間")
+        raise EditError(tr("群組裡沒有空間"))
     track = _track_next_to(proj, near)
     src["clips"].remove(c)
     track["clips"].append(c)
@@ -4300,7 +4301,9 @@ def flatten_static(level, fps):
 
 def kind_name(static, component=False):
     """複合片段, 靜態片段, 元件 or 靜態元件."""
-    return ("靜態" if static else "") + "元件" if component else "靜態片段" if static else "複合片段"
+    if component:
+        return N_("靜態元件") if static else N_("元件")
+    return N_("靜態片段") if static else N_("複合片段")
 
 
 def new_name(comps, static, component=False):
@@ -4313,8 +4316,8 @@ def new_name(comps, static, component=False):
 def bake_lfo(tracks, t_us):
     """Every LFO on the layers of tracks (groups' too) becomes the number it gives at t_us (the layer's time: t_us minus where it
     starts; a group's layers count from the group's start) and goes."""
-    for tr in tracks:
-        for c in tr["clips"]:
+    for track in tracks:
+        for c in track["clips"]:
             local = max(0, t_us - c["start_us"])
             for prop, text in list((c.get("expr") or {}).items()):
                 if not lfo.is_lfo(text):
@@ -4349,9 +4352,9 @@ def make_compound(root, container, clip_ids, at_us=None, static=False, component
     components.content) or has them worked out at that moment ("bake")."""
     picked = [find(container, cid) for cid in dict.fromkeys(clip_ids)]
     if not picked:
-        raise EditError("先在時間軸上選取片段")
+        raise EditError(tr("先在時間軸上選取片段"))
     if static and any(c["type"] == "audio" for _, c in picked):
-        raise EditError("靜態片段只放畫面：選取裡有聲音片段")
+        raise EditError(tr("靜態片段只放畫面：選取裡有聲音片段"))
     ids = {c["id"] for _, c in picked}
     _sever(container, ids)
     s0 = min(c["start_us"] for _, c in picked)
@@ -4417,11 +4420,11 @@ def to_static(root, kid, lfo_mode="keep"):
     (its first frame) by every clip showing it; a component becomes a 靜態元件."""
     comp = (root.get("compounds") or {}).get(kid)
     if not comp:
-        raise EditError("只有複合片段可以轉成靜態片段（時間線不行）")
+        raise EditError(tr("只有複合片段可以轉成靜態片段（時間線不行）"))
     if comp.get("static"):
-        raise EditError("已經是靜態片段")
+        raise EditError(tr("已經是靜態片段"))
     if not steady(comp):
-        raise EditError("裡面的片段要全部從頭開始、長度一樣，而且沒有聲音")
+        raise EditError(tr("裡面的片段要全部從頭開始、長度一樣，而且沒有聲音"))
     if lfo_mode == "bake":
         bake_lfo(comp["tracks"], 0)
     comp["static"] = True
@@ -4520,9 +4523,9 @@ def _set_surface(h, path):
     except EditError:
         raise
     except Exception:
-        raise EditError(f"讀不到：{os.path.basename(path)}") from None
+        raise EditError(tr("讀不到：{v}").format(v=os.path.basename(path))) from None
     if info.get("kind") not in ("image", "video"):
-        raise EditError("表面只能放圖片或影片")
+        raise EditError(tr("表面只能放圖片或影片"))
     h["surface"] = path.replace("\\", "/")
     h["surface_info"] = {k: info[k] for k in ("kind", "width", "height", "duration_us") if k in info}
 
@@ -4600,7 +4603,7 @@ def rename_compound(root, compound_id, name):
     comp = root["compounds"][compound_id]
     name = str(name).strip() or "複合片段"
     if name == project.THUMBNAIL and not comp.get("static"):
-        raise EditError(f"{project.THUMBNAIL} 一定要是靜態複合片段")
+        raise EditError(tr("{THUMBNAIL} 一定要是靜態複合片段").format(THUMBNAIL=project.THUMBNAIL))
     comp["name"] = name
 
 
@@ -4682,7 +4685,7 @@ def delete_compound(root, compound_id, force=False):
     if uses and not force:
         raise EditError("still used on a timeline")
     if compound_id == root.get("active_timeline"):
-        raise EditError("先切到別的時間線再刪除這個")
+        raise EditError(tr("先切到別的時間線再刪除這個"))
     shown = {id(c) for _, _, c in uses}
     for owner in list(root.get("compounds", {}).values()):
         for t in owner["tracks"]:
@@ -4695,7 +4698,7 @@ def delete_compound(root, compound_id, force=False):
 def _component(root, kid):
     comp = (root.get("compounds") or {}).get(kid)
     if not components.is_component(comp):
-        raise EditError("不是元件")
+        raise EditError(tr("不是元件"))
     return comp
 
 
@@ -4704,7 +4707,7 @@ def make_component(root, kid):
     parameters, which every clip showing it sets for itself."""
     comp = (root.get("compounds") or {}).get(kid)
     if not comp or comp.get("fit"):
-        raise EditError("只有複合片段可以轉成元件（時間線不行）")
+        raise EditError(tr("只有複合片段可以轉成元件（時間線不行）"))
     comp["component"] = True
     comp.setdefault("params", [])
 
@@ -4724,9 +4727,9 @@ def _check_binds(comp, kind, binds):
     out = []
     for cid, prop in binds:
         if cid not in index or prop not in components.props_of(index[cid][1]):
-            raise EditError("這個圖層沒有那個屬性")
+            raise EditError(tr("這個圖層沒有那個屬性"))
         if components.prop_kind(prop) != kind:
-            raise EditError(f"「{components.prop_label(index[cid][1], prop)}」不是{components.KINDS[kind]}參數能設的")
+            raise EditError(tr("「{v}」不是{v2}參數能設的").format(v=components.prop_label(index[cid][1], prop), v2=components.KINDS[kind]))
         out.append([cid, prop])
     return out
 
@@ -4768,13 +4771,13 @@ def set_param_kind(root, kid, pid, kind):
     comp = _component(root, kid)
     p = components.param(comp, pid)
     if p is None:
-        raise EditError("元件沒有這個參數")
+        raise EditError(tr("元件沒有這個參數"))
     if kind not in components.KINDS:
         raise EditError(f"unknown parameter kind {kind}")
     if kind == p["kind"]:
         return
     if p.get("binds"):
-        raise EditError("這個參數還在控制片段：先解除片段，才能改種類")
+        raise EditError(tr("這個參數還在控制片段：先解除片段，才能改種類"))
     p["kind"] = kind
     p["default"] = components.clean(p, components.FALLBACK[kind])
     p.pop("exprs", None)
@@ -4791,7 +4794,7 @@ def bind_param(root, kid, pid, binds):
     comp = _component(root, kid)
     p = components.param(comp, pid)
     if p is None:
-        raise EditError("元件沒有這個參數")
+        raise EditError(tr("元件沒有這個參數"))
     binds = _check_binds(comp, p["kind"], binds)
     _unbind(comp, binds)
     p["binds"] = (p.get("binds") or []) + binds
@@ -4807,22 +4810,22 @@ def set_prop_expr(proj, clip_id, prop, text):
     follows; "" takes it away."""
     _, c = find(proj, clip_id)
     if prop not in components.number_props_of(c) + components.instance_props(c):
-        raise EditError("這個片段沒有那個數字")
+        raise EditError(tr("這個片段沒有那個數字"))
     if lfo.is_lfo(text):
         why = lfo.check(text)
         if why:
-            raise EditError(f"LFO 有問題：{why}")
+            raise EditError(tr("LFO 有問題：{why}").format(why=why))
         text = copy.deepcopy(text)
     elif mapping.is_mapping(text):
         why = mapping.check(text)
         if why:
-            raise EditError(f"映射有問題：{why}")
+            raise EditError(tr("映射有問題：{why}").format(why=why))
         text = copy.deepcopy(text)
     else:
         text = str(text).strip()
         why = expr.check(text) if text else None
         if why:
-            raise EditError(f"表達式有問題：{why}")
+            raise EditError(tr("表達式有問題：{why}").format(why=why))
     if text:
         c.setdefault("expr", {})[prop] = text
     else:
@@ -4842,7 +4845,7 @@ def set_prop_link(level, clip_id, prop, name):
             del c["links"]
         return c
     if not racklinks.kinds(c, prop):
-        raise EditError("這個欄位不能綁定全局參數")
+        raise EditError(tr("這個欄位不能綁定全局參數"))
     c.setdefault("links", {})[prop] = str(name)
     return c
 
@@ -4851,7 +4854,7 @@ def set_prop_link(level, clip_id, prop, name):
 def _rack_param(root, rid):
     p = rack.find(root, rid)
     if p is None:
-        raise EditError("沒有這個全局參數")
+        raise EditError(tr("沒有這個全局參數"))
     return p
 
 
@@ -4859,7 +4862,7 @@ def _rack_value(kind, value, items=()):
     try:
         return rack.clean(kind, value, items)
     except (ValueError, TypeError) as exc:
-        raise EditError(f"參數的值不對：{exc}") from None
+        raise EditError(tr("參數的值不對：{exc}").format(exc=exc)) from None
 
 
 def add_rack_param(root, name, value=None, kind="number", items=None):
@@ -4869,11 +4872,11 @@ def add_rack_param(root, name, value=None, kind="number", items=None):
     if why:
         raise EditError(why)
     if kind not in rack.KINDS:
-        raise EditError("不認得的參數類型")
+        raise EditError(tr("不認得的參數類型"))
     if kind == "menu":
         items = rack.clean_items(items if items is not None else rack.DEFAULT_ITEMS)
         if not items:
-            raise EditError("選單至少要有一個選項")
+            raise EditError(tr("選單至少要有一個選項"))
     else:
         items = []
     value = rack.default_value(kind, items) if value is None else _rack_value(kind, value, items)
@@ -4893,10 +4896,10 @@ def set_rack_items(root, rid, items):
     so renaming a choice keeps it - and clips' filter menus follow by name (racklinks.py)."""
     p = _rack_param(root, rid)
     if rack.kind_of(p) != "menu":
-        raise EditError("這個參數不是選單")
+        raise EditError(tr("這個參數不是選單"))
     items = rack.clean_items(items)
     if not items:
-        raise EditError("選單至少要有一個選項")
+        raise EditError(tr("選單至少要有一個選項"))
     old = p.get("items") or []
 
     def follow(v):
@@ -4951,7 +4954,7 @@ def move_rack_param(root, rid, d):
     ps = rack.params(root)
     i = next((i for i, p in enumerate(ps) if p["id"] == rid), None)
     if i is None:
-        raise EditError("沒有這個全局參數")
+        raise EditError(tr("沒有這個全局參數"))
     j = min(max(i + d, 0), len(ps) - 1)
     ps.insert(j, ps.pop(i))
 
@@ -4960,11 +4963,11 @@ def set_rack_expr(root, rid, text):
     """The expression of a parameter ("" or "input": none). Refused when it makes a circle."""
     p = _rack_param(root, rid)
     if rack.kind_of(p) not in rack.DRIVEN:
-        raise EditError("只有數字和整數參數可以用表達式")
+        raise EditError(tr("只有數字和整數參數可以用表達式"))
     text = str(text).strip()
     why = expr.check(text) if text else None
     if why:
-        raise EditError(f"表達式有問題：{why}")
+        raise EditError(tr("表達式有問題：{why}").format(why=why))
     before = p.get("expr")
     if not text or text == "input":
         p.pop("expr", None)
@@ -4981,7 +4984,7 @@ def set_rack_expr(root, rid, text):
     loop = rack.cycle(root)
     if loop:
         undo()
-        raise EditError("循環依賴：" + " → ".join(loop + [loop[0]]))
+        raise EditError(tr("循環依賴：") + " → ".join(loop + [loop[0]]))
     try:
         soundmeter.refuse_new_loops(root, heard)
     except soundmeter.MeterError as exc:
@@ -4997,10 +5000,10 @@ def set_rack_lfo(root, rid, spec):
         p.pop("lfo", None)
         return p
     if rack.kind_of(p) not in rack.DRIVEN:
-        raise EditError("只有數字和整數參數可以用 LFO")
+        raise EditError(tr("只有數字和整數參數可以用 LFO"))
     why = lfo.check(spec)
     if why:
-        raise EditError(f"LFO 有問題：{why}")
+        raise EditError(tr("LFO 有問題：{why}").format(why=why))
     p["lfo"] = copy.deepcopy(spec)
     p.pop("sound", None)
     return p
@@ -5014,12 +5017,12 @@ def set_rack_sound(root, rid, spec):
         p.pop("sound", None)
         return p
     if rack.kind_of(p) != "number":
-        raise EditError("只有數字參數可以用聲音來源")
+        raise EditError(tr("只有數字參數可以用聲音來源"))
     try:
         spec = soundmeter.clean(spec)
         soundmeter.upstream(soundmeter.holder(root, spec["level"]), spec["channel"])
     except (ValueError, soundmeter.MeterError) as exc:
-        raise EditError(f"聲音來源有問題：{exc}") from None
+        raise EditError(tr("聲音來源有問題：{exc}").format(exc=exc)) from None
     before, lfo_before = p.get("sound"), p.get("lfo")
     heard = soundmeter.loops(root)
     heard.pop(rid, None)                    # (a circle this one is in already is not a reason to keep it)
@@ -5046,7 +5049,7 @@ def set_rack_value(root, rid, value, t_us=None):
         p["value"] = value
         return p
     if t_us is None:
-        raise EditError("這個參數有關鍵幀：要給時間")
+        raise EditError(tr("這個參數有關鍵幀：要給時間"))
     i = key_at(cur, t_us)
     if i is None:
         cur["keys"].append([int(t_us), value, 0.0, 0.0, 0.0, 0.0])
@@ -5092,11 +5095,11 @@ def set_rack_easing(root, rid, t_us, easing):
     """Shape the curve from the key at t_us to the next one with a preset (EASINGS)."""
     p = _rack_param(root, rid)
     if rack.kind_of(p) not in rack.BLENDING:
-        raise EditError("這種參數的值不會漸變（到下一個關鍵幀才換）")
+        raise EditError(tr("這種參數的值不會漸變（到下一個關鍵幀才換）"))
     cur = p.get("value", 0.0)
     i = key_at(cur, t_us)
     if i is None or i + 1 >= len(cur["keys"]):
-        raise EditError("需要播放頭上有關鍵幀，而且後面還有下一個")
+        raise EditError(tr("需要播放頭上有關鍵幀，而且後面還有下一個"))
     if easing not in EASINGS:
         raise EditError(f"unknown easing {easing}")
     a, b = cur["keys"][i], cur["keys"][i + 1]
@@ -5134,21 +5137,21 @@ def set_bind_expr(root, kid, pid, cid, prop, text):
     "input": the value as it is)."""
     p = components.param(_component(root, kid), pid)
     if p is None:
-        raise EditError("元件沒有這個參數")
+        raise EditError(tr("元件沒有這個參數"))
     if p["kind"] != "number":
-        raise EditError("只有數字參數可以用表達式")
+        raise EditError(tr("只有數字參數可以用表達式"))
     if [cid, prop] not in [list(b) for b in p.get("binds") or []]:
-        raise EditError("這個參數沒有設定那個屬性")
+        raise EditError(tr("這個參數沒有設定那個屬性"))
     if mapping.is_mapping(text):
         why = mapping.check(text)
         if why:
-            raise EditError(f"映射有問題：{why}")
+            raise EditError(tr("映射有問題：{why}").format(why=why))
         text = None if text["mode"] == "direct" else copy.deepcopy(text)
     else:
         text = str(text).strip()
         why = expr.check(text) if text else None
         if why:
-            raise EditError(f"表達式有問題：{why}")
+            raise EditError(tr("表達式有問題：{why}").format(why=why))
     key = components.expr_key(cid, prop)
     if not text or text == "input":
         (p.get("exprs") or {}).pop(key, None)
@@ -5161,7 +5164,7 @@ def set_bind_expr(root, kid, pid, cid, prop, text):
 def rename_param(root, kid, pid, name):
     p = components.param(_component(root, kid), pid)
     if p is None:
-        raise EditError("元件沒有這個參數")
+        raise EditError(tr("元件沒有這個參數"))
     p["name"] = str(name).strip() or components.KINDS[p["kind"]]
 
 
@@ -5170,7 +5173,7 @@ def move_param(root, kid, pid, d):
     ps = _component(root, kid)["params"]
     i = next((i for i, p in enumerate(ps) if p["id"] == pid), None)
     if i is None:
-        raise EditError("元件沒有這個參數")
+        raise EditError(tr("元件沒有這個參數"))
     j = min(max(i + d, 0), len(ps) - 1)
     ps.insert(j, ps.pop(i))
 
@@ -5194,7 +5197,7 @@ def set_param_default(root, kid, pid, value):
     comp = _component(root, kid)
     p = components.param(comp, pid)
     if p is None:
-        raise EditError("元件沒有這個參數")
+        raise EditError(tr("元件沒有這個參數"))
     value = components.clean(p, value)
     p["default"] = value                                 # (what it shows while no layer is set by it)
     index = components.layer_index(comp)
@@ -5214,7 +5217,7 @@ def set_param_default(root, kid, pid, value):
         elif prop == "source":
             size = components.media_size(value) if value else None
             if size is None:
-                raise EditError("讀不到這張圖片")
+                raise EditError(tr("讀不到這張圖片"))
             replace_media(comp, cid, {"kind": "image", "path": value, "width": size[0], "height": size[1]})
         elif components.is_inst_prop(prop):
             set_param(comp, cid, "params", prop.split(":", 2)[2], value, at)
@@ -5231,8 +5234,7 @@ def set_param_default(root, kid, pid, value):
             set_param(comp, cid, group, key, v, at)
         elif prop == "visible":
             if len(t["clips"]) > 1:
-                raise EditError(f"「{c.get('name') or c['type']}」的軌道上還有別的片段：顯示開關的預設值是"
-                                "整條軌道的隱藏，先把它放到自己的軌道上")
+                raise EditError(tr("「{v}」的軌道上還有別的片段：顯示開關的預設值是整條軌道的隱藏，先把它放到自己的軌道上").format(v=c.get('name') or c['type']))
             if value:
                 t.pop("hidden", None)
             else:
@@ -5303,7 +5305,7 @@ def open_timeline(proj, tl_id):
     project.link(proj)                                   # settle the open timeline first
     tl = project.timeline(proj, tl_id)                   # (raises for an unknown id)
     if not tl.get("fit"):
-        raise EditError("這個複合片段不能當時間線打開")
+        raise EditError(tr("這個複合片段不能當時間線打開"))
     proj["active_timeline"] = tl_id
     proj["tracks"] = tl["tracks"]
     project.link(proj)
@@ -5346,7 +5348,7 @@ def markers_of(level):
 def _marker(level, mid):
     m = next((m for m in _marker_owner(level).get("markers") or () if m["id"] == mid), None)
     if m is None:
-        raise EditError("沒有這個標記")
+        raise EditError(tr("沒有這個標記"))
     return m
 
 
@@ -5355,7 +5357,7 @@ def add_marker(level, t_us, name=None, color=None):
     ms = _marker_owner(level).setdefault("markers", [])
     t_us = int(max(0, t_us))
     if any(m["t_us"] == t_us for m in ms):
-        raise EditError("這裡已經有標記")
+        raise EditError(tr("這裡已經有標記"))
     ids = {m["id"] for m in ms}
     n = len(ms) + 1
     while f"m{n}" in ids:
@@ -5370,7 +5372,7 @@ def move_marker(level, mid, t_us):
     m = _marker(level, mid)
     t_us = int(max(0, t_us))
     if any(o["t_us"] == t_us and o is not m for o in _marker_owner(level)["markers"]):
-        raise EditError("那裡已經有標記")
+        raise EditError(tr("那裡已經有標記"))
     m["t_us"] = t_us
     return m
 

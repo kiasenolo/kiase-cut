@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QLabel, QSpinBox, QVBoxLayout, QWidget)
 
 from .. import lfo, mapping
+from ..i18n import tr
 from . import mapdialog
 from . import inertia, viewglide, wheel
 from .curvefield import CurveField
@@ -38,7 +39,7 @@ class WavePreview(QWidget):
         self.glide = viewglide.ViewGlide(self, self._glide_pan)
         self.wrap = WrapDrag(self, lambda: QRectF(0, 0, self.width(), self.height()), axes="x")
         self.setMinimumSize(320, 190)
-        self.setToolTip("滾輪左右移動時間，Ctrl + 滾輪（或 Ctrl + 中鍵拖曳）縮放，中鍵拖曳移動，按兩下回到預設")
+        self.setToolTip(tr("滾輪左右移動時間，Ctrl + 滾輪（或 Ctrl + 中鍵拖曳）縮放，中鍵拖曳移動，按兩下回到預設"))
 
     def set_spec(self, s):
         self.s = s
@@ -181,7 +182,7 @@ class WavePreview(QWidget):
         s = self.s
         if lfo.check(s):
             p.setPen(QColor("#ff7a7a"))
-            p.drawText(area, Qt.AlignCenter, "（這個 LFO 算不出來）")
+            p.drawText(area, Qt.AlignCenter, tr("（這個 LFO 算不出來）"))
             return
         t0, span = self.window()
         pts = lfo.points(s, span, max(240, min(4000, int(area.width() * 2))), t0, t0 + span)
@@ -208,8 +209,8 @@ class WavePreview(QWidget):
         p.setFont(QFont(p.font().family(), 8))
         p.drawText(QRectF(0, area.top() - 6, 44, 14), Qt.AlignRight | Qt.AlignVCenter, f"{y1:.4g}")
         p.drawText(QRectF(0, area.bottom() - 8, 44, 14), Qt.AlignRight | Qt.AlignVCenter, f"{y0:.4g}")
-        p.drawText(QRectF(area.left(), area.bottom() + 3, 80, 16), Qt.AlignLeft, f"{t0:.3g} 秒")
-        p.drawText(QRectF(area.right() - 80, area.bottom() + 3, 80, 16), Qt.AlignRight, f"{t0 + span:.3g} 秒")
+        p.drawText(QRectF(area.left(), area.bottom() + 3, 80, 16), Qt.AlignLeft, tr("{t0:.3g} 秒").format(t0=t0))
+        p.drawText(QRectF(area.right() - 80, area.bottom() + 3, 80, 16), Qt.AlignRight, tr("{v:.3g} 秒").format(v=t0 + span))
 
 
 KEYS = ("wave", "unit", "rate", "amp", "offset", "phase", "fade", "fade_out", "ramp", "ramp_out", "hold", "predelay", "ramp_from", "loop", "width", "seed", "bipolar", "rel", "bezier",
@@ -267,18 +268,18 @@ class LfoDialog(QDialog):
         self.form = QFormLayout()
         self.wave = QComboBox()
         for k, name in lfo.WAVES:
-            self.wave.addItem(name, k)
+            self.wave.addItem(tr(name), k)
         self.wave.setCurrentIndex(self.wave.findData(s["wave"]))
-        self.form.addRow("波形", self.wave)
+        self.form.addRow(tr("波形"), self.wave)
         self.loop = QComboBox()
         for k, name in lfo.LOOPS:
-            self.loop.addItem(name, k)
+            self.loop.addItem(tr(name), k)
         self.loop.setCurrentIndex(self.loop.findData(s["loop"]))
-        self.loop.setToolTip("重複：每個週期都從波形的開頭再跑一次；鏡像：先正著跑一遍，再倒著跑回來")
-        self.form.addRow("週期的接法", self.loop)
+        self.loop.setToolTip(tr("重複：每個週期都從波形的開頭再跑一次；鏡像：先正著跑一遍，再倒著跑回來"))
+        self.form.addRow(tr("週期的接法"), self.loop)
         self.unit = QComboBox()
         for k, name in lfo.UNITS:
-            self.unit.addItem(name, k)
+            self.unit.addItem(tr(name), k)
         self.unit.setCurrentIndex(self.unit.findData(s["unit"]))
         self.rate = self.mix("rate", s["rate"], 3)
         row = QWidget()
@@ -286,23 +287,23 @@ class LfoDialog(QDialog):
         hl.setContentsMargins(0, 0, 0, 0)
         hl.addWidget(self.unit, 1)
         hl.addWidget(self.rate, 1)
-        self.form.addRow("速度", row)
+        self.form.addRow(tr("速度", "lfo"), row)
         self.amp, self.offset = self.mix("amp", s["amp"]), self.mix("offset", s["offset"])
-        self.form.addRow("振幅（擺多遠）", self.amp)
-        self.form.addRow("偏移（擺動的中心）", self.offset)
-        self.bipolar = QCheckBox("雙極（在中心上下擺；取消則只往上擺 0 – 振幅）")
+        self.form.addRow(tr("振幅（擺多遠）"), self.amp)
+        self.form.addRow(tr("偏移（擺動的中心）"), self.offset)
+        self.bipolar = QCheckBox(tr("雙極（在中心上下擺；取消則只往上擺 0 – 振幅）"))
         self.bipolar.setChecked(s["bipolar"])
         self.form.addRow("", self.bipolar)
         self.phase = self.mix("phase", s["phase"], 1)
         self.phase.setSuffix(" °")
-        self.form.addRow("相位（一開始在週期的哪裡）", self.phase)
+        self.form.addRow(tr("相位（一開始在週期的哪裡）"), self.phase)
         def pair(label, a, label_b, b, tip_a, tip_b):
             """Two seconds fields of one kind on a row (the second only for a clip's number)."""
             row = QWidget()
             hl = QHBoxLayout(row)
             hl.setContentsMargins(0, 0, 0, 0)
             for w, tip in ((a, tip_a), (b, tip_b)):
-                w.setSuffix(" 秒")
+                w.setSuffix(tr(" 秒"))
                 w.setToolTip(tip)
             hl.addWidget(a)
             if clip:
@@ -315,33 +316,33 @@ class LfoDialog(QDialog):
 
         self.fade = self.mix("fade", s["fade"], 2)
         self.fade_out = self.mix("fade_out", s["fade_out"], 2)
-        pair("漸入", self.fade, "淡出", self.fade_out, "從開始起，擺動的幅度花這麼久慢慢長到完整（0：一開始就是完整的）",
-             "到片段結尾前，擺動的幅度花這麼久慢慢收到 0（0：不淡出）")
+        pair(tr("漸入"), self.fade, tr("淡出"), self.fade_out, tr("從開始起，擺動的幅度花這麼久慢慢長到完整（0：一開始就是完整的）"),
+             tr("到片段結尾前，擺動的幅度花這麼久慢慢收到 0（0：不淡出）"))
         self.ramp = self.mix("ramp", s["ramp"], 2)
         self.ramp_out = self.mix("ramp_out", s["ramp_out"], 2)
-        pair("時間漸入（由慢到快）", self.ramp, "時間淡出（由快到慢）", self.ramp_out,
-             "從開始起，速度花這麼久從慢慢加快到完整的速度（0：一開始就是完整的速度）",
-             "到片段結尾前，速度花這麼久從完整的速度慢慢降到起始速度（0：不減速）")
+        pair(tr("時間漸入（由慢到快）"), self.ramp, tr("時間淡出（由快到慢）"), self.ramp_out,
+             tr("從開始起，速度花這麼久從慢慢加快到完整的速度（0：一開始就是完整的速度）"),
+             tr("到片段結尾前，速度花這麼久從完整的速度慢慢降到起始速度（0：不減速）"))
         self.predelay = self.mix("predelay", s["predelay"], 2)
         self.hold = self.mix("hold", s["hold"], 2)
-        pair("開頭停頓", self.predelay, "結尾停頓", self.hold, "一開始先停住這麼久，才開始擺動（漸入、時間漸入都從那之後算）",
-             "片段結尾前這麼久，LFO 就停住不動（時間淡出在那之前就結束）")
+        pair(tr("開頭停頓"), self.predelay, tr("結尾停頓"), self.hold, tr("一開始先停住這麼久，才開始擺動（漸入、時間漸入都從那之後算）"),
+             tr("片段結尾前這麼久，LFO 就停住不動（時間淡出在那之前就結束）"))
         self.ramp_from = self.mix("ramp_from", s["ramp_from"] * 100, 0)
         self.ramp_from.setRange(0, 100)
         self.ramp_from.setSingleStep(5)
         self.ramp_from.setSuffix(" %")
-        self.ramp_from.setToolTip("一開始的速度是完整速度的幾 %")
-        self.form.addRow("　起始速度", self.ramp_from)
+        self.ramp_from.setToolTip(tr("一開始的速度是完整速度的幾 %"))
+        self.form.addRow(tr("　起始速度"), self.ramp_from)
         self.pulse = self.mix("width", s["width"], 2)
         self.pulse.setRange(0.0, 1.0)
         self.pulse.setSingleStep(0.05)
-        self.form.addRow("脈衝寬度（方波高的部分）", self.pulse)
+        self.form.addRow(tr("脈衝寬度（方波高的部分）"), self.pulse)
         self.seed = QSpinBox()
         self.seed.setRange(0, 99999)
         self.seed.setValue(s.get("seed", 0))
         self.seed.valueChanged.connect(lambda *_: self.touch("seed"))
-        self.form.addRow("種子（隨機、雜訊）", self.seed)
-        self.rel = QCheckBox("疊加在數字原本的值上（關鍵幀照常，LFO 加在它上面）")
+        self.form.addRow(tr("種子（隨機、雜訊）"), self.seed)
+        self.rel = QCheckBox(tr("疊加在數字原本的值上（關鍵幀照常，LFO 加在它上面）"))
         self.rel.setChecked(s["rel"])
         if clip:
             self.form.addRow("", self.rel)
@@ -352,12 +353,12 @@ class LfoDialog(QDialog):
         for b in self.bz:
             hl.addWidget(b)
         self.presets = QComboBox()
-        self.presets.addItem("預設曲線…", None)
+        self.presets.addItem(tr("預設曲線…"), None)
         for name, v in mapping.BEZIER_PRESETS:
-            self.presets.addItem(name, v)
+            self.presets.addItem(tr(name), v)
         for c in mapdialog.saved_curves():
-            self.presets.addItem("我的：" + c["name"], tuple(c["value"]))
-        self.form.addRow("曲線預設", self.presets)
+            self.presets.addItem(tr("我的：") + c["name"], tuple(c["value"]))
+        self.form.addRow(tr("曲線預設"), self.presets)
         self.form.addRow("cubic-bezier (x1, y1, x2, y2)", box)
         self.rows = {"loop": self.loop, "width": self.pulse, "seed": self.seed, "presets": self.presets, "bezier": box}
         lay.addLayout(self.form)
@@ -365,11 +366,11 @@ class LfoDialog(QDialog):
         self.field = BezierField()
         self.field.setMinimumSize(220, 300)
         self.field.set_value(s["bezier"])
-        self.field.setToolTip("拖曳兩個圓點調整一個週期的波形（y 可以超出 0 – 1）")
+        self.field.setToolTip(tr("拖曳兩個圓點調整一個週期的波形（y 可以超出 0 – 1）"))
         self.cfield = CurveField()
         self.cfield.set_value(s["curve"])
         self.cfield.setMinimumWidth(220)
-        self.cfield.setToolTip("一個週期的波形：拖曳點調整曲線，點一下新增點，Delete 刪除（0 – 1 的高度）")
+        self.cfield.setToolTip(tr("一個週期的波形：拖曳點調整曲線，點一下新增點，Delete 刪除（0 – 1 的高度）"))
         pic = QHBoxLayout()
         pic.addWidget(self.preview, 2)
         pic.addWidget(self.field, 1)

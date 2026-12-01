@@ -17,6 +17,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QRegion
 from PySide6.QtWidgets import QToolButton, QWidget
 
 from .. import androidbars
+from ..i18n import N_, tr
 from . import icons
 
 BAR_OF_WINDOW = 7 / 172            # the bar's height of the window's
@@ -29,8 +30,8 @@ POLL_MS = 150
 HIDE_MS, HIDE_CURVE = 500, (.12, .57, .61, .86)
 BACK_MS, BACK_CURVE = 300, (0, .67, .14, .98)
 ICON_OF_BAR = 0.62                 # a button's icon of the bar's height
-LEFT_BUTTONS = (("undo", "復原（Ctrl+Z）", "do_undo"), ("redo", "重做（Ctrl+Y）", "do_redo"), ("save", "儲存專案（Ctrl+S）", "save_project"))
-RIGHT_BUTTONS = (("lock", "鎖定預覽（暫停更新畫面）", "toggle_preview_lock"),)       # (from the right edge)
+LEFT_BUTTONS = (("undo", N_("復原（Ctrl+Z）"), "do_undo"), ("redo", N_("重做（Ctrl+Y）"), "do_redo"), ("save", N_("儲存專案（Ctrl+S）"), "save_project"))
+RIGHT_BUTTONS = (("lock", N_("鎖定預覽（暫停更新畫面）"), "toggle_preview_lock"),)       # (from the right edge)
 BUTTON_STYLE = ("QToolButton{background:transparent;border:0}QToolButton:pressed{background:#3a3a3a}"
                 "QToolButton:checked{background:#c8322d}")
 
@@ -50,7 +51,7 @@ class AndroidBar(QWidget):
             b = QToolButton(self)
             b.setCheckable((key, tip, method) in RIGHT_BUTTONS)
             b.setStyleSheet(BUTTON_STYLE)
-            b.setToolTip(tip)
+            b.setToolTip(tr(tip))
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(lambda _=False, m=method: getattr(window, m)())      # (not save_project(True): the click's argument is dropped)
             self.buttons[key] = b

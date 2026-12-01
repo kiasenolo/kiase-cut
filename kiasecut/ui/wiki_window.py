@@ -142,7 +142,7 @@ class WikiWindow(QWidget):
         self.resize(1000, 680)
         self.back, self.forward, self.page = [], [], "home"
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜尋節點、參數、說明…")
+        self.search.setPlaceholderText(tr("搜尋節點、參數、說明…"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._searched)
         self.tree = QTreeWidget()
@@ -161,7 +161,7 @@ class WikiWindow(QWidget):
         self.view.setOpenLinks(False)
         self.view.document().setDefaultStyleSheet(STYLE)
         self.view.anchorClicked.connect(lambda url: self.show_page(wiki.page_of(url.toString())))
-        self.back_btn, self.fwd_btn = QPushButton("◀ 上一頁"), QPushButton("下一頁 ▶")
+        self.back_btn, self.fwd_btn = QPushButton(tr("◀ 上一頁")), QPushButton(tr("下一頁 ▶"))
         self.back_btn.clicked.connect(lambda: self._step(self.back, self.forward))
         self.fwd_btn.clicked.connect(lambda: self._step(self.forward, self.back))
         bar = QHBoxLayout()

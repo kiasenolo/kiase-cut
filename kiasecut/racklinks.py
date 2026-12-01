@@ -17,6 +17,7 @@ props of a clip c, and the kinds of parameter each takes:
                                 words or font
 """
 from . import assets, components, fx, rack, textlayout
+from .i18n import tr
 
 FXP = "fxp:"
 TEXT_COLORS = {"stroke_color": "外框顏色", "shadow_color": "陰影顏色", "bg_color": "背景顏色"}
@@ -80,20 +81,23 @@ def _asset_prop(c, prop):
 
 def label(c, prop):
     if prop == "content":
-        return "文字內容"
+        return tr("文字內容")
     if prop == "text_color":
-        return "文字顏色"
+        return tr("文字顏色")
     if prop == "font":
-        return "字體"
+        return tr("字體")
     if prop.startswith("tc:"):
-        return TEXT_COLORS.get(prop[3:], prop)
+        return tr(TEXT_COLORS.get(prop[3:], prop))
     if prop.startswith("ac:"):
-        return assets.FIELD_INFO.get(prop[3:], (prop,))[0]
+        return tr(assets.FIELD_INFO.get(prop[3:], (prop,))[0], "node")
     if prop.startswith(FXP):
         eid, _, name = prop[len(FXP):].partition(".")
         e = _effect(c, eid)
         q = _fx_param(e, name) if e else None
-        return f"{fx.def_of(e).name}·{q.label}" if q is not None else "（已刪除的效果）"
+        if q is None:
+            return tr("（已刪除的效果）")
+        d = fx.def_of(e)
+        return f"{fx.words(d, d.name)}·{fx.words(d, q.label)}"
     return components.prop_label(c, prop)
 
 

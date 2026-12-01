@@ -51,9 +51,9 @@ def clean_name(name):
     """A layout name fit for a file name, or ValueError."""
     name = "".join("_" if ch in BAD_CHARS or ord(ch) < 32 else ch for ch in name).strip().strip(".")
     if not name:
-        raise ValueError("佈局名稱不能是空的")
+        raise ValueError(tr("佈局名稱不能是空的"))
     if name in dict(BUILTIN).values():
-        raise ValueError(f"「{name}」是內建佈局的名稱")
+        raise ValueError(tr("「{name}」是內建佈局的名稱").format(name=name))
     return name
 
 
@@ -80,7 +80,7 @@ def unpack(data):
     try:
         return base64.b64decode(data["state"]), list(data.get("closed", []))
     except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(f"佈局資料有誤：{exc}") from exc
+        raise ValueError(tr("佈局資料有誤：{exc}").format(exc=exc)) from exc
 
 
 def read(where, name):
@@ -89,9 +89,9 @@ def read(where, name):
         with open(path_of(where, name), encoding="utf-8") as fh:
             data = json.load(fh)
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"讀不到佈局「{name}」：{exc}") from exc
+        raise ValueError(tr("讀不到佈局「{name}」：{exc}").format(name=name, exc=exc)) from exc
     if not isinstance(data, dict) or data.get("kiasecut_layout") != FORMAT:
-        raise ValueError(f"「{name}」不是 KiaseCut 的佈局檔")
+        raise ValueError(tr("「{name}」不是 KiaseCut 的佈局檔").format(name=name))
     return unpack(data)
 
 
@@ -109,7 +109,7 @@ def write(where, name, state, closed):
 def rename(where, old, new):
     src, dst = path_of(where, old), path_of(where, new)
     if os.path.exists(dst):
-        raise ValueError(f"已經有叫「{new}」的佈局")
+        raise ValueError(tr("已經有叫「{new}」的佈局").format(new=new))
     os.replace(src, dst)
 
 

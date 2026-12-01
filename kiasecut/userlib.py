@@ -19,6 +19,7 @@ import os
 import shutil
 
 from . import library, project, workspace
+from .i18n import tr
 
 APP_FOLDER = "KiaseCut"
 CATEGORIES = (("videos", "影片"), ("images", "圖片"), ("sounds", "音效"), ("filters", "濾鏡"),
@@ -217,7 +218,7 @@ def load_style(path):
     with open(path, encoding="utf-8") as fh:
         d = json.load(fh)
     if d.get("format") not in ("kiasecut-textstyle", "tesetoa-textstyle") or not isinstance(d.get("text"), dict):
-        raise ValueError("不是文字樣式檔")
+        raise ValueError(tr("不是文字樣式檔"))
     project.legacy_text_padding(d["text"])
     return d
 
@@ -234,7 +235,7 @@ def sound_preset_dir(root):
 def sound_preset_path(root, name):
     safe = "".join("_" if ch in '\\/:*?"<>|' or ord(ch) < 32 else ch for ch in name).strip().lstrip(".")
     if not safe:
-        raise ValueError("預設要有名稱")
+        raise ValueError(tr("預設要有名稱"))
     return os.path.join(sound_preset_dir(root), safe + SOUND_EXT_PRESET)
 
 
@@ -261,7 +262,7 @@ def load_sound_preset(path):
     with open(path, encoding="utf-8") as fh:
         d = json.load(fh)
     if d.get("format") != "kiasecut-sound-preset" or not isinstance(d.get("effects"), list):
-        raise ValueError("不是聲音效果預設")
+        raise ValueError(tr("不是聲音效果預設"))
     return d["effects"]
 
 
@@ -327,7 +328,7 @@ def load_compound(path):
     with open(path, encoding="utf-8") as fh:
         pack = json.load(fh)
     if pack.get("format") != "kiasecut-compound" or pack.get("root") not in (pack.get("compounds") or {}):
-        raise ValueError("不是複合片段檔")
+        raise ValueError(tr("不是複合片段檔"))
     if pack.get("version", 7) < 8:                       # (saved before 8: its packs did not say)
         _keep_old_glare([t for comp in pack["compounds"].values() for t in comp.get("tracks") or []])
     project._map_paths(pack, lambda p: project.to_abs(p, os.path.dirname(path)))
@@ -375,7 +376,7 @@ def load_preset(path):
     with open(path, encoding="utf-8") as fh:
         pack = json.load(fh)
     if pack.get("format") != "kiasecut-preset" or not isinstance(pack.get("effects"), list):
-        raise ValueError("不是效果預設檔")
+        raise ValueError(tr("不是效果預設檔"))
     effects = pack["effects"]
     project._map_paths(_effect_holder(effects), lambda p: project.to_abs(p, os.path.dirname(path)))
     out = []
@@ -389,7 +390,7 @@ def load_preset(path):
         full.update({k: v for k, v in e.items() if k not in ("params", "id")})
         out.append(full)
     if not out:
-        raise ValueError("這個預設沒有效果")
+        raise ValueError(tr("這個預設沒有效果"))
     return out
 
 

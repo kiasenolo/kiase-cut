@@ -18,6 +18,7 @@ import math
 import numpy as np
 
 from . import camera, components, curves, project, propexpr
+from .i18n import tr
 
 PLACE = ("x", "y", "z")
 TURN = ("rot_x", "rot_y", "rotation")
@@ -283,12 +284,12 @@ def bind(tracks, clip_id, parent_id, T, W, H, names=None):
     """Bind clip clip_id to parent_id (None: to nothing), its numbers changed so that at its level's time T it stays where it is."""
     by = scope_of(tracks, clip_id)
     if by is None:
-        raise ValueError("找不到片段")
+        raise ValueError(tr("找不到片段"))
     c = by[clip_id]
     if not can_bind(c):
-        raise ValueError("這個片段沒有位置可以綁定")
+        raise ValueError(tr("這個片段沒有位置可以綁定"))
     if parent_id is not None and parent_id not in dict(candidates(tracks, clip_id)):
-        raise ValueError("不能綁到這個片段（要在同一層，而且不能繞成一圈）")
+        raise ValueError(tr("不能綁到這個片段（要在同一層，而且不能繞成一圈）"))
     if (c.get("parent") or None) == parent_id:
         return
     tf = c["transform"]

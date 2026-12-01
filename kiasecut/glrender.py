@@ -22,6 +22,7 @@ from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QImage, QTransform
 
 from . import assets, camera, components, curves, fx, gpusync, lights, mesh, mesh3d, models, nodegraph, project, propexpr, rack, render, shadows, sharedgl, soundmeter, sysmem, textlayout, textvars
+from .i18n import tr
 from .render import TEXT_FIELDS, US, quantize
 
 BLEND_INDEX = {"normal": 0, "multiply": 1, "screen": 2, "overlay": 3, "darken": 4, "lighten": 5,
@@ -669,10 +670,10 @@ class GLRenderer(render.Renderer):
             self.track_ctx = outer
 
     def _gl_tracks(self, tgt, base, tracks, W, H, fps, t_us, ppu):
-        for i, tr in enumerate(tracks):
-            if tr["kind"] == "audio" or not project.visible(tr, self.level):
+        for i, track in enumerate(tracks):
+            if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in tr["clips"]:
+            for c in track["clips"]:
                 if render.on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok):
                     try:
                         times = project.shutter_times(c, t_us, fps)
@@ -694,10 +695,10 @@ class GLRenderer(render.Renderer):
         put on tgt far to near through the perspective; a filter clip works on what is drawn at the end."""
         gl = self.gl
         items = []
-        for i, tr in enumerate(tracks):
-            if tr["kind"] == "audio" or not project.visible(tr, self.level):
+        for i, track in enumerate(tracks):
+            if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in tr["clips"]:
+            for c in track["clips"]:
                 if render.on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok) and not camera.is_clip(c) and not lights.is_clip(c):
                     c = propexpr.at(c, t_us - c["start_us"], self.names)
                     t = project.stepped(c, t_us - c["start_us"])
@@ -799,7 +800,7 @@ class GLRenderer(render.Renderer):
             try:
                 solid_pass(None)
             except Exception as exc:
-                self.errors.append(f"立體: {exc}")
+                self.errors.append(tr("立體: {exc}").format(exc=exc))
         for lay in held.values():                            # (planes behind the camera: drawn for their shadows only)
             gl.release(lay)
 
@@ -829,7 +830,7 @@ class GLRenderer(render.Renderer):
                 gl.shadows = shadows.Maps(gl.mgl, gl.ctx)
             built = gl.shadows.build(rig["shadows"], [sd[1] for sd in solids if sd[1].cast and sd[1].opacity >= 0.5], casting)
         except Exception as exc:
-            self.errors.append(f"陰影：{exc}")
+            self.errors.append(tr("陰影：{exc}").format(exc=exc))
             return None
         return gl.shadows if built else None
 
@@ -849,10 +850,10 @@ class GLRenderer(render.Renderer):
     def level_lights(self, tracks, W, H, fps, t_us):
         """What the 燈光 objects playing in the level light it with (lights.rig), or None for none."""
         found = []
-        for tr in reversed(tracks):
-            if tr["kind"] == "audio" or not project.visible(tr, self.level):
+        for track in reversed(tracks):
+            if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            found += [lights.read(c, project.stepped(c, t_us - c["start_us"]), W, H) for c in tr["clips"]
+            found += [lights.read(c, project.stepped(c, t_us - c["start_us"]), W, H) for c in track["clips"]
                       if lights.is_clip(c) and render.on_frame(c, t_us, fps)]
         return lights.rig(found, H)
 
@@ -933,10 +934,10 @@ class GLRenderer(render.Renderer):
         try:
             pic = self.image(path, *size)
         except Exception as exc:
-            self.errors.append(f"表面圖片：{exc}")
+            self.errors.append(tr("表面圖片：{exc}").format(exc=exc))
             return None
         if pic is None or pic.isNull():
-            self.errors.append(f"表面圖片讀不到：{os.path.basename(path)}")
+            self.errors.append(tr("表面圖片讀不到：{v}").format(v=os.path.basename(path)))
             return None
         return self.still_texture(pic), pic.width() / max(pic.height(), 1)
 
@@ -1287,7 +1288,7 @@ class GLRenderer(render.Renderer):
                                     progress=min(1.0, max(0.0, t / max(1, duration))), frame=max(0, round(t * fps / US)),
                                     unit=ppu, sources=sources)
             except fx.FilterError as exc:
-                self.errors.append(f"濾鏡「{d.name}」：{exc}")
+                self.errors.append(tr("濾鏡「{name}」：{exc}").format(name=d.name, exc=exc))
                 continue
             finally:
                 gl.fx.window = None
@@ -1354,7 +1355,7 @@ class GLRenderer(render.Renderer):
                                             input_stamp=look, overscan=e.get("overscan", "auto"),
                                             heard=soundmeter.hearing(e, start + t))
         except nodegraph.GraphError as exc:
-            self.errors.append(f"節點效果：{exc}")
+            self.errors.append(tr("節點效果：{exc}").format(exc=exc))
             return None
         self.errors += errors
         if tex is None:

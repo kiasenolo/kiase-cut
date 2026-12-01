@@ -17,6 +17,7 @@ text      words (held to the next keyframe)     as typed
 import re
 
 from . import curves
+from .i18n import tr
 
 KINDS = {"number": "數字", "float": "浮點數", "color": "顏色", "time": "時間", "text": "文字"}
 DEFAULTS = {"number": 0, "float": 0.0, "color": [1.0, 1.0, 1.0], "time": 0.0, "text": ""}
@@ -48,7 +49,7 @@ def parse_hex(text):
     if len(t) == 3:
         t = "".join(ch * 2 for ch in t)
     if len(t) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in t):
-        raise ValueError("顏色要寫成 #rrggbb")
+        raise ValueError(tr("顏色要寫成 #rrggbb"))
     return [int(t[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 
 

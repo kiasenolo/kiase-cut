@@ -19,6 +19,7 @@ import re
 import shutil
 
 from . import project
+from .i18n import tr
 
 EXT = ".kiasecut.json"
 OLD_EXTS = (".tesetoa.json",)  # project files of the program's earlier name
@@ -282,7 +283,7 @@ def rename_project(path, name):
     new = project_file(root, name)
     if os.path.abspath(new) != os.path.abspath(path):
         if os.path.exists(new):
-            raise FileExistsError(f"「{name}」已經有了")
+            raise FileExistsError(tr("「{name}」已經有了").format(name=name))
         sidecars = _sidecars(path)
         os.rename(path, new)
         for old, name_for in sidecars:
@@ -294,12 +295,12 @@ def rename_project(path, name):
 def move_project(path, folder):
     """Move a project that owns its folder into another folder. Returns its new path."""
     if not owns_folder(path):
-        raise ValueError("這個專案和其他專案共用資料夾，只能在檔案總管裡搬移")
+        raise ValueError(tr("這個專案和其他專案共用資料夾，只能在檔案總管裡搬移"))
     root = root_of(path)
     if os.path.abspath(os.path.dirname(root)) == os.path.abspath(folder):
         return path
     if os.path.abspath(folder).startswith(os.path.abspath(root) + os.sep):
-        raise ValueError("不能移到專案自己的資料夾裡")
+        raise ValueError(tr("不能移到專案自己的資料夾裡"))
     dst = os.path.join(folder, _unique(folder, os.path.basename(root)))
     shutil.move(root, dst)
     return os.path.join(dst, os.path.basename(path)).replace("\\", "/")
@@ -309,7 +310,7 @@ def move_folder(path, folder):
     """Move a grouping folder into another one. Returns its new path."""
     if os.path.abspath(folder) == os.path.abspath(path) or \
             os.path.abspath(folder).startswith(os.path.abspath(path) + os.sep):
-        raise ValueError("不能把資料夾移到它自己裡面")
+        raise ValueError(tr("不能把資料夾移到它自己裡面"))
     if os.path.abspath(os.path.dirname(path)) == os.path.abspath(folder):
         return path
     dst = os.path.join(folder, _unique(folder, os.path.basename(path)))
@@ -391,7 +392,7 @@ def create(parent_dir, name, width=1920, height=1080, fps=60.0):
     name = safe_name(name)
     root = sub(os.path.abspath(parent_dir), name)
     if os.path.isdir(root) and os.listdir(root):
-        raise FileExistsError(f"「{name}」這個資料夾已經存在，而且不是空的")
+        raise FileExistsError(tr("「{name}」這個資料夾已經存在，而且不是空的").format(name=name))
     ensure_layout(root)
     proj = project.new(width, height, fps)
     proj["info"] = new_info(name)
@@ -405,7 +406,7 @@ def adopt(proj, parent_dir, name):
     name = safe_name(name)
     root = sub(os.path.abspath(parent_dir), name)
     if os.path.isdir(root) and os.listdir(root):
-        raise FileExistsError(f"「{name}」這個資料夾已經存在，而且不是空的")
+        raise FileExistsError(tr("「{name}」這個資料夾已經存在，而且不是空的").format(name=name))
     ensure_layout(root)
     proj["info"] = new_info(name)
     path = project_file(root, name)

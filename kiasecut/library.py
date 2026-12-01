@@ -16,6 +16,7 @@ import uuid
 from PIL import Image
 
 from . import assets, edit, project, svgimage, workspace
+from .i18n import tr
 from .build import find_ffprobe
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".svg"}
@@ -613,7 +614,7 @@ def _inside(proj, root, ident):
     else:
         ok = within(item(proj, ident)["path"], mroot)
     if not ok:
-        raise edit.EditError("這個素材不在素材資料夾裡，請先按「將不在素材資料夾的素材複製到素材資料夾」")
+        raise edit.EditError(tr("這個素材不在素材資料夾裡，請先按「將不在素材資料夾的素材複製到素材資料夾」"))
 
 
 def rename_on_disk(proj, root, ident, name):
@@ -623,14 +624,14 @@ def rename_on_disk(proj, root, ident, name):
         raise edit.EditError("name is empty")
     _inside(proj, root, ident)
     if name != workspace.safe_name(name, ""):
-        raise edit.EditError("名稱不能包含 \\ / : * ? \" < > |")
+        raise edit.EditError(tr("名稱不能包含 \\ / : * ? \" < > |"))
     if ident.startswith("f"):
         f = folder(proj, ident)
         old = folder_dir(proj, root, ident)
         new = slash(os.path.dirname(old)) + "/" + name
         if name != f["name"]:
             if os.path.exists(new):
-                raise edit.EditError("已有同名的資料夾或檔案")
+                raise edit.EditError(tr("已有同名的資料夾或檔案"))
             os.rename(old, new)
             f["name"] = name
             retarget(proj, old, new, True)
@@ -643,7 +644,7 @@ def rename_on_disk(proj, root, ident, name):
     if new == it["path"]:
         return []
     if os.path.exists(new):
-        raise edit.EditError("已有同名的檔案")
+        raise edit.EditError(tr("已有同名的檔案"))
     old = it["path"]
     os.rename(old, new)
     it["name"] = name
@@ -669,7 +670,7 @@ def move_on_disk(proj, root, ident, to_folder):
         if slash(os.path.dirname(old)) == dest_dir:
             return []
         if os.path.exists(new):
-            raise edit.EditError("目的地已有同名的資料夾或檔案")
+            raise edit.EditError(tr("目的地已有同名的資料夾或檔案"))
         shutil.move(old, new)
         folder(proj, ident)["parent"] = to_folder
         retarget(proj, old, new, True)
@@ -680,7 +681,7 @@ def move_on_disk(proj, root, ident, to_folder):
     if slash(os.path.dirname(old)) == dest_dir:
         return []
     if os.path.exists(new):
-        raise edit.EditError("目的地已有同名的檔案")
+        raise edit.EditError(tr("目的地已有同名的檔案"))
     os.makedirs(dest_dir, exist_ok=True)
     shutil.move(old, new)
     it["folder"] = to_folder

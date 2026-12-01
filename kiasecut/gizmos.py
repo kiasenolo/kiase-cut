@@ -15,6 +15,7 @@ y down - the preview maps it to the canvas with the clip's box. A spec says whic
 import math
 
 from . import curves, fx
+from .i18n import tr
 
 
 def point(param, up=False, label=""):
@@ -99,10 +100,10 @@ def camera_handles(e, t, bw, bh):
     fov0 = float(curves.value(cam.get("fov", camera.FOV), t))
     pos = {"pan": (0.0, 0.0), "orbit": (r, 0.0), "dolly": (-r, 0.0), "fov": (0.0, -r)}
     return [
-        _custom("pan", pos["pan"], "cross", "平移", drag(lambda dx, dy: camera.track(cam, t, W, H, dx, dy), pos["pan"])),
-        _custom("orbit", pos["orbit"], "round", "環繞", drag(lambda dx, dy: camera.orbit(cam, t, W, H, dx, dy), pos["orbit"]), pos["pan"]),
-        _custom("dolly", pos["dolly"], "round", "推拉", drag(lambda dx, dy: camera.dolly(cam, t, W, H, dy), pos["dolly"]), pos["pan"]),
-        _custom("fov", pos["fov"], "round", "視角",
+        _custom("pan", pos["pan"], "cross", tr("平移"), drag(lambda dx, dy: camera.track(cam, t, W, H, dx, dy), pos["pan"])),
+        _custom("orbit", pos["orbit"], "round", tr("環繞"), drag(lambda dx, dy: camera.orbit(cam, t, W, H, dx, dy), pos["orbit"]), pos["pan"]),
+        _custom("dolly", pos["dolly"], "round", tr("推拉"), drag(lambda dx, dy: camera.dolly(cam, t, W, H, dy), pos["dolly"]), pos["pan"]),
+        _custom("fov", pos["fov"], "round", tr("視角"),
                 drag(lambda dx, dy: {"fov": min(150.0, max(5.0, fov0 - dy / H * 100.0))}, pos["fov"]), pos["pan"]),
     ]
 
@@ -135,24 +136,24 @@ def particle_handles(e, t, bw, bh):
     def along(pt, v):
         return (pt[0] - o[0]) * v[0] + (pt[1] - o[1]) * v[1]
 
-    out.append(_custom("origin", o, "cross", "發射位置",
+    out.append(_custom("origin", o, "cross", tr("發射位置"),
                        lambda pt, st, snap: {"origin_x": round(pt[0] / bw + 0.5, 4), "origin_y": round(pt[1] / bh + 0.5, 4)}))
     if emitter in (1, 2, 3, 5):
         w = float(val("ewidth"))
-        out.append(_custom("ewidth", at(ax, w * k / 2), "square", "寬",
+        out.append(_custom("ewidth", at(ax, w * k / 2), "square", tr("寬"),
                            lambda pt, st, snap: {"ewidth": round(min(4000.0, abs(along(pt, ax)) * 2 / k), 1)}, o))
     if emitter == 3:
         h = float(val("eheight"))
-        out.append(_custom("eheight", at(ay, h * k / 2), "square", "高",
+        out.append(_custom("eheight", at(ay, h * k / 2), "square", tr("高", "gizmo"),
                            lambda pt, st, snap: {"eheight": round(min(4000.0, abs(along(pt, ay)) * 2 / k), 1)}, o))
     if emitter in (1, 3):
         reach = float(val("ewidth")) * k / 2 + 0.06 * bh
-        out.append(_custom("erot", at(ax, reach), "round", "旋轉",
+        out.append(_custom("erot", at(ax, reach), "round", tr("旋轉"),
                            lambda pt, st, snap: {"erot": round(math.degrees(math.atan2(pt[1] - o[1], pt[0] - o[0])), 1)}, o))
     speed = float(val("speed"))
     length = min(max(speed * k * SPEED_SCALE, 0.07 * bh), 0.45 * bh)
     if bool(val("outward")):                                   # (away from the place: only how fast)
-        out.append(_custom("speed", (o[0] + length, o[1]), "round", "初速",
+        out.append(_custom("speed", (o[0] + length, o[1]), "round", tr("初速"),
                            lambda pt, st, snap: {"speed": round(min(4000.0, max(0.0, abs(pt[0] - o[0]) / (k * SPEED_SCALE))), 1)}, o))
     else:
         ang, spread = math.radians(float(val("angle"))), float(val("spread"))
@@ -172,16 +173,16 @@ def particle_handles(e, t, bw, bh):
             a = abs((a + 180.0) % 360.0 - 180.0)
             return {"spread": round(min(360.0, a * 2), 1)}
         for sign, name in ((1, "spread_b"), (-1, "spread_a")):
-            out.append(_custom(name, at(direction(ang + sign * math.radians(spread) / 2), length), "square", "散開" if sign > 0 else "", edge, o))
-        out.append(_custom("aim", at(direction(ang), length), "round", "方向和初速", aim, o))
+            out.append(_custom(name, at(direction(ang + sign * math.radians(spread) / 2), length), "square", tr("散開") if sign > 0 else "", edge, o))
+        out.append(_custom("aim", at(direction(ang), length), "round", tr("方向和初速"), aim, o))
     anchor = (0.38 * bw, -0.34 * bh)
     wind, gravity = float(val("wind")), float(val("gravity"))
-    out.append(_custom("accel", (anchor[0] + wind * k * ACCEL_SCALE, anchor[1] + gravity * k * ACCEL_SCALE), "arrow", "重力／風",
+    out.append(_custom("accel", (anchor[0] + wind * k * ACCEL_SCALE, anchor[1] + gravity * k * ACCEL_SCALE), "arrow", tr("重力／風"),
                        lambda pt, st, snap: {"wind": round(max(-2000.0, min(2000.0, (pt[0] - anchor[0]) / (k * ACCEL_SCALE))), 0),
                                              "gravity": round(max(-3000.0, min(3000.0, (pt[1] - anchor[1]) / (k * ACCEL_SCALE))), 0)}, anchor))
     if bool(val("floor_on")):
         fy = (float(val("floor_y")) - 0.5) * bh
-        out.append(_custom("floor", (0.0, fy), "hline", "地面",
+        out.append(_custom("floor", (0.0, fy), "hline", tr("地面"),
                            lambda pt, st, snap: {"floor_y": round(max(0.0, min(1.0, pt[1] / bh + 0.5)), 4)}, None, span=bw))
     return out
 

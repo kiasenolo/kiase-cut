@@ -44,6 +44,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 from .. import framecache, fx, glrender, gpu, render, sharedgl, stretch, sysmem, videoreader
+from ..i18n import tr
 from ..audiomix import CHANNELS, RATE, Mixer
 
 PREVIEW_W = 960            # until the preview reports its size
@@ -382,7 +383,7 @@ class Worker(QObject):
             px, w, h = self.engine.media_frame(path, us, self.view["fps"], w, h)
             return QImage(px, w, h, w * 4, QImage.Format_RGBA8888).copy()
         except Exception as exc:
-            self.failed.emit(f"影片畫面：{exc}")
+            self.failed.emit(tr("影片畫面：{exc}").format(exc=exc))
             return None
 
     @Slot()
@@ -439,7 +440,7 @@ class Worker(QObject):
                     self._fill_ahead()
                 except Exception as exc:
                     self.fill_pending = False
-                    self.failed.emit(f"RAM 預覽：{type(exc).__name__}: {exc}")
+                    self.failed.emit(tr("RAM 預覽：{name}: {exc}").format(name=type(exc).__name__, exc=exc))
                 continue
             try:
                 if new:
@@ -668,7 +669,7 @@ class Worker(QObject):
                         shown = self.renderer.render_gpu(v, pos, w, h, margin, region)
                     except Exception as exc:                 # (no way to show textures here: pictures from now on)
                         sharedgl.ENABLED = False
-                        self.failed.emit(f"預覽直接用 GPU 貼圖失敗，改用一般方式：{exc}")
+                        self.failed.emit(tr("預覽直接用 GPU 貼圖失敗，改用一般方式：{exc}").format(exc=exc))
                 if shown is None:
                     img = self.renderer.render(v, pos, w, h, margin=margin, region=region) if margin or region else self.renderer.render(v, pos, w, h)
                     img.setText("margin", repr(margin))          # (the preview needs to know where the canvas is in it)
@@ -693,7 +694,7 @@ class Worker(QObject):
         if not self.playing:
             self.prefetch = list(self.asked)            # (streamed ahead if the playhead rests here)
         if self.renderer.errors:
-            self.failed.emit("；".join(dict.fromkeys(self.renderer.errors)))
+            self.failed.emit(tr("；").join(dict.fromkeys(self.renderer.errors)))
             self.renderer.errors.clear()
         self._send_bar()
 

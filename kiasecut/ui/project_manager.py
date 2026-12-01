@@ -30,12 +30,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFileDialo
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import thumbnail, workspace
+from ..i18n import N_, tr
 from . import ask, inplace
 from .viewmode import list_toggle
 
 SETTINGS = ("KiaseCut", "KiaseCut")
-SORTS = (("最近修改", "time_desc"), ("最早修改", "time_asc"), ("名稱 A→Z", "name_asc"), ("名稱 Z→A", "name_desc"),
-         ("大小（大→小）", "size_desc"), ("大小（小→大）", "size_asc"))
+SORTS = ((N_("最近修改"), "time_desc"), (N_("最早修改"), "time_asc"), (N_("名稱 A→Z"), "name_asc"), (N_("名稱 Z→A"), "name_desc"),
+         (N_("大小（大→小）"), "size_desc"), (N_("大小（小→大）"), "size_asc"))
 
 
 def size_of(path, project=False):
@@ -80,7 +81,7 @@ def card(path):
         p.drawImage((CARD.width() - img.width()) // 2, (CARD.height() - img.height()) // 2, img)
     else:
         p.setPen(QColor("#6a6a72"))
-        p.drawText(pix.rect(), Qt.AlignCenter, "沒有縮圖")
+        p.drawText(pix.rect(), Qt.AlignCenter, tr("沒有縮圖"))
     p.end()
     return pix
 
@@ -150,7 +151,7 @@ class ProjectManager(QDialog):
     def __init__(self, parent, location, recent=(), current=None):
         """current: the project open in the editor (it is not deleted, moved or renamed here)."""
         super().__init__(parent)
-        self.setWindowTitle("專案管理器")
+        self.setWindowTitle(tr("專案管理器"))
         self.resize(900, 620)
         self.location, self.recent = location, list(recent)
         self.folder = location
@@ -163,7 +164,7 @@ class ProjectManager(QDialog):
         self.moved, self.removed = [], []
         self.new_location = None                    # ✎: another projects folder was picked
         top = QHBoxLayout()
-        self.up_btn = QPushButton("上一層")
+        self.up_btn = QPushButton(tr("上一層"))
         self.up_btn.clicked.connect(self.go_up)
         self.where = QWidget()                      # the path as buttons, one for each level
         self.crumbs = QHBoxLayout(self.where)
@@ -172,19 +173,19 @@ class ProjectManager(QDialog):
         self.where.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)     # a long path gives way
         self.search = QLineEdit()
         self.search.setMinimumWidth(220)
-        self.search.setPlaceholderText("搜尋所有資料夾的專案…")
+        self.search.setPlaceholderText(tr("搜尋所有資料夾的專案…"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.fill())
         pen = QPushButton("✎")
         pen.setFixedWidth(30)
-        pen.setToolTip("換一個專案資料夾（新專案預設存放的地方）")
+        pen.setToolTip(tr("換一個專案資料夾（新專案預設存放的地方）"))
         pen.clicked.connect(self.pick_location)
         self.sort = QComboBox()
         for text, key in SORTS:
-            self.sort.addItem(text, key)
+            self.sort.addItem(tr(text), key)
         s = QSettings(*SETTINGS)
         self.sort.setCurrentIndex(max(0, self.sort.findData(s.value("pm_sort", "time_desc"))))
-        self.sort.setToolTip("排序（資料夾和專案各自排）")
+        self.sort.setToolTip(tr("排序（資料夾和專案各自排）"))
         self.sort.currentIndexChanged.connect(lambda _i: (QSettings(*SETTINGS).setValue("pm_sort", self.sort.currentData()),
                                                           self.fill()))
         top.addWidget(self.up_btn)
@@ -211,21 +212,21 @@ class ProjectManager(QDialog):
         self.list.moveRequested.connect(self._move_into)
         for key, fn in (("F2", self.rename), ("Delete", self.delete)):      # the current card
             QShortcut(QKeySequence(key), self.list, lambda fn=fn: self._on_current(fn), context=Qt.WidgetShortcut)
-        self.empty = QLabel("還沒有專案：按「新增專案…」開始")
+        self.empty = QLabel(tr("還沒有專案：按「新增專案…」開始"))
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setStyleSheet("color: #777;")
         bottom = QHBoxLayout()
-        new = QPushButton("新增專案…")
+        new = QPushButton(tr("新增專案…"))
         new.clicked.connect(lambda: self._done(("new", self.folder)))
-        folder = QPushButton("新增資料夾")
+        folder = QPushButton(tr("新增資料夾"))
         folder.clicked.connect(self.make_folder)
-        browse = QPushButton("開啟其他專案…")
+        browse = QPushButton(tr("開啟其他專案…"))
         browse.clicked.connect(lambda: self._done(("browse",)))
-        self.open_btn = QPushButton("開啟")
+        self.open_btn = QPushButton(tr("開啟"))
         self.open_btn.setDefault(True)
         self.open_btn.setEnabled(False)
         self.open_btn.clicked.connect(lambda: self.list.currentItem() and self._activated(self.list.currentItem()))
-        close = QPushButton("關閉")
+        close = QPushButton(tr("關閉"))
         close.clicked.connect(self.reject)
         for b in (new, folder, browse):
             bottom.addWidget(b)
@@ -268,7 +269,7 @@ class ProjectManager(QDialog):
         """The tree again: 最近的專案, then the projects folder with the folders open on the way to the one shown."""
         self.tree.blockSignals(True)
         self.tree.clear()
-        rec = QTreeWidgetItem(["最近的專案"])
+        rec = QTreeWidgetItem([tr("最近的專案")])
         rec.setData(0, Qt.UserRole, None)
         self.tree.addTopLevelItem(rec)
         root = QTreeWidgetItem([os.path.basename(self.location.rstrip("/\\")) or self.location])
@@ -340,7 +341,7 @@ class ProjectManager(QDialog):
         else:
             folders, projects = workspace.browse(self.folder)
             if not self.at_top():
-                it = QListWidgetItem(QIcon(folder_card(up=True)), "上一層")
+                it = QListWidgetItem(QIcon(folder_card(up=True)), tr("上一層"))
                 it.setData(Qt.UserRole, os.path.dirname(self.folder))
                 it.setData(KIND, "up")
                 self.list.addItem(it)
@@ -362,8 +363,8 @@ class ProjectManager(QDialog):
         has = self.list.count() > 0
         self.list.setVisible(has)
         self.empty.setVisible(not has)
-        self.empty.setText("沒有符合的專案" if searching else "還沒有最近開過的專案" if self.show_recent
-                           else "這個資料夾是空的：按「新增專案…」或「新增資料夾」")
+        self.empty.setText(tr("沒有符合的專案") if searching else tr("還沒有最近開過的專案") if self.show_recent
+                           else tr("這個資料夾是空的：按「新增專案…」或「新增資料夾」"))
         if has:
             first = next((i for i in range(self.list.count()) if self.list.item(i).data(KIND) == "project"), 0)
             self.list.setCurrentRow(first)
@@ -378,7 +379,7 @@ class ProjectManager(QDialog):
             if w is not None:
                 w.deleteLater()
         if self.show_recent:
-            names = [("最近的專案", None)]
+            names = [(tr("最近的專案"), None)]
         else:
             rel = os.path.relpath(self.folder, self.location)
             names = [(self.location, self.location)]
@@ -406,7 +407,7 @@ class ProjectManager(QDialog):
 
     def pick_location(self):
         """✎: browse another projects folder (and make it 新專案's place)."""
-        d = QFileDialog.getExistingDirectory(self, "選擇專案資料夾", self.location)
+        d = QFileDialog.getExistingDirectory(self, tr("選擇專案資料夾"), self.location)
         if d:
             self.location = self.new_location = d.replace("\\", "/")
             self.build_tree()
@@ -451,7 +452,7 @@ class ProjectManager(QDialog):
 
     def _refuse_open(self, path):
         if self._is_open(path):
-            QMessageBox.information(self, "專案管理器", "這個專案正在編輯中：先關掉它（開啟別的專案）再做這件事。")
+            QMessageBox.information(self, tr("專案管理器"), tr("這個專案正在編輯中：先關掉它（開啟別的專案）再做這件事。"))
             return True
         return False
 
@@ -467,13 +468,13 @@ class ProjectManager(QDialog):
                 self._changed(r, os.path.join(new, os.path.abspath(r)[len(old_a):]).replace("\\", "/"))
 
     def make_folder(self):
-        name, ok = QInputDialog.getText(self, "新增資料夾", "名稱", text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新增資料夾"), tr("名稱"), text="新資料夾")
         if not ok:
             return
         try:
             workspace.new_folder(self.folder, name)
         except OSError as exc:
-            QMessageBox.warning(self, "新增資料夾", str(exc))
+            QMessageBox.warning(self, tr("新增資料夾"), str(exc))
         self.refresh()
 
     def _on_current(self, fn):
@@ -485,14 +486,14 @@ class ProjectManager(QDialog):
         """拿掉縮圖; a project with a _thumbnail compound asks first (saving would draw it back,
         so it is turned off until 套用縮圖)."""
         if thumbnail.has_compound(path) and not ask.question(
-                self, "remove_thumbnail", "拿掉縮圖", "這個專案有「_thumbnail」靜態複合片段，縮圖是用它畫的。\n"
+                self, "remove_thumbnail", tr("拿掉縮圖"), tr("這個專案有「_thumbnail」靜態複合片段，縮圖是用它畫的。\n"
                 "真的要拿掉嗎？之後儲存也不會再用它畫縮圖；\n"
-                "要用回來：開啟專案，在複合片段清單對「_thumbnail」按右鍵 →「套用縮圖」。"):
+                "要用回來：開啟專案，在複合片段清單對「_thumbnail」按右鍵 →「套用縮圖」。")):
             return
         try:
             thumbnail.remove(path)
         except OSError as exc:
-            QMessageBox.warning(self, "拿掉縮圖", str(exc))
+            QMessageBox.warning(self, tr("拿掉縮圖"), str(exc))
         it.setIcon(QIcon(card(path)))
 
     def rename(self, it):
@@ -510,18 +511,18 @@ class ProjectManager(QDialog):
             else:
                 new = os.path.join(os.path.dirname(path), workspace.safe_name(name, old))
                 if os.path.exists(new):
-                    raise FileExistsError(f"「{name}」已經有了")
+                    raise FileExistsError(tr("「{name}」已經有了").format(name=name))
                 os.rename(path, new)
                 self._moved_folder(path, new)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "重新命名", str(exc))
+            QMessageBox.warning(self, tr("重新命名"), str(exc))
         self.refresh()
 
     def duplicate(self, path):
         try:
             workspace.copy_project(path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "建立副本", str(exc))
+            QMessageBox.warning(self, tr("建立副本"), str(exc))
         self.fill()
 
     def _move_into(self, path, folder):
@@ -534,11 +535,11 @@ class ProjectManager(QDialog):
                 new = workspace.move_folder(path, folder)
                 self._moved_folder(path, new)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "移動", str(exc))
+            QMessageBox.warning(self, tr("移動"), str(exc))
         self.refresh()
 
     def move_to(self, path):
-        folder = QFileDialog.getExistingDirectory(self, "移到哪個資料夾", self.location)
+        folder = QFileDialog.getExistingDirectory(self, tr("移到哪個資料夾"), self.location)
         if folder:
             self._move_into(path, folder)
 
@@ -547,11 +548,11 @@ class ProjectManager(QDialog):
         if self._refuse_open(path):
             return
         if kind == "project":
-            what = (f"專案「{workspace.project_name(path)}」和它的整個資料夾（素材、匯出的影片）"
-                    if workspace.owns_folder(path) else f"專案檔「{os.path.basename(path)}」")
+            what = (tr("專案「{v}」和它的整個資料夾（素材、匯出的影片）").format(v=workspace.project_name(path))
+                    if workspace.owns_folder(path) else tr("專案檔「{v}」").format(v=os.path.basename(path)))
         else:
-            what = f"資料夾「{os.path.basename(path)}」和裡面所有的專案"
-        if not ask.question(self, "delete_project", "刪除", f"把{what}移到資源回收筒？"):
+            what = tr("資料夾「{v}」和裡面所有的專案").format(v=os.path.basename(path))
+        if not ask.question(self, "delete_project", tr("刪除"), tr("把{what}移到資源回收筒？").format(what=what)):
             return
         try:
             if kind == "project":
@@ -562,40 +563,40 @@ class ProjectManager(QDialog):
                 self.removed += [r for r in self.recent
                                  if os.path.abspath(r).startswith(os.path.abspath(path).rstrip(os.sep) + os.sep)]
         except OSError as exc:
-            QMessageBox.warning(self, "刪除", str(exc))
+            QMessageBox.warning(self, tr("刪除"), str(exc))
         self.recent = [r for r in self.recent if r not in self.removed]
         self.refresh()
 
     @staticmethod
     def trash(path):
         if not QFile.moveToTrash(path):
-            raise OSError(f"無法把 {os.path.basename(path)} 移到資源回收筒")
+            raise OSError(tr("無法把 {v} 移到資源回收筒").format(v=os.path.basename(path)))
 
     def _menu(self, pos):
         it = self.list.itemAt(pos)
         menu = Menu(self)
         if it is None or it.data(KIND) == "up":
-            menu.addAction("新增資料夾", self.make_folder)
-            menu.addAction("新增專案…", lambda: self._done(("new", self.folder)))
+            menu.addAction(tr("新增資料夾"), self.make_folder)
+            menu.addAction(tr("新增專案…"), lambda: self._done(("new", self.folder)))
             menu.exec(self.list.viewport().mapToGlobal(pos))
             return
         path, kind = it.data(Qt.UserRole), it.data(KIND)
         if kind == "project":
-            menu.addAction("開啟", lambda: self._open(path))
-            menu.addAction("開啟專案資料夾", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(workspace.root_of(path))))
-            a = menu.addAction("拿掉縮圖", lambda: self.remove_thumbnail(it, path))
+            menu.addAction(tr("開啟"), lambda: self._open(path))
+            menu.addAction(tr("開啟專案資料夾"), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(workspace.root_of(path))))
+            a = menu.addAction(tr("拿掉縮圖"), lambda: self.remove_thumbnail(it, path))
             a.setEnabled(thumbnail.load(path) is not None)
             menu.addSeparator()
-            menu.addAction("重新命名…", lambda: self.rename(it))
-            menu.addAction("建立副本", lambda: self.duplicate(path))
-            a = menu.addAction("移到資料夾…", lambda: self.move_to(path))
+            menu.addAction(tr("重新命名…"), lambda: self.rename(it))
+            menu.addAction(tr("建立副本"), lambda: self.duplicate(path))
+            a = menu.addAction(tr("移到資料夾…"), lambda: self.move_to(path))
             a.setEnabled(workspace.owns_folder(path))
         else:
-            menu.addAction("開啟", lambda: self.open_folder(path))
-            menu.addAction("在檔案總管中開啟", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(path)))
+            menu.addAction(tr("開啟"), lambda: self.open_folder(path))
+            menu.addAction(tr("在檔案總管中開啟"), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(path)))
             menu.addSeparator()
-            menu.addAction("重新命名…", lambda: self.rename(it))
-            menu.addAction("移到資料夾…", lambda: self.move_to(path))
+            menu.addAction(tr("重新命名…"), lambda: self.rename(it))
+            menu.addAction(tr("移到資料夾…"), lambda: self.move_to(path))
         menu.addSeparator()
-        menu.addAction("刪除（移到資源回收筒）…", lambda: self.delete(it))
+        menu.addAction(tr("刪除（移到資源回收筒）…"), lambda: self.delete(it))
         menu.exec(self.list.viewport().mapToGlobal(pos))

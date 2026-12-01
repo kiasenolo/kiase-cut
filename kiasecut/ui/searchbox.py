@@ -12,7 +12,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QAbstractItemView, QFrame, QLineEdit, QListWidget, QListWidgetItem, QWidgetAction
 
 from .. import nodemenu
-from ..i18n import tr
+from ..i18n import N_, tr
 
 ROWS = 12                                          # the list shows this many matches at a time
 
@@ -71,12 +71,12 @@ class Steer(QObject):
 
 
 class SearchBox:
-    def __init__(self, menu, pick, placeholder="搜尋…"):
+    def __init__(self, menu, pick, placeholder=N_("搜尋…")):
         self.menu, self.pick = menu, pick
         self.entries, self.groups, self.found = [], [], []
         self.also = {}                          # {entry: (path, name) it is found by as well}
         self.search = QLineEdit()
-        self.search.setPlaceholderText(placeholder)
+        self.search.setPlaceholderText(tr(placeholder))
         self.search.setClearButtonEnabled(True)
         self.box = QWidgetAction(menu)
         self.box.setDefaultWidget(self.search)

@@ -74,7 +74,7 @@ def add_items(menu, page, target, address, spec, time, done=lambda: None):
         if why:
             win.statusBar().showMessage(tr("表達式有問題：{why}").format(why=why), 6000)
             return
-        put(text.strip(), "聲音參數表達式")
+        put(text.strip(), N_("聲音參數表達式"))
 
     sub = menu.addMenu(tr(TITLE))
     sub.addAction(tr("新增全局參數並綁定…"), bind_new)
@@ -93,4 +93,4 @@ def add_items(menu, page, target, address, spec, time, done=lambda: None):
         menu.addAction(tr("映射…（{how}）").format(how=mapping.label(have)), lambda: bind(have["src"]))
     menu.addAction(tr("自訂表達式…"), ask_expression)
     if have:
-        menu.addAction(tr("解除綁定／清除表達式"), lambda: put("", "清除表達式"))
+        menu.addAction(tr("解除綁定／清除表達式"), lambda: put("", N_("清除表達式")))

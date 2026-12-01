@@ -5,30 +5,31 @@ Questions whose wrong remembered answer would lose work for good (unsaved change
 for ever) are not here: they are always asked."""
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QCheckBox, QMessageBox
+from ..i18n import N_, tr
 
 SETTINGS = ("KiaseCut", "KiaseCut")              # (MainWindow.SETTINGS)
 QUESTIONS = {                                    # key: what it asks, as the settings list it
-    "delete_timeline": "刪除時間線（和上面的片段）",
-    "overwrite_project": "另存新檔時覆蓋同名的專案檔",
-    "collect_media": "把專案資料夾外的素材複製進 Media",
-    "delete_compound": "刪除複合片段（和使用它的片段）",
-    "delete_vfx_node": "刪除 VFX Node（使用它的片段保留各自的副本）",
-    "unmake_component": "轉回複合片段時清掉片段自己設定的參數",
-    "delete_param": "刪除元件參數時清掉片段自己設定的值",
-    "delete_tracks": "刪除有片段的軌道",
-    "delete_media": "刪除專案素材（移到資源回收筒）",
-    "clear_cache": "清除專案緩存",
-    "delete_library": "刪除 Library 的項目（移到資源回收筒）",
-    "overwrite_layout": "另存新佈局時覆寫同名的佈局",
-    "delete_layout": "刪除佈局",
-    "delete_project": "專案管理器：把專案或資料夾移到資源回收筒",
-    "remove_thumbnail": "專案管理器：拿掉由 _thumbnail 畫的縮圖",
-    "reset_bpm": "重置 BPM 對齊",
-    "speed_keys": "變速曲線：換掉方式時清掉它的點",
-    "variable_kind": "文字變數：換類型時清掉它的關鍵幀",
-    "delete_rack": "刪除還有片段在用的全局參數",
+    "delete_timeline": N_("刪除時間線（和上面的片段）"),
+    "overwrite_project": N_("另存新檔時覆蓋同名的專案檔"),
+    "collect_media": N_("把專案資料夾外的素材複製進 Media"),
+    "delete_compound": N_("刪除複合片段（和使用它的片段）"),
+    "delete_vfx_node": N_("刪除 VFX Node（使用它的片段保留各自的副本）"),
+    "unmake_component": N_("轉回複合片段時清掉片段自己設定的參數"),
+    "delete_param": N_("刪除元件參數時清掉片段自己設定的值"),
+    "delete_tracks": N_("刪除有片段的軌道"),
+    "delete_media": N_("刪除專案素材（移到資源回收筒）"),
+    "clear_cache": N_("清除專案緩存"),
+    "delete_library": N_("刪除 Library 的項目（移到資源回收筒）"),
+    "overwrite_layout": N_("另存新佈局時覆寫同名的佈局"),
+    "delete_layout": N_("刪除佈局"),
+    "delete_project": N_("專案管理器：把專案或資料夾移到資源回收筒"),
+    "remove_thumbnail": N_("專案管理器：拿掉由 _thumbnail 畫的縮圖"),
+    "reset_bpm": N_("重置 BPM 對齊"),
+    "speed_keys": N_("變速曲線：換掉方式時清掉它的點"),
+    "variable_kind": N_("文字變數：換類型時清掉它的關鍵幀"),
+    "delete_rack": N_("刪除還有片段在用的全局參數"),
 }
-ANSWERS = (("", "每次詢問"), ("yes", "一律「是」"), ("no", "一律「否」"))
+ANSWERS = (("", N_("每次詢問")), ("yes", N_("一律「是」")), ("no", N_("一律「否」")))
 
 
 def remembered(key):
@@ -58,7 +59,7 @@ def question(parent, key, title, text):
         return v == "yes"
     box = QMessageBox(QMessageBox.Question, title, text, QMessageBox.Yes | QMessageBox.No, parent)
     box.setDefaultButton(QMessageBox.Yes)
-    again = QCheckBox("不再詢問")
+    again = QCheckBox(tr("不再詢問"))
     box.setCheckBox(again)
     yes = box.exec() == QMessageBox.Yes
     if again.isChecked():

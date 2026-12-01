@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QSpinBox,
     QSplitter, QVBoxLayout, QWidget,
 )
+from ..i18n import tr
 
 EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 PRESETS = [("1920×1080 (1080p)", 1920, 1080), ("3840×2160 (4K)", 3840, 2160),
@@ -148,7 +149,7 @@ class Preview(QWidget):
         fr = self._frame()
         if self.item is None or self.img is None:
             p.setPen(QColor(140, 140, 150))
-            p.drawText(self.rect(), Qt.AlignCenter, "把圖片或資料夾拖進來")
+            p.drawText(self.rect(), Qt.AlignCenter, tr("把圖片或資料夾拖進來"))
             return
         x0, y0, fw, fh, _s = self._box()
         d = fr.width() / fw
@@ -231,7 +232,7 @@ class Worker(QThread):
 class BatchCropTool(QWidget):
     def __init__(self, root_of=None):
         super().__init__(None, Qt.Window)
-        self.setWindowTitle("批量裁切圖片至單一解析度")
+        self.setWindowTitle(tr("批量裁切圖片至單一解析度"))
         self.resize(1180, 720)
         self.setAcceptDrops(True)
         self.items = []
@@ -246,10 +247,10 @@ class BatchCropTool(QWidget):
         self.list.viewport().installEventFilter(self)
         self.list.currentRowChanged.connect(self._select)
         self.list.setMinimumWidth(240)
-        add_f = QPushButton("加入檔案…")
-        add_d = QPushButton("加入資料夾…")
-        rm = QPushButton("移除所選")
-        clr = QPushButton("清空")
+        add_f = QPushButton(tr("加入檔案…"))
+        add_d = QPushButton(tr("加入資料夾…"))
+        rm = QPushButton(tr("移除所選"))
+        clr = QPushButton(tr("清空"))
         add_f.clicked.connect(self._pick_files)
         add_d.clicked.connect(self._pick_folder)
         rm.clicked.connect(self._remove)
@@ -270,8 +271,8 @@ class BatchCropTool(QWidget):
         self.info = QLabel("")
         self.preview = Preview()
         self.preview.changed.connect(self._edited)
-        reset = QPushButton("重置此張（滿版置中）")
-        reset_all = QPushButton("全部重置")
+        reset = QPushButton(tr("重置此張（滿版置中）"))
+        reset_all = QPushButton(tr("全部重置"))
         reset.clicked.connect(self._reset_one)
         reset_all.clicked.connect(self._reset_all)
         rrow = QHBoxLayout()
@@ -294,7 +295,7 @@ class BatchCropTool(QWidget):
         self.preset = QComboBox()
         for name, _, _ in PRESETS:
             self.preset.addItem(name)
-        self.preset.addItem("自訂")
+        self.preset.addItem(tr("自訂"))
         self.wbox, self.hbox = QSpinBox(), QSpinBox()
         for b, v in ((self.wbox, 1920), (self.hbox, 1080)):
             b.setRange(1, 16384)
@@ -302,21 +303,21 @@ class BatchCropTool(QWidget):
             b.valueChanged.connect(self._size_changed)
         self.preset.currentIndexChanged.connect(self._preset)
         self.mode = QComboBox()
-        self.mode.addItems(["輸出到其他資料夾（保留資料夾結構）", "覆蓋原檔"])
+        self.mode.addItems([tr("輸出到其他資料夾（保留資料夾結構）"), tr("覆蓋原檔")])
         self.mode.currentIndexChanged.connect(self._mode)
         self.outdir = QLineEdit()
-        self.outdir.setPlaceholderText("輸出資料夾")
-        self.browse = QPushButton("選擇…")
+        self.outdir.setPlaceholderText(tr("輸出資料夾"))
+        self.browse = QPushButton(tr("選擇…"))
         self.browse.clicked.connect(self._pick_out)
-        self.meta = QCheckBox("保留圖片 metadata（EXIF／色彩描述檔）")
+        self.meta = QCheckBox(tr("保留圖片 metadata（EXIF／色彩描述檔）"))
         self.meta.setChecked(True)
-        self.go = QPushButton("開始處理")
+        self.go = QPushButton(tr("開始處理"))
         self.go.clicked.connect(self._start)
         self.bar = QProgressBar()
         self.bar.setVisible(False)
 
         s1, s2 = QHBoxLayout(), QHBoxLayout()
-        s1.addWidget(QLabel("解析度"))
+        s1.addWidget(QLabel(tr("解析度")))
         s1.addWidget(self.preset)
         s1.addWidget(self.wbox)
         s1.addWidget(QLabel("×"))
@@ -324,7 +325,7 @@ class BatchCropTool(QWidget):
         s1.addSpacing(16)
         s1.addWidget(self.meta)
         s1.addStretch(1)
-        s2.addWidget(QLabel("輸出"))
+        s2.addWidget(QLabel(tr("輸出")))
         s2.addWidget(self.mode)
         s2.addWidget(self.outdir, 1)
         s2.addWidget(self.browse)
@@ -349,11 +350,11 @@ class BatchCropTool(QWidget):
 
     def _pick_files(self):
         fs, _ = QFileDialog.getOpenFileNames(
-            self, "加入圖片", "", "圖片 (" + " ".join("*" + x for x in sorted(EXTS)) + ")")
+            self, tr("加入圖片"), "", tr("圖片 (") + " ".join("*" + x for x in sorted(EXTS)) + ")")
         self._add(collect(fs))
 
     def _pick_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "加入資料夾")
+        d = QFileDialog.getExistingDirectory(self, tr("加入資料夾"))
         if d:
             self._add(collect([d]))
 
@@ -437,8 +438,8 @@ class BatchCropTool(QWidget):
             return
         s = crop_box(it.w, it.h, self.wbox.value(), self.hbox.value(),
                      it.zoom, it.cx, it.cy)[4]
-        self.info.setText(f"{os.path.basename(it.path)}　原圖 {it.w}×{it.h}　縮放 {s * 100:.0f}%"
-                          + ("　（放大）" if s > 1 else ""))
+        self.info.setText(tr("{v}　原圖 {w}×{h}　縮放 {v2:.0f}%").format(v=os.path.basename(it.path), w=it.w, h=it.h, v2=s * 100)
+                          + (tr("　（放大）") if s > 1 else ""))
 
     def _edited(self):
         self._label(self.items.index(self.preview.item))
@@ -485,7 +486,7 @@ class BatchCropTool(QWidget):
         self.browse.setEnabled(i == 0)
 
     def _pick_out(self):
-        d = QFileDialog.getExistingDirectory(self, "輸出資料夾", self.outdir.text())
+        d = QFileDialog.getExistingDirectory(self, tr("輸出資料夾"), self.outdir.text())
         if d:
             self.outdir.setText(d)
 
@@ -496,10 +497,10 @@ class BatchCropTool(QWidget):
         overwrite = self.mode.currentIndex() == 1
         out = self.outdir.text().strip()
         if not overwrite and not out:
-            QMessageBox.warning(self, "批量裁切", "請先選擇輸出資料夾。")
+            QMessageBox.warning(self, tr("批量裁切"), tr("請先選擇輸出資料夾。"))
             return
         if overwrite and QMessageBox.question(
-                self, "覆蓋原檔", f"將直接覆蓋 {len(self.items)} 個原檔，無法復原。繼續？"
+                self, tr("覆蓋原檔"), tr("將直接覆蓋 {n} 個原檔，無法復原。繼續？").format(n=len(self.items))
         ) != QMessageBox.Yes:
             return
         root = os.path.commonpath([os.path.dirname(it.path) for it in self.items])
@@ -512,7 +513,7 @@ class BatchCropTool(QWidget):
         self.go.setEnabled(False)
         self.worker = Worker(jobs)
         self.worker.progress.connect(lambda n, name: (self.bar.setValue(n),
-                                                      self.bar.setFormat(f"%v / %m　{name}")))
+                                                      self.bar.setFormat(tr("%v / %m　{name}").format(name=name))))
         self.worker.finished_all.connect(self._done)
         self.worker.start()
 
@@ -520,7 +521,7 @@ class BatchCropTool(QWidget):
         self.go.setEnabled(True)
         self.bar.setVisible(False)
         if fails:
-            QMessageBox.warning(self, "批量裁切", f"{len(fails)} 個失敗：\n" + "\n".join(fails[:20]))
+            QMessageBox.warning(self, tr("批量裁切"), tr("{n} 個失敗：\n").format(n=len(fails)) + "\n".join(fails[:20]))
         else:
-            QMessageBox.information(self, "批量裁切", "完成。")
+            QMessageBox.information(self, tr("批量裁切"), tr("完成。"))
 

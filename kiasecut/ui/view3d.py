@@ -16,6 +16,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QCursor, QPen, QPolygonF
 
 from .. import assets, camera, curves, fx, gizmos, lights, project
+from ..i18n import tr
 
 ORBIT_PER_PX = 0.4            # degrees a screen px of drag turns the view
 ZOOM_PER_PX = 0.006           # (exponent of the distance)
@@ -947,7 +948,7 @@ class View3D:
             W, H = self.p.W, self.p.H
             c = np.array([(self._pv(e, t, "origin_x", 0.5) - 0.5) * W, (self._pv(e, t, "origin_y", 0.5) - 0.5) * H, self._pv(e, t, "origin_z") * K])
             reach = max(self._pv(e, t, "ethick") * K / 2, 0.1 * H)
-            out.append(({"kind": "thick", "id": "ethick", "style": "square", "label": "厚度", "centre": c}, o + r @ (c + np.array([0, 0, reach]))))
+            out.append(({"kind": "thick", "id": "ethick", "style": "square", "label": tr("厚度"), "centre": c}, o + r @ (c + np.array([0, 0, reach]))))
         return out
 
     def start_phandle(self, pos):
@@ -1061,7 +1062,7 @@ class View3D:
                 f = p.font()
                 f.setPixelSize(round(15 * k))
                 p.setFont(f)
-                what = {"move": "移動", "rotate": "旋轉", "scale": "縮放"}[self.modal["kind"]]
+                what = {"move": tr("移動"), "rotate": tr("旋轉"), "scale": tr("縮放")}[self.modal["kind"]]
                 p.drawText(QPointF(mid[0] + 14 * k, mid[1] - 14 * k), f"{what}{(' ' + self.modal['axis'].upper()) if self.modal['axis'] else ''}: {self.modal['typed']}")
             return
         if not isinstance(b, CamThing):

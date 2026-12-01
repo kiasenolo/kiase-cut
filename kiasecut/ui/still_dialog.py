@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from PySide6.QtCore import Qt
 
 from ..renderexport import STILL_FORMATS
+from ..i18n import tr
 from .colorpick import hex_of, pick_color, qcolor
 from .export_dialog import SCALE_CHOICES
 
@@ -17,7 +18,7 @@ class StillDialog(QDialog):
     def __init__(self, parent, default_path, width, height, settings=None):
         """settings: what was used last time {format, scale, alpha, background, quality}."""
         super().__init__(parent)
-        self.setWindowTitle("匯出目前畫面")
+        self.setWindowTitle(tr("匯出目前畫面"))
         st = dict({"format": ".png", "scale": 1, "alpha": True, "background": "#000000", "quality": 92},
                   **(settings or {}))
         self.W, self.H = width, height
@@ -27,30 +28,30 @@ class StillDialog(QDialog):
         rl = QHBoxLayout(row)
         rl.setContentsMargins(0, 0, 0, 0)
         self.path = QLineEdit(os.path.splitext(default_path)[0] + st["format"])
-        browse = QPushButton("瀏覽…")
+        browse = QPushButton(tr("瀏覽…"))
         browse.clicked.connect(self._browse)
         rl.addWidget(self.path, 1)
         rl.addWidget(browse)
-        form.addRow("檔案", row)
+        form.addRow(tr("檔案"), row)
         self.fmt = QComboBox()
         for name, ext, _a in STILL_FORMATS:
             self.fmt.addItem(name, ext)
         self.fmt.setCurrentIndex(max(0, self.fmt.findData(st["format"])))
         self.fmt.currentIndexChanged.connect(self._format_changed)
-        form.addRow("格式", self.fmt)
+        form.addRow(tr("格式"), self.fmt)
         self.scale = QComboBox()
         for k in SCALE_CHOICES:
-            self.scale.addItem(f"{k:g}×（{round(width * k)} × {round(height * k)}）", k)
+            self.scale.addItem(tr("{k:g}×（{v} × {v2}）").format(k=k, v=round(width * k), v2=round(height * k)), k)
         self.scale.setCurrentIndex(max(0, self.scale.findData(st["scale"])))
-        form.addRow("大小", self.scale)
-        self.alpha = QCheckBox("透明背景")
+        form.addRow(tr("大小", "inspector"), self.scale)
+        self.alpha = QCheckBox(tr("透明背景"))
         self.alpha.setChecked(bool(st["alpha"]))
         self.alpha.toggled.connect(self._update)
         form.addRow("", self.alpha)
         self.bg = qcolor(st["background"], "black")
         self.bg_btn = QPushButton()
         self.bg_btn.clicked.connect(self._pick_bg)
-        form.addRow("背景顏色", self.bg_btn)
+        form.addRow(tr("背景顏色", "still"), self.bg_btn)
         self.quality = QSlider(Qt.Horizontal)
         self.quality.setRange(10, 100)
         self.quality.setValue(int(st["quality"]))
@@ -61,14 +62,14 @@ class StillDialog(QDialog):
         ql.setContentsMargins(0, 0, 0, 0)
         ql.addWidget(self.quality, 1)
         ql.addWidget(self.q_lbl)
-        form.addRow("品質", qrow)
+        form.addRow(tr("品質"), qrow)
         lay.addLayout(form)
         self.note = QLabel()
         self.note.setStyleSheet("color: #8a8a90")
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.button(QDialogButtonBox.Ok).setText("匯出")
+        bb.button(QDialogButtonBox.Ok).setText(tr("匯出"))
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -93,17 +94,17 @@ class StillDialog(QDialog):
         self.bg_btn.setStyleSheet(f"background: {name[:7]}; color: {'#000' if self.bg.lightness() > 140 else '#fff'};")
         lossy = self.fmt.currentData() in (".jpg", ".webp")
         self.quality.setEnabled(lossy)
-        self.note.setText("" if can else f"{self.fmt.currentText()} 不能存透明，空白的地方會填上背景顏色。")
+        self.note.setText("" if can else tr("{v} 不能存透明，空白的地方會填上背景顏色。").format(v=self.fmt.currentText()))
 
     def _pick_bg(self):
-        col = pick_color(self, self.bg, "背景顏色", alpha=False, anchor=self.bg_btn)
+        col = pick_color(self, self.bg, tr("背景顏色", "still"), alpha=False, anchor=self.bg_btn)
         if col is not None:
             self.bg = col
             self._update()
 
     def _browse(self):
         ext = self.fmt.currentData()
-        path, _ = QFileDialog.getSaveFileName(self, "匯出目前畫面", self.path.text(), f"{self.fmt.currentText()} (*{ext})")
+        path, _ = QFileDialog.getSaveFileName(self, tr("匯出目前畫面"), self.path.text(), f"{self.fmt.currentText()} (*{ext})")
         if path:
             if not os.path.splitext(path)[1]:
                 path += ext

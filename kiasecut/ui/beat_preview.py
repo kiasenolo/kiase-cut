@@ -13,6 +13,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QTimer, Sign
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 from ..build import find_ffmpeg
+from ..i18n import tr
 
 US = 1_000_000
 RATE, CHANNELS, FRAME = 44100, 2, 4
@@ -90,7 +91,7 @@ class Preview(QObject):
             return
         if not data:
             self.want, self._decoding = None, None
-            self.failed.emit("讀不到這段聲音")
+            self.failed.emit(tr("讀不到這段聲音"))
             return
         data = data[: len(data) // FRAME * FRAME]
         self.pcm = data

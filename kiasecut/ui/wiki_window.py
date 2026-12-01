@@ -3,7 +3,7 @@
 import os
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSplitter, QTextBrowser, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -80,23 +80,32 @@ def diagram_image(name, scale=2):
         bold.setBold(True)
         p.setFont(bold)
         p.setPen(QColor("white"))
-        p.drawText(QRectF(x + 8, y, NW - 16, ne.HEAD), Qt.AlignVCenter | Qt.AlignLeft, title)
+        name = tr(title, "diagram")
+        wide = QFontMetricsF(bold).horizontalAdvance(name)
+        if wide > NW - 16:                     # (a long name is written smaller, not cut off)
+            small = QFont(bold)
+            if bold.pixelSize() > 0:
+                small.setPixelSize(int(bold.pixelSize() * (NW - 16) / wide))
+            else:
+                small.setPointSizeF(bold.pointSizeF() * (NW - 16) / wide)
+            p.setFont(small)
+        p.drawText(QRectF(x + 8, y, NW - 16, ne.HEAD), Qt.AlignVCenter | Qt.AlignLeft, name)
         p.setFont(font)
         for i, r in enumerate(rows):
             ry = y + ne.HEAD + ne.PAD + ne.ROW * i
             p.setPen(QColor(ne.LABEL))
             if r[0] == "out":
-                p.drawText(QRectF(x + 10, ry, NW - 20, ne.ROW), Qt.AlignVCenter | Qt.AlignRight, r[1])
+                p.drawText(QRectF(x + 10, ry, NW - 20, ne.ROW), Qt.AlignVCenter | Qt.AlignRight, tr(r[1], "diagram"))
             elif r[0] == "in":
-                p.drawText(QRectF(x + 10, ry, NW - 20, ne.ROW), Qt.AlignVCenter | Qt.AlignLeft, r[1])
+                p.drawText(QRectF(x + 10, ry, NW - 20, ne.ROW), Qt.AlignVCenter | Qt.AlignLeft, tr(r[1], "diagram"))
             else:
-                p.drawText(QRectF(x + 10, ry, NW * ne.LABEL_W + 4, ne.ROW), Qt.AlignVCenter | Qt.AlignLeft, r[1])
+                p.drawText(QRectF(x + 10, ry, NW * ne.LABEL_W + 4, ne.ROW), Qt.AlignVCenter | Qt.AlignLeft, tr(r[1], "diagram"))
                 box = QRectF(x + NW * ne.LABEL_W + 10, ry + 3, NW * (1 - ne.LABEL_W) - 20, ne.ROW - 6)
                 p.setPen(QPen(QColor(ne.FIELD_LINE), 1))
                 p.setBrush(QColor(ne.FIELD_BG))
                 p.drawRect(box.adjusted(.5, .5, -.5, -.5))
                 p.setPen(QColor(ne.INK))
-                p.drawText(box, Qt.AlignCenter, r[2])
+                p.drawText(box, Qt.AlignCenter, tr(r[2], "diagram"))
     for nid, (kind, ref, title, x, y, rows) in nodes.items():
         for i, r in enumerate(rows):
             if r[0] != "field":

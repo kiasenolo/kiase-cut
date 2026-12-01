@@ -1,17 +1,24 @@
 """The 說明 Wiki: every page of the tree renders, the legend holds the node editor's own socket colours, and the search finds nodes."""
 import os
+import re
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from kiasecut import fx, wiki  # noqa: E402
+from kiasecut import fx, i18n, wiki, wikidata, wikidata_en  # noqa: E402
 
 
 def pages(tree):
     for pid, _, children in tree:
         yield pid
         yield from pages(children)
+
+
+def titles(tree):
+    for pid, title, children in tree:
+        yield pid, title
+        yield from titles(children)
 
 
 class WikiTests(unittest.TestCase):
@@ -164,6 +171,56 @@ class WikiTests(unittest.TestCase):
     def test_search(self):
         self.assertTrue(any("Vignette" in t for _, t, _ in wiki.search("vignette")))
         self.assertEqual(wiki.search("  "), [])
+
+
+CHINESE = re.compile("[　-〿㐀-鿿＀-／：-？]")      # (and full-width punctuation)
+
+
+class EnglishWikiTests(unittest.TestCase):
+    """wikidata_en.py and FORMAT.en.md are held to the Chinese they translate."""
+    def setUp(self):
+        self.addCleanup(i18n.set_language, i18n.language())
+        i18n.set_language("en")
+
+    def test_every_page_is_in_english(self):
+        for pid, title in titles(wiki.tree()):
+            with self.subTest(page=pid):
+                self.assertEqual(CHINESE.findall(title + wiki.render(pid)[1]), [])
+
+    def test_the_search_is_in_english(self):
+        for words in ("blur", "kick", "node effect"):
+            found = wiki.search(words)
+            self.assertTrue(found, words)
+            self.assertEqual(CHINESE.findall("".join(title + hit for _, title, hit in found)), [], words)
+
+    def test_the_same_uses_guides_and_sections(self):
+        self.assertEqual(list(wikidata_en.USAGE), list(wikidata.USAGE))
+        for key, (_, chains) in wikidata.USAGE.items():
+            with self.subTest(use=key):
+                self.assertEqual(len(wikidata_en.USAGE[key][1]), len(chains))
+                self.assertEqual([c.count("＊") for c in wikidata_en.USAGE[key][1]], [c.count("＊") for c in chains])
+        self.assertEqual(sorted(wikidata_en.GUIDES), sorted(wikidata.GUIDES))
+        self.assertEqual({k: v[2] for k, v in wikidata_en.SECTIONS.items()}, {k: v[2] for k, v in wikidata.SECTIONS.items()})
+
+    def test_the_pages_have_the_same_parts(self):
+        def parts(body):
+            tags = {tag: len(re.findall(f"<{tag}[ >]", body)) for tag in ("h1", "h3", "p", "li", "tr", "td", "th", "code")}
+            return tags, sorted(target for target, _ in wiki.LINK.findall(body)), re.findall(r'src="diagram:(\w+)"', body)
+        pages_ = {"rules": (wikidata.RULES, wikidata_en.RULES)}
+        pages_.update({pid: (body, wikidata_en.GUIDES[pid][1]) for pid, (_, body) in wikidata.GUIDES.items()})
+        for pid, (chinese, english) in pages_.items():
+            with self.subTest(page=pid):
+                self.assertEqual(parts(english), parts(chinese))
+
+    def test_filter_format_has_the_same_parts(self):
+        def parts(path):
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            lines = text.splitlines()
+            return ([line.split()[0] for line in lines if line.startswith("#")], text.count("```"),
+                    sum(line.startswith("|") for line in lines), sorted(re.findall(r"// @([a-z]+)", text.replace("// @name content", ""))))     # (that one stands for any)
+        self.assertNotEqual(fx.doc_path(), fx.DOC_PATH)
+        self.assertEqual(parts(fx.doc_path()), parts(fx.DOC_PATH))
 
 
 if __name__ == "__main__":

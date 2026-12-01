@@ -64,7 +64,7 @@ def ensure_layout(root):
                             root)
     from . import fx
     folder = category_dir(root, "filters")
-    for name, src in (("FORMAT.md", fx.DOC_PATH), (EXAMPLE, fx.TEMPLATE_PATH)):
+    for name, src in (("FORMAT.md", fx.doc_path()), (EXAMPLE, fx.TEMPLATE_PATH)):
         dst = os.path.join(folder, name)
         if not os.path.exists(dst) and os.path.exists(src):
             shutil.copyfile(src, dst)

@@ -96,6 +96,7 @@ def table_texts():
     out.update(node_texts())
     out.update(sound_and_asset_texts())
     out.update(inspector_tables())
+    out.update(wiki_texts())
     from kiasecut import assets, mesh, textpresets, userlib
     names = [a.name for a in assets.ASSETS if a.cat != "path"] + [title for _cat, title in assets.CATEGORIES]
     names += [name for _k, name, _f in textpresets.PRESETS] + [spec[0] for spec in mesh.PRIMITIVES.values()]
@@ -114,6 +115,18 @@ def table_texts():
     out.update({f"color|{name}": "edit.MARKER_COLORS" for name, _hex in edit.MARKER_COLORS})
     from kiasecut.ui.docks import SIDE, TITLES
     out.update({f"tab|{TITLES[key]}": "the panels' tabs (docks.py)" for key in SIDE})
+    return out
+
+
+def wiki_texts():
+    """{"demo|caption" or "diagram|word": where} of the offline wiki's demo pictures and drawn diagrams. (The long words are
+    wikidata_en.py's, held to wikidata.py by tests/test_wiki.py.)"""
+    from kiasecut import wikidata, wikidemo
+    captions = [*wikidemo.CAPTIONS.values(), *(t[0] for demo in wikidemo.DEMOS.values() for t in demo.get("tiles", []))]
+    out = {f"demo|{c}": "wikidemo.py" for c in captions if CHINESE.search(c)}
+    for _w, _h, nodes, _links in wikidata.DIAGRAMS.values():
+        words = [text for node in nodes.values() for text in [node[2], *(x for row in node[5] for x in row[1:3])]]
+        out.update({f"diagram|{t}": "wikidata.DIAGRAMS" for t in words if CHINESE.search(t)})
     return out
 
 
@@ -153,7 +166,7 @@ def node_texts():
                 out.setdefault(f"{context}|{text}", where)
 
     def definition(d, context):
-        add(context, d.ref, d.name, d.category, d.src_label, d.out_label, *(name for name, _closed in d.panels),
+        add(context, d.ref, d.name, d.category, d.description, d.src_label, d.out_label, *(name for name, _closed in d.panels),
             *(label for _n, label in d.inputs), *(label for _n, label in d.outputs))
         for p in d.params:
             add(context, d.ref, p.label, *p.items)
@@ -239,7 +252,8 @@ def filter_texts():
     out = {}
     for ref in [fx.GRAPH, *fx.builtin_refs()]:
         d = fx.get(ref)
-        texts = [d.name, d.category, d.description, *(name for name, _closed in d.panels)]
+        texts = [d.name, d.category, d.description, *(name for name, _closed in d.panels), d.src_label, d.out_label,
+                 *(label for _n, label in d.inputs), *(label for _n, label in d.outputs)]
         for p in d.params:
             texts += [p.label, *p.items]
         for text in texts:
@@ -258,7 +272,8 @@ def problems(code):
     # (a "context|text" with no translation of its own may use the plain text's)
     def found(key):
         """The key of have that answers a wanted key, or None."""
-        context, _sep, text = key.rpartition("|")
+        mark = CONTEXT.match(key)
+        context, text = (mark.group()[:-1], key[mark.end():]) if mark else ("", key)
         tries = [key] + ([f"filter|{text}"] if context == "nodes" else []) + [text]
         return next((k for k in tries if k in have), None)
 

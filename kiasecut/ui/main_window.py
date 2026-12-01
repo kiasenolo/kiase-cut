@@ -7971,7 +7971,7 @@ class MainWindow(QMainWindow):
         view = QTextBrowser()
         view.setOpenExternalLinks(True)
         try:
-            with open(fx.DOC_PATH, encoding="utf-8") as fh:
+            with open(fx.doc_path(), encoding="utf-8") as fh:
                 view.setMarkdown(fh.read())
         except OSError as exc:
             view.setPlainText(tr("找不到說明文件：{exc}").format(exc=exc))

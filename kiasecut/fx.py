@@ -24,10 +24,16 @@ import time
 import numpy as np
 
 from . import curves, gpusync, noisedata, sysmem
-from .i18n import known, tr
+from .i18n import known, language, tr
 
 PKG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "filters")
 DOC_PATH = os.path.join(PKG, "FORMAT.md")
+
+
+def doc_path():
+    """濾鏡寫法 in the interface's language (FORMAT.en.md in English)."""
+    path = f"{DOC_PATH[:-len('.md')]}.{language()}.md"
+    return path if os.path.exists(path) else DOC_PATH
 TEMPLATE_PATH = os.path.join(PKG, "_template.glsl")
 BUILTIN = "builtin:"
 MAX_PASSES = 256

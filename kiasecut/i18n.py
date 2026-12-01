@@ -12,8 +12,10 @@ tr("預設", "preset"); its translation is under "preset|預設".
 
 The translations are dicts (i18n_en.py; the built-in filters' in i18n_en_filters.py, the
 nodes' in i18n_en_nodes.py, the main window's in i18n_en_main.py
-its panels' in i18n_en_panels.py, and the other windows', the main window's menus and messages,
-the undo steps' names and the errors in i18n_en_windows.py). tools/i18n_check.py says what is
+its panels' in i18n_en_panels.py, the other windows', the main window's menus and messages,
+the undo steps' names and the errors in i18n_en_windows.py, and the offline wiki's and the nodes'
+descriptions in i18n_en_help.py; the wiki's long pages are not looked up by their text but are
+modules of their own, wikidata_en.py and its guides, and filters/FORMAT.en.md). tools/i18n_check.py says what is
 missing; a text that reaches tr() through a variable is marked N_("...") where it is written,
 so the tool finds it (a table of names is listed in the tool instead). The language is chosen in 設定 and holds from the next start."""
 
@@ -27,8 +29,8 @@ _catalog = {}
 def catalog(code):
     """The translations of a language: {text (or "context|text"): translation}."""
     if code == "en":
-        from . import i18n_en, i18n_en_filters, i18n_en_main, i18n_en_nodes, i18n_en_panels, i18n_en_windows
-        return {**i18n_en_windows.TEXTS, **i18n_en_panels.TEXTS, **i18n_en_main.TEXTS, **i18n_en_nodes.TEXTS, **i18n_en_filters.TEXTS, **i18n_en.TEXTS}
+        from . import i18n_en, i18n_en_filters, i18n_en_help, i18n_en_main, i18n_en_nodes, i18n_en_panels, i18n_en_windows
+        return {**i18n_en_help.TEXTS, **i18n_en_windows.TEXTS, **i18n_en_panels.TEXTS, **i18n_en_main.TEXTS, **i18n_en_nodes.TEXTS, **i18n_en_filters.TEXTS, **i18n_en.TEXTS}
     return {}
 
 

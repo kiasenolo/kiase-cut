@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from .. import curves, fx
+from ..i18n import tr
 from .curve_editor import PRESETS, US, CurveCanvas
 
 FPS = 1000.0                       # (x snaps to 0.001)
@@ -101,10 +102,10 @@ class CurveField(QWidget):
         row.setSpacing(3)
         buttons = []
         for name, spec in PRESETS:
-            b = QPushButton(name)
+            b = QPushButton(tr(name))
             b.clicked.connect(lambda _=False, s=spec: self._shape(s))
             buttons.append(b)
-        reset = QPushButton("重設")
+        reset = QPushButton(tr("重設"))
         reset.clicked.connect(lambda: self._send(fx.curve_keys(None)))
         buttons.append(reset)
         for n, b in enumerate(buttons):
@@ -137,7 +138,7 @@ class CurveField(QWidget):
     def _show(self):
         keys = [[k[0] * US, k[1], k[2] * US, k[3], k[4] * US, k[5]] for k in self.keys]
         cv = self.canvas
-        cv.set_curves([{"label": "過渡曲線", "factor": 1.0, "keys": keys, "static": 0.0}], US, FPS, -10 ** 12,
+        cv.set_curves([{"label": tr("過渡曲線"), "factor": 1.0, "keys": keys, "static": 0.0}], US, FPS, -10 ** 12,
                       keep_view=True)
         if not cv.drag:
             cv.vrange = (-0.25, 1.25)

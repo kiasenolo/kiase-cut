@@ -5,7 +5,9 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QAbstractItemView, QComboBox, QFrame, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
 
+from ..i18n import tr
 from .groupmenu import GroupMenu
+from .searchbox import ALSO_ROLE
 
 BIG = 24                                           # items: more than this opens the list below
 ROWS = 14                                          # the list shows this many at a time
@@ -24,7 +26,7 @@ class Popup(QFrame):
         lay.setContentsMargins(2, 2, 2, 2)
         lay.setSpacing(2)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜尋…")
+        self.search.setPlaceholderText(tr("搜尋…"))
         self.search.setClearButtonEnabled(True)
         lay.addWidget(self.search)
         self.list = QListWidget()
@@ -41,6 +43,7 @@ class Popup(QFrame):
         for i in range(combo.count()):
             names.append(combo.itemText(i))
         self.names = names
+        self.also = [str(combo.itemData(i, ALSO_ROLE) or "") for i in range(combo.count())]    # (found by these too)
         self.fill("")
         self.list.itemEntered.connect(self.list.setCurrentItem)
         self.list.itemClicked.connect(self.pick)
@@ -71,7 +74,7 @@ class Popup(QFrame):
 
     def fill(self, text):
         text = text.strip().lower()
-        self.rows = [i for i, n in enumerate(self.names) if not text or text in n.lower()]
+        self.rows = [i for i, n in enumerate(self.names) if not text or text in n.lower() or text in self.also[i].lower()]
         self.list.setUpdatesEnabled(False)
         self.list.clear()
         self.list.addItems([self.names[i] for i in self.rows])

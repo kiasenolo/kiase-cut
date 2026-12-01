@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit
                                QScrollArea, QVBoxLayout, QWidget)
 
 from .. import fx, fxthumbs
+from ..i18n import N_, tr
+from . import searchbox
 from .menukeys import Menu
 from .viewmode import list_toggle
 
@@ -197,7 +199,7 @@ class VfxPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜尋濾鏡…")
+        self.search.setPlaceholderText(tr("搜尋濾鏡…"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         self.top = QHBoxLayout()                          # (the 網格 / 列表 button is added once there are lists)
@@ -284,14 +286,15 @@ class VfxPanel(QWidget):
         cats = {}
         for ref in fx.builtin_refs():
             d = fx.get(ref)
-            cats.setdefault(d.category or "其他", []).append((d.name, ref, d.description, d.error))
+            cats.setdefault(d.category or N_("其他"), []).append((d.name, ref, d.description, d.error))
         if self.mine:
-            cats["我的濾鏡（Library）"] = [(name, ref, fx.get(ref).description, fx.get(ref).error)
-                                          for name, ref in self.mine]
+            cats[N_("我的濾鏡（Library）")] = [(name, ref, fx.get(ref).description, fx.get(ref).error)
+                                              for name, ref in self.mine]
         while self.body_lay.count():
             self.body_lay.takeAt(0)
         for cat, items in cats.items():
-            head = QLabel(cat)
+            head = QLabel(tr(cat, "filter"))
+            head.setProperty("kcAlso", cat)               # (a search finds the Chinese name too)
             head.setStyleSheet("font-weight: bold; margin-top: 4px;")
             lst = VfxList()
             lst.itemDoubleClicked.connect(lambda it: self._ref(it) and self.addClipRequested.emit(self._ref(it)))
@@ -299,9 +302,13 @@ class VfxPanel(QWidget):
             lst.customContextMenuRequested.connect(lambda pos, l=lst: self._menu(l, pos))
             lst.viewport().installEventFilter(self)
             for name, ref, desc, err in items:
-                it = QListWidgetItem(name)
+                d = fx.get(ref)
+                said = fx.words(d, name)
+                it = QListWidgetItem(said)
                 it.setData(ROLE_REF, ref)
-                it.setToolTip(f"{name}\n{desc}" + (f"\n（有錯誤：{err.splitlines()[0]}）" if err else ""))
+                it.setData(searchbox.ALSO_ROLE, name)
+                it.setToolTip(f"{said}\n{fx.words(d, desc)}" +
+                              (tr("\n（有錯誤：{why}）").format(why=err.splitlines()[0]) if err else ""))
                 pix = self.thumbs.get(ref)
                 if pix is not None:
                     it.setIcon(QIcon(pix))
@@ -336,7 +343,8 @@ class VfxPanel(QWidget):
         for head, lst in self.cats:
             for i in range(lst.count()):
                 it = lst.item(i)
-                it.setHidden(bool(text) and text not in it.text().lower() and text not in head.text().lower())
+                words = (it.text(), it.data(searchbox.ALSO_ROLE) or "", head.text(), head.property("kcAlso") or "")
+                it.setHidden(bool(text) and not any(text in w.lower() for w in words))
             head.setHidden(lst.shown() == 0)
             lst.setHidden(lst.shown() == 0)
             lst.fit()
@@ -346,8 +354,8 @@ class VfxPanel(QWidget):
         if not ref:
             return
         menu = Menu(self)
-        menu.addAction("在播放頭新增濾鏡片段", lambda: self.addClipRequested.emit(ref))
-        menu.addAction("套用到選取的片段", lambda: self.applyRequested.emit(ref))
+        menu.addAction(tr("在播放頭新增濾鏡片段"), lambda: self.addClipRequested.emit(ref))
+        menu.addAction(tr("套用到選取的片段"), lambda: self.applyRequested.emit(ref))
         menu.addSeparator()
-        menu.addAction("濾鏡寫法說明…", self.docRequested)
+        menu.addAction(tr("濾鏡寫法說明…"), self.docRequested)
         menu.exec(lst.viewport().mapToGlobal(pos))

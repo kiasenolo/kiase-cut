@@ -68,15 +68,16 @@ def param_rows(c):
         out.append(("clip", "volume", "音量 %", 100, 1.0))
     for e in c.get("effects") or []:                    # the numbers of the clip's filters and their masks
         d = fx.def_of(e)
-        name = d.name if len(c["effects"]) == 1 else f"{d.name} #{c['effects'].index(e) + 1}"
+        said = fx.words(d, d.name)
+        name = said if len(c["effects"]) == 1 else f"{said} #{c['effects'].index(e) + 1}"
         out.append(("fxmix:" + e["id"], "mix", f"{name}·混合程度 %", 100, 1.0))
         for p in d.params:
             if p.type in ("float", "int"):
-                out.append(("fx:" + e["id"], p.name, f"{name}·{p.label}", 1, p.default))
+                out.append(("fx:" + e["id"], p.name, f"{name}·{fx.words(d, p.label)}", 1, p.default))
         if e.get("mask"):
             out += [("fxmask:" + e["id"], r[0], f"{name}·遮罩{r[1]}", r[6], r[7]) for r in PARAMS["mask"]]
         for n in e.get("sources") or {}:               # where its colours' pictures sit
-            label = next((p.label for p in d.params if p.name == n), n)
+            label = next((fx.words(d, p.label) for p in d.params if p.name == n), n)
             out += [(f"fxsrc:{e['id']}:{n}", r[0], f"{name}·{label}來源{r[1]}", r[6], r[7]) for r in PARAMS["mask"]
                     if r[0] in edit.SOURCE_FIELDS]
             if e.get("filter") == fx.GRAPH:            # (a node's anchor, 錨點)

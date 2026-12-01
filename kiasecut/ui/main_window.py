@@ -32,6 +32,7 @@ from .. import (androidfs, assets, build, soundmeter, camera, components, curves
                mapping, nodegraph, rack, racklinks, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import liveedit
 from ..client import EngineClient
+from ..i18n import N_, tr
 from ..importers import jianying
 from .audio_page import AudioPage
 from .assets_panel import AssetsPanel
@@ -7214,28 +7215,30 @@ class MainWindow(QMainWindow):
     # -- filters ----------------------------------------------------------------------------------
     def _fill_filter_menu(self, menu, fn):
         menu.clear()
-        box = searchbox.install(menu, lambda ref: fn(ref), "搜尋濾鏡…")
-        menu.addAction("節點效果（用節點編輯器組合）", lambda: fn(fx.GRAPH))
+        box = searchbox.install(menu, lambda ref: fn(ref), tr("搜尋濾鏡…"))
+        menu.addAction(tr("節點效果（用節點編輯器組合）"), lambda: fn(fx.GRAPH))
         menu.addSeparator()
         cats = {}
         for ref in fx.builtin_refs():
             d = fx.get(ref)
-            cats.setdefault(d.category or "其他", []).append((d.name, ref))
+            cats.setdefault(d.category or N_("其他"), []).append((d.name, ref))
         for cat, items in cats.items():
-            sub = menu.addMenu(cat)
+            shown = tr(cat, "filter")
+            sub = menu.addMenu(shown)
             for name, ref in items:
-                sub.addAction(name, lambda _=False, ref=ref: fn(ref))
-                box.add(cat, name, ref)
+                said = fx.words(fx.get(ref), name)
+                sub.addAction(said, lambda _=False, ref=ref: fn(ref))
+                box.add(shown, said, ref, also=(cat, name))
         menu.addSeparator()
-        mine = menu.addMenu("我的濾鏡（Library）")
+        mine = menu.addMenu(tr("我的濾鏡（Library）"))
         n = 0
         for it in sorted(self.ulib.lib("filters")["items"], key=lambda i: i["name"].lower()) if self.ulib else []:
             name = fx.get(it["path"]).name
             mine.addAction(name, lambda _=False, p=it["path"]: fn(p))
-            box.add("我的濾鏡", name, it["path"])
+            box.add(tr("我的濾鏡"), name, it["path"], also=("我的濾鏡", name))
             n += 1
         if not n:
-            mine.addAction("（Library 的「濾鏡」頁還沒有檔案）").setEnabled(False)
+            mine.addAction(tr("（Library 的「濾鏡」頁還沒有檔案）")).setEnabled(False)
         searchbox.finish(box)
 
     def add_filter_clip(self, ref, track_id="", start_us=None, effect=None):
@@ -7443,7 +7446,7 @@ class MainWindow(QMainWindow):
         boxes = []
         for e in effects:
             why = edit.merge_problem(e)
-            box = QCheckBox(fx.label(e["filter"]) + (f"　（不能合併：{why}）" if why else ""))
+            box = QCheckBox(fx.words(fx.get(e["filter"]), fx.label(e["filter"])) + (f"　（不能合併：{why}）" if why else ""))
             box.setEnabled(why is None)
             box.setChecked(why is None)
             lay.addWidget(box)

@@ -11,6 +11,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from ..i18n import N_, tr
 from .colorpick import pick_color, qcolor, rgba
 
 PAD = 10                           # room left and right of the bar for the end markers
@@ -178,7 +179,7 @@ class GradientBar(QWidget):
         self.update()
 
     def pick(self, anchor=None):
-        col = pick_color(self, qcolor(self._hex()), "漸變色的顏色", anchor=anchor or self)
+        col = pick_color(self, qcolor(self._hex()), tr("漸變色的顏色"), anchor=anchor or self)
         if col is not None:
             self.stops[self.sel][1] = rgba(col)
             self.changed.emit(copy.deepcopy(self.stops))
@@ -226,16 +227,16 @@ class GradientEditor(QWidget):
         self.place.setDecimals(1)
         self.place.setSuffix(" %")
         self.place.setKeyboardTracking(False)
-        self.place.setToolTip("選取的色標的位置")
+        self.place.setToolTip(tr("選取的色標的位置"))
         self.color = QPushButton()
-        self.color.setToolTip("選取的色標的顏色和透明度")
-        remove = QPushButton("✕" if compact else "刪除")
-        reverse = QPushButton("⇄" if compact else "反轉")
+        self.color.setToolTip(tr("選取的色標的顏色和透明度"))
+        remove = QPushButton("✕" if compact else tr("刪除"))
+        reverse = QPushButton("⇄" if compact else tr("反轉", "gradient"))
         if compact:
             self.place.setFixedWidth(62)
             self.color.setMinimumWidth(40)
-            for b, tip in ((remove, "刪除選取的色標"), (reverse, "反轉色標的順序")):
-                b.setToolTip(tip)
+            for b, tip in ((remove, N_("刪除選取的色標")), (reverse, N_("反轉色標的順序"))):
+                b.setToolTip(tr(tip))
                 b.setFixedWidth(26)
                 b.setStyleSheet("padding: 4px 0;")
         for w in (self.place, self.color, remove, reverse):

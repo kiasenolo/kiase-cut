@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
 
 from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textlayout, textvars, viz
 from .. import fonts as fontlib
+from ..i18n import tr
 from . import icons, linkmark, look, motion
 from .colorpick import pick_color, qcolor, rgba
 from .library import PictureDrop
@@ -171,7 +172,7 @@ def key_button(clicked):
     b.setIconSize(QSize(16, 16))
     b.setIcon(icons.key_icon("off"))
     b.setProperty("key", "off")
-    b.setToolTip("在播放頭新增／刪除關鍵幀")
+    b.setToolTip(tr("在播放頭新增／刪除關鍵幀"))
     b.clicked.connect(clicked)
     return b
 

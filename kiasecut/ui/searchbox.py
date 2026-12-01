@@ -12,8 +12,13 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QAbstractItemView, QFrame, QLineEdit, QListWidget, QListWidgetItem, QWidgetAction
 
 from .. import nodemenu
+from ..i18n import tr
 
 ROWS = 12                                          # the list shows this many matches at a time
+
+
+# an item's data with what it is also found by: its own (Chinese) word, when what is shown is a translation
+ALSO_ROLE = Qt.UserRole + 7
 
 
 def key_of(payload):
@@ -69,6 +74,7 @@ class SearchBox:
     def __init__(self, menu, pick, placeholder="搜尋…"):
         self.menu, self.pick = menu, pick
         self.entries, self.groups, self.found = [], [], []
+        self.also = {}                          # {entry: (path, name) it is found by as well}
         self.search = QLineEdit()
         self.search.setPlaceholderText(placeholder)
         self.search.setClearButtonEnabled(True)
@@ -94,8 +100,11 @@ class SearchBox:
         self.search.returnPressed.connect(self.first)
         self.search.installEventFilter(Steer(self))
 
-    def add(self, path, name, payload, words=None):
-        """words: what this entry alone is found by (its name's words in other languages); None: its name, its path and its payload's."""
+    def add(self, path, name, payload, words=None, also=None):
+        """words: what this entry alone is found by (its name's words in other languages); None: its name, its path and its payload's.
+        also: (path, name) it is found by as well - as written in Chinese, when the menu shows a translation."""
+        if also and tuple(also) != (path, name):
+            self.also[len(self.entries)] = tuple(also)
         self.entries.append((path, name, payload, words))
 
     def reset(self, focus=False):
@@ -118,6 +127,9 @@ class SearchBox:
         ranked, seen = [], set()
         for i, (path, name, payload, words) in enumerate(self.entries):
             at = score(text, path, name, payload, words)
+            if i in self.also:
+                other = score(text, *self.also[i], payload, words)
+                at = other if at is None else at if other is None else min(at, other)
             if at is None:
                 continue
             same = json.dumps(payload, sort_keys=True, default=str)       # (a node in several menus is one match: the first)
@@ -133,7 +145,7 @@ class SearchBox:
             self.found.extend((res.item(i), p) for i, (_, p) in enumerate(names))
             res.setCurrentRow(0)
         else:
-            none = QListWidgetItem("沒有符合的項目")
+            none = QListWidgetItem(tr("沒有符合的項目"))
             none.setFlags(Qt.NoItemFlags)
             res.addItem(none)
             self.found.append((none, None))
@@ -153,10 +165,10 @@ class SearchBox:
         self.choose(self.results.currentItem() or (self.found[0][0] if self.found else None))
 
 
-def install(menu, pick, placeholder="搜尋…"):
+def install(menu, pick, placeholder=None):
     """A SearchBox for a menu that is cleared and filled again as it is about to be shown (call it right after menu.clear()): a new
     one each time, so back to the categories, and it takes the keys."""
-    box = menu._search_box = SearchBox(menu, pick, placeholder)       # (kept: the box is the menu's)
+    box = menu._search_box = SearchBox(menu, pick, placeholder or tr("搜尋…"))       # (kept: the box is the menu's)
     QTimer.singleShot(0, lambda: shiboken6.isValid(box.search) and box.search.setFocus())
     return box
 

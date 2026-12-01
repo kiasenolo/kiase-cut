@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame, QGr
                                QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
 from .. import components, curves, edit, fx, gizmos, menugroups, nodegraph, racklinks
+from ..i18n import N_, tr
 from .colorpick import pick_color, qcolor, rgba
 from .inspector import (MASK_NAMES, PARAMS, ComboBox, Inspector, SpinBox, hard_limits, key_button, kind_tag,
                         section)
@@ -43,7 +44,7 @@ from .vfx_panel import FX_MIME, effect_mime
 from . import linkmark, look, searchbox, softdrag
 
 DEBOUNCE_MS = 350
-SOURCE_NAMES = (("顏色", None), ("圖片", "image"), ("影片", "video"), ("複合片段", "compound"), ("軌道", "track"))
+SOURCE_NAMES = ((N_("顏色"), None), (N_("圖片"), "image"), (N_("影片"), "video"), (N_("複合片段"), "compound"), (N_("軌道"), "track"))
 
 
 def step_for(p):
@@ -61,10 +62,10 @@ MIXED = object()                                # the clips' values are not the 
 def show_sound(box, sounds, value):
     """Menu box showing the sound `value` (nodegraph.sound_value; MIXED) among `sounds`, [(level id, name,
     [(channel id, label)])] - filled again only when what it lists changes."""
-    items = [("（還沒選）", "")] + [(f"{name} · {label}", nodegraph.sound_value(kid, cid))
+    items = [(tr("（還沒選）"), "")] + [(f"{name} · {label}", nodegraph.sound_value(kid, cid))
                                   for kid, name, channels in sounds for cid, label in channels]
     if value is not MIXED and all(v != value for _t, v in items):
-        items.append(("（已經不在）", value))                 # (a track that was deleted, or another project's)
+        items.append((tr("（已經不在）"), value))                 # (a track that was deleted, or another project's)
     box.blockSignals(True)
     if [(box.itemText(i), box.itemData(i)) for i in range(box.count())] != items:
         box.clear()
@@ -102,8 +103,8 @@ class Grip(QLabel):
         self.press = None
         self.setCursor(Qt.OpenHandCursor)
         self.setStyleSheet("font-size: 16px; padding: 0 2px; color: #9a9aa0;")
-        self.setToolTip("拖曳：在清單裡調整順序；拖到時間軸或圖層上的片段＝把這個效果（連同設定）複製過去；"
-                        "拖到時間軸的空白處＝做成濾鏡片段")
+        self.setToolTip(tr("拖曳：在清單裡調整順序；拖到時間軸或圖層上的片段＝把這個效果（連同設定）複製過去；"
+                           "拖到時間軸的空白處＝做成濾鏡片段"))
 
     def mousePressEvent(self, e):
         self.press = e.position().toPoint() if e.button() == Qt.LeftButton else None
@@ -192,19 +193,19 @@ class EffectsPanel(QWidget):
         self.header = QWidget()                     # 效果 and 新增效果: kept above the scrolling form (main_window)
         hl = QVBoxLayout(self.header)
         hl.setContentsMargins(9, 9, 9, 0)
-        hl.addWidget(section("效果"))
+        hl.addWidget(section(tr("效果")))
         bar = QHBoxLayout()
         self.add_btn = QToolButton()
-        self.add_btn.setText("＋ 新增效果")
+        self.add_btn.setText(tr("＋ 新增效果"))
         self.add_btn.setPopupMode(QToolButton.InstantPopup)
         self.add_btn.setMenu(QMenu(self.add_btn))
         self.add_btn.menu().aboutToShow.connect(self._fill_menu)
-        doc = QPushButton("濾鏡寫法說明")
-        doc.setToolTip("自己用 GLSL 寫濾鏡的格式、參數與範例")
+        doc = QPushButton(tr("濾鏡寫法說明"))
+        doc.setToolTip(tr("自己用 GLSL 寫濾鏡的格式、參數與範例"))
         doc.clicked.connect(self.docRequested)
         bar.addWidget(self.add_btn)
-        self.merge_btn = QPushButton("合併成節點…")
-        self.merge_btn.setToolTip("把這個片段的幾個效果合併成一個節點效果（會問你要合併哪些）")
+        self.merge_btn = QPushButton(tr("合併成節點…"))
+        self.merge_btn.setToolTip(tr("把這個片段的幾個效果合併成一個節點效果（會問你要合併哪些）"))
         self.merge_btn.clicked.connect(self.mergeRequested)
         bar.addWidget(self.merge_btn)
         bar.addStretch(1)
@@ -231,33 +232,35 @@ class EffectsPanel(QWidget):
     def _fill_menu(self):
         menu = self.add_btn.menu()
         menu.clear()
-        box = searchbox.install(menu, self._add, "搜尋濾鏡…")
+        box = searchbox.install(menu, self._add, tr("搜尋濾鏡…"))
         if self.vfx_nodes:                                      # (the project's VFX Nodes: a use of one, or a new one)
-            mine = menu.addMenu("節點效果（VFX Node）")
+            mine = menu.addMenu(tr("節點效果（VFX Node）"))
             for vid, name in self.vfx_nodes:
                 mine.addAction(name, lambda _=False, vid=vid: self._add_vfx(vid))
             mine.addSeparator()
-            mine.addAction("新增…", lambda: self._add_vfx(""))
+            mine.addAction(tr("新增…"), lambda: self._add_vfx(""))
         else:
-            menu.addAction("節點效果（用節點編輯器組合）", lambda: self._add_vfx("")).setToolTip(fx.GRAPH_DEF.description)
+            menu.addAction(tr("節點效果（用節點編輯器組合）"), lambda: self._add_vfx("")).setToolTip(fx.words(fx.GRAPH_DEF, fx.GRAPH_DEF.description))
         menu.addSeparator()
         cats = {}
         for ref in fx.builtin_refs():
             d = fx.get(ref)
-            cats.setdefault(d.category or "其他", []).append((d.name, ref))
+            cats.setdefault(d.category or N_("其他"), []).append((d.name, ref))
         for cat, items in cats.items():
-            sub = menu.addMenu(cat)
+            shown = tr(cat, "filter")
+            sub = menu.addMenu(shown)
             for name, ref in items:
-                sub.addAction(name, lambda _=False, ref=ref: self._add(ref))
-                box.add(cat, name, ref)
+                said = fx.words(fx.get(ref), name)
+                sub.addAction(said, lambda _=False, ref=ref: self._add(ref))
+                box.add(shown, said, ref, also=(cat, name))
         menu.addSeparator()
-        mine = menu.addMenu("我的濾鏡（Library）")
+        mine = menu.addMenu(tr("我的濾鏡（Library）"))
         for name, path in self.user_filters:
             mine.addAction(name, lambda _=False, path=path: self._add(path))
-            box.add("我的濾鏡", name, path)
+            box.add(tr("我的濾鏡"), name, path, also=("我的濾鏡", name))
         if not self.user_filters:
-            mine.addAction("（Library 的「濾鏡」分頁還沒有檔案）").setEnabled(False)
-        menu.addAction("選擇濾鏡檔案…", lambda: self.targets() and self.browseRequested.emit(self.targets()))
+            mine.addAction(tr("（Library 的「濾鏡」分頁還沒有檔案）")).setEnabled(False)
+        menu.addAction(tr("選擇濾鏡檔案…"), lambda: self.targets() and self.browseRequested.emit(self.targets()))
         searchbox.finish(box)
 
     def targets(self):
@@ -300,14 +303,14 @@ class EffectsPanel(QWidget):
         self.merge_btn.setEnabled(bool(c and c.get("effects")) and count == 1)
         n = len(self.ids)
         if not count:
-            lay.addWidget(self._note("在時間軸上選一個片段"))
+            lay.addWidget(self._note(tr("在時間軸上選一個片段")))
             return
         if not n:
-            lay.addWidget(self._note("聲音片段不能加濾鏡" if count == 1 else "選取的都是聲音片段，不能加濾鏡"))
+            lay.addWidget(self._note(tr("聲音片段不能加濾鏡") if count == 1 else tr("選取的都是聲音片段，不能加濾鏡")))
             return
         if c is None:
-            lay.addWidget(self._note(f"選了 {count} 個片段，它們的效果（或順序）不一樣：按「新增效果」或把濾鏡拖到這裡，"
-                                     f"會清掉這 {n} 個畫面片段原本的效果，只留新加的這一個。"))
+            lay.addWidget(self._note(tr("選了 {count} 個片段，它們的效果（或順序）不一樣：按「新增效果」或把濾鏡拖到這裡，"
+                                        "會清掉這 {n} 個畫面片段原本的效果，只留新加的這一個。").format(count=count, n=n)))
             return
         if count > 1:
             self.many_note = self._note("")
@@ -321,10 +324,10 @@ class EffectsPanel(QWidget):
             err.setStyleSheet("color: #e0605a;")
             lay.addWidget(err)
         if not effects:
-            lay.addWidget(self._note("沒有效果。按「新增效果」加一個；\n"
-                                     "也可以在 Library 的「濾鏡」頁雙擊，放成獨立的濾鏡片段，"
-                                     "它會作用在下面所有的軌道。" if c["type"] != "filter"
-                                     else "這個濾鏡片段沒有效果了，按「新增效果」加一個。"))
+            lay.addWidget(self._note(tr("沒有效果。按「新增效果」加一個；\n"
+                                        "也可以在 Library 的「濾鏡」頁雙擊，放成獨立的濾鏡片段，"
+                                        "它會作用在下面所有的軌道。") if c["type"] != "filter"
+                                     else tr("這個濾鏡片段沒有效果了，按「新增效果」加一個。")))
         if effects and any(k["type"] != "filter" for k in self.clips):
             lay.addWidget(self._backdrop_row())
         for i, e in enumerate(effects):
@@ -334,8 +337,8 @@ class EffectsPanel(QWidget):
 
     def _many_text(self, count):
         n = len(self.ids)
-        self.many_note.setText(f"一起調整 {n} 個片段的效果" + ("（聲音片段除外）" if n < count else "")
-                               + "；各片段不一樣的數值顯示為 --")
+        self.many_note.setText(tr("一起調整 {n} 個片段的效果").format(n=n) + (tr("（聲音片段除外）") if n < count else "")
+                               + tr("；各片段不一樣的數值顯示為 --"))
 
     def _backdrop_row(self):
         """套用至背景 and 隱藏本體 (a built-in asset's choice; any other clip hides itself)."""
@@ -345,15 +348,15 @@ class EffectsPanel(QWidget):
         row = QWidget()
         rl = QHBoxLayout(row)
         rl.setContentsMargins(0, 0, 0, 4)
-        on = QCheckBox("套用至背景")
+        on = QCheckBox(tr("套用至背景"))
         set_checks(on, [bool(b.get("on")) for b in bs])
-        on.setToolTip("效果作用在片段下面的畫面上（只在片段的形狀範圍內），像毛玻璃；不一定要用模糊")
+        on.setToolTip(tr("效果作用在片段下面的畫面上（只在片段的形狀範圍內），像毛玻璃；不一定要用模糊"))
         on.clicked.connect(lambda _=False: self._now(self.backdropChosen, on.checkState() == Qt.Checked, None))
         rl.addWidget(on)
-        hide = QCheckBox("隱藏本體")
+        hide = QCheckBox(tr("隱藏本體"))
         set_checks(hide, [bool(b.get("hide")) or not k.get("asset") for b, k in zip(bs, clips)])
         hide.setEnabled(own and all(b.get("on") for b in bs))
-        hide.setToolTip("不畫出片段本身，只留下背景的效果" if own else "圖片、影片、文字和複合片段套用至背景時一定會隱藏本體")
+        hide.setToolTip(tr("不畫出片段本身，只留下背景的效果") if own else tr("圖片、影片、文字和複合片段套用至背景時一定會隱藏本體"))
         hide.clicked.connect(lambda _=False: self._now(self.backdropChosen, None, hide.checkState() == Qt.Checked))
         rl.addWidget(hide)
         rl.addStretch(1)
@@ -377,22 +380,22 @@ class EffectsPanel(QWidget):
         fold = QToolButton()
         fold.setAutoRaise(True)
         fold.setArrowType(Qt.RightArrow if e["id"] in self.collapsed else Qt.DownArrow)
-        fold.setToolTip("摺疊／展開這個效果的屬性")
+        fold.setToolTip(tr("摺疊／展開這個效果的屬性"))
         head.addWidget(fold)
         es = [k["effects"][index] for k in self.clips]           # this effect of each clip
-        on = QCheckBox(d.name + (f"：{dict(self.vfx_nodes).get(e['vfx'], '')}" if e.get("vfx") else ""))
+        on = QCheckBox(fx.words(d, d.name) + (tr("：{name}").format(name=dict(self.vfx_nodes).get(e["vfx"], "")) if e.get("vfx") else ""))
         set_checks(on, [not x.get("disabled") for x in es])
-        on.setToolTip(d.description or "開／關這個效果")
+        on.setToolTip(fx.words(d, d.description) or tr("開／關這個效果"))
         on.clicked.connect(lambda _=False, eid=e["id"]: self._now(self.enabledChosen, eid, on.checkState() == Qt.Checked))
         self._check_menu(on, components.FX_ON + e["id"])
         self.widgets[("on", e["id"])] = on
         head.addWidget(on, 1)
-        for text, tip, fn in (("↑", "往前（先套用）", lambda _=False, eid=e["id"]: self._now(self.moveRequested, eid, -1)),
-                              ("↓", "往後", lambda _=False, eid=e["id"]: self._now(self.moveRequested, eid, 1)),
-                              ("✕", "移除這個效果", lambda _=False, eid=e["id"]: self._now(self.removeRequested, eid))):
+        for text, tip, fn in (("↑", N_("往前（先套用）"), lambda _=False, eid=e["id"]: self._now(self.moveRequested, eid, -1)),
+                              ("↓", N_("往後"), lambda _=False, eid=e["id"]: self._now(self.moveRequested, eid, 1)),
+                              ("✕", N_("移除這個效果"), lambda _=False, eid=e["id"]: self._now(self.removeRequested, eid))):
             b = QPushButton(text)
             b.setFixedWidth(28)
-            b.setToolTip(tip)
+            b.setToolTip(tr(tip))
             b.clicked.connect(fn)
             head.addWidget(b)
         b_up, b_down = head.itemAt(3).widget(), head.itemAt(4).widget()
@@ -416,21 +419,21 @@ class EffectsPanel(QWidget):
             err.setStyleSheet("color: #e0605a;")
             lay.addWidget(err)
         if e["filter"] == fx.GRAPH:
-            open_nodes = QPushButton("開啟節點編輯器")
-            open_nodes.setToolTip("在節點編輯器裡接這個效果的節點")
+            open_nodes = QPushButton(tr("開啟節點編輯器"))
+            open_nodes.setToolTip(tr("在節點編輯器裡接這個效果的節點"))
             open_nodes.clicked.connect(lambda _=False, eid=e["id"]: self.nodesRequested.emit(eid))
             lay.addWidget(open_nodes)
             if not e.get("vfx") and len(self.clips) == 1:
-                keep = QPushButton("存成 VFX Node…")
-                keep.setToolTip("把這個節點效果變成專案的 VFX Node：之後可以從 VFX Node 面板拖到別的片段上共用")
+                keep = QPushButton(tr("存成 VFX Node…"))
+                keep.setToolTip(tr("把這個節點效果變成專案的 VFX Node：之後可以從 VFX Node 面板拖到別的片段上共用"))
                 keep.clicked.connect(lambda _=False, eid=e["id"]: self.vfxSaveRequested.emit(eid))
                 lay.addWidget(keep)
             orow = QHBoxLayout()
-            orow.addWidget(QLabel("延伸範圍"))
+            orow.addWidget(QLabel(tr("延伸範圍")))
             over = ComboBox()
-            over.setToolTip("旋轉、變換、縮放、平移會把畫面轉到框外：節點圖在比畫面大的工作區裡算，最後裁回畫面，轉出去的部分還能轉回來。"
-                            "自動：圖裡有這些節點才延伸 50%；越大越慢")
-            for label, v in (("自動", "auto"), ("關", 0), ("25%", 25), ("50%", 50), ("100%", 100)):
+            over.setToolTip(tr("旋轉、變換、縮放、平移會把畫面轉到框外：節點圖在比畫面大的工作區裡算，最後裁回畫面，轉出去的部分還能轉回來。"
+                               "自動：圖裡有這些節點才延伸 50%；越大越慢"))
+            for label, v in ((tr("自動"), "auto"), (tr("關"), 0), ("25%", 25), ("50%", 50), ("100%", 100)):
                 over.addItem(label, v)
             have = {x.get("overscan", "auto") for x in (k["effects"][index] for k in self.clips)}
             over.setCurrentIndex(max(0, over.findData(have.pop())) if len(have) == 1 else -1)
@@ -438,21 +441,21 @@ class EffectsPanel(QWidget):
             orow.addWidget(over, 1)
             lay.addLayout(orow)
         elif not e["filter"].startswith(fx.BUILTIN):
-            where = QPushButton("在檔案總管中顯示濾鏡檔")
+            where = QPushButton(tr("在檔案總管中顯示濾鏡檔"))
             where.clicked.connect(lambda _=False, ref=e["filter"]: self.revealFilter.emit(ref))
             lay.addWidget(where)
         if gizmos.has_gizmo(e["filter"]) and len(self.clips) == 1:       # (the preview drags one clip's)
-            hand = QPushButton("編輯控制點")
+            hand = QPushButton(tr("編輯控制點"))
             hand.setCheckable(True)
             hand.setChecked(self.gizmo_edit == e["id"])
-            hand.setToolTip("在預覽畫面上拖曳這個效果的中心點、範圍、角度或位移")
+            hand.setToolTip(tr("在預覽畫面上拖曳這個效果的中心點、範圍、角度或位移"))
             hand.toggled.connect(lambda v, eid=e["id"]: self.set_gizmo_edit(eid if v else None))
             self.widgets[("gizmo_edit", e["id"])] = hand
             lay.addWidget(hand)
-        lay.addLayout(self._number_row("fxmix:" + e["id"], "mix", "混合程度 %", 0.0, 100.0, 1.0, 0, 100))
+        lay.addLayout(self._number_row("fxmix:" + e["id"], "mix", tr("混合程度 %"), 0.0, 100.0, 1.0, 0, 100))
         group = "fx:" + e["id"]
         graph = e["filter"] == fx.GRAPH                         # (a node effect shows only its own parameters: what the nodes inside are set to stays inside)
-        sections = {} if graph else {name: self._panel(e["id"], name, closed) for name, closed in d.panels}   # Blender's panels
+        sections = {} if graph else {name: self._panel(e["id"], name, closed, fx.words(d, name)) for name, closed in d.panels}   # Blender's panels
         for p in sorted(d.params, key=lambda q: q.panel is not None):    # (the effect's own rows first)
             if graph and p.panel is not None:
                 continue
@@ -460,14 +463,14 @@ class EffectsPanel(QWidget):
             row = QWidget()
             rl = QVBoxLayout(row)
             rl.setContentsMargins(0, 0, 0, 0)
-            rl.addLayout(self._param_row(group, p))
+            rl.addLayout(self._param_row(group, p, lambda text: fx.words(d, text)))
             kind = ((e.get("sources") or {}).get(p.name) or {}).get("kind")
             if p.type in fx.SOURCE_TYPES and kind:
                 rl.addLayout(self._source_row(e["id"], p.name, kind))
                 if p.type == "float":
                     rl.addLayout(self._range_row(e["id"], p))
             if p.enable:
-                row.setToolTip("這個選項現在用不上（看其他選項的設定）")
+                row.setToolTip(tr("這個選項現在用不上（看其他選項的設定）"))
                 row.setGraphicsEffect(QGraphicsOpacityEffect(row))     # (a row that does nothing now: half faded, label too)
                 row.graphicsEffect().setOpacity(1.0)
                 self.param_rows[(e["id"], p.name)] = row
@@ -479,17 +482,17 @@ class EffectsPanel(QWidget):
                 node = e["graph"]["nodes"][nid]
                 if node["type"] == nodegraph.SOURCE and node.get("kind") not in (None, "text", "vector", nodegraph.SPECTRUM_DATA) and nid in (e.get("sources") or {}):    # (a text: its fields are in the node editor)
                     asset = nodegraph.is_asset(node) or nodegraph.is_soundpic(node)      # (a built-in shape, 波形, 頻譜: its fields are in a panel of their own)
-                    sec, sl = self._panel(e["id"], f"{nodegraph.title(node)}的位置（{nid}）" if asset else f"{nodegraph.title(node)}（{nid}）", False)
+                    sec, sl = self._panel(e["id"], tr("{name}的位置（{id}）").format(name=nodegraph.title(node), id=nid) if asset else tr("{name}（{id}）").format(name=nodegraph.title(node), id=nid), False)
                     sl.addLayout(self._source_row(e["id"], nid, node["kind"], asset))
                     lay.addWidget(sec)
         # where the effect works
         row = QHBoxLayout()
-        row.addWidget(QLabel("範圍"))
+        row.addWidget(QLabel(tr("範圍", "mask")))
         kind = ComboBox()
-        kind.addItem("整個畫面", None)
+        kind.addItem(tr("整個畫面"), None)
         for name, k in MASK_NAMES:
             if k is not None and k != "path":           # (a 路徑 mask is drawn with the pen: the clip's own mask only)
-                kind.addItem(name + "遮罩", k)
+                kind.addItem(tr("{kind}遮罩").format(kind=tr(name, "mask")), k)
         kinds = {kind_tag(x.get("mask")) for x in es}
         kind.setCurrentIndex(max(0, kind.findData(kinds.pop())) if len(kinds) == 1 else -1)
         kind.activated.connect(lambda i, eid=e["id"], cb=kind: self._kind_chosen(eid, cb.itemData(i)))
@@ -498,10 +501,10 @@ class EffectsPanel(QWidget):
         self.widgets[(mgroup, "kind")] = kind
         masked = all(x.get("mask") for x in es)                 # (the rows: when every clip has one)
         if masked and len(self.clips) == 1:                     # (the preview drags one clip's)
-            ed = QPushButton("編輯遮罩")
+            ed = QPushButton(tr("編輯遮罩"))
             ed.setCheckable(True)
             ed.setChecked(self.mask_edit == e["id"])
-            ed.setToolTip("在預覽畫面上拖曳這個遮罩：移動、縮放、旋轉、羽化")
+            ed.setToolTip(tr("在預覽畫面上拖曳這個遮罩：移動、縮放、旋轉、羽化"))
             ed.toggled.connect(lambda v, eid=e["id"]: self.set_mask_edit(eid if v else None))
             self.widgets[("mask_edit", e["id"])] = ed
             row.addWidget(ed)
@@ -510,7 +513,7 @@ class EffectsPanel(QWidget):
         lay.addLayout(row)
         if masked:
             irow = QHBoxLayout()
-            inv = QCheckBox("反轉（效果作用在遮罩之外）")
+            inv = QCheckBox(tr("反轉（效果作用在遮罩之外）"))
             inv.clicked.connect(lambda _=False, eid=e["id"]: self._now(self.maskInvertChosen, eid, inv.checkState() == Qt.Checked))
             self.widgets[(mgroup, "invert")] = inv
             irow.addWidget(inv, 1)
@@ -519,10 +522,10 @@ class EffectsPanel(QWidget):
             for r in PARAMS["mask"]:
                 if all(kind_tag(x["mask"]) == "line" for x in es) and r[0] in ("w", "h"):
                     continue
-                lay.addLayout(self._number_row(mgroup, r[0], r[1], r[2], r[3], r[4], r[5], r[6]))
+                lay.addLayout(self._number_row(mgroup, r[0], tr(r[1], "mask"), r[2], r[3], r[4], r[5], r[6]))
         return box
 
-    def _panel(self, eid, name, closed):
+    def _panel(self, eid, name, closed, shown=None):
         """A folding section of an effect's form (@panel): (the section, the layout its rows go
         in) - its title with an arrow; open or shut is remembered while the program runs."""
         sec = QWidget()
@@ -530,7 +533,7 @@ class EffectsPanel(QWidget):
         sl.setContentsMargins(0, 2, 0, 0)
         sl.setSpacing(2)
         head = QToolButton()
-        head.setText(name)
+        head.setText(shown or name)
         head.setAutoRaise(True)
         head.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         head.setStyleSheet("QToolButton { font-weight: bold; color: #ffffff; }")
@@ -628,21 +631,22 @@ class EffectsPanel(QWidget):
         self.widgets[("key", group, key)] = b
         return b
 
-    def _param_row(self, group, p):
+    def _param_row(self, group, p, say=str):
+        """say: how the filter's words (the label and choices of p) are shown (fx.words)."""
         if p.type in ("float", "int"):
             dec = 0 if p.type == "int" else 2 if (p.hi - p.lo) <= 100 else 1
-            row = self._number_row(group, p.name, p.label, p.lo, p.hi, step_for(p), dec, 1)
+            row = self._number_row(group, p.name, say(p.label), p.lo, p.hi, step_for(p), dec, 1)
             if p.type == "float" and group.startswith("fx:"):     # 使用遮罩: the number times a picture's brightness
-                b = QPushButton("使用遮罩")
+                b = QPushButton(tr("使用遮罩"))
                 b.setCheckable(True)
-                b.setToolTip("用圖片／影片／複合片段的明度決定這個數字：每個位置是 數字 × 明度"
-                             "（白色是數字本身、黑色是 0；來源沒蓋到或透明的地方用數字本身）。再按一下取消")
+                b.setToolTip(tr("用圖片／影片／複合片段的明度決定這個數字：每個位置是 數字 × 明度"
+                                "（白色是數字本身、黑色是 0；來源沒蓋到或透明的地方用數字本身）。再按一下取消"))
                 b.clicked.connect(lambda _=False, g=group, k=p.name, b=b: self._number_source(g[3:], k, b))
                 self.widgets[("source_btn", group, p.name)] = b
                 row.addWidget(b)
             return row
         row = QHBoxLayout()
-        lab = QLabel(p.label)
+        lab = QLabel(say(p.label))
         lab.setMinimumWidth(70)
         row.addWidget(lab)
         if p.type == "bool":
@@ -656,8 +660,11 @@ class EffectsPanel(QWidget):
             row.addWidget(self._key_button(group, p.name))
         elif p.type == "menu":
             box = ComboBox()
-            box.addItems(p.items)
-            box.setProperty("kcGroups", menugroups.of(p.items))      # (a long menu with groups opens them side by side: bigcombo)
+            box.addItems([say(c) for c in p.items])                  # (what is saved is p.items[index], never what is shown)
+            for i, c in enumerate(p.items):
+                box.setItemData(i, c, searchbox.ALSO_ROLE)           # (found by the choice's own word too: bigcombo)
+            groups = menugroups.of(p.items)                          # (a long menu with groups opens them side by side: bigcombo)
+            box.setProperty("kcGroups", groups and [(tr(title), [say(c) for c in group]) for title, group in groups])
             box.activated.connect(lambda i, g=group, k=p.name, items=p.items: (self._queue(g, k, items[i]), self._flush()))
             self.widgets[(group, p.name)] = box
             self._link_menu(box, group, p.name)
@@ -704,9 +711,9 @@ class EffectsPanel(QWidget):
             if group.startswith("fx:"):                 # the colour from a picture, a video or a compound
                 src = ComboBox()
                 for name, k in SOURCE_NAMES:
-                    src.addItem(name, k)
-                src.setToolTip("顏色從哪裡來：固定的顏色，或圖片／影片／複合片段在每個位置的顏色"
-                               "（來源沒蓋到或透明的地方用左邊的顏色）")
+                    src.addItem(tr(name), k)
+                src.setToolTip(tr("顏色從哪裡來：固定的顏色，或圖片／影片／複合片段在每個位置的顏色"
+                                  "（來源沒蓋到或透明的地方用左邊的顏色）"))
                 src.activated.connect(lambda i, g=group, k=p.name, cb=src: self._source_kind(g[3:], k, cb.itemData(i)))
                 self.widgets[("source", group, p.name)] = src
                 row.addWidget(src)
@@ -751,7 +758,7 @@ class EffectsPanel(QWidget):
         box.clear()
         for f in self.fonts:
             box.addItem(f["name"], f["path"])
-        box.addItem("瀏覽字型檔…", self.BROWSE)
+        box.addItem(tr("瀏覽字型檔…"), self.BROWSE)
         box.setCurrentIndex(-1)
         box.blockSignals(False)
 
@@ -770,7 +777,7 @@ class EffectsPanel(QWidget):
     def _font_chosen(self, group, key, box, i):
         path = box.itemData(i)
         if path == self.BROWSE:
-            path, _ = QFileDialog.getOpenFileName(self, "選擇字型檔", "", "字型 (*.ttf *.otf *.ttc *.otc)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("選擇字型檔"), "", tr("字型 (*.ttf *.otf *.ttc *.otc)"))
             if not path:
                 self._show_font(box, box.property("kcFont"))
                 return
@@ -823,7 +830,7 @@ class EffectsPanel(QWidget):
         """A colour's or a number's (使用遮罩) source: which picture / video / compound, 編輯位置
         (one clip) and for a video or a compound 編輯區域."""
         row = QHBoxLayout()
-        lab = QLabel("　" + dict([(k, n) for n, k in SOURCE_NAMES + (("形狀", "shape"),)] + list(nodegraph.SOUND_PICTURE_NAMES.items()))[kind])
+        lab = QLabel("　" + tr(dict([(k, n) for n, k in SOURCE_NAMES + ((N_("形狀"), "shape"),)] + list(nodegraph.SOUND_PICTURE_NAMES.items()))[kind]))
         lab.setMinimumWidth(70)
         row.addWidget(lab)
         if asset:                                   # (a node that draws itself: only where it sits; the rest is its fields)
@@ -833,23 +840,23 @@ class EffectsPanel(QWidget):
         if kind == "shape":                         # (drawn, no file: which shape, its colour, then where it sits)
             shape = ComboBox()
             for sid, label in nodegraph.SHAPES:
-                shape.addItem(label, sid)
+                shape.addItem(tr(label), sid)
             shape.activated.connect(lambda i, cb=shape: self._now(self.shapeChosen, eid, name, cb.itemData(i), None))
             self.widgets[("shape_pick", "fx:" + eid, name)] = shape
             row.addWidget(shape, 1)
-            col = QPushButton("顏色")
+            col = QPushButton(tr("顏色"))
             col.clicked.connect(lambda _=False: self._pick_shape_color(eid, name))
             self.widgets[("shape_color", "fx:" + eid, name)] = col
             row.addWidget(col)
             self._edit_buttons(row, eid, name, kind)
             return row
         pick = ComboBox()
-        pick.setPlaceholderText({"image": "選擇圖片…", "video": "選擇影片…", "compound": "選擇複合片段…",
-                                 "track": "選擇軌道…"}[kind])
+        pick.setPlaceholderText(tr({"image": N_("選擇圖片…"), "video": N_("選擇影片…"), "compound": N_("選擇複合片段…"),
+                                    "track": N_("選擇軌道…")}[kind]))
         for value, label in self.media.get(kind, []):
             pick.addItem(label, value)
         if kind in ("image", "video"):
-            pick.addItem("瀏覽圖片檔…" if kind == "image" else "瀏覽影片檔…", "")
+            pick.addItem(tr("瀏覽圖片檔…") if kind == "image" else tr("瀏覽影片檔…"), "")
         pick.activated.connect(lambda i, cb=pick: self._now(self.sourceMediaChosen, eid, name, cb.itemData(i)))
         self.widgets[("source_media", "fx:" + eid, name)] = pick
         row.addWidget(pick, 1)
@@ -861,18 +868,18 @@ class EffectsPanel(QWidget):
     def _edit_buttons(self, row, eid, name, kind):
         """編輯位置 (and 編輯區域 for a video or a compound) of a source, for one clip."""
         if len(self.clips) == 1:                    # (the preview places one clip's)
-            ed = QPushButton("編輯位置")
+            ed = QPushButton(tr("編輯位置"))
             ed.setCheckable(True)
             ed.setChecked(self.source_edit == (eid, name))
-            ed.setToolTip("在預覽畫面上拖曳來源：中間移動、方塊調大小、圓點旋轉")
+            ed.setToolTip(tr("在預覽畫面上拖曳來源：中間移動、方塊調大小、圓點旋轉"))
             ed.toggled.connect(lambda v: self.set_source_edit(eid, name if v else None))
             self.widgets[("source_edit", eid, name)] = ed
             row.addWidget(ed)
             if kind in ("video", "compound"):
-                reg = QPushButton("編輯區域")
+                reg = QPushButton(tr("編輯區域"))
                 reg.setCheckable(True)
                 reg.setChecked(self.source_region == (eid, name))
-                reg.setToolTip("在時間線上，這個片段上面會出現來源的幽靈：左右拖曳它，決定用來源的哪一段")
+                reg.setToolTip(tr("在時間線上，這個片段上面會出現來源的幽靈：左右拖曳它，決定用來源的哪一段"))
                 reg.toggled.connect(lambda v: self._source_region(eid, name, v))
                 self.widgets[("source_region", eid, name)] = reg
                 row.addWidget(reg)
@@ -881,7 +888,7 @@ class EffectsPanel(QWidget):
         eid = self._real(eid)
         btn = self.widgets[("shape_color", "fx:" + eid, name)]
         ids = list(self.ids) if self.clip_id else []
-        col = pick_color(self, qcolor(btn.property("hex") or "#ffffff"), "形狀顏色", cancel=self.liveCancelled.emit, anchor=btn)
+        col = pick_color(self, qcolor(btn.property("hex") or "#ffffff"), tr("形狀顏色"), cancel=self.liveCancelled.emit, anchor=btn)
         if col is not None and ids:
             self._now(self.shapeChosen, eid, name, None, rgba(col))
 
@@ -890,9 +897,9 @@ class EffectsPanel(QWidget):
         until they are typed."""
         row = QHBoxLayout()
         group = f"fxsrc:{eid}:{p.name}"
-        for key, label, tip in (("min", "　最小值", "來源最黑的地方的數字（預設 0）"),
-                                ("max", "最大值", "來源最白的地方的數字（預設是上面的數字本身）")):
-            lab = QLabel(label)
+        for key, label, tip in (("min", N_("　最小值"), N_("來源最黑的地方的數字（預設 0）")),
+                                ("max", N_("最大值"), N_("來源最白的地方的數字（預設是上面的數字本身）"))):
+            lab = QLabel(tr(label))
             lab.setMinimumWidth(70 if key == "min" else 0)
             row.addWidget(lab)
             sp = SpinBox()
@@ -900,7 +907,7 @@ class EffectsPanel(QWidget):
             sp.setSingleStep(step_for(p))
             sp.setDecimals(2 if (p.hi - p.lo) <= 100 else 1)
             sp.setKeyboardTracking(False)
-            sp.setToolTip(tip)
+            sp.setToolTip(tr(tip))
             sp.edited.connect(lambda v, g=group, k=key: self._queue(g, k, v))
             self.widgets[(group, key)] = sp
             row.addWidget(sp, 1)
@@ -915,7 +922,7 @@ class EffectsPanel(QWidget):
         button.setChecked(False)                    # (until a kind is picked; the form is rebuilt then)
         menu = QMenu(button)
         for label, k in SOURCE_NAMES[1:]:
-            menu.addAction(f"用{label}的明度", lambda k=k: self._source_kind(eid, name, k))
+            menu.addAction(tr("用{kind}的明度").format(kind=tr(label)), lambda k=k: self._source_kind(eid, name, k))
         menu.exec(button.mapToGlobal(QPoint(0, button.height())))
 
     def _source_kind(self, eid, name, kind):
@@ -1307,7 +1314,7 @@ class EffectsPanel(QWidget):
         group = self._real(group)
         btn = self.widgets[(group, key)]
         ids = list(self.ids) if self.clip_id else []
-        col = pick_color(self, qcolor(btn.text() if btn.text() != "--" else "#ffffff"), "顏色",
+        col = pick_color(self, qcolor(btn.text() if btn.text() != "--" else "#ffffff"), tr("顏色"),
                          live=lambda c: ids and self.liveEdited.emit(ids, group, key, rgba(c)),
                          cancel=self.liveCancelled.emit, anchor=btn)
         if col is not None:

@@ -10,7 +10,7 @@ A sentence with something in it is translated whole: tr("頻段 {n}").format(n=3
 together from pieces. Where one Chinese word needs two translations, say which is meant:
 tr("預設", "preset"); its translation is under "preset|預設".
 
-The translations are a dict per language (i18n_en.py). tools/i18n_check.py says what is
+The translations are dicts (i18n_en.py; the built-in filters' in i18n_en_filters.py). tools/i18n_check.py says what is
 missing; a text that reaches tr() through a variable is marked N_("...") where it is written,
 so the tool finds it (a table of names is listed in the tool instead). The language is chosen in 設定 and holds from the next start."""
 
@@ -24,8 +24,8 @@ _catalog = {}
 def catalog(code):
     """The translations of a language: {text (or "context|text"): translation}."""
     if code == "en":
-        from . import i18n_en
-        return i18n_en.TEXTS
+        from . import i18n_en, i18n_en_filters
+        return {**i18n_en_filters.TEXTS, **i18n_en.TEXTS}
     return {}
 
 

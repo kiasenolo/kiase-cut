@@ -8,14 +8,16 @@ translation to the new text), and translations whose {placeholders} are not the 
 Ends with 1 when there is any. The texts: every tr("...") and N_("...") in kiasecut, and the
 tables of names listed in table_texts()."""
 import ast
+import glob
 import os
 import re
+import symtable
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from kiasecut import i18n, soundfx  # noqa: E402
+from kiasecut import fx, i18n, soundfx  # noqa: E402
 
 CHINESE = re.compile("[㐀-鿿]")
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
@@ -50,7 +52,40 @@ def table_texts():
         texts.append(spec["title"])
         for p in spec["params"]:
             texts += [p["label"], *p.get("choices", ())]
-    return {text: "soundfx.py" for text in texts if CHINESE.search(text)}
+    out = {text: "soundfx.py" for text in texts if CHINESE.search(text)}
+    out.update(filter_texts())
+    out.update(panel_tables())
+    return out
+
+
+def panel_tables():
+    """Names kept in tables of the interface and of nodegraph that the effects panel shows."""
+    from kiasecut import menugroups, nodegraph
+    from kiasecut.ui.curve_editor import PRESETS
+    from kiasecut.ui.inspector import MASK_NAMES, PARAMS
+    masks = [name for name, _kind in MASK_NAMES] + [r[1] for r in PARAMS["mask"]]
+    out = {f"mask|{t}": "a mask's rows (inspector)" for t in masks if CHINESE.search(t)}
+    texts = [label for _id, label in nodegraph.SHAPES] + list(nodegraph.SOUND_PICTURE_NAMES.values())
+    texts += [name for name, _curve in PRESETS]                          # (a curve parameter's buttons)
+    # (the groups of the filters' long menus; those of the nodes' come with the nodes)
+    menus = [p.items for ref in fx.builtin_refs() for p in fx.get(ref).params if p.items]
+    texts += [title for items in menus for title, _group in menugroups.of(items) or ()]
+    out.update({text: "a table" for text in texts if CHINESE.search(text)})
+    return out
+
+
+def filter_texts():
+    """{"filter|text": the filter} of the built-in filters (the plain translation will do)."""
+    out = {}
+    for ref in [fx.GRAPH, *fx.builtin_refs()]:
+        d = fx.get(ref)
+        texts = [d.name, d.category, d.description, *(name for name, _closed in d.panels)]
+        for p in d.params:
+            texts += [p.label, *p.items]
+        for text in texts:
+            if text and CHINESE.search(text):
+                out.setdefault(f"filter|{text}", ref)
+    return out
 
 
 def wanted():
@@ -61,11 +96,51 @@ def problems(code):
     """(missing, unused, wrong placeholders) of a language, each a sorted list of keys."""
     need, have = wanted(), i18n.catalog(code)
     # (a "context|text" with no translation of its own may use the plain text's)
+    used = {k if k in have or "|" not in k else k.split("|", 1)[1] for k in need}
     missing = [k for k in need if k not in have and not ("|" in k and k.split("|", 1)[1] in have)]
-    unused = [k for k in have if k not in need]
+    unused = [k for k in have if k not in used]
     wrong = [k for k, v in have.items()
              if sorted(PLACEHOLDER.findall(k.split("|", 1)[-1])) != sorted(PLACEHOLDER.findall(v))]
     return sorted(missing), sorted(unused), sorted(wrong)
+
+
+def repeated(code):
+    """Keys written twice in a language's files (the later one wins without a word)."""
+    seen, out = set(), []
+    for path in sorted(glob.glob(os.path.join(ROOT, "kiasecut", f"i18n_{code}*.py"))):
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Dict):
+                for key in node.keys:
+                    if key.value in seen:
+                        out.append(key.value)
+                    seen.add(key.value)
+    return sorted(out)
+
+
+def hidden_tr():
+    """Functions that call tr() and also have a variable of that name (a track is often tr):
+    in them the call would not reach the translation. -> ["file:line function"]."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(ROOT, "kiasecut", "**", "*.py"), recursive=True)):
+        with open(path, encoding="utf-8") as fh:
+            source = fh.read()
+        if "i18n import" not in source:
+            continue
+        stack = [symtable.symtable(source, path, "exec")]
+        while stack:
+            table = stack.pop()
+            stack += table.get_children()
+            if table.get_type() == "function" and "tr" in table.get_identifiers():
+                name = table.lookup("tr")
+                if (name.is_local() or name.is_free()) and any(
+                        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "tr"
+                        for f in ast.walk(ast.parse(source))
+                        if isinstance(f, (ast.FunctionDef, ast.Lambda)) and f.lineno == table.get_lineno()
+                        for n in ast.walk(f)):
+                    out.append(f"{os.path.relpath(path, ROOT)}:{table.get_lineno()} {table.get_name()}")
+    return out
 
 
 def main(argv):
@@ -74,10 +149,13 @@ def main(argv):
     for code in argv or [c for c in i18n.LANGUAGES if c != i18n.SOURCE]:
         missing, unused, wrong = problems(code)
         print(f"{code}: {len(where) - len(missing)} of {len(where)} translated")
-        for title, keys in (("missing", missing), ("unused", unused), ("wrong placeholders", wrong)):
+        for title, keys in (("missing", missing), ("unused", unused), ("wrong placeholders", wrong), ("written twice", repeated(code))):
             for key in keys:
                 print(f"  {title}: {key!r}" + (f"  ({where[key]})" if key in where else ""))
             bad = bad or bool(keys)
+    for where_hidden in hidden_tr():
+        print(f"a variable named tr hides tr(): {where_hidden}")
+        bad = True
     return 1 if bad else 0
 
 

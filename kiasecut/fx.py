@@ -24,6 +24,7 @@ import time
 import numpy as np
 
 from . import curves, gpusync, noisedata, sysmem
+from .i18n import tr
 
 PKG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "filters")
 DOC_PATH = os.path.join(PKG, "FORMAT.md")
@@ -632,6 +633,14 @@ def new_effect(ref, effect_id):
 def mix_at(e, t):
     """How much of effect e's result shows at clip time t (0 - 1: its 混合程度)."""
     return min(1.0, max(0.0, float(curves.value(e.get("mix", 1.0), t))))
+
+
+def words(d, text):
+    """Text of filter d (its name, category, a panel, parameter or choice) as the interface shows
+    it: translated for the built-in filters, a user's own file as written. A node effect's
+    parameters are named by the user and its nodes; only its own name is translated."""
+    built_in = d.ref.startswith(BUILTIN) or (d.ref == GRAPH and text in (GRAPH_DEF.name, GRAPH_DEF.category, GRAPH_DEF.description))
+    return tr(text, "filter") if built_in and text else text
 
 
 def label(ref):

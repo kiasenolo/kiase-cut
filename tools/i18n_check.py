@@ -58,6 +58,14 @@ def table_texts():
     out.update(panel_tables())
     out.update(node_texts())
     out.update(sound_and_asset_texts())
+    out.update(inspector_tables())
+    from kiasecut import assets, mesh, textpresets, userlib
+    names = [a.name for a in assets.ASSETS if a.cat != "path"] + [title for _cat, title in assets.CATEGORIES]
+    names += [name for _k, name, _f in textpresets.PRESETS] + [spec[0] for spec in mesh.PRIMITIVES.values()]
+    out.update({f"asset|{name}": "the built-in assets' names" for name in names if CHINESE.search(name)})
+    out.update({f"library|{title}": "userlib.CATEGORIES" for _key, title in userlib.CATEGORIES})
+    from kiasecut import edit
+    out.update({f"color|{name}": "edit.MARKER_COLORS" for name, _hex in edit.MARKER_COLORS})
     from kiasecut.ui.docks import SIDE, TITLES
     out.update({f"tab|{TITLES[key]}": "the panels' tabs (docks.py)" for key in SIDE})
     return out
@@ -139,15 +147,40 @@ def node_texts():
     return out
 
 
+def inspector_tables():
+    """{"inspector|text" or "node|text": where} of the names the properties panel draws from tables."""
+    from kiasecut import assets, lights, menugroups, textvars, viz
+    from kiasecut.ui import inspector as ins
+    texts = [r[1] for rows in ins.PARAMS.values() for r in rows] + [r[1] for r in ins.PLACE_ROWS]
+    for table in (ins.ALIGN_NAMES, ins.VALIGN_NAMES, ins.STROKE_ALIGN_NAMES, ins.EASING_NAMES, ins.BLEND_NAMES,
+                  (ins.PASS_THROUGH,), ins.MATTE_NAMES):
+        texts += [name for name, _v in table]
+    texts += [t for name, _k, tip in ins.BOX_NAMES for t in (name, tip)]
+    texts += [tip for _k, tip in ins.Inspector.ALIGN_TIPS] + [r[0] for r in ins.Inspector.VIZ_ROWS.values()]
+    texts += list(ins.Inspector.VIZ_TOGGLES.values()) + list(ins.ANCHOR_POINTS.values()) + ["位置"]   # (a pair of rows: Position)
+    texts += [name for _k, name in viz.CHANNELS] + list(viz.PALETTES) + list(textvars.KINDS.values()) + list(lights.KINDS.values())
+    out = {f"inspector|{t}": "a table (inspector.py)" for t in texts if CHINESE.search(t)}
+    blend = [name for name, _v in ins.BLEND_NAMES]
+    out.update({title: "the blend modes' groups" for title, _group in menugroups.of(blend) or () if CHINESE.search(title)})
+    texts = [info[0] for info in assets.FIELD_INFO.values()] + list(assets.SECTIONS.values())
+    texts += [name for info in assets.FIELD_INFO.values() if info[1] == "choice" for name, _v in info[2]]
+    out.update({f"node|{t}": "assets.FIELD_INFO" for t in texts if CHINESE.search(t)})
+    return out
+
+
 def panel_tables():
     """Names kept in tables of the interface and of nodegraph that the effects panel shows."""
-    from kiasecut import menugroups, nodegraph
+    from kiasecut import lfo, menugroups, nodegraph
     from kiasecut.ui.curve_editor import PRESETS
     from kiasecut.ui.inspector import MASK_NAMES, PARAMS
+    from kiasecut.ui.timeline import ALL_SWITCHES, TRACK_SWITCHES
     masks = [name for name, _kind in MASK_NAMES] + [r[1] for r in PARAMS["mask"]]
     out = {f"mask|{t}": "a mask's rows (inspector)" for t in masks if CHINESE.search(t)}
     texts = [label for _id, label in nodegraph.SHAPES] + list(nodegraph.SOUND_PICTURE_NAMES.values())
     texts += [name for name, _curve in PRESETS]                          # (a curve parameter's buttons)
+    texts += [name for _k, name in lfo.WAVES]                            # (an LFO's description)
+    texts += [t for row in TRACK_SWITCHES for t in row[1:]]              # (a track header's menu)
+    texts += [t for pair in ALL_SWITCHES.values() for t in pair if t]
     # (the groups of the filters' long menus; those of the nodes' come with the nodes)
     menus = [p.items for ref in fx.builtin_refs() for p in fx.get(ref).params if p.items]
     texts += [title for items in menus for title, _group in menugroups.of(items) or ()]

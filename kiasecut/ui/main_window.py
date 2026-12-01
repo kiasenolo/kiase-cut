@@ -6184,7 +6184,7 @@ class MainWindow(QMainWindow):
         us = self.pos / self.fps * US
         self.time_lbl.setText(time_text(us, self.fps, self.timebase))
         clock = timecode(us, self.fps) + "　" if self.timebase["kind"] == "bpm" else ""
-        self.dur_lbl.setText(clock + "長度 " + timecode(self.length / self.fps * US, self.fps))
+        self.dur_lbl.setText(clock + tr("長度") + " " + timecode(self.length / self.fps * US, self.fps))
 
     def per_beat(self):
         """精度 on a BPM timebase: the editor's frames per beat."""

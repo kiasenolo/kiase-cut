@@ -22,6 +22,11 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QCheckBox, QComboBo
 
 import i18n_check  # noqa: E402
 from kiasecut import assets, dsp, dynamic, edit, fx, i18n, nodegraph as ng, nodemenu, soundedit, soundfx, soundnodes, soundnumbers  # noqa: E402
+from kiasecut import lights, project, textvars, viz  # noqa: E402
+from kiasecut.ui import timeline  # noqa: E402
+from kiasecut.ui.assets_panel import AssetsPanel  # noqa: E402
+from kiasecut.ui.inspector import Inspector  # noqa: E402
+from kiasecut.ui.subtitle_panel import SubtitlePanel  # noqa: E402
 from kiasecut.ui import sound_follow  # noqa: E402
 from kiasecut.ui.audio_page import effect_menu, effect_title  # noqa: E402
 from kiasecut.ui.effects_panel import EffectsPanel  # noqa: E402
@@ -486,6 +491,101 @@ class PanelTests(unittest.TestCase):
         self.assertIn("限制器", " ".join(chinese_texts))
         self.assertIn("Limiter", " ".join(english_texts))
         self.assertEqual(sorted({t for t in english_texts if CHINESE.search(t)}), [])
+
+
+class InspectorTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language(i18n.SOURCE)
+
+    def build(self, code):
+        """The properties and mask panels for several kinds of clip. -> (what the choice boxes hold as data; what is written)."""
+        i18n.set_language(code)
+        level = project.new()
+        text = edit.add_text(level, 0, "HI")
+        for kind in textvars.KINDS:
+            edit.add_text_var(level, text["id"], kind)
+        sounds = project.link(dict(project.new(), tracks=[{"id": "ta", "kind": "audio", "name": "A1", "clips": []}]))
+        shown = [("main", text)]
+        shown += [("main", edit.add_visualizer(sounds, kind, {"type": "track", "id": "ta"}, "x.png", n * 1_000_000, 1_000_000, 1920, 1080))
+                  for n, kind in enumerate(viz.KINDS)]
+        blank = assets.make(assets.get("empty.small"), "#ffffff", "#000000", 1920, 1080)
+        scene = proj()
+        shown.append(("main", edit.new_primitive(scene, "torus", blank, "e.png", 0)))
+        shown += [("main", edit.new_light(scene, kind, blank, "e.png", 0)) for kind in lights.KINDS]
+        video = {"id": "v", "type": "video", "name": "v", "start_us": 0, "duration_us": 1_000_000, "source_start_us": 0, "transform": {},
+                 "volume": 1.0, "media": {"path": "/nowhere.mp4", "width": 100, "height": 100, "duration_us": 4_000_000}}
+        shown.append(("main", video))
+        shown.append(("main", {"id": "g", "type": "group", "name": "g", "start_us": 0, "duration_us": 1_000_000, "source_start_us": 0,
+                               "transform": {}, "matte": {"on": True}, "compound": {"tracks": []}}))
+        shown += [("main", dict(video, id=a.key, type="image", asset=assets.make(a, "#ffffff", "#000000", 1920, 1080)))
+                  for a in assets.ASSETS if a.cat in ("shape", "particle", "empty") or a.key == "gradient.0"]
+        shown += [("mask", dict(video, mask={"kind": kind})) for kind in ("rectangle", "image", "video", "track", "compound", "path")]
+        data, texts = [], []
+        for part, clip in shown:
+            panel = Inspector(part=part)
+            self.addCleanup(panel.deleteLater)
+            panel.scene_check = lambda c: True
+            panel.sound_tracks = [("ta", "A1")]
+            panel.show_clip(clip, 0, 30)
+            texts += widget_texts(panel)
+            texts += [box.placeholderText() for box in panel.findChildren(QComboBox)]
+            data.append([[repr(box.itemData(i)) for i in range(box.count())] for box in panel.findChildren(QComboBox)])
+        return data, texts
+
+    def test_the_properties_panel_is_english_and_chooses_the_same_values(self):
+        chinese_data, chinese_texts = self.build("zh_TW")
+        english_data, english_texts = self.build("en")
+        self.assertEqual(english_data, chinese_data)
+        self.assertIn("混合模式", chinese_texts)
+        self.assertIn("Blend mode", english_texts)
+        self.assertEqual(sorted({t for t in english_texts if CHINESE.search(t)}), [])
+
+
+class SidePanelTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language(i18n.SOURCE)
+
+    def test_the_assets_subtitles_and_time_base_are_english(self):
+        i18n.set_language("en")
+        panel, subs = AssetsPanel(), SubtitlePanel()
+        for w in (panel, subs):
+            self.addCleanup(w.deleteLater)
+        texts = widget_texts(panel) + widget_texts(subs)
+        for lst in panel.lists.values():
+            texts += [t for i in range(lst.count()) for t in (lst.item(i).text(), lst.item(i).toolTip())]
+        self.assertIn("Sun light", texts)
+        self.assertEqual(sorted({t for t in texts if CHINESE.search(t)}), [])
+
+    def test_the_timelines_menus_are_english_and_do_the_same(self):
+        class Quiet(QMenu):
+            def exec(self, *_a):
+                asked.append(self)
+
+        def run(code):
+            i18n.set_language(code)
+            win = MainWindow()
+            self.addCleanup(win.close)
+            self.addCleanup(setattr, win, "dirty", False)
+            win.relink = lambda pr: True
+            win.set_project(make())
+            APP.processEvents()
+            with mock.patch.object(timeline, "Menu", Quiet):
+                tl = win.timeline
+                row = next(i for i, track in enumerate(tl.rows) if track["clips"])
+                y = int(tl.tops[row] + 8)
+                for x in (10, int(tl._x(0.2)), int(tl._x(30.0))):           # the track's header, a clip, a free spot
+                    tl._menu(QPoint(x, y), QPoint(10, 10))
+                tl._marker_menu(None, QPoint(10, 10))
+            return [t for m in asked for t in menu_texts(m)]
+
+        asked = []
+        chinese = run("zh_TW")
+        asked = []
+        english = run("en")
+        self.assertEqual(len(english), len(chinese))
+        self.assertIn("Split at playhead", english)
+        self.assertIn("Delete track", english)
+        self.assertEqual(sorted({t for t in english if CHINESE.search(t)}), [])
 
 
 if __name__ == "__main__":

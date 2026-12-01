@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QListWidg
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from .. import assets, camera, fx, mesh, textlayout, textpresets, viz
+from ..i18n import N_, tr
 from .colorpick import hex_of, pick_color, qcolor
 from .timeline import MEDIA_MIME
 from .menukeys import Menu
@@ -58,7 +59,7 @@ def text_thumbnail(key):
         for x in range(0, w, 6):
             if (x // 6 + y // 6) % 2:
                 p.fillRect(x, y, 6, 6, QColor("#38383d"))
-    spec = {"content": "文字", "font_path": None, "size": 5.0, **(textpresets.fields(textpresets.ident(key)) or {})}
+    spec = {"content": tr("文字"), "font_path": None, "size": 5.0, **(textpresets.fields(textpresets.ident(key)) or {})}
     spec.pop("font_path")
     pic = QImage(ImageQt(textlayout.render(spec, 0.45))).convertToFormat(QImage.Format_ARGB32_Premultiplied)
     pic = pic.scaled(w - 6, h - 6, Qt.KeepAspectRatio, Qt.SmoothTransformation)
@@ -462,16 +463,16 @@ class AssetsPanel(QWidget):
         lay.setContentsMargins(4, 4, 4, 4)
         row = QHBoxLayout()
         self.color_btns = []
-        for i, title in enumerate(("顏色 1", "顏色 2")):
+        for i, title in enumerate((tr("顏色 1"), tr("顏色 2"))):
             row.addWidget(QLabel(title))
             b = QPushButton()
             b.setFixedSize(46, 22)
-            b.setToolTip(f"選擇{title}")
+            b.setToolTip(tr("選擇{what}").format(what=title))
             b.clicked.connect(lambda _=False, k=i: self._pick(k))
             row.addWidget(b)
             self.color_btns.append(b)
-        swap = QPushButton("交換")
-        swap.setToolTip("交換兩個顏色")
+        swap = QPushButton(tr("交換"))
+        swap.setToolTip(tr("交換兩個顏色"))
         swap.clicked.connect(self._swap)
         row.addWidget(swap)
         row.addStretch(1)
@@ -487,7 +488,7 @@ class AssetsPanel(QWidget):
         lay.addWidget(scroll, 1)
         self.lists = {}
         for cat, title in assets.CATEGORIES:
-            head = QLabel(title)
+            head = QLabel(tr(title, "asset"))
             head.setStyleSheet("font-weight: bold; margin-top: 4px;")
             lst = AssetList(self)
             lst.itemDoubleClicked.connect(lambda it: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
@@ -495,23 +496,23 @@ class AssetsPanel(QWidget):
             lst.customContextMenuRequested.connect(lambda pos, l=lst: self._menu(l, pos))
             for a in assets.ASSETS:
                 if a.cat == cat:
-                    it = QListWidgetItem(a.name)
+                    it = QListWidgetItem(tr(a.name, "asset"))
                     it.setData(ROLE_KEY, a.key)
-                    it.setToolTip(a.name + ("（用顏色 1 / 2）" if a.custom else ""))
+                    it.setToolTip(tr(a.name, "asset") + (tr("（用顏色 1 / 2）") if a.custom else ""))
                     lst.addItem(it)
             blay.addWidget(head)
             blay.addWidget(lst)
             self.lists[cat] = lst
-        head = QLabel(TEXT_CAT[1])                          # 文字: drag one on, the words are typed afterwards
+        head = QLabel(tr(TEXT_CAT[1]))                      # 文字: drag one on, the words are typed afterwards
         head.setStyleSheet("font-weight: bold; margin-top: 4px;")
         lst = AssetList(self)
         lst.itemDoubleClicked.connect(lambda it: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
         lst.setContextMenuPolicy(Qt.CustomContextMenu)
         lst.customContextMenuRequested.connect(lambda pos, l=lst: self._menu(l, pos))
         for key, name, _fields in textpresets.PRESETS:
-            it = QListWidgetItem(name)
+            it = QListWidgetItem(tr(name, "asset"))
             it.setData(ROLE_KEY, "text." + key)
-            it.setToolTip(name + "（拖到時間線加入文字，或拖進節點編輯器；文字在屬性裡改）")
+            it.setToolTip(tr("{name}（拖到時間線加入文字，或拖進節點編輯器；文字在屬性裡改）").format(name=tr(name, "asset")))
             it.setIcon(QIcon(text_thumbnail(key)))
             lst.addItem(it)
         blay.addWidget(head)
@@ -521,32 +522,33 @@ class AssetsPanel(QWidget):
         head.setStyleSheet("font-weight: bold; margin-top: 4px;")
         lst = AssetList(self)
         lst.itemDoubleClicked.connect(lambda it: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
-        it = QListWidgetItem("3D 場景")
+        it = QListWidgetItem(tr("3D 場景"))
         it.setData(ROLE_KEY, "scene3d.scene")
-        it.setToolTip("3D 場景（拖到時間線；雙擊進去放片段，片段有 3D 位置和旋轉，攝影機在屬性裡）")
+        it.setToolTip(tr("3D 場景（拖到時間線；雙擊進去放片段，片段有 3D 位置和旋轉，攝影機在屬性裡）"))
         it.setIcon(QIcon(QPixmap.fromImage(scene_thumbnail())))
         lst.addItem(it)
-        it = QListWidgetItem("相機")
+        it = QListWidgetItem(tr("相機"))
         it.setData(ROLE_KEY, "scene3d.camera")
-        it.setToolTip("相機（在 3D 場景裡用：拖到時間線，場景用最上面那台正在播的相機看；位置在 3D 位置，看向哪裡和鏡頭在屬性裡）")
+        it.setToolTip(tr("相機（在 3D 場景裡用：拖到時間線，場景用最上面那台正在播的相機看；位置在 3D 位置，看向哪裡和鏡頭在屬性裡）"))
         it.setIcon(QIcon(QPixmap.fromImage(camera_thumbnail())))
         lst.addItem(it)
-        for kind, name, tip in (("sun", "平行光", "往同一個方向照（用 旋轉 決定方向）"), ("point", "點光源", "從它的位置往四面照，越遠越暗"),
-                                ("ambient", "環境光", "場景周圍的光有多亮（位置沒有作用）")):
+        for kind, name, tip in (("sun", N_("平行光"), N_("往同一個方向照（用 旋轉 決定方向）")), ("point", N_("點光源"), N_("從它的位置往四面照，越遠越暗")),
+                                ("ambient", N_("環境光"), N_("場景周圍的光有多亮（位置沒有作用）"))):
+            name, tip = tr(name), tr(tip)
             it = QListWidgetItem(name)
             it.setData(ROLE_KEY, "scene3d." + kind)
-            it.setToolTip(f"{name}：{tip}。放進 3D 場景，照亮開了「進階光照」的立體物件；有燈在播時，場景改用這些燈")
+            it.setToolTip(tr("{name}：{tip}。放進 3D 場景，照亮開了「進階光照」的立體物件；有燈在播時，場景改用這些燈").format(name=name, tip=tip))
             it.setIcon(QIcon(QPixmap.fromImage(light_thumbnail(kind))))
             lst.addItem(it)
         for kind, spec in mesh.PRIMITIVES.items():
-            it = QListWidgetItem(spec[0])
+            it = QListWidgetItem(tr(spec[0], "asset"))
             it.setData(ROLE_KEY, "scene3d." + kind)
-            it.setToolTip(f"{spec[0]}：基礎物件，在 3D 場景裡用（顏色用上面的第一個顏色，之後在屬性改）")
+            it.setToolTip(tr("{name}：基礎物件，在 3D 場景裡用（顏色用上面的第一個顏色，之後在屬性改）").format(name=tr(spec[0], "asset")))
             it.setIcon(QIcon(QPixmap.fromImage(solid_thumbnail(kind))))
             lst.addItem(it)
-        it = QListWidgetItem("匯入模型…")
+        it = QListWidgetItem(tr("匯入模型…"))
         it.setData(ROLE_KEY, "scene3d.model")
-        it.setToolTip("匯入 3D 模型（.obj、.gltf、.glb）：雙擊或拖到時間線後選檔案，也可以直接把模型檔拖進視窗")
+        it.setToolTip(tr("匯入 3D 模型（.obj、.gltf、.glb）：雙擊或拖到時間線後選檔案，也可以直接把模型檔拖進視窗"))
         it.setIcon(QIcon(QPixmap.fromImage(model_thumbnail())))
         lst.addItem(it)
         blay.addWidget(head)
@@ -559,7 +561,7 @@ class AssetsPanel(QWidget):
         for kind, name in viz.KINDS.items():
             it = QListWidgetItem(name)
             it.setData(ROLE_KEY, "viz." + kind)
-            it.setToolTip(name + "（聽時間線上有聲音的軌道，或一個檔案；在屬性裡設定）")
+            it.setToolTip(tr("{name}（聽時間線上有聲音的軌道，或一個檔案；在屬性裡設定）").format(name=name))
             it.setIcon(QIcon(viz_thumbnail(kind)))
             lst.addItem(it)
         blay.addWidget(head)
@@ -663,7 +665,7 @@ class AssetsPanel(QWidget):
         def show(col):
             self.colors[k] = hex_of(col)
             self.refresh()
-        col = pick_color(self, qcolor(was), f"顏色 {k + 1}", live=show)
+        col = pick_color(self, qcolor(was), tr("顏色 {n}").format(n=k + 1), live=show)
         self.colors[k] = hex_of(col) if col is not None else was
         self.refresh()
 
@@ -676,5 +678,5 @@ class AssetsPanel(QWidget):
         if it is None:
             return
         menu = Menu(self)
-        menu.addAction("在播放頭加入", lambda: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
+        menu.addAction(tr("在播放頭加入"), lambda: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
         menu.exec(lst.viewport().mapToGlobal(pos))

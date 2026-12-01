@@ -119,6 +119,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QInput
                                QWidget)
 
 from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, nodegraph, project, render, sharedgl, textlayout, textvars
+from ..i18n import N_, tr
 from . import appevents, randomdialog, touch, viewglide, wheel
 from .pentool import PenMixin
 from .view3d import View3D
@@ -698,7 +699,7 @@ except ImportError:
 _Surface = QOpenGLWidget if GL_PREVIEW else QWidget
 
 
-LOCKED_TEXT = "預覽更新已停用" if sys.platform == "android" else "預覽更新已停用（CapsLock）"
+LOCKED_TEXT = N_("預覽更新已停用") if sys.platform == "android" else N_("預覽更新已停用（CapsLock）")
 LOCKED_RED = "#c8322d"
 
 
@@ -721,7 +722,7 @@ def paint_locked(p, rect):
     p.setBrush(Qt.NoBrush)
     p.drawRect(rect.adjusted(1, 1, -1, -1))
     p.setPen(QColor("white"))
-    p.drawText(band, Qt.AlignCenter, fm.elidedText(LOCKED_TEXT, Qt.ElideRight, band.width() - 8))
+    p.drawText(band, Qt.AlignCenter, fm.elidedText(tr(LOCKED_TEXT), Qt.ElideRight, band.width() - 8))
     p.restore()
 
 
@@ -1564,14 +1565,14 @@ class Preview(PenMixin, _Surface):
         near = [(math.hypot(pt.x() - m.x(), pt.y() - m.y()), key) for key, pt in self.radius_handles(box, k) if self._near(pt, m, k)]
         return min(near)[1] if near else None
 
-    CORNER_NAMES = ("左上", "右上", "右下", "左下")
+    CORNER_NAMES = (N_("左上"), N_("右上"), N_("右下"), N_("左下"))
 
     def _ask_radius(self, box, key, all_four):
         """Double click on a 圓角 handle: that corner's radius (px) typed in (Shift: all four)."""
         now = curves.value((box.clip.get("transform") or {}).get(key, 0.0), box.t)
         all_four = all_four or edit.radius_linked(box.clip.get("transform") or {})
-        name = "四個角" if all_four else self.CORNER_NAMES[project.CORNERS.index(key)]
-        v, ok = QInputDialog.getDouble(self, "圓角", f"{name} 圓角 px（1080 高的畫面、縮放 1）", float(now), 0.0, 4000.0, 1)
+        name = tr("四個角") if all_four else tr(self.CORNER_NAMES[project.CORNERS.index(key)], "corner")
+        v, ok = QInputDialog.getDouble(self, tr("圓角", "corner"), tr("{name} 圓角 px（1080 高的畫面、縮放 1）").format(name=name), float(now), 0.0, 4000.0, 1)
         if ok:
             self.paramsCommitted.emit(box.clip["id"], "transform", {k: v for k in (project.CORNERS if all_four else (key,))})
 
@@ -2088,7 +2089,7 @@ class Preview(PenMixin, _Surface):
                 f.setPixelSize(round(14 * k))
                 p.setFont(f)
                 p.setPen(QColor("#ffd34d"))
-                p.drawText(b.corners()[0] + QPointF(6 * k, -6 * k), "替換素材" + (f"（{n} 個）" if n > 1 else ""))
+                p.drawText(b.corners()[0] + QPointF(6 * k, -6 * k), tr("替換素材（{n} 個）").format(n=n) if n > 1 else tr("替換素材"))
         p.setBrush(Qt.NoBrush)
         if self.lit_id is not None:                      # held by a finger: white, and it is let go to be dragged
             for b in self.visible_boxes():
@@ -2108,7 +2109,7 @@ class Preview(PenMixin, _Surface):
             f.setPixelSize(round(14 * k))
             p.setFont(f)
             p.setPen(QColor("#d6bdf5"))
-            p.drawText(b.corners()[0] + QPointF(6 * k, -6 * k), "移入群組：" + (b.clip.get("name") or ""))
+            p.drawText(b.corners()[0] + QPointF(6 * k, -6 * k), tr("移入群組：{name}").format(name=b.clip.get("name") or ""))
         if self.drop_at is not None:                     # where dropped media will be centred
             d = self.drop_at
             p.setPen(QPen(QColor("#70f5ff"), 1.5 * k))
@@ -2171,7 +2172,7 @@ class Preview(PenMixin, _Surface):
                 f = p.font()
                 f.setPixelSize(round(14 * k))
                 p.setFont(f)
-                p.drawText(dict(self.radius_handles(box, k))[self.drag["corner"]] + QPointF(12 * k, -8 * k), f"圓角 {v:g}")
+                p.drawText(dict(self.radius_handles(box, k))[self.drag["corner"]] + QPointF(12 * k, -8 * k), tr("圓角 {v}").format(v=f"{v:g}"))
         an, d = box.anchor_pt(), 4 * k                         # 錨點: a diamond
         diamond = QPolygonF([an + QPointF(0, -d), an + QPointF(d, 0), an + QPointF(0, d), an + QPointF(-d, 0)])
         for w, col in ((3 * k, "#111114"), (1.25 * k, "#fcfe67")):
@@ -2227,7 +2228,7 @@ class Preview(PenMixin, _Surface):
             f = p.font()
             f.setPixelSize(round(13 * k))
             p.setFont(f)
-            text = f"間距 {width:.0f}"
+            text = tr("間距 {v}").format(v=f"{width:.0f}")
             box = QRectF(0, 0, p.fontMetrics().horizontalAdvance(text) + 12 * k, 20 * k)
             box.moveCenter(QPointF((l + r) / 2, b + 18 * k))
             p.setPen(Qt.NoPen)
@@ -2462,7 +2463,7 @@ class Preview(PenMixin, _Surface):
             f.setPixelSize(round(14 * k))
             p.setFont(f)
             p.setPen(QColor("#ffffff"))
-            p.drawText(g.handles(k)[-1][1] + QPointF(12 * k, 4 * k), f"羽化 {g.feather * 100:.0f}")
+            p.drawText(g.handles(k)[-1][1] + QPointF(12 * k, 4 * k), tr("羽化 {v}").format(v=f"{g.feather * 100:.0f}"))
 
     # -- mouse ------------------------------------------------------------------------------------
     def _near(self, a, b, k):
@@ -3302,7 +3303,7 @@ class TextBox(QPlainTextEdit):
         self.clip_id, self.original, self.sent = clip_id, words, words
         self.source = None                      # (effect id, node id) when it types a text node's words
         self.setPlainText(words)
-        self.setToolTip("Ctrl+Enter、Esc 或點別的地方完成（Ctrl+Z 復原）")
+        self.setToolTip(tr("Ctrl+Enter、Esc 或點別的地方完成（Ctrl+Z 復原）"))
         self.setStyleSheet("QPlainTextEdit { background: rgba(20, 20, 24, 225); color: #ffffff;"
                            " border: 2px solid #4da3ff; border-radius: 0; font-size: 15px; }")
         self.timer = QTimer(self, singleShot=True, interval=300)

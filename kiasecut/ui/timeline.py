@@ -107,6 +107,7 @@ from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QImage, QPainte
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEdit, QPlainTextEdit, QScrollBar, QTextEdit, QToolTip, QWidget
 
 from .. import build, components, curves, edit, project, waveform
+from ..i18n import tr
 from . import appevents, inertia, touch, viewglide, wheel
 from .params import param_menu
 from .menukeys import Menu
@@ -209,16 +210,16 @@ def group_menu(menu, level, skip, pick, span=None, when=None):
             groups.append((gid, name, s, s + edit.find(level, gid)[1]["duration_us"]))
     if not groups:
         return
-    sub = menu.addMenu("移入群組")
+    sub = menu.addMenu(tr("移入群組"))
 
     def add(m, g, text):
         m.addAction(text + (f"　{when(g[2])}" if when else ""), lambda gid=g[0]: pick(gid))
     here = sorted((g for g in groups if span and g[2] < span[1] and g[3] > span[0]), key=lambda g: g[2])
     if here and len(here) < len(groups):
-        sub.addSection("同時間")
+        sub.addSection(tr("同時間"))
         for g in here:
             add(sub, g, g[1])
-        sub.addSection("全部")
+        sub.addSection(tr("全部", "timeline"))
     names = {}
     for g in groups:
         names.setdefault(g[1], []).append(g)
@@ -226,7 +227,7 @@ def group_menu(menu, level, skip, pick, span=None, when=None):
         if len(gs) == 1:
             add(sub, gs[0], name)
         else:
-            m = sub.addMenu(f"{name}（{len(gs)}）")
+            m = sub.addMenu(tr("{name}（{n}）").format(name=name, n=len(gs)))
             for i, g in enumerate(sorted(gs, key=lambda g: g[2]), 1):
                 add(m, g, name if when else f"{name} #{i}")
 
@@ -691,7 +692,7 @@ class Timeline(QWidget):
         p.fillRect(r, QColor(122, 92, 150, 70))
         p.setPen(QPen(QColor("#b48ee0"), 1.5))
         p.drawRect(r)
-        p.drawText(r.adjusted(6, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, "移入群組：" + (ln["group"].get("name") or ""))
+        p.drawText(r.adjusted(6, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, tr("移入群組：{name}").format(name=ln["group"].get("name") or ""))
 
     def _fold_hit(self, pos):
         """The group whose ▸ / ▾ is under pos, or None."""
@@ -1104,7 +1105,7 @@ class Timeline(QWidget):
         p.fillRect(self.rect(), QColor("#0b0b0b"))
         if not self.proj:
             p.setPen(QColor("#777"))
-            p.drawText(self.rect(), Qt.AlignCenter, "檔案 > 匯入剪映草稿")
+            p.drawText(self.rect(), Qt.AlignCenter, tr("檔案 > 匯入剪映草稿"))
             return
         p.setRenderHint(QPainter.Antialiasing)
         w = self.width()
@@ -1160,22 +1161,22 @@ class Timeline(QWidget):
         level = {id(t) for t in project.all_tracks(tracks)}     # (參考 tracks are shown while edited)
         p.save()
         p.setClipRect(QRectF(0, RULER_H, w, self.height() - RULER_H))
-        for i, tr in enumerate(self.rows):
+        for i, track in enumerate(self.rows):
             if self.tops[i] > self.height() or self.tops[i] + self.row_h(i) < RULER_H:
                 continue
             y, h = self.tops[i], self.row_h(i)
-            p.fillRect(0, y, w, h - 1, row_color(tr))       # the track colour: its row, and clip_color
+            p.fillRect(0, y, w, h - 1, row_color(track))       # the track colour: its row, and clip_color
             if self.paint_span[0] < self.header_w:      # (a moving playhead repaints only near it)
-                picked = tr["id"] in self.selected_tracks
+                picked = track["id"] in self.selected_tracks
                 p.fillRect(0, y, self.header_w, h - 1, QColor("#3a3a42" if picked else "#242427"))   # as in Resolve
                 p.fillRect(self.header_w - 1, y, 1, h - 1, QColor("#000000"))
-                if tr.get("color"):
-                    p.fillRect(0, y, 3, h - 1, QColor(tr["color"]))
+                if track.get("color"):
+                    p.fillRect(0, y, 3, h - 1, QColor(track["color"]))
                 if picked:
                     p.setPen(QPen(QColor("#c9c9cd"), 1))
                     p.drawRect(QRectF(0.5, y + 0.5, self.header_w - 2, h - 2))
                 # V1 is the bottom picture track, A1 the first sound track (Resolve's numbering)
-                if tr["kind"] == "audio":
+                if track["kind"] == "audio":
                     label = f"A{sum(1 for t in self.rows[:i] if t['kind'] == 'audio') + 1}"
                 else:
                     label = f"V{sum(1 for t in self.rows[i:] if t['kind'] != 'audio')}"
@@ -1188,17 +1189,17 @@ class Timeline(QWidget):
                 p.setFont(f0)
                 btns = self.header_buttons(i)
                 name_w = (btns[0][1].left() if btns else self.header_w) - 40
-                if tr.get("reference"):                 # 參考: shown here, left out of exports
+                if track.get("reference"):                 # 參考: shown here, left out of exports
                     name_w -= 34
                     r = QRectF(34 + name_w + 4, y + (min(h - 1, 26) - 15) / 2, 28, 15)
                     p.setPen(Qt.NoPen)
                     p.setBrush(QColor(REF_COLOR))
                     p.drawRoundedRect(r, 3, 3)
                     p.setPen(QColor("#111114"))
-                    p.drawText(r, Qt.AlignCenter, "參考")
+                    p.drawText(r, Qt.AlignCenter, tr("參考", "timeline"))
                 p.setPen(QColor("#ffffff"))
-                name = p.fontMetrics().elidedText(tr.get("name") or tr["kind"], Qt.ElideRight, int(name_w))
-                gain = tr.get("gain", 1.0)
+                name = p.fontMetrics().elidedText(track.get("name") or track["kind"], Qt.ElideRight, int(name_w))
+                gain = track.get("gain", 1.0)
                 if abs(gain - 1.0) > 1e-6:
                     p.drawText(QRectF(34, y + 5, name_w, 16), Qt.AlignVCenter, name)
                     p.setPen(QColor("#8a8a90"))
@@ -1207,21 +1208,21 @@ class Timeline(QWidget):
                 else:
                     p.drawText(QRectF(34, y, name_w, min(h - 1, 26)), Qt.AlignVCenter, name)
                 for flag, r in btns:
-                    self._draw_button(p, flag, r, bool(tr.get(flag)))
-            dim = (project.sounds(tr, tracks, level) <= 0) if tr["kind"] == "audio" else not project.visible(tr, level)
+                    self._draw_button(p, flag, r, bool(track.get(flag)))
+            dim = (project.sounds(track, tracks, level) <= 0) if track["kind"] == "audio" else not project.visible(track, level)
             copying = bool(self.drag and self.drag.get("dup"))      # (Alt: the clips stay, copies move)
-            for c in tr["clips"]:
+            for c in track["clips"]:
                 if copying or (c is not dragged and c["id"] not in group and c["id"] not in trims):
-                    self._draw_clip(p, c, y, c["start_us"], c["duration_us"], track=tr, h=self.base_h(i), dim=dim)
+                    self._draw_clip(p, c, y, c["start_us"], c["duration_us"], track=track, h=self.base_h(i), dim=dim)
             self._draw_lanes(p, i, dim)
-            if tr.get("reference"):                         # 參考: dashed lines along its row
+            if track.get("reference"):                         # 參考: dashed lines along its row
                 p.save()
                 p.setClipRect(QRectF(self.header_w, RULER_H, w - self.header_w, self.height() - RULER_H))
                 p.setPen(QPen(QColor(REF_COLOR), 1, Qt.DashLine))
                 p.drawLine(QPointF(self.header_w, y + 0.5), QPointF(w, y + 0.5))
                 p.drawLine(QPointF(self.header_w, y + h - 2.5), QPointF(w, y + h - 2.5))
                 p.restore()
-            if project.locked(tr):                          # locked: hatched over, nothing to grab
+            if project.locked(track):                          # locked: hatched over, nothing to grab
                 p.save()
                 p.setClipRect(QRectF(self.header_w, RULER_H, w - self.header_w, self.height() - RULER_H))
                 p.fillRect(QRectF(self.header_w, y, w - self.header_w, h - 2), QBrush(QColor(0, 0, 0, 70)))
@@ -1231,20 +1232,20 @@ class Timeline(QWidget):
         self._paint_track_drag(p)
         if group:                                         # the moving clips, on the rows they will land on
             dr = self.drag.get("drow", 0)
-            for i, tr in enumerate(self.rows):
-                for c in tr["clips"]:
+            for i, track in enumerate(self.rows):
+                for c in track["clips"]:
                     if c["id"] in group and 0 <= i + dr < len(self.rows):
                         j = i + dr
                         self._draw_clip(p, c, self.tops[j], c["start_us"] + self.drag["shift"], c["duration_us"],
                                         ghost=True, track=self.rows[j], h=self.base_h(j))
         if trims:                                         # the other picked clips, their edges moved as far
             d = self.drag
-            for i, tr in enumerate(self.rows):
-                for c in tr["clips"]:
+            for i, track in enumerate(self.rows):
+                for c in track["clips"]:
                     if c["id"] in trims:
                         a, b = c["start_us"], c["start_us"] + c["duration_us"]
                         a, b = (a + d["delta"], b) if d["mode"] == "start" else (a, b + d["delta"])
-                        self._draw_clip(p, c, self.tops[i], a, b - a, ghost=True, track=tr, h=self.base_h(i))
+                        self._draw_clip(p, c, self.tops[i], a, b - a, ghost=True, track=track, h=self.base_h(i))
         if dragged:
             d = self.drag
             h = self.base_h(d["row"])
@@ -1284,7 +1285,7 @@ class Timeline(QWidget):
                     shown = box.intersected(QRectF(self.header_w, box.top(), w - self.header_w, box.height()))
                     p.setPen(QColor("#ffd34d"))
                     p.drawText(shown.adjusted(6, 0, -8, 0), Qt.AlignVCenter | Qt.AlignRight,
-                               "替換素材" + (f"（{len(lit)} 個）" if len(lit) > 1 else ""))
+                               tr("替換素材（{n} 個）").format(n=len(lit)) if len(lit) > 1 else tr("替換素材"))
         if self.drop_at is not None:
             row, t = self.drop_at
             dx = self._x(t / US)
@@ -1297,7 +1298,7 @@ class Timeline(QWidget):
                 n, across = self.drop_many
                 p.setPen(QColor("#e6e6e6"))
                 p.drawText(QPointF(dx + 6, RULER_H + 14),
-                           f"{n} 個素材：接在後面" if across else f"{n} 個素材：上下疊放（按 Alt 接在後面）")
+                           tr("{n} 個素材：接在後面").format(n=n) if across else tr("{n} 個素材：上下疊放（按 Alt 接在後面）").format(n=n))
         p.setPen(QPen(QColor("#ffd34d"), 1))                     # where a drag has snapped
         for t in self._snap_guides():
             gx = self._x(t / US)
@@ -1333,7 +1334,7 @@ class Timeline(QWidget):
     @staticmethod
     def clip_label(c):
         if c.get("compound") and not c.get("named"):
-            return c["compound"].get("name") or c.get("name") or "複合片段"
+            return c["compound"].get("name") or c.get("name") or tr("複合片段")
         if c.get("named") or not c.get("text"):
             return c.get("name") or c["type"]
         return c["text"]["content"]
@@ -1567,7 +1568,7 @@ class Timeline(QWidget):
             if c["id"] in self._bound():                 # a parameter of the open component sets it
                 label += "  " + components.ICON
             if c.get("matte_only"):
-                label = "遮罩用 · " + label
+                label = tr("遮罩用 · {name}").format(name=label)
             lr = r.adjusted(4, 0, -2, 0)
             if project.is_group(c):
                 fr = self._fold_rect(x0, y, h)
@@ -1648,9 +1649,9 @@ class Timeline(QWidget):
         p.setBrush(QColor(170, 110, 255, 60))
         p.drawRect(r)
         p.setPen(QColor("#f0e0ff"))
-        name = self.matte_region.get("name") or "複合片段"
+        name = self.matte_region.get("name") or tr("複合片段")
         icon = self.matte_region.get("icon") or "⧉"
-        p.drawText(r.adjusted(6, 0, -6, 0), Qt.AlignLeft | Qt.AlignBottom, f"{icon} {name}（編輯區域：左右拖曳）")
+        p.drawText(r.adjusted(6, 0, -6, 0), Qt.AlignLeft | Qt.AlignBottom, tr("{icon} {name}（編輯區域：左右拖曳）").format(icon=icon, name=name))
         p.restore()
 
     # -- volume line ----------------------------------------------------------------------------
@@ -2590,78 +2591,78 @@ class Timeline(QWidget):
             c = self._lane_hit(QPointF(pos))[1]
         menu = Menu(self)
         if pos.x() < self.header_w:
-            tr = self.rows[row]
-            tid = tr["id"]
+            track = self.rows[row]
+            tid = track["id"]
             if tid not in self.selected_tracks:
                 self.select_tracks({tid}, tid)
             n = len(self.selected_tracks)
             self._switch_menu(menu, tid)
             menu.addSeparator()
-            if tr["clips"]:
-                ids = {c["id"] for c in tr["clips"]}
-                menu.addAction("選取軌道上的所有片段", lambda: self.set_selection(ids, tr["clips"][0]["id"]))
+            if track["clips"]:
+                ids = {c["id"] for c in track["clips"]}
+                menu.addAction(tr("選取軌道上的所有片段"), lambda: self.set_selection(ids, track["clips"][0]["id"]))
                 menu.addSeparator()
-            items = [("重新命名軌道…", "rename"), ("軌道顏色…", "color"), ("預設顏色", "nocolor"), None]
-            if tr["clips"]:
-                if tr.get("color"):
-                    items += [("將軌道顏色套用到所有片段", "clips:track")]
-                items += [("設定所有片段的顏色…", "clips:pick"), ("所有片段改回預設顏色", "clips:none"), None]
-            if tr["kind"] == "audio" or any(c["type"] in ("video", "compound") for c in tr["clips"]):
-                items += [("軌道音量…", "gain")]
-            items += [("取消參考軌道" if tr.get("reference") else "設為參考軌道（只在剪輯時看到 / 聽到）",
+            items = [(tr("重新命名軌道…"), "rename"), (tr("軌道顏色…"), "color"), (tr("預設顏色"), "nocolor"), None]
+            if track["clips"]:
+                if track.get("color"):
+                    items += [(tr("將軌道顏色套用到所有片段"), "clips:track")]
+                items += [(tr("設定所有片段的顏色…"), "clips:pick"), (tr("所有片段改回預設顏色"), "clips:none"), None]
+            if track["kind"] == "audio" or any(c["type"] in ("video", "compound") for c in track["clips"]):
+                items += [(tr("軌道音量…"), "gain")]
+            items += [(tr("取消參考軌道") if track.get("reference") else tr("設為參考軌道（只在剪輯時看到 / 聽到）"),
                        "toggle:reference"), None]
-            items += [("上移", "up"), ("下移", "down"), None,
-                      ("新增畫面軌道", "add:video"), ("新增音訊軌道", "add:audio"),
-                      None, (f"刪除 {n} 條軌道" if n > 1 else "刪除軌道", "delete"), ("清除空軌道", "clear_empty")]
+            items += [(tr("上移", "timeline"), "up"), (tr("下移", "timeline"), "down"), None,
+                      (tr("新增畫面軌道"), "add:video"), (tr("新增音訊軌道"), "add:audio"),
+                      None, (tr("刪除 {n} 條軌道").format(n=n) if n > 1 else tr("刪除軌道"), "delete"), (tr("清除空軌道"), "clear_empty")]
             for it in items:
                 if it is None:
                     menu.addSeparator()
                 else:
-                    menu.addAction(it[0], lambda a=it[1]: self.trackAction.emit(a, tid))
+                    menu.addAction(it[0], lambda a=it[1]: self.trackAction.emit(a, tid))     # (already translated)
         elif c is not None:
             if c["id"] not in self.selected_ids:
                 self.select(c)
-            items = [("複製", "copy"), ("剪下", "cut"), ("貼上到播放頭", "paste"), ("建立副本", "duplicate"), None,
-                     ("重新命名…" if len(self.selected_ids) < 2 else f"全部重新命名（{len(self.selected_ids)} 個）…", "rename"),
-                     ("顏色…", "color"), ("預設顏色", "nocolor"), None,
-                     ("在播放頭分割", "split"), ("頭尾對齊拍子", "snap_beats"), ("打亂順序", "shuffle"),
-                     ("刪除", "delete")]
+            items = [(tr("複製"), "copy"), (tr("剪下"), "cut"), (tr("貼上到播放頭"), "paste"), (tr("建立副本"), "duplicate"), None,
+                     (tr("重新命名…") if len(self.selected_ids) < 2 else tr("全部重新命名（{n} 個）…").format(n=len(self.selected_ids)), "rename"),
+                     (tr("顏色…"), "color"), (tr("預設顏色"), "nocolor"), None,
+                     (tr("在播放頭分割"), "split"), (tr("頭尾對齊拍子"), "snap_beats"), (tr("打亂順序"), "shuffle"),
+                     (tr("刪除"), "delete")]
             if edit.can_reverse_rows(self.proj, list(self.selected_ids)):        # (one above another)
-                items.insert(items.index(("打亂順序", "shuffle")) + 1, ("反轉排序", "reverse_rows"))
+                items.insert(items.index((tr("打亂順序"), "shuffle")) + 1, (tr("反轉排序"), "reverse_rows"))
             if c["type"] == "compound":
                 comp = components.of_clip(c)
-                head = [("編輯元件" if comp else "編輯靜態片段" if project.is_static(c) else "編輯複合片段", "enter"),
-                        ("在新的分頁開啟", "open_tab"), ("建立獨立副本", "clone"), ("設為獨立（不再共用）", "unique")]
+                head = [(tr("編輯元件") if comp else tr("編輯靜態片段") if project.is_static(c) else tr("編輯複合片段"), "enter"),
+                        (tr("在新的分頁開啟"), "open_tab"), (tr("建立獨立副本"), "clone"), (tr("設為獨立（不再共用）"), "unique")]
                 if comp:
-                    head.append(("轉回靜態片段" if project.is_static(c) else "轉回複合片段", "from_component"))
+                    head.append((tr("轉回靜態片段") if project.is_static(c) else tr("轉回複合片段"), "from_component"))
                 elif c.get("compound_id"):
-                    head.append(("轉為元件", "to_component"))
+                    head.append((tr("轉為元件"), "to_component"))
                 if c.get("compound_id") and not project.is_static(c) and edit.steady(c["compound"]):
-                    head.append(("轉為靜態元件" if comp else "轉為靜態複合片段", "to_static"))
+                    head.append((tr("轉為靜態元件") if comp else tr("轉為靜態複合片段"), "to_static"))
                 if c.get("compound_id"):                     # (not a nested timeline)
-                    head.append(("存到 Library…", "save_library"))
+                    head.append((tr("存到 Library…"), "save_library"))
                 items = head + [None] + items
             if project.is_group(c):
                 m = c.get("matte") or {}
-                head = [("摺疊群組" if self.is_open(c) else "展開群組", "fold"), ("解散群組", "ungroup"),
-                        ("✓ 最下面的物件當遮罩" if m.get("on") else "最下面的物件當遮罩", "group_matte"),
-                        ("✓ 中心點跟隨最下層物件" if c.get("anchor") else "中心點跟隨最下層物件", "group_anchor")]
+                head = [(tr("摺疊群組") if self.is_open(c) else tr("展開群組"), "fold"), (tr("解散群組"), "ungroup"),
+                        (tr("✓ 最下面的物件當遮罩") if m.get("on") else tr("最下面的物件當遮罩"), "group_matte"),
+                        (tr("✓ 中心點跟隨最下層物件") if c.get("anchor") else tr("中心點跟隨最下層物件"), "group_anchor")]
                 if m.get("on"):
-                    head.append(("✓ 反轉遮罩" if m.get("invert") else "反轉遮罩", "group_invert"))
+                    head.append((tr("✓ 反轉遮罩") if m.get("invert") else tr("反轉遮罩"), "group_invert"))
                 items = head + [None] + items
             if c.get("matte_only"):
-                items = [("顯示這個片段（不再只當遮罩）", "show_matte")] + [None] + items
-            items += [None, ("建立群組", "group")]                  # (sounds too: on sound tracks of the group)
+                items = [(tr("顯示這個片段（不再只當遮罩）"), "show_matte")] + [None] + items
+            items += [None, (tr("建立群組"), "group")]                  # (sounds too: on sound tracks of the group)
             if all(k["type"] != "audio" for k in self.selected_clips()):
-                items += [None, ("建立靜態片段", "make_static"), ("建立靜態元件", "make_static_component"),
-                          ("建立複合片段", "make_compound"), ("建立元件", "make_component"), ("建立 3D 場景", "make_scene")]
+                items += [None, (tr("建立靜態片段"), "make_static"), (tr("建立靜態元件"), "make_static_component"),
+                          (tr("建立複合片段"), "make_compound"), (tr("建立元件"), "make_component"), (tr("建立 3D 場景"), "make_scene")]
             else:
-                items += [None, ("建立複合片段", "make_compound"), ("建立元件", "make_component")]
+                items += [None, (tr("建立複合片段"), "make_compound"), (tr("建立元件"), "make_component")]
             streams = build.audio_streams(c["media"]["path"]) if c["type"] in ("audio", "video") and c.get("media") else []
             if c["type"] == "video":
-                head = [("分離音訊", "detach_audio")]
+                head = [(tr("分離音訊"), "detach_audio")]
                 if len(streams) > 1:
-                    head.append((f"分離所有音軌（{len(streams)} 條）", "detach_all_audio"))
+                    head.append((tr("分離所有音軌（{n} 條）").format(n=len(streams)), "detach_all_audio"))
                 items = head + [None] + items
             for it in items:
                 if it is None:
@@ -2670,7 +2671,7 @@ class Timeline(QWidget):
                     menu.addAction(it[0], lambda a=it[1]: self.clipAction.emit(a, c["id"]))
             if len(streams) > 1:                              # 音軌: which of the file's sound streams plays
                 menu.addSeparator()
-                sub = menu.addMenu("音軌")
+                sub = menu.addMenu(tr("音軌", "timeline"))
                 now = build.audio_stream(c)
                 for n in range(len(streams)):
                     sub.addAction(("✓ " if n == now else "") + build.stream_label(streams, n),
@@ -2688,11 +2689,11 @@ class Timeline(QWidget):
                 group_menu(menu, self.proj, skip, lambda g: self.clipAction.emit("into:" + g, c["id"]),
                            span, lambda us: time_text(us, self.fps, self.timebase))
         else:                                          # a free spot on a track
-            menu.addAction("貼上到播放頭", lambda: self.clipAction.emit("paste", ""))
+            menu.addAction(tr("貼上到播放頭"), lambda: self.clipAction.emit("paste", ""))
             if row is not None and self.rows[row]["kind"] != "audio":
                 tid = self.rows[row]["id"]
-                menu.addAction("新增空白靜態片段（在播放頭）", lambda: self.clipAction.emit("new_static", tid))
-                menu.addAction("新增空白靜態元件（在播放頭）", lambda: self.clipAction.emit("new_component", tid))
+                menu.addAction(tr("新增空白靜態片段（在播放頭）"), lambda: self.clipAction.emit("new_static", tid))
+                menu.addAction(tr("新增空白靜態元件（在播放頭）"), lambda: self.clipAction.emit("new_component", tid))
         menu.exec(global_pos)
 
     def _switch_menu(self, menu, tid):
@@ -2701,37 +2702,38 @@ class Timeline(QWidget):
         for flag, set_label, clear_label in TRACK_SWITCHES:
             on, tids = self.switch_to(flag, sel)
             if tids:
-                menu.addAction((set_label if on else clear_label) + (f"（{len(tids)} 條）" if len(sel) > 1 else ""),
+                label = tr(set_label if on else clear_label)
+                menu.addAction(tr("{name}（{n} 條）").format(name=label, n=len(tids)) if len(sel) > 1 else label,
                                lambda a=f"flag:sel:{flag}:{int(on)}": self.trackAction.emit(a, tid))
-        every = menu.addMenu("全部軌道")
+        every = menu.addMenu(tr("全部軌道"))
         for flag, (set_label, clear_label) in ALL_SWITCHES.items():
             on, tids = self.switch_to(flag) if set_label else (False, self.tracks_to_set(flag, False))
-            a = every.addAction(set_label if on else clear_label,
+            a = every.addAction(tr(set_label if on else clear_label),
                                 lambda a=f"flag:all:{flag}:{int(on)}": self.trackAction.emit(a, tid))
             a.setEnabled(bool(tids))
-        menu.addAction("選取所有軌道", lambda: self.select_tracks({t["id"] for t in self.rows}, tid))
+        menu.addAction(tr("選取所有軌道"), lambda: self.select_tracks({t["id"] for t in self.rows}, tid))
 
     def _marker_menu(self, mk, global_pos):
         menu = Menu(self)
         if mk is not None:
             mid = mk["id"]
-            menu.addAction("重新命名標記…", lambda: self.markerAction.emit("rename", mid))
-            colors = menu.addMenu("標記顏色")
+            menu.addAction(tr("重新命名標記…"), lambda: self.markerAction.emit("rename", mid))
+            colors = menu.addMenu(tr("標記顏色"))
             for name, hexc in edit.MARKER_COLORS:
                 pm = QPixmap(14, 14)
                 pm.fill(QColor(hexc))
-                a = colors.addAction(name, lambda h=hexc: self.markerAction.emit("color:" + h, mid))
+                a = colors.addAction(tr(name, "color"), lambda h=hexc: self.markerAction.emit("color:" + h, mid))
                 a.setIcon(QIcon(pm))
                 a.setCheckable(True)
                 a.setChecked(mk.get("color") == hexc)
             colors.addSeparator()
-            colors.addAction("自訂顏色…", lambda: self.markerAction.emit("color", mid))
-            menu.addAction("刪除標記", lambda: self.markerAction.emit("delete", mid))
+            colors.addAction(tr("自訂顏色…"), lambda: self.markerAction.emit("color", mid))
+            menu.addAction(tr("刪除標記"), lambda: self.markerAction.emit("delete", mid))
             menu.addSeparator()
         t = round(self.pos / self.fps * US)
-        menu.addAction("在播放頭新增標記（M）", lambda: self.markerAdd.emit(t))
+        menu.addAction(tr("在播放頭新增標記（M）"), lambda: self.markerAdd.emit(t))
         if self.markers():
-            menu.addAction("刪除所有標記", lambda: self.markerAction.emit("delete", ""))
+            menu.addAction(tr("刪除所有標記"), lambda: self.markerAction.emit("delete", ""))
         menu.exec(global_pos)
 
     def mouseDoubleClickEvent(self, e):

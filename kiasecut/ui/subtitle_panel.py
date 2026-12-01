@@ -16,6 +16,7 @@ from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from .. import edit
+from ..i18n import tr
 from .inspector import section
 
 
@@ -30,7 +31,7 @@ class SubtitlePanel(QWidget):
         self.dirty = False                          # the box has changes not applied yet
         self._loading = False
         lay = QVBoxLayout(self)
-        lay.addWidget(section("批量編輯文字"))
+        lay.addWidget(section(tr("批量編輯文字")))
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         self.hint.setStyleSheet("color: #8a8a90")
@@ -40,18 +41,18 @@ class SubtitlePanel(QWidget):
         b.setContentsMargins(0, 0, 0, 0)
         self.editor = QPlainTextEdit()
         self.editor.setLineWrapMode(QPlainTextEdit.NoWrap)
-        self.editor.setToolTip("一行一個片段，依時間先後；片段內的換行寫成 \\n")
+        self.editor.setToolTip(tr("一行一個片段，依時間先後；片段內的換行寫成 \\n"))
         self.editor.setFont(QFont(self.editor.font().family(), self.editor.font().pointSize() + 1))
         self.editor.textChanged.connect(self._changed)
         b.addWidget(self.editor, 1)
         self.count = QLabel()
         b.addWidget(self.count)
         row = QHBoxLayout()
-        self.revert_btn = QPushButton("還原")
-        self.revert_btn.setToolTip("放棄還沒套用的修改")
+        self.revert_btn = QPushButton(tr("還原"))
+        self.revert_btn.setToolTip(tr("放棄還沒套用的修改"))
         self.revert_btn.clicked.connect(self.revert)
-        self.apply_btn = QPushButton("套用")
-        self.apply_btn.setToolTip("每個片段換成它那一行（Ctrl+Enter）")
+        self.apply_btn = QPushButton(tr("套用"))
+        self.apply_btn.setToolTip(tr("每個片段換成它那一行（Ctrl+Enter）"))
         self.apply_btn.clicked.connect(self.apply)
         row.addStretch(1)
         row.addWidget(self.revert_btn)
@@ -67,16 +68,16 @@ class SubtitlePanel(QWidget):
         tracks = [t for t in rows if any(c["id"] in ids for c in t["clips"])]
         clips = sorted((c for t in tracks for c in t["clips"] if c["id"] in ids), key=lambda c: c["start_us"])
         if not clips:
-            hint = "在同一條軌道上選取文字片段，就能在這裡一次編輯它們的文字。"
+            hint = tr("在同一條軌道上選取文字片段，就能在這裡一次編輯它們的文字。")
         elif len(tracks) > 1:
-            hint = "選取的片段在不同軌道上：字幕只能編輯同一條軌道的文字片段。"
+            hint = tr("選取的片段在不同軌道上：字幕只能編輯同一條軌道的文字片段。")
         elif any(c["type"] != "text" for c in clips):
-            hint = "選取的片段中有不是文字的片段：字幕只能編輯文字片段。"
+            hint = tr("選取的片段中有不是文字的片段：字幕只能編輯文字片段。")
         else:
             hint = None
         if hint:
             clips = []
-        self.hint.setText(hint or f"{tracks[0].get('name') or '軌道'}：{len(clips)} 個文字片段，一行一個。")
+        self.hint.setText(hint or tr("{track}：{n} 個文字片段，一行一個。").format(track=tracks[0].get("name") or tr("軌道"), n=len(clips)))
         self.body.setVisible(bool(clips))
         key = tuple(c["id"] for c in clips)
         contents = [c["text"]["content"] for c in clips]
@@ -103,7 +104,7 @@ class SubtitlePanel(QWidget):
 
     def _update(self):
         n, m = len(self.lines()), len(self.clips)
-        self.count.setText(f"{n} 行 / {m} 個片段" + ("" if n == m else f"：行數要剛好 {m} 行"))
+        self.count.setText(tr("{n} 行 / {m} 個片段").format(n=n, m=m) + ("" if n == m else tr("：行數要剛好 {m} 行").format(m=m)))
         self.count.setStyleSheet("" if n == m else "color: #e06c6c")
         self.apply_btn.setEnabled(self.dirty and n == m)
         self.revert_btn.setEnabled(self.dirty)

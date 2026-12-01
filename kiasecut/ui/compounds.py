@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QTreeWidg
                                QVBoxLayout, QWidget)
 
 from .. import components, edit, project
+from ..i18n import tr
 from .library import MIME
 from . import inplace
 from .dupkey import DuplicateKey
@@ -45,7 +46,7 @@ class CompoundTree(QTreeWidget):
 
     def __init__(self):
         super().__init__()
-        self.setHeaderLabels(["複合片段", "位置", "長度"])
+        self.setHeaderLabels([tr("複合片段"), tr("位置", "inspector"), tr("長度")])
         self.setColumnWidth(0, 160)
         self.setColumnWidth(1, 64)
         self.setDragEnabled(True)
@@ -126,7 +127,7 @@ class CompoundPanel(QWidget):
         self.tree.moved.connect(self.moveRequested)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._menu)
-        self.empty = QLabel("這個專案沒有複合片段")
+        self.empty = QLabel(tr("這個專案沒有複合片段"))
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setStyleSheet("color: #777;")
         self.view = TreeView("compounds", self.tree, folder=lambda it: it.data(0, Qt.UserRole)[0] == "folder", menu=self._menu_for,
@@ -201,15 +202,15 @@ class CompoundPanel(QWidget):
             is_tl = bool(comp.get("fit"))                   # (what a timeline was: it opens in a tab of its own)
             static = bool(comp.get("static"))
             comp_ = components.is_component(comp)
-            label = (components.ICON + " " if comp_ else "◧ " if static else "▣ ") + (comp.get("name") or "複合片段")
+            label = (components.ICON + " " if comp_ else "◧ " if static else "▣ ") + (comp.get("name") or tr("複合片段"))
             it = QTreeWidgetItem([label + (f"  ×{len(uses)}" if uses or not is_tl else ""), "",
-                                  "靜態" if static else f"{(comp.get('duration_us') or 0) / US:.2f}s"])
+                                  tr("靜態") if static else f"{(comp.get('duration_us') or 0) / US:.2f}s"])
             it.setData(0, Qt.UserRole, ("def", kid))
-            it.setToolTip(0, "按兩下在它自己的分頁打開；拖到時間軸上使用" if is_tl
-                          else "元件：每個使用它的片段可以在屬性裡設定自己的參數（文字、顏色、圖片、顯示）；"
-                               "按兩下進入編輯" + ("（靜態：像圖片一樣使用）" if static else "") if comp_
-                          else "靜態片段：像圖片一樣使用，長度隨意；按兩下進入編輯它的畫面（只會顯示第一幀）" if static
-                          else "拖到時間軸上使用；按兩下進入編輯")
+            it.setToolTip(0, tr("按兩下在它自己的分頁打開；拖到時間軸上使用") if is_tl
+                          else tr("元件：每個使用它的片段可以在屬性裡設定自己的參數（文字、顏色、圖片、顯示）；"
+                               "按兩下進入編輯") + (tr("（靜態：像圖片一樣使用）") if static else "") if comp_
+                          else tr("靜態片段：像圖片一樣使用，長度隨意；按兩下進入編輯它的畫面（只會顯示第一幀）") if static
+                          else tr("拖到時間軸上使用；按兩下進入編輯"))
             it.setFlags(it.flags() | Qt.ItemIsDragEnabled)
             if kid in open_ids:
                 f = it.font(0)
@@ -219,14 +220,14 @@ class CompoundPanel(QWidget):
                 it.setForeground(0, Qt.gray)
             names = {k: t.get("name") or "" for k, t in project.timelines(proj)}
             for tl, path, c in uses:
-                where = names.get(tl, "") + ("" if not path else f"，{len(path)} 層內")
-                sub = QTreeWidgetItem([c.get("name") or comp.get("name") or "片段", stamp(c["start_us"]),
+                where = names.get(tl, "") + ("" if not path else tr("，{n} 層內").format(n=len(path)))
+                sub = QTreeWidgetItem([c.get("name") or comp.get("name") or tr("片段"), stamp(c["start_us"]),
                                        f"{c['duration_us'] / US:.2f}s"])
                 sub.setData(0, Qt.UserRole, ("use", c["id"], path, tl))
                 if len(names) > 1:
                     sub.setText(1, f"{stamp(c['start_us'])}")
                     sub.setToolTip(1, names.get(tl, ""))
-                sub.setToolTip(0, f"{where}：按一下選取，按兩下進入編輯")
+                sub.setToolTip(0, tr("{where}：按一下選取，按兩下進入編輯").format(where=where))
                 sub.setFlags(sub.flags() & ~Qt.ItemIsDragEnabled)
                 it.addChild(sub)
             home = folders.get(comp.get("folder"))
@@ -257,9 +258,9 @@ class CompoundPanel(QWidget):
         folders in a folder are listed before its compounds."""
         out = {}
         for f in sorted((proj or {}).get("compound_folders") or [], key=lambda f: f.get("name") or ""):
-            it = QTreeWidgetItem(["📁 " + (f.get("name") or "資料夾"), "", ""])
+            it = QTreeWidgetItem(["📁 " + (f.get("name") or tr("資料夾")), "", ""])
             it.setData(0, Qt.UserRole, ("folder", f["id"]))
-            it.setToolTip(0, "資料夾：把複合片段拖進來整理；按兩下展開")
+            it.setToolTip(0, tr("資料夾：把複合片段拖進來整理；按兩下展開"))
             it.setFlags(it.flags() | Qt.ItemIsDragEnabled)
             if f["id"] in expanded:
                 it.setExpanded(True)
@@ -334,75 +335,75 @@ class CompoundPanel(QWidget):
             menu.addSeparator()
         self._create_actions(menu)
         here = d[1] if d and d[0] == "folder" else self.tree._folder_at(self.tree.viewport().mapFromGlobal(at)) if d else None
-        menu.addAction("新資料夾", lambda: self.newFolderRequested.emit(here))
+        menu.addAction(tr("新資料夾"), lambda: self.newFolderRequested.emit(here))
         menu.exec(at)
 
     def _create_actions(self, menu):
-        for text, kind, tip in (("新增複合片段", "compound", "空白的複合片段，建立後直接進入編輯；拖到時間軸上使用"),
-                                ("新增靜態複合片段", "static", "空白的靜態片段（像圖片，只顯示第一幀），建立後直接進入編輯"),
-                                ("新增元件", "component", "空白的元件：帶參數的複合片段，每個使用它的片段可以設定自己的文字、"
-                                                        "顏色、圖片和顯示開關"),
-                                ("新增靜態元件", "static_component", "空白的靜態元件：帶參數的靜態片段（像圖片）")):
+        for text, kind, tip in ((tr("新增複合片段"), "compound", tr("空白的複合片段，建立後直接進入編輯；拖到時間軸上使用")),
+                                (tr("新增靜態複合片段"), "static", tr("空白的靜態片段（像圖片，只顯示第一幀），建立後直接進入編輯")),
+                                (tr("新增元件"), "component", tr("空白的元件：帶參數的複合片段，每個使用它的片段可以設定自己的文字、"
+                                                        "顏色、圖片和顯示開關")),
+                                (tr("新增靜態元件"), "static_component", tr("空白的靜態元件：帶參數的靜態片段（像圖片）"))):
             a = menu.addAction(text, lambda k=kind: self.createRequested.emit(k))
             a.setToolTip(tip)
         menu.setToolTipsVisible(True)
 
     def _move_menu(self, menu, ident):
         """移到資料夾 ▸ the top and every folder (a folder not into itself)."""
-        sub = menu.addMenu("移到資料夾")
+        sub = menu.addMenu(tr("移到資料夾"))
         folders = (self.proj or {}).get("compound_folders") or []
         banned = edit.compound_folder_below(self.proj, ident) if ident.startswith("cf") else set()
         by_parent = {}
         for f in sorted(folders, key=lambda f: f.get("name") or ""):
             by_parent.setdefault(f.get("parent"), []).append(f)
-        sub.addAction("（最外層）", lambda: self.moveRequested.emit(ident, None))
+        sub.addAction(tr("（最外層）"), lambda: self.moveRequested.emit(ident, None))
 
         def walk(parent, depth, seen):
             for f in by_parent.get(parent, []):
                 if f["id"] in seen:
                     continue
-                a = sub.addAction("　" * depth + "📁 " + (f.get("name") or "資料夾"), lambda fid=f["id"]: self.moveRequested.emit(ident, fid))
+                a = sub.addAction("　" * depth + "📁 " + (f.get("name") or tr("資料夾")), lambda fid=f["id"]: self.moveRequested.emit(ident, fid))
                 a.setEnabled(f["id"] not in banned)
                 walk(f["id"], depth + 1, seen | {f["id"]})
         walk(None, 0, set())
 
     def _item_actions(self, menu, d, it=None):
         if d[0] == "folder":
-            menu.addAction("重新命名…", lambda: (inplace.item_hint(self.tree, it), self.renameRequested.emit(d[1])))
+            menu.addAction(tr("重新命名…"), lambda: (inplace.item_hint(self.tree, it), self.renameRequested.emit(d[1])))
             self._move_menu(menu, d[1])
-            menu.addAction("刪除資料夾（裡面的項目移到上一層）", lambda: self.deleteRequested.emit(d[1]))
+            menu.addAction(tr("刪除資料夾（裡面的項目移到上一層）"), lambda: self.deleteRequested.emit(d[1]))
         elif d[0] == "use":
-            menu.addAction("選取", lambda: self.showRequested.emit(d[3], list(d[2]), d[1]))
-            menu.addAction("進入編輯", lambda: self.openRequested.emit(d[3], list(d[2]) + [d[1]]))
+            menu.addAction(tr("選取"), lambda: self.showRequested.emit(d[3], list(d[2]), d[1]))
+            menu.addAction(tr("進入編輯"), lambda: self.openRequested.emit(d[3], list(d[2]) + [d[1]]))
             menu.addSeparator()
-            menu.addAction("刪除這個片段", lambda: self.useDeleteRequested.emit(d[3], list(d[2]), d[1]))
+            menu.addAction(tr("刪除這個片段"), lambda: self.useDeleteRequested.emit(d[3], list(d[2]), d[1]))
         else:
             kid = d[1]
             fit = bool((self.comps.get(kid) or {}).get("fit"))
             if not fit:
-                menu.addAction("進入編輯", lambda: self.entryRequested.emit(kid))
-            menu.addAction("在新的分頁開啟", lambda: self.tabRequested.emit(kid))
-            menu.addAction("重新命名…", lambda: (inplace.item_hint(self.tree, it), self.renameRequested.emit(kid)))
-            menu.addAction("建立副本", lambda: self.cloneRequested.emit(kid))
+                menu.addAction(tr("進入編輯"), lambda: self.entryRequested.emit(kid))
+            menu.addAction(tr("在新的分頁開啟"), lambda: self.tabRequested.emit(kid))
+            menu.addAction(tr("重新命名…"), lambda: (inplace.item_hint(self.tree, it), self.renameRequested.emit(kid)))
+            menu.addAction(tr("建立副本"), lambda: self.cloneRequested.emit(kid))
             self._move_menu(menu, kid)
-            menu.addAction("存到 Library…", lambda: self.libraryRequested.emit(kid))
+            menu.addAction(tr("存到 Library…"), lambda: self.libraryRequested.emit(kid))
             if not fit:
                 comp = self.comps.get(kid) or {}
                 if components.is_component(comp):
-                    menu.addAction("轉回靜態片段" if comp.get("static") else "轉回複合片段",
+                    menu.addAction(tr("轉回靜態片段") if comp.get("static") else tr("轉回複合片段"),
                                    lambda: self.componentRequested.emit(kid, False))
                 else:
-                    menu.addAction("轉為元件", lambda: self.componentRequested.emit(kid, True))
+                    menu.addAction(tr("轉為元件"), lambda: self.componentRequested.emit(kid, True))
                 if comp.get("static") and comp.get("name") == project.THUMBNAIL:
-                    a = menu.addAction("套用縮圖", lambda: self.thumbnailRequested.emit(kid))
-                    a.setToolTip("用它的畫面當專案縮圖（在專案管理器拿掉縮圖之後，用這個用回來）")
+                    a = menu.addAction(tr("套用縮圖"), lambda: self.thumbnailRequested.emit(kid))
+                    a.setToolTip(tr("用它的畫面當專案縮圖（在專案管理器拿掉縮圖之後，用這個用回來）"))
                 if not comp.get("static") and edit.steady(comp):
-                    menu.addAction("轉為" + ("靜態元件" if components.is_component(comp) else "靜態複合片段"),
+                    menu.addAction(tr("轉為靜態元件") if components.is_component(comp) else tr("轉為靜態複合片段"),
                                    lambda: self.staticRequested.emit(kid))
             if fit and not self.uses.get(kid):
-                a = menu.addAction("刪除", lambda: self.deleteRequested.emit(kid))
+                a = menu.addAction(tr("刪除"), lambda: self.deleteRequested.emit(kid))
                 a.setEnabled(self.tl_count > 1)
             else:
                 n = len(self.uses.get(kid, []))
-                menu.addAction("刪除" + (f"（連同 {n} 個使用的片段）" if n else ""),
+                menu.addAction(tr("刪除（連同 {n} 個使用的片段）").format(n=n) if n else tr("刪除"),
                                lambda: self.deleteRequested.emit(kid))

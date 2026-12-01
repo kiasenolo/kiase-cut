@@ -33,7 +33,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
 from .. import assets, curves, masks
-from ..i18n import N_
+from ..i18n import N_, tr
 
 PEN_COLOR = "#00eeff"
 SEG_PICK_PX = 6
@@ -138,8 +138,8 @@ def auto_handles(nodes, closed, i):
     n[2:6] = [-tx * lin, -ty * lin, tx * lout, ty * lout]
 
 
-TYPES = (("corner", "角點：沒有把手"), ("auto", "自動：把手順著前後兩點的連線"), ("aligned", "對齊：兩邊把手成一直線，各自可長可短"),
-         ("free", "自由：兩邊把手各自獨立"), ("vector", "向量：把手指向前後的點"))
+TYPES = (("corner", N_("角點：沒有把手")), ("auto", N_("自動：把手順著前後兩點的連線")), ("aligned", N_("對齊：兩邊把手成一直線，各自可長可短")),
+         ("free", N_("自由：兩邊把手各自獨立")), ("vector", N_("向量：把手指向前後的點")))
 
 
 def set_type(nodes, closed, i, kind):
@@ -955,6 +955,7 @@ class PenBar(QWidget):
         lay.setSpacing(2)
         self.buttons = {}
         for kind, tip in TYPES:
+            tip = tr(tip)
             self._add(lay, kind, tip, lambda _=False, k=kind: preview.pen_set_type(k))
         lay.addSpacing(8)
         self.toggle = self._add(lay, "open", "", lambda _=False: preview.pen_toggle_closed())
@@ -978,7 +979,7 @@ class PenBar(QWidget):
         for kind, _tip in TYPES:
             self.buttons[kind].setEnabled(has)
         self.toggle.setIcon(_icon("closed" if closed else "open"))
-        self.toggle.setToolTip("路徑目前是封閉的：按一下開口（拿掉最後一段）" if closed else "路徑目前是開口的：按一下封閉（接回起點）")
+        self.toggle.setToolTip(tr("路徑目前是封閉的：按一下開口（拿掉最後一段）") if closed else tr("路徑目前是開口的：按一下封閉（接回起點）"))
 
     def showEvent(self, e):
         super().showEvent(e)

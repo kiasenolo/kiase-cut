@@ -13,11 +13,12 @@ from PySide6.QtCore import QEvent, QRect, Signal
 from PySide6.QtWidgets import QApplication, QFormLayout, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from .. import edit, project
+from ..i18n import N_, tr
 from . import inplace
 from .inspector import ComboBox, SpinBox
 from .timeline import TIMEBASE_DIVS, US
 
-DIV_NAMES = {1: "不細分", 2: "1/2", 3: "1/3", 4: "1/4", 6: "1/6"}
+DIV_NAMES = {1: N_("不細分"), 2: "1/2", 3: "1/3", 4: "1/4", 6: "1/6"}
 
 
 def clip_zero(c):
@@ -31,7 +32,7 @@ def clip_zero(c):
 
 
 def button_text(tb):
-    return f"{tb['bpm']:g} BPM" if tb["kind"] == "bpm" else "時間"
+    return f"{tb['bpm']:g} BPM" if tb["kind"] == "bpm" else tr("時間", "timebase")
 
 
 class TimebasePopup(inplace.Overlay):
@@ -46,11 +47,11 @@ class TimebasePopup(inplace.Overlay):
         form = QFormLayout(self)
         form.setContentsMargins(10, 8, 10, 8)
         self.kind = ComboBox()
-        self.kind.addItem("時間（分:秒.格）", "time")
-        self.kind.addItem("BPM（小節.拍.格）", "bpm")
+        self.kind.addItem(tr("時間（分:秒.格）"), "time")
+        self.kind.addItem(tr("BPM（小節.拍.格）"), "bpm")
         self.kind.setCurrentIndex(self.kind.findData(self.tb["kind"]))
         self.kind.currentIndexChanged.connect(lambda i: self._set(kind=self.kind.itemData(i)))
-        form.addRow("時基", self.kind)
+        form.addRow(tr("時基"), self.kind)
         self.bpm = SpinBox()
         self.bpm.setRange(edit.BPM_MIN, edit.BPM_MAX)
         self.bpm.setDecimals(2)
@@ -60,37 +61,37 @@ class TimebasePopup(inplace.Overlay):
         form.addRow("BPM", self.bpm)
         self.div = ComboBox()
         for d in TIMEBASE_DIVS:
-            self.div.addItem(DIV_NAMES[d], d)
+            self.div.addItem(tr(DIV_NAMES[d]), d)
         self.div.setCurrentIndex(self.div.findData(self.tb["div"]))
-        self.div.setToolTip("每拍再分成幾格：時間顯示的最後一個數字")
+        self.div.setToolTip(tr("每拍再分成幾格：時間顯示的最後一個數字"))
         self.div.currentIndexChanged.connect(lambda i: self._set(div=self.div.itemData(i)))
-        form.addRow("細分", self.div)
+        form.addRow(tr("細分"), self.div)
         self.meter = ComboBox()
         for n in edit.METERS:
-            self.meter.addItem("不分小節" if n == 0 else f"{n}/{8 if n in (6, 9, 12) else 4}", n)
+            self.meter.addItem(tr("不分小節") if n == 0 else f"{n}/{8 if n in (6, 9, 12) else 4}", n)
         self.meter.setCurrentIndex(self.meter.findData(self.tb["meter"]))
-        self.meter.setToolTip("一小節幾拍；不分小節：只數第幾拍")
+        self.meter.setToolTip(tr("一小節幾拍；不分小節：只數第幾拍"))
         self.meter.currentIndexChanged.connect(lambda i: self._set(meter=self.meter.itemData(i)))
-        form.addRow("拍號", self.meter)
+        form.addRow(tr("拍號"), self.meter)
         self.offset = SpinBox()
         self.offset.setRange(-3600.0, 3600.0)
         self.offset.setDecimals(3)
         self.offset.setSingleStep(0.001)
-        self.offset.setSuffix(" 秒")
+        self.offset.setSuffix(tr(" 秒"))
         self.offset.show_value(self.tb["offset_us"] / US)
-        self.offset.setToolTip("第 1 小節第 1 拍在時間線上的時間（顯示時對齊到最近的一格，拍子才會落在格上）")
+        self.offset.setToolTip(tr("第 1 小節第 1 拍在時間線上的時間（顯示時對齊到最近的一格，拍子才會落在格上）"))
         self.offset.edited.connect(lambda v: self._set(offset_us=round(v * US)))
-        here = QPushButton("設為播放頭")
-        here.setToolTip("第 1 小節第 1 拍從播放頭的位置開始")
+        here = QPushButton(tr("設為播放頭"))
+        here.setToolTip(tr("第 1 小節第 1 拍從播放頭的位置開始"))
         here.clicked.connect(lambda: self._set(offset_us=round(playhead_us), show=True))
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.offset, 1)
         row.addWidget(here)
-        form.addRow("偏移", row)
+        form.addRow(tr("偏移", "timebase"), row)
         self.zero = clip_zero(clip)
-        self.take = QPushButton("用選取片段的節拍")
-        self.take.setToolTip("BPM 和偏移照選取的聲音片段的節拍設定：第 1 小節從它的第一拍開始")
+        self.take = QPushButton(tr("用選取片段的節拍"))
+        self.take.setToolTip(tr("BPM 和偏移照選取的聲音片段的節拍設定：第 1 小節從它的第一拍開始"))
         self.take.clicked.connect(self._take)
         form.addRow(self.take)
         self.fields = (self.bpm, self.div, self.meter, self.offset, here)

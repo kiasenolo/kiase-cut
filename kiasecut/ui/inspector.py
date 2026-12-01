@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
 
 from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textlayout, textvars, viz
 from .. import fonts as fontlib
-from ..i18n import tr
+from ..i18n import N_, tr
 from . import icons, linkmark, look, motion
 from .colorpick import pick_color, qcolor, rgba
 from .library import PictureDrop
@@ -162,6 +162,8 @@ BLEND_NAMES = (("正常", "normal"), ("正片疊底", "multiply"), ("濾色", "s
                ("強光", "hard_light"), ("柔光", "soft_light"), ("差值", "difference"), ("排除", "exclusion"),
                ("相加", "add"))
 PASS_THROUGH = ("穿透", "pass_through")          # (groups only)
+ANCHOR_POINTS = {(-1, -1): "左上角", (0, -1): "上邊中間", (1, -1): "右上角", (-1, 0): "左邊中間", (0, 0): "中心",
+                 (1, 0): "右邊中間", (-1, 1): "左下角", (0, 1): "下邊中間", (1, 1): "右下角"}
 KEY_ON, KEY_ANIMATED = "#ffb020", "#c9933a"      # a keyframe here; animated, none here
 
 
@@ -423,7 +425,7 @@ class Inspector(QWidget):
         self.groups = ["mask"] if part == "mask" else ["transform", "text", "clip", "asset", "params", "camera", "solid", "light"]
         self.setMinimumWidth(300)
         lay = QVBoxLayout(self)
-        lay.addWidget(section("遮罩" if part == "mask" else "屬性"))
+        lay.addWidget(section(tr("遮罩") if part == "mask" else tr("屬性")))
         self.body = QWidget()
         lay.addWidget(self.body)
         lay.addStretch()
@@ -475,25 +477,25 @@ class Inspector(QWidget):
         self.widgets = {}
         self.link_marked = set()
         if c is None:
-            form.addRow(QLabel("在時間軸上選一個片段"))
+            form.addRow(QLabel(tr("在時間軸上選一個片段")))
             return
         if self.part == "mask":
             self._build_mask(form, c)
             return
         if c.get("transform") is not None and c["type"] != "filter":
             self._build_align(form)
-        for key in ("類型", "開始", "長度"):
+        for key in (N_("類型"), N_("開始"), N_("長度")):
             self.widgets[key] = QLabel()
-            form.addRow(key, self.widgets[key])
+            form.addRow(tr(key), self.widgets[key])
         if c.get("text"):
-            form.addRow(section("文字"))
+            form.addRow(section(tr("文字")))
             edit_ = QPlainTextEdit()
             edit_.setFixedHeight(80)
             edit_.setPlaceholderText("--")
             edit_.textChanged.connect(lambda: self._queue("text", "content", edit_.toPlainText()))
             self.widgets["content"] = edit_
             self._inst_menu(edit_, "content")           # (綁定全局參數)
-            form.addRow("內容", edit_)
+            form.addRow(tr("內容"), edit_)
             if len(self.clip_ids) == 1:                  # 文字變數 (one text at a time)
                 self._build_vars(form, c["text"])
             font = ComboBox()
@@ -503,7 +505,7 @@ class Inspector(QWidget):
             self.widgets["font"] = font
             self._inst_menu(font, "font")
             self._fill_fonts()
-            form.addRow("字體", self._with_key(font, "text", "font_path"))
+            form.addRow(tr("字體"), self._with_key(font, "text", "font_path"))
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
@@ -513,7 +515,7 @@ class Inspector(QWidget):
                 b.setObjectName("tool")
                 b.setIcon(icons.icon("text_" + k, 18))
                 b.setCheckable(True)
-                b.setToolTip(name)
+                b.setToolTip(tr(name, "inspector"))
                 b.clicked.connect(lambda _=False, k=k: self._emit_now(self.paramEdited, "text", "align", k))
                 self.widgets[("align", k)] = b
                 lay.addWidget(b)
@@ -524,42 +526,42 @@ class Inspector(QWidget):
                 b.setObjectName("tool")
                 b.setIcon(icons.icon("valign_" + k, 18))
                 b.setCheckable(True)
-                b.setToolTip(name)
+                b.setToolTip(tr(name, "inspector"))
                 b.clicked.connect(lambda _=False, k=k: self._emit_now(self.paramEdited, "text", "valign", k))
                 self.widgets[("valign", k)] = b
                 lay.addWidget(b)
             lay.addWidget(self._key_button("text", "valign"))
-            form.addRow("對齊", row)
+            form.addRow(tr("對齊", "inspector"), row)
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
             lay.setSpacing(2)
             for name, k, tip in BOX_NAMES:
-                b = QPushButton(name)
+                b = QPushButton(tr(name, "inspector"))
                 b.setCheckable(True)
-                b.setToolTip(tip)
+                b.setToolTip(tr(tip, "inspector"))
                 b.clicked.connect(lambda _=False, k=k: self._emit_now(self.paramEdited, "text", "box_mode", k))
                 self.widgets[("box_mode", k)] = b
                 lay.addWidget(b, 1)
-            form.addRow("文字框", row)
+            form.addRow(tr("文字框"), row)
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
             lay.setSpacing(3)
             for r in PARAMS["text"]:
                 if r[0] in BOX_KEYS:
-                    tag = QLabel(r[1])
+                    tag = QLabel(tr(r[1], "inspector"))
                     tag.setStyleSheet("color: #8e8e94;")
                     lay.addWidget(tag)
                     spin = self._spin(("text", r[0]), *r[2:7])
-                    spin.setToolTip("文字框的" + r[1] + "（1080 高畫面的 px，縮放 1）；0＝自動")
+                    spin.setToolTip(tr("文字框的{what}（1080 高畫面的 px，縮放 1）；0＝自動").format(what=tr(r[1], "inspector")))
                     lay.addWidget(spin, 1)
                     lay.addWidget(self._key_button("text", r[0]))
-            form.addRow("框大小 px", row)
+            form.addRow(tr("框大小 px"), row)
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
-            fill = QCheckBox("啟用")
+            fill = QCheckBox(tr("啟用"))
             fill.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "fill", bool(on)))
             self.widgets["fill"] = fill
             lay.addWidget(fill)
@@ -570,11 +572,11 @@ class Inspector(QWidget):
             self._inst_menu(color, "text_color")
             lay.addWidget(color, 1)
             lay.addWidget(self._key_button("text", "color"))
-            form.addRow("填充", row)
+            form.addRow(tr("填充"), row)
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
-            stroke_on = QCheckBox("啟用")
+            stroke_on = QCheckBox(tr("啟用"))
             stroke_on.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "stroke_on", bool(on)))
             self.widgets["stroke_on"] = stroke_on
             lay.addWidget(stroke_on)
@@ -585,23 +587,23 @@ class Inspector(QWidget):
             self._inst_menu(stroke_color, "tc:stroke_color")
             lay.addWidget(stroke_color, 1)
             lay.addWidget(self._key_button("text", "stroke_color"))
-            form.addRow("外框", row)
+            form.addRow(tr("外框"), row)
             stroke = next(r for r in PARAMS["text"] if r[0] == "stroke")
-            form.addRow(stroke[1], self._param_row("text", *stroke))
+            form.addRow(tr(stroke[1], "inspector"), self._param_row("text", *stroke))
             stroke_align = ComboBox()
             for name, value in STROKE_ALIGN_NAMES:
-                stroke_align.addItem(name, value)
+                stroke_align.addItem(tr(name, "inspector"), value)
             stroke_align.activated.connect(
                 lambda i: self._emit_now(self.paramEdited, "text", "stroke_align", stroke_align.itemData(i)))
             self.widgets["stroke_align"] = stroke_align
-            form.addRow("外框位置", self._with_key(stroke_align, "text", "stroke_align"))
-            for part, label, tip in (("shadow", "陰影", "文字（和外框）的陰影：顏色可以有透明度"),
-                                     ("bg", "背景", "文字框後面的底色：內間隔可以是負數（比文字範圍小）")):
+            form.addRow(tr("外框位置"), self._with_key(stroke_align, "text", "stroke_align"))
+            for part, label, tip in (("shadow", N_("陰影"), N_("文字（和外框）的陰影：顏色可以有透明度")),
+                                     ("bg", N_("背景"), N_("文字框後面的底色：內間隔可以是負數（比文字範圍小）"))):
                 row = QWidget()
                 lay = QHBoxLayout(row)
                 lay.setContentsMargins(0, 0, 0, 0)
-                on = QCheckBox("啟用")
-                on.setToolTip(tip)
+                on = QCheckBox(tr("啟用"))
+                on.setToolTip(tr(tip, "inspector"))
                 on.clicked.connect(lambda v, k=part + "_on": self._emit_now(self.paramEdited, "text", k, bool(v)))
                 self.widgets[part + "_on"] = on
                 lay.addWidget(on)
@@ -612,28 +614,28 @@ class Inspector(QWidget):
                 self._inst_menu(col, f"tc:{part}_color")
                 lay.addWidget(col, 1)
                 lay.addWidget(self._key_button("text", part + "_color"))
-                form.addRow(label, row)
+                form.addRow(tr(label, "inspector"), row)
                 if part == "bg":                         # 內間隔: all four sides at once, then each (上 | 下, 左 | 右)
                     every = SpinBox()
                     every.set_limits(-500.0, 500.0)
                     every.setDecimals(1)
                     every.setKeyboardTracking(False)
-                    every.setToolTip("四邊一起設定（px，1080 高的畫面、縮放 1；負的往文字裡縮）；下面可以分開設定")
+                    every.setToolTip(tr("四邊一起設定（px，1080 高的畫面、縮放 1；負的往文字裡縮）；下面可以分開設定"))
                     every.edited.connect(lambda v: [self._queue("text", f"bg_pad_{k}", v) for k in textlayout.PADS])
                     self.widgets["bg_pad_all"] = every
-                    form.addRow("背景內間隔 px", every)
+                    form.addRow(tr("背景內間隔 px"), every)
                     pads = [r for r in PARAMS["text"] if r[0].startswith("bg_pad_")]
-                    self._rows(form, "text", pads, (("bg_pad_t", "bg_pad_b", "　上 | 下"), ("bg_pad_l", "bg_pad_r", "　左 | 右")))
+                    self._rows(form, "text", pads, (("bg_pad_t", "bg_pad_b", N_("　上 | 下")), ("bg_pad_l", "bg_pad_r", N_("　左 | 右"))))
                 for r in PARAMS["text"]:
                     if r[0] in DECOR_ROWS[part] and not r[0].startswith("bg_pad_"):
-                        form.addRow(r[1], self._param_row("text", *r))
+                        form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
             for r in PARAMS["text"]:
                 if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] not in ("stroke", "path_offset"):
-                    form.addRow(r[1], self._param_row("text", *r))
+                    form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
         if c.get("transform") is not None:
             if c["type"] == "filter":                     # a filter has no place of its own: only how strongly it works
-                form.addRow(section("濾鏡"))
-                rows = [("opacity", "強度 %") + r[2:] for r in PARAMS["transform"] if r[0] == "opacity"]
+                form.addRow(section(tr("濾鏡")))
+                rows = [("opacity", N_("強度 %")) + r[2:] for r in PARAMS["transform"] if r[0] == "opacity"]
                 self._rows(form, "transform", rows, ())
             else:
                 if c.get("asset"):
@@ -642,13 +644,13 @@ class Inspector(QWidget):
                     self._build_viz(form, c["viz"])
                 if components.of_clip(c) is not None:
                     self._build_params(form, components.of_clip(c))
-                form.addRow(section("畫面"))
+                form.addRow(section(tr("畫面")))
                 scene = bool(self.scene_check and self.scene_check(c))
-                self._rows(form, "transform", [(r[0], "旋轉 Z °") + r[2:] if scene and r[0] == "rotation" else r for r in PARAMS["transform"]
+                self._rows(form, "transform", [(r[0], N_("旋轉 Z °")) + r[2:] if scene and r[0] == "rotation" else r for r in PARAMS["transform"]
                                                if r[0] not in project.CORNERS and r[0] != "path_progress" and not r[0].startswith("shadow_")
                                                and (scene or r[0] not in ("z", "rot_x", "rot_y"))],
-                           (("x", "y", "位置"), ("scale", "scale_y", "縮放"), ("anchor_x", "anchor_y", "錨點"),
-                            ("pivot_x", "pivot_y", "中心點")))
+                           (("x", "y", N_("位置")), ("scale", "scale_y", N_("縮放")), ("anchor_x", "anchor_y", N_("錨點")),
+                            ("pivot_x", "pivot_y", N_("中心點"))))
                 self._build_anchor_grid(form)
                 self._build_flip(form)
                 if parenting.can_bind(c):
@@ -664,18 +666,19 @@ class Inspector(QWidget):
                 blend = ComboBox()
                 blend.setPlaceholderText("--")
                 for name, k in ((PASS_THROUGH,) if c["type"] == "group" else ()) + BLEND_NAMES:
-                    blend.addItem(name, k)
-                blend.setProperty("kcGroups", menugroups.of([blend.itemText(i) for i in range(blend.count())]))     # (groups side by side: bigcombo)
-                blend.setToolTip("這個片段和下面的畫面怎麼混合" + ("。穿透：群組裡的片段直接和群組下面的畫面混合"
-                                                              "（像 Photoshop 的群組；群組有特效時當作正常）"
+                    blend.addItem(tr(name, "inspector"), k)
+                groups = menugroups.of([n for n, _k in ((PASS_THROUGH,) if c["type"] == "group" else ()) + BLEND_NAMES])     # (side by side: bigcombo)
+                blend.setProperty("kcGroups", groups and [(tr(title), [tr(n, "inspector") for n in group]) for title, group in groups])
+                blend.setToolTip(tr("這個片段和下面的畫面怎麼混合") + (tr("。穿透：群組裡的片段直接和群組下面的畫面混合"
+                                                              "（像 Photoshop 的群組；群組有特效時當作正常）")
                                                               if c["type"] == "group" else ""))
                 blend.activated.connect(lambda i: self._emit_now(self.paramEdited, "clip", "blend", blend.itemData(i)))
                 self.widgets["blend"] = blend
-                form.addRow("混合模式", self._with_key(blend, "clip", "blend"))
+                form.addRow(tr("混合模式"), self._with_key(blend, "clip", "blend"))
                 if project.is_static(c):
-                    live = QCheckBox("讀取時間（動畫）")
-                    live.setToolTip("靜態片段平常只畫第一幀，像圖片一樣：裡面讀取時間的效果（雜訊、閃爍……）不會動。\n"
-                                    "開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），那些效果就會動起來。")
+                    live = QCheckBox(tr("讀取時間（動畫）"))
+                    live.setToolTip(tr("靜態片段平常只畫第一幀，像圖片一樣：裡面讀取時間的效果（雜訊、閃爍……）不會動。\n"
+                                    "開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），那些效果就會動起來。"))
                     live.clicked.connect(lambda v: self._emit_now(self.paramEdited, "clip", "static_live", bool(v)))
                     self.widgets["static_live"] = live
                     form.addRow("", live)
@@ -689,14 +692,14 @@ class Inspector(QWidget):
         if c["type"] in ("group", "compound") and comp and not (comp.get("static") or comp.get("fit")
                                                                  or components.is_component(comp)):
             canvas = ComboBox()
-            canvas.addItem("跟外層同一個（群組）", False)
-            canvas.addItem("自己的大小", True)
+            canvas.addItem(tr("跟外層同一個（群組）"), False)
+            canvas.addItem(tr("自己的大小"), True)
             canvas.setCurrentIndex(0 if c["type"] == "group" else 1)
-            canvas.setToolTip("跟外層同一個：片段直接放在外面的畫布上，時間線上可以展開（Ctrl+G 建立的）\n"
-                              "自己的大小：有自己的畫布，雙擊進去編輯（Alt+G 建立的）。用到同一個複合片段的片段會一起改")
+            canvas.setToolTip(tr("跟外層同一個：片段直接放在外面的畫布上，時間線上可以展開（Ctrl+G 建立的）\n"
+                              "自己的大小：有自己的畫布，雙擊進去編輯（Alt+G 建立的）。用到同一個複合片段的片段會一起改"))
             canvas.activated.connect(lambda i: self._emit_now(self.canvasChosen, bool(canvas.itemData(i))))
             self.widgets["canvas"] = canvas
-            form.addRow("畫布", canvas)
+            form.addRow(tr("畫布"), canvas)
         if c["type"] == "group":
             self._build_group(form, c)
         if self.through_row:
@@ -704,36 +707,36 @@ class Inspector(QWidget):
         if c.get("timed", c["type"] in edit.TIMED and not project.is_static(c)):
             self._build_time(form)
         if "volume" in c:
-            form.addRow(section("聲音"))
+            form.addRow(section(tr("聲音")))
             if self.streams:
                 box = ComboBox()
                 box.setPlaceholderText("--")
                 for n, label in enumerate(self.streams):
                     box.addItem(label, n)
-                box.setToolTip("這個檔案有好幾條音軌（例如遊戲、麥克風、音樂各一條）：選要播哪一條")
+                box.setToolTip(tr("這個檔案有好幾條音軌（例如遊戲、麥克風、音樂各一條）：選要播哪一條"))
                 box.activated.connect(lambda i: self._emit_now(self.audioStreamChosen, box.itemData(i)))
                 self.widgets["audio_stream"] = box
-                form.addRow("音軌", box)
-            form.addRow(PARAMS["clip"][0][1], self._param_row("clip", *PARAMS["clip"][0]))
+                form.addRow(tr("音軌"), box)
+            form.addRow(tr(PARAMS["clip"][0][1], "inspector"), self._param_row("clip", *PARAMS["clip"][0]))
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
-            on = QCheckBox("啟用")
-            on.setToolTip("把這個片段用到的那一段聲音調到最大聲的地方剛好是目標峰值（只看片段裡有的部分）；\n"
-                          "音量照常調整，會乘在標準化之後")
+            on = QCheckBox(tr("啟用"))
+            on.setToolTip(tr("把這個片段用到的那一段聲音調到最大聲的地方剛好是目標峰值（只看片段裡有的部分）；\n"
+                          "音量照常調整，會乘在標準化之後"))
             level = SpinBox()
             level.set_limits(-60.0, 0.0)
             level.setDecimals(1)
             level.setSingleStep(0.5)
             level.setSuffix(" dB")
             level.setKeyboardTracking(False)
-            level.setToolTip("目標峰值（dBFS）")
+            level.setToolTip(tr("目標峰值（dBFS）"))
             on.clicked.connect(lambda v: self._emit_now(self.normalizeChosen, level.value() if v else None))
             level.edited.connect(lambda v: self._emit_now(self.normalizeChosen, float(v)))
             self.widgets["normalize_on"], self.widgets["normalize_db"] = on, level
             lay.addWidget(on)
             lay.addWidget(level, 1)
-            form.addRow("標準化", row)
+            form.addRow(tr("標準化"), row)
         self._key_section(form)
 
     ALIGN_TIPS = (("left", "靠左對齊"), ("hcenter", "水平置中"), ("right", "靠右對齊"),
@@ -750,7 +753,7 @@ class Inspector(QWidget):
             b = QPushButton()
             b.setObjectName("tool")
             b.setIcon(icons.icon("align_" + k, 18))
-            b.setToolTip(tip + ("（對齊選取範圍）" if many else "（對齊畫布；群組裡的片段對齊群組）"))
+            b.setToolTip(tr(tip, "inspector") + (tr("（對齊選取範圍）") if many else tr("（對齊畫布；群組裡的片段對齊群組）")))
             b.clicked.connect(lambda _=False, k=k: self.alignRequested.emit(k))
             lay.addWidget(b)
             if k == "right":
@@ -762,41 +765,41 @@ class Inspector(QWidget):
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
-        even = QPushButton(" 平均間距")
+        even = QPushButton(tr(" 平均間距"))
         even.setIcon(icons.icon("spacing", 16))
-        even.setToolTip("讓相鄰片段之間的間距一樣（取目前間距的平均）")
+        even.setToolTip(tr("讓相鄰片段之間的間距一樣（取目前間距的平均）"))
         even.clicked.connect(lambda: self.spacingRequested.emit(None))
         lay.addWidget(even)
         gap = SpinBox()
         gap.set_limits(-500, 500)
         gap.setDecimals(0)
         gap.setSuffix(" px")
-        gap.setToolTip("相鄰片段之間的間距（畫布像素）；不一樣時顯示 --，輸入一個數字就全部改成它，可以是負數（重疊）")
+        gap.setToolTip(tr("相鄰片段之間的間距（畫布像素）；不一樣時顯示 --，輸入一個數字就全部改成它，可以是負數（重疊）"))
         gap.edited.connect(lambda v: self.spacingRequested.emit(float(v)))
         self.widgets["gap"] = gap
         lay.addWidget(gap, 1)
-        form.addRow("間距", row)
+        form.addRow(tr("間距"), row)
 
     def _build_group(self, form, c):
         """群組: its bottom track's clips as a mask for the rest, or the centre the rest count from."""
-        form.addRow(section("群組"))
-        anchor = QCheckBox("中心點跟隨最下層物件")
-        anchor.setToolTip("上面的物件的位置從最下層物件的中心算起（0, 0 就是它的中心）：移動最下層物件，上面的物件跟著走")
+        form.addRow(section(tr("群組")))
+        anchor = QCheckBox(tr("中心點跟隨最下層物件"))
+        anchor.setToolTip(tr("上面的物件的位置從最下層物件的中心算起（0, 0 就是它的中心）：移動最下層物件，上面的物件跟著走"))
         anchor.clicked.connect(lambda v: self._emit_now(self.groupAnchorChosen, bool(v)))
         self.widgets["group_anchor"] = anchor
         form.addRow("", anchor)
-        on = QCheckBox("最下面的物件當遮罩")
-        on.setToolTip("群組最下面那條軌道的片段裁切它上面的所有片段（照它們的不透明度）")
+        on = QCheckBox(tr("最下面的物件當遮罩"))
+        on.setToolTip(tr("群組最下面那條軌道的片段裁切它上面的所有片段（照它們的不透明度）"))
         on.clicked.connect(lambda v: self._emit_now(self.groupMatteChosen, {"on": bool(v)}))
         self.widgets["group_matte"] = on
         form.addRow("", on)
         # (these show once the mask is on)
         for key, field, text, tip in (
-                ("group_show", "show", "顯示遮罩物件", "遮罩物件本身也畫出來（關掉時只用它的形狀）"),
-                ("group_body", "body", "顯示主體", "畫出被遮罩裁切的片段（關掉時只看得到遮罩物件，方便調整遮罩）"),
-                ("group_invert", "invert", "反轉遮罩", "反過來：留下遮罩物件以外的部分，遮罩物件的形狀變成挖空")):
-            box = QCheckBox(text)
-            box.setToolTip(tip)
+                ("group_show", "show", N_("顯示遮罩物件"), N_("遮罩物件本身也畫出來（關掉時只用它的形狀）")),
+                ("group_body", "body", N_("顯示主體"), N_("畫出被遮罩裁切的片段（關掉時只看得到遮罩物件，方便調整遮罩）")),
+                ("group_invert", "invert", N_("反轉遮罩"), N_("反過來：留下遮罩物件以外的部分，遮罩物件的形狀變成挖空"))):
+            box = QCheckBox(tr(text, "inspector"))
+            box.setToolTip(tr(tip, "inspector"))
             box.clicked.connect(lambda v, f=field: self._emit_now(self.groupMatteChosen, {f: bool(v)}))
             self.widgets[key] = box
             form.addRow("", box)
@@ -804,48 +807,48 @@ class Inspector(QWidget):
 
     def _build_through(self, form):
         """效果穿透 (compound clips with clips inside that work on what is under them)."""
-        form.addRow(section("複合片段"))
-        on = QCheckBox("背景效果套用到片段下面")
-        on.setToolTip("片段裡「套用至背景」的物件和濾鏡片段，也作用在這個複合片段下面的畫面"
-                      "（在片段的範圍內）；關掉時只作用在片段裡面的東西")
+        form.addRow(section(tr("複合片段")))
+        on = QCheckBox(tr("背景效果套用到片段下面"))
+        on.setToolTip(tr("片段裡「套用至背景」的物件和濾鏡片段，也作用在這個複合片段下面的畫面"
+                      "（在片段的範圍內）；關掉時只作用在片段裡面的東西"))
         on.clicked.connect(lambda v: self._emit_now(self.throughChosen, bool(v)))
         self.widgets["fx_through"] = on
         form.addRow("", on)
 
     def _build_time(self, form):
         """速度 and 凍結幀 (videos, sounds, compound clips)."""
-        form.addRow(section("速度"))
+        form.addRow(section(tr("速度", "inspector")))
         sp = SpinBox()
         sp.set_limits(0.1, 10.0, edit.SPEED_MIN, edit.SPEED_MAX)
         sp.setDecimals(2)
         sp.setSingleStep(0.05)
         sp.setSuffix(" ×")
-        sp.setToolTip("播放速度：2 × 快一倍（片段變短），0.5 × 慢一倍（片段變長）；聲音的音高跟著變")
+        sp.setToolTip(tr("播放速度：2 × 快一倍（片段變短），0.5 × 慢一倍（片段變長）；聲音的音高跟著變"))
         sp.edited.connect(lambda v: self._emit_now(self.speedChosen, float(v)))
         self.widgets["speed"] = sp
         length = SpinBox()
         length.set_limits(0.01, 36000.0, 0.001, None)
         length.setDecimals(2)
         length.setSingleStep(0.1)
-        length.setSuffix(" 秒")
-        length.setToolTip("目標長度：要片段變成多長，速度自動算出來（播放的還是同一段素材）")
+        length.setSuffix(tr(" 秒"))
+        length.setToolTip(tr("目標長度：要片段變成多長，速度自動算出來（播放的還是同一段素材）"))
         length.edited.connect(lambda v: self._emit_now(self.lengthChosen, float(v) * US))
         self.widgets["target_length"] = length
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(QLabel("倍率"))
+        lay.addWidget(QLabel(tr("倍率")))
         lay.addWidget(sp, 1)
-        lay.addWidget(QLabel("目標長度"))
+        lay.addWidget(QLabel(tr("目標長度")))
         lay.addWidget(length, 1)
-        form.addRow("速度", row)
-        pitch = QCheckBox("保持音高")
-        pitch.setToolTip("變速時聲音保持原本的音高（不像錄音帶那樣變高變低）；預覽和匯出都是")
+        form.addRow(tr("速度", "inspector"), row)
+        pitch = QCheckBox(tr("保持音高"))
+        pitch.setToolTip(tr("變速時聲音保持原本的音高（不像錄音帶那樣變高變低）；預覽和匯出都是"))
         pitch.clicked.connect(lambda v: self._emit_now(self.keepPitchChosen, bool(v)))
         self.widgets["keep_pitch"] = pitch
-        curve = QCheckBox("曲線變速")
-        curve.setToolTip("速度沿著片段變化（像剪映的曲線變速）：在下面的曲線上拉點，這裡快、那裡慢；\n"
-                         "播放的還是同一段素材，片段的長度跟著變；聲音的音高跟著速度")
+        curve = QCheckBox(tr("曲線變速"))
+        curve.setToolTip(tr("速度沿著片段變化（像剪映的曲線變速）：在下面的曲線上拉點，這裡快、那裡慢；\n"
+                         "播放的還是同一段素材，片段的長度跟著變；聲音的音高跟著速度"))
         curve.clicked.connect(lambda v: self._emit_now(self.speedCurveChosen, None if v else False))
         self.widgets["speed_curve_on"] = curve
         row = QWidget()
@@ -863,22 +866,22 @@ class Inspector(QWidget):
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
-        on = QCheckBox("凍結幀")
-        on.setToolTip("整個片段都停在同一格（不播放、沒有聲音），像一張圖片")
+        on = QCheckBox(tr("凍結幀"))
+        on.setToolTip(tr("整個片段都停在同一格（不播放、沒有聲音），像一張圖片"))
         on.clicked.connect(lambda v: self._emit_now(self.freezeChosen, bool(v), None))
         self.widgets["freeze"] = on
         lay.addWidget(on)
-        lay.addWidget(QLabel("第"))
+        lay.addWidget(QLabel(tr("第")))
         at = SpinBox()
         at.set_limits(0, 600, 0, None)
         at.setDecimals(0)
-        at.setSuffix(" 格")
-        at.setToolTip("停在片段的第幾格（從片段開頭算，照時間線精度）；拖曳或輸入來微調")
+        at.setSuffix(tr(" 格"))
+        at.setToolTip(tr("停在片段的第幾格（從片段開頭算，照時間線精度）；拖曳或輸入來微調"))
         at.edited.connect(lambda v: self._emit_now(self.freezeChosen, True, v / max(self.fps, 1e-9) * US))
         self.widgets["freeze_at"] = at
         lay.addWidget(at, 1)
-        here = QPushButton("播放頭")
-        here.setToolTip("凍結在播放頭所在的那一格")
+        here = QPushButton(tr("播放頭"))
+        here.setToolTip(tr("凍結在播放頭所在的那一格"))
         here.clicked.connect(lambda: self._emit_now(self.freezeChosen, True, max(0.0, self.playhead_t)))
         self.widgets["freeze_here"] = here
         lay.addWidget(here)
@@ -945,8 +948,8 @@ class Inspector(QWidget):
         box.clear()
         for f in self.fonts:
             box.addItem(f["name"], f["path"])
-        box.addItem("瀏覽字型檔…", self.BROWSE)
-        box.addItem("重新掃描字體", self.RESCAN)
+        box.addItem(tr("瀏覽字型檔…"), self.BROWSE)
+        box.addItem(tr("重新掃描字體"), self.RESCAN)
         box.setCurrentIndex(-1)
         box.blockSignals(False)
 
@@ -958,7 +961,7 @@ class Inspector(QWidget):
             self.fontRescanRequested.emit()
             return
         if path == self.BROWSE:
-            path, _ = QFileDialog.getOpenFileName(self, "選擇字型檔", "", "字型 (*.ttf *.otf *.ttc *.otc)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("選擇字型檔"), "", tr("字型 (*.ttf *.otf *.ttc *.otc)"))
             if not path:
                 self._show_font(self._last_font)
                 return
@@ -1011,21 +1014,21 @@ class Inspector(QWidget):
 
     def _build_mask(self, form, c):
         if c["type"] not in edit.MASKABLE:
-            note = QLabel("聲音片段不能加遮罩")
+            note = QLabel(tr("聲音片段不能加遮罩"))
             note.setStyleSheet("color: #9a9aa0;")
             form.addRow(note)
             return
-        on = QCheckBox("啟用遮罩")
-        on.setToolTip("關掉時保留遮罩的設定，只是不裁切")
+        on = QCheckBox(tr("啟用遮罩"))
+        on.setToolTip(tr("關掉時保留遮罩的設定，只是不裁切"))
         on.toggled.connect(lambda v: self._emit_now(self.maskEnabledChosen, v))
         self.widgets["mask_on"] = on
         form.addRow(on)
         row = QHBoxLayout()
         kind = ComboBox()
-        kind.setPlaceholderText("選擇形狀…")
+        kind.setPlaceholderText(tr("選擇形狀…"))
         for name, k in MASK_NAMES:
             if k is not None:
-                kind.addItem(name, k)
+                kind.addItem(tr(name, "mask"), k)
         kind.activated.connect(lambda i: self._mask_kind_chosen(kind.itemData(i)))
         self.widgets["mask_kind"] = kind
         row.addWidget(kind, 1)
@@ -1035,92 +1038,93 @@ class Inspector(QWidget):
         if c.get("mask") and not picture:                 # (a picture mask cannot change by keyframes)
             row.addWidget(self._key_button("mask", "kind"))
         if c.get("mask"):
-            drop = QPushButton("移除")
-            drop.setToolTip("刪除遮罩和它的設定")
+            drop = QPushButton(tr("移除"))
+            drop.setToolTip(tr("刪除遮罩和它的設定"))
             drop.clicked.connect(lambda: self._emit_now(self.maskKindChosen, None))
             row.addWidget(drop)
-        form.addRow("形狀", row)
-        ed = QPushButton("編輯遮罩")
+        form.addRow(tr("形狀"), row)
+        ed = QPushButton(tr("編輯遮罩"))
         ed.setCheckable(True)
         ed.setChecked(self.mask_edit)
-        ed.setToolTip("開著的時候，在預覽上拖曳是移動、縮放、旋轉遮罩（片段本身不動），按 P 畫路徑遮罩；Shift+M 也能開關。"
-                      "換選別的片段時會自動關掉")
+        ed.setToolTip(tr("開著的時候，在預覽上拖曳是移動、縮放、旋轉遮罩（片段本身不動），按 P 畫路徑遮罩；Shift+M 也能開關。"
+                      "換選別的片段時會自動關掉"))
         ed.toggled.connect(self.set_mask_edit)
         self.widgets["mask_edit"] = ed
         form.addRow("", ed)
         if not c.get("mask"):
             return
         if kind_tag(c.get("mask")) == "path":
-            edit_path = QPushButton("編輯路徑")
-            edit_path.setToolTip("用鋼筆編輯遮罩的點（滑鼠在預覽上按 P 或 Enter 也可以）；在預覽上按 P 也能直接畫一個新的")
+            edit_path = QPushButton(tr("編輯路徑"))
+            edit_path.setToolTip(tr("用鋼筆編輯遮罩的點（滑鼠在預覽上按 P 或 Enter 也可以）；在預覽上按 P 也能直接畫一個新的"))
             edit_path.clicked.connect(self.maskPathEdit.emit)
-            form.addRow("路徑", self._with_key(edit_path, "mask", "paths"))
+            form.addRow(tr("路徑"), self._with_key(edit_path, "mask", "paths"))
         if compound:
             pick = ComboBox()
-            pick.setPlaceholderText("選擇複合片段…")
+            pick.setPlaceholderText(tr("選擇複合片段…"))
             for kid, name in self.compounds:
                 pick.addItem(name, kid)
             pick.activated.connect(lambda i: self._emit_now(self.maskCompoundChosen, pick.itemData(i)))
-            pick.setToolTip("用這個複合片段的畫面裁切；一般的複合片段跟著片段的時間播放，靜態片段用它那一格")
+            pick.setToolTip(tr("用這個複合片段的畫面裁切；一般的複合片段跟著片段的時間播放，靜態片段用它那一格"))
             self.widgets["mask_compound"] = pick
-            form.addRow("複合片段", self._with_pick(pick, ("compound",),
+            form.addRow(tr("複合片段"), self._with_pick(pick, ("compound",),
                                                   lambda kid: self._emit_now(self.maskCompoundChosen, kid)))
             comp = next((n for k, n in self.compounds if k == c["mask"].get("compound_id")), "")
             if c["mask"].get("compound_id") and not comp.startswith("◧"):     # (a static one has no time)
-                region = QCheckBox("編輯區域")
-                region.setToolTip("在時間線上，這個片段上面會出現複合片段的幽靈：左右拖曳它，決定用複合片段的哪一段時間來裁切")
+                region = QCheckBox(tr("編輯區域"))
+                region.setToolTip(tr("在時間線上，這個片段上面會出現複合片段的幽靈：左右拖曳它，決定用複合片段的哪一段時間來裁切"))
                 region.setChecked(self.matte_region)
                 region.toggled.connect(self._matte_region_toggled)
                 self.widgets["matte_region"] = region
                 form.addRow("", region)
         elif video:
             pick = ComboBox()
-            pick.setPlaceholderText("選擇影片…")
+            pick.setPlaceholderText(tr("選擇影片…"))
             for path, name in self.videos:
                 pick.addItem(name, path)
-            pick.addItem("瀏覽影片檔…", "")
+            pick.addItem(tr("瀏覽影片檔…"), "")
             pick.activated.connect(lambda i: self._emit_now(self.maskVideoChosen, pick.itemData(i)))
-            pick.setToolTip("用這個影片的畫面裁切，跟著片段播放（專案素材裡的影片，或瀏覽一個影片檔）")
+            pick.setToolTip(tr("用這個影片的畫面裁切，跟著片段播放（專案素材裡的影片，或瀏覽一個影片檔）"))
             self.widgets["mask_video"] = pick
-            form.addRow("影片", self._with_pick(pick, ("video",), lambda path: self._emit_now(self.maskVideoChosen, path)))
+            form.addRow(tr("影片"), self._with_pick(pick, ("video",), lambda path: self._emit_now(self.maskVideoChosen, path)))
             if c["mask"].get("video"):
-                region = QCheckBox("編輯區域")
-                region.setToolTip("在時間線上，這個片段上面會出現影片的幽靈：左右拖曳它，決定用影片的哪一段來裁切")
+                region = QCheckBox(tr("編輯區域"))
+                region.setToolTip(tr("在時間線上，這個片段上面會出現影片的幽靈：左右拖曳它，決定用影片的哪一段來裁切"))
                 region.setChecked(self.matte_region)
                 region.toggled.connect(self._matte_region_toggled)
                 self.widgets["matte_region"] = region
                 form.addRow("", region)
         elif kind_tag(c.get("mask")) == "track":
             pick = ComboBox()
-            pick.setPlaceholderText("選擇軌道…")
+            pick.setPlaceholderText(tr("選擇軌道…"))
             for tid, name in self.tracks:
                 pick.addItem(name, tid)
             pick.activated.connect(lambda i: self._emit_now(self.maskTrackChosen, pick.itemData(i)))
-            pick.setToolTip("用這條軌道在同一時刻的畫面裁切（同一層的軌道）")
+            pick.setToolTip(tr("用這條軌道在同一時刻的畫面裁切（同一層的軌道）"))
             self.widgets["mask_track"] = pick
-            form.addRow("軌道", pick)
+            form.addRow(tr("軌道"), pick)
         elif picture:
             pick = ComboBox()
-            pick.setPlaceholderText("選擇圖片…")
+            pick.setPlaceholderText(tr("選擇圖片…"))
             for path, name in self.images:
                 pick.addItem(name, path)
-            pick.addItem("瀏覽圖片檔…", "")
+            pick.addItem(tr("瀏覽圖片檔…"), "")
             pick.activated.connect(lambda i: self._emit_now(self.maskImageChosen, pick.itemData(i)))
-            pick.setToolTip("用這張圖片裁切（專案素材裡的圖片，或瀏覽一個圖片檔；也可以把素材或圖片檔拖進來）")
+            pick.setToolTip(tr("用這張圖片裁切（專案素材裡的圖片，或瀏覽一個圖片檔；也可以把素材或圖片檔拖進來）"))
             PictureDrop(pick, lambda md: self.picture_of(md), lambda path: self._emit_now(self.maskImageChosen, path))
             self.widgets["mask_image"] = pick
-            form.addRow("圖片", self._with_pick(pick, ("image",), lambda path: self._emit_now(self.maskImageChosen, path)))
+            form.addRow(tr("圖片"), self._with_pick(pick, ("image",), lambda path: self._emit_now(self.maskImageChosen, path)))
         if picture:
-            what = "複合片段" if compound else "影片" if video else "軌道" if kind_tag(c.get("mask")) == "track" else "圖片"
+            what = tr("複合片段", "what") if compound else tr("影片", "what") if video else \
+                tr("軌道", "what") if kind_tag(c.get("mask")) == "track" else tr("圖片", "what")
             matte = ComboBox()
             for name, k in MATTE_NAMES:
-                matte.addItem(name, k)
-            matte.setToolTip(f"Alpha：{what}不透明的地方留下；明度：越亮的地方越留下")
+                matte.addItem(tr(name, "inspector"), k)
+            matte.setToolTip(tr("Alpha：{what}不透明的地方留下；明度：越亮的地方越留下").format(what=what))
             matte.activated.connect(lambda i: self._emit_now(self.maskMatteChosen, matte.itemData(i)))
             self.widgets["mask_matte"] = matte
-            form.addRow("類型", matte)
-            show = QCheckBox("預覽" + what)
-            show.setToolTip(f"在預覽上把{what}疊在片段上顯示，方便對位置（關掉時不顯示）")
+            form.addRow(tr("類型"), matte)
+            show = QCheckBox(tr("預覽{what}").format(what=what))
+            show.setToolTip(tr("在預覽上把{what}疊在片段上顯示，方便對位置（關掉時不顯示）").format(what=what))
             show.setChecked(self.matte_preview)
             show.toggled.connect(self._matte_preview_toggled)
             self.widgets["matte_preview"] = show
@@ -1128,7 +1132,7 @@ class Inspector(QWidget):
             op.setRange(0, 100)
             op.setDecimals(0)
             op.setSuffix(" %")
-            op.setToolTip(f"預覽的不透明度：{what}疊在上面顯示得多清楚")
+            op.setToolTip(tr("預覽的不透明度：{what}疊在上面顯示得多清楚").format(what=what))
             op.show_value(round(self.matte_opacity * 100))
             op.setEnabled(self.matte_preview)
             op.edited.connect(self._matte_opacity_changed)
@@ -1139,17 +1143,17 @@ class Inspector(QWidget):
             lay.setContentsMargins(0, 0, 0, 0)
             lay.addWidget(show)
             lay.addStretch()
-            lay.addWidget(QLabel("不透明度"))
+            lay.addWidget(QLabel(tr("不透明度")))
             lay.addWidget(op)
             form.addRow("", row)
-        inv = QCheckBox("反轉")
+        inv = QCheckBox(tr("反轉"))
         inv.setTristate(False)
         inv.toggled.connect(lambda v: self._emit_now(self.maskInvertChosen, v))
         self.widgets["mask_invert"] = inv
         form.addRow("", self._with_key(inv, "mask", "invert"))
         rows = [r for r in PARAMS["mask"] if not (kind_tag(c["mask"]) == "line" and r[0] in ("w", "h"))
                 and not (picture and r[0] == "feather")]
-        self._rows(form, "mask", rows, (("cx", "cy", "中心"), ("w", "h", "大小")))
+        self._rows(form, "mask", rows, (("cx", "cy", N_("中心")), ("w", "h", N_("大小"))))
         self._key_section(form)
 
     def _matte_region_toggled(self, on):
@@ -1165,17 +1169,17 @@ class Inspector(QWidget):
         self.mattePreviewChosen.emit(self.matte_preview)
 
     def _key_section(self, form):
-        form.addRow(section("關鍵幀"))                  # (previous / next: in the curve editor)
+        form.addRow(section(tr("關鍵幀")))                  # (previous / next: in the curve editor)
         ease = ComboBox()
         ease.addItem("—", None)
         for name, k in EASING_NAMES:
-            ease.addItem(name, k)
-        ease.addItem("自訂", "custom")
+            ease.addItem(tr(name, "inspector"), k)
+        ease.addItem(tr("自訂"), "custom")
         ease.activated.connect(lambda i: ease.itemData(i) not in (None, "custom") and
                                self._emit_now(self.easingChosen, ease.itemData(i), list(self.groups)))
-        ease.setToolTip("從播放頭上的關鍵幀到下一個關鍵幀之間的速度曲線")
+        ease.setToolTip(tr("從播放頭上的關鍵幀到下一個關鍵幀之間的速度曲線"))
         self.widgets["easing"] = ease
-        form.addRow("曲線", ease)
+        form.addRow(tr("曲線"), ease)
 
     def _spin(self, key, lo, hi, step, dec, factor=1):
         s = SpinBox()
@@ -1281,10 +1285,10 @@ class Inspector(QWidget):
             look.set_sheet(w, "QDoubleSpinBox { border: 1px solid #e0a030; }" if text else
                            "QDoubleSpinBox { border: 1px solid #b07cff; }" if names else "")
             said = "" if not text else lfo.label(text) if lfo.is_lfo(text) else \
-                f"映射：{text.get('src', '')}　{mapping.label(text)}" if mapping.is_mapping(text) else \
-                "表達式：" + text if isinstance(text, str) else ""           # (an LFO and a 映射 are dicts, not the words of an expression)
+                tr("映射：{src}　{what}").format(src=text.get("src", ""), what=mapping.label(text)) if mapping.is_mapping(text) else \
+                tr("表達式：{text}").format(text=text) if isinstance(text, str) else ""           # (an LFO and a 映射 are dicts, not the words of an expression)
             w.setToolTip(said + ("\n" if said and names else "") +
-                         ("元件參數：" + "、".join(names) if names else ""))
+                         (tr("元件參數：{names}").format(names=tr("、").join(names)) if names else ""))
 
     def _unit(self, key):
         """How many shown units one stored unit is: 中心點 is stored in half-canvas units and shown in widths /
@@ -1313,17 +1317,20 @@ class Inspector(QWidget):
                 for rr in (r, by_key[b]):
                     if rr is not r and (group, r[0]) == ("transform", "scale"):
                         lay.addWidget(self._link_button())
-                    tag = QLabel(rr[1].split()[-1])                  # "位置 X" -> "X"
+                    tag = QLabel(tr(rr[1], "inspector").split()[-1])                  # "位置 X" -> "X"
                     tag.setStyleSheet("color: #8e8e94;")
                     lay.addWidget(tag)
                     lay.addWidget(self._spin((group, rr[0]), *rr[2:7]), 1)
                     lay.addWidget(self._key_button(group, rr[0]))
-                form.addRow(lab, row)
+                form.addRow(tr(lab, "inspector") if lab else "", row)
             else:
-                form.addRow(r[1], self._param_row(group, *r))
+                form.addRow(tr(r[1], "inspector"), self._param_row(group, *r))
 
-    VAR_TIP = ("在內容裡寫 {名稱} 放進這個值；浮點數 {名稱:.2f} 指定小數位數、時間 {名稱:mm:ss.SS} 指定格式；"
-               "\\{ 是一個 { 字元")
+    VAR_TIP = N_("在內容裡寫 [名稱] 放進這個值；浮點數 [名稱:.2f] 指定小數位數、時間 [名稱:mm:ss.SS] 指定格式；"
+                 "\\[ 是一個 [ 字元")                                  # (shown with braces: _var_tip)
+
+    def _var_tip(self):
+        return tr(self.VAR_TIP).replace("[", "{").replace("]", "}")
 
     def _build_vars(self, form, tx):
         """文字變數: one row each - its kind (not keyframed), its name, its value (keyframed) - and
@@ -1337,14 +1344,14 @@ class Inspector(QWidget):
             lay.setSpacing(3)
             kind = ComboBox()
             for k, label in textvars.KINDS.items():
-                kind.addItem(label, k)
+                kind.addItem(tr(label, "inspector"), k)
             kind.setCurrentIndex(kind.findData(v["kind"]))
-            kind.setToolTip("變數的類型（不能打關鍵幀）")
+            kind.setToolTip(tr("變數的類型（不能打關鍵幀）"))
             kind.activated.connect(lambda i, cb=kind, v=v: self._var_kind(v, cb))
             lay.addWidget(kind)
             nm = QLineEdit(name)
             nm.setFixedWidth(70)
-            nm.setToolTip(self.VAR_TIP)
+            nm.setToolTip(self._var_tip())
             nm.editingFinished.connect(lambda nm=nm, n=name: nm.text().strip() != n and self._emit_now(
                 self.textVarAction, "set", (n, {"new_name": nm.text().strip()})))
             lay.addWidget(nm)
@@ -1353,22 +1360,22 @@ class Inspector(QWidget):
                 val.set_limits(-1e9, 1e9)
                 val.setDecimals({"number": 0, "float": int(v.get("decimals", 2)), "time": 3}[v["kind"]])
                 if v["kind"] == "time":
-                    val.setSuffix(" 秒")
+                    val.setSuffix(tr(" 秒"))
                 val.setKeyboardTracking(False)
                 val.edited.connect(lambda x, g=group, k=v["kind"]: self._queue(g, "value", round(x) if k == "number" else x))
             else:
                 val = QLineEdit()
-                val.setPlaceholderText("#rrggbb" if v["kind"] == "color" else "文字")
+                val.setPlaceholderText("#rrggbb" if v["kind"] == "color" else tr("文字"))
                 val.editingFinished.connect(lambda val=val, g=group, k=v["kind"]: self._var_text(g, k, val.text()))
             self.widgets[(group, "value")] = val
             lay.addWidget(val, 1)
             lay.addWidget(self._key_button(group, "value"))
             rm = QPushButton("✕")
             rm.setFixedWidth(26)
-            rm.setToolTip("刪除這個變數")
+            rm.setToolTip(tr("刪除這個變數"))
             rm.clicked.connect(lambda _=False, n=name: self._emit_now(self.textVarAction, "remove", n))
             lay.addWidget(rm)
-            form.addRow("變數", row)
+            form.addRow(tr("變數"), row)
             if v["kind"] in ("float", "time"):
                 opt = QWidget()
                 ol = QHBoxLayout(opt)
@@ -1379,22 +1386,22 @@ class Inspector(QWidget):
                     dec.setValue(int(v.get("decimals", 2)))
                     dec.setKeyboardTracking(False)
                     dec.valueChanged.connect(lambda x, n=name: self._emit_now(self.textVarAction, "set", (n, {"decimals": x})))
-                    ol.addWidget(QLabel("小數位數"))
+                    ol.addWidget(QLabel(tr("小數位數")))
                     ol.addWidget(dec)
                 else:
                     fmt = QLineEdit(v.get("format") or "mm:ss")
-                    fmt.setToolTip("hh mm ss：時分秒（兩位數；h m s 不補零），ff：格，SSS / SS / S：毫秒、百分之一、十分之一秒")
+                    fmt.setToolTip(tr("hh mm ss：時分秒（兩位數；h m s 不補零），ff：格，SSS / SS / S：毫秒、百分之一、十分之一秒"))
                     fmt.editingFinished.connect(lambda fmt=fmt, n=name: self._emit_now(
                         self.textVarAction, "set", (n, {"fmt": fmt.text().strip()})))
-                    ol.addWidget(QLabel("格式"))
+                    ol.addWidget(QLabel(tr("格式")))
                     ol.addWidget(fmt, 1)
                 ol.addStretch(1)
                 form.addRow("", opt)
-        add = QPushButton("＋ 新增變數")
-        add.setToolTip("加一個可以打關鍵幀的值（數字、浮點數、顏色、時間、文字），" + self.VAR_TIP)
+        add = QPushButton(tr("＋ 新增變數"))
+        add.setToolTip(tr("加一個可以打關鍵幀的值（數字、浮點數、顏色、時間、文字），") + self._var_tip())
         menu = QMenu(add)
         for k, label in textvars.KINDS.items():
-            menu.addAction(label, lambda k=k: self._emit_now(self.textVarAction, "add", k))
+            menu.addAction(tr(label, "inspector"), lambda k=k: self._emit_now(self.textVarAction, "add", k))
         add.setMenu(menu)
         form.addRow("", add)
 
@@ -1403,7 +1410,7 @@ class Inspector(QWidget):
         if kind == v["kind"]:
             return
         if curves.is_animated(v.get("value")) and not ask.question(
-                self, "variable_kind", "變更變數類型", f"「{v['name']}」有關鍵幀，換類型會把所有的關鍵幀清掉。要繼續嗎？"):
+                self, "variable_kind", tr("變更變數類型"), tr("「{name}」有關鍵幀，換類型會把所有的關鍵幀清掉。要繼續嗎？").format(name=v["name"])):
             box.setCurrentIndex(box.findData(v["kind"]))     # (as it was)
             return
         self._emit_now(self.textVarAction, "set", (v["name"], {"kind": kind}))
@@ -1430,7 +1437,7 @@ class Inspector(QWidget):
         """The parents to pick from, the clips' own one chosen."""
         box.blockSignals(True)
         box.clear()
-        box.addItem("（無）", None)
+        box.addItem(tr("（無）"), None)
         held = {k.get("parent") for k in clips}
         for cid, name in self.parent_choices:
             box.addItem(name, cid)
@@ -1440,7 +1447,7 @@ class Inspector(QWidget):
             now = held.pop()
             at = box.findData(now) if now else 0
             if at < 0:                                    # (bound to one that is not on this level any more)
-                box.addItem("（找不到）", now)
+                box.addItem(tr("（找不到）"), now)
                 at = box.count() - 1
             box.setCurrentIndex(at)
         box.blockSignals(False)
@@ -1448,36 +1455,36 @@ class Inspector(QWidget):
     def _build_parent(self, form, c):
         """父子綁定: the clip goes where its parent goes (parenting.py)."""
         box = ComboBox()
-        box.setToolTip("父物件：這個片段跟著它移動、旋轉、縮放（不透明度不跟）。綁定時畫面位置不變，之後上面的位置、旋轉、縮放是相對父物件的值。\n"
-                       "想用一個看不見的東西帶著一組片段走，加一個「空物體」當父物件；相機和燈光也能綁")
+        box.setToolTip(tr("父物件：這個片段跟著它移動、旋轉、縮放（不透明度不跟）。綁定時畫面位置不變，之後上面的位置、旋轉、縮放是相對父物件的值。\n"
+                       "想用一個看不見的東西帶著一組片段走，加一個「空物體」當父物件；相機和燈光也能綁"))
         self._fill_parents(box, [c])
         box.activated.connect(lambda i: self.parentChosen.emit(list(self.clip_ids), box.itemData(i)))
         self.widgets["parent"] = box
-        form.addRow("父物件", box)
+        form.addRow(tr("父物件"), box)
 
     def _build_path_follow(self, form, c):
         """路徑跟隨: pick a shape or pen path clip to move along, and how far along it is (keyframes like any number). A text
         clip is set along it instead (路徑文字), from the start point given."""
         text = c["type"] == "text"
         box = ComboBox()
-        box.addItem("（不排列）" if text else "（不跟隨）", None)
+        box.addItem(tr("（不排列）") if text else tr("（不跟隨）"), None)
         for cid, name in getattr(self, "path_choices", []):
             if cid not in self.clip_ids:
                 box.addItem(name, cid)
-        box.setToolTip(("讓文字沿著一個形狀或鋼筆路徑片段排列：文字起點 0% 在路徑起點，可以打關鍵幀讓文字滑動。\n"
-                         "位置 X / Y 變成離路徑中心的偏移；路徑片段本身可以設成參考軌道（R）不顯示。") if text else
-                        ("讓片段沿著一個形狀或鋼筆路徑片段移動：路徑進度 0% 在路徑起點，100% 在終點，可以打關鍵幀。\n"
-                         "位置 X / Y 變成離路徑的偏移；路徑片段本身可以設成參考軌道（R）不顯示。"))
+        box.setToolTip((tr("讓文字沿著一個形狀或鋼筆路徑片段排列：文字起點 0% 在路徑起點，可以打關鍵幀讓文字滑動。\n"
+                         "位置 X / Y 變成離路徑中心的偏移；路徑片段本身可以設成參考軌道（R）不顯示。")) if text else
+                        (tr("讓片段沿著一個形狀或鋼筆路徑片段移動：路徑進度 0% 在路徑起點，100% 在終點，可以打關鍵幀。\n"
+                         "位置 X / Y 變成離路徑的偏移；路徑片段本身可以設成參考軌道（R）不顯示。")))
         box.activated.connect(lambda i: self.pathFollowChosen.emit(box.itemData(i)))
         self.widgets["path_id"] = box
-        form.addRow("文字沿路徑" if text else "路徑跟隨", box)
+        form.addRow(tr("文字沿路徑") if text else tr("路徑跟隨"), box)
         if text:
-            form.addRow("文字起點", self._param_row("text", *next(r for r in PARAMS["text"] if r[0] == "path_offset")))
+            form.addRow(tr("文字起點"), self._param_row("text", *next(r for r in PARAMS["text"] if r[0] == "path_offset")))
         else:
-            form.addRow("路徑進度", self._param_row("transform", *next(r for r in PARAMS["transform"] if r[0] == "path_progress")))
-            turn = QPushButton("↻ 跟隨旋轉")
+            form.addRow(tr("路徑進度"), self._param_row("transform", *next(r for r in PARAMS["transform"] if r[0] == "path_progress")))
+            turn = QPushButton(tr("↻ 跟隨旋轉"))
             turn.setCheckable(True)
-            turn.setToolTip("片段隨路徑的方向轉動（旋轉的數值變成再加上去的角度）；也可以直接在預覽上拖曳片段來決定路徑進度")
+            turn.setToolTip(tr("片段隨路徑的方向轉動（旋轉的數值變成再加上去的角度）；也可以直接在預覽上拖曳片段來決定路徑進度"))
             turn.clicked.connect(lambda on: self._emit_now(self.paramEdited, "transform", "path_rotate", bool(on)))
             self.widgets["path_rotate"] = turn
             form.addRow("", turn)
@@ -1487,7 +1494,7 @@ class Inspector(QWidget):
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
-        for key, text, tip in (("flip_h", "⇋ 水平", "左右翻轉（Shift+H，滑鼠在預覽上）"), ("flip_v", "⇅ 垂直", "上下翻轉（Shift+V，滑鼠在預覽上）")):
+        for key, text, tip in (("flip_h", tr("⇋ 水平"), tr("左右翻轉（Shift+H，滑鼠在預覽上）")), ("flip_v", tr("⇅ 垂直"), tr("上下翻轉（Shift+V，滑鼠在預覽上）"))):
             b = QPushButton(text)
             b.setCheckable(True)
             b.setToolTip(tip)
@@ -1495,7 +1502,7 @@ class Inspector(QWidget):
             self.widgets[key] = b
             lay.addWidget(b)
         lay.addStretch(1)
-        form.addRow("翻轉", row)
+        form.addRow(tr("翻轉"), row)
 
     def _build_anchor_grid(self, form):
         """錨點 9 宮格: one press puts the anchor at a corner, an edge middle or the centre of the clip; the clip stays put."""
@@ -1508,27 +1515,25 @@ class Inspector(QWidget):
                 b = QPushButton("◆" if gx == gy == 0 else "·")
                 b.setObjectName("tool")
                 b.setFixedSize(22, 22)
-                b.setToolTip("把錨點移到" + ("中心" if gx == gy == 0 else
-                             ("左" if gx < 0 else "右" if gx > 0 else "") + ("上" if gy < 0 else "下" if gy > 0 else "")
-                             + ("邊中間" if (gx == 0 or gy == 0) else "角")) + "（片段不會動，位置 X / Y 會跟著換成這一點的位置）")
+                b.setToolTip(tr("把錨點移到{point}（片段不會動，位置 X / Y 會跟著換成這一點的位置）").format(point=tr(ANCHOR_POINTS[(gx, gy)], "inspector")))
                 b.clicked.connect(lambda _=False, gx=gx, gy=gy: self.anchorGridRequested.emit(gx, gy))
                 grid.addWidget(b, gy + 1, gx + 1)
         grid.setColumnStretch(3, 1)
-        form.addRow("錨點位置", box)
+        form.addRow(tr("錨點位置"), box)
 
     def _build_light(self, form, c):
         """燈光: how strong and what colour; where it is (點光源) or the way it shines (平行光) are its 位置 / 旋轉."""
-        form.addRow(section(lights.KINDS.get((c.get("light") or {}).get("kind"), "燈光")))
+        form.addRow(section(tr(lights.KINDS.get((c.get("light") or {}).get("kind"), N_("燈光")), "inspector")))
         kind = (c.get("light") or {}).get("kind")
         self._rows(form, "light", [r for r in PARAMS["light"] if r[0] == "power"], ())
         colour = QPushButton()
         colour.clicked.connect(self._pick_light_color)
         self.widgets["light_color"] = colour
-        form.addRow("顏色", colour)
+        form.addRow(tr("顏色"), colour)
         if kind != "ambient":                             # (light from all round casts none)
-            shadow = QCheckBox("投射陰影")
-            shadow.setToolTip("這盞燈照到的東西會投下陰影：立體物件和圖片、影片、文字平面都能投射和接收（每個片段可以在自己的屬性關掉）。\n"
-                              "最多四盞燈同時投射陰影")
+            shadow = QCheckBox(tr("投射陰影"))
+            shadow.setToolTip(tr("這盞燈照到的東西會投下陰影：立體物件和圖片、影片、文字平面都能投射和接收（每個片段可以在自己的屬性關掉）。\n"
+                              "最多四盞燈同時投射陰影"))
             shadow.clicked.connect(lambda v: self._emit_now(self.paramEdited, "light", "shadow", bool(v)))
             self.widgets["light_shadow"] = shadow
             form.addRow("", shadow)
@@ -1536,14 +1541,14 @@ class Inspector(QWidget):
 
     def _build_shade(self, form):
         """3D 場景裡的陰影: whether the clip casts them and they fall on it (lights with 投射陰影 make them)."""
-        form.addRow(section("3D 陰影"))
+        form.addRow(section(tr("3D 陰影")))
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
-        for key, name in (("cast", "投射"), ("receive", "接收")):
-            box = QCheckBox(name)
-            box.setToolTip(("這個片段在別的東西上投下陰影" if key == "cast" else "別的東西的陰影會落在這個片段上")
-                           + "（要有開了「投射陰影」的燈光才看得到）")
+        for key, name in (("cast", N_("投射")), ("receive", N_("接收"))):
+            box = QCheckBox(tr(name, "inspector"))
+            box.setToolTip((tr("這個片段在別的東西上投下陰影") if key == "cast" else tr("別的東西的陰影會落在這個片段上"))
+                           + tr("（要有開了「投射陰影」的燈光才看得到）"))
             box.clicked.connect(lambda v, key=key: self._emit_now(self.paramEdited, "shade", key, bool(v)))
             self.widgets["shade_" + key] = box
             lay.addWidget(box)
@@ -1553,7 +1558,7 @@ class Inspector(QWidget):
     def _pick_light_color(self):
         button = self.widgets["light_color"]
         ids = list(self.clip_ids)
-        col = pick_color(self, QColor(button.text()) if button.text().startswith("#") else QColor("white"), "燈光顏色", alpha=False,
+        col = pick_color(self, QColor(button.text()) if button.text().startswith("#") else QColor("white"), tr("燈光顏色"), alpha=False,
                          live=lambda c: self.liveEdited.emit(ids, "light", "color", rgba(c)[:3]),
                          cancel=self.liveCancelled.emit, anchor=button)
         if col is not None:
@@ -1563,17 +1568,17 @@ class Inspector(QWidget):
     def _build_solid(self, form, c):
         """立體: in a scene a text's letters or a shape can be pushed out into solids, and 基礎物件 are solids; lit and mirroring the
         studio round the scene (mesh3d.py)."""
-        form.addRow(section("立體"))
+        form.addRow(section(tr("立體")))
         kind = mesh3d.primitive(c)
         if kind is None:                                  # (a basic solid is nothing else: it has no switch)
-            on = QCheckBox("啟用")
-            on.setToolTip("拉出厚度，變成有光影和反射的立體物件（遮罩、效果、外框、陰影、背景在立體物件上不畫；"
-                          "形狀的漸變和圖片填充只用第一個顏色）")
+            on = QCheckBox(tr("啟用"))
+            on.setToolTip(tr("拉出厚度，變成有光影和反射的立體物件（遮罩、效果、外框、陰影、背景在立體物件上不畫；"
+                          "形狀的漸變和圖片填充只用第一個顏色）"))
             on.clicked.connect(lambda v: self._emit_now(self.paramEdited, "solid", "on", bool(v)))
             self.widgets["solid_on"] = on
             form.addRow("", on)
-        advanced = QCheckBox("進階光照")
-        advanced.setToolTip("燈光、金屬和反射（金屬度、粗糙度要開這個才有作用）。不開：正面是物件的顏色，側面較暗，比較省效能")
+        advanced = QCheckBox(tr("進階光照"))
+        advanced.setToolTip(tr("燈光、金屬和反射（金屬度、粗糙度要開這個才有作用）。不開：正面是物件的顏色，側面較暗，比較省效能"))
         advanced.clicked.connect(lambda v: self._emit_now(self.paramEdited, "solid", "advanced", bool(v)))
         self.widgets["solid_advanced"] = advanced
         form.addRow("", advanced)
@@ -1582,48 +1587,48 @@ class Inspector(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(3)
         choose = QPushButton()
-        choose.setToolTip("貼在物件表面的圖片或影片（影片跟著片段播，播完從頭再播）。\n立方體每一面各一張；球、圓柱、圓錐、圓環包一圈；"
-                          "文字和形狀貼在正面和背面；模型照它的 UV，蓋掉原本的貼圖")
+        choose.setToolTip(tr("貼在物件表面的圖片或影片（影片跟著片段播，播完從頭再播）。\n立方體每一面各一張；球、圓柱、圓錐、圓環包一圈；"
+                          "文字和形狀貼在正面和背面；模型照它的 UV，蓋掉原本的貼圖"))
         choose.clicked.connect(self._pick_surface)
         lay.addWidget(choose, 1)
         lay.addWidget(pick_button(("image", "video"), lambda path: self._emit_now(self.paramEdited, "solid", "surface", path)))
         clear = QPushButton("✕")
         clear.setFixedWidth(28)
-        clear.setToolTip("拿掉表面圖片")
+        clear.setToolTip(tr("拿掉表面圖片"))
         clear.clicked.connect(lambda _on: self._emit_now(self.paramEdited, "solid", "surface", None))
         lay.addWidget(clear)
         self.widgets["solid_surface"] = choose
         self.widgets["solid_surface_clear"] = clear
-        form.addRow("表面圖片", row)
+        form.addRow(tr("表面圖片"), row)
         rows = PARAMS["solid"]
         if kind:                                          # (a basic solid's depth is a size of its own; only some have edges to round)
-            rows = [(r[0], "管徑 px" if kind == "torus" else "深度 px", r[2], 4000.0) + r[4:] if r[0] == "depth" else r
+            rows = [(r[0], N_("管徑 px") if kind == "torus" else N_("深度 px"), r[2], 4000.0) + r[4:] if r[0] == "depth" else r
                     for r in rows if (r[0] != "bevel" or kind in mesh.BEVELLED)
                     and (r[0] not in ("metallic", "roughness") or kind != mesh3d.MODEL)]     # (a model has materials of its own)
         self._rows(form, "solid", list(rows), ())
 
     def _pick_surface(self):
-        path, _ = QFileDialog.getOpenFileName(self, "表面圖片或影片", "",
-                                              "圖片和影片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.svg *.tif *.tiff *.mp4 *.mov "
-                                              "*.mkv *.webm *.avi *.m4v);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("表面圖片或影片"), "",
+                                              tr("圖片和影片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.svg *.tif *.tiff *.mp4 *.mov "
+                                              "*.mkv *.webm *.avi *.m4v);;All files (*)"))
         if path:
             self._emit_now(self.paramEdited, "solid", "surface", path.replace("\\", "/"))
 
     def _build_camera(self, form, obj=None):
         """攝影機: with it on the clips inside are planes in space the camera looks at (camera.py): each gets 3D 位置 Z and 3D 旋轉."""
         if obj is not None:                           # (a 相機 object: where it stands is its 3D 位置; here what it looks at and the lens)
-            form.addRow(section("相機"))
+            form.addRow(section(tr("相機")))
             look = any(k in (obj.get("camera") or {}) for k in ("tx", "ty", "tz"))     # (turned like any object unless it looks at a target)
             self._rows(form, "camera", [r for r in PARAMS["camera"] if r[0] not in ("x", "y", "z") and (look or r[0] not in ("tx", "ty", "tz"))],
-                       (("tx", "ty", "目標"),))
+                       (("tx", "ty", N_("目標")),))
             return
-        form.addRow(section("攝影機"))
-        on = QCheckBox("啟用")
-        on.setToolTip("裡面的片段變成空間裡的平面：多出 Z 位置和 X／Y 旋轉，由近到遠疊起來，用透視看")
+        form.addRow(section(tr("攝影機")))
+        on = QCheckBox(tr("啟用"))
+        on.setToolTip(tr("裡面的片段變成空間裡的平面：多出 Z 位置和 X／Y 旋轉，由近到遠疊起來，用透視看"))
         on.clicked.connect(lambda v: self._emit_now(self.paramEdited, "camera", "on", bool(v)))
         self.widgets["camera_on"] = on
         form.addRow("", on)
-        self._rows(form, "camera", list(PARAMS["camera"]), (("x", "y", "位置"), ("tx", "ty", "目標")))
+        self._rows(form, "camera", list(PARAMS["camera"]), (("x", "y", N_("位置")), ("tx", "ty", N_("目標"))))
 
     def _build_corners(self, form):
         """圓角: all four at once, then each (top left | top right, bottom left | bottom right)."""
@@ -1631,12 +1636,12 @@ class Inspector(QWidget):
         every.set_limits(0.0, 4000.0)
         every.setDecimals(1)
         every.setKeyboardTracking(False)
-        every.setToolTip("四個角一起設定（px，1080 高的畫面、縮放 1）；下面可以分開設定")
+        every.setToolTip(tr("四個角一起設定（px，1080 高的畫面、縮放 1）；下面可以分開設定"))
         every.edited.connect(lambda v: [self._queue("transform", k, v) for k in project.CORNERS])
         self.widgets["radius_all"] = every
-        form.addRow("圓角", every)
-        link = QCheckBox("四個角關聯")
-        link.setToolTip("開：改任何一個角（這裡或在預覽上拉圓點），四個角都跟著變成同一個值；關：各角分開")
+        form.addRow(tr("圓角", "inspector"), every)
+        link = QCheckBox(tr("四個角關聯"))
+        link.setToolTip(tr("開：改任何一個角（這裡或在預覽上拉圓點），四個角都跟著變成同一個值；關：各角分開"))
         link.clicked.connect(lambda on: self._emit_now(self.paramEdited, "transform", "radius_link", on))
         self.widgets["radius_link"] = link
         form.addRow("", link)
@@ -1648,8 +1653,8 @@ class Inspector(QWidget):
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
-        on = QCheckBox("啟用")
-        on.setToolTip("片段後面的陰影：片段自己的樣子（包含透明的地方）模糊、位移、上色")
+        on = QCheckBox(tr("啟用"))
+        on.setToolTip(tr("片段後面的陰影：片段自己的樣子（包含透明的地方）模糊、位移、上色"))
         on.clicked.connect(lambda v: self._emit_now(self.paramEdited, "transform", "shadow_on", bool(v)))
         self.widgets["clip_shadow_on"] = on             # (not "shadow_on": that is a text's own shadow)
         lay.addWidget(on)
@@ -1659,16 +1664,16 @@ class Inspector(QWidget):
         self.widgets["clip_shadow_color"] = col
         lay.addWidget(col, 1)
         lay.addWidget(self._key_button("transform", "shadow_color"))
-        form.addRow("陰影", row)
+        form.addRow(tr("陰影", "inspector"), row)
         for r in PARAMS["transform"]:
             if r[0].startswith("shadow_"):
-                form.addRow(r[1], self._param_row("transform", *r))
+                form.addRow(tr(r[1], "inspector"), self._param_row("transform", *r))
 
     def _pick_shadow_color(self):
         text = self.widgets["clip_shadow_color"].text()
         cur = QColor("black") if text == "--" else QColor("#" + text[7:9] + text[1:7]) if len(text) == 9 else QColor(text)
         ids = list(self.clip_ids)
-        col = pick_color(self, cur, "陰影顏色", alpha=False,
+        col = pick_color(self, cur, tr("陰影顏色"), alpha=False,
                          live=lambda c: self.liveEdited.emit(ids, "transform", "shadow_color", rgba(c)[:3]),
                          cancel=self.liveCancelled.emit, anchor=self.widgets["clip_shadow_color"])
         if col is not None:
@@ -1707,7 +1712,7 @@ class Inspector(QWidget):
         b.setIcon(icons.icon("link", 16, icons.DARK))
         b.setCheckable(True)
         b.setFixedWidth(26)
-        b.setToolTip("X / Y 縮放連動：開＝一起調整（保持比例），關＝分開調整")
+        b.setToolTip(tr("X / Y 縮放連動：開＝一起調整（保持比例），關＝分開調整"))
         b.clicked.connect(lambda on: self._emit_now(self.paramEdited, "transform", "scale_link", on))
         self.widgets["scale_link"] = b
         return b
@@ -1750,32 +1755,32 @@ class Inspector(QWidget):
             kind.addItem(name, k)
         kind.activated.connect(lambda i: self._viz_edit(kind=kind.itemData(i)))
         self.widgets[("viz", "kind")] = kind
-        form.addRow("種類", kind)
+        form.addRow(tr("種類"), kind)
         src = ComboBox()
-        for k, name in (("track", "軌道"), ("compound", "複合片段"), ("file", "檔案")):
-            src.addItem(name, k)
+        for k, name in (("track", N_("軌道")), ("compound", N_("複合片段")), ("file", N_("檔案"))):
+            src.addItem(tr(name, "inspector"), k)
         src.activated.connect(lambda i: self._viz_source(src.itemData(i)))
         self.widgets[("viz", "source_type")] = src
         pick = ComboBox()
         pick.activated.connect(lambda i: self._viz_edit(source=self._viz_source_of(pick.itemData(i))))
         self.widgets[("viz", "source_pick")] = pick
-        form.addRow("聲音來源", src)
+        form.addRow(tr("聲音來源"), src)
         form.addRow("", pick)
         for f in self.VIZ_FIELDS[v["kind"]]:
             if f == "channel":
                 box = ComboBox()
                 for k, name in viz.CHANNELS:
-                    box.addItem(name, k)
+                    box.addItem(tr(name, "inspector"), k)
                 box.activated.connect(lambda i, box=box: self._viz_edit(channel=box.itemData(i)))
                 self.widgets[("viz", f)] = box
-                form.addRow("聲道", box)
+                form.addRow(tr("聲道"), box)
             elif f == "size":                                # 大小: the object's width and height, as a shape's
                 row = QWidget()
                 lay = QHBoxLayout(row)
                 lay.setContentsMargins(0, 0, 0, 0)
                 lay.setSpacing(3)
-                for fld, tag in (("w", "寬"), ("h", "高")):
-                    t = QLabel(tag)
+                for fld, tag in (("w", N_("寬")), ("h", N_("高"))):
+                    t = QLabel(tr(tag, "inspector"))
                     t.setStyleSheet("color: #8e8e94;")
                     lay.addWidget(t)
                     sp = SpinBox()
@@ -1785,9 +1790,9 @@ class Inspector(QWidget):
                     sp.edited.connect(lambda x, fld=fld: self._viz_edit(**{fld: x}))
                     self.widgets[("viz", fld)] = sp
                     lay.addWidget(sp, 1)
-                form.addRow("大小 px", row)
+                form.addRow(tr("大小 px", "inspector"), row)
             elif f == "color":
-                for fld, label in (("color", "顏色"), ("color2", "漸層顏色")):
+                for fld, label in (("color", tr("顏色")), ("color2", tr("漸層顏色"))):
                     if fld == "color2" and v["kind"] not in self.VIZ_GRADIENT:
                         continue
                     b = QPushButton()
@@ -1795,7 +1800,7 @@ class Inspector(QWidget):
                     self.widgets[("viz", fld)] = b
                     form.addRow(label, b)
                     if fld == "color" and v["kind"] in self.VIZ_GRADIENT:
-                        g = QCheckBox("漸層")
+                        g = QCheckBox(tr("漸層", "inspector"))
                         g.clicked.connect(lambda on: self._viz_edit(gradient=bool(on)))
                         self.widgets[("viz", "gradient")] = g
                         form.addRow("", g)
@@ -1805,15 +1810,15 @@ class Inspector(QWidget):
                     box.addItem(str(n), float(n))
                 box.activated.connect(lambda i, box=box: self._viz_edit(fft=box.itemData(i)))
                 self.widgets[("viz", f)] = box
-                form.addRow("FFT 大小", box)
+                form.addRow(tr("FFT 大小"), box)
             elif f == "palette":                             # 色盤: presets, and the stops (editing them makes it 自訂)
                 box = ComboBox()
                 for name in viz.PALETTES:
-                    box.addItem(name, name)
-                box.addItem("自訂", viz.CUSTOM)
+                    box.addItem(tr(name, "inspector"), name)
+                box.addItem(tr("自訂"), viz.CUSTOM)
                 box.activated.connect(lambda i, box=box: self._viz_edit(palette=box.itemData(i)))
                 self.widgets[("viz", f)] = box
-                form.addRow("色盤", box)
+                form.addRow(tr("色盤"), box)
                 ed = GradientEditor()
                 ed.changed.connect(lambda st: self._viz_edit(stops=st))
                 self.widgets[("viz", "stops")] = ed
@@ -1822,9 +1827,9 @@ class Inspector(QWidget):
                 b = QPushButton()
                 b.clicked.connect(self._pick_level_map)
                 self.widgets[("viz", f)] = b
-                form.addRow("音量映射", b)
+                form.addRow(tr("音量映射"), b)
             elif f in self.VIZ_TOGGLES:
-                box = QCheckBox(self.VIZ_TOGGLES[f])
+                box = QCheckBox(tr(self.VIZ_TOGGLES[f], "inspector"))
                 box.clicked.connect(lambda on, f=f: self._viz_edit(**{f: bool(on)}))
                 self.widgets[("viz", f)] = box
                 form.addRow("", box)
@@ -1837,14 +1842,14 @@ class Inspector(QWidget):
                 sp.setKeyboardTracking(False)
                 sp.edited.connect(lambda x, f=f: self._viz_edit(**{f: x}))
                 self.widgets[("viz", f)] = sp
-                form.addRow(label, sp)
+                form.addRow(tr(label, "inspector"), sp)
 
     def _viz_source_of(self, token):
         """The source dict a source picker's item stands for."""
         t = self.widgets[("viz", "source_type")].currentData()
         if token == "":                                  # (a file: ask)
-            path, _ = QFileDialog.getOpenFileName(self, "選一個有聲音的檔案", "", "聲音或影片 (*.wav *.mp3 *.flac *.m4a "
-                                                  "*.aac *.ogg *.opus *.mp4 *.mov *.mkv *.webm *.avi);;所有檔案 (*)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("選一個有聲音的檔案"), "", tr("聲音或影片 (*.wav *.mp3 *.flac *.m4a "
+                                                  "*.aac *.ogg *.opus *.mp4 *.mov *.mkv *.webm *.avi);;所有檔案 (*)"))
             return {"type": "file", "path": path.replace("\\", "/")} if path else None
         return {"type": t, "id": token} if t != "file" else {"type": "file", "path": token}
 
@@ -1873,7 +1878,7 @@ class Inspector(QWidget):
             return
         from . import mapdialog                          # (here: it needs this module whole)
         m = viz.clean(self._viz_clip["viz"])["level_map"]
-        out = mapdialog.ask_mapping(self, "音量映射", m, "音量（0 = 音量下限，1 = 音量上限）")
+        out = mapdialog.ask_mapping(self, tr("音量映射"), m, tr("音量（0 = 音量下限，1 = 音量上限）"))
         if out is not None:
             self.vizEdited.emit(ids, {"level_map": out})
 
@@ -1891,14 +1896,14 @@ class Inspector(QWidget):
         pick.clear()
         if typ == "file":
             path = v["source"].get("path") or ""
-            pick.addItem(os.path.basename(path) if path else "（還沒有檔案）", path)
-            pick.addItem("選擇其他檔案…", "")
+            pick.addItem(os.path.basename(path) if path else tr("（還沒有檔案）"), path)
+            pick.addItem(tr("選擇其他檔案…"), "")
         else:
             for ident, name in (self.sound_tracks if typ == "track" else self.compounds):
                 pick.addItem(name, ident)
             i = pick.findData(v["source"].get("id"))
             if i < 0 and v["source"].get("id"):
-                pick.addItem("（找不到）", v["source"]["id"])
+                pick.addItem(tr("（找不到）"), v["source"]["id"])
                 i = pick.count() - 1
             pick.setCurrentIndex(i)
         pick.blockSignals(False)
@@ -1930,19 +1935,19 @@ class Inspector(QWidget):
 
     def _build_asset(self, form, family):
         """素材參數: size, colours and the family's own fields (assets.FIELDS), each with ◆."""
-        form.addRow(section("素材參數"))
+        form.addRow(section(tr("素材參數")))
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(3)
         for f in ("w", "h"):
             info = assets.FIELD_INFO[f]
-            t = QLabel(info[0])
+            t = QLabel(tr(info[0], "node"))
             t.setStyleSheet("color: #8e8e94;")
             lay.addWidget(t)
             lay.addWidget(self._spin(("asset", f), *info[2:6]), 1)
             lay.addWidget(self._key_button("asset", f))
-        form.addRow("大小 px", row)
+        form.addRow(tr("大小 px", "inspector"), row)
         fields = ("color",) + assets.FIELDS[family]
         if family == "particles":                         # (the particle system's settings, in groups: no colour of its own)
             fields = assets.FIELDS[family]
@@ -1955,9 +1960,9 @@ class Inspector(QWidget):
             if info[1] == "path":                         # (a pen path's nodes: edited on the canvas)
                 continue
             if f in assets.SECTIONS:                      # (a group of the particle system's settings starts here)
-                form.addRow(section(assets.SECTIONS[f]))
+                form.addRow(section(tr(assets.SECTIONS[f], "node")))
             if info[1] == "toggle":
-                box = QCheckBox(info[0])
+                box = QCheckBox(tr(info[0], "node"))
                 box.clicked.connect(lambda on, f=f: self._emit_now(self.paramEdited, "asset", f, bool(on)))
                 self.widgets[("asset", f)] = box
                 row = self._with_key(box, "asset", f)
@@ -1967,18 +1972,18 @@ class Inspector(QWidget):
                 ed = GradientEditor()
                 ed.changed.connect(lambda st, f=f: self._queue("asset", f, st))
                 self.widgets[("asset", f)] = ed
-                form.addRow(info[0], ed)
+                form.addRow(tr(info[0], "node"), ed)
                 self._asset_rows[f] = ed
             elif info[1] == "image":
-                b = QPushButton("選擇圖片…")
+                b = QPushButton(tr("選擇圖片…"))
                 b.clicked.connect(lambda _=False, f=f: self._asset_image(f, ""))
                 self.widgets[("asset", f)] = b
                 row = self._with_key(b, "asset", f)
                 row.layout().insertWidget(1, pick_button(("image",), lambda path, f=f: self._asset_image(f, path)))
-                form.addRow(info[0], row)
+                form.addRow(tr(info[0], "node"), row)
                 self._asset_rows[f] = row
             elif info[1] == "color":
-                label = "填充顏色" if f == "color" and "fill" in fields else info[0]
+                label = tr("填充顏色") if f == "color" and "fill" in fields else tr(info[0], "node")
                 b = QPushButton()
                 b.clicked.connect(lambda _=False, f=f: self._pick_asset_color(f))
                 self.widgets[("asset", f)] = b
@@ -1990,16 +1995,16 @@ class Inspector(QWidget):
                 box = ComboBox()
                 box.setPlaceholderText("--")
                 for i, (name, _v) in enumerate(info[2]):
-                    box.addItem(name, i)
+                    box.addItem(tr(name, "node"), i)
                 box.activated.connect(lambda i, f=f: self._emit_now(self.paramEdited, "asset", f,
                                                                     assets.FIELD_INFO[f][2][i][1]))
                 self.widgets[("asset", f)] = box
                 row = self._with_key(box, "asset", f)
-                form.addRow(info[0], row)
+                form.addRow(tr(info[0], "node"), row)
                 self._asset_rows[f] = row
             else:
                 row = self._param_row("asset", f, info[0], *info[2:6], 1, None)
-                form.addRow(info[0], row)
+                form.addRow(tr(info[0], "node"), row)
                 self._asset_rows[f] = row
 
     def _show_asset(self, clips, ts, easings):
@@ -2039,7 +2044,7 @@ class Inspector(QWidget):
                     wid.set_stops([[x, assets.to_rgba(c)] for x, c in assets.stops_of(
                         assets.at(clips[0]["asset"], ts[0]), pre.rstrip("_"))])
             elif kind == "image":
-                wid.setText("--" if v is None else os.path.basename(v) if v else "選擇圖片…")
+                wid.setText("--" if v is None else os.path.basename(v) if v else tr("選擇圖片…"))
                 wid.setToolTip(v or "")
             else:
                 self._set(("asset", f), v)
@@ -2084,8 +2089,8 @@ class Inspector(QWidget):
     def _asset_image(self, f, path):
         """A picture chosen for an asset's fill / outline ("": pick a file)."""
         if not path:
-            path, _ = QFileDialog.getOpenFileName(self, "選一張圖片", "",
-                                                  "圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.svg)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("選一張圖片"), "",
+                                                  tr("圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.svg)"))
             if not path:
                 return
         self._emit_now(self.paramEdited, "asset", f, path.replace("\\", "/"))
@@ -2093,7 +2098,7 @@ class Inspector(QWidget):
     def _pick_asset_color(self, f):
         cur = self.widgets[("asset", f)].text()
         ids = list(self.clip_ids)
-        col = pick_color(self, qcolor(cur), assets.FIELD_INFO[f][0],
+        col = pick_color(self, qcolor(cur), tr(assets.FIELD_INFO[f][0], "node"),
                          live=lambda c: self.liveEdited.emit(ids, "asset", f, rgba(c)),
                          cancel=self.liveCancelled.emit, anchor=self.widgets[("asset", f)])
         if col is not None:
@@ -2102,7 +2107,7 @@ class Inspector(QWidget):
 
     def _build_params(self, form, comp):
         """元件參數: the component's parameters as this clip's own values, each with ◆ and ↺."""
-        form.addRow(section("元件參數"))
+        form.addRow(section(tr("元件參數")))
         if not components.params(comp):
             return
         for p in components.params(comp):
@@ -2121,12 +2126,12 @@ class Inspector(QWidget):
                 w.setPlaceholderText("--")
                 for path, name in self.images:
                     w.addItem(name, path)
-                w.addItem("瀏覽…", "")
+                w.addItem(tr("瀏覽…"), "")
                 w.activated.connect(lambda i, w=w, pid=pid: self._param_image(pid, w.itemData(i)))
-                w.setToolTip("選一張圖片，或把素材或圖片檔拖進來")
+                w.setToolTip(tr("選一張圖片，或把素材或圖片檔拖進來"))
                 PictureDrop(w, lambda md: self.picture_of(md), lambda path, pid=pid: self._param_image(pid, path))
             else:
-                w = QCheckBox("顯示")
+                w = QCheckBox(tr("顯示"))
                 w.clicked.connect(lambda on, pid=pid: self._emit_now(self.paramEdited, "params", pid, bool(on)))
             self.widgets[("params", pid)] = w
             if kind != "number":                         # (a number's menu is its field's: _spin_menu)
@@ -2136,17 +2141,17 @@ class Inspector(QWidget):
                 row.layout().insertWidget(1, pick_button(("image",), lambda path, pid=pid: self._param_image(pid, path)))
             reset = QPushButton("↺")
             reset.setFixedWidth(26)
-            reset.setToolTip("回到元件本身的值（這個片段不再自己設定）")
+            reset.setToolTip(tr("回到元件本身的值（這個片段不再自己設定）"))
             reset.clicked.connect(lambda _=False, pid=pid: self._emit_now(self.paramReset, [pid]))
             self.widgets[("reset", pid)] = reset
             row.layout().addWidget(reset)
             form.addRow(p["name"], row)
             if kind == "image":                          # where the picture sits in its layer
-                self._rows(form, "place:" + pid, PLACE_ROWS, (("cx", "cy", "　位置"), ("w", "h", "　大小")))
-                place = QPushButton("編輯位置")
+                self._rows(form, "place:" + pid, PLACE_ROWS, (("cx", "cy", N_("　位置")), ("w", "h", N_("　大小"))))
+                place = QPushButton(tr("編輯位置"))
                 place.setCheckable(True)
                 place.setChecked(self.place_edit == pid)
-                place.setToolTip("在預覽畫面上拖曳這張圖片：中間移動、方塊調大小（Shift：不保持比例）")
+                place.setToolTip(tr("在預覽畫面上拖曳這張圖片：中間移動、方塊調大小（Shift：不保持比例）"))
                 place.toggled.connect(lambda on, pid=pid: self.set_place_edit(pid if on else None))
                 self.widgets[("place_edit", pid)] = place
                 form.addRow("", place)
@@ -2257,8 +2262,8 @@ class Inspector(QWidget):
     def _param_image(self, pid, path):
         """A picture chosen for an image parameter ("": pick a file)."""
         if not path:
-            path, _ = QFileDialog.getOpenFileName(self, "選一張圖片", "",
-                                                  "圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.svg)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("選一張圖片"), "",
+                                                  tr("圖片 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.svg)"))
             if not path:
                 self.shape = None                        # (the form shows what is set again)
                 return
@@ -2327,17 +2332,17 @@ class Inspector(QWidget):
             return
         w = self.widgets
         ts = list(times) if times else [edit.time_in(t_us, k["start_us"], self.fps) for k in clips]
-        names = {"image": "圖片", "video": "影片", "audio": "音訊", "text": "文字", "compound": "複合片段", "group": "群組",
-                 "filter": "濾鏡片段"}
-        kinds = sorted({("靜態元件" if project.is_static(k) else "元件") if components.of_clip(k) else
-                        "靜態片段" if project.is_static(k) else
+        names = {"image": tr("圖片"), "video": tr("影片"), "audio": tr("音訊"), "text": tr("文字"), "compound": tr("複合片段"), "group": tr("群組"),
+                 "filter": tr("濾鏡片段")}
+        kinds = sorted({(tr("靜態元件") if project.is_static(k) else tr("元件")) if components.of_clip(k) else
+                        tr("靜態片段") if project.is_static(k) else
                         names.get(k["type"], k["type"]) for k in clips})
         same = lambda vals: len(set(vals)) == 1
         if "類型" in w:
-            w["類型"].setText(kinds[0] if len(clips) == 1 else f"{len(clips)} 個片段（{'、'.join(kinds)}）")
+            w["類型"].setText(kinds[0] if len(clips) == 1 else tr("{n} 個片段（{kinds}）").format(n=len(clips), kinds=tr("、").join(kinds)))
             starts = [timecode(k["start_us"], fps) for k in clips]
             w["開始"].setText(starts[0] if same(starts) else "--")
-            lens = [f"{k['duration_us'] / US:.2f} 秒" for k in clips]
+            lens = [tr("{s} 秒").format(s=f"{k['duration_us'] / US:.2f}") for k in clips]
             w["長度"].setText(lens[0] if same(lens) else "--")
         if "content" in w:
             contents = [k["text"]["content"] for k in clips]
@@ -2431,7 +2436,7 @@ class Inspector(QWidget):
             held = {(k.get("solid") or {}).get("surface") or "" for k in clips}
             button = w["solid_surface"]
             only = held.pop() if len(held) == 1 else None
-            button.setText("--" if only is None else os.path.basename(only) if only else "選擇圖片或影片…")
+            button.setText("--" if only is None else os.path.basename(only) if only else tr("選擇圖片或影片…"))
             w["solid_surface_clear"].setEnabled(only != "")
         if "solid_advanced" in w:
             box = w["solid_advanced"]
@@ -2513,7 +2518,7 @@ class Inspector(QWidget):
             want = ids.pop() if len(ids) == 1 else None
             at = box.findData(want)
             if want and at < 0:                                  # (a path that is no longer there)
-                box.addItem("（找不到）", want)
+                box.addItem(tr("（找不到）"), want)
                 at = box.count() - 1
             box.setCurrentIndex(max(0, at))
             box.blockSignals(False)
@@ -2661,7 +2666,7 @@ class Inspector(QWidget):
         w = self.widgets
         if self.clip_ids == [clip_id] and "開始" in w:
             w["開始"].setText(timecode(start_us, fps))
-            w["長度"].setText(f"{duration_us / US:.2f} 秒")
+            w["長度"].setText(tr("{s} 秒").format(s=f"{duration_us / US:.2f}"))
 
     def _emit_now(self, signal, *args):
         self._flush()
@@ -2686,7 +2691,7 @@ class Inspector(QWidget):
         text = self.widgets[key].text()
         cur = QColor("white") if text == "--" else QColor("#" + text[7:9] + text[1:7]) if len(text) == 9 else QColor(text)
         ids = list(self.clip_ids)
-        label = {"stroke_color": "外框顏色", "shadow_color": "陰影顏色", "bg_color": "背景顏色"}.get(key, "填充顏色")
+        label = {"stroke_color": tr("外框顏色"), "shadow_color": tr("陰影顏色"), "bg_color": tr("背景顏色", "inspector")}.get(key, tr("填充顏色"))
         n = 4 if key in ("shadow_color", "bg_color") else 3          # (these can be see-through)
         col = pick_color(self, cur, label, alpha=n == 4,
                          live=lambda c: self.liveEdited.emit(ids, "text", key, rgba(c)[:n]),

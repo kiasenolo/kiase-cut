@@ -28,6 +28,7 @@ import copy
 import math
 
 from . import curves, expr
+from .i18n import tr
 
 WAVES = (("sine", "正弦"), ("triangle", "三角"), ("saw", "鋸齒"), ("square", "方波"), ("bezier", "cubic-bezier 曲線"),
          ("curve", "自訂曲線（多個點）"), ("random", "隨機（每週期換一個）"), ("noise", "平滑雜訊"))
@@ -166,5 +167,5 @@ def points(s, seconds, n=160, start=0.0, dur=None):
 
 def label(s):
     """A short description (for menus and tooltips)."""
-    rate = f"{s['rate']:g} Hz" if s["unit"] == "hz" else f"{s['rate']:g} 秒一次"
-    return f"LFO　{dict(WAVES).get(s['wave'], s['wave'])}　{rate}　{s['offset']:g} ± {s['amp']:g}"
+    rate = f"{s['rate']:g} Hz" if s["unit"] == "hz" else tr("{s} 秒一次").format(s=f"{s['rate']:g}")
+    return f"LFO　{tr(dict(WAVES).get(s['wave'], s['wave']))}　{rate}　{s['offset']:g} ± {s['amp']:g}"

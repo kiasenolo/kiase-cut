@@ -13,17 +13,18 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter
 from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
 
 from .. import fx, gpu, proxies, sysmem
+from ..i18n import N_, tr
 from . import look
 
 # (key, the name in the right-click menu, the widest text expected: the cell's width never changes with its text)
 CELLS = (
-    ("jobs", "背景工作", "預先畫格 第 000000 格 ＋3"),
-    ("frame", "單幀耗時", "快取 · 000.00 s"),
-    ("fps", "播放 fps", "000.0 / 000.0 fps"),
-    ("quality", "預覽畫質", "1/4× · 0000×0000"),
+    ("jobs", N_("背景工作"), N_("預先畫格 第 000000 格 ＋3")),
+    ("frame", N_("單幀耗時"), N_("快取 · 000.00 s")),
+    ("fps", N_("播放 fps"), "000.0 / 000.0 fps"),
+    ("quality", N_("預覽畫質"), "1/4× · 0000×0000"),
     ("renderer", "GPU / CPU", "GPU"),
-    ("memory", "記憶體", "記憶體 00.0 GB"),
-    ("cache", "RAM 預覽快取", "快取 00.0 GB / 00.0 GB"),
+    ("memory", N_("記憶體"), N_("記憶體 00.0 GB")),
+    ("cache", N_("RAM 預覽快取"), N_("快取 00.0 GB / 00.0 GB")),
 )
 DROP_ORDER = ("renderer", "memory", "quality", "cache", "fps", "frame", "jobs")     # on a narrow window, first to go
 MESSAGE_MIN = 260           # px the messages keep on the left
@@ -48,10 +49,10 @@ def frame_time(seconds):
 def frame_text(stat):
     """The 單幀 cell's text for the player's last picture (player.FrameStat, or None)."""
     if stat is None:
-        return "單幀 —"
+        return tr("單幀 —")
     if stat.cached:
-        return "快取" if stat.took is None else f"快取 · {frame_time(stat.took)}"
-    return f"單幀 {frame_time(stat.took)}"
+        return tr("快取") if stat.took is None else tr("快取 · {time}").format(time=frame_time(stat.took))
+    return tr("單幀 {time}").format(time=frame_time(stat.took))
 
 
 def rate(fps):
@@ -102,7 +103,7 @@ class StatusStrip(QWidget):
         return f, QFontMetrics(f)
 
     def cell_width(self, key):
-        sample = next(w for k, _n, w in CELLS if k == key)
+        sample = tr(next(w for k, _n, w in CELLS if k == key))
         return self._metrics()[1].horizontalAdvance(sample) + 2 * PAD
 
     def _lay_out(self):
@@ -267,27 +268,27 @@ class StatusBar(QObject):
             add(label, fraction)
         meter = self.win.sound_meter
         if meter.running:
-            add("分析聲音", meter.progress)
+            add(tr("分析聲音"), meter.progress)
         names = list(self.compiling.values())
         if names:
-            add(f"編譯 shader：{names[0]}", None)
+            add(tr("編譯 shader：{name}").format(name=names[0]), None)
         n = proxies.pending()
         if n:
-            add(f"製作代理檔（剩 {n} 個）", None)
+            add(tr("製作代理檔（剩 {n} 個）").format(n=n), None)
         worker = self.win.player.worker
         mixer = getattr(worker, "mixer", None)
         n = mixer.pending() if mixer is not None else 0
         if n:
-            add(f"讀取聲音（剩 {n} 個）", None)
+            add(tr("讀取聲音（剩 {n} 個）").format(n=n), None)
         filling = worker.filling
         if filling is not None:
             frame, done, total = filling
-            out.append((f"預先畫格 第 {frame} 格", done / total if total else None))
+            out.append((tr("預先畫格 第 {n} 格").format(n=frame), done / total if total else None))
         warm = getattr(self.win, "prewarm", None)
         progress = warm.progress() if warm is not None else None
         if progress is not None:
             done, total = progress
-            add("預熱 shader", done / total)
+            add(tr("預熱 shader"), done / total)
         return out
 
     # -- the cells ----------------------------------------------------------------------------------------
@@ -321,7 +322,7 @@ class StatusBar(QObject):
             strip.set("jobs", "")
         stat = worker.stat
         if worker.locked:
-            strip.set("frame", "預覽已鎖定", colour=WARN)
+            strip.set("frame", tr("預覽已鎖定"), colour=WARN)
         else:
             strip.set("frame", frame_text(stat))
         if win.proj is None:
@@ -335,11 +336,11 @@ class StatusBar(QObject):
         strip.set("renderer", ("GPU" if (stat.gpu if stat is not None else gpu.enabled) else "CPU"))
         if "memory" not in strip.hidden:
             self._look_at_memory()
-        strip.set("memory", "記憶體 —" if self.memory is None else f"記憶體 {sysmem.gb(self.memory)}")
+        strip.set("memory", tr("記憶體 —") if self.memory is None else tr("記憶體 {size}").format(size=sysmem.gb(self.memory)))
         if worker.cache_on and not worker.exporting:
-            strip.set("cache", f"快取 {sysmem.gb(worker.cache.bytes)} / {sysmem.gb(worker.cache.limit)}")
+            strip.set("cache", tr("快取 {used} / {limit}").format(used=sysmem.gb(worker.cache.bytes), limit=sysmem.gb(worker.cache.limit)))
         else:
-            strip.set("cache", "快取 匯出中停用" if worker.exporting else "快取 關閉", colour=DIM)
+            strip.set("cache", tr("快取 匯出中停用") if worker.exporting else tr("快取 關閉"), colour=DIM)
 
     def _fit(self):
         self.strip.set_room(max(0, self.bar.width() - MESSAGE_MIN))
@@ -361,10 +362,10 @@ class StatusBar(QObject):
 
     def visibility_menu(self):
         m = QMenu(self.win)
-        title = m.addAction("顯示的格子")
+        title = m.addAction(tr("顯示的格子"))
         title.setEnabled(False)
         for key, name, _w in CELLS:
-            a = m.addAction(name)
+            a = m.addAction(tr(name))
             a.setCheckable(True)
             a.setChecked(key not in self.strip.hidden)
             a.toggled.connect(lambda on, k=key: self.show_cell(k, on))
@@ -398,24 +399,24 @@ class StatusBar(QObject):
         for text, _f in jobs:
             self._add(m, text)
         if not jobs:
-            self._add(m, "目前沒有背景工作")
+            self._add(m, tr("目前沒有背景工作"))
 
     def _menu_frame(self, m):
         worker = self.win.player.worker
-        self._add(m, "重新計算目前這一格", lambda _on: worker.recompute_frame(),
+        self._add(m, tr("重新計算目前這一格"), lambda _on: worker.recompute_frame(),
                   enabled=self.win.proj is not None and not self.win.playing)
         m.addSeparator()
         recent = worker.recent
         if recent is None:
-            self._add(m, "還沒有重新計算過的格")
+            self._add(m, tr("還沒有重新計算過的格"))
         else:
             n, mean, worst = recent
-            self._add(m, f"最近 {n} 格平均 {frame_time(mean)}")
-            self._add(m, f"最近 {n} 格最慢 {frame_time(worst)}")
+            self._add(m, tr("最近 {n} 格平均 {time}").format(n=n, time=frame_time(mean)))
+            self._add(m, tr("最近 {n} 格最慢 {time}").format(n=n, time=frame_time(worst)))
 
     def _menu_fps(self, m):
         from .player import RATES
-        self._add(m, "播放速度")
+        self._add(m, tr("播放速度"))
         for r in RATES:
             self._add(m, f"{r:g}×", lambda _on, r=r: self.win.set_play_rate(r), checked=self.win.player.worker.rate == r)
 
@@ -425,9 +426,9 @@ class StatusBar(QObject):
             self._add(m, box.itemText(i), lambda _on, i=i: box.setCurrentIndex(i), checked=box.currentIndex() == i)
 
     def _menu_renderer(self, m):
-        self._add(m, "GPU 加速", self.set_gpu, checked=gpu.enabled)
+        self._add(m, tr("GPU 加速"), self.set_gpu, checked=gpu.enabled)
         m.addSeparator()
-        self._add(m, "開啟設定…", lambda _on: self.win.open_settings())
+        self._add(m, tr("開啟設定…"), lambda _on: self.win.open_settings())
 
     def set_gpu(self, on):
         """設定 > GPU 加速, from here: the picture is drawn again with it."""
@@ -437,18 +438,18 @@ class StatusBar(QObject):
             self.win.seek(self.win.pos)
 
     def _menu_memory(self, m):
-        self._add(m, "清除專案緩存…", lambda _on: self.win.clear_project_cache(), enabled=self.win.proj is not None)
+        self._add(m, tr("清除專案緩存…"), lambda _on: self.win.clear_project_cache(), enabled=self.win.proj is not None)
         m.addSeparator()
-        self._add(m, "開啟設定…", lambda _on: self.win.open_settings())
+        self._add(m, tr("開啟設定…"), lambda _on: self.win.open_settings())
 
     def _menu_cache(self, m):
         v = self.win.ram_cache_settings()
-        self._add(m, "清除 RAM 預覽", lambda _on: self.win.player.worker.clear_cache())
+        self._add(m, tr("清除 RAM 預覽"), lambda _on: self.win.player.worker.clear_cache())
         m.addSeparator()
-        self._add(m, "啟用 RAM 預覽快取", lambda on: self.set_ram("ram_cache", on), checked=v["ram_cache"])
-        self._add(m, "停下時預先畫格", lambda on: self.set_ram("ram_idle", on), checked=v["ram_idle"], enabled=v["ram_cache"])
+        self._add(m, tr("啟用 RAM 預覽快取"), lambda on: self.set_ram("ram_cache", on), checked=v["ram_cache"])
+        self._add(m, tr("停下時預先畫格"), lambda on: self.set_ram("ram_idle", on), checked=v["ram_idle"], enabled=v["ram_cache"])
         m.addSeparator()
-        self._add(m, "上限（系統記憶體）")
+        self._add(m, tr("上限（系統記憶體）"))
         for share in sorted(set(SHARES) | {v["ram_share"]}):
             self._add(m, f"{share}%", lambda _on, s=share: self.set_ram("ram_share", s),
                       checked=v["ram_share"] == share, enabled=v["ram_cache"])

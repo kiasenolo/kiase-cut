@@ -3,6 +3,8 @@ whatever the field's own style sheet shows (a colour button's colour) stays."""
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QFrame
 
+from ..i18n import tr
+
 
 class _Outline(QFrame):
     def __init__(self, field):
@@ -39,7 +41,7 @@ def mark(field, name):
         frame = _Outline(field)
     elif frame.isHidden():
         frame.said = field.toolTip()
-    field.setToolTip(f"綁定全局參數：{name}（右鍵可以解除）")
+    field.setToolTip(tr("綁定全局參數：{name}（右鍵可以解除）").format(name=name))
     frame.setGeometry(field.rect())
     frame.show()
     frame.raise_()

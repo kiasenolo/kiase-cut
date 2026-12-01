@@ -11,6 +11,7 @@ from PySide6.QtCore import QModelIndex, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QListView, QListWidget, QPushButton,
                                QStackedWidget, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
                                QVBoxLayout, QWidget)
+from ..i18n import tr
 
 SETTINGS = ("KiaseCut", "KiaseCut")
 
@@ -33,7 +34,7 @@ def toggle_button(mode, on_change):
 
     def show(grid):
         b.setText("☰" if grid else "▦")
-        b.setToolTip("切換成列表檢視" if grid else "切換成網格檢視")
+        b.setToolTip(tr("切換成列表檢視") if grid else tr("切換成網格檢視"))
     b.setChecked(mode == "grid")
     show(mode == "grid")
     b.toggled.connect(lambda on: (show(on), on_change("grid" if on else "list")))
@@ -137,7 +138,7 @@ class TreeView(QWidget):
         self.crumb = QWidget()
         cl = QHBoxLayout(self.crumb)
         cl.setContentsMargins(0, 0, 0, 0)
-        up = QPushButton("上一層")
+        up = QPushButton(tr("上一層"))
         self.where = QLabel()
         self.where.setStyleSheet("color: #9a9aa0;")
         cl.addWidget(up)

@@ -4,6 +4,7 @@ kinds the picker takes). The window says what is under the click (MainWindow.med
 click on nothing it can use, a right click or Esc ends it without a choice."""
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QApplication, QPushButton
+from ..i18n import tr
 
 _active = None
 
@@ -28,8 +29,8 @@ class TargetPick(QObject):
         self.button.setChecked(True)
         QApplication.instance().installEventFilter(self)
         QApplication.setOverrideCursor(Qt.CrossCursor)
-        what = "、".join({"image": "圖片", "video": "影片", "compound": "複合片段"}[k] for k in self.kinds)
-        win.statusBar().showMessage(f"點一下要用的{what}：素材庫、Library 或時間線上的片段（Esc 取消）")
+        what = tr("、").join({"image": tr("圖片", "what"), "video": tr("影片", "what"), "compound": tr("複合片段", "what")}[k] for k in self.kinds)
+        win.statusBar().showMessage(tr("點一下要用的{what}：素材庫、Library 或時間線上的片段（Esc 取消）").format(what=what))
 
     def stop(self):
         global _active
@@ -62,7 +63,7 @@ class TargetPick(QObject):
         if got:
             self.on_pick(got)
         elif win is not None:
-            win.statusBar().showMessage("那裡沒有可以用的來源", 3000)
+            win.statusBar().showMessage(tr("那裡沒有可以用的來源"), 3000)
         return True                                      # (the click picks; it does nothing else)
 
 
@@ -73,7 +74,7 @@ def pick_button(kinds, on_pick):
     b.setCheckable(True)
     b.setFixedWidth(28)
     b.setFocusPolicy(Qt.NoFocus)
-    b.setToolTip("點選來源：按一下，再點素材庫、Library 或時間線上的片段")
+    b.setToolTip(tr("點選來源：按一下，再點素材庫、Library 或時間線上的片段"))
     picker = TargetPick(kinds, on_pick, b)
     b.clicked.connect(lambda _on: picker.stop() if _active is picker else picker.start())
     return b

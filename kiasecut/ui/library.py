@@ -11,14 +11,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QPushButt
                                QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
 from .. import svgimage
+from ..i18n import N_, tr
 from . import inplace
 from .menukeys import Menu
 from .viewmode import TreeView
 
 MIME = "application/x-kiasecut-media"
 ROLE_ID = Qt.UserRole
-KIND_NAMES = {"image": "圖片", "video": "影片", "audio": "音訊", "filter": "濾鏡", "textstyle": "文字樣式",
-              "compound": "複合片段"}
+KIND_NAMES = {"image": N_("圖片"), "video": N_("影片"), "audio": N_("音訊"), "filter": N_("濾鏡"), "textstyle": N_("文字樣式"),
+              "compound": N_("複合片段")}
 
 
 THUMB = (80, 48)
@@ -171,7 +172,7 @@ class Tree(QTreeWidget):
 
     def __init__(self):
         super().__init__()
-        self.setHeaderLabels(["名稱", "類型", "長度"])
+        self.setHeaderLabels([tr("名稱"), tr("類型"), tr("長度")])
         self.setColumnWidth(0, 180)
         self.setIconSize(QSize(40, 24))
         self.setDragEnabled(True)
@@ -258,7 +259,7 @@ class LibraryPanel(QWidget):
     revealRequested = Signal(object)          # item / folder id, or None for the Media folder itself
     collectRequested = Signal()               # copy the media from outside the Media folder into it
 
-    def __init__(self, parent=None, import_label="匯入素材", view_key="media"):
+    def __init__(self, parent=None, import_label=N_("匯入素材"), view_key="media"):
         super().__init__(parent)
         self.extra_menu = None                  # fn(menu, ident or None): more context menu entries
         self.setMinimumWidth(240)
@@ -270,16 +271,16 @@ class LibraryPanel(QWidget):
         lay.addWidget(self.head)
         bar = QHBoxLayout()
         for label, fn in ((import_label, lambda: self.importRequested.emit(self.current_folder())),
-                          ("新資料夾", lambda: self.newFolderRequested.emit(self.current_folder())),
-                          ("開啟資料夾", lambda: self.revealRequested.emit(None))):
-            b = QPushButton(label)
+                          (N_("新資料夾"), lambda: self.newFolderRequested.emit(self.current_folder())),
+                          (N_("開啟資料夾"), lambda: self.revealRequested.emit(None))):
+            b = QPushButton(tr(label))
             b.clicked.connect(fn)
             bar.addWidget(b)
         lay.addLayout(bar)
         self.bar = bar
         self.bar2 = QHBoxLayout()               # a second row for panels with more buttons
         lay.addLayout(self.bar2)
-        self.collect_btn = QPushButton("將不在素材資料夾的素材複製到素材資料夾")
+        self.collect_btn = QPushButton(tr("將不在素材資料夾的素材複製到素材資料夾"))
         self.collect_btn.clicked.connect(self.collectRequested)
         self.collect_btn.hide()                 # shown while some media sit elsewhere: set_external()
         lay.addWidget(self.collect_btn)
@@ -306,7 +307,7 @@ class LibraryPanel(QWidget):
     def set_external(self, n):
         """n media files used from outside the Media folder: the copy button shows while n > 0."""
         self.collect_btn.setVisible(n > 0)
-        self.collect_btn.setToolTip(f"{n} 個素材不在素材資料夾裡（原檔不會被動到）")
+        self.collect_btn.setToolTip(tr("{n} 個素材不在素材資料夾裡（原檔不會被動到）").format(n=n))
 
     def current_folder(self):
         it = self.tree.currentItem()
@@ -352,7 +353,7 @@ class LibraryPanel(QWidget):
             rest = []
             for f in pending:
                 if f["parent"] is None or f["parent"] in nodes:
-                    node = QTreeWidgetItem([f["name"], "資料夾", ""])
+                    node = QTreeWidgetItem([f["name"], tr("資料夾"), ""])
                     node.setData(0, ROLE_ID, f["id"])
                     node.setIcon(0, self.style().standardIcon(QStyle.SP_DirIcon))
                     (nodes[f["parent"]].addChild(node) if f["parent"] else self.tree.addTopLevelItem(node))
@@ -363,7 +364,7 @@ class LibraryPanel(QWidget):
                 break
             pending = rest
         for it in sorted(lib.get("items", []), key=lambda i: i["name"]):
-            node = QTreeWidgetItem([it["name"], KIND_NAMES.get(it["kind"], it["kind"]), fmt_dur(it.get("duration_us"))])
+            node = QTreeWidgetItem([it["name"], tr(KIND_NAMES.get(it["kind"], it["kind"]), "library"), fmt_dur(it.get("duration_us"))])
             node.setData(0, ROLE_ID, it["id"])
             node.setIcon(0, self._icon(it))
             node.setToolTip(0, it["path"])
@@ -427,13 +428,13 @@ class LibraryPanel(QWidget):
         if node is not None:
             ident = node.data(0, ROLE_ID)
             if not ident.startswith("f"):
-                menu.addAction("加到播放頭位置", lambda: self.addRequested.emit(ident))
-            menu.addAction("重新命名…", lambda: (inplace.item_hint(self.tree, node), self.renameRequested.emit(ident)))
-            menu.addAction("刪除（移到資源回收筒）", lambda: self.deleteRequested.emit(self.delete_targets(node)))
-            menu.addAction("在檔案總管中顯示", lambda: self.revealRequested.emit(ident))
+                menu.addAction(tr("加到播放頭位置"), lambda: self.addRequested.emit(ident))
+            menu.addAction(tr("重新命名…"), lambda: (inplace.item_hint(self.tree, node), self.renameRequested.emit(ident)))
+            menu.addAction(tr("刪除（移到資源回收筒）"), lambda: self.deleteRequested.emit(self.delete_targets(node)))
+            menu.addAction(tr("在檔案總管中顯示"), lambda: self.revealRequested.emit(ident))
             menu.addSeparator()
-        menu.addAction("新資料夾", lambda: self.newFolderRequested.emit(self.current_folder()))
-        menu.addAction("匯入素材…", lambda: self.importRequested.emit(self.current_folder()))
+        menu.addAction(tr("新資料夾"), lambda: self.newFolderRequested.emit(self.current_folder()))
+        menu.addAction(tr("匯入素材…"), lambda: self.importRequested.emit(self.current_folder()))
         if self.extra_menu:
             menu.addSeparator()
             self.extra_menu(menu, node.data(0, ROLE_ID) if node is not None else None)

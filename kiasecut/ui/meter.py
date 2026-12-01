@@ -11,6 +11,7 @@ import time
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QLabel, QSlider, QVBoxLayout, QHBoxLayout, QWidget
+from ..i18n import tr
 
 DB_LO, DB_HI = -60.0, 6.0
 HOLD_S, FALL_DB_S = 1.2, 30.0
@@ -112,7 +113,7 @@ class MeterPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         lay.setSpacing(3)
-        title = QLabel("輸出")
+        title = QLabel(tr("輸出"))
         title.setAlignment(Qt.AlignCenter)
         title.setStyleSheet("color: #9a9aa0;")
         lay.addWidget(title)
@@ -122,7 +123,7 @@ class MeterPanel(QWidget):
         self.fader = Fader(Qt.Vertical)
         self.fader.setRange(round(FADER_LO * 10), round(FADER_HI * 10))
         self.fader.setValue(0)
-        self.fader.setToolTip("主音量（預覽和匯出都會套用）；按兩下回到 0 dB")
+        self.fader.setToolTip(tr("主音量（預覽和匯出都會套用）；按兩下回到 0 dB"))
         self.fader.valueChanged.connect(self._moved)
         self.fader.sliderReleased.connect(lambda: self.masterChanged.emit(self.gain(), True))
         row.addWidget(self.bars, 1)

@@ -18,6 +18,7 @@ import copy
 import math
 
 from . import curves, expr
+from .i18n import N_, tr
 
 MODES = (("direct", "直接（原值）"), ("linear", "線性（最小值 - 最大值）"), ("bezier", "cubic-bezier 曲線"),
          ("curve", "自訂曲線（多個點）"), ("js", "JavaScript 表達式"))
@@ -108,8 +109,9 @@ def renamed(m, old, new):
 def label(m):
     """A short description of a mapping (for menus and tooltips)."""
     if m["mode"] == "direct":
-        return "直接"
+        return tr("直接")
     span = f"{m['in'][0]:g}–{m['in'][1]:g} → {m['out'][0]:g}–{m['out'][1]:g}"
     if m["mode"] == "js":
         return f"JavaScript　{span}"
-    return {"linear": "線性　", "curve": "自訂曲線　"}.get(m["mode"], "cubic-bezier　") + span
+    name = {"linear": N_("線性"), "curve": N_("自訂曲線")}.get(m["mode"], "cubic-bezier")
+    return f"{tr(name)}　{span}"

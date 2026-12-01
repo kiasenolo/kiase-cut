@@ -4,10 +4,11 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from .. import userlib
+from ..i18n import N_, tr
 from .library import LibraryPanel
 
-IMPORT_LABELS = {"videos": "加入影片", "images": "加入圖片", "sounds": "加入音效", "filters": "加入檔案",
-                 "textstyles": "加入檔案", "compounds": "加入檔案", "presets": "加入檔案"}
+IMPORT_LABELS = {"videos": N_("加入影片"), "images": N_("加入圖片"), "sounds": N_("加入音效"), "filters": N_("加入檔案"),
+                 "textstyles": N_("加入檔案"), "compounds": N_("加入檔案"), "presets": N_("加入檔案")}
 
 
 class UserLibraryPanel(QWidget):
@@ -28,8 +29,8 @@ class UserLibraryPanel(QWidget):
         self.head = QLabel("")
         self.head.setStyleSheet("color: #9a9aa0;")
         self.head.setWordWrap(True)
-        gear = QPushButton("設定…")
-        gear.setToolTip("Library 的位置和其他設定")
+        gear = QPushButton(tr("設定…"))
+        gear.setToolTip(tr("Library 的位置和其他設定"))
         gear.clicked.connect(self.settingsRequested)
         head.addWidget(self.head, 1)
         head.addWidget(gear)
@@ -43,41 +44,41 @@ class UserLibraryPanel(QWidget):
             panel = LibraryPanel(import_label=IMPORT_LABELS[key], view_key="library_" + key)
             panel.head.hide()
             self.panels[key] = panel
-            self.tabs.addTab(panel, title)
+            self.tabs.addTab(panel, tr(title, "library"))
         # things only some categories have
         f = self.panels["filters"]
-        b = QPushButton("新增濾鏡")
-        b.setToolTip("用範本建立一個新的 .glsl 濾鏡檔")
+        b = QPushButton(tr("新增濾鏡"))
+        b.setToolTip(tr("用範本建立一個新的 .glsl 濾鏡檔"))
         b.clicked.connect(lambda: self.newFilterRequested.emit(f.current_folder()))
         f.bar2.addWidget(b)
-        for text, tip, sig in (("說明", "濾鏡的寫法、參數與範例", self.docRequested),
-                               ("檢查", "編譯所有濾鏡，列出有錯的", self.checkRequested)):
+        for text, tip, sig in ((tr("說明"), tr("濾鏡的寫法、參數與範例"), self.docRequested),
+                               (tr("檢查"), tr("編譯所有濾鏡，列出有錯的"), self.checkRequested)):
             x = QPushButton(text)
             x.setToolTip(tip)
             x.clicked.connect(sig)
             f.bar2.addWidget(x)
         t = self.panels["textstyles"]
-        b = QPushButton("存目前文字")
-        b.setToolTip("把選取的文字片段的字體、顏色等存成樣式")
+        b = QPushButton(tr("存目前文字"))
+        b.setToolTip(tr("把選取的文字片段的字體、顏色等存成樣式"))
         b.clicked.connect(lambda: self.saveStyleRequested.emit(t.current_folder()))
         t.bar2.addWidget(b)
         k = self.panels["compounds"]
-        b = QPushButton("存選取的複合片段")
-        b.setToolTip("把時間軸上選取的複合片段（連同它用到的東西）存進 Library，在任何專案都能用：\n"
-                     "拖到時間軸上，或在「複合片段」分頁按右鍵 > 存到 Library")
+        b = QPushButton(tr("存選取的複合片段"))
+        b.setToolTip(tr("把時間軸上選取的複合片段（連同它用到的東西）存進 Library，在任何專案都能用：\n"
+                     "拖到時間軸上，或在「複合片段」分頁按右鍵 > 存到 Library"))
         b.clicked.connect(lambda: self.saveCompoundRequested.emit(k.current_folder()))
         k.bar2.addWidget(b)
         f = self.panels["presets"]
-        b = QPushButton("存選取片段的效果")
-        b.setToolTip("把時間軸上選取的片段身上所有的效果（設定、關鍵幀、範圍都一起）存成一個預設；\n"
-                     "之後拖到片段上、按兩下或按右鍵就能一次套用")
+        b = QPushButton(tr("存選取片段的效果"))
+        b.setToolTip(tr("把時間軸上選取的片段身上所有的效果（設定、關鍵幀、範圍都一起）存成一個預設；\n"
+                     "之後拖到片段上、按兩下或按右鍵就能一次套用"))
         b.clicked.connect(lambda: self.savePresetRequested.emit(f.current_folder()))
         f.bar2.addWidget(b)
         lay.addWidget(self.tabs, 1)
         self.setMinimumWidth(260)
 
     def set_root(self, root):
-        self.head.setText("Library：" + root)
+        self.head.setText(tr("Library：{root}").format(root=root))
         self.head.setToolTip(root)
 
     def show_category(self, key):

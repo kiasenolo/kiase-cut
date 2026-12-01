@@ -29,6 +29,7 @@ import numpy as np
 from PIL import Image
 
 from . import assets, curves, fonts, masks, normalize, project, svgimage, textlayout, textvars
+from .i18n import tr
 
 US = 1_000_000
 TEXT_LAYOUT_FIELDS = ("color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
@@ -130,8 +131,9 @@ def audio_streams(p):
 def stream_label(streams, n):
     """音軌 n+1, with its name, language and channels when it has them."""
     s = streams[n]
-    extra = [x for x in (s["title"], s["lang"], f"{s['channels']} 聲道" if s["channels"] else "") if x]
-    return f"音軌 {n + 1}" + (f"：{'，'.join(extra)}" if extra else "")
+    extra = [x for x in (s["title"], s["lang"], tr("{n} 聲道").format(n=s["channels"]) if s["channels"] else "") if x]
+    name = tr("音軌 {n}").format(n=n + 1)
+    return tr("{name}：{what}").format(name=name, what=tr("，").join(extra)) if extra else name
 
 
 def audio_stream(c):

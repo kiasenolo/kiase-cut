@@ -7,8 +7,9 @@ the user's own ones, with tabs when a kind has several of the Library's categori
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QTabWidget, QVBoxLayout,
                                QWidget)
+from ..i18n import N_, tr
 
-SOURCES = (("project", "本專案"), ("mine", "我的 Library"), ("builtin", "內建"))
+SOURCES = (("project", N_("本專案")), ("mine", N_("我的 Library")), ("builtin", N_("內建")))
 
 
 class SourceBrowser(QWidget):
@@ -31,11 +32,11 @@ class SourceBrowser(QWidget):
         for s, title in SOURCES:
             if s not in self.pages:
                 continue
-            b = QPushButton(title)
+            b = QPushButton(tr(title))
             b.setObjectName("sourcebtn")
             b.setCheckable(True)
-            b.setToolTip({"project": "這個專案裡的", "mine": "你自己的 Library：每個專案都能用",
-                          "builtin": "KiaseCut 本身帶的"}[s])
+            b.setToolTip({"project": tr("這個專案裡的"), "mine": tr("你自己的 Library：每個專案都能用"),
+                          "builtin": tr("KiaseCut 本身帶的")}[s])
             b.clicked.connect(lambda _=False, s=s: self.set_source(s))
             self.group.addButton(b)
             self.buttons[s] = b
@@ -78,8 +79,8 @@ class MinePage(QWidget):
         self.head = QLabel("")
         self.head.setStyleSheet("color: #9a9aa0;")
         self.head.setWordWrap(True)
-        gear = QPushButton("設定…")
-        gear.setToolTip("Library 的位置和其他設定")
+        gear = QPushButton(tr("設定…"))
+        gear.setToolTip(tr("Library 的位置和其他設定"))
         gear.clicked.connect(settings_cb)
         head.addWidget(self.head, 1)
         head.addWidget(gear)
@@ -97,7 +98,7 @@ class MinePage(QWidget):
             lay.addWidget(self.tabs, 1)
 
     def set_root(self, root):
-        self.head.setText("Library：" + root)
+        self.head.setText(tr("Library：{root}").format(root=root))
         self.head.setToolTip(root)
 
     def show_category(self, key):

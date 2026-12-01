@@ -14,7 +14,7 @@ from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QDragEnterEvent, QDropEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox  # noqa: E402
 
-from kiasecut import edit  # noqa: E402
+from kiasecut import edit, fx  # noqa: E402
 from kiasecut.ui.effects_panel import EffectsPanel  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from kiasecut.ui.vfx_panel import FX_MIME, effect_mime  # noqa: E402
@@ -56,6 +56,16 @@ class EffectBatchTests(unittest.TestCase):
             for ref in ("builtin:blur", "builtin:invert"):
                 edit.add_effect(self.p, cid, ref)
             edit.set_param(self.p, cid, "fx:" + effects(self.p, cid)[0]["id"], "radius", r)
+
+    def test_a_filters_own_kind_is_not_taken_for_a_masks(self):
+        for ref in ("builtin:blur", "builtin:oil_paint"):                # (their 類型 is a parameter "kind")
+            edit.add_effect(self.p, "c1", ref)
+            e = effects(self.p, "c1")[-1]
+            choice = next(q for q in fx.get(ref).params if q.name == "kind").items[0]
+            edit.set_param(self.p, "c1", "fx:" + e["id"], "kind", choice)
+            self.assertEqual(effects(self.p, "c1")[-1]["params"]["kind"], choice)
+        with self.assertRaises(edit.EditError):                          # (a mask's still is checked)
+            edit.set_param(self.p, "c1", "mask", "kind", "no such mask")
 
     def test_add_for_a_multi_selection(self):
         got = []

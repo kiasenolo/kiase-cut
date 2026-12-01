@@ -1213,7 +1213,7 @@ def _coerce(value):
 
 
 def _check_choice(c, group, key, value):
-    if key == "kind" and value not in MASK_KINDS:
+    if key == "kind" and not group.startswith("fx:") and value not in MASK_KINDS:     # (模糊 and 油畫 have a 類型 "kind" too)
         raise EditError(f"unknown mask {value}")
     if key == "align" and group == "text" and value not in TEXT_ALIGNS:
         raise EditError(f"unknown text alignment {value}")

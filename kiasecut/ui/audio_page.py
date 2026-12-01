@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
                                QVBoxLayout, QWidget)
 
 from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, userlib
+from ..i18n import N_, tr
 from . import icons, inplace, linkmark, look, sound_follow
 from .mixer_routing import BAND, Cables, Knob
 from .sound_node_editor import SoundNodeEditor
@@ -120,13 +121,20 @@ def _moves(e):
 def effect_menu(parent, chosen):
     """新增效果's menu, by category; chosen(kind)."""
     menu = Menu(parent)
-    menu.addAction(soundfx.GRAPH_TITLE + "（用節點組合）", lambda: chosen(soundfx.GRAPH))
+    menu.addAction(tr("{name}（用節點組合）").format(name=tr(soundfx.GRAPH_TITLE)), lambda: chosen(soundfx.GRAPH))
     menu.addSeparator()
     for title, kinds in soundfx.CATEGORIES:
-        sub = menu.addMenu(title)
+        sub = menu.addMenu(tr(title))
         for kind in kinds:
-            sub.addAction(soundfx.EFFECTS[kind]["title"], lambda kind=kind: chosen(kind))
+            sub.addAction(tr(soundfx.EFFECTS[kind]["title"]), lambda kind=kind: chosen(kind))
     return menu
+
+
+def effect_title(e):
+    """What an effect is called on screen: a name the user gave it stays as written."""
+    if e.get("effect") == soundfx.GRAPH and e.get("name"):
+        return e["name"]
+    return tr(soundfx.title(e))
 
 
 # -- one effect in the chain panel ----------------------------------------------------------------
@@ -146,33 +154,33 @@ class EffectBox(QFrame):
         head.setSpacing(2)
         self.on = QCheckBox()
         self.on.setFocusPolicy(Qt.NoFocus)
-        self.on.setToolTip("啟用")
+        self.on.setToolTip(tr("啟用"))
         self.on.clicked.connect(lambda on: page.edit("啟用聲音效果" if on else "停用聲音效果",
                                                      soundedit.set_enabled, self.eid, on))
         head.addWidget(self.on)
-        self.title = QPushButton(("▾ " if self.eid not in page.folded else "▸ ") + soundfx.title(effect))
+        self.title = QPushButton(("▾ " if self.eid not in page.folded else "▸ ") + effect_title(effect))
         self.title.setStyleSheet("QPushButton { text-align: left; border: none; background: transparent; font-weight: 600; }")
         self.title.setFocusPolicy(Qt.NoFocus)
         self.title.clicked.connect(lambda: page.fold(self.eid))
         head.addWidget(self.title, 1)
-        for text, tip, to, ok in (("↑", "往前移", index - 1, index > 0), ("↓", "往後移", index + 1, index < count - 1)):
-            b = small_button(text, tip)
+        for text, tip, to, ok in (("↑", N_("往前移"), index - 1, index > 0), ("↓", N_("往後移"), index + 1, index < count - 1)):
+            b = small_button(text, tr(tip))
             b.setEnabled(ok)
             b.clicked.connect(lambda _c=False, to=to: page.edit("調整聲音效果順序", soundedit.move_effect, self.eid, to))
             head.addWidget(b)
-        x = small_button("✕", "移除")
+        x = small_button("✕", tr("移除"))
         x.clicked.connect(lambda: page.edit("移除聲音效果", soundedit.remove_effect, self.eid))
         head.addWidget(x)
         lay.addLayout(head)
         if self.kind == soundfx.GRAPH:
             if self.eid not in page.folded:
-                b = QPushButton("編輯節點圖")
+                b = QPushButton(tr("編輯節點圖"))
                 b.setFocusPolicy(Qt.NoFocus)
                 b.clicked.connect(lambda: page.open_graph(self.eid))
                 lay.addWidget(b)
             return
         if self.spec is None:
-            lay.addWidget(QLabel("這個版本沒有這個效果"))
+            lay.addWidget(QLabel(tr("這個版本沒有這個效果")))
             return
         if self.eid in page.folded:
             return
@@ -199,7 +207,7 @@ class EffectBox(QFrame):
             bands.setSpacing(2)
             self.band_buttons = []
             for i in range(1, soundfx.EQ_BANDS + 1):
-                b = small_button(str(i), f"頻段 {i}", width=0)
+                b = small_button(str(i), tr("頻段 {n}").format(n=i), width=0)
                 b.clicked.connect(lambda _c=False, i=i: page.pick_band(self.eid, i))
                 bands.addWidget(b)
                 self.band_buttons.append(b)
@@ -207,10 +215,10 @@ class EffectBox(QFrame):
         self.side = None
         if self.spec.get("side"):
             row = QHBoxLayout()
-            row.addWidget(QLabel("側鏈來源"))
+            row.addWidget(QLabel(tr("側鏈來源")))
             self.side = QComboBox()
             self.side.setFocusPolicy(Qt.NoFocus)
-            self.side.setToolTip("偵測哪裡的音量（例如：選人聲，讓這裡在人聲出現時壓低）")
+            self.side.setToolTip(tr("偵測哪裡的音量（例如：選人聲，讓這裡在人聲出現時壓低）"))
             self.side.activated.connect(lambda i: page.edit("側鏈來源", soundedit.set_side, self.eid,
                                                             self.side.itemData(i)))
             row.addWidget(self.side, 1)
@@ -220,7 +228,7 @@ class EffectBox(QFrame):
         grid.setVerticalSpacing(2)
         for r, p in enumerate(page.visible_params(effect)):
             name = p["name"]
-            label = QLabel(p["label"])
+            label = QLabel(tr(p["label"]))
             grid.addWidget(label, r, 0)
             if p.get("choices"):
                 if p["choices"] == ["關", "開"]:
@@ -228,7 +236,7 @@ class EffectBox(QFrame):
                     box.clicked.connect(lambda on, name=name: self.choose(name, int(on)))
                 else:
                     box = QComboBox()
-                    box.addItems(p["choices"])
+                    box.addItems([tr(c) for c in p["choices"]])      # (the choice is stored as its number)
                     box.activated.connect(lambda i, name=name: self.choose(name, i))
                 box.setFocusPolicy(Qt.NoFocus)
                 grid.addWidget(box, r, 1, 1, 2)
@@ -248,7 +256,7 @@ class EffectBox(QFrame):
             spin.setFixedWidth(92)
             spin.edited.connect(lambda v, p=p: self.write(p, v))
             grid.addWidget(spin, r, 2)
-            key = small_button("◇", "在播放頭加上 / 移除關鍵幀")
+            key = small_button("◇", tr("在播放頭加上 / 移除關鍵幀"))
             key.clicked.connect(lambda _c=False, name=name: self.toggle_key(name))
             grid.addWidget(key, r, 3)
             self.rows[name] = (spin, slider, key)
@@ -261,9 +269,9 @@ class EffectBox(QFrame):
     def param_menu(self, p, at):
         menu = Menu(self)
         page = self.page
-        menu.addAction("重設為預設值", lambda: page.edit("重設參數", soundedit.reset_param, self.eid, p["name"]))
+        menu.addAction(tr("重設為預設值"), lambda: page.edit("重設參數", soundedit.reset_param, self.eid, p["name"]))
         if page.time() is not None:
-            menu.addAction("加上 / 移除關鍵幀", lambda: self.toggle_key(p["name"]))
+            menu.addAction(tr("加上 / 移除關鍵幀"), lambda: self.toggle_key(p["name"]))
         sound_follow.add_items(menu, page, page.target, self.eid, p, page.time())
         menu.exec(at)
 
@@ -298,7 +306,7 @@ class EffectBox(QFrame):
         if isinstance(self.visual, (Response, Dynamics)):
             self.visual.set_values(values)
         if getattr(self, "side", None) is not None:
-            entries = [("", "自己")] + soundedit.side_sources(self.page.level(), self.page.target)
+            entries = [("", tr("自己"))] + soundedit.side_sources(self.page.level(), self.page.target)
             if [self.side.itemData(i) for i in range(self.side.count())] != [i for i, _ in entries] or \
                     [self.side.itemText(i) for i in range(self.side.count())] != [n for _, n in entries]:
                 self.side.clear()
@@ -347,11 +355,11 @@ class ChainPanel(QWidget):
         self.title = QLabel("")
         self.title.setObjectName("crumb")
         head.addWidget(self.title, 1)
-        self.add = QPushButton("＋ 新增效果")
+        self.add = QPushButton(tr("＋ 新增效果"))
         self.add.setFocusPolicy(Qt.NoFocus)
         self.add.clicked.connect(lambda: effect_menu(self, page.add_effect).exec(
             self.add.mapToGlobal(self.add.rect().bottomLeft())))
-        self.presets = QPushButton("預設")
+        self.presets = QPushButton(tr("預設", "preset"))
         self.presets.setFocusPolicy(Qt.NoFocus)
         self.presets.clicked.connect(lambda: page.preset_menu(self.presets.mapToGlobal(self.presets.rect().bottomLeft())))
         head.addWidget(self.presets)
@@ -383,7 +391,7 @@ class ChainPanel(QWidget):
         why = dsp.error()
         self.warning.setVisible(bool(why))
         if why:
-            self.warning.setText("聲音效果函式庫無法使用，效果不會作用：" + why.splitlines()[0])
+            self.warning.setText(tr("聲音效果函式庫無法使用，效果不會作用：{why}").format(why=why.splitlines()[0]))
         shape = (target, tuple((e["id"], e.get("effect"), e["id"] in page.folded,
                                 tuple(p["name"] for p in page.visible_params(e))) for e in entries))
         dragging = any(getattr(b.visual, "drag", None) is not None for b in self.boxes.values())
@@ -395,7 +403,7 @@ class ChainPanel(QWidget):
                 self.boxes[e["id"]] = box = EffectBox(page, e, i, len(entries))
                 self.list.addWidget(box)
             if target and not entries:
-                note = QLabel("沒有效果")
+                note = QLabel(tr("沒有效果"))
                 note.setObjectName("viewer")
                 note.setAlignment(Qt.AlignCenter)
                 self.list.addWidget(note)
@@ -718,7 +726,7 @@ class Strip(QFrame):
     def build_slots(self, chain):
         clear_layout(self.slots)
         for e in chain:
-            b = small_button(soundfx.title(e), soundfx.title(e), width=0)
+            b = small_button(effect_title(e), effect_title(e), width=0)
             b.setStyleSheet("QPushButton { padding: 1px 2px; background: #222226; text-align: left; %s}"
                             % ("" if e.get("enabled", True) else "color: #6a6a72; "))
             b.setMinimumWidth(1)
@@ -1110,13 +1118,14 @@ class AudioPage(QWidget):
 
     def target_name(self, target):
         if not target:
-            return "選一個片段或混音台的一條"
+            return tr("選一個片段或混音台的一條")
         if target[0] == "master":
-            return "Master 的效果"
+            return tr("Master 的效果")
         h = soundedit.holder(self.level(), target)
-        kind = {"clip": "片段", "track": "軌道", "bus": "Bus"}[target[0]]
+        kind = {"clip": N_("片段"), "track": N_("軌道"), "bus": "Bus"}[target[0]]
         more = len(self.picked) - 1 if target in self.picked else 0
-        return f"{kind}：{h.get('name') or target[1]}" + (f"　（共選 {more + 1} 條）" if more else "")
+        named = tr("{kind}：{name}").format(kind=tr(kind), name=h.get("name") or target[1])
+        return named + (tr("　（共選 {n} 條）").format(n=more + 1) if more else "")
 
     def _valid(self, target):
         if not target:
@@ -1271,10 +1280,10 @@ class AudioPage(QWidget):
             menu.addAction(name, lambda path=path: self.apply_preset(path))
         if saved:
             menu.addSeparator()
-        save = menu.addAction("把這條效果鏈存成預設…", lambda: self.save_preset(root))
+        save = menu.addAction(tr("把這條效果鏈存成預設…"), lambda: self.save_preset(root))
         save.setEnabled(bool(self.target and soundedit.chain(self.level(), self.target)))
         if saved:
-            gone = menu.addMenu("刪除預設")
+            gone = menu.addMenu(tr("刪除預設"))
             for name, path in saved:
                 gone.addAction(name, lambda name=name, path=path: self.delete_preset(name, path))
         menu.exec(at)
@@ -1283,31 +1292,31 @@ class AudioPage(QWidget):
         try:
             saved = userlib.load_sound_preset(path)
         except (OSError, ValueError) as exc:
-            self.win.statusBar().showMessage(f"讀不了這個預設：{exc}", 6000)
+            self.win.statusBar().showMessage(tr("讀不了這個預設：{why}").format(why=exc), 6000)
             return
         if self.target:
             self.edit_many(self.acting_on(self.target), "套用聲音效果預設", soundedit.add_presets, saved)
 
     def save_preset(self, root, name=None):
         if name is None:
-            name, ok = QInputDialog.getText(self.win, "存成預設", "名稱：")
+            name, ok = QInputDialog.getText(self.win, tr("存成預設"), tr("名稱："))
             if not ok or not name.strip():
                 return
         name = name.strip()
         try:
             if os.path.exists(userlib.sound_preset_path(root, name)) and QMessageBox.question(
-                    self.win, "存成預設", f"已經有「{name}」，要取代它嗎？") != QMessageBox.Yes:
+                    self.win, tr("存成預設"), tr("已經有「{name}」，要取代它嗎？").format(name=name)) != QMessageBox.Yes:
                 return
             userlib.save_sound_preset(root, name, soundedit.preset_entries(soundedit.chain(self.level(), self.target)))
         except (OSError, ValueError) as exc:
-            self.win.statusBar().showMessage(f"存不了預設：{exc}", 6000)
+            self.win.statusBar().showMessage(tr("存不了預設：{why}").format(why=exc), 6000)
 
     def delete_preset(self, name, path):
-        if QMessageBox.question(self.win, "刪除預設", f"刪除「{name}」？") == QMessageBox.Yes:
+        if QMessageBox.question(self.win, tr("刪除預設"), tr("刪除「{name}」？").format(name=name)) == QMessageBox.Yes:
             try:
                 os.remove(path)
             except OSError as exc:
-                self.win.statusBar().showMessage(f"刪不掉：{exc}", 6000)
+                self.win.statusBar().showMessage(tr("刪不掉：{why}").format(why=exc), 6000)
 
     def add_bus(self):
         self.win.apply("新增 bus", soundedit.add_bus)

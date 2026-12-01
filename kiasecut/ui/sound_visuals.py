@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from .. import dsp, soundfx
+from ..i18n import tr
 from .menukeys import Menu
 
 RATE = 48000
@@ -326,17 +327,17 @@ class Response(QWidget):
         self.pick(i)
         menu = Menu(self)
         for k, name in enumerate(soundfx.EQ_TYPES):
-            a = menu.addAction(name, lambda k=k: self.done.emit({f"t{i}": k}))
+            a = menu.addAction(tr(name), lambda k=k: self.done.emit({f"t{i}": k}))
             a.setCheckable(True)
             a.setChecked(round(self.values[f"t{i}"]) == k)
         if round(self.values[f"t{i}"]) in soundfx.EQ_CUT_TYPES:
-            slope = menu.addMenu("斜率")
+            slope = menu.addMenu(tr("斜率"))
             for k in range(4):
                 a = slope.addAction(f"{12 * (k + 1)} dB/oct", lambda k=k: self.done.emit({f"s{i}": k}))
                 a.setCheckable(True)
                 a.setChecked(round(self.values[f"s{i}"]) == k)
         menu.addSeparator()
-        menu.addAction("關掉這個頻段", lambda: self.done.emit({f"o{i}": 0}))
+        menu.addAction(tr("關掉這個頻段"), lambda: self.done.emit({f"o{i}": 0}))
         menu.exec(e.globalPos())
 
 

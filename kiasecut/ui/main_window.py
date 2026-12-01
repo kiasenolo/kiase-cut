@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
                                QVBoxLayout,
                                QWidget)
 
-from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
+from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, i18n, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
                mapping, nodegraph, rack, racklinks, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import liveedit
 from ..client import EngineClient
@@ -6852,7 +6852,8 @@ class MainWindow(QMainWindow):
                              ui_scale=ui_scale(), node_gl=str(self.settings().value("node_gl", True)).lower() not in ("false", "0"),
                              preview_gl=str(self.settings().value("preview_gl", PREVIEW_GL_DEFAULT)).lower() not in ("false", "0"),
                              preview_direct=str(self.settings().value("preview_direct", True)).lower() not in ("false", "0"),
-                             menu_anim=menuanim.enabled, preview_proxy=proxies.enabled, **self.ram_cache_settings())
+                             menu_anim=menuanim.enabled, preview_proxy=proxies.enabled,
+                             language=str(self.settings().value("language", i18n.SOURCE)), **self.ram_cache_settings())
         if dlg.exec() != QDialog.Accepted:
             return
         v = dlg.values()
@@ -6876,6 +6877,7 @@ class MainWindow(QMainWindow):
         for k in ("ram_cache", "ram_idle", "ram_share"):
             s.setValue(k, v[k])
         self.apply_ram_cache()
+        s.setValue("language", v["language"])
         scale_changed = v["ui_scale"] != ui_scale()
         s.setValue("ui_scale", v["ui_scale"])
         inertia.state.update(v["inertia"])
@@ -8428,7 +8430,13 @@ def ui_scale():
         return 100
 
 
+def ui_language():
+    """The interface's language (i18n.py), as saved in the settings; KIASECUT_LANG overrides it."""
+    return os.environ.get("KIASECUT_LANG") or str(QSettings(*MainWindow.SETTINGS).value("language", i18n.SOURCE))
+
+
 def run(argv):
+    i18n.set_language(ui_language())                # (before any widget gets its text)
     if sys.platform.startswith("linux"):
         # Qt 6.12's own PipeWire sound output crashed the program as playing started (in
         # pw_stream_connect); its PulseAudio one (PipeWire serves it too) does not.

@@ -1,0 +1,87 @@
+"""What the translations (kiasecut/i18n.py) are missing.
+
+    python tools/i18n_check.py [language ...]        (no names: every language but the source)
+
+Says, for each language: texts the code translates that have no translation (they show in
+Chinese), translations nothing asks for any more (the Chinese was reworded: move the
+translation to the new text), and translations whose {placeholders} are not the text's.
+Ends with 1 when there is any. The texts: every tr("...") and N_("...") in kiasecut, and the
+tables of names listed in table_texts()."""
+import ast
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from kiasecut import i18n, soundfx  # noqa: E402
+
+CHINESE = re.compile("[㐀-鿿]")
+PLACEHOLDER = re.compile(r"\{[^{}]*\}")
+
+
+def code_texts():
+    """{key: where it is first} of the tr("...") and N_("...") in the code."""
+    out = {}
+    for folder, _dirs, files in os.walk(os.path.join(ROOT, "kiasecut")):
+        for name in sorted(files):
+            if not name.endswith(".py") or name == "i18n.py":
+                continue
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("tr", "N_")):
+                    continue
+                texts = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                if not texts or not isinstance(node.args[0], ast.Constant):
+                    continue
+                key = f"{texts[1]}|{texts[0]}" if len(texts) > 1 else texts[0]
+                out.setdefault(key, f"{os.path.relpath(path, ROOT)}:{node.lineno}")
+    return out
+
+
+def table_texts():
+    """{key: the table} of the names that are translated where they are drawn. Those without
+    Chinese (Q, Bus, 12 dB/oct) read the same everywhere."""
+    texts = [soundfx.GRAPH_TITLE, *soundfx.EQ_TYPES, *(title for title, _kinds in soundfx.CATEGORIES)]
+    for spec in soundfx.EFFECTS.values():
+        texts.append(spec["title"])
+        for p in spec["params"]:
+            texts += [p["label"], *p.get("choices", ())]
+    return {text: "soundfx.py" for text in texts if CHINESE.search(text)}
+
+
+def wanted():
+    return {**table_texts(), **code_texts()}
+
+
+def problems(code):
+    """(missing, unused, wrong placeholders) of a language, each a sorted list of keys."""
+    need, have = wanted(), i18n.catalog(code)
+    # (a "context|text" with no translation of its own may use the plain text's)
+    missing = [k for k in need if k not in have and not ("|" in k and k.split("|", 1)[1] in have)]
+    unused = [k for k in have if k not in need]
+    wrong = [k for k, v in have.items()
+             if sorted(PLACEHOLDER.findall(k.split("|", 1)[-1])) != sorted(PLACEHOLDER.findall(v))]
+    return sorted(missing), sorted(unused), sorted(wrong)
+
+
+def main(argv):
+    bad = False
+    where = wanted()
+    for code in argv or [c for c in i18n.LANGUAGES if c != i18n.SOURCE]:
+        missing, unused, wrong = problems(code)
+        print(f"{code}: {len(where) - len(missing)} of {len(where)} translated")
+        for title, keys in (("missing", missing), ("unused", unused), ("wrong placeholders", wrong)):
+            for key in keys:
+                print(f"  {title}: {key!r}" + (f"  ({where[key]})" if key in where else ""))
+            bad = bad or bool(keys)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main(sys.argv[1:]))

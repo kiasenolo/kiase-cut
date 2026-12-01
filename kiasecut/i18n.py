@@ -1,0 +1,53 @@
+"""The interface in other languages.
+
+The text in the code is Traditional Chinese, and is the key a translation is looked up by:
+tr("新增效果") gives "Add effect" in English, and the Chinese itself in a language (or for a
+text) with no translation. A table of names (soundfx.EFFECTS ...) stays as it is: its text is
+translated where it is drawn, tr(spec["title"]). So what a project saves and what the code
+compares never change with the language - only wrap text on its way to the screen.
+
+A sentence with something in it is translated whole: tr("頻段 {n}").format(n=3), never put
+together from pieces. Where one Chinese word needs two translations, say which is meant:
+tr("預設", "preset"); its translation is under "preset|預設".
+
+The translations are a dict per language (i18n_en.py). tools/i18n_check.py says what is
+missing; a text that reaches tr() through a variable is marked N_("...") where it is written,
+so the tool finds it (a table of names is listed in the tool instead). The language is chosen in 設定 and holds from the next start."""
+
+SOURCE = "zh_TW"
+LANGUAGES = {SOURCE: "繁體中文", "en": "English"}       # (each by its own name)
+
+_language = SOURCE
+_catalog = {}
+
+
+def catalog(code):
+    """The translations of a language: {text (or "context|text"): translation}."""
+    if code == "en":
+        from . import i18n_en
+        return i18n_en.TEXTS
+    return {}
+
+
+def set_language(code):
+    """Translate into code from now on; one there is no such language of: the source."""
+    global _language, _catalog
+    _language = code if code in LANGUAGES else SOURCE
+    _catalog = catalog(_language)
+
+
+def language():
+    return _language
+
+
+def N_(text):
+    """text as it is: marked as one that tr() translates later."""
+    return text
+
+
+def tr(text, context=None):
+    if context is not None:
+        found = _catalog.get(f"{context}|{text}")
+        if found is not None:
+            return found
+    return _catalog.get(text, text)

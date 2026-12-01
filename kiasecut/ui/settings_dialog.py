@@ -9,7 +9,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
-from .. import fx, gpu, library, workspace
+from .. import fx, gpu, i18n, library, workspace
 from . import ask, inertia
 
 CACHE_CHOICES = ((workspace.CACHE_DEFAULT, "預設（使用者的緩存資料夾）"),
@@ -21,13 +21,25 @@ class SettingsDialog(QDialog):
     def __init__(self, parent, library_dir, default_library, project_dir, autosave_min, use_gpu=True,
                  autosave_limit=30, autosave_dir="", cache_mode=workspace.CACHE_DEFAULT, cache_custom="",
                  default_cache="", root_dir="", autosave_custom="", ui_scale=100, node_gl=True, preview_gl=True, preview_direct=True, menu_anim=True, preview_proxy=True,
-                 ram_cache=True, ram_idle=True, ram_share=25):
+                 ram_cache=True, ram_idle=True, ram_share=25,
+                 language=i18n.SOURCE):
         super().__init__(parent)
         self.setWindowTitle("設定")
         self.setMinimumWidth(600)
         self.old_library = library_dir
         self.default_library = default_library
         form = QFormLayout()
+
+        self.language = QComboBox()
+        for code, name in i18n.LANGUAGES.items():
+            self.language.addItem(name, code)
+        self.language.setCurrentIndex(max(0, self.language.findData(language)))
+        form.addRow("語言 / Language", self.language)
+        note = QLabel("重新開啟程式後生效。英文翻譯還在進行中：目前只有聲音效果面板。 / "
+                      "Takes effect after a restart. English is in progress: only the sound effect panel so far.")
+        note.setStyleSheet("color: #9a9aa0;")
+        note.setWordWrap(True)
+        form.addRow("", note)
 
         row = QHBoxLayout()
         self.root = QLineEdit(root_dir)
@@ -333,7 +345,7 @@ class SettingsDialog(QDialog):
                 "copy_library": self.copy.isVisible() and self.copy.isChecked(),
                 "project_dir": self.projects.text().strip(), "autosave_min": self.autosave.value(),
                 "autosave_limit": self.autosave_limit.value(),
-                "ui_scale": self.ui_scale.value(),
+                "ui_scale": self.ui_scale.value(), "language": self.language.currentData(),
                 "inertia": {"separate": bool(self.inertia_mode.currentData()), "all": self.inertia_all.value(),
                             **{key: box.value() for key, box in self.inertia_each.items()}},
                 "gpu": self.gpu.isChecked(), "node_gl": self.node_gl.isChecked(), "preview_gl": self.preview_gl.isChecked(), "preview_direct": self.preview_direct.isChecked(), "menu_anim": self.menu_anim.isChecked(), "preview_proxy": self.preview_proxy.isChecked(),

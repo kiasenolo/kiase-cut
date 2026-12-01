@@ -82,7 +82,7 @@ def _source_still(src):
 
 def _code_still(d, values=None):
     """Whether filter d draws the same at every moment: its code reads no time, or only while its @time conditions hold
-    (每格不同 on ...) and with these values {name: value} they do not."""
+    (動畫 on ...) and with these values {name: value} they do not."""
     if d is None or d.error:
         return False
     key = (d.ref, d.code)

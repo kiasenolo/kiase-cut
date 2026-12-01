@@ -92,7 +92,7 @@ def outline(y, w, radius):
 
 
 def levels(values, count, sound, level_us, memo):
-    """0 - 1 of each of `count` bars (or points) of the spectrum at level_us, with 啟動, 釋放 and 平滑."""
+    """0 - 1 of each of `count` bars (or points) of the spectrum at level_us, with 啟音, 釋音 and 平滑."""
     f_lo = values["f_lo"]
     f_hi = min(max(values["f_hi"], f_lo + 1.0), viz.RATE / 2 - 1)
     floor, top = values["floor_db"], max(values["top_db"], values["floor_db"] + 6.0)

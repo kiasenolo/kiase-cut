@@ -136,7 +136,7 @@ LEVEL_WIDTH, SPECTRUM_H = 300.0, 130.0                             # (電平 →
 
 def meter_params(*names):
     """The number boxes of a 電平 → 數值 node (soundmeter.py's keys), as parameters its fields can drag."""
-    labels = {"attack": "啟動（秒）", "release": "釋放（秒）", "lo_hz": "低頻（Hz）", "hi_hz": "高頻（Hz）",
+    labels = {"attack": "啟音（秒）", "release": "釋音（秒）", "lo_hz": "低頻（Hz）", "hi_hz": "高頻（Hz）",
               "floor_db": "0 的音量（dB）", "top_db": "1 的音量（dB）"}
     return [fx.Param(k, "float", soundmeter.DEFAULTS[k], *soundmeter.RANGES[k], labels[k]) for k in names]
 

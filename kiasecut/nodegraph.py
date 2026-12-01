@@ -385,8 +385,8 @@ SOUND_PICTURE_FIELDS = {
                  ("log", "float", "對數比例", 1.0, 0.0, 1.0, None),
                  ("floor_db", "float", "最低 dB", -72.0, -120.0, -12.0, None),
                  ("top_db", "float", "最高 dB", -6.0, -60.0, 6.0, None),
-                 ("attack", "float", "啟動 秒", 0.02, 0.0, 2.0, None),
-                 ("decay", "float", "釋放 秒", 0.3, 0.0, 3.0, None),
+                 ("attack", "float", "啟音 秒", 0.02, 0.0, 2.0, None),
+                 ("decay", "float", "釋音 秒", 0.3, 0.0, 3.0, None),
                  ("smooth", "float", "平滑", 0.4, 0.0, 1.0, None)),
 }
 # (頻譜資料: what of 頻譜 says which level a frequency has, with the same defaults)

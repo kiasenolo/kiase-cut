@@ -88,19 +88,19 @@ EFFECTS = {
     "analyzer": {"title": "頻譜分析器", "visual": "spectrum", "params": []},
     "compressor": {"title": "壓縮器", "visual": "dynamics", "side": True, "params": [
         _pre(), P("thr", "閾值", -60.0, 0.0, -18.0, "dB"), P("ratio", "壓縮比", 1.0, 20.0, 4.0, ": 1"),
-        _ms("at", "啟動", 0.1, 2000.0, 20.0), _ms("rt", "釋放", 1.0, 5000.0, 100.0),
-        P("knee", "膝部", 0.0, 24.0, 6.0, "dB"), P("mk", "補償增益", -12.0, 24.0, 0.0, "dB")]},
-    "limiter": {"title": "限幅器", "visual": "dynamics", "params": [
+        _ms("at", "啟音", 0.1, 2000.0, 20.0), _ms("rt", "釋音", 1.0, 5000.0, 100.0),
+        P("knee", "拐角", 0.0, 24.0, 6.0, "dB"), P("mk", "補償增益", -12.0, 24.0, 0.0, "dB")]},
+    "limiter": {"title": "限制器", "visual": "dynamics", "params": [
         P("gain", "預增益（推高音量）", 0.0, 24.0, 0.0, "dB"), P("ceil", "上限", -24.0, 0.0, -1.0, "dB"),
-        P("lk", "前瞻", 0.1, 20.0, 5.0, "ms", nowire=True), P("at", "啟動", 0.25, 20.0, 5.0, "ms"),
-        P("rt", "釋放", 0.25, 500.0, 50.0, "ms", log=True), switch("alr", "長釋放 (ALR)"),
-        _ms("alr_at", "ALR 啟動", 0.1, 200.0, 5.0, when=_alr), _ms("alr_rt", "ALR 釋放", 10.0, 1000.0, 200.0, when=_alr)]},
+        P("lk", "前瞻", 0.1, 20.0, 5.0, "ms", nowire=True), P("at", "啟音", 0.25, 20.0, 5.0, "ms"),
+        P("rt", "釋音", 0.25, 500.0, 50.0, "ms", log=True), switch("alr", "長釋音 (ALR)"),
+        _ms("alr_at", "ALR 啟音", 0.1, 200.0, 5.0, when=_alr), _ms("alr_rt", "ALR 釋音", 10.0, 1000.0, 200.0, when=_alr)]},
     "gate": {"title": "噪音閘", "visual": "dynamics", "side": True, "params": [
         _pre(), P("thr", "閾值", -72.0, 0.0, -40.0, "dB"), P("red", "衰減量", 0.0, 60.0, 24.0, "dB"),
-        _ms("at", "啟動", 0.1, 2000.0, 10.0), _ms("hold", "保持", 0.1, 1000.0, 20.0), _ms("rt", "釋放", 1.0, 5000.0, 100.0)]},
+        _ms("at", "啟音", 0.1, 2000.0, 10.0), _ms("hold", "保持", 0.1, 1000.0, 20.0), _ms("rt", "釋音", 1.0, 5000.0, 100.0)]},
     "expander": {"title": "擴展器", "visual": "dynamics", "side": True, "params": [
         _pre(), P("thr", "閾值", -72.0, 0.0, -36.0, "dB"), P("ratio", "比例", 1.0, 20.0, 2.0, ": 1"),
-        _ms("at", "啟動", 0.1, 2000.0, 20.0), _ms("rt", "釋放", 1.0, 5000.0, 100.0), P("knee", "膝部", 0.0, 24.0, 6.0, "dB")]},
+        _ms("at", "啟音", 0.1, 2000.0, 20.0), _ms("rt", "釋音", 1.0, 5000.0, 100.0), P("knee", "拐角", 0.0, 24.0, 6.0, "dB")]},
     "clip": {"title": "硬限幅 (Clip)", "visual": "dynamics",
              "params": [P("ceil", "上限", -30.0, 0.0, -1.0, "dB")]},
     "reverb": {"title": "混響", "params": [
@@ -152,7 +152,7 @@ CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "f
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
 KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "低通 high cut", "eq": "equalizer 等化 均衡",
             "filter": "濾波 lowpass highpass bandpass 帶通 帶阻", "analyzer": "spectrum 頻譜 meter",
-            "compressor": "壓縮 dynamics 側鏈 sidechain ducking", "limiter": "限幅 loudness", "gate": "噪音閘 noise",
+            "compressor": "壓縮 dynamics 側鏈 sidechain ducking", "limiter": "限制器 限幅 loudness", "gate": "噪音閘 noise",
             "expander": "擴展 downward", "clip": "clipper 削波", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
             "invert": "phase 反相 polarity", "mono": "單聲道 downmix", "chorus": "合唱", "flanger": "鑲邊", "phaser": "相位",

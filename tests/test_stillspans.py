@@ -87,7 +87,7 @@ class Spans(unittest.TestCase):
                 self.assertEqual(self.spans(c), [], name)
 
     def test_a_filter_reads_the_time_only_while_its_switch_is_on(self):
-        """@time: 每格不同 off (Sensor Noise, Glitch Effect), 隨時間擴大 off and 每秒變化 0 (memory_*): one picture."""
+        """@time: 動畫 off (Sensor Noise, Glitch Effect), 隨時間擴大 off and 每秒變化 0 (memory_*): one picture."""
         for ref, still, moving in (("builtin:blender_sensor_noise", {"animated": False}, {"animated": True}),
                                    ("builtin:glitch_effect", {"animated": False}, {"animated": True}),
                                    ("builtin:memory_blocks", {"spread": False, "rate": 0.0}, {"spread": False, "rate": 60.0}),

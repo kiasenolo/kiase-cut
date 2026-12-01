@@ -307,7 +307,7 @@ class SoundDialog(QDialog):
         for key, label, factor, decimals, step, suffix in (
                 ("lo_hz", "低頻", 1, 0, 5, " Hz"), ("hi_hz", "高頻", 1, 0, 10, " Hz"),
                 ("floor_db", "0 的音量", 1, 1, 1, " dB"), ("top_db", "1 的音量", 1, 1, 1, " dB"),
-                ("attack", "啟動", 1000, 0, 5, " ms"), ("release", "釋放", 1000, 0, 10, " ms")):
+                ("attack", "啟音", 1000, 0, 5, " ms"), ("release", "釋音", 1000, 0, 10, " ms")):
             lo, hi = soundmeter.RANGES[key]
             box = QDoubleSpinBox()
             box.setRange(lo * factor, hi * factor)

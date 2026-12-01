@@ -3,7 +3,7 @@
 // @description 每一行的紅、綠、藍各自隨機左右錯開（在線性光裡運算）
 // @param base_offset float -0.5 -2 2 "基準偏移"
 // @param shake float 25 -500 500 "晃動幅度"
-// @param animated bool false "每格不同"
+// @param animated bool false "動畫"
 // @param seed float 0 0 100 "種子"
 // @param posterize bool false "分段"
 // @param steps float 8 2 256 "段數"

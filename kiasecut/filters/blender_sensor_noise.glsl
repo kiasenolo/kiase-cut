@@ -3,7 +3,7 @@
 // @description Blender 合成器的 Sensor Noise：感光元件的亮度雜訊和色彩雜訊（在線性光裡運算）
 // @param luminance float 0.1 0 1 "亮度雜訊"
 // @param chroma float 0.05 0 1 "色彩雜訊"
-// @param animated bool false "每格不同"
+// @param animated bool false "動畫"
 // @time animated
 
 // Source: the Sensor Noise node group of Blender's Essentials asset library, rewritten by hand

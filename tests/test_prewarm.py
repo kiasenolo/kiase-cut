@@ -31,7 +31,7 @@ class Jobs(unittest.TestCase):
         jobs = prewarm.builtin_jobs()
         refs = [j["ref"] for j in jobs if not j["variants"]]
         self.assertEqual(len(refs), len(set(refs)))
-        files = [f for _d, _s, names in os.walk(fx.PKG) for f in names if f.endswith(".glsl") and f != "_template.glsl"]
+        files = [f for _d, _s, names in os.walk(fx.PKG) for f in names if f.endswith(".glsl") and not f.startswith("_template")]
         self.assertEqual(len(refs), len(files))
         self.assertLess(refs.index("builtin:nodes/value"), refs.index("builtin:blur"))
         with_bakes = [ref for ref in refs if fx.get(ref).bakes]

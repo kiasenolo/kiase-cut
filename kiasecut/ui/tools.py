@@ -325,7 +325,7 @@ class BezierTool(QWidget):
         self.fill()
 
     def _save(self):
-        name, ok = QInputDialog.getText(self, tr("儲存曲線"), tr("名稱"), text="我的曲線")
+        name, ok = QInputDialog.getText(self, tr("儲存曲線"), tr("名稱"), text=tr("我的曲線"))
         if ok and name.strip():
             self._saved(lambda cs: cs.append({"name": name.strip(), "value": list(self.field.v)}))
 
@@ -451,7 +451,7 @@ class PaletteTool(QWidget):
             self.fill(c["file"])
 
     def _new(self):
-        name, ok = QInputDialog.getText(self, tr("新增色卡"), tr("名稱"), text="我的色卡")
+        name, ok = QInputDialog.getText(self, tr("新增色卡"), tr("名稱"), text=tr("我的色卡"))
         if ok and name.strip():
             path = toolsdata.save_card(self.root_of(), {"name": name.strip(), "info": "", "colors": []})
             self.fill(path)

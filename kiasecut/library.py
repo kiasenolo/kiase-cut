@@ -94,7 +94,7 @@ def item(proj, item_id):
 def add_folder(proj, name, parent=None):
     if parent is not None:
         folder(proj, parent)
-    f = {"id": _id("f"), "name": name.strip() or "新資料夾", "parent": parent}
+    f = {"id": _id("f"), "name": name.strip() or tr("新資料夾"), "parent": parent}
     lib(proj)["folders"].append(f)
     return f
 
@@ -193,7 +193,7 @@ def add_files(proj, paths, to_folder=None, probes=None, reuse=False):
     return added
 
 
-def add_from_project(proj, folder_name="匯入的素材"):
+def add_from_project(proj, folder_name=None):
     """Fill the library with the media a project already uses (after importing a draft)."""
     seen = {it["path"] for it in lib(proj)["items"]}
     f = None
@@ -203,7 +203,7 @@ def add_from_project(proj, folder_name="匯入的素材"):
             continue
         seen.add(m["path"])
         if f is None:
-            f = add_folder(proj, folder_name)
+            f = add_folder(proj, folder_name or tr("匯入的素材"))
         kind = "audio" if c["type"] == "audio" else ("image" if c["type"] == "image" else "video")
         lib(proj)["items"].append({"id": _id("m"), "name": os.path.basename(m["path"]), "path": m["path"],
                                    "folder": f["id"], "kind": kind, "width": m.get("width"),
@@ -599,7 +599,7 @@ def collect(plan, progress=None):
 
 # -- file operations (the disk and the library together) -------------------------------------------
 def make_folder(proj, root, name, parent=None):
-    name = workspace.safe_name(name, "新資料夾")
+    name = workspace.safe_name(name, tr("新資料夾"))
     base = folder_dir(proj, root, parent)
     name = unique_name(base, name)
     os.makedirs(base + "/" + name)

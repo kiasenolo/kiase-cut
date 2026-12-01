@@ -12,6 +12,7 @@ import json
 import math
 import os
 import pickle
+import re
 import shutil
 import subprocess
 import sys
@@ -2193,7 +2194,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, tr("匯入失敗"), str(exc))
             return
-        guess = os.path.basename(os.path.dirname(os.path.abspath(fn))) or "剪映草稿"
+        guess = os.path.basename(os.path.dirname(os.path.abspath(fn))) or tr("剪映草稿")
         dlg = NewProjectDialog(self, self.default_location(), guess, (proj["width"], proj["height"], proj["fps"]),
                                tr("匯入剪映草稿"))
         if dlg.exec() != QDialog.Accepted:
@@ -2334,7 +2335,7 @@ class MainWindow(QMainWindow):
 
     def new_location_for_unsaved(self):
         """A project without a folder (made by a tool): ask where its folder goes."""
-        dlg = NewProjectDialog(self, getattr(self, "new_location", None) or self.default_location(), "新專案",
+        dlg = NewProjectDialog(self, getattr(self, "new_location", None) or self.default_location(), tr("新專案", "name"),
                                (self.proj["width"], self.proj["height"], self.proj["fps"]), tr("儲存專案"))
         if dlg.exec() != QDialog.Accepted:
             return False
@@ -4014,7 +4015,7 @@ class MainWindow(QMainWindow):
         if not rack.params(self.proj):
             self.statusBar().showMessage(tr("還沒有全局參數可以匯出"), 3000)
             return
-        path, _ = QFileDialog.getSaveFileName(self, tr("匯出全局參數"), os.path.join(self.app_root(), "參數架.json"),
+        path, _ = QFileDialog.getSaveFileName(self, tr("匯出全局參數"), os.path.join(self.app_root(), tr("參數架") + ".json"),
                                               tr("全局參數架 (*.json)"))
         if path:
             with open(path, "w", encoding="utf-8") as fh:
@@ -5093,7 +5094,7 @@ class MainWindow(QMainWindow):
     def new_folder(self, parent):
         if not self.ensure_project():
             return
-        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text=tr("新資料夾"))
         if ok:
             self.library_do("新資料夾", lambda: library.make_folder(self.proj, self.root, name, parent))
 
@@ -5159,7 +5160,7 @@ class MainWindow(QMainWindow):
         if not self.proj or not self.ulib or kid not in self.proj.get("compounds", {}):
             return
         comp = self.proj["compounds"][kid]
-        name, ok = QInputDialog.getText(self, tr("存到 Library"), tr("名稱"), text=comp.get("name") or "複合片段")
+        name, ok = QInputDialog.getText(self, tr("存到 Library"), tr("名稱"), text=comp.get("name") or tr("複合片段"))
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("compounds"), self.ulib.mirror("compounds"), folder)
@@ -5191,7 +5192,7 @@ class MainWindow(QMainWindow):
     def new_compound_folder(self, parent):
         if not self.proj:
             return
-        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text=tr("新資料夾"))
         if ok:
             self.apply_root("新資料夾", edit.add_compound_folder, name, parent)
 
@@ -7053,7 +7054,7 @@ class MainWindow(QMainWindow):
         self.request_ul_sync(300)
 
     def ul_new_folder(self, key, parent):
-        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text=tr("新資料夾"))
         if ok:
             self.ul_do(key, lambda: library.make_folder(self.ulib.proj(key), self.ulib.mirror(key), name, parent), "新資料夾")
 
@@ -7357,7 +7358,7 @@ class MainWindow(QMainWindow):
             return c
         self.apply("新增濾鏡片段", fn, select=lambda c: c["id"])
 
-    def save_effect_preset(self, folder, effects=None, default_name="我的效果"):
+    def save_effect_preset(self, folder, effects=None, default_name=None):
         """存選取片段的效果: the selected clip's effects, as they are, as a 效果預設 in the Library (effects: these
         instead - a node effect saved from the node editor)."""
         if effects is None:
@@ -7369,7 +7370,7 @@ class MainWindow(QMainWindow):
         if not self.ulib:
             self.statusBar().showMessage(tr("先開啟專案，Library 才找得到"), 5000)
             return
-        name, ok = QInputDialog.getText(self, tr("存成效果預設"), tr("名稱"), text=default_name)
+        name, ok = QInputDialog.getText(self, tr("存成效果預設"), tr("名稱"), text=default_name or tr("我的效果"))
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("presets"), self.ulib.mirror("presets"), folder)
@@ -7947,15 +7948,15 @@ class MainWindow(QMainWindow):
         """A new filter file made from the template, opened in the user's editor."""
         if not self.ulib:
             return
-        name, ok = QInputDialog.getText(self, tr("新增濾鏡"), tr("名稱"), text="我的濾鏡")
+        name, ok = QInputDialog.getText(self, tr("新增濾鏡"), tr("名稱"), text=tr("我的濾鏡"))
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("filters"), self.ulib.mirror("filters"), folder)
         os.makedirs(base, exist_ok=True)
-        dst = os.path.join(base, library.unique_name(base, workspace.safe_name(name, "我的濾鏡") + ".glsl"))
-        with open(fx.TEMPLATE_PATH, encoding="utf-8") as fh:
+        dst = os.path.join(base, library.unique_name(base, workspace.safe_name(name, tr("我的濾鏡")) + ".glsl"))
+        with open(fx.template_path(), encoding="utf-8") as fh:
             text = fh.read()
-        text = text.replace("// @filter 我的濾鏡", f"// @filter {name.strip()}", 1)
+        text = re.sub(r"^// @filter .*", lambda _: f"// @filter {name.strip()}", text, count=1, flags=re.M)
         with open(dst, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         self.ul_epoch += 1
@@ -8183,7 +8184,7 @@ class MainWindow(QMainWindow):
         if not clips:
             self.statusBar().showMessage(tr("先在時間軸選一個文字片段，再把它的樣式存進 Library"), 5000)
             return
-        name, ok = QInputDialog.getText(self, tr("存成文字樣式"), tr("樣式名稱"), text="我的樣式")
+        name, ok = QInputDialog.getText(self, tr("存成文字樣式"), tr("樣式名稱"), text=tr("我的樣式"))
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("textstyles"), self.ulib.mirror("textstyles"), folder)
@@ -8262,7 +8263,7 @@ class MainWindow(QMainWindow):
         self._write_layout(name)
 
     def save_layout_as(self):
-        name, ok = QInputDialog.getText(self, tr("另存為新佈局"), tr("佈局名稱"), text="我的佈局")
+        name, ok = QInputDialog.getText(self, tr("另存為新佈局"), tr("佈局名稱"), text=tr("我的佈局"))
         if not ok:
             return
         try:

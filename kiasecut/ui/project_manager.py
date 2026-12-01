@@ -468,7 +468,7 @@ class ProjectManager(QDialog):
                 self._changed(r, os.path.join(new, os.path.abspath(r)[len(old_a):]).replace("\\", "/"))
 
     def make_folder(self):
-        name, ok = QInputDialog.getText(self, tr("新增資料夾"), tr("名稱"), text="新資料夾")
+        name, ok = QInputDialog.getText(self, tr("新增資料夾"), tr("名稱"), text=tr("新資料夾"))
         if not ok:
             return
         try:

@@ -55,10 +55,10 @@ def show_duration(sec):
     return f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
-def safe_name(name, fallback="新專案"):
+def safe_name(name, fallback=None):
     """A file / folder name that works on every system."""
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name or "").strip().strip(".")
-    return name or fallback
+    return name or fallback or tr("新專案", "name")
 
 
 # -- layout -----------------------------------------------------------------------------------------
@@ -252,9 +252,9 @@ def _unique(folder, name):
     return out
 
 
-def new_folder(parent, name="新資料夾"):
+def new_folder(parent, name=None):
     """A new folder for grouping projects. Returns its path."""
-    path = os.path.join(parent, _unique(parent, safe_name(name, "新資料夾")))
+    path = os.path.join(parent, _unique(parent, safe_name(name, tr("新資料夾"))))
     os.makedirs(path)
     return path.replace("\\", "/")
 
@@ -321,7 +321,7 @@ def move_folder(path, folder):
 def copy_project(path):
     """A copy of a project next to it ("… 副本"): its whole folder when it owns one (the
     backups and the cache left out), else the file. Returns the copy's project file."""
-    name = project_name(path) + " 副本"
+    name = tr("{name} 副本").format(name=project_name(path))
     if owns_folder(path):
         root = root_of(path)
         parent = os.path.dirname(root)

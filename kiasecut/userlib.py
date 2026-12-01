@@ -19,7 +19,7 @@ import os
 import shutil
 
 from . import library, project, workspace
-from .i18n import tr
+from .i18n import N_, tr
 
 APP_FOLDER = "KiaseCut"
 CATEGORIES = (("videos", "影片"), ("images", "圖片"), ("sounds", "音效"), ("filters", "濾鏡"),
@@ -31,11 +31,11 @@ EXTS = {"videos": VIDEO_EXT, "images": library.IMAGE_EXT, "sounds": SOUND_EXT,
 COMPOUND_EXT = ".kccomp"
 PRESET_EXT = ".kcfx"
 STARTER_PRESETS = (                 # (name, [(filter, its params)]): put in a new Library's presets/
-    ("復古錄影帶", [("builtin:vhs", {}), ("builtin:grain", {}), ("builtin:vignette", {})]),
-    ("電影感", [("builtin:split_tone", {}), ("builtin:grain", {"amount": 0.15}), ("builtin:letterbox", {})]),
-    ("夢幻光暈", [("builtin:glow", {}), ("builtin:light_leak", {})]),
-    ("老電視", [("builtin:crt", {}), ("builtin:rgb_shift", {}), ("builtin:scanlines", {})]),
-    ("黑白老片", [("builtin:grayscale", {}), ("builtin:old_film", {})]),
+    (N_("復古錄影帶"), [("builtin:vhs", {}), ("builtin:grain", {}), ("builtin:vignette", {})]),
+    (N_("電影感"), [("builtin:split_tone", {}), ("builtin:grain", {"amount": 0.15}), ("builtin:letterbox", {})]),
+    (N_("夢幻光暈"), [("builtin:glow", {}), ("builtin:light_leak", {})]),
+    (N_("老電視"), [("builtin:crt", {}), ("builtin:rgb_shift", {}), ("builtin:scanlines", {})]),
+    (N_("黑白老片"), [("builtin:grayscale", {}), ("builtin:old_film", {})]),
 )
 COMPOUND_MEDIA = ".media"       # (a hidden folder: not listed in the Library)
 INDEX = ".index.json"
@@ -60,11 +60,11 @@ def ensure_layout(root):
         os.makedirs(category_dir(root, key), exist_ok=True)
         if new and key == "presets":                     # (once: the user may delete them)
             for name, chain in STARTER_PRESETS:
-                save_preset(category_dir(root, key), name, [{"filter": ref, "params": params} for ref, params in chain],
+                save_preset(category_dir(root, key), tr(name, "name"), [{"filter": ref, "params": params} for ref, params in chain],
                             root)
     from . import fx
     folder = category_dir(root, "filters")
-    for name, src in (("FORMAT.md", fx.doc_path()), (EXAMPLE, fx.TEMPLATE_PATH)):
+    for name, src in (("FORMAT.md", fx.doc_path()), (EXAMPLE, fx.template_path())):
         dst = os.path.join(folder, name)
         if not os.path.exists(dst) and os.path.exists(src):
             shutil.copyfile(src, dst)

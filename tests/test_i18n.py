@@ -698,5 +698,32 @@ class DialogTests(unittest.TestCase):
         self.assertNotRegex(str(raised.exception), CHINESE)
 
 
+class NewNameTests(unittest.TestCase):
+    """What a new thing is called is saved as words, in the language it was made in."""
+    def setUp(self):
+        self.addCleanup(i18n.set_language, i18n.language())
+
+    def made(self):
+        p = project.new()
+        edit.add_text(p, 0)
+        clip = edit.add_filter_clip(p, "builtin:blur", 10_000_000, own_track=True)
+        names = [c.get("name") for c in project.all_clips(p)]
+        self.assertTrue(clip)
+        edit.add_marker(p, 0)
+        return names + [t["name"] for _, t in project.timelines(p)] + [m["name"] for m in edit.markers_of(p)] + [
+            edit.new_name({}, False), ng.frame_defaults({})["label"]]
+
+    def test_english_names_in_english(self):
+        i18n.set_language("en")
+        self.assertEqual([n for n in self.made() if CHINESE.search(n)], [])
+        with open(fx.template_path(), encoding="utf-8") as fh:
+            self.assertIsNone(CHINESE.search(fh.read()))
+
+    def test_chinese_names_in_chinese(self):
+        i18n.set_language("zh_TW")
+        self.assertIn("時間線 1", self.made())
+        self.assertEqual(fx.template_path(), fx.TEMPLATE_PATH)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -71,7 +71,7 @@ def builtin_jobs():
         prefix = folder + "/" if folder else ""
         for path in sorted(glob.glob(os.path.join(fx.PKG, folder, "*.glsl"))):
             name = os.path.splitext(os.path.basename(path))[0]
-            if name != "_template" and name.startswith("_") == helpers:
+            if not name.startswith("_template") and name.startswith("_") == helpers:
                 yield path, fx.BUILTIN + prefix + name
     found = [x for folder, helpers in (("nodes", False), ("", False), ("", True)) for x in files(folder, helpers)]
     return [job(ref) for _p, ref in found] + [job(ref, variants=True) for path, ref in found if _bakes(path)]

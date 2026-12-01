@@ -832,7 +832,7 @@ def flatten(graph):
     return {**graph, "nodes": {i: n for i, n in nodes.items() if n["type"] != GROUP}, "links": links}
 
 
-def make_group(graph, ids, label="群組"):
+def make_group(graph, ids, label=None):
     """Box the nodes ids (all at one level, none the output) up in a group node; every link across the border
     goes through a socket of it. Returns the group's id."""
     nodes = graph["nodes"]
@@ -845,7 +845,7 @@ def make_group(graph, ids, label="群組"):
     parent = level.pop()
     inside = set(ids)
     gid = new_node_id(graph, "group")
-    group = {"type": GROUP, "label": label, "x": sum(nodes[i].get("x", 0.0) for i in ids) / len(ids),
+    group = {"type": GROUP, "label": label or tr("群組", "name"), "x": sum(nodes[i].get("x", 0.0) for i in ids) / len(ids),
              "y": sum(nodes[i].get("y", 0.0) for i in ids) / len(ids), "inputs": [], "outputs": []}
     if parent:
         group["group"] = parent
@@ -856,7 +856,7 @@ def make_group(graph, ids, label="群組"):
             key = (l["from"], l.get("out") or "")
             if key not in ins:
                 n = len(group["inputs"]) + 1
-                label_in = dict(sockets(nodes[l["to"]])).get(l["socket"]) or f"輸入 {n}"
+                label_in = dict(sockets(nodes[l["to"]])).get(l["socket"]) or tr("輸入 {n}").format(n=n)
                 group["inputs"].append({"name": f"in{n}", "label": label_in, "to": []})
                 ins[key] = group["inputs"][-1]
                 links.append({**l, "to": gid, "socket": ins[key]["name"]})
@@ -865,7 +865,7 @@ def make_group(graph, ids, label="群組"):
             key = (l["from"], l.get("out") or "")
             if key not in outs:
                 n = len(group["outputs"]) + 1
-                group["outputs"].append({"name": f"out{n}", "label": f"輸出 {n}", "from": key[0], "out": key[1]})
+                group["outputs"].append({"name": f"out{n}", "label": tr("輸出 {n}").format(n=n), "from": key[0], "out": key[1]})
                 outs[key] = group["outputs"][-1]
             links.append({**l, "from": gid, "out": outs[key]["name"]})
         else:
@@ -925,7 +925,7 @@ def group_input(graph, gid, member, socket, name=None):
         n = 1
         while any(i["name"] == f"in{n}" for i in g["inputs"]):
             n += 1
-        entry = {"name": name or f"in{n}", "label": dict(sockets(graph["nodes"][member])).get(socket) or f"輸入 {n}", "to": []}
+        entry = {"name": name or f"in{n}", "label": dict(sockets(graph["nodes"][member])).get(socket) or tr("輸入 {n}").format(n=n), "to": []}
         g["inputs"].append(entry)
     entry["to"].append([member, socket])
     _tidy_group(graph, gid)
@@ -943,7 +943,7 @@ def group_output(graph, gid, member, out="", name=None):
         n = 1
         while any(o["name"] == f"out{n}" for o in g["outputs"]):
             n += 1
-        entry = {"name": name or f"out{n}", "label": f"輸出 {n}"}
+        entry = {"name": name or f"out{n}", "label": tr("輸出 {n}").format(n=n)}
         g["outputs"].append(entry)
     entry["from"], entry["out"] = member, out or ""
     return entry["name"]
@@ -988,7 +988,7 @@ FRAME_COLORS = {"gray": "#5a5a60", "red": "#a04848", "orange": "#a8742e", "green
 
 def frame_defaults(node):
     """A frame (框架 / 註解): the box, its label, the note written in it and its colour."""
-    return {"type": FRAME, "w": float(node.get("w", 320.0)), "h": float(node.get("h", 200.0)), "label": node.get("label", "框架"),
+    return {"type": FRAME, "w": float(node.get("w", 320.0)), "h": float(node.get("h", 200.0)), "label": node["label"] if "label" in node else tr("框架", "name"),
             "text": node.get("text", ""), "color": node.get("color", "gray") if node.get("color", "gray") in FRAME_COLORS else "gray"}
 
 
@@ -1470,6 +1470,8 @@ def manual_default(kind):
     if kind == "font":
         from .project import DEFAULT_FONT
         return DEFAULT_FONT
+    if kind == "string":
+        return tr("文字", "name")
     return copy.deepcopy(MANUAL_TYPES[kind][1])
 
 
@@ -1485,7 +1487,7 @@ def add_exposed(graph, params, kind, label=None):
     while f"param{n}" in names:
         n += 1
     name = f"param{n}"
-    graph.setdefault("exposed", []).append({"name": name, "label": (label or "").strip() or f"{text} {n}", "type": kind,
+    graph.setdefault("exposed", []).append({"name": name, "label": (label or "").strip() or f"{tr(text)} {n}", "type": kind,
                                             "default": copy.deepcopy(default), "lo": lo, "hi": hi, "items": []})
     params[expose_key(name)] = copy.deepcopy(default)
     return name

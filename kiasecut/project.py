@@ -122,6 +122,7 @@ import math
 import os
 
 from kiasecut import curves
+from kiasecut.i18n import tr
 
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
@@ -137,7 +138,7 @@ def new(width=1920, height=1080, fps=60.0):
     p = {"format": FORMAT, "version": VERSION, "width": width, "height": height,
          "fps": fps, "duration_us": 0, "compounds": {},
          "active_timeline": "tl1"}
-    p["compounds"]["tl1"] = {"name": "時間線 1", "tracks": [], "width": width, "height": height, "duration_us": 0, "fit": True}
+    p["compounds"]["tl1"] = {"name": tr("時間線 {n}").format(n=1), "tracks": [], "width": width, "height": height, "duration_us": 0, "fit": True}
     return link(p)
 
 

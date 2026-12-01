@@ -731,10 +731,12 @@ def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=No
     return new
 
 
-def add_text(proj, at_us, content="輸入文字", duration_us=3_000_000, track_id=None, style=None):
+def add_text(proj, at_us, content=None, duration_us=3_000_000, track_id=None, style=None):
     """New text clip at at_us on track_id when that is a picture track with room, else on the topmost picture track with room
     (not a locked one, nor one holding only filters), else a new top picture track. style: fields of its text that replace the
     defaults (textpresets.py)."""
+    if content is None:
+        content = tr("輸入文字")
     clip = {
         "id": new_clip_id(proj), "type": "text", "name": content[:20],
         "start_us": int(at_us), "duration_us": int(duration_us), "source_start_us": 0,
@@ -2281,7 +2283,7 @@ def make_group(root, level, clip_ids):
         inner.append({"id": "g" + uuid.uuid4().hex[:8], "kind": t["kind"], "name": t.get("name") or t["kind"],
                       "clips": moved})
     n = sum(1 for c in project.walk_clips(level["tracks"]) if project.is_group(c)) + 1
-    group = {"id": new_clip_id(), "type": "group", "name": f"群組 {n}", "start_us": int(s0), "duration_us": int(span),
+    group = {"id": new_clip_id(), "type": "group", "name": tr("群組 {n}").format(n=n), "start_us": int(s0), "duration_us": int(span),
              "source_start_us": 0, "tracks": inner, "matte": dict(GROUP_MATTE_DEFAULT),
              "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}
     top = next((t for t in reversed(used) if t["kind"] == "video"), None)
@@ -2773,7 +2775,7 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
     elif node["type"] in (nodegraph.INPUT, nodegraph.PARAMS, nodegraph.REROUTE, nodegraph.VIEWER):
         node = {"type": node["type"]}
     elif node["type"] == nodegraph.STRING:                 # (Blender's String constant: words for a text node)
-        node = {"type": nodegraph.STRING, "value": str(node.get("value", "文字"))}
+        node = {"type": nodegraph.STRING, "value": str(node.get("value", tr("文字", "name")))}
     elif node["type"] == nodegraph.FONT:                   # (Blender's Font constant: a font file for a text node)
         node = {"type": nodegraph.FONT, "value": str(node.get("value") or project.DEFAULT_FONT)}
     elif node["type"] == nodegraph.FRAME:
@@ -2854,7 +2856,7 @@ def remove_graph_node(proj, clip_id, effect_id, nid):
         e.pop("sources")
 
 
-def group_graph_nodes(proj, clip_id, effect_id, ids, label="群組"):
+def group_graph_nodes(proj, clip_id, effect_id, ids, label=None):
     """Box nodes ids up in a group node (Ctrl+G); returns its id."""
     _, c = find(proj, clip_id)
     _, g = _graph(c, effect_id)
@@ -2898,7 +2900,7 @@ def rename_graph_group(proj, clip_id, effect_id, gid, label):
     node = _graph(c, effect_id)[1]["nodes"].get(gid)
     if node is None or node["type"] != nodegraph.GROUP:
         raise EditError(tr("這不是群組"))
-    node["label"] = label.strip() or "群組"
+    node["label"] = label.strip() or tr("群組", "name")
 
 
 def add_graph_node_feeding(proj, clip_id, effect_id, node, x, y, dst, socket):
@@ -3086,7 +3088,7 @@ def delete_vfx_node(proj, vid):
 
 def duplicate_vfx_node(proj, vid):
     m = _vfx(proj, vid)
-    return new_vfx_node(proj, m["name"] + " 副本", copy.deepcopy(m["graph"]), copy.deepcopy(m.get("sources") or {}), m.get("params"))
+    return new_vfx_node(proj, tr("{name} 副本").format(name=m["name"]), copy.deepcopy(m["graph"]), copy.deepcopy(m.get("sources") or {}), m.get("params"))
 
 
 def edit_exposed_param(proj, clip_id, effect_id, name, fields):
@@ -3539,7 +3541,7 @@ def set_effect_source(proj, clip_id, effect_id, param, kind):
         return e
     if kind == "text" and e["filter"] == fx.GRAPH:       # a text node: the words drawn by textlayout.py
         old = sources.get(param) or {}
-        sources[param] = {"kind": "text", "content": old.get("content", nodegraph.TEXT_CONTENT),
+        sources[param] = {"kind": "text", "content": old.get("content", tr(nodegraph.TEXT_CONTENT)),
                           "font_path": old.get("font_path", project.DEFAULT_FONT),
                           **{k: old.get(k, d) for k, d in (("cx", 0.0), ("cy", 0.0), ("w", 1.0), ("h", 1.0), ("rotation", 0.0))},
                           **_kept_anchor(old)}
@@ -3704,7 +3706,7 @@ def add_filter_clip(proj, ref, at_us, duration_us=FILTER_DEFAULT_US, track_id=No
     defaults). It goes on the given track, else on a track that only holds filters (topmost
     with room), else on a new top picture track (own_track: always a new one - a layer of a static compound,
     which is one clip on its own track and always at time 0)."""
-    clip = {"id": new_clip_id(proj), "type": "filter", "name": fx.label(ref), "start_us": int(at_us),
+    clip = {"id": new_clip_id(proj), "type": "filter", "name": fx.words(fx.get(ref), fx.label(ref)), "start_us": int(at_us),
             "duration_us": int(duration_us), "source_start_us": 0,
             "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0},
             "effects": [fx.new_effect(ref, new_effect_id()) if effect is None
@@ -3815,7 +3817,7 @@ def replace_with_compound(root, container, clip_id, ref):
         _fit_source(c, project.end_us(comp["tracks"]) if comp.get("fit") else
                     comp.get("duration_us") or project.end_us(comp["tracks"]))
     if not c.get("named"):
-        c["name"] = comp.get("name") or "複合片段"
+        c["name"] = comp.get("name") or tr("複合片段")
     return c
 
 
@@ -4208,7 +4210,7 @@ def place_compound(root, container, ref, track_id, start_us):
     else:
         dur = int((project.end_us(comp["tracks"]) if comp.get("fit")
                    else comp.get("duration_us") or project.end_us(comp["tracks"])) or MIN_US)
-    clip = {"id": new_clip_id(), "type": "compound", "name": comp.get("name") or "複合片段",
+    clip = {"id": new_clip_id(), "type": "compound", "name": comp.get("name") or tr("複合片段"),
             "start_us": max(0, int(start_us)), "duration_us": dur, "source_start_us": 0,
             "compound_id": ref, "compound": comp,
             "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}
@@ -4310,7 +4312,7 @@ def new_name(comps, static, component=False):
     """"複合片段 n", "靜態片段 n", "元件 n" or "靜態元件 n": the next number of that kind."""
     kind = (component, bool(static))
     n = sum(1 for k in comps.values() if not k.get("fit") and (components.is_component(k), bool(k.get("static"))) == kind) + 1
-    return f"{kind_name(static, component)} {n}"
+    return f"{tr(kind_name(static, component))} {n}"
 
 
 def bake_lfo(tracks, t_us):
@@ -4463,13 +4465,19 @@ def new_compound(root, container, at_us, track_id=None, static=False, component=
     return place_compound(root, container, kid, track_id, at_us)
 
 
+def _scenes(root):
+    """How many compounds are named as 3D scenes, in Chinese or in the interface's language."""
+    starts = ("3D 場景", tr("3D 場景 {n}").format(n="").rstrip())
+    return sum(1 for k in root["compounds"].values() if str(k.get("name", "")).startswith(starts))
+
+
 def make_scene(root, container, clip_ids):
     """建立 3D 場景: the clips go into a new 3D 場景 (new_scene's) and one clip showing it stands where they were. They look as they did
     (the camera looks straight at the z = 0 they are on) and can now be moved in depth."""
     c = make_compound(root, container, clip_ids)
     comp = c["compound"]
-    n = sum(1 for k in root["compounds"].values() if str(k.get("name", "")).startswith("3D 場景")) + 1
-    comp["name"] = c["name"] = f"3D 場景 {n}"
+    n = _scenes(root) + 1
+    comp["name"] = c["name"] = tr("3D 場景 {n}").format(n=n)
     c["camera"] = {"on": True, "fov": 40.0, "z": -1.0 / math.tan(math.radians(40.0) / 2)}
     return c
 
@@ -4480,7 +4488,7 @@ def new_camera(level, params, path, at_us, track_id=None):
     from . import assets, library
     c = library.place_item(level, assets.item(params, path), track_id, at_us)
     c["asset"] = params
-    c["name"] = "相機"
+    c["name"] = tr("相機")
     c.setdefault("transform", {})["z"] = -1.0 / math.tan(math.radians(40.0) / 2)
     c["camera"] = {"fov": 40.0, "aperture": 0.0}        # (no target: it is turned by the clip's 旋轉 X, Y, Z)
     return c
@@ -4491,7 +4499,7 @@ def new_light(level, kind, params, path, at_us, track_id=None):
     from . import assets, library, lights
     c = library.place_item(level, assets.item(params, path), track_id, at_us)
     c["asset"] = params
-    c["name"] = lights.KINDS[kind]
+    c["name"] = tr(lights.KINDS[kind], "inspector")
     c.setdefault("transform", {}).update(lights.new_transform(kind))
     c["light"] = lights.new_settings(kind)
     return c
@@ -4506,7 +4514,7 @@ def new_primitive(level, kind, params, path, at_us, track_id=None, color="#fffff
     params = assets.normalize(dict(params, w=round(w * k), h=round(h * k), color=assets.to_rgba(color)))
     c = library.place_item(level, assets.item(params, path), track_id, at_us)
     c["asset"] = params
-    c["name"] = name
+    c["name"] = tr(name, "asset")
     c.setdefault("transform", {}).update(rot_x=-20.0, rot_y=30.0 if kind != "sphere" else 0.0)
     c["solid"] = {"on": True, "prim": kind, "depth": float(depth), "bevel": float(bevel)}
     return c
@@ -4530,7 +4538,7 @@ def _set_surface(h, path):
     h["surface_info"] = {k: info[k] for k in ("kind", "width", "height", "duration_us") if k in info}
 
 
-def new_model(level, params, path, model_path, size, at_us, track_id=None, name="模型"):
+def new_model(level, params, path, model_path, size, at_us, track_id=None, name=None):
     """匯入模型: a model (models.convert's .kmodel at model_path, size: its (x, y, z) proportions) at at_us in the level, a 3D 場景:
     an 空物體 whose width and height are the model's, its longest side 600 px of a 1080-high canvas, with how deep it is in c["solid"].
     params, path: the 空物體 it is made of."""
@@ -4540,7 +4548,7 @@ def new_model(level, params, path, model_path, size, at_us, track_id=None, name=
                                    color=[1.0, 1.0, 1.0, 1.0]))          # (a tint over the model's own colours)
     c = library.place_item(level, assets.item(params, path), track_id, at_us)
     c["asset"] = params
-    c["name"] = name
+    c["name"] = name or tr("模型", "name")
     c.setdefault("transform", {})
     c["solid"] = {"on": True, "prim": "model", "model": model_path, "depth": float(max(1.0, round(600 * size[2], 1))), "advanced": True}
     return c
@@ -4551,8 +4559,8 @@ def new_scene(root, container, at_us, track_id=None):
     in it; they get 3D 位置 and 3D 旋轉, the camera is in 屬性."""
     c = new_compound(root, container, at_us, track_id)
     comp = c["compound"]
-    n = sum(1 for k in root["compounds"].values() if str(k.get("name", "")).startswith("3D 場景")) + 1
-    comp["name"] = f"3D 場景 {n}"
+    n = _scenes(root) + 1
+    comp["name"] = tr("3D 場景 {n}").format(n=n)
     c["name"] = comp["name"]
     c["camera"] = {"on": True, "fov": 40.0, "z": -1.0 / math.tan(math.radians(40.0) / 2)}
     return c
@@ -4564,7 +4572,7 @@ def _copy_compound(root, src):
     copy_ = {k: v for k, v in src.items() if k not in ("id", "tracks")}
     copy_["tracks"] = json.loads(json.dumps(project._tracks_out(src["tracks"])))
     kid = project.new_compound_id(root)
-    copy_["name"] = (src.get("name") or "複合片段") + " 副本"
+    copy_["name"] = tr("{name} 副本").format(name=src.get("name") or tr("複合片段"))
     root.setdefault("compounds", {})[kid] = copy_
     return kid
 
@@ -4601,7 +4609,7 @@ def clone_clips(root, level, clip_ids):
 def rename_compound(root, compound_id, name):
     """Rename a compound; _thumbnail (the project's thumbnail) only fits a static one."""
     comp = root["compounds"][compound_id]
-    name = str(name).strip() or "複合片段"
+    name = str(name).strip() or tr("複合片段")
     if name == project.THUMBNAIL and not comp.get("static"):
         raise EditError(tr("{THUMBNAIL} 一定要是靜態複合片段").format(THUMBNAIL=project.THUMBNAIL))
     comp["name"] = name
@@ -4634,7 +4642,7 @@ def add_compound_folder(root, name, parent=None):
     while f"cf{n}" in ids:
         n += 1
     root.setdefault("compound_folders", []).append(
-        {"id": f"cf{n}", "name": str(name).strip() or "新資料夾", "parent": parent or None})
+        {"id": f"cf{n}", "name": str(name).strip() or tr("新資料夾"), "parent": parent or None})
     return f"cf{n}"
 
 
@@ -4758,7 +4766,7 @@ def add_param(root, kid, kind, name, binds, make=False):
     _unbind(comp, binds)
     ids = {p["id"] for p in components.params(comp)}
     pid = next(f"p{i}" for i in range(1, len(ids) + 2) if f"p{i}" not in ids)
-    p = {"id": pid, "name": str(name).strip() or components.KINDS[kind], "kind": kind, "binds": binds}
+    p = {"id": pid, "name": str(name).strip() or tr(components.KINDS[kind]), "kind": kind, "binds": binds}
     if not binds:
         p["default"] = components.clean(p, components.FALLBACK[kind])
     comp.setdefault("params", []).append(p)
@@ -5165,7 +5173,7 @@ def rename_param(root, kid, pid, name):
     p = components.param(_component(root, kid), pid)
     if p is None:
         raise EditError(tr("元件沒有這個參數"))
-    p["name"] = str(name).strip() or components.KINDS[p["kind"]]
+    p["name"] = str(name).strip() or tr(components.KINDS[p["kind"]])
 
 
 def move_param(root, kid, pid, d):
@@ -5290,11 +5298,11 @@ def add_timeline(proj, name=None, copy_of=None):
         for t in tracks:
             for c in t["clips"]:
                 c["id"] = new_clip_id()                  # (compound content stays shared)
-        name = name or f"{src['name']} 副本"
+        name = name or tr("{name} 副本").format(name=src["name"])
     else:
         tracks = [{"id": "t0", "kind": "video", "name": "video 1", "clips": []},
                   {"id": "t1", "kind": "audio", "name": "audio 1", "clips": []}]
-    tl = {"name": name or f"時間線 {len(project.timelines(proj)) + 1}", "tracks": tracks, "fit": True,
+    tl = {"name": name or tr("時間線 {n}").format(n=len(project.timelines(proj)) + 1), "tracks": tracks, "fit": True,
           "width": proj["width"], "height": proj["height"], "duration_us": 0}
     proj["compounds"][tid] = tl
     open_timeline(proj, tid)
@@ -5313,7 +5321,7 @@ def open_timeline(proj, tl_id):
 
 
 def rename_timeline(proj, tl_id, name):
-    project.timeline(proj, tl_id)["name"] = str(name).strip() or "時間線"
+    project.timeline(proj, tl_id)["name"] = str(name).strip() or tr("時間線", "name")
 
 
 def delete_timeline(proj, tl_id):
@@ -5362,7 +5370,7 @@ def add_marker(level, t_us, name=None, color=None):
     n = len(ms) + 1
     while f"m{n}" in ids:
         n += 1
-    m = {"id": f"m{n}", "t_us": t_us, "name": str(name).strip() if name else f"標記 {n}",
+    m = {"id": f"m{n}", "t_us": t_us, "name": str(name).strip() if name else tr("標記 {n}").format(n=n),
          "color": color or (ms[-1]["color"] if ms else MARKER_COLORS[0][1])}
     ms.append(m)
     return m

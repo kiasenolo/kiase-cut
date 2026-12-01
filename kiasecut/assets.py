@@ -40,6 +40,7 @@ import os
 import re
 
 from . import curves, fx, textures
+from .i18n import tr
 
 FOLDER = ".內建素材"
 PREFIX = "asset:"
@@ -424,7 +425,7 @@ def animated(p):
 
 def name_of(p):
     preset = get(p.get("key", ""))
-    return preset.name if preset else NAMES.get(p.get("family"), "素材")
+    return tr(preset.name if preset else NAMES.get(p.get("family"), "素材"), "asset")
 
 
 # -- drawing --------------------------------------------------------------------------------------

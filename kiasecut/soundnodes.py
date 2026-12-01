@@ -125,7 +125,7 @@ def new_node(kind, x=0.0, y=0.0, **extra):
         elif kind == "ext":
             node["channel"] = ""
         elif kind == "frame":
-            node.update(name="框架", color="#6c696f", w=300.0, h=200.0)
+            node.update(name=tr("框架", "name"), color="#6c696f", w=300.0, h=200.0)
     else:
         raise ValueError("unknown node " + str(kind))
     node.update(x=float(x), y=float(y), **extra)

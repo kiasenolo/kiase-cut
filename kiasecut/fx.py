@@ -28,13 +28,21 @@ from .i18n import known, language, tr
 
 PKG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "filters")
 DOC_PATH = os.path.join(PKG, "FORMAT.md")
+TEMPLATE_PATH = os.path.join(PKG, "_template.glsl")
 
 
 def doc_path():
     """濾鏡寫法 in the interface's language (FORMAT.en.md in English)."""
     path = f"{DOC_PATH[:-len('.md')]}.{language()}.md"
     return path if os.path.exists(path) else DOC_PATH
-TEMPLATE_PATH = os.path.join(PKG, "_template.glsl")
+
+
+def template_path():
+    """The template of a new filter in the interface's language (_template.en.glsl in English)."""
+    path = f"{TEMPLATE_PATH[:-len('.glsl')]}.{language()}.glsl"
+    return path if os.path.exists(path) else TEMPLATE_PATH
+
+
 BUILTIN = "builtin:"
 MAX_PASSES = 256
 MAX_PARTICLES = 200000

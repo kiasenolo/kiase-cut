@@ -56,6 +56,31 @@ def table_texts():
     out.update(filter_texts())
     out.update(panel_tables())
     out.update(node_texts())
+    out.update(sound_and_asset_texts())
+    return out
+
+
+def sound_and_asset_texts():
+    """{text or "node|text": where} of the sound nodes' tables and of the built-in shapes and particle settings."""
+    from kiasecut import assets, nodegraph as ng, soundnodes, soundnumbers
+    texts = list(soundnodes.TITLES.values())
+    for kind in soundnumbers.TYPES:
+        for p in soundnumbers.SPECS.get(kind, []):
+            texts += [p["label"], *p.get("choices", ())]
+        texts += soundnumbers.OUTPUTS.get(kind, ())
+    for node in [{"type": kind} for kind in ("in", "out", "merge", "level")] + [{"type": "fx", "effect": "compressor"}]:
+        texts += [label for label, _kind in soundnodes.inputs(node)]
+    texts = [t for t in texts if t not in soundnumbers.MENU_NAMES]          # (numbered by "選項 {n}")
+    texts += [a.name for a in assets.ASSETS if a.cat in ("shape", "particle")]
+    out = {t: "sound nodes and assets" for t in texts if CHINESE.search(t)}
+    out["sound|放大"] = "the sound node editor's button (放大 is a filter's zoom too)"
+    for a in assets.ASSETS:
+        if a.cat == "shape":
+            d = ng.node_def({"type": ng.SOURCE, "kind": "shape", "asset": {"key": a.key}})
+            words = [d.name, d.category, *(n for n, _closed in d.panels)]
+            for p in d.params:
+                words += [p.label, *p.items]
+            out.update({f"node|{t}": a.key for t in words if t and CHINESE.search(t)})
     return out
 
 

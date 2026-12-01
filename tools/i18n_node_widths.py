@@ -1,4 +1,4 @@
-"""Which words do not fit a node of the default width.
+"""Which words do not fit a node of the default width, in either node editor.
 
     python tools/i18n_node_widths.py [language]      (default: en)
 
@@ -17,11 +17,11 @@ os.environ["KIASECUT_PREVIEW_GL"] = "0"
 
 import tests  # noqa: E402,F401  (keeps QSettings out of the user's own)
 from PySide6.QtCore import QRectF  # noqa: E402
-from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter  # noqa: E402
 from PySide6.QtWidgets import QApplication, QStyleOptionGraphicsItem  # noqa: E402
 
-from kiasecut import fx, i18n, nodegraph as ng  # noqa: E402
-from kiasecut.ui import look, node_editor  # noqa: E402
+from kiasecut import assets, fx, i18n, nodegraph as ng, soundfx, soundnodes, soundnumbers  # noqa: E402
+from kiasecut.ui import look, node_editor, sound_node_editor as sne  # noqa: E402
 
 
 def every_node():
@@ -30,6 +30,7 @@ def every_node():
     refs |= set(node_editor.node_refs()) | {fx.BUILTIN + "nodes/" + os.path.basename(f)[:-5] for f in files}
     nodes = [{"type": ng.FILTER, "ref": r} for r in sorted(refs - {ng.PICTURE})]
     nodes += [{"type": ng.SOURCE, "kind": "text"}] + [{"type": ng.SOURCE, "kind": "vector", "op": op} for op, _n in ng.VECOPS]
+    nodes += [{"type": ng.SOURCE, "kind": "shape", "asset": {"key": a.key}} for a in assets.ASSETS if a.cat == "shape"]
     return nodes + [{"type": ng.SOURCE, "kind": k} for k in ng.SOUND_PICTURES]
 
 
@@ -83,10 +84,42 @@ def cut_short(language):
     return out
 
 
+def sound_cut_short(language):
+    """The same of the sound nodes: a row holds its label on the left and its value on the right, and what does not
+    fit runs over the other. The widths of a node as it is made; the font as the node paints it (11 px)."""
+    i18n.set_language(language)
+    font = QFont(QApplication.font())
+    font.setPixelSize(11)
+    fm = QFontMetricsF(font)
+    nodes = [soundnodes.new_node(kind, 0.0, 0.0)
+             for kind in list(soundfx.EFFECTS) + ["ext", "split", "merge", "mix"] + list(soundnumbers.TYPES)]
+    out = []
+    for node in nodes:
+        own = node["type"] in sne.OWN_PICTURE or (soundfx.EFFECTS.get(node.get("effect")) or {}).get("visual")
+        room = (sne.WIDE if own else sne.WIDTH) - 12 - 10
+        if node["type"] == "fx":
+            specs = (soundfx.EFFECTS.get(node["effect"]) or {}).get("params", [])
+        else:
+            specs = soundnumbers.specs(node) if node["type"] in soundnumbers.TYPES else []
+        for p in specs:
+            label = sne.say(node, p["label"])
+            if p.get("choices"):
+                values = [sne.say(node, c) for c in p["choices"]]
+            else:                                    # (the longest of the ends and the default, as the row writes them)
+                ends = [p["default"]] if p.get("free") else [p["min"], p["max"], p["default"]]
+                values = [sne.value_text(p, v, node) for v in ends]
+            value = max(values, key=fm.horizontalAdvance)
+            over = fm.horizontalAdvance(label) + 8 + fm.horizontalAdvance(value) - room
+            if over > 0:
+                out.append((sne.title_text(node), "sound row", f"{label} | {value}", over))
+    return out
+
+
 def main(argv):
     app = QApplication.instance() or QApplication([])
     look.apply(app)
-    out = cut_short(argv[0] if argv else "en")
+    language = argv[0] if argv else "en"
+    out = cut_short(language) + sound_cut_short(language)
     seen = {}
     for node, kind, text, over in out:
         seen.setdefault((kind, text), [over, []])

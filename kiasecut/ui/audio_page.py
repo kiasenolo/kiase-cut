@@ -1193,7 +1193,7 @@ class AudioPage(QWidget):
         else:
             self.right.addWidget(self.nodes)
             self.nodes.show()
-        self.nodes.big_btn.setText("縮回" if self.enlarged else "放大")
+        self.nodes.big_btn.setText(tr("縮回") if self.enlarged else tr("放大", "sound"))
 
     def clip_selected(self, clip):
         if not self.isVisible():

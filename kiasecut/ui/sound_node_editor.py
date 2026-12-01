@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyW
                                QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout, QWidget)
 
 from .. import curves, edit, fx, project, rack, soundedit, soundfx, soundnodes, soundnumbers
+from ..i18n import N_, tr
 from . import sound_follow
 from . import inplace
 from .curvefield import CurveField
@@ -47,10 +48,31 @@ def head_color(node):
     return HEADS.get(node["type"], "#6c696f")
 
 
-def value_text(p, v):
+def say(node, text):
+    """A label or choice of node as shown: a name the user gave (a 選單切換's option, a frame) stays as written; an
+    option still numbered is numbered in the interface's language (its number is not saved as a word)."""
+    if not text or text in (node.get("names") or {}).values():
+        return text
+    if text in soundnumbers.MENU_NAMES:
+        return tr("選項 {n}").format(n=soundnumbers.MENU_NAMES.index(text) + 1)
+    return tr(text)
+
+
+def title_text(node):
+    """soundnodes.title as shown."""
+    if node["type"] != "fx" and node.get("name"):
+        return node["name"]
+    return tr(soundnodes.title(node))
+
+
+def input_text(node, i, label):
+    return tr("輸入 {n}").format(n=i + 1) if node["type"] == "mix" else say(node, label)
+
+
+def value_text(p, v, node=None):
     if p.get("choices"):
         i = int(round(v))
-        return p["choices"][i] if 0 <= i < len(p["choices"]) else str(i)
+        return say(node or {}, p["choices"][i]) if 0 <= i < len(p["choices"]) else str(i)
     if p.get("whole"):
         return str(int(round(v)))
     if p.get("free"):
@@ -160,7 +182,7 @@ class NodeItem(QGraphicsItem):
                 specs.append(("band", None))
             specs += [(p["name"], p) for p in self.editor.shown_params(self.nid, node)]
         if self.kind == "mix":
-            specs += [(f"g{i + 1}", soundfx.P(f"g{i + 1}", f"音量 {i + 1}", -60.0, 12.0, 0.0, "dB"))
+            specs += [(f"g{i + 1}", soundfx.P(f"g{i + 1}", tr("音量 {n}").format(n=i + 1), -60.0, 12.0, 0.0, "dB"))
                       for i in range(len(ins))]
         wires = self.editor.wired_into(self.nid)
         wireable = {p["name"] for p in soundnodes.wire_specs(node)}
@@ -205,7 +227,7 @@ class NodeItem(QGraphicsItem):
             if row.name == "rack":              # (全局參數: which one, and what it reads)
                 source = (node.get("expr") or {}).get("value")
                 got = soundfx.followed(node, "value", 0.0, t, names)
-                row.text = f"{sound_follow.said(source)}　{got:.4g}" if source else "（沒有選）"
+                row.text = f"{sound_follow.said(source)}　{got:.4g}" if source else tr("（沒有選）")
             elif row.name == "channel":
                 row.text = self.editor.channel_name(node.get("channel"))
             elif row.name == "band":
@@ -216,7 +238,7 @@ class NodeItem(QGraphicsItem):
                 if (node.get("expr") or {}).get(row.name):            # (it follows a global parameter: what it sounds as)
                     row.value = soundfx.followed(node, row.name, float(row.own), t, names)
                 row.value = given.get(row.name, row.value)
-                row.text = value_text(row.spec, row.value)
+                row.text = value_text(row.spec, row.value, node)
                 row.mark = ("◆ " if edit.key_at(held, t) is not None else "◈ ") if curves.is_animated(held) else ""
                 if (node.get("expr") or {}).get(row.name):            # (it follows a global parameter)
                     row.mark = "= " + row.mark
@@ -265,16 +287,17 @@ class NodeItem(QGraphicsItem):
         f.setPixelSize(12)
         p.setFont(f)
         p.drawText(QRectF(8, 0, self.w - 16, HEAD), Qt.AlignVCenter | Qt.AlignLeft,
-                   soundnodes.title(self.node) + ("（停用）" if muted else ""))
+                   title_text(self.node) + (tr("（停用）") if muted else ""))
         f.setPixelSize(11)
         p.setFont(f)
         p.setPen(QColor("#dddddd"))
         for i, ((label, _), at) in enumerate(zip(soundnodes.outputs(self.node), self.out_at)):
+            label = say(self.node, label)
             if i < len(self.results) and self.results[i]:   # (a number node: what it gives, by its output)
                 label = f"{label}　{self.results[i]}"
             p.drawText(QRectF(8, at.y() - ROW / 2, self.w - 18, ROW), Qt.AlignVCenter | Qt.AlignRight, label)
-        for (label, _), at in zip(soundnodes.inputs(self.node), self.in_at):
-            p.drawText(QRectF(11, at.y() - ROW / 2, self.w - 18, ROW), Qt.AlignVCenter | Qt.AlignLeft, label)
+        for i, ((label, _), at) in enumerate(zip(soundnodes.inputs(self.node), self.in_at)):
+            p.drawText(QRectF(11, at.y() - ROW / 2, self.w - 18, ROW), Qt.AlignVCenter | Qt.AlignLeft, input_text(self.node, i, label))
         for row in self.rows:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#2a2a2e"))
@@ -283,7 +306,8 @@ class NodeItem(QGraphicsItem):
                 p.setBrush(QColor("#45454e"))
                 p.drawRect(QRectF(row.rect.x(), row.rect.y(), row.rect.width() * fraction(row.spec, row.value),
                                   row.rect.height()))
-            label = {"channel": "來源", "band": "頻段", "rack": "參數"}.get(row.name) or row.spec["label"]
+            fixed = {"channel": N_("來源"), "band": N_("頻段"), "rack": N_("參數")}.get(row.name)
+            label = tr(fixed) if fixed else say(self.node, row.spec["label"])
             inner = row.rect.adjusted(5, 0, -5, 0)
             p.setPen(QColor("#e0c060") if row.mark else QColor("#aaaaaa"))
             p.drawText(inner, Qt.AlignVCenter | Qt.AlignLeft, row.mark + label)
@@ -543,7 +567,7 @@ class GraphView(QGraphicsView):
         elif row.name == "band":
             menu = Menu(self)
             for i in range(1, soundfx.EQ_BANDS + 1):
-                menu.addAction(f"頻段 {i}", lambda i=i, nid=item.nid: self.editor.pick_band(nid, i))
+                menu.addAction(tr("頻段 {n}").format(n=i), lambda i=i, nid=item.nid: self.editor.pick_band(nid, i))
             menu.exec(e.globalPosition().toPoint())
         elif row.spec.get("choices"):
             if row.spec["choices"] == ["關", "開"]:
@@ -551,7 +575,7 @@ class GraphView(QGraphicsView):
                 return
             menu = Menu(self)
             for i, label in enumerate(row.spec["choices"]):
-                a = menu.addAction(label, lambda i=i, nid=item.nid, n=row.name: self.editor.write_params(nid, {n: i}))
+                a = menu.addAction(say(item.node, label), lambda i=i, nid=item.nid, n=row.name: self.editor.write_params(nid, {n: i}))
                 a.setCheckable(True)
                 a.setChecked(i == int(round(row.own)))
             menu.exec(e.globalPosition().toPoint())
@@ -929,12 +953,12 @@ class SoundNodeEditor(QWidget):
         self.title.setObjectName("crumb")
         row.addWidget(self.title, 1)
         self.view = GraphView(self)
-        for text, tip, fn in (("＋ 節點", "新增節點（Shift+A、右鍵）", self.add_from_button),
-                              ("全部顯示", "Home", self.view.show_all),
-                              ("放大", "讓節點圖占滿整個聲音頁 / 縮回右邊", lambda: page.enlarge_graph()),
-                              ("✕", "關閉節點圖", lambda: page.close_graph())):
-            b = QPushButton(text)
-            b.setToolTip(tip)
+        for text, tip, fn in ((N_("＋ 節點"), N_("新增節點（Shift+A、右鍵）"), self.add_from_button),
+                              (N_("全部顯示"), "Home", self.view.show_all),
+                              (N_("放大"), N_("讓節點圖占滿整個聲音頁 / 縮回右邊"), lambda: page.enlarge_graph()),
+                              ("✕", N_("關閉節點圖"), lambda: page.close_graph())):
+            b = QPushButton(tr(text, "sound"))
+            b.setToolTip(tr(tip))
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(lambda _c=False, fn=fn: fn())
             row.addWidget(b)
@@ -979,10 +1003,10 @@ class SoundNodeEditor(QWidget):
 
     def channel_name(self, channel_id):
         if not channel_id:
-            return "（沒有選）"
+            return tr("（沒有選）")
         level = self.page.level()
         found = next((h for h in list(level["tracks"]) + soundedit.buses(level) if h["id"] == channel_id), None)
-        return (found.get("name") or channel_id) if found else "（已經不在）"
+        return (found.get("name") or channel_id) if found else tr("（已經不在）")
 
     def wired_into(self, nid):
         """The names of node nid's parameters a number is wired into."""
@@ -1028,7 +1052,7 @@ class SoundNodeEditor(QWidget):
             graph = self.graph()
         except (edit.EditError, KeyError):
             return False
-        self.title.setText(f"{self.page.target_name(self.target)}　▸　聲音節點效果")
+        self.title.setText(tr("{name}\u3000▸\u3000聲音節點效果").format(name=self.page.target_name(self.target)))
         if self.view.drag is not None:                      # (not under the hand)
             return True
         self._numbers = None
@@ -1102,7 +1126,7 @@ class SoundNodeEditor(QWidget):
         """A name of its own for option `name` ("v0" ...) of a 選單切換; empty: numbered again."""
         node = self.graph()["nodes"][nid]
         old = soundnumbers.option_names(node)[int(name[1:])]
-        text, ok = QInputDialog.getText(self, "重新命名選項", "名稱", text=old)
+        text, ok = QInputDialog.getText(self, tr("重新命名選項"), tr("名稱"), text=old)
         if not ok or text.strip() == old:
             return
         names = {k: v for k, v in (node.get("names") or {}).items() if k != name}
@@ -1120,8 +1144,9 @@ class SoundNodeEditor(QWidget):
 
     def type_value(self, nid, row):
         spec = row.spec
-        value, ok = QInputDialog.getDouble(self, spec["label"], f"{spec['label']}（{spec['unit']}）" if spec["unit"]
-                                           else spec["label"], row.own, spec["min"], spec["max"],
+        label = say(self.graph()["nodes"][nid], spec["label"])
+        value, ok = QInputDialog.getDouble(self, label, tr("{name}（{unit}）").format(name=label, unit=spec["unit"]) if spec["unit"]
+                                           else label, row.own, spec["min"], spec["max"],
                                            0 if spec.get("whole") else 4 if spec.get("free") else 2)
         if ok:
             self.write_params(nid, {row.name: value})
@@ -1130,22 +1155,22 @@ class SoundNodeEditor(QWidget):
         menu = Menu(self)
         address = f"{self.eid}/{nid}"
         if self.graph()["nodes"][nid]["type"] == "menuswitch" and row.name[:1] == "v":
-            menu.addAction("重新命名選項…", lambda: self.rename_option(nid, row.name))
+            menu.addAction(tr("重新命名選項…"), lambda: self.rename_option(nid, row.name))
         if row.wired:
             wire = soundnodes.link_into(self.graph(), nid, soundnodes.PARAM + row.name)
-            menu.addAction("拆掉連線", lambda: self.edit("拆掉連線", soundedit.disconnect_nodes, [wire]))
+            menu.addAction(tr("拆掉連線"), lambda: self.edit("拆掉連線", soundedit.disconnect_nodes, [wire]))
             menu.exec(at)
             return
         if row.spec.get("fixed"):
-            menu.addAction("輸入數值…", lambda: self.type_value(nid, row))
+            menu.addAction(tr("輸入數值…"), lambda: self.type_value(nid, row))
         elif not row.spec.get("choices"):
             held = (self.graph()["nodes"][nid].get("params") or {}).get(row.name)
             has = curves.is_animated(held) and edit.key_at(held, self.time()) is not None
-            menu.addAction("移除這裡的關鍵幀" if has else "在播放頭加關鍵幀", lambda: (self.page.win.apply(
+            menu.addAction(tr("移除這裡的關鍵幀") if has else tr("在播放頭加關鍵幀"), lambda: (self.page.win.apply(
                 "聲音參數關鍵幀", soundedit.toggle_key, self.target, address, row.name, self.time()), self.refresh()))
-            menu.addAction("輸入數值…", lambda: self.type_value(nid, row))
+            menu.addAction(tr("輸入數值…"), lambda: self.type_value(nid, row))
             sound_follow.add_items(menu, self.page, self.target, address, row.spec, self.time(), self.refresh)
-        menu.addAction("重設為預設值", lambda: (self.page.win.apply(
+        menu.addAction(tr("重設為預設值"), lambda: (self.page.win.apply(
             "重設參數", soundedit.reset_param, self.target, address, row.name), self.refresh()))
         menu.exec(at)
 
@@ -1180,7 +1205,7 @@ class SoundNodeEditor(QWidget):
 
         if menu.actions():
             menu.addSeparator()
-        menu.addAction("新增全局參數…", new)
+        menu.addAction(tr("新增全局參數…"), new)
         menu.exec(at)
 
     def channel_menu(self, nid, at):
@@ -1190,7 +1215,7 @@ class SoundNodeEditor(QWidget):
             menu.addAction(name, lambda ident=ident: self.edit("外部輸入來源", soundedit.set_node, nid,
                                                               {"channel": ident}))
         if not entries:
-            menu.addAction("（沒有可以接的軌道或 bus）").setEnabled(False)
+            menu.addAction(tr("（沒有可以接的軌道或 bus）")).setEnabled(False)
         menu.exec(at)
 
     def add_from_button(self):
@@ -1209,37 +1234,38 @@ class SoundNodeEditor(QWidget):
                              feed, into, on_link)
             if made:
                 self.view.set_selected({made})
-        box = SearchBox(menu, pick, "搜尋節點…")
-        groups = [("基本", BASICS)] + soundfx.CATEGORIES + [("數值", list(soundnumbers.TYPES))]
+        box = SearchBox(menu, pick, tr("搜尋節點…"))
+        groups = [(N_("基本"), BASICS)] + soundfx.CATEGORIES + [(N_("數值"), list(soundnumbers.TYPES))]
         number_wire = into is not None and soundnodes.is_param(into[1]) or \
             feed is not None and soundnodes.outputs(self.graph()["nodes"][feed[0]])[feed[1]][1] == "num"
         if number_wire:                                     # (only number nodes take or give a number by themselves)
             groups = groups[-1:]
         for title, kinds in groups:
-            sub = menu.addMenu(title)
+            sub = menu.addMenu(tr(title))
             box.groups.append(sub.menuAction())
             for kind in kinds:
                 name = soundfx.EFFECTS[kind]["title"] if kind in soundfx.EFFECTS else soundnodes.TITLES[kind]
-                sub.addAction(name, lambda kind=kind: pick(kind))
+                sub.addAction(tr(name), lambda kind=kind: pick(kind))
                 words = soundnumbers.KEYWORDS.get(kind) or soundfx.KEYWORDS.get(kind, kind)
-                box.add(title, name, kind, words + " " + name)
+                found_by = f"{words} {name}" + ("" if tr(name) == name else f" {tr(name).lower()}")
+                box.add(tr(title), tr(name), kind, found_by)
         if SoundNodeEditor.clipboard:
             sep = menu.addSeparator()
             box.groups.append(sep)
-            box.groups.append(menu.addAction("貼上", lambda: self.paste(scene_pos)))
+            box.groups.append(menu.addAction(tr("貼上"), lambda: self.paste(scene_pos)))
         box.reset(focus=True)
         menu.exec(global_pos)
         self.rebuild()                                      # (a wire let go for the menu is put away)
 
     def node_menu(self, at):
         menu = Menu(self)
-        menu.addAction("複製一份（Shift+D）", lambda: self.duplicate(None))
-        menu.addAction("拷貝（Ctrl+C）", self.copy)
-        menu.addAction("停用 / 啟用（M）", self.mute_selected)
-        menu.addAction("加框架（Ctrl+J）", self.frame_selected)
+        menu.addAction(tr("複製一份（Shift+D）"), lambda: self.duplicate(None))
+        menu.addAction(tr("拷貝（Ctrl+C）"), self.copy)
+        menu.addAction(tr("停用 / 啟用（M）"), self.mute_selected)
+        menu.addAction(tr("加框架（Ctrl+J）"), self.frame_selected)
         menu.addSeparator()
-        menu.addAction("刪除但保留連線（Ctrl+X）", lambda: self.delete_selected(True))
-        menu.addAction("刪除（X）", self.delete_selected)
+        menu.addAction(tr("刪除但保留連線（Ctrl+X）"), lambda: self.delete_selected(True))
+        menu.addAction(tr("刪除（X）"), self.delete_selected)
         menu.exec(at)
 
     def rename_frame(self, nid):

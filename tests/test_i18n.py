@@ -1,6 +1,6 @@
 """Translations (i18n.py): none is missing, and the language changes only what is on screen - the
-sound effect panel, the filters' panel and the node editor in English write the same project as
-in Chinese. A search in English finds the Chinese names too."""
+sound effect panel, the filters' panel and both node editors in English write the same project
+as in Chinese. A search in English finds the Chinese names too."""
 import json
 import os
 import re
@@ -8,23 +8,25 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt  # noqa: E402
 QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, tempfile.mkdtemp())
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 from PySide6.QtWidgets import QAbstractButton, QApplication, QCheckBox, QComboBox, QLabel, QMenu, QWidget  # noqa: E402
 
 import i18n_check  # noqa: E402
-from kiasecut import dsp, dynamic, edit, fx, i18n, nodegraph as ng, nodemenu, soundedit, soundfx  # noqa: E402
+from kiasecut import assets, dsp, dynamic, edit, fx, i18n, nodegraph as ng, nodemenu, soundedit, soundfx, soundnodes, soundnumbers  # noqa: E402
 from kiasecut.ui import sound_follow  # noqa: E402
 from kiasecut.ui.audio_page import effect_menu, effect_title  # noqa: E402
 from kiasecut.ui.effects_panel import EffectsPanel  # noqa: E402
 from kiasecut.ui.node_editor import NodeEditor, node_refs  # noqa: E402
+from kiasecut.ui import sound_node_editor as sne  # noqa: E402
 from kiasecut.ui.vfx_panel import ROLE_REF, VfxPanel  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from test_edit import proj  # noqa: E402
@@ -172,6 +174,7 @@ def graph_nodes():
     nodes += [{"type": ng.SOURCE, "kind": "text"}] + [{"type": ng.SOURCE, "kind": "vector", "op": op} for op, _n in ng.VECOPS]
     nodes += [{"type": t} for t in (ng.STRING, ng.FONT, ng.REROUTE, ng.PARAMS)]
     nodes += [{"type": ng.SOURCE, "kind": k} for k in ("image", "video", "compound", "track")]
+    nodes += [{"type": ng.SOURCE, "kind": "shape", "asset": {"key": a.key}} for a in assets.ASSETS if a.cat == "shape"]
     return nodes
 
 
@@ -262,19 +265,10 @@ class NodeTests(unittest.TestCase):
     def test_the_add_menu_is_english_and_its_search_finds_both(self):
         i18n.set_language("en")
         _ed, menu = self.add_menu()
-        left = []
-        shapes = ("Shape", "Particles")               # (the built-in shapes' and particle settings' own names come later)
-
-        def walk(m):
-            for a in m.actions():
-                if CHINESE.search(a.text()):
-                    left.append(a.text())
-                if a.menu() is not None and a.text() not in shapes:
-                    walk(a.menu())
-        walk(menu)
-        self.assertEqual(left, [])
+        self.assertEqual([t for t in menu_texts(menu) if CHINESE.search(t)], [])
         for typed, first in (("math", "Math"), ("數學", "Math"), ("brick texture", "Brick Texture"), ("磚塊紋理", "Brick Texture"),
-                             ("floor", "Math ▸ Floor"), ("向下取整", "Math ▸ Floor")):
+                             ("floor", "Math ▸ Floor"), ("向下取整", "Math ▸ Floor"), ("parallelogram", "Parallelogram"),
+                             ("平行四邊形", "Parallelogram"), ("煙花彈", "Firework shell")):
             menu.search.setText(typed)
             found = [menu.results.item(i).text() for i in range(menu.results.count())]
             self.assertTrue(any(f.startswith(first) for f in found[:3]), (typed, found[:5]))
@@ -289,6 +283,100 @@ class NodeTests(unittest.TestCase):
                     if item[0] == "menu":
                         yield from labels(item[2])
         self.assertEqual([t for t in labels(nodemenu.ROOT + nodemenu.AFTER) if CHINESE.search(i18n.tr(t))], [])
+
+
+@unittest.skipIf(dsp.error(), "the sound effects library is not here")
+class SoundNodeTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language(i18n.SOURCE)
+
+    def editor(self, code):
+        """The sound page with a 聲音節點效果 on the clip holding one of every node."""
+        i18n.set_language(code)
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.set_project(make())
+        win.set_audio_page(True)
+        page = win.audio_page
+        page.select(CLIP)
+        page.add_effect(soundfx.GRAPH)
+        eid = soundedit.chain(page.level(), CLIP)[0]["id"]
+        kinds = list(soundfx.EFFECTS) + ["ext", "split", "merge", "mix"] + list(soundnumbers.TYPES)
+        for i, kind in enumerate(kinds):
+            page.edit_target(CLIP, "x", soundedit.add_node, eid, kind, (i % 8) * 320.0, (i // 8) * 500.0)
+        page.open_graph(eid)
+        APP.processEvents()
+        return page, page.nodes
+
+    def use(self, code):
+        """Every choice row pressed, its last choice picked. -> (the graph as saved, what the nodes and menus read)."""
+        page, editor = self.editor(code)
+        texts = widget_texts(editor)
+
+        class PickLast(QMenu):                   # (a menu that picks its last item instead of waiting to be clicked)
+            def exec(self, *_):
+                actions = [a for a in self.actions() if a.isEnabled() and not a.isSeparator()]
+                texts.extend(a.text() for a in actions)
+                if actions:
+                    actions[-1].trigger()
+        where = types.SimpleNamespace(globalPosition=lambda: QPointF(0, 0), modifiers=lambda: Qt.NoModifier)
+        ids = sorted(editor.view.nodes)
+        with mock.patch.object(sne, "Menu", PickLast):
+            for nid in ids:
+                names = [r.name for r in editor.view.nodes[nid].rows if r.spec and r.spec.get("choices")]
+                for name in names:
+                    row = next((r for r in editor.view.nodes[nid].rows if r.name == name), None)
+                    if row is not None:
+                        editor.view.press_row(editor.view.nodes[nid], row, QPointF(), where)
+                        editor.refresh()
+        editor.refresh()
+        for nid in ids:
+            item = editor.view.nodes[nid]
+            if not hasattr(item, "rows"):
+                continue
+            texts.append(sne.title_text(item.node))
+            texts += [sne.input_text(item.node, i, label) for i, (label, _k) in enumerate(soundnodes.inputs(item.node))]
+            texts += [sne.say(item.node, label) for label, _k in soundnodes.outputs(item.node)]
+            for r in item.rows:
+                texts.append(r.text)
+                if r.spec:
+                    texts.append(sne.say(item.node, r.spec["label"]))
+        menus = []
+
+        class Keep(QMenu):
+            def exec(self, *_):
+                menus.append(menu_texts(self))
+        with mock.patch.object(sne, "Menu", Keep):
+            editor.add_menu(QPoint(0, 0), QPointF(0, 0))
+        texts += menus[0]
+        graph = editor.graph()
+        saved = sorted(json.dumps(n, ensure_ascii=False, sort_keys=True) for n in graph["nodes"].values())
+        return saved, [t for t in texts if t]
+
+    def test_english_writes_the_same_graph_and_shows_no_chinese(self):
+        chinese_saved, chinese_texts = self.use("zh_TW")
+        english_saved, english_texts = self.use("en")
+        self.assertEqual(english_saved, chinese_saved)
+        self.assertIn("混音", chinese_texts)
+        self.assertIn("Mixer", english_texts)
+        self.assertIn("Option 1", english_texts)
+        self.assertEqual(sorted({t for t in english_texts if CHINESE.search(t)}), [])
+
+    def test_a_name_the_user_gave_an_option_stays(self):
+        i18n.set_language("en")
+        node = {"type": "menuswitch", "names": {"v0": "混響"}}
+        self.assertEqual(sne.say(node, "混響"), "混響")
+        self.assertEqual(sne.say(node, soundnumbers.MENU_NAMES[1]), "Option 2")
+
+    def test_the_enlarge_button_keeps_its_language(self):
+        page, editor = self.editor("en")
+        self.assertEqual(editor.big_btn.text(), "Enlarge")
+        page.enlarge_graph()
+        self.assertEqual(editor.big_btn.text(), "Shrink back")
+        page.enlarge_graph()
+        self.assertEqual(editor.big_btn.text(), "Enlarge")
 
 
 @unittest.skipIf(dsp.error(), "the sound effects library is not here")

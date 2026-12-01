@@ -482,7 +482,7 @@ class EffectsPanel(QWidget):
                 node = e["graph"]["nodes"][nid]
                 if node["type"] == nodegraph.SOURCE and node.get("kind") not in (None, "text", "vector", nodegraph.SPECTRUM_DATA) and nid in (e.get("sources") or {}):    # (a text: its fields are in the node editor)
                     asset = nodegraph.is_asset(node) or nodegraph.is_soundpic(node)      # (a built-in shape, 波形, 頻譜: its fields are in a panel of their own)
-                    sec, sl = self._panel(e["id"], tr("{name}的位置（{id}）").format(name=nodegraph.title(node), id=nid) if asset else tr("{name}（{id}）").format(name=nodegraph.title(node), id=nid), False)
+                    sec, sl = self._panel(e["id"], tr("{name}的位置（{id}）").format(name=nodegraph.shown_title(node), id=nid) if asset else tr("{name}（{id}）").format(name=nodegraph.shown_title(node), id=nid), False)
                     sl.addLayout(self._source_row(e["id"], nid, node["kind"], asset))
                     lay.addWidget(sec)
         # where the effect works

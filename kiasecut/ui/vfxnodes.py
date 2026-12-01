@@ -8,6 +8,7 @@ import json
 from PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 
+from ..i18n import N_, tr
 from .dupkey import DuplicateKey
 from .menukeys import Menu
 
@@ -59,12 +60,12 @@ class VfxNodePanel(QWidget):
         DuplicateKey(self.list, lambda: self.current() and self.copyRequested.emit(self.current()))
         lay.addWidget(self.list, 1)
         row = QHBoxLayout()
-        use = QPushButton("套用到選取的片段")
-        use.setToolTip("在選取的片段上加一個用這個 VFX Node 的節點效果")
+        use = QPushButton(tr("套用到選取的片段"))
+        use.setToolTip(tr("在選取的片段上加一個用這個 VFX Node 的節點效果"))
         use.clicked.connect(lambda: self.current() and self.applyRequested.emit(self.current()))
         row.addWidget(use)
-        lib = QPushButton("從 Library 匯入")
-        lib.setToolTip("把 Library「效果預設」裡的節點效果拿進這個專案，成為一個 VFX Node")
+        lib = QPushButton(tr("從 Library 匯入"))
+        lib.setToolTip(tr("把 Library「效果預設」裡的節點效果拿進這個專案，成為一個 VFX Node"))
         lib.clicked.connect(self.importRequested)
         row.addWidget(lib)
         lay.addLayout(row)
@@ -81,7 +82,7 @@ class VfxNodePanel(QWidget):
             n = len(uses.get(vid, ()))
             it = QListWidgetItem(f"{m['name']}  ×{n}")
             it.setData(Qt.UserRole, vid)
-            it.setToolTip((f"{n} 個片段在用；按兩下選取第一個來編輯" if n else "還沒有片段在用") + "；拖到片段上套用，拖到時間軸空的地方會變成濾鏡片段")
+            it.setToolTip((tr("{n} 個片段在用；按兩下選取第一個來編輯").format(n=n) if n else tr("還沒有片段在用")) + tr("；拖到片段上套用，拖到時間軸空的地方會變成濾鏡片段"))
             self.list.addItem(it)
             if vid == keep:
                 self.list.setCurrentItem(it)
@@ -92,8 +93,8 @@ class VfxNodePanel(QWidget):
             return
         vid = it.data(Qt.UserRole)
         menu = Menu(self)
-        for text, sig in (("套用到選取的片段", self.applyRequested), ("選取第一個使用它的片段", self.selectRequested),
-                          ("重新命名", self.renameRequested), ("建立副本", self.copyRequested),
-                          ("存到 Library", self.libraryRequested), ("刪除（使用它的片段保留成各自的副本）", self.deleteRequested)):
-            menu.addAction(text, lambda _=False, sig=sig: sig.emit(vid))
+        for text, sig in ((N_("套用到選取的片段"), self.applyRequested), (N_("選取第一個使用它的片段"), self.selectRequested),
+                          (N_("重新命名"), self.renameRequested), (N_("建立副本"), self.copyRequested),
+                          (N_("存到 Library"), self.libraryRequested), (N_("刪除（使用它的片段保留成各自的副本）"), self.deleteRequested)):
+            menu.addAction(tr(text), lambda _=False, sig=sig: sig.emit(vid))
         menu.exec(self.list.viewport().mapToGlobal(pos))

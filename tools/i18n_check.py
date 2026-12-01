@@ -55,6 +55,59 @@ def table_texts():
     out = {text: "soundfx.py" for text in texts if CHINESE.search(text)}
     out.update(filter_texts())
     out.update(panel_tables())
+    out.update(node_texts())
+    return out
+
+
+def node_texts():
+    """{"node|text" or "filter|text": where} of the picture nodes: the node filters, the nodes
+    nodegraph.py makes itself (their definitions, titles and sockets) and the add menu."""
+    from kiasecut import menugroups, nodegraph as ng, nodemenu
+    out = {}
+
+    def add(context, where, *texts):
+        for text in texts:
+            if text and CHINESE.search(text):
+                out.setdefault(f"{context}|{text}", where)
+
+    def definition(d, context):
+        add(context, d.ref, d.name, d.category, d.src_label, d.out_label, *(name for name, _closed in d.panels),
+            *(label for _n, label in d.inputs), *(label for _n, label in d.outputs))
+        for p in d.params:
+            add(context, d.ref, p.label, *p.items)
+        menus = [p.items for p in d.params if p.items]
+        add(context, d.ref, *(title for items in menus for title, _group in menugroups.of(items) or ()))
+
+    files = glob.glob(os.path.join(fx.PKG, "nodes", "*.glsl"))
+    refs = set(fx.builtin_refs(nodes=True)) | {fx.BUILTIN + "nodes/" + os.path.basename(f)[:-5] for f in files}
+    for ref in sorted(refs - set(fx.builtin_refs())):
+        definition(fx.get(ref), "nodes")
+    made = [{"type": ng.SOURCE, "kind": "text"}] + [{"type": ng.SOURCE, "kind": "vector", "op": op} for op, _n in ng.VECOPS]
+    made += [{"type": ng.SOURCE, "kind": kind} for kind in ng.SOUND_PICTURES]
+    for node in made:
+        definition(ng.node_def(node), "node")
+        for p in ng.node_place_params(node):
+            add("node", "a node's placement", p.label, *p.items)
+        add("node", "nodegraph.title", ng.title(node))
+    plain = [{"type": t} for t in (ng.OUTPUT, ng.VIEWER, ng.REROUTE, ng.SOUND_LEVEL, ng.SOUND_SOURCE, ng.PARAMS, ng.INPUT,
+                                   ng.STRING, ng.FONT, ng.FRAME, "groupin", "groupout")]
+    plain += [{"type": ng.SOURCE, "kind": kind} for kind in ("image", "video", "compound", "shape", "track")]
+    for node in plain + made:
+        add("node", "nodegraph.title", ng.title(node))
+        if node in plain:
+            add("node", "a node's sockets", *(label for _s, label in ng.sockets(node)), *(label for _o, label in ng.outputs(node)))
+    add("node", "a text node's sockets", *(label for _s, label in ng.sockets(made[0])[:2]))
+    add("node", "a node's paints", *(label for _p, _s, label in ng.ASSET_PAINTS), "群組")
+
+    def menu(items):
+        for item in items:
+            if isinstance(item, tuple):
+                add("node", "nodemenu.py", item[1])
+                if item[0] == "menu":
+                    menu(item[2])
+
+    menu(nodemenu.ROOT + nodemenu.AFTER)
+    add("node", "nodegraph.MANUAL_TYPES", *(row[0] for row in ng.MANUAL_TYPES.values()))
     return out
 
 
@@ -96,8 +149,14 @@ def problems(code):
     """(missing, unused, wrong placeholders) of a language, each a sorted list of keys."""
     need, have = wanted(), i18n.catalog(code)
     # (a "context|text" with no translation of its own may use the plain text's)
-    used = {k if k in have or "|" not in k else k.split("|", 1)[1] for k in need}
-    missing = [k for k in need if k not in have and not ("|" in k and k.split("|", 1)[1] in have)]
+    def found(key):
+        """The key of have that answers a wanted key, or None."""
+        context, _sep, text = key.rpartition("|")
+        tries = [key] + ([f"filter|{text}"] if context == "nodes" else []) + [text]
+        return next((k for k in tries if k in have), None)
+
+    used = {found(k) for k in need}
+    missing = [k for k in need if found(k) is None]
     unused = [k for k in have if k not in used]
     wrong = [k for k, v in have.items()
              if sorted(PLACEHOLDER.findall(k.split("|", 1)[-1])) != sorted(PLACEHOLDER.findall(v))]

@@ -30,6 +30,7 @@ import math
 import re
 
 from . import assets, curves, dynamic, fuse, fx, gpusync, sysmem
+from .i18n import tr
 
 US = 1_000_000
 INPUT, OUTPUT, SOURCE, FILTER, PARAMS, REROUTE, FRAME, GROUP = "input", "output", "source", "filter", "params", "reroute", "frame", "group"
@@ -776,6 +777,17 @@ def title(node):
         return node_def(node).name
     return {SOUND_SOURCE: "聲音來源", SOUND_LEVEL: "電平 → 數值", "groupin": "群組輸入", "groupout": "群組輸出", STRING: "字串", FONT: "字體", FRAME: "框架", REROUTE: "繞線", PARAMS: "參數輸入", INPUT: "輸入", OUTPUT: "輸出", VIEWER: "預覽", SOURCE: {"image": "圖片", "video": "影片", "compound": "複合片段", "shape": "形狀", "text": "文字", "vector": "矢量", **SOUND_PICTURE_NAMES,
                                                   "track": "時間線（軌道）"}.get(node.get("kind"), "來源")}[node["type"]]
+
+
+def shown_title(node):
+    """title(node) as the interface shows it: a group's name the user gave stays as written."""
+    if node["type"] == GROUP:
+        return node.get("label") or tr("群組")
+    if node["type"] == FILTER or is_asset(node) or is_vecop(node):
+        d = fx.for_node(node) if node["type"] == FILTER else node_def(node)
+        said = fx.words(d, d.name)
+        return short_name(said) if node["type"] == FILTER else said
+    return tr(title(node), "node")
 
 
 # -- groups: nodes boxed up in one (a flat graph keeps the nodes; a member says node["group"] = the group's id) ----

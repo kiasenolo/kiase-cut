@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboB
                                QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget, QWidgetAction)
 
 from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, soundmeter
+from ..i18n import N_, tr
 from . import appevents, motion, touch, viewglide
 from .groupmenu import GroupMenu
 from .searchbox import SearchBox
@@ -136,12 +137,12 @@ LEVEL_WIDTH, SPECTRUM_H = 300.0, 130.0                             # (電平 →
 
 def meter_params(*names):
     """The number boxes of a 電平 → 數值 node (soundmeter.py's keys), as parameters its fields can drag."""
-    labels = {"attack": "啟音（秒）", "release": "釋音（秒）", "lo_hz": "低頻（Hz）", "hi_hz": "高頻（Hz）",
-              "floor_db": "0 的音量（dB）", "top_db": "1 的音量（dB）"}
+    labels = {"attack": N_("啟音（秒）"), "release": N_("釋音（秒）"), "lo_hz": N_("低頻（Hz）"), "hi_hz": N_("高頻（Hz）"),
+              "floor_db": N_("0 的音量（dB）"), "top_db": N_("1 的音量（dB）")}
     return [fx.Param(k, "float", soundmeter.DEFAULTS[k], *soundmeter.RANGES[k], labels[k]) for k in names]
 
 
-MEDIA_LABELS = {"image": "圖片", "video": "影片", "compound": "複合片段", "track": "軌道"}
+MEDIA_LABELS = {"image": N_("圖片"), "video": N_("影片"), "compound": N_("複合片段"), "track": N_("軌道")}
 
 
 class NodeItem(QGraphicsItem):
@@ -176,7 +177,25 @@ class NodeItem(QGraphicsItem):
             self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
         self.setPos(node.get("x", 0.0), node.get("y", 0.0))
         self.setZValue(1)
-        self.title = ng.title(node)
+        self.title = ng.shown_title(node)
+
+    def say(self, text):
+        """A word of the node's own definition (a label, a choice, a panel) as the node shows it."""
+        if self.node["type"] == ng.FILTER or ng.is_drawn(self.node):
+            return fx.words(ng.node_def(self.node), text)
+        return tr(text) if text else text
+
+    def say_output(self, name, label):
+        """An output's label as shown: a Menu Switch's outputs named after its options stay as the user wrote them."""
+        if ng.is_dynamic(self.node) and name.startswith("sel_"):
+            return label
+        return self.say(label)
+
+    def say_choice(self, q, choice):
+        """A choice of menu q as shown (a Menu Switch's own 選單 lists the user's names)."""
+        if ng.is_dynamic(self.node) and q.name == "choice":
+            return choice
+        return self.say(choice)
 
     def lines(self):
         """How many lines tall a words box of the node (a string's, a text's) is drawn (dragged by its corner, as Blender's resizable boxes)."""
@@ -209,50 +228,53 @@ class NodeItem(QGraphicsItem):
         node, rows = self.node, self.rows
         y = HEAD + PAD
 
-        def add(kind, label, socket=None, p=None, panel=None, h=ROW):
+        def add(kind, label, socket=None, p=None, panel=None, h=ROW, shown=None):
+            """shown: what the row reads (label translated, unless said: a name the user gave, or a node's own words
+            through self.say). label stays as written: a panel is remembered open by it."""
             nonlocal y
-            rows.append({"y": y, "kind": kind, "socket": socket, "label": label, "p": p, "panel": panel, "h": h})
+            rows.append({"y": y, "kind": kind, "socket": socket, "label": label, "p": p, "panel": panel, "h": h,
+                         "shown": (tr(label) if label else label) if shown is None else shown})
             y += h
             if kind == "param" and p is not None and p.type in ("curve", "gradient") and socket not in self.linked:     # (its picture, under the label - gone while an effect parameter gives it)
-                rows.append({"y": y, "kind": "plot", "socket": None, "label": "", "p": p, "panel": None, "h": PLOT_H[p.type]})
+                rows.append({"y": y, "kind": "plot", "socket": None, "label": "", "shown": "", "p": p, "panel": None, "h": PLOT_H[p.type]})
                 y += PLOT_H[p.type]
         if node["type"] in (ng.PARAMS, ng.INPUT):
             if node["type"] == ng.INPUT:                       # (Blender's Group Input: the picture, then the parameters)
-                add("out", "圖像", p="")
+                add("out", N_("圖像"), p="")
             for x in ng.exposed(self.editor.graph):
-                add("expose", x["label"], p=x)
-            add("ghost", "（拉出一條線來新增參數）")
+                add("expose", x["label"], p=x, shown=x["label"])
+            add("ghost", N_("（拉出一條線來新增參數）"))
         elif node["type"] == "groupin":
             for i in node["items"]:
-                add("out", i["label"], p=i["name"])
-            add("ghost", "（拉出一條線來新增輸入）")
+                add("out", i["label"], p=i["name"], shown=i["label"])
+            add("ghost", N_("（拉出一條線來新增輸入）"))
         elif node["type"] == "groupout":
             for i in node["items"]:
-                add("image", i["label"], i["name"])
-            add("image", "（拉一條線進來新增輸出）", GHOST_IN)
+                add("image", i["label"], i["name"], shown=i["label"])
+            add("image", N_("（拉一條線進來新增輸出）"), GHOST_IN)
         elif node["type"] == ng.GROUP:
             for name, label in ng.sockets(node):
-                add("image", label, name)
+                add("image", label, name, shown=label)
             for name, label in ng.outputs(node):
-                add("out", label, p=name)
+                add("out", label, p=name, shown=label)
         elif self.has_out:
             for name, label in self.shown_outputs():
-                add("out", label, p=name)
+                add("out", label, p=name, shown=self.say_output(name, label))
         if node["type"] == ng.OUTPUT:
-            add("image", "結果", "src")
+            add("image", N_("結果"), "src")
         elif node["type"] == ng.VIEWER:
-            add("image", "圖像", "src")
+            add("image", N_("圖像"), "src")
         elif node["type"] == ng.SOUND_SOURCE:                            # (its output above, what it hears here)
             if ng.SOUND_PICK not in self.linked:                         # (an effect parameter's: each clip chooses in the 效果 panel)
-                add("sndlevel", "時間線")
-            add("sndchannel", "來源", ng.SOUND_PICK)
+                add("sndlevel", N_("時間線"))
+            add("sndchannel", N_("來源"), ng.SOUND_PICK)
         elif node["type"] == ng.SOUND_LEVEL:
-            add("image", "聲音", ng.SOUND_SOCKET)
+            add("image", N_("聲音"), ng.SOUND_SOCKET)
             add("spectrum", "", h=SPECTRUM_H)
             for p in meter_params("attack", "release"):
                 add("param", p.label, p=p)
-            opened = self.editor.panel_opened(self.nid, "框的數值", False)
-            add("panel", "框的數值", panel=opened)
+            opened = self.editor.panel_opened(self.nid, N_("框的數值"), False)
+            add("panel", N_("框的數值"), panel=opened)
             if opened:
                 for p in meter_params("lo_hz", "hi_hz", "floor_db", "top_db"):
                     add("param", p.label, p=p)
@@ -264,58 +286,60 @@ class NodeItem(QGraphicsItem):
             if node["type"] == ng.FILTER:
                 pair = next((q for q in d.params if q.name == d.input_param.get("src")), None)
                 if shown("src"):
-                    add("param", d.src_label, "src", pair) if pair is not None else add("image", d.src_label, "src")
+                    named_by_user = ng.is_dynamic(node)
+                    first = d.src_label if named_by_user else self.say(d.src_label)
+                    add("param", d.src_label, "src", pair, shown=first) if pair is not None else add("image", d.src_label, "src", shown=first)
                 for name, label in d.inputs:
                     if shown(name):
                         pair = next((q for q in d.params if q.name == d.input_param.get(name)), None)
+                        said = label if ng.is_dynamic(node) else self.say(label)      # (a Menu Switch's options are the user's names)
                         if pair is not None:                       # (a number input: its box on the row, gone while a link feeds it)
-                            add("param", label, name, pair)
+                            add("param", label, name, pair, shown=said)
                         else:
-                            add("image", label, name)
+                            add("image", label, name, shown=said)
                 if ng.is_dynamic(node):                            # (Blender's empty socket: a link let go on it makes an option)
-                    add("image", "（拉一條線進來新增選項）", GHOST_ITEM)
+                    add("image", N_("（拉一條線進來新增選項）"), GHOST_ITEM)
             elif ng.is_vecop(node):                                    # (a vector node: the outlines it takes, then the empty one to drag a link into)
-                for sock, label in ng.sockets(node):
-                    if not sock.startswith(ng.PARAM):
-                        add("image", label, sock)
+                for i, (sock, label) in enumerate(s for s in ng.sockets(node) if not s[0].startswith(ng.PARAM)):
+                    add("image", label, sock, shown=tr("矢量 {n}").format(n=i + 1))
                 if ng.is_dynamic(node):
-                    add("image", "（拉一條線進來新增輸入）", GHOST_ITEM)
+                    add("image", N_("（拉一條線進來新增輸入）"), GHOST_ITEM)
             else:                                                      # (pictures to paint its fill and its outline with, then where it sits)
                 if ng.is_soundpic(node):                               # (波形 / 頻譜: the sound it draws first)
-                    add("image", "聲音", ng.SOUND_SOCKET)
+                    add("image", N_("聲音"), ng.SOUND_SOCKET)
                 elif ng.is_text(node):                                   # (a text: its words - or a string node's - and font first)
-                    add("text", "文字", ng.TEXT_SOCKET, h=ROW * self.lines() if ng.TEXT_SOCKET not in self.linked else ROW)
-                    add("font", "字體", ng.FONT_SOCKET)
+                    add("text", N_("文字"), ng.TEXT_SOCKET, h=ROW * self.lines() if ng.TEXT_SOCKET not in self.linked else ROW)
+                    add("font", N_("字體"), ng.FONT_SOCKET)
                 else:
                     for _part, sock, label in ng.ASSET_PAINTS:
                         add("image", label, sock)
                 places = ng.node_place_params(node)                    # (頻譜資料: none)
-                opened = bool(places) and self.editor.panel_opened(self.nid, "位置", True)
+                opened = bool(places) and self.editor.panel_opened(self.nid, N_("位置"), True)
                 if places:
-                    add("panel", "位置", panel=opened)
+                    add("panel", N_("位置"), panel=opened, shown=tr("位置", "node"))
                 if opened:
                     for p in places:
-                        add("param", p.label, socket(p), p)
+                        add("param", p.label, socket(p), p, shown=self.say(p.label))
             paired = set(d.input_param.values())
             for p in (q for q in d.params if q.panel is None and shown(q.name) and q.name not in paired):
-                add("param", p.label, socket(p), p)
+                add("param", p.label, socket(p), p, shown=self.say(p.label))
             for name, closed in d.panels:
                 opened = self.editor.panel_opened(self.nid, name, not closed)
-                add("panel", name, panel=opened)
+                add("panel", name, panel=opened, shown=self.say(name))
                 if opened:
                     for p in (q for q in d.params if q.panel == name and shown(q.name) and q.name not in paired):
-                        add("param", p.label, socket(p), p)
+                        add("param", p.label, socket(p), p, shown=self.say(p.label))
         elif node["type"] == ng.STRING:                                  # (Blender's String constant: its output above, the words here)
             add("string", "", h=ROW * self.lines())                      # (its box as many lines tall as it was dragged to)
         elif node["type"] == ng.FONT:                                    # (Blender's Font constant: its output above, the font here)
             add("fontvalue", "")
         elif node["type"] == ng.SOURCE and node.get("kind") == "shape":
-            add("shape", "形狀")
-            add("shapecolor", "顏色")
+            add("shape", N_("形狀"))
+            add("shapecolor", N_("顏色"))
         elif node["type"] == ng.SOURCE and node.get("kind") in MEDIA_LABELS:     # (which picture / video / compound / track: in the node)
             add("media", MEDIA_LABELS[node["kind"]])
             if node["kind"] == "compound":                                     # (a static one drawn afresh at the time it is read: the effects inside that read the time move)
-                add("live", "讀取時間")
+                add("live", N_("讀取時間"))
         if self.editor.show_thumbs and node["type"] not in (ng.OUTPUT, ng.VIEWER, ng.PARAMS, ng.GROUP, "groupin", "groupout") + SOUND_NODES:
             for name, _label in self.shown_outputs():
                 add("thumb", "", p=name, h=THUMB_H)
@@ -536,11 +560,12 @@ class NodeItem(QGraphicsItem):
         p.setFont(f)
         p.setPen(QColor("white") if not muted else QColor(255, 255, 255, 110))
         p.drawText(QRectF(8, 0, self.w - 16, HEAD), Qt.AlignVCenter | Qt.AlignLeft,
-                   self.title + ("（停用）" if muted else ""))
+                   self.title + (tr("（停用）") if muted else ""))
         viewed = ng.viewed(self.editor.graph)
         if viewed and viewed[0] == self.nid:                # the node a 預覽 node shows (Ctrl + Shift + click)
             p.setPen(QColor("#ffe27a"))
-            tag = "◉ 預覽" + (f"：{dict(ng.outputs(self.node)).get(viewed[1], '')}" if len(ng.outputs(self.node)) > 1 else "")
+            tag = tr("◉ 預覽") + (tr("：{name}").format(name=self.say_output(viewed[1], dict(ng.outputs(self.node)).get(viewed[1], "")))
+                                  if len(ng.outputs(self.node)) > 1 else "")
             p.drawText(QRectF(8, 0, self.w - 16, HEAD), Qt.AlignVCenter | Qt.AlignRight, tag)
         f.setBold(False)
         p.setFont(f)
@@ -552,7 +577,7 @@ class NodeItem(QGraphicsItem):
             if kind == "spectrum":                              # (its own widget)
                 continue
             if kind == "out":
-                label = r["label"]
+                label = r["shown"]
                 if self.node["type"] == ng.SOUND_LEVEL:           # (the number at the playhead)
                     label += f"　{self.editor.meter_number(self.nid):.2f}"
                 p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, label)
@@ -561,7 +586,7 @@ class NodeItem(QGraphicsItem):
             if kind in ("expose", "ghost"):
                 ghost = kind == "ghost"
                 p.setPen(QColor(text.red(), text.green(), text.blue(), 120 if ghost else 255))
-                p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, r["label"])
+                p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, r["shown"])
                 at = QPointF(self.w, y + ROW / 2)
                 if ghost:
                     p.setPen(QPen(QColor(DASH), 1, Qt.DashLine))
@@ -572,7 +597,7 @@ class NodeItem(QGraphicsItem):
                 continue
             if kind == "panel":
                 p.setPen(QColor(LABEL))
-                p.drawText(row, Qt.AlignVCenter | Qt.AlignLeft, ("▾ " if r["panel"] else "▸ ") + r["label"])
+                p.drawText(row, Qt.AlignVCenter | Qt.AlignLeft, ("▾ " if r["panel"] else "▸ ") + r["shown"])
                 continue
             if kind == "thumb":
                 self._thumb(p, QRectF(10, y + 2, self.w - 20, r["h"] - 4), self.editor.thumb_image(self.nid, r["p"]))
@@ -582,7 +607,7 @@ class NodeItem(QGraphicsItem):
             p.setPen(QColor(text.red(), text.green(), text.blue(), 110 if dim else 255))
             linked = r["socket"] and r["socket"] in self.linked
             p.drawText(QRectF(10, y, self.w * LABEL_W - 6, ROW) if self.has_field(r) else row, Qt.AlignVCenter | Qt.AlignLeft,
-                       fm_elide(p, r["label"], self.w * LABEL_W - 8 if self.has_field(r) else self.w - 20))
+                       fm_elide(p, r["shown"], self.w * LABEL_W - 8 if self.has_field(r) else self.w - 20))
             if ghost:
                 p.setPen(QPen(QColor(DASH), 1, Qt.DashLine))
                 p.setBrush(Qt.NoBrush)
@@ -601,7 +626,7 @@ class NodeItem(QGraphicsItem):
             self._box(p, box, bg)
             p.setPen(text)
             p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                       dict(ng.SHAPES).get(vals.shape, vals.shape))
+                       tr(dict(ng.SHAPES).get(vals.shape, vals.shape)))
             p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
             return
         if kind == "live":
@@ -619,7 +644,7 @@ class NodeItem(QGraphicsItem):
             name = self.editor.sound_name(self.nid, SOUND_FIELDS[kind])
             p.setPen(text if name else QColor(text.red(), text.green(), text.blue(), 130))
             p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                       p.fontMetrics().elidedText(name or "選擇…", Qt.ElideRight, int(box.width() - 20)))
+                       p.fontMetrics().elidedText(name or tr("選擇…"), Qt.ElideRight, int(box.width() - 20)))
             p.setPen(text)
             p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
             return
@@ -629,7 +654,7 @@ class NodeItem(QGraphicsItem):
             name = self.editor.media_name(self.node["kind"], self.editor.sources.get(self.nid) or {})
             p.setPen(text if name else QColor(text.red(), text.green(), text.blue(), 130))
             p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                       p.fontMetrics().elidedText(name or "選擇…", Qt.ElideRight, int(box.width() - 20)))
+                       p.fontMetrics().elidedText(name or tr("選擇…"), Qt.ElideRight, int(box.width() - 20)))
             p.setPen(text)
             p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
             return
@@ -685,7 +710,7 @@ class NodeItem(QGraphicsItem):
             box = self.field_rect(r)
             self._box(p, box, bg)
             p.setPen(text)
-            p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft, q.items[fx.menu_index(q, v)] if q.items else "")
+            p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft, self.say_choice(q, q.items[fx.menu_index(q, v)]) if q.items else "")
             p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
         elif q.type == "color":
             box = self.field_rect(r)
@@ -2180,9 +2205,9 @@ class ParamPanel(QWidget):
     moved = Signal(str, int)                                # parameter name, -1 up / 1 down
     removed = Signal(str)                                   # parameter name
     added = Signal(str)                                     # type of a parameter to make by hand (新增參數)
-    TYPES = (("float", "浮點"), ("int", "整數"))
-    KINDS = {"bool": "開關", "color": "顏色", "menu": "選單", "curve": "曲線", "gradient": "漸層", "vec2": "二維向量",
-             "vec3": "三維向量", "string": "字串", "font": "字體", "sound": "聲音來源"}
+    TYPES = (("float", N_("浮點")), ("int", N_("整數")))
+    KINDS = {"bool": N_("開關"), "color": N_("顏色"), "menu": N_("選單"), "curve": N_("曲線"), "gradient": N_("漸層"), "vec2": N_("二維向量"),
+             "vec3": N_("三維向量"), "string": N_("字串"), "font": N_("字體"), "sound": N_("聲音來源")}
     fonts = ()                                              # the installed fonts, [{"name", "path"}] (the node editor's)
     sounds = ()                                             # what a 聲音來源 can hear (the node editor's)
 
@@ -2191,14 +2216,14 @@ class ParamPanel(QWidget):
         self.setMinimumWidth(180)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        title = QLabel("效果參數（N 開關）")
+        title = QLabel(tr("效果參數（N 開關）"))
         title.setStyleSheet("font-weight: bold; padding: 2px 4px;")
         lay.addWidget(title)
-        add = QPushButton("＋ 新增參數")
-        add.setToolTip("自己新增一個參數並選它的種類；再從「參數輸入」節點拉線到同種類的插槽")
+        add = QPushButton(tr("＋ 新增參數"))
+        add.setToolTip(tr("自己新增一個參數並選它的種類；再從「參數輸入」節點拉線到同種類的插槽"))
         menu = QMenu(add)
         for t, (text, *_rest) in ng.MANUAL_TYPES.items():
-            menu.addAction(text, lambda t=t: self.added.emit(t))
+            menu.addAction(tr(text), lambda t=t: self.added.emit(t))
         add.setMenu(menu)
         lay.addWidget(add)
         self.scroll = QScrollArea()
@@ -2234,40 +2259,40 @@ class ParamPanel(QWidget):
         v.setContentsMargins(4, 4, 4, 4)
         top = QHBoxLayout()
         label = QLineEdit(x["label"])
-        label.setToolTip("參數的名字（顯示在效果面板和節點上）")
+        label.setToolTip(tr("參數的名字（顯示在效果面板和節點上）"))
         label.editingFinished.connect(lambda: label.text().strip() != x["label"] and self.edited.emit(name, {"label": label.text()}))
         top.addWidget(label, 1)
-        for text, tip, delta in (("▲", "上移", -1), ("▼", "下移", 1)):
+        for text, tip, delta in (("▲", N_("上移"), -1), ("▼", N_("下移"), 1)):
             b = QPushButton(text)
             b.setFixedWidth(26)
-            b.setToolTip(tip)
+            b.setToolTip(tr(tip))
             b.setEnabled(0 <= i + delta < n)
             b.clicked.connect(lambda _c=False, d=delta: self.moved.emit(name, d))
             top.addWidget(b)
         gone = QPushButton("✕")
         gone.setFixedWidth(26)
-        gone.setToolTip("刪除這個參數（接上它的連線也會斷）")
+        gone.setToolTip(tr("刪除這個參數（接上它的連線也會斷）"))
         gone.clicked.connect(lambda: self.removed.emit(name))
         top.addWidget(gone)
         v.addLayout(top)
         if x["type"] in ng.MANUAL_TYPES:                           # (the type is the user's to define)
             kind = QComboBox()
             for t, (text, *_rest) in ng.MANUAL_TYPES.items():
-                kind.addItem(text, t)
+                kind.addItem(tr(text), t)
             kind.setCurrentIndex(list(ng.MANUAL_TYPES).index(x["type"]))
             kind.activated.connect(lambda _i: self.edited.emit(name, {"type": kind.currentData()}))
             v.addWidget(kind)
         if x["type"] in ("float", "int"):
             row = QHBoxLayout()                                 # (a label above each number: they share the width)
-            for key, text in (("lo", "最小"), ("hi", "最大"), ("default", "預設")):
+            for key, text in (("lo", N_("最小")), ("hi", N_("最大")), ("default", N_("預設"))):
                 col = QVBoxLayout()
                 col.setSpacing(0)
-                col.addWidget(QLabel(text))
+                col.addWidget(QLabel(tr(text)))
                 col.addWidget(self.number(x, key, name))
                 row.addLayout(col, 1)
             v.addLayout(row)
         elif x["type"] == "color":
-            b = QPushButton("預設顏色")
+            b = QPushButton(tr("預設顏色"))
             col = x["default"]
             b.setStyleSheet("background: rgb(%d,%d,%d);" % tuple(round(max(0.0, min(1.0, c)) * 255) for c in col[:3]))
             b.clicked.connect(lambda: self.pick_color(name, x["default"]))
@@ -2286,12 +2311,12 @@ class ParamPanel(QWidget):
                 row.addWidget(sp, 1)
             v.addLayout(row)
         elif x["type"] == "bool":
-            on = QCheckBox("預設：開")
+            on = QCheckBox(tr("預設：開"))
             on.setChecked(bool(x["default"]))
             on.toggled.connect(lambda c: self.edited.emit(name, {"default": bool(c)}))
             v.addWidget(on)
         elif x["type"] == "string":                             # (Enter keeps them, Shift+Enter a new line, as in a node)
-            v.addWidget(QLabel("預設文字"))
+            v.addWidget(QLabel(tr("預設文字")))
             words = WordsEdit()
             words.setPlainText(str(x["default"]))
             words.setFixedHeight(58)
@@ -2308,7 +2333,7 @@ class ParamPanel(QWidget):
             v.addWidget(words)
         elif x["type"] == "sound":
             from .effects_panel import show_sound
-            v.addWidget(QLabel("預設來源"))
+            v.addWidget(QLabel(tr("預設來源")))
             sound = QComboBox()
             sound.setMinimumWidth(30)
             sound.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -2316,13 +2341,13 @@ class ParamPanel(QWidget):
             sound.activated.connect(lambda i, sound=sound: self.edited.emit(name, {"default": sound.itemData(i)}))
             v.addWidget(sound)
         elif x["type"] == "font":
-            v.addWidget(QLabel("預設字體"))
+            v.addWidget(QLabel(tr("預設字體")))
             font = QComboBox()
             for f in self.fonts:
                 font.addItem(f["name"], f["path"])
             at = font.findData(x["default"])
             if at < 0:                                      # (a file not in the list)
-                font.insertItem(0, os.path.splitext(os.path.basename(x["default"] or ""))[0] or "（預設字體）", x["default"])
+                font.insertItem(0, os.path.splitext(os.path.basename(x["default"] or ""))[0] or tr("（預設字體）"), x["default"])
                 at = 0
             font.setCurrentIndex(at)
             font.setMinimumWidth(30)
@@ -2330,11 +2355,11 @@ class ParamPanel(QWidget):
             font.activated.connect(lambda i, font=font: self.edited.emit(name, {"default": font.itemData(i)}))
             v.addWidget(font)
         else:
-            v.addWidget(QLabel("種類：" + self.KINDS.get(x["type"], x["type"])))
+            v.addWidget(QLabel(tr("種類：") + tr(self.KINDS.get(x["type"], x["type"]))))
         return box
 
     def pick_color(self, name, current):
-        c = QColorDialog.getColor(QColor.fromRgbF(*[max(0.0, min(1.0, v)) for v in current[:4]]), self, "預設顏色",
+        c = QColorDialog.getColor(QColor.fromRgbF(*[max(0.0, min(1.0, v)) for v in current[:4]]), self, tr("預設顏色"),
                                   QColorDialog.ShowAlphaChannel)
         if c.isValid():
             self.edited.emit(name, {"default": [c.redF(), c.greenF(), c.blueF(), c.alphaF()]})
@@ -2422,42 +2447,42 @@ class NodeEditor(QWidget):
         self.combo = QComboBox()
         self.combo.activated.connect(lambda i: self.effectChosen.emit(self.combo.itemData(i)))
         bar.addWidget(self.combo)
-        side = QPushButton("參數面板 (N)")
+        side = QPushButton(tr("參數面板 (N)"))
         side.setCheckable(True)
-        side.setToolTip("右邊的參數面板：這個效果的參數（名字、種類、最小、最大、預設）可以改、排序、刪除；滑鼠在節點編輯器上按 N 也行")
+        side.setToolTip(tr("右邊的參數面板：這個效果的參數（名字、種類、最小、最大、預設）可以改、排序、刪除；滑鼠在節點編輯器上按 N 也行"))
         side.toggled.connect(self.set_panel)
         self.panel_btn = side
         bar.addWidget(side)
-        add = QPushButton("新增節點 (Shift+A)")
+        add = QPushButton(tr("新增節點 (Shift+A)"))
         add.clicked.connect(lambda: self.add_menu(self.view.mapToScene(self.view.viewport().rect().center()),
                                                   add.mapToGlobal(add.rect().bottomLeft())))
         bar.addWidget(add)
-        fit = QPushButton("全部顯示 (Home)")
+        fit = QPushButton(tr("全部顯示 (Home)"))
         fit.clicked.connect(lambda: self.view.fit())
         bar.addWidget(fit)
-        self.fullscreen_btn = QPushButton("全螢幕 (Ctrl+Space)")
-        self.fullscreen_btn.setToolTip("全螢幕顯示節點編輯器；再按一次或按 Ctrl+Space 返回原本版面")
+        self.fullscreen_btn = QPushButton(tr("全螢幕 (Ctrl+Space)"))
+        self.fullscreen_btn.setToolTip(tr("全螢幕顯示節點編輯器；再按一次或按 Ctrl+Space 返回原本版面"))
         self.fullscreen_btn.clicked.connect(self.fullscreenRequested.emit)
         bar.addWidget(self.fullscreen_btn)
-        backdrop = QPushButton("背景預覽")
+        backdrop = QPushButton(tr("背景預覽"))
         backdrop.setCheckable(True)
         backdrop.setChecked(False)
-        backdrop.setToolTip("顯示或隱藏節點編輯器背景中的預覽影像")
+        backdrop.setToolTip(tr("顯示或隱藏節點編輯器背景中的預覽影像"))
         backdrop.toggled.connect(lambda on: self.view.set_backdrop_visible(on))
         self.backdrop_btn = backdrop
         bar.addWidget(backdrop)
-        pan = DragButton("位移預覽", lambda dx, dy: self.view.pan_backdrop(dx, dy),
-                         "按住這個按鈕再拖曳：移動背景預覽（等於 Alt + 中鍵拖曳）")
-        zoom = DragButton("縮放預覽", lambda dx, dy: self.view.zoom_backdrop(1.01 ** (-dy)),
-                          "按住這個按鈕再上下拖曳：往上放大、往下縮小背景預覽（縮小 V、放大 Alt + V）")
+        pan = DragButton(tr("位移預覽"), lambda dx, dy: self.view.pan_backdrop(dx, dy),
+                         tr("按住這個按鈕再拖曳：移動背景預覽（等於 Alt + 中鍵拖曳）"))
+        zoom = DragButton(tr("縮放預覽"), lambda dx, dy: self.view.zoom_backdrop(1.01 ** (-dy)),
+                          tr("按住這個按鈕再上下拖曳：往上放大、往下縮小背景預覽（縮小 V、放大 Alt + V）"))
         self.backdrop_pan_btn, self.backdrop_zoom_btn = pan, zoom
         for b in (pan, zoom):
             b.setEnabled(False)
             bar.addWidget(b)
         backdrop.toggled.connect(pan.setEnabled)
         backdrop.toggled.connect(zoom.setEnabled)
-        delete = QPushButton("刪除節點 (X)")
-        delete.setToolTip("刪除選取的節點（Ctrl + X：刪除但保留連線）")
+        delete = QPushButton(tr("刪除節點 (X)"))
+        delete.setToolTip(tr("刪除選取的節點（Ctrl + X：刪除但保留連線）"))
         delete.clicked.connect(self.remove_selected)
         self.delete_btn = delete
         bar.addWidget(delete)
@@ -2466,14 +2491,14 @@ class NodeEditor(QWidget):
         fullscreen.setShortcutContext(Qt.WidgetWithChildrenShortcut)
         fullscreen.triggered.connect(self.fullscreenRequested.emit)
         self.addAction(fullscreen)
-        own = QPushButton("取消共用")
-        own.setToolTip("這個效果現在是共用的 VFX Node（改它會改到所有用它的片段）；按這裡讓這個片段改用自己的一份副本")
+        own = QPushButton(tr("取消共用"))
+        own.setToolTip(tr("這個效果現在是共用的 VFX Node（改它會改到所有用它的片段）；按這裡讓這個片段改用自己的一份副本"))
         own.clicked.connect(lambda: self.eid and self.unshareRequested.emit(self.eid))
         own.hide()
         self.unshare_btn = own
         bar.addWidget(own)
-        save = QPushButton("存成自定效果")
-        save.setToolTip("把這個節點效果（節點、設定、圖片）存進 Library 的「效果預設」，之後可以套用到別的片段")
+        save = QPushButton(tr("存成自定效果"))
+        save.setToolTip(tr("把這個節點效果（節點、設定、圖片）存進 Library 的「效果預設」，之後可以套用到別的片段"))
         save.clicked.connect(lambda: self.eid and self.saveRequested.emit(self.eid))
         bar.addWidget(save)
         self.clip = None
@@ -2486,35 +2511,35 @@ class NodeEditor(QWidget):
         self.pseudo = {}                                    # the 群組輸入 / 群組輸出 boxes shown inside a group
         self.here = QLabel("")
         bar.addWidget(self.here)
-        leave = QPushButton("離開群組 (Tab)")
+        leave = QPushButton(tr("離開群組 (Tab)"))
         leave.clicked.connect(lambda: self.leave())
         leave.hide()
         self.leave_btn = leave
         bar.addWidget(leave)
-        group = QPushButton("群組 (Ctrl+G)")
-        group.setToolTip("把選取的節點包成一個群組節點；雙擊群組（或選取後按 Tab）進去看，Ctrl+Alt+G 拆開")
+        group = QPushButton(tr("群組 (Ctrl+G)"))
+        group.setToolTip(tr("把選取的節點包成一個群組節點；雙擊群組（或選取後按 Tab）進去看，Ctrl+Alt+G 拆開"))
         group.clicked.connect(self.group_selected)
         bar.addWidget(group)
         self.show_thumbs = False
         self.thumbs = {}                                    # {node id: {output: QImage}} of the last frame drawn
-        thumb = QPushButton("縮圖")
+        thumb = QPushButton(tr("縮圖"))
         thumb.setCheckable(True)
-        thumb.setToolTip("每個節點下面顯示它輸出的圖（預覽目前這一格的結果）")
+        thumb.setToolTip(tr("每個節點下面顯示它輸出的圖（預覽目前這一格的結果）"))
         thumb.toggled.connect(self.set_show_thumbs)
         bar.addWidget(thumb)
-        snap = QPushButton("吸附")
+        snap = QPushButton(tr("吸附"))
         snap.setCheckable(True)
         snap.setChecked(True)
-        snap.setToolTip("拖動節點時對齊網格（按住 Ctrl 暫時反過來）")
+        snap.setToolTip(tr("拖動節點時對齊網格（按住 Ctrl 暫時反過來）"))
         snap.toggled.connect(lambda on: setattr(self.view, "snap", on))
         bar.addWidget(snap)
-        tidy = QPushButton("整理 ▾")
-        tidy.setToolTip("對齊、均分、自動排列選取的節點")
+        tidy = QPushButton(tr("整理 ▾"))
+        tidy.setToolTip(tr("對齊、均分、自動排列選取的節點"))
         tidy.clicked.connect(lambda: self.tidy_menu(tidy.mapToGlobal(tidy.rect().bottomLeft())))
         bar.addWidget(tidy)
         bar.addStretch()
         lay.addWidget(ToolbarScroll(bar))                  # (narrower than its buttons: scrolled sideways, not a wider window)
-        self.note = QLabel("選取有節點效果的片段（效果面板 → 新增效果 → 節點效果）")
+        self.note = QLabel(tr("選取有節點效果的片段（效果面板 → 新增效果 → 節點效果）"))
         self.note.setAlignment(Qt.AlignCenter)
         self.view = GraphView(self)
         lay.addWidget(self.note)
@@ -2585,7 +2610,7 @@ class NodeEditor(QWidget):
 
     def set_fullscreen_mode(self, on):
         """Update the full-screen toggle to show the action it will take."""
-        self.fullscreen_btn.setText("返回原本版面 (Ctrl+Space)" if on else "全螢幕 (Ctrl+Space)")
+        self.fullscreen_btn.setText(tr("返回原本版面 (Ctrl+Space)") if on else tr("全螢幕 (Ctrl+Space)"))
 
     # -- what it shows ---------------------------------------------------------------------------------
     def set_user_filters(self, filters):
@@ -2622,10 +2647,10 @@ class NodeEditor(QWidget):
             return ""
         level = next((x for x in self.sounds if x[0] == src.get("level")), None)
         if level is None:
-            return "（已經不在）"
+            return tr("（已經不在）")
         if field == "level":
             return level[1]
-        return next((label for k, label in level[2] if k == src.get("channel")), "（已經不在）")
+        return next((label for k, label in level[2] if k == src.get("channel")), tr("（已經不在）"))
 
     def sound_menu(self, nid, field, global_pos):
         src = self.sources.get(nid) or {}
@@ -2646,7 +2671,7 @@ class NodeEditor(QWidget):
             for kid, name, items in self.sounds:
                 channels(menu.addMenu(name), kid, items)
         if menu.isEmpty():
-            menu.addAction("（沒有可選的）").setEnabled(False)
+            menu.addAction(tr("（沒有可選的）")).setEnabled(False)
         self.popup(menu, global_pos)
 
     def meter_values(self, nid):
@@ -2714,16 +2739,16 @@ class NodeEditor(QWidget):
             lo, hi = max(at, 0), min(at + soundmeter.N, len(sound))
             if hi > lo:
                 piece[lo - at:hi - at] = sound[lo:hi]
-            widget.say("" if len(sound) else "這裡沒有聲音")
+            widget.say("" if len(sound) else tr("這裡沒有聲音"))
             widget.feed(piece)
             return
         if spec is None:
             src = ng.sound_source(ng.flatten(self.graph), nid)
-            why = "接一個「聲音來源」" if src is None else \
+            why = tr("接一個「聲音來源」") if src is None else \
                 "" if ng.sound_choice(self.graph, self.sources, self.params, src)[1] else \
-                "在「效果」面板選聲音來源" if (src, ng.SOUND_PICK) in ng.binds(self.graph) else "在「聲音來源」節點選來源"
+                tr("在「效果」面板選聲音來源") if (src, ng.SOUND_PICK) in ng.binds(self.graph) else tr("在「聲音來源」節點選來源")
         else:
-            why = self.sound_problems.get(soundmeter.node_key(spec)) or "分析聲音中…"
+            why = self.sound_problems.get(soundmeter.node_key(spec)) or tr("分析聲音中…")
         widget.say(why)
         widget.clear_sound()
 
@@ -2772,7 +2797,8 @@ class NodeEditor(QWidget):
         was = (self.clip or {}).get("id"), self.eid
         self.clip = clip
         es = [e for e in (clip or {}).get("effects") or [] if e.get("filter") == fx.GRAPH]
-        names = [(e["id"], f"VFX：{self.vfx_names.get(e['vfx'], '')}" if e.get("vfx") else f"節點效果 {i + 1}") for i, e in enumerate(es)]
+        names = [(e["id"], tr("VFX：{name}").format(name=self.vfx_names.get(e["vfx"], "")) if e.get("vfx") else tr("節點效果 {n}").format(n=i + 1))
+                 for i, e in enumerate(es)]
         if names != self.effects:
             self.effects = names
             self.combo.blockSignals(True)
@@ -2893,7 +2919,7 @@ class NodeEditor(QWidget):
             v.link_items.append((ln, a_id, b_id, socket, out))
         v.index_links()
         v.colour_links()
-        self.here.setText(("位置：根 › " + (nodes[self.level].get("label") or "群組")) if self.level else "")
+        self.here.setText((tr("位置：根 › ") + (nodes[self.level].get("label") or tr("群組"))) if self.level else "")
         self.leave_btn.setVisible(bool(self.level))
         r = sc.itemsBoundingRect()
         sc.setSceneRect(SCENE_EXTENT.united(r.adjusted(-1500, -1500, 1500, 1500)))      # (a huge fixed canvas, so the view can be dragged far out as in Blender)
@@ -3053,7 +3079,7 @@ class NodeEditor(QWidget):
         if kind == "shape":
             menu = QMenu(self)
             for sid, name in ng.SHAPES:
-                menu.addAction(name, lambda sid=sid: self.shapeEdited.emit(self.eid, nid, sid, None))
+                menu.addAction(tr(name), lambda sid=sid: self.shapeEdited.emit(self.eid, nid, sid, None))
             self.popup(menu, gp)
             return
         if kind == "live":
@@ -3071,9 +3097,9 @@ class NodeEditor(QWidget):
                     menu.addAction(label, lambda value=value: self.mediaChosen.emit(self.eid, nid, value))
             if node_kind in ("image", "video"):
                 menu.addSeparator()
-                menu.addAction("瀏覽 SVG 檔…" if svg else "瀏覽圖片檔…" if node_kind == "image" else "瀏覽影片檔…", lambda: self.mediaChosen.emit(self.eid, nid, ""))
+                menu.addAction(tr("瀏覽 SVG 檔…") if svg else tr("瀏覽圖片檔…") if node_kind == "image" else tr("瀏覽影片檔…"), lambda: self.mediaChosen.emit(self.eid, nid, ""))
             if menu.isEmpty():
-                menu.addAction("（沒有可選的）").setEnabled(False)
+                menu.addAction(tr("（沒有可選的）")).setEnabled(False)
             self.popup(menu, gp)
             return
         if kind == "shapecolor":
@@ -3101,13 +3127,16 @@ class NodeEditor(QWidget):
         elif q.type == "menu":
             groups = menugroups.of(q.items)
             if groups:                                          # (a Math node's 運算, a Mix node's 混合模式: groups side by side)
-                self.group_menu = GroupMenu(self, groups, q.items[fx.menu_index(q, v)] if q.items else None,
-                                            lambda name: self.paramEdited.emit(self.eid, key, name))
+                said = {c: item.say_choice(q, c) for c in q.items}
+                back = {shown: c for c, shown in said.items()}      # (the menu gives back what it showed)
+                self.group_menu = GroupMenu(self, [(tr(title), [said[c] for c in group]) for title, group in groups],
+                                            said[q.items[fx.menu_index(q, v)]] if q.items else None,
+                                            lambda name: self.paramEdited.emit(self.eid, key, back[name]))
                 self.group_menu.show_at(gp)
                 return
             menu = QMenu(self)
             for name in q.items:
-                menu.addAction(name, lambda name=name: self.paramEdited.emit(self.eid, key, name))
+                menu.addAction(item.say_choice(q, name), lambda name=name: self.paramEdited.emit(self.eid, key, name))
             self.popup(menu, gp)
         elif q.type == "color":
             self._pick(nid, v, lambda c: self.paramEdited.emit(self.eid, key, c), item, row,
@@ -3120,7 +3149,7 @@ class NodeEditor(QWidget):
         c = list(colour) + [1.0] * 4
         start = qcolor("#%02x%02x%02x" % tuple(int(round(max(0, min(1, x)) * 255)) for x in c[:3]))
         start.setAlphaF(max(0.0, min(1.0, c[3])))
-        col = pick_color(self, start, "顏色", live=(lambda c: live(rgba(c))) if live else None,
+        col = pick_color(self, start, tr("顏色"), live=(lambda c: live(rgba(c))) if live else None,
                          cancel=self.liveCancelled.emit if live else None)
         if col is not None:
             done(rgba(col))
@@ -3202,18 +3231,18 @@ class NodeEditor(QWidget):
             return
         menu = QMenu(self)
         if not ng.is_vecop(node) and dynamic.renamable(fx.get(node["ref"]).dynamic):
-            menu.addAction("重新命名選項…", lambda: self._rename_option(nid, sock, items[at]["name"]))
-        up = menu.addAction("往上移", lambda: self.itemRequested.emit(self.eid, nid, "up", sock, "", "", ""))
+            menu.addAction(tr("重新命名選項…"), lambda: self._rename_option(nid, sock, items[at]["name"]))
+        up = menu.addAction(tr("往上移"), lambda: self.itemRequested.emit(self.eid, nid, "up", sock, "", "", ""))
         up.setEnabled(at > 0)
-        down = menu.addAction("往下移", lambda: self.itemRequested.emit(self.eid, nid, "down", sock, "", "", ""))
+        down = menu.addAction(tr("往下移"), lambda: self.itemRequested.emit(self.eid, nid, "down", sock, "", "", ""))
         down.setEnabled(at < len(items) - 1)
         menu.addSeparator()
-        rm = menu.addAction("刪除選項", lambda: self.itemRequested.emit(self.eid, nid, "remove", sock, "", "", ""))
+        rm = menu.addAction(tr("刪除選項"), lambda: self.itemRequested.emit(self.eid, nid, "remove", sock, "", "", ""))
         rm.setEnabled(len(items) > 2)
         self.popup(menu, pos)
 
     def _rename_option(self, nid, sock, old):
-        got = self.ask_text("選項名稱", old)
+        got = self.ask_text(tr("選項名稱"), old)
         if got is not None and got.strip() and got != old:
             self.itemRequested.emit(self.eid, nid, "rename", sock, got, "", "")
 
@@ -3225,7 +3254,7 @@ class NodeEditor(QWidget):
     def font_name(self, path):
         """The name a font file goes by in the list (its file name when it is not in it)."""
         hit = next((f["name"] for f in self.fonts if f["path"] == path), None)
-        return hit or (os.path.splitext(os.path.basename(path or ""))[0] or "（預設字體）")
+        return hit or (os.path.splitext(os.path.basename(path or ""))[0] or tr("（預設字體）"))
 
     def _inline(self, item, row, widget):
         """Put `widget` over the field of `row` of item, in the node editor itself: returns the proxy and a finish(keep) that
@@ -3271,7 +3300,7 @@ class NodeEditor(QWidget):
         from PySide6.QtCore import QRect
         from PySide6.QtWidgets import QFileDialog
         from . import bigcombo
-        browse = "瀏覽字型檔…"
+        browse = tr("瀏覽字型檔…")
         combo = QComboBox(self)                                 # (only holds the names for the list; it is never shown)
         combo.hide()
         combo.addItems([f["name"] for f in self.fonts] + [browse])
@@ -3286,7 +3315,7 @@ class NodeEditor(QWidget):
 
         def chosen(name):
             if name == browse:
-                got, _ = QFileDialog.getOpenFileName(self, "選擇字型檔", "", "字型 (*.ttf *.otf *.ttc *.otc)")
+                got, _ = QFileDialog.getOpenFileName(self, tr("選擇字型檔"), "", tr("字型 (*.ttf *.otf *.ttc *.otc)"))
                 if got:
                     done(got.replace("\\", "/"))
             else:
@@ -3313,12 +3342,12 @@ class NodeEditor(QWidget):
             got = self.ask_text(title, node.get(key, ""), multi)
             if got is not None and got != node.get(key):
                 self.frameEdited.emit(self.eid, item.nid, {key: got})
-        menu.addAction("改標籤…", lambda: ask("label", "標籤", False))
-        menu.addAction("改文字…", lambda: ask("text", "文字", True))
+        menu.addAction(tr("改標籤…"), lambda: ask("label", tr("標籤"), False))
+        menu.addAction(tr("改文字…"), lambda: ask("text", tr("文字"), True))
         colors = menu.addMenu("顏色")
-        names = {"gray": "灰", "red": "紅", "orange": "橘", "green": "綠", "blue": "藍", "purple": "紫"}
+        names = {"gray": N_("灰"), "red": N_("紅"), "orange": N_("橘"), "green": N_("綠"), "blue": N_("藍"), "purple": N_("紫")}
         for key in ng.FRAME_COLORS:
-            colors.addAction(names[key], lambda _=False, k=key: self.frameEdited.emit(self.eid, item.nid, {"color": k}))
+            colors.addAction(tr(names[key]), lambda _=False, k=key: self.frameEdited.emit(self.eid, item.nid, {"color": k}))
         self.popup(menu, pos.toPoint() if hasattr(pos, "toPoint") else pos)
 
     # -- groups ---------------------------------------------------------------------------------------
@@ -3380,16 +3409,16 @@ class NodeEditor(QWidget):
     def sound_link_menu(self, scene_pos, global_pos, link=None, feed=None):
         """What takes a sound (link: let go in the empty) or gives one (feed: dragged out of a sound input)."""
         menu = QMenu(self)
-        takers = [("聲音來源", {"type": ng.SOUND_SOURCE})] if feed else [("電平 → 數值", {"type": ng.SOUND_LEVEL})] + [
+        takers = [(N_("聲音來源"), {"type": ng.SOUND_SOURCE})] if feed else [(N_("電平 → 數值"), {"type": ng.SOUND_LEVEL})] + [
             (ng.SOUND_PICTURE_NAMES[k], {"type": ng.SOURCE, "kind": k}) for k in ng.SOUND_PICTURES]
-        for name, what in takers + [("繞線點", {"type": ng.REROUTE})]:
+        for name, what in takers + [(N_("繞線點"), {"type": ng.REROUTE})]:
             def ask(_=False, what=what):
                 node = {**what, **({"group": self.level} if self.level else {})}
                 if feed:
                     self.addFeedingRequested.emit(self.eid, node, scene_pos.x(), scene_pos.y(), feed[0], feed[1])
                 else:
                     self.addLinkedRequested.emit(self.eid, node, scene_pos.x(), scene_pos.y(), link[0], link[1])
-            menu.addAction(name, ask)
+            menu.addAction(tr(name), ask)
         self.popup(menu, global_pos)
 
     def unplug(self, member, socket, output):
@@ -3427,7 +3456,7 @@ class NodeEditor(QWidget):
 
     def rename_group(self, gid):
         node = self.graph["nodes"].get(gid)
-        got = self.ask_text("群組名稱", node.get("label", "")) if node else None
+        got = self.ask_text(tr("群組名稱"), node.get("label", "")) if node else None
         if got and got != node.get("label"):
             self.groupRenamed.emit(self.eid, gid, got)
 
@@ -3543,11 +3572,11 @@ class NodeEditor(QWidget):
 
     def tidy_menu(self, pos):
         menu = QMenu(self)
-        for key, text in (("left", "靠左對齊"), ("right", "靠右對齊"), ("top", "靠上對齊"), ("bottom", "靠下對齊"),
-                          ("hcenter", "水平置中"), ("vcenter", "垂直置中"), ("hspread", "水平均分"), ("vspread", "垂直均分")):
-            menu.addAction(text, lambda _=False, k=key: self.align(k))
+        for key, text in (("left", N_("靠左對齊")), ("right", N_("靠右對齊")), ("top", N_("靠上對齊")), ("bottom", N_("靠下對齊")),
+                          ("hcenter", N_("水平置中")), ("vcenter", N_("垂直置中")), ("hspread", N_("水平均分")), ("vspread", N_("垂直均分"))):
+            menu.addAction(tr(text), lambda _=False, k=key: self.align(k))
         menu.addSeparator()
-        menu.addAction("自動排列（全部）", self.arrange)
+        menu.addAction(tr("自動排列（全部）"), self.arrange)
         self.popup(menu, pos)
 
     def frame_selected(self):
@@ -3573,7 +3602,7 @@ class NodeEditor(QWidget):
 
     def parameter_menu(self, nid, name, global_pos):
         menu = QMenu(self)
-        menu.addAction("刪除這個參數", lambda: self.removeExposedRequested.emit(self.eid, name))
+        menu.addAction(tr("刪除這個參數"), lambda: self.removeExposedRequested.emit(self.eid, name))
         self.popup(menu, global_pos)
 
     def feed_menu(self, nid, sock, scene_pos, global_pos):
@@ -3591,14 +3620,14 @@ class NodeEditor(QWidget):
             return
         if sock in ng.WORDS.values():
             kind = next(t for t, s_ in ng.WORDS.items() if s_ == sock)
-            options = [("字串" if kind == ng.STRING else "字體", {"type": kind}), ("參數輸入（效果自己的參數）", {"type": ng.PARAMS})]
+            options = [(N_("字串") if kind == ng.STRING else N_("字體"), {"type": kind}), (N_("參數輸入（效果自己的參數）"), {"type": ng.PARAMS})]
         elif ng.param_of(self.graph, nid, sock) is not None or node["type"] == ng.SOUND_SOURCE:
-            options = [("參數輸入（效果自己的參數）", {"type": ng.PARAMS})]
+            options = [(N_("參數輸入（效果自己的參數）"), {"type": ng.PARAMS})]
         else:
             return
         menu = QMenu(self)
         for name, n in options:
-            menu.addAction(name, lambda _=False, n=n: self.addFeedingRequested.emit(
+            menu.addAction(tr(name), lambda _=False, n=n: self.addFeedingRequested.emit(
                 self.eid, dict(n, **({"group": self.level} if self.level else {})), scene_pos.x(), scene_pos.y(), nid, sock))
         self.popup(menu, global_pos)
 
@@ -3618,85 +3647,90 @@ class NodeEditor(QWidget):
             else:
                 self.addRequested.emit(self.eid, node, scene_pos.x(), scene_pos.y())
         menu = QMenu(self)
-        box = SearchBox(menu, lambda node: ask(dict(node)), "搜尋節點…")
+        box = SearchBox(menu, lambda node: ask(dict(node)), tr("搜尋節點…"))
         entries, groups = box, box.groups                 # (entries.add(path, name, node): what the search looks through)
         constant = ng.CONSTANTS.get(ng.socket_kind(self.graph, feed[0], feed[1])) if feed else None
         if constant:                                      # (a feeding link: the one constant that fits the input, with the value it holds)
-            menu.addAction("常數（保留目前的值）", lambda: ask({"type": ng.FILTER, "ref": constant}))
+            menu.addAction(tr("常數（保留目前的值）"), lambda: ask({"type": ng.FILTER, "ref": constant}))
             menu.addSeparator()
         known = set(fx.builtin_refs(nodes=True)) | set(node_refs())
 
-        def fill(target, items, path, top=False):
-            """The items of nodemenu (Blender's Add menu, in its order) into the menu `target`."""
+        def fill(target, items, path, top=False, zh=""):
+            """The items of nodemenu (Blender's Add menu, in its order) into the menu `target`. path: where it is, as
+            shown; zh: as written, so the search finds the Chinese too."""
             for it in items:
                 if it == nodemenu.SEP:
                     act = target.addSeparator()
                     if top:
                         groups.append(act)
                 elif it == nodemenu.SHAPES:
-                    sub = target.addMenu("形狀")
+                    sub = target.addMenu(tr("形狀"))
                     for a in assets.ASSETS:               # the built-in shapes, with all their parameters
                         if a.cat == "shape":
                             n = {"type": ng.SOURCE, "kind": "shape", "asset": {"key": a.key}}
-                            sub.addAction(a.name, lambda _=False, n=n: ask(n))
-                            entries.add(path + " ▸ 形狀", a.name, n)
+                            sub.addAction(tr(a.name), lambda _=False, n=n: ask(n))
+                            entries.add(path + " ▸ " + tr("形狀"), tr(a.name), n, also=(zh + " ▸ 形狀", a.name))
                 elif it == nodemenu.PARTICLES:
-                    sub = target.addMenu("粒子")
+                    sub = target.addMenu(tr("粒子"))
                     for a in assets.ASSETS:               # a 粒子系統 node that starts with the setting (all its parameters are the node's)
                         if a.cat == "particle":
                             n = {"type": ng.FILTER, "ref": "builtin:particle_system", "set": assets.particle_values(a.key.split(".", 1)[1])}
-                            sub.addAction(a.name, lambda _=False, n=n: ask(n))
-                            entries.add(path + " ▸ 粒子", a.name, n)
+                            sub.addAction(tr(a.name), lambda _=False, n=n: ask(n))
+                            entries.add(path + " ▸ " + tr("粒子"), tr(a.name), n, also=(zh + " ▸ 粒子", a.name))
                 elif isinstance(it, str):
                     ref = nodemenu.ref_of(it)
                     if ref not in known:
                         continue
                     n = {"type": ng.FILTER, "ref": ref}
-                    name = ng.short_name(fx.get(ref).name)
+                    d = fx.get(ref)
+                    written = ng.short_name(d.name)
+                    name = ng.short_name(fx.words(d, d.name))
                     target.addAction(name, lambda _=False, n=n: ask(n))
-                    entries.add(path, name, n)
+                    entries.add(path, name, n, also=(zh, written))
                     key = ref[len("builtin:"):]
                     if key in nodemenu.PRESETS:                 # (the search also lists each choice of its menu, as Blender's: 數學 ▸ 向下取整)
                         param, english = nodemenu.PRESETS[key]
                         q = next(q for q in fx.get(ref).params if q.name == param)
                         for choice, eng in zip(q.items, english.split("|")):
-                            entries.add(path, f"{name} ▸ {choice}", {**n, "set": {param: choice}}, f"{choice} {eng}")
+                            said = fx.words(d, choice)
+                            entries.add(path, f"{name} ▸ {said}", {**n, "set": {param: choice}}, f"{choice} {said.lower()} {eng}")
                 elif it[0] == "node":
                     if feed and it[2].get("type") in (ng.VIEWER, ng.PARAMS, ng.STRING, ng.FONT, ng.SOUND_SOURCE):
                         continue                              # (these feed nothing a picture input takes)
                     if link and (it[2].get("type") in SOUND_NODES or ng.is_soundpic(it[2])):
                         continue                              # (a picture's link goes into neither)
-                    target.addAction(it[1], lambda _=False, n=it[2]: ask(dict(n)))
-                    entries.add(path, it[1], it[2])
+                    target.addAction(tr(it[1]), lambda _=False, n=it[2]: ask(dict(n)))
+                    entries.add(path, tr(it[1]), it[2], also=(zh, it[1]))
                 else:
-                    sub = target.addMenu(it[1])
+                    sub = target.addMenu(tr(it[1]))
                     if top:
                         groups.append(sub.menuAction())
-                    fill(sub, it[2], (path + " ▸ " if path else "") + it[1])
+                    fill(sub, it[2], (path + " ▸ " if path else "") + tr(it[1]), zh=(zh + " ▸ " if zh else "") + it[1])
                     if sub.isEmpty():                           # (nothing in it takes the link dropped)
                         sub.menuAction().setVisible(False)
         fill(menu, nodemenu.ROOT, "", True)
         placed = nodemenu.placed()
-        effects = menu.addMenu("KiaseCut 效果")           # what Blender has no place for: the other effects of the 效果 list, as nodes
+        effects = menu.addMenu(tr("KiaseCut 效果"))           # what Blender has no place for: the other effects of the 效果 list, as nodes
         groups.append(effects.menuAction())
         cats = {}
         for ref in sorted(known):
             if ref not in placed and ref != ng.PICTURE:
                 d = fx.get(ref)
-                cats.setdefault(d.category or "其他", []).append((ng.short_name(d.name), ref))
+                cats.setdefault(d.category or N_("其他"), []).append((ng.short_name(d.name), ref))
         for cat in sorted(cats):
-            sub = effects.addMenu(cat)
+            sub = effects.addMenu(tr(cat, "filter"))
             for name, ref in cats[cat]:
                 node = {"type": ng.FILTER, "ref": ref}
-                sub.addAction(name, lambda _=False, n=node: ask(n))
-                entries.add("KiaseCut 效果 ▸ " + cat, name, node)
+                said = ng.short_name(fx.words(fx.get(ref), fx.get(ref).name))
+                sub.addAction(said, lambda _=False, n=node: ask(n))
+                entries.add(tr("KiaseCut 效果") + " ▸ " + tr(cat, "filter"), said, node, also=("KiaseCut 效果 ▸ " + cat, name))
         if self.user_filters:
-            mine = menu.addMenu("我的濾鏡（Library）")
+            mine = menu.addMenu(tr("我的濾鏡（Library）"))
             groups.append(mine.menuAction())
             for name, path in self.user_filters:
                 node = {"type": ng.FILTER, "ref": path}
                 mine.addAction(name, lambda _=False, n=node: ask(n))
-                entries.add("我的濾鏡", name, node)
+                entries.add(tr("我的濾鏡"), name, node, also=("我的濾鏡", name))
         menu.addSeparator()
         fill(menu, nodemenu.AFTER, "", True)
         menu.search, menu.results = box.search, box.results       # (for the tests)

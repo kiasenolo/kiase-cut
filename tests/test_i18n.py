@@ -1,6 +1,6 @@
 """Translations (i18n.py): none is missing, and the language changes only what is on screen - the
-sound effect panel and the filters' panel in English write the same project as in Chinese. A
-search in English finds the Chinese names too."""
+sound effect panel, the filters' panel and the node editor in English write the same project as
+in Chinese. A search in English finds the Chinese names too."""
 import json
 import os
 import re
@@ -20,10 +20,11 @@ QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 from PySide6.QtWidgets import QAbstractButton, QApplication, QCheckBox, QComboBox, QLabel, QMenu, QWidget  # noqa: E402
 
 import i18n_check  # noqa: E402
-from kiasecut import dsp, edit, fx, i18n, soundedit, soundfx  # noqa: E402
+from kiasecut import dsp, dynamic, edit, fx, i18n, nodegraph as ng, nodemenu, soundedit, soundfx  # noqa: E402
 from kiasecut.ui import sound_follow  # noqa: E402
 from kiasecut.ui.audio_page import effect_menu, effect_title  # noqa: E402
 from kiasecut.ui.effects_panel import EffectsPanel  # noqa: E402
+from kiasecut.ui.node_editor import NodeEditor, node_refs  # noqa: E402
 from kiasecut.ui.vfx_panel import ROLE_REF, VfxPanel  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from test_edit import proj  # noqa: E402
@@ -130,11 +131,12 @@ class FilterTests(unittest.TestCase):
 
     def test_no_two_choices_of_a_menu_read_the_same(self):
         i18n.set_language("en")                        # (a grouped menu finds the picked choice by what it reads)
-        for ref in fx.builtin_refs():
-            d = fx.get(ref)
+        defs = [fx.get(ref) for ref in set(fx.builtin_refs(nodes=True)) | set(node_refs())]
+        defs += [ng.text_def()] + [ng.node_def({"type": ng.SOURCE, "kind": k}) for k in ng.SOUND_PICTURES]
+        for d in defs:
             for q in d.params:
                 shown = [fx.words(d, c) for c in q.items]
-                self.assertEqual(len(set(shown)), len(shown), (ref, q.name))
+                self.assertEqual(len(set(shown)), len(shown), (d.ref, q.name))
 
     def test_a_users_own_filter_stays_as_written(self):
         i18n.set_language("en")
@@ -161,6 +163,132 @@ class FilterTests(unittest.TestCase):
             shown = [lst.item(i).data(ROLE_REF) for _head, lst in panel.cats for i in range(lst.count())
                      if not lst.item(i).isHidden()]
             self.assertEqual(shown, ["builtin:swirl"], typed)
+
+
+def graph_nodes():
+    """One of every picture node: the node filters, and the ones nodegraph.py makes."""
+    refs = sorted((set(fx.builtin_refs(nodes=True)) - set(fx.builtin_refs()) | set(node_refs())))
+    nodes = [{"type": ng.FILTER, "ref": r} for r in refs]
+    nodes += [{"type": ng.SOURCE, "kind": "text"}] + [{"type": ng.SOURCE, "kind": "vector", "op": op} for op, _n in ng.VECOPS]
+    nodes += [{"type": t} for t in (ng.STRING, ng.FONT, ng.REROUTE, ng.PARAMS)]
+    nodes += [{"type": ng.SOURCE, "kind": k} for k in ("image", "video", "compound", "track")]
+    return nodes
+
+
+class NodeTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language(i18n.SOURCE)
+
+    def editor(self):
+        clip = {"id": "c1", "type": "image", "effects": [fx.new_effect(fx.GRAPH, "e1")]}
+        graph = clip["effects"][0]["graph"]
+        for i, node in enumerate(graph_nodes()):
+            ng.add_node(graph, node, (i % 10) * 400, (i // 10) * 900)
+        ed = NodeEditor()
+        self.addCleanup(ed.deleteLater)
+        ed.show_clip(clip)
+        APP.processEvents()
+        return ed
+
+    def use_menus(self, code):
+        """Every node's menu rows clicked, the last choice picked. -> (what was asked to be set, what the nodes read)."""
+        i18n.set_language(code)
+        ed = self.editor()
+        asked, texts = [], []
+        ed.paramEdited.connect(lambda _eid, key, value: asked.append((key, value)))
+
+        def popup(menu, _pos):
+            actions = [a for a in menu.actions() if a.isEnabled() and not a.isSeparator()]
+            texts.extend(a.text() for a in actions)
+            actions[-1].trigger()
+        ed.popup = popup
+        for item in list(ed.view.items_by_id.values()):
+            if not hasattr(item, "rows"):
+                continue
+            for panel in [r for r in item.rows if r["kind"] == "panel"]:
+                ed.set_panel_opened(item.nid, panel["label"], True)
+        ed.rebuild()
+        for nid, item in sorted(ed.view.items_by_id.items()):
+            if not hasattr(item, "rows"):
+                continue
+            texts.append(item.title)
+            texts += [r["shown"] for r in item.rows]
+            for r in item.rows:
+                q = r["p"] if r["kind"] == "param" else None
+                if q is None or q.type != "menu" or not item.has_field(r):
+                    continue
+                texts.extend(item.say_choice(q, c) for c in q.items)
+                ed.field_clicked(item, r, 0, ed.mapToGlobal(ed.rect().center()))
+                group = getattr(ed, "group_menu", None)
+                if group is not None:                      # (a grouped menu gives back what it showed)
+                    last = group.lists[-1]
+                    group.pick(last.item(last.count() - 1).text())
+                    group.close()
+                    ed.group_menu = None
+        return asked, [t for t in texts if t]
+
+    def test_english_asks_for_the_same_values_and_shows_no_chinese(self):
+        chinese_asked, chinese_texts = self.use_menus("zh_TW")
+        english_asked, english_texts = self.use_menus("en")
+        self.assertGreater(len(chinese_asked), 40)
+        self.assertEqual(english_asked, chinese_asked)
+        self.assertIn("數學", chinese_texts)
+        self.assertIn("Math", english_texts)
+        theirs = set(dynamic.DEFAULT_NAMES)            # (a new Menu Switch's options: saved in the node, the user's to rename)
+        self.assertEqual(sorted({t for t in english_texts if CHINESE.search(t)} - theirs), [])
+
+    def test_a_menu_switchs_options_stay_as_the_user_named_them(self):
+        i18n.set_language("en")
+        graph = fx.new_effect(fx.GRAPH, "e1")["graph"]
+        nid = ng.add_node(graph, {"type": ng.FILTER, "ref": "builtin:nodes/menu_switch"})
+        graph["nodes"][nid]["items"][0]["name"] = "模糊"          # (a word there is a translation of)
+        clip = {"id": "c1", "type": "image", "effects": [{"id": "e1", "filter": fx.GRAPH, "graph": graph, "params": {}}]}
+        ed = NodeEditor()
+        self.addCleanup(ed.deleteLater)
+        ed.show_clip(clip)
+        item = ed.view.items_by_id[nid]
+        shown = [r["shown"] for r in item.rows]
+        self.assertIn("模糊", shown)
+        self.assertNotIn("Blur", shown)
+        self.assertEqual(item.title, "Menu Switch")
+
+    def add_menu(self):
+        ed = self.editor()
+        got = []
+        ed.popup = lambda menu, _pos: got.append(menu)
+        ed.add_menu(ed.view.mapToScene(ed.view.rect().center()), ed.mapToGlobal(ed.rect().center()))
+        return ed, got[0]
+
+    def test_the_add_menu_is_english_and_its_search_finds_both(self):
+        i18n.set_language("en")
+        _ed, menu = self.add_menu()
+        left = []
+        shapes = ("Shape", "Particles")               # (the built-in shapes' and particle settings' own names come later)
+
+        def walk(m):
+            for a in m.actions():
+                if CHINESE.search(a.text()):
+                    left.append(a.text())
+                if a.menu() is not None and a.text() not in shapes:
+                    walk(a.menu())
+        walk(menu)
+        self.assertEqual(left, [])
+        for typed, first in (("math", "Math"), ("數學", "Math"), ("brick texture", "Brick Texture"), ("磚塊紋理", "Brick Texture"),
+                             ("floor", "Math ▸ Floor"), ("向下取整", "Math ▸ Floor")):
+            menu.search.setText(typed)
+            found = [menu.results.item(i).text() for i in range(menu.results.count())]
+            self.assertTrue(any(f.startswith(first) for f in found[:3]), (typed, found[:5]))
+
+    def test_every_add_menu_label_has_a_translation(self):
+        i18n.set_language("en")
+
+        def labels(items):
+            for item in items:
+                if isinstance(item, tuple):
+                    yield item[1]
+                    if item[0] == "menu":
+                        yield from labels(item[2])
+        self.assertEqual([t for t in labels(nodemenu.ROOT + nodemenu.AFTER) if CHINESE.search(i18n.tr(t))], [])
 
 
 @unittest.skipIf(dsp.error(), "the sound effects library is not here")

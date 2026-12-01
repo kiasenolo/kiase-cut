@@ -24,7 +24,7 @@ import time
 import numpy as np
 
 from . import curves, gpusync, noisedata, sysmem
-from .i18n import tr
+from .i18n import known, tr
 
 PKG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "filters")
 DOC_PATH = os.path.join(PKG, "FORMAT.md")
@@ -639,8 +639,15 @@ def words(d, text):
     """Text of filter d (its name, category, a panel, parameter or choice) as the interface shows
     it: translated for the built-in filters, a user's own file as written. A node effect's
     parameters are named by the user and its nodes; only its own name is translated."""
-    built_in = d.ref.startswith(BUILTIN) or (d.ref == GRAPH and text in (GRAPH_DEF.name, GRAPH_DEF.category, GRAPH_DEF.description))
-    return tr(text, "filter") if built_in and text else text
+    if not text or d.ref.endswith(".glsl") or (d.ref == GRAPH and text not in (GRAPH_DEF.name, GRAPH_DEF.category, GRAPH_DEF.description)):
+        return text
+    if d.ref == GRAPH:
+        return tr(text, "filter")
+    if not d.ref.startswith(BUILTIN):                       # one nodegraph.py makes (a text node ...): "node|..." (its 中 is Middle)
+        return tr(text, "node")
+    if d.ref.startswith(BUILTIN + "nodes/") and known(text, "nodes"):      # a node filter's own: 裁切's 高 is a height, not "high"
+        return tr(text, "nodes")
+    return tr(text, "filter")
 
 
 def label(ref):

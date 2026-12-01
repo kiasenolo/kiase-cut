@@ -35,8 +35,8 @@ class SettingsDialog(QDialog):
             self.language.addItem(name, code)
         self.language.setCurrentIndex(max(0, self.language.findData(language)))
         form.addRow("語言 / Language", self.language)
-        note = QLabel("重新開啟程式後生效。英文翻譯還在進行中：目前只有聲音效果面板。 / "
-                      "Takes effect after a restart. English is in progress: only the sound effect panel so far.")
+        note = QLabel("重新開啟程式後生效。英文翻譯還在進行中。 / "
+                      "Takes effect after a restart. English is still in progress.")
         note.setStyleSheet("color: #9a9aa0;")
         note.setWordWrap(True)
         form.addRow("", note)

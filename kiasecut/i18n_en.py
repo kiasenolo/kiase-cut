@@ -30,11 +30,11 @@ TEXTS = {
     "激勵器": "Exciter",
     "磁帶": "Tape",
     "位元壓碎": "Bitcrusher",
-    "增益、EQ 與濾波": "Gain, EQ & filters",
+    "增益、EQ 與濾波": "Gain, EQ and filters",
     "動態": "Dynamics",
-    "空間與聲道": "Space & channels",
+    "空間與聲道": "Space and channels",
     "調變": "Modulation",
-    "失真與色彩": "Distortion & color",
+    "失真與色彩": "Distortion and color",
 
     # -- their parameters -------------------------------------------------------------------------------
     "啟用": "Enabled",
@@ -85,7 +85,7 @@ TEXTS = {
     "範圍": "Range",
     "諧波量": "Harmonics",
     "底噪": "Noise floor",
-    "機械抖動": "Wow & flutter",
+    "機械抖動": "Wow and flutter",
     "位元數": "Bit depth",
     "取樣降低": "Downsampling",
 

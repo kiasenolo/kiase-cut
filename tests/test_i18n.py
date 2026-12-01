@@ -285,6 +285,66 @@ class NodeTests(unittest.TestCase):
         self.assertEqual([t for t in labels(nodemenu.ROOT + nodemenu.AFTER) if CHINESE.search(i18n.tr(t))], [])
 
 
+class MainWindowTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language(i18n.SOURCE)
+
+    def window(self, code):
+        i18n.set_language(code)
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.set_project(make())
+        APP.processEvents()
+        return win
+
+    def menus(self, win):
+        """Every menu of the menu bar, filled as when it opens: [(menu, its items' texts)]."""
+        out = []
+
+        def walk(menu):
+            menu.aboutToShow.emit()
+            out.append((menu, [a.text() for a in menu.actions() if not a.isSeparator()]))
+            for a in menu.actions():
+                if a.menu() is not None and a.menu() is not win.recent_menu:       # (that one lists the user's projects)
+                    walk(a.menu())
+        for a in win.menuBar().actions():
+            walk(a.menu())
+        return out
+
+    def test_the_menu_bar_tabs_and_panel_titles_are_english(self):
+        win = self.window("en")
+        texts = [a.text() for a in win.menuBar().actions()]
+        texts += [t for _menu, items in self.menus(win) for t in items]
+        texts += [tabs.tabText(i) for tabs in (win.page_tabs, win.layout_tabs) for i in range(tabs.count())]
+        texts += [dock.windowTitle() for dock in win.panels.docks.values()]
+        texts += [w.toolTip() for w in (win.play_btn, win.snap_btn, win.follow_btn, win.pen_btn, win.guides_btn, win.overflow_btn,
+                                        win.rate_box, win.quality_box, win.play_mode, win.edit_fps_box, win.timebase_btn,
+                                        *win.buttons.values())]
+        texts += [box.itemText(i) for box in (win.quality_box, win.play_mode) for i in range(box.count())]
+        texts.append(win.play_btn_menu.text())
+        self.assertIn("&File", texts)
+        self.assertEqual(sorted({t for t in texts if CHINESE.search(t)}), [])
+
+    def test_every_menus_shortcut_letters_differ(self):
+        win = self.window("en")
+        lettered = 0
+        for menu, _items in self.menus(win):
+            letters = [t[t.index("&") + 1].upper() for t in (a.text() for a in menu.actions()) if "&" in t[:-1]]
+            self.assertEqual(len(letters), len(set(letters)), [a.text() for a in menu.actions()])
+            lettered += len(letters)
+        self.assertGreater(lettered, 80)
+
+    def test_the_keys_that_work_everywhere_still_do(self):
+        def everywhere(win):
+            return sorted(a.shortcut().toString() for menu, _items in self.menus(win) for a in menu.actions()
+                          if a.shortcutContext() == Qt.ApplicationShortcut and not a.shortcut().isEmpty())
+        chinese = everywhere(self.window("zh_TW"))
+        self.assertEqual(len(chinese), 5)
+        self.assertEqual(everywhere(self.window("en")), chinese)
+
+
 @unittest.skipIf(dsp.error(), "the sound effects library is not here")
 class SoundNodeTests(unittest.TestCase):
     def tearDown(self):

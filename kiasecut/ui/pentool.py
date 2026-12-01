@@ -33,11 +33,12 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
 from .. import assets, curves, masks
+from ..i18n import N_
 
 PEN_COLOR = "#00eeff"
 SEG_PICK_PX = 6
 CLOSE_PICK_PX = 9
-OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
+OPS = ((N_("聯集"), "union"), (N_("差集"), "subtract"), (N_("交集"), "intersect"), (N_("排除"), "xor"))
 
 
 # -- geometry (nodes are lists, points tuples) -------------------------------------------------------------------------------

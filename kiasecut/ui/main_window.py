@@ -101,7 +101,7 @@ class Task(QObject):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
-QUALITIES = (("1×", 1.0), ("1/2×", 0.5), ("1/4×", 0.25), ("自動", None))       # 預覽畫質
+QUALITIES = (("1×", 1.0), ("1/2×", 0.5), ("1/4×", 0.25), (N_("自動"), None))       # 預覽畫質
 OVERFLOW = 0.5                 # 顯示畫布外: how much round the canvas is drawn too, as a fraction of the canvas on each side
 PLAYING_PROPS_MS = 100         # while playing, the selection's panels show its values this often
 EXPORT_PICTURE_S = 0.25        # an export drawn here shows its picture at most this often (a scaled copy: ~1.5 ms each)
@@ -281,7 +281,7 @@ class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
     prewarm = None                             # the shaders compiled ahead (prewarm.py): only in the program itself (run), not in tests
-    GLOBAL_KEYS = ("儲存專案", "復原", "重做", "全螢幕預覽", "KiaseCut 說明（Wiki）")     # menu items whose keys work everywhere in the program
+    GLOBAL_KEYS = ("儲存專案", "復原", "重做", "全螢幕預覽", "離線維基")     # menu items whose keys work everywhere in the program
     PARAM_LABELS = {("transform", "x"): "位置", ("transform", "y"): "位置", ("transform", "scale"): "縮放",
                     ("transform", "scale_y"): "縮放", ("transform", "scale_link"): "縮放連動", ("transform", "radius_link"): "圓角關聯", ("transform", "shadow_on"): "陰影", ("transform", "shadow_color"): "陰影顏色",
                     ("transform", "shadow_opacity"): "陰影", ("transform", "shadow_x"): "陰影", ("transform", "shadow_y"): "陰影", ("transform", "shadow_blur"): "陰影", ("transform", "shadow_spread"): "陰影", ("transform", "flip_h"): "水平翻轉", ("transform", "flip_v"): "垂直翻轉",
@@ -677,21 +677,21 @@ class MainWindow(QMainWindow):
             return b
         self.tool = tool
 
-        self.play_btn = tool("play", "播放 / 暫停（空白鍵）", self.toggle_play)
+        self.play_btn = tool("play", tr("播放 / 暫停（空白鍵）"), self.toggle_play)
         self.play_btn.setIconSize(QSize(22, 22))
-        full_btn = tool("fullscreen", "全螢幕（F）", self.toggle_fullscreen)
-        self.guides_btn = tool("guides", "顯示 / 隱藏預覽上的外框和控制點（只看畫面）", self.toggle_guides, True)
+        full_btn = tool("fullscreen", tr("全螢幕（F）"), self.toggle_fullscreen)
+        self.guides_btn = tool("guides", tr("顯示 / 隱藏預覽上的外框和控制點（只看畫面）"), self.toggle_guides, True)
         self.guides_btn.setChecked(str(self.settings().value("show_guides", "true")).lower() not in ("false", "0"))
         self.preview.set_show_guides(self.guides_btn.isChecked())
-        self.pen_btn = tool("pen", "鋼筆工具（P，滑鼠在預覽上）：畫貝茲曲線路徑，變成一個可以改填色 / 外框的片段；雙擊路徑片段編輯節點", self.toggle_pen, True)
+        self.pen_btn = tool("pen", tr("鋼筆工具（P，滑鼠在預覽上）：畫貝茲曲線路徑，變成一個可以改填色 / 外框的片段；雙擊路徑片段編輯節點"), self.toggle_pen, True)
         self.view3d_btn = QPushButton("3D")
         self.view3d_btn.setObjectName("tool")
         self.view3d_btn.setCheckable(True)
-        self.view3d_btn.setToolTip("3D 視角（只在開了攝影機的 3D 場景裡）：像 Blender 的 3D 視窗從外面看場景。中鍵環繞、Shift+中鍵平移、Ctrl+中鍵或滾輪推拉；"
-                                   "小鍵盤 1 / 3 / 7 正面 / 右側 / 上方（Ctrl 反面），0 看攝影機，Home 看全部，小鍵盤 . 對準選取的片段")
+        self.view3d_btn.setToolTip(tr("3D 視角（只在開了攝影機的 3D 場景裡）：像 Blender 的 3D 視窗從外面看場景。中鍵環繞、Shift+中鍵平移、Ctrl+中鍵或滾輪推拉；"
+                                   "小鍵盤 1 / 3 / 7 正面 / 右側 / 上方（Ctrl 反面），0 看攝影機，Home 看全部，小鍵盤 . 對準選取的片段"))
         self.view3d_btn.clicked.connect(lambda on: self.preview.set_view3d(on))
         self.view3d_btn.hide()
-        self.overflow_btn = tool("outside", "顯示 / 隱藏畫布外的畫面（開：超出畫布的內容也畫出來，畫布外的部分壓暗；只影響預覽，不影響匯出）",
+        self.overflow_btn = tool("outside", tr("顯示 / 隱藏畫布外的畫面（開：超出畫布的內容也畫出來，畫布外的部分壓暗；只影響預覽，不影響匯出）"),
                                  self.toggle_overflow, True)
         self.overflow_btn.setChecked(str(self.settings().value("show_outside", "false")).lower() in ("true", "1"))
         self.time_lbl = SteadyLabel("00:00.00", look.BAR)       # (they change with every picture played: steadylabel.py)
@@ -705,12 +705,12 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.dur_lbl)
         bar.addStretch()
         self.transport = []                             # (hidden while a static compound, one picture, is open)
-        for name, tip, fn in (("start", "到開頭（Home）", lambda: self.seek(0)),
-                              ("prev", "上一幀（←）", lambda: self.step(-1))):
+        for name, tip, fn in (("start", tr("到開頭（Home）"), lambda: self.seek(0)),
+                              ("prev", tr("上一幀（←）"), lambda: self.step(-1))):
             self.transport.append(tool(name, tip, fn))
         self.transport.append(self.play_btn)
-        for name, tip, fn in (("next", "下一幀（→）", lambda: self.step(1)),
-                              ("end", "到結尾（End）", lambda: self.seek(self.length - 1))):
+        for name, tip, fn in (("next", tr("下一幀（→）"), lambda: self.step(1)),
+                              ("end", tr("到結尾（End）"), lambda: self.seek(self.length - 1))):
             self.transport.append(tool(name, tip, fn))
         for b in self.transport:
             bar.addWidget(b)
@@ -718,8 +718,8 @@ class MainWindow(QMainWindow):
         self.rate_box = QComboBox()                     # 播放速度
         for r in RATES:
             self.rate_box.addItem(f"{r:g}×", r)
-        self.rate_box.setToolTip("播放速度：預覽播放得比原本慢或快（音高：旁邊的「保持音高」）。\n"
-                                 "只影響預覽，不影響匯出。")
+        self.rate_box.setToolTip(tr("播放速度：預覽播放得比原本慢或快（音高：旁邊的「保持音高」）。\n"
+                                 "只影響預覽，不影響匯出。"))
         self.rate_box.setFocusPolicy(Qt.NoFocus)        # (空白鍵 stays play / pause)
         try:
             rate = float(self.settings().value("play_rate", 1.0))
@@ -727,16 +727,16 @@ class MainWindow(QMainWindow):
             rate = 1.0
         self.rate_box.setCurrentIndex(max(0, self.rate_box.findData(rate if rate in RATES else 1.0)))
         self.rate_box.currentIndexChanged.connect(lambda _i: self.set_play_rate(self.rate_box.currentData()))
-        self.pitch_btn = QPushButton("保持音高")
+        self.pitch_btn = QPushButton(tr("保持音高"))
         self.pitch_btn.setCheckable(True)
         self.pitch_btn.setFocusPolicy(Qt.NoFocus)
-        self.pitch_btn.setToolTip("不是 1× 時，聲音保持原本的音高（開）\n或音高跟著速度變，像錄音帶（關）")
+        self.pitch_btn.setToolTip(tr("不是 1× 時，聲音保持原本的音高（開）\n或音高跟著速度變，像錄音帶（關）"))
         self.pitch_btn.setChecked(str(self.settings().value("keep_pitch", "true")).lower() not in ("false", "0"))
         self.pitch_btn.toggled.connect(self.set_keep_pitch)
         self.vol_slider = QSlider(Qt.Horizontal)        # 預覽音量: the preview's own, apart from the 輸出 fader (the project's, heard in the export too)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setFocusPolicy(Qt.NoFocus)
-        self.vol_slider.setToolTip("預覽音量：只影響預覽聽到的聲音，不影響匯出（匯出的音量看右邊的「輸出」）；按兩下回到 100%")
+        self.vol_slider.setToolTip(tr("預覽音量：只影響預覽聽到的聲音，不影響匯出（匯出的音量看右邊的「輸出」）；按兩下回到 100%"))
         self.vol_lbl = QLabel("100%")
         self.vol_lbl.setMinimumWidth(36)
         try:
@@ -750,7 +750,7 @@ class MainWindow(QMainWindow):
         panel = QWidget()
         pl = QVBoxLayout(panel)
         pl.setContentsMargins(10, 8, 10, 8)
-        for text, *ws in (("預覽音量", self.vol_slider, self.vol_lbl), ("播放速度", self.rate_box, self.pitch_btn)):
+        for text, *ws in ((tr("預覽音量"), self.vol_slider, self.vol_lbl), (tr("播放速度"), self.rate_box, self.pitch_btn)):
             row = QHBoxLayout()
             lbl = QLabel(text)
             lbl.setMinimumWidth(60)
@@ -763,19 +763,19 @@ class MainWindow(QMainWindow):
         act.setDefaultWidget(panel)
         self.play_menu.addAction(act)
         self.play_btn_menu = QToolButton()               # 播放設定: preview-only (volume, speed, pitch)
-        self.play_btn_menu.setText("播放設定")
+        self.play_btn_menu.setText(tr("播放設定"))
         self.play_btn_menu.setMenu(self.play_menu)
         self.play_btn_menu.setPopupMode(QToolButton.InstantPopup)
         self.play_btn_menu.setFocusPolicy(Qt.NoFocus)
-        self.play_btn_menu.setToolTip("預覽的播放設定：預覽音量、播放速度（保持音高）。只影響預覽，不影響匯出。")
+        self.play_btn_menu.setToolTip(tr("預覽的播放設定：預覽音量、播放速度（保持音高）。只影響預覽，不影響匯出。"))
         self._refresh_play_menu()
         self.rate_box.currentIndexChanged.connect(lambda _i: self._refresh_play_menu())
         self.quality_box = QComboBox()                  # 預覽畫質: the size frames are drawn at, as other editors' 1/1 1/2 1/4
         for label, q in QUALITIES:
-            self.quality_box.addItem(label, q)
-        self.quality_box.setToolTip("預覽畫質：預覽畫面畫成專案解析度的幾分之幾。\n1× 是完整解析度，1/2×、1/4× 比較不吃力；自動依預覽視窗的大小。\n"
-                                    + ("自動時，播放或拖曳中來不及畫的畫面先畫成一半大小，停下來再畫清楚。\n" if len(PLAY_SCALES) > 1 else "")
-                                    + "只影響預覽，不影響匯出。")
+            self.quality_box.addItem(tr(label), q)
+        self.quality_box.setToolTip(tr("預覽畫質：預覽畫面畫成專案解析度的幾分之幾。\n1× 是完整解析度，1/2×、1/4× 比較不吃力；自動依預覽視窗的大小。\n")
+                                    + (tr("自動時，播放或拖曳中來不及畫的畫面先畫成一半大小，停下來再畫清楚。\n") if len(PLAY_SCALES) > 1 else "")
+                                    + tr("只影響預覽，不影響匯出。"))
         self.quality_box.setFocusPolicy(Qt.NoFocus)
         try:
             q = float(self.settings().value("preview_quality", 0.0 if sys.platform == "android" else 1.0))     # (a tablet draws the frame the size of the preview, not the project: a 1080p graph keeps hundreds of MB of the system's memory)
@@ -866,7 +866,7 @@ class MainWindow(QMainWindow):
         self.tl_tabs.tabBarDoubleClicked.connect(lambda i: self.timeline_action("rename", i))
         self.tl_tabs.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tl_tabs.customContextMenuRequested.connect(self._timeline_menu)
-        add_tl = tool("plus", "新增時間線", lambda: self.proj and self.apply_root("新增時間線", edit.add_timeline))
+        add_tl = tool("plus", tr("新增時間線"), lambda: self.proj and self.apply_root("新增時間線", edit.add_timeline))
         tl_icon = QLabel()
         tl_icon.setPixmap(icons.icon("timeline").pixmap(16, 16))
         tabs_row.addWidget(tl_icon)
@@ -877,25 +877,25 @@ class MainWindow(QMainWindow):
 
         tools = QHBoxLayout()
         tools.setContentsMargins(6, 2, 6, 2)
-        self.back_btn = QPushButton(" 返回上一層")
+        self.back_btn = QPushButton(tr(" 返回上一層"))
         self.back_btn.setIcon(icons.icon("back"))
         self.back_btn.clicked.connect(self.leave_compound)
         self.crumb = QLabel()
         self.crumb.setObjectName("crumb")
         # 轉為靜態複合片段: shown while the open compound's content is steady (edit.steady)
-        self.static_btn = QPushButton("轉為靜態複合片段")
-        self.static_btn.setToolTip("裡面的東西全部從頭開始、長度一樣：變成靜態片段，像圖片一樣使用（只顯示第一幀，長度隨意），"
-                                   "用圖層編輯")
+        self.static_btn = QPushButton(tr("轉為靜態複合片段"))
+        self.static_btn.setToolTip(tr("裡面的東西全部從頭開始、長度一樣：變成靜態片段，像圖片一樣使用（只顯示第一幀，長度隨意），"
+                                   "用圖層編輯"))
         self.static_btn.clicked.connect(lambda: self.open_kid() and self.compound_to_static(self.open_kid()))
         self.static_btn.setVisible(False)
         tools.addWidget(self.back_btn)
         tools.addWidget(self.crumb)
         tools.addWidget(self.static_btn)
         self.buttons = {}
-        for key, ic, tip in (("undo", "undo", "復原（Ctrl+Z）"), ("redo", "redo", "重做（Ctrl+Y）"),
+        for key, ic, tip in (("undo", "undo", tr("復原（Ctrl+Z）")), ("redo", "redo", tr("重做（Ctrl+Y）")),
                              (None, None, None),
-                             ("split", "blade", "在播放頭分割（Ctrl+B）"), ("delete", "trash", "刪除（Delete）"),
-                             ("text", "text", "新增文字（Ctrl+T）")):
+                             ("split", "blade", tr("在播放頭分割（Ctrl+B）")), ("delete", "trash", tr("刪除（Delete）")),
+                             ("text", "text", tr("新增文字（Ctrl+T）"))):
             if key is None:
                 tools.addSpacing(10)
                 continue
@@ -903,45 +903,45 @@ class MainWindow(QMainWindow):
             tools.addWidget(b)
             self.buttons[key] = b
         tools.addSpacing(16)
-        tools.addWidget(QLabel("播放"))
+        tools.addWidget(QLabel(tr("播放")))
         self.play_mode = QComboBox()
-        self.play_mode.addItem("停在暫停處", "stay")
-        self.play_mode.addItem("回到開始處", "return")
-        self.play_mode.setToolTip("按空白鍵停止播放時：停在當下的位置，或回到這次開始播放的位置")
+        self.play_mode.addItem(tr("停在暫停處"), "stay")
+        self.play_mode.addItem(tr("回到開始處"), "return")
+        self.play_mode.setToolTip(tr("按空白鍵停止播放時：停在當下的位置，或回到這次開始播放的位置"))
         i = self.play_mode.findData(str(self.settings().value("play_mode", "stay")))
         self.play_mode.setCurrentIndex(max(0, i))
         self.play_mode.currentIndexChanged.connect(
             lambda _i: self.settings().setValue("play_mode", self.play_mode.currentData()))
         tools.addWidget(self.play_mode)
         tools.addSpacing(10)
-        tools.addWidget(QLabel("精度"))
+        tools.addWidget(QLabel(tr("精度")))
         self.edit_fps_box = QSpinBox()
         self.edit_fps_box.setRange(0, 1000)
-        self.edit_fps_box.setSpecialValueText("跟專案")
-        self.edit_fps_box.setSuffix(" 格/秒")
+        self.edit_fps_box.setSpecialValueText(tr("跟專案"))
+        self.edit_fps_box.setSuffix(tr(" 格/秒"))
         self.edit_fps_box.setKeyboardTracking(False)
-        self.edit_fps_box.setToolTip("時間線每秒幾格（時基 BPM：每拍幾格，BPM 改了也維持）：播放頭、關鍵幀、分割、"
+        self.edit_fps_box.setToolTip(tr("時間線每秒幾格（時基 BPM：每拍幾格，BPM 改了也維持）：播放頭、關鍵幀、分割、"
                                      "步進（←/→）的最小單位。\n"
-                                     "只影響剪輯，不影響輸出：匯出照專案（或匯出設定）的幀率。")
+                                     "只影響剪輯，不影響輸出：匯出照專案（或匯出設定）的幀率。"))
         self.edit_fps_box.valueChanged.connect(self.on_edit_fps_box)
         tools.addWidget(self.edit_fps_box)
         tools.addSpacing(10)
-        tools.addWidget(QLabel("時基"))
+        tools.addWidget(QLabel(tr("時基")))
         self.timebase = timebase_of(None)
         self.timebases = {}                             # 時基 of each timeline / compound (level_key) that has one
         self.tb_key = None                              # whose self.timebase is
         self.timebase_btn = QPushButton(button_text(self.timebase))
-        self.timebase_btn.setToolTip("時間尺和播放時間怎麼數：時間（分:秒.格）或 BPM（小節.拍.格，含細分、拍號、偏移）。\n"
-                                     "只是顯示，不會吸附。")
+        self.timebase_btn.setToolTip(tr("時間尺和播放時間怎麼數：時間（分:秒.格）或 BPM（小節.拍.格，含細分、拍號、偏移）。\n"
+                                     "只是顯示，不會吸附。"))
         self.timebase_btn.clicked.connect(self.edit_timebase)
         tools.addWidget(self.timebase_btn)
         tools.addStretch()
-        self.snap_btn = tool("magnet", "自動吸附（N）：移動、裁切時對齊播放頭和其他片段的邊緣",
+        self.snap_btn = tool("magnet", tr("自動吸附（N）：移動、裁切時對齊播放頭和其他片段的邊緣"),
                              lambda: None, checkable=True)
         self.snap_btn.setChecked(True)
         self.snap_btn.toggled.connect(self.set_snapping)
         tools.addWidget(self.snap_btn)
-        self.follow_btn = tool("follow", "跟隨播放頭：播放時時間線連續捲動，播放頭停在畫面左邊約三成處。\n播放中拖動或左右捲動時間線會自動關掉",
+        self.follow_btn = tool("follow", tr("跟隨播放頭：播放時時間線連續捲動，播放頭停在畫面左邊約三成處。\n播放中拖動或左右捲動時間線會自動關掉"),
                                lambda: None, checkable=True)
         self.follow_btn.setChecked(False)
         self.follow_btn.toggled.connect(self.set_follow_play)
@@ -949,13 +949,13 @@ class MainWindow(QMainWindow):
         tools.addSpacing(10)
         hl = QLabel()
         hl.setPixmap(icons.icon("height").pixmap(16, 16))
-        hl.setToolTip("軌道高度")
+        hl.setToolTip(tr("軌道高度"))
         tools.addWidget(hl)
         self.vzoom = Slider(Qt.Horizontal)
         self.vzoom.setRange(65, 400)
         self.vzoom.setValue(100)
         self.vzoom.setFixedWidth(120)
-        self.vzoom.setToolTip("也可以在時間軸上 Alt+滾輪；拖曳軌道名稱下方的線調整單一軌道")
+        self.vzoom.setToolTip(tr("也可以在時間軸上 Alt+滾輪；拖曳軌道名稱下方的線調整單一軌道"))
         self.vzoom.valueChanged.connect(lambda v: abs(tl.vzoom * 100 - v) > 0.5 and tl.set_vzoom(v / 100))
         tl.vzoomChanged.connect(lambda z: self.vzoom.setValue(round(z * 100)))
         tools.addWidget(self.vzoom)
@@ -1092,7 +1092,7 @@ class MainWindow(QMainWindow):
         self.sound_meter.changed.connect(self.on_sound_measured)
         self.thumb_waiting = {}                          # project file -> hand its thumbnail over to be drawn (draw_thumbnail)
         self.sound_meter.busy.connect(lambda on: on or QTimer.singleShot(0, self, self._thumbnails_ready))   # (a moment later: it may start again at once)
-        self.sound_meter.busy.connect(lambda on: on and self.statusBar().showMessage("分析聲音中…", 4000))
+        self.sound_meter.busy.connect(lambda on: on and self.statusBar().showMessage(tr("分析聲音中…"), 4000))
         self.player.worker.set_render_width(max(self.render_w.values()))     # (what the preview reported while the window was built)
         self.player.worker.set_rate(self.rate_box.currentData())     # (the 播放速度 used last time)
         self.player.worker.set_keep_pitch(self.pitch_btn.isChecked())
@@ -1155,7 +1155,7 @@ class MainWindow(QMainWindow):
         self._update_buttons()
         self.status = statusbar.StatusBar(self)         # (the cells at the right of the status bar; messages as before)
         self.preview_lock.start()                       # (a light already on counts)
-        self.statusBar().showMessage("檔案 > 新專案…（或開啟最近的專案、匯入剪映草稿）")
+        self.statusBar().showMessage(tr("檔案 > 新專案…（或開啟最近的專案、匯入剪映草稿）"))
 
     # -- menus ------------------------------------------------------------------------------------
     def _global_menu(self):
@@ -1177,7 +1177,7 @@ class MainWindow(QMainWindow):
 
     def _menus(self):
         def add(menu, text, key, fn):
-            a = QAction(text, self)
+            a = QAction(tr(text), self)          # (text as written: GLOBAL_KEYS knows an item by it)
             if key:                                      # (a tuple: more than one key does it)
                 a.setShortcuts([QKeySequence(k) for k in ((key,) if isinstance(key, str) else key)])
             if text in self.GLOBAL_KEYS:                 # 全域: from any window of the program (a floating panel, the fullscreen preview) and any widget
@@ -1188,97 +1188,97 @@ class MainWindow(QMainWindow):
             menu.addAction(a)
 
         self.menuBar().setNativeMenuBar(False)           # (before the corner is set: a native bar shows none)
-        m = keyed(self.menuBar().addMenu("檔案(&F)"))
-        add(m, "專案管理器…", "Ctrl+Shift+O", self.show_project_manager)
-        add(m, "新專案…", "Ctrl+N", self.new_project)
-        add(m, "開啟專案…", "Ctrl+O", self.open_project)
-        self.recent_menu = m.addMenu("最近的專案")
+        m = keyed(self.menuBar().addMenu(tr("檔案(&F)")))
+        add(m, N_("專案管理器…"), "Ctrl+Shift+O", self.show_project_manager)
+        add(m, N_("新專案…"), "Ctrl+N", self.new_project)
+        add(m, N_("開啟專案…"), "Ctrl+O", self.open_project)
+        self.recent_menu = m.addMenu(tr("最近的專案"))
         self.recent_menu.aboutToShow.connect(self._fill_recent)
-        add(m, "儲存專案", "Ctrl+S", self.save_project)
-        add(m, "另存新檔…", "Ctrl+Shift+S", lambda: self.save_project(True))
+        add(m, N_("儲存專案"), "Ctrl+S", self.save_project)
+        add(m, N_("另存新檔…"), "Ctrl+Shift+S", lambda: self.save_project(True))
         m.addSeparator()
-        add(m, "專案資訊…", "F11", self.show_project_info)
-        add(m, "把目前畫面設為專案縮圖", None, self.thumbnail_from_frame)
-        add(m, "自己做縮圖", None, self.make_thumbnail)
-        add(m, "開啟專案資料夾", None, lambda: self.reveal(None))
-        add(m, "整理素材到專案資料夾", None, self.collect_external)
-        add(m, "清除專案緩存…", None, self.clear_project_cache)
+        add(m, N_("專案資訊…"), "F11", self.show_project_info)
+        add(m, N_("把目前畫面設為專案縮圖"), None, self.thumbnail_from_frame)
+        add(m, N_("自己做縮圖"), None, self.make_thumbnail)
+        add(m, N_("開啟專案資料夾"), None, lambda: self.reveal(None))
+        add(m, N_("整理素材到專案資料夾"), None, self.collect_external)
+        add(m, N_("清除專案緩存…"), None, self.clear_project_cache)
         m.addSeparator()
-        add(m, "設定…", "Ctrl+,", self.open_settings)
+        add(m, N_("設定…"), "Ctrl+,", self.open_settings)
         m.addSeparator()
-        add(m, "匯入剪映草稿…", "Ctrl+I", self.import_draft)
-        add(m, "匯入素材…", "Ctrl+Shift+I", lambda: self.import_media(self.library.current_folder()))
-        add(m, "匯出影片…", "Ctrl+E", self.export)
-        add(m, "匯出目前畫面…", "Ctrl+Shift+E", self.export_still)
-        m = keyed(self.menuBar().addMenu("編輯(&E)"))
-        add(m, "復原", "Ctrl+Z", self.do_undo)
-        add(m, "重做", "Ctrl+Y", self.do_redo)
+        add(m, N_("匯入剪映草稿…"), "Ctrl+I", self.import_draft)
+        add(m, N_("匯入素材…"), "Ctrl+Shift+I", lambda: self.import_media(self.library.current_folder()))
+        add(m, N_("匯出影片…"), "Ctrl+E", self.export)
+        add(m, N_("匯出目前畫面…"), "Ctrl+Shift+E", self.export_still)
+        m = keyed(self.menuBar().addMenu(tr("編輯(&E)")))
+        add(m, N_("復原"), "Ctrl+Z", self.do_undo)
+        add(m, N_("重做"), "Ctrl+Y", self.do_redo)
         touch.on_tap(2, self.do_undo)                  # (two fingers tap a view: undo; three: redo)
         touch.on_tap(3, self.do_redo)
         m.addSeparator()
-        add(m, "複製", "Ctrl+C", self.do_copy)
-        add(m, "剪下", "Ctrl+X", lambda: self.do_copy(cut=True))
-        add(m, "貼上", "Ctrl+V", self.do_paste)
-        add(m, "建立副本", ("Ctrl+Shift+C", "Shift+D"), self.do_duplicate)
-        add(m, "用路徑／形狀當遮罩", None, self.mask_by_shape)
-        sub = m.addMenu("路徑運算")
+        add(m, N_("複製"), "Ctrl+C", self.do_copy)
+        add(m, N_("剪下"), "Ctrl+X", lambda: self.do_copy(cut=True))
+        add(m, N_("貼上"), "Ctrl+V", self.do_paste)
+        add(m, N_("建立副本"), ("Ctrl+Shift+C", "Shift+D"), self.do_duplicate)
+        add(m, N_("用路徑／形狀當遮罩"), None, self.mask_by_shape)
+        sub = m.addMenu(tr("路徑運算"))
         for name, op in pentool.OPS:
             add(sub, name, None, lambda op=op, name=name: self.path_boolean(op, name))
         m.addSeparator()
-        add(m, "分割", "Ctrl+B", self.do_split)
-        add(m, "向左裁剪（刪掉播放頭之前）", "Q", lambda: self.do_trim_to_playhead("start"))
-        add(m, "向右裁剪（刪掉播放頭之後）", "W", lambda: self.do_trim_to_playhead("end"))
-        add(m, "波紋向左裁剪（後面的片段補上）", "Shift+Q", lambda: self.do_trim_to_playhead("start", True))
-        add(m, "波紋向右裁剪（後面的片段補上）", "Shift+W", lambda: self.do_trim_to_playhead("end", True))
-        add(m, "頭尾對齊拍子", "Alt+Q", self.do_snap_beats)
-        add(m, "切換 BPM 對齊", "Alt+B", self.do_toggle_beat)
-        add(m, "進階對齊編輯器…", "Alt+Shift+B", self.do_open_beat_editor)
-        add(m, "打亂順序", "Alt+R", self.do_shuffle)
-        add(m, "反轉排序（上下顛倒）", None, self.do_reverse_rows)
-        add(m, "刪除", ("Delete", "Backspace", "X"), self.do_delete)
-        add(m, "波紋刪除（後面的片段補上空隙）", ("Shift+Delete", "Shift+Backspace", "Shift+X"), self.do_ripple_delete)
-        add(m, "移到上面的軌道", "Ctrl+Up", lambda: self.do_move_rows(-1))
-        add(m, "移到下面的軌道", "Ctrl+Down", lambda: self.do_move_rows(1))
-        add(m, "編輯遮罩（開／關）", "Shift+M", self.toggle_mask_edit)
-        add(m, "全選片段", "Ctrl+A", lambda: self.timeline.select_all())
-        add(m, "取消選取", "Ctrl+D", self.do_deselect)
-        add(m, "新增文字", "Ctrl+T", self.do_text)
-        viz_menu = m.addMenu("新增 Audio Visualizer")
+        add(m, N_("分割"), "Ctrl+B", self.do_split)
+        add(m, N_("向左裁剪（刪掉播放頭之前）"), "Q", lambda: self.do_trim_to_playhead("start"))
+        add(m, N_("向右裁剪（刪掉播放頭之後）"), "W", lambda: self.do_trim_to_playhead("end"))
+        add(m, N_("波紋向左裁剪（後面的片段補上）"), "Shift+Q", lambda: self.do_trim_to_playhead("start", True))
+        add(m, N_("波紋向右裁剪（後面的片段補上）"), "Shift+W", lambda: self.do_trim_to_playhead("end", True))
+        add(m, N_("頭尾對齊拍子"), "Alt+Q", self.do_snap_beats)
+        add(m, N_("切換 BPM 對齊"), "Alt+B", self.do_toggle_beat)
+        add(m, N_("進階對齊編輯器…"), "Alt+Shift+B", self.do_open_beat_editor)
+        add(m, N_("打亂順序"), "Alt+R", self.do_shuffle)
+        add(m, N_("反轉排序（上下顛倒）"), None, self.do_reverse_rows)
+        add(m, N_("刪除"), ("Delete", "Backspace", "X"), self.do_delete)
+        add(m, N_("波紋刪除（後面的片段補上空隙）"), ("Shift+Delete", "Shift+Backspace", "Shift+X"), self.do_ripple_delete)
+        add(m, N_("移到上面的軌道"), "Ctrl+Up", lambda: self.do_move_rows(-1))
+        add(m, N_("移到下面的軌道"), "Ctrl+Down", lambda: self.do_move_rows(1))
+        add(m, N_("編輯遮罩（開／關）"), "Shift+M", self.toggle_mask_edit)
+        add(m, N_("全選片段"), "Ctrl+A", lambda: self.timeline.select_all())
+        add(m, N_("取消選取"), "Ctrl+D", self.do_deselect)
+        add(m, N_("新增文字"), "Ctrl+T", self.do_text)
+        viz_menu = m.addMenu(tr("新增 Audio Visualizer"))
         for kind, name in viz.KINDS.items():
             add(viz_menu, name, None, lambda _=False, k=kind: self.add_visualizer(k))
-        add(m, "重新命名", "F2", self.do_rename)
-        add(m, "清除空軌道", None, self.clear_empty_tracks)
+        add(m, N_("重新命名"), "F2", self.do_rename)
+        add(m, N_("清除空軌道"), None, self.clear_empty_tracks)
         m.addSeparator()
-        add(m, "建立群組", "Ctrl+G", lambda: self.make_group())
-        add(m, "解散群組", "Ctrl+Shift+G", lambda: self.ungroup())
-        add(m, "建立複合片段", "Alt+G", self.do_make_compound)
+        add(m, N_("建立群組"), "Ctrl+G", lambda: self.make_group())
+        add(m, N_("解散群組"), "Ctrl+Shift+G", lambda: self.ungroup())
+        add(m, N_("建立複合片段"), "Alt+G", self.do_make_compound)
         m.addSeparator()
-        add(m, "字體對應…", None, lambda: self.check_fonts(auto=False))
-        add(m, "重新掃描字體", None, self.rescan_fonts)
-        m = keyed(self.menuBar().addMenu("濾鏡(&T)"))
-        self.filter_menu = m.addMenu("新增濾鏡片段（在播放頭）")
+        add(m, N_("字體對應…"), None, lambda: self.check_fonts(auto=False))
+        add(m, N_("重新掃描字體"), None, self.rescan_fonts)
+        m = keyed(self.menuBar().addMenu(tr("濾鏡(&T)")))
+        self.filter_menu = m.addMenu(tr("新增濾鏡片段（在播放頭）"))
         self.filter_menu.aboutToShow.connect(lambda: self._fill_filter_menu(self.filter_menu, self.add_filter_clip))
-        self.apply_menu = m.addMenu("套用到選取的片段")
+        self.apply_menu = m.addMenu(tr("套用到選取的片段"))
         self.apply_menu.aboutToShow.connect(lambda: self._fill_filter_menu(self.apply_menu, self.apply_filter_to_selected))
         m.addSeparator()
-        add(m, "新增自訂濾鏡檔…", None, lambda: self.new_filter_file(None))
-        add(m, "濾鏡寫法說明…", None, self.show_filter_doc)
-        add(m, "檢查所有濾鏡", None, self.check_filters)
-        m = keyed(self.menuBar().addMenu("工具(&O)"))          # built in, each opened when wanted (ui/tools.py)
-        add(m, "cubic-bezier 編輯器", None, lambda: self.open_tool("bezier"))
-        add(m, "調色盤", None, lambda: self.open_tool("palette"))
-        add(m, "全局參數架", None, self.open_rack)
-        add(m, "批量裁切圖片", None, lambda: self.open_tool("batchcrop"))
-        m = keyed(self.menuBar().addMenu("視窗(&W)"))
-        self.layout_menu = m.addMenu("佈局")
+        add(m, N_("新增自訂濾鏡檔…"), None, lambda: self.new_filter_file(None))
+        add(m, N_("濾鏡寫法說明…"), None, self.show_filter_doc)
+        add(m, N_("檢查所有濾鏡"), None, self.check_filters)
+        m = keyed(self.menuBar().addMenu(tr("工具(&O)")))          # built in, each opened when wanted (ui/tools.py)
+        add(m, N_("cubic-bezier 編輯器"), None, lambda: self.open_tool("bezier"))
+        add(m, N_("調色盤"), None, lambda: self.open_tool("palette"))
+        add(m, N_("全局參數架"), None, self.open_rack)
+        add(m, N_("批量裁切圖片"), None, lambda: self.open_tool("batchcrop"))
+        m = keyed(self.menuBar().addMenu(tr("視窗(&W)")))
+        self.layout_menu = m.addMenu(tr("佈局", "window"))
         self.layout_menu.aboutToShow.connect(self._fill_layout_menu)
-        add(m, "儲存目前佈局", None, self.save_layout)
-        add(m, "另存為新佈局…", None, self.save_layout_as)
-        add(m, "重設目前佈局", None, lambda: self.reset_layout(self.layout_key))
-        add(m, "開啟佈局資料夾", None, self.reveal_layouts)
-        add(m, "下一個佈局", "Ctrl+PgDown", lambda: self.step_layout(1))
-        add(m, "上一個佈局", "Ctrl+PgUp", lambda: self.step_layout(-1))
-        add(m, "關閉目前分頁", "Ctrl+W", lambda: self.close_timeline(self.current_tab()) if self.proj else None)
+        add(m, N_("儲存目前佈局"), None, self.save_layout)
+        add(m, N_("另存為新佈局…"), None, self.save_layout_as)
+        add(m, N_("重設目前佈局"), None, lambda: self.reset_layout(self.layout_key))
+        add(m, N_("開啟佈局資料夾"), None, self.reveal_layouts)
+        add(m, N_("下一個佈局"), "Ctrl+PgDown", lambda: self.step_layout(1))
+        add(m, N_("上一個佈局"), "Ctrl+PgUp", lambda: self.step_layout(-1))
+        add(m, N_("關閉目前分頁"), "Ctrl+W", lambda: self.close_timeline(self.current_tab()) if self.proj else None)
         m.addSeparator()
         self.panel_menu = m
         self.panel_actions = []
@@ -1293,7 +1293,7 @@ class MainWindow(QMainWindow):
         self.layout_tabs.setDrawBase(False)
         self.layout_tabs.setExpanding(False)
         self.layout_tabs.setFocusPolicy(Qt.NoFocus)
-        self.layout_tabs.setToolTip("佈局：面板的排法（右鍵：重設、覆寫、重新命名、刪除）")
+        self.layout_tabs.setToolTip(tr("佈局：面板的排法（右鍵：重設、覆寫、重新命名、刪除）"))
         self.layout_tabs.currentChanged.connect(self._layout_tab_switched)
         self.layout_tabs.setContextMenuPolicy(Qt.CustomContextMenu)
         self.layout_tabs.customContextMenuRequested.connect(self._layout_tab_menu)
@@ -1302,22 +1302,22 @@ class MainWindow(QMainWindow):
         self.page_tabs.setDrawBase(False)
         self.page_tabs.setExpanding(False)
         self.page_tabs.setFocusPolicy(Qt.NoFocus)
-        self.page_tabs.addTab("剪輯")
-        self.page_tabs.addTab("聲音")
+        self.page_tabs.addTab(tr("剪輯"))
+        self.page_tabs.addTab(tr("聲音"))
         self.page_tabs.currentChanged.connect(lambda i: self.set_audio_page(i == 1))
         row.addWidget(self.page_tabs)
         row.addSpacing(18)
         row.addWidget(self.layout_tabs)
-        plus = self.tool("plus", "把目前的排法存成新佈局（存在 KiaseCut/preset/layout）", self.save_layout_as)
+        plus = self.tool("plus", tr("把目前的排法存成新佈局（存在 KiaseCut/preset/layout）"), self.save_layout_as)
         plus.setIconSize(QSize(14, 14))
         row.addWidget(plus)
         self.layout_corner = corner                      # (PySide would delete it with this function's locals)
         self.menuBar().setCornerWidget(corner, Qt.TopRightCorner)     # (the window's own bar is not native: _global_menu keeps a second one for the desktop's)
-        m = keyed(self.menuBar().addMenu("檢視(&V)"))
+        m = keyed(self.menuBar().addMenu(tr("檢視(&V)")))
         self.view_actions = {}
 
         def toggle(key, text, shortcut, fn, default):
-            a = QAction(text, self)
+            a = QAction(tr(text), self)
             a.setCheckable(True)
             a.setChecked(str(self.settings().value(key, "true" if default else "false")).lower() in ("true", "1"))
             if shortcut:
@@ -1325,43 +1325,43 @@ class MainWindow(QMainWindow):
             a.toggled.connect(lambda on: (self.settings().setValue(key, "true" if on else "false"), fn(on)))
             m.addAction(a)
             self.view_actions[key] = a
-        toggle("show_rulers", "標尺", "Ctrl+R", self.preview.set_rulers, False)
-        toggle("show_grid", "格線", "Ctrl+'", lambda on: self.preview.set_grid(show=on), False)
-        toggle("snap_grid", "吸附到格線", "Ctrl+Shift+'", lambda on: self.preview.set_grid(snap=on), False)
-        toggle("snap_guides", "吸附到參考線", None, lambda on: self.preview.set_grid(snap_guides=on), True)
-        add(m, "格線間距…", None, self.ask_grid_size)
-        add(m, "清除所有參考線", None, lambda: self.on_guides({"x": [], "y": []}))
+        toggle("show_rulers", N_("標尺"), "Ctrl+R", self.preview.set_rulers, False)
+        toggle("show_grid", N_("格線"), "Ctrl+'", lambda on: self.preview.set_grid(show=on), False)
+        toggle("snap_grid", N_("吸附到格線"), "Ctrl+Shift+'", lambda on: self.preview.set_grid(snap=on), False)
+        toggle("snap_guides", N_("吸附到參考線"), None, lambda on: self.preview.set_grid(snap_guides=on), True)
+        add(m, N_("格線間距…"), None, self.ask_grid_size)
+        add(m, N_("清除所有參考線"), None, lambda: self.on_guides({"x": [], "y": []}))
         grid = int(self.settings().value("grid_size", 50) or 50)
         self.preview.set_grid(show=self.view_actions["show_grid"].isChecked(), size=grid,
                               snap=self.view_actions["snap_grid"].isChecked(), snap_guides=self.view_actions["snap_guides"].isChecked())
         self.preview.set_rulers(self.view_actions["show_rulers"].isChecked())
-        m = keyed(self.menuBar().addMenu("播放(&P)"))
-        add(m, "標記入點", "I", lambda: self.set_mark("in"))
-        add(m, "標記出點", "O", lambda: self.set_mark("out"))
-        add(m, "清除入出點", "Alt+X", lambda: self.set_mark(None))
-        add(m, "新增時間線標記（選了軌道時：靜音）", "M", self.marker_or_mute)
-        add(m, "自動吸附", "N", lambda: self.snap_btn.toggle())
-        add(m, "跟隨播放頭", None, lambda: self.follow_btn.toggle())
-        add(m, "設定 / 取消為參考軌道", "R", self.toggle_reference)
-        add(m, "隱藏 / 顯示軌道", "H", lambda: self.toggle_track_switch("hidden"))
-        add(m, "鎖定 / 解除鎖定軌道", "L", lambda: self.toggle_track_switch("locked"))
+        m = keyed(self.menuBar().addMenu(tr("播放(&P)")))
+        add(m, N_("標記入點"), "I", lambda: self.set_mark("in"))
+        add(m, N_("標記出點"), "O", lambda: self.set_mark("out"))
+        add(m, N_("清除入出點"), "Alt+X", lambda: self.set_mark(None))
+        add(m, N_("新增時間線標記（選了軌道時：靜音）"), "M", self.marker_or_mute)
+        add(m, N_("自動吸附"), "N", lambda: self.snap_btn.toggle())
+        add(m, N_("跟隨播放頭"), None, lambda: self.follow_btn.toggle())
+        add(m, N_("設定 / 取消為參考軌道"), "R", self.toggle_reference)
+        add(m, N_("隱藏 / 顯示軌道"), "H", lambda: self.toggle_track_switch("hidden"))
+        add(m, N_("鎖定 / 解除鎖定軌道"), "L", lambda: self.toggle_track_switch("locked"))
         m.addSeparator()
-        add(m, "上一個剪輯點", "Up", lambda: self.jump_edit(-1))
-        add(m, "下一個剪輯點", "Down", lambda: self.jump_edit(1))
-        add(m, "後退一秒", "Shift+Left", lambda: self.step(-round(self.fps)))
-        add(m, "前進一秒", "Shift+Right", lambda: self.step(round(self.fps)))
-        add(m, "上一個關鍵幀", "Alt+Left", lambda: self.jump_key(-1))
-        add(m, "下一個關鍵幀", "Alt+Right", lambda: self.jump_key(1))
+        add(m, N_("上一個剪輯點"), "Up", lambda: self.jump_edit(-1))
+        add(m, N_("下一個剪輯點"), "Down", lambda: self.jump_edit(1))
+        add(m, N_("後退一秒"), "Shift+Left", lambda: self.step(-round(self.fps)))
+        add(m, N_("前進一秒"), "Shift+Right", lambda: self.step(round(self.fps)))
+        add(m, N_("上一個關鍵幀"), "Alt+Left", lambda: self.jump_key(-1))
+        add(m, N_("下一個關鍵幀"), "Alt+Right", lambda: self.jump_key(1))
         m.addSeparator()
-        add(m, "時間軸放大", ("Ctrl+=", "Ctrl++"), lambda: self.timeline.zoom_by(1.25, self.pos / self.fps))
-        add(m, "時間軸縮小", "Ctrl+-", lambda: self.timeline.zoom_by(0.8, self.pos / self.fps))
-        add(m, "時間軸縮放至適合", "Shift+Z", lambda: self.timeline.zoom_fit())
+        add(m, N_("時間軸放大"), ("Ctrl+=", "Ctrl++"), lambda: self.timeline.zoom_by(1.25, self.pos / self.fps))
+        add(m, N_("時間軸縮小"), "Ctrl+-", lambda: self.timeline.zoom_by(0.8, self.pos / self.fps))
+        add(m, N_("時間軸縮放至適合"), "Shift+Z", lambda: self.timeline.zoom_fit())
         m.addSeparator()
-        add(m, "全螢幕預覽", "F", self.toggle_fullscreen)
-        add(m, "返回上一層", "Esc", self.leave_compound)
-        m = keyed(self.menuBar().addMenu("說明(&H)"))
-        add(m, "KiaseCut 說明（Wiki）", "F1", self.open_wiki)
-        add(m, "濾鏡寫法說明…", None, self.show_filter_doc)
+        add(m, N_("全螢幕預覽"), "F", self.toggle_fullscreen)
+        add(m, N_("返回上一層"), "Esc", self.leave_compound)
+        m = keyed(self.menuBar().addMenu(tr("說明(&H)")))
+        add(m, N_("離線維基"), "F1", self.open_wiki)
+        add(m, N_("濾鏡寫法說明…"), None, self.show_filter_doc)
         for key, fn in (("Space", self.toggle_play), ("Left", lambda: self.step(-1)),
                         ("Right", lambda: self.step(1)), ("Home", lambda: self.seek(0)),
                         ("End", lambda: self.seek(self.length - 1)), ("Ctrl+Shift+Z", self.do_redo)):
@@ -6158,7 +6158,7 @@ class MainWindow(QMainWindow):
     def _refresh_play_menu(self):
         """播放設定 button shows when it is not at its defaults."""
         odd = self.rate_box.currentData() != 1.0 or self.vol_slider.value() != 100
-        self.play_btn_menu.setText("播放設定 •" if odd else "播放設定")
+        self.play_btn_menu.setText(tr("播放設定") + (" •" if odd else ""))
 
     def set_keep_pitch(self, on):
         """保持音高 at other 播放速度 (remembered for the next time)."""
@@ -8353,15 +8353,15 @@ class MainWindow(QMainWindow):
 
     def _layout_actions(self, menu, key):
         user = key.startswith("user:")
-        menu.addAction("重設為" + ("檔案裡的排法" if user else "預設排法"), lambda: self.reset_layout(key))
+        menu.addAction(tr("重設為檔案裡的排法") if user else tr("重設為預設排法"), lambda: self.reset_layout(key))
         if user:
-            a = menu.addAction("用目前的排法覆寫", lambda: self._write_layout(key.partition(":")[2]))
+            a = menu.addAction(tr("用目前的排法覆寫"), lambda: self._write_layout(key.partition(":")[2]))
             a.setEnabled(key == self.layout_key)
-            menu.addAction("重新命名…", lambda: self.rename_layout(key))
-            menu.addAction("刪除…", lambda: self.delete_layout(key))
+            menu.addAction(tr("重新命名…"), lambda: self.rename_layout(key))
+            menu.addAction(tr("刪除…"), lambda: self.delete_layout(key))
         menu.addSeparator()
-        menu.addAction("另存為新佈局…", self.save_layout_as)
-        menu.addAction("開啟佈局資料夾", self.reveal_layouts)
+        menu.addAction(tr("另存為新佈局…"), self.save_layout_as)
+        menu.addAction(tr("開啟佈局資料夾"), self.reveal_layouts)
 
     def _layout_tab_menu(self, pos):
         i = self.layout_tabs.tabAt(pos)
@@ -8369,8 +8369,8 @@ class MainWindow(QMainWindow):
         if i >= 0:
             self._layout_actions(menu, self.layout_tabs.tabData(i))
         else:
-            menu.addAction("另存為新佈局…", self.save_layout_as)
-            menu.addAction("開啟佈局資料夾", self.reveal_layouts)
+            menu.addAction(tr("另存為新佈局…"), self.save_layout_as)
+            menu.addAction(tr("開啟佈局資料夾"), self.reveal_layouts)
         menu.exec(self.layout_tabs.mapToGlobal(pos))
 
     def _fill_layout_menu(self):
@@ -8392,7 +8392,7 @@ class MainWindow(QMainWindow):
             self.panel_menu.removeAction(a)
         self.panel_actions = []
         for key in ORDER:
-            a = self.panel_menu.addAction(TITLES[key])
+            a = self.panel_menu.addAction(tr(TITLES[key]))
             a.setCheckable(True)
             a.setChecked(not self.panels[key].user_closed)
             a.toggled.connect(lambda on, k=key: self.panels.show(k) if on else self.panels.close(k))

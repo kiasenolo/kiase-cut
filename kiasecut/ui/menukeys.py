@@ -3,7 +3,11 @@ pressed while the menu is open they pick the item. One table for every menu (rig
 menu bar alike); in a menu each letter is used once, the table's earlier words getting theirs
 first (a later one takes its next letter; with all of its own taken, any one left). Items not in the table (names of filters,
 groups, projects) get none."""
+import re
+
 from PySide6.QtWidgets import QMenu
+
+from .. import i18n
 
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -56,8 +60,41 @@ def with_key(text, key):
     return f"{text[:len(text) - len(tail)]}(&{key}){tail}"
 
 
+def latin_keys(text):
+    """The letters an item could take, in a language whose words have them: the first of each word, then the rest."""
+    words = re.findall("[A-Za-z]+", text)
+    return "".join(dict.fromkeys("".join(w[0] for w in words).upper() + "".join(words).upper()))
+
+
+def underlined(text, key):
+    """text with & before its first letter key, one that starts a word if one does."""
+    found = re.search(rf"(?<![A-Za-z]){key}", text, re.I) or re.search(key, text, re.I)
+    return text[:found.start()] + "&" + text[found.start():]
+
+
+def apply_in_words(menu):
+    """apply() in another language than the Chinese: KEYS knows Chinese words, so each item takes a letter of its
+    own words and has it underlined there, as menus in English do."""
+    used, waiting = set(), []
+    for a in menu.actions():
+        text = a.text()
+        if a.menu() is not None:
+            keyed(a.menu())
+        if "&" in text:
+            used |= {text[text.index("&") + 1].upper()} if "&" in text[:-1] else set()
+        elif not a.isSeparator() and latin_keys(text):
+            waiting.append(a)
+    for a in waiting:
+        key = next((k for k in latin_keys(a.text()) if k not in used), None)
+        if key is not None:
+            used.add(key)
+            a.setText(underlined(a.text(), key))
+
+
 def apply(menu):
     """Give the items of menu (and of its submenus, when they open) their letters."""
+    if i18n.language() != i18n.SOURCE:
+        return apply_in_words(menu)
     used, items = set(), []
     for a in menu.actions():
         text = a.text()

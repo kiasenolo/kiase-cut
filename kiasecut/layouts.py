@@ -14,10 +14,12 @@ import base64
 import json
 import os
 
+from .i18n import N_, tr
+
 SUBDIR = os.path.join("KiaseCut", "preset", "layout")
 EXT = ".json"
 FORMAT = 1
-BUILTIN = (("edit", "一般剪片"), ("design", "製圖"))
+BUILTIN = (("edit", N_("一般剪片")), ("design", N_("製圖")))
 BAD_CHARS = '\\/:*?"<>|'
 
 
@@ -41,7 +43,7 @@ def user_key(name):
 def title(key):
     kind, _, rest = key.partition(":")
     if kind == "builtin":
-        return dict(BUILTIN).get(rest, rest)
+        return tr(dict(BUILTIN).get(rest, rest))
     return rest
 
 

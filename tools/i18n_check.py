@@ -4,7 +4,8 @@
 
 Says, for each language: texts the code translates that have no translation (they show in
 Chinese), translations nothing asks for any more (the Chinese was reworded: move the
-translation to the new text), and translations whose {placeholders} are not the text's.
+translation to the new text), and translations whose {placeholders} are not the text's (or
+that have an "&" Qt would hide).
 Ends with 1 when there is any. The texts: every tr("...") and N_("...") in kiasecut, and the
 tables of names listed in table_texts()."""
 import ast
@@ -57,6 +58,8 @@ def table_texts():
     out.update(panel_tables())
     out.update(node_texts())
     out.update(sound_and_asset_texts())
+    from kiasecut.ui.docks import SIDE, TITLES
+    out.update({f"tab|{TITLES[key]}": "the panels' tabs (docks.py)" for key in SIDE})
     return out
 
 
@@ -185,6 +188,8 @@ def problems(code):
     unused = [k for k in have if k not in used]
     wrong = [k for k, v in have.items()
              if sorted(PLACEHOLDER.findall(k.split("|", 1)[-1])) != sorted(PLACEHOLDER.findall(v))]
+    # (a lone & - Qt's menus, buttons and ticks take it for a letter key's mark and do not show it; write "and")
+    wrong += [k for k, v in have.items() if "& " in v and "&" not in k]
     return sorted(missing), sorted(unused), sorted(wrong)
 
 
@@ -233,7 +238,7 @@ def main(argv):
     for code in argv or [c for c in i18n.LANGUAGES if c != i18n.SOURCE]:
         missing, unused, wrong = problems(code)
         print(f"{code}: {len(where) - len(missing)} of {len(where)} translated")
-        for title, keys in (("missing", missing), ("unused", unused), ("wrong placeholders", wrong), ("written twice", repeated(code))):
+        for title, keys in (("missing", missing), ("unused", unused), ("wrong placeholders or a bare &", wrong), ("written twice", repeated(code))):
             for key in keys:
                 print(f"  {title}: {key!r}" + (f"  ({where[key]})" if key in where else ""))
             bad = bad or bool(keys)

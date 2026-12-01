@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListWidget, QListWidgetI
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import wiki, wikidata, wikidemo
+from ..i18n import tr
 
 STYLE = "table {border-color: #555555;} th {background-color: #2a2a2a;} code {color: #c8c85a;} a {color: #6a9fd0;}"
 
@@ -137,7 +138,7 @@ class Browser(QTextBrowser):
 class WikiWindow(QWidget):
     def __init__(self):
         super().__init__(None, Qt.Window)
-        self.setWindowTitle("KiaseCut 說明")
+        self.setWindowTitle(tr("離線維基"))
         self.resize(1000, 680)
         self.back, self.forward, self.page = [], [], "home"
         self.search = QLineEdit()

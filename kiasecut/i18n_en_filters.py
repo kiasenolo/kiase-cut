@@ -377,7 +377,7 @@ TEXTS = {
     "懷舊": "Sepia",
     "泛黃的老照片色調": "The yellowed tone of an old photo",
     "程度": "Amount of effect",
-    "曝光與高光陰影": "Exposure, highlights & shadows",
+    "曝光與高光陰影": "Exposure, highlights and shadows",
     "曝光（以檔為單位），另外單獨拉亮或壓暗亮部和暗部": "Exposure (in stops), and highlights and shadows raised or lowered on their own",
     "曝光": "Exposure",
     "高光": "Highlight level",
@@ -395,7 +395,7 @@ TEXTS = {
     "色相範圍": "Hue range",
     "柔和度": "Softness amount",
     "其他變灰": "Gray out the rest",
-    "色溫與色調": "Temperature & tint",
+    "色溫與色調": "Temperature and tint",
     "色溫：偏暖（黃）或偏冷（藍）；色調：偏洋紅或偏綠": "Temperature: warmer (yellow) or cooler (blue). Tint: toward magenta or green",
     "色溫": "Temperature",
     "色調": "Tint",
@@ -417,7 +417,7 @@ TEXTS = {
     "雙色調": "Duotone",
     "暗部換成一個顏色、亮部換成另一個顏色": "Shadows become one color, highlights another",
     "過渡曲線": "Transition curve",
-    "黑白": "Black & white",
+    "黑白": "Black and white",
     "去掉顏色，只留明暗": "Removes the color, keeping light and dark",
 
     # -- transform -----------------------------------------------------------------------------------------------------------------

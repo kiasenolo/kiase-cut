@@ -23,20 +23,21 @@ from PySide6.QtGui import QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (QApplication, QDockWidget, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                                QStackedWidget, QTabBar, QTabWidget, QWidget)
 
+from ..i18n import N_, tr
 from . import appevents, icons
 
 STATE_VERSION = 1
 LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
 SIDE = ("inspector", "effects", "mask", "beats", "subtitles", "curves", "rack")
 WITH_TIMELINE = ("nodes",)                  # side panels that sit with the timeline: they want room
-TITLES = {"library": "素材", "assets": "基礎物件", "vfx": "VFX", "compounds": "複合片段",
-          "preview": "預覽", "inspector": "屬性", "effects": "效果", "mask": "遮罩", "beats": "節拍",
-          "subtitles": "字幕", "curves": "關鍵幀曲線", "rack": "全局參數架", "nodes": "節點", "timeline": "時間線"}
+TITLES = {"library": N_("素材"), "assets": N_("基礎物件"), "vfx": "VFX", "compounds": N_("複合片段"),
+          "preview": N_("預覽"), "inspector": N_("屬性"), "effects": N_("效果"), "mask": N_("遮罩"), "beats": N_("節拍"),
+          "subtitles": N_("字幕"), "curves": N_("關鍵幀曲線"), "rack": N_("全局參數架"), "nodes": N_("節點"), "timeline": N_("時間線")}
 ORDER = LEFT + ("preview",) + SIDE + WITH_TIMELINE + ("timeline",)
 USED = SIDE + WITH_TIMELINE                  # the panels the one in use (Panels.active) can be
-NOTES = {"compounds": "這個專案沒有複合片段",
-         "effects": "選取的片段沒有效果可用", "mask": "選取的片段不能加遮罩", "beats": "選取一個有聲音的片段",
-         "subtitles": "選取文字片段", "curves": "選取一個片段", "nodes": "選取有節點效果的片段"}
+NOTES = {"compounds": N_("這個專案沒有複合片段"),
+         "effects": N_("選取的片段沒有效果可用"), "mask": N_("選取的片段不能加遮罩"), "beats": N_("選取一個有聲音的片段"),
+         "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段")}
 
 
 class DockTitle(QWidget):
@@ -54,14 +55,14 @@ class DockTitle(QWidget):
         lay.addWidget(lab)
         lay.addStretch()
         self.buttons = {}
-        for name, tip, fn in (("float", "浮動視窗 / 放回主視窗（也可以雙擊標題）", lambda: dock.setFloating(not dock.isFloating())),
-                              ("close", "關閉（視窗選單可以再打開）", dock.close)):
+        for name, tip, fn in (("float", N_("浮動視窗 / 放回主視窗（也可以雙擊標題）"), lambda: dock.setFloating(not dock.isFloating())),
+                              ("close", N_("關閉（視窗選單可以再打開）"), dock.close)):
             b = self.buttons[name] = QPushButton()
             b.setObjectName("tool")
             b.setIcon(icons.icon(name))
             b.setIconSize(QSize(12, 12))
             b.setFixedSize(18, 18)
-            b.setToolTip(tip)
+            b.setToolTip(tr(tip))
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
             lay.addWidget(b)
@@ -90,7 +91,7 @@ class GroupGrip(QObject):
     """Dragging the empty part of a tab bar of the main window's panels drags all its panels as
     one: the press there is handed to the front panel's title bar, so Qt drags its tabs with it
     (QMainWindow.GroupedDragging)."""
-    TIP = "拖分頁：只拿出這一頁；拖分頁旁的空白：整組一起移動"
+    TIP = N_("拖分頁：只拿出這一頁；拖分頁旁的空白：整組一起移動")
 
     def __init__(self, panels):
         super().__init__(panels)
@@ -144,7 +145,7 @@ class Dock(QDockWidget):
     dragging = Signal(object)                 # dragged by its title bar: about to leave its place
 
     def __init__(self, key, widget, parent=None):
-        super().__init__(TITLES[key], parent)
+        super().__init__(tr(TITLES[key], "tab"), parent)       # (its tab's words: seven share the side; 視窗's menu says them whole)
         self.key = key
         self.setObjectName("dock_" + key)
         self.user_closed = False             # closed on purpose: set_usable leaves it closed
@@ -152,7 +153,7 @@ class Dock(QDockWidget):
         self.press = None                     # where its title bar was pressed
         self.stack = QStackedWidget()
         self.stack.addWidget(widget)
-        note = QLabel(NOTES.get(key, ""))
+        note = QLabel(tr(NOTES.get(key, "")))
         note.setAlignment(Qt.AlignCenter)
         note.setObjectName("viewer")
         self.stack.addWidget(note)
@@ -435,11 +436,11 @@ class Panels(QObject):
             group = d.in_floating_tabs()
             d.show_titlebar(group or not self.tabbed(d))
             d.title.buttons["float"].setVisible(not group)
-            d.title.setToolTip("拖這裡移動整組（拖進主視窗：整組放回去）" if group else "")
+            d.title.setToolTip(tr("拖這裡移動整組（拖進主視窗：整組放回去）") if group else "")
         for bar in self.win.findChildren(QTabBar):          # (Qt makes them as panels go into tabs)
             if bar.metaObject().className() == "QMainWindowTabBar":
                 bar.installEventFilter(self.grip)          # (again on the same one: still once)
-                bar.setToolTip(GroupGrip.TIP)
+                bar.setToolTip(tr(GroupGrip.TIP))
 
     # -- layouts -----------------------------------------------------------------------------------
     def closed(self):

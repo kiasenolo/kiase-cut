@@ -28,6 +28,7 @@ zooms time around the mouse (a touchpad's two-finger scroll moves both ways at o
 pinch zooms time; see wheel.py), the middle button drags the view. Ctrl+middle-drag zooms around
 where the drag started, as in the curve editor: sideways the time, up and down the track
 height (right / up: in). Alt+wheel or the toolbar slider changes the track height; dragging the line under a track header resizes that track
+(a picked one: every picked track takes the same height; a double-click on the line gives them back their own)
 alone. Ctrl+D clears the selection (with none, the time selection). Dragging a picture clip above the top row, or a sound clip
 below the bottom row, puts it on a new track. Holding Alt while dragging clips leaves them
 where they are and drops copies there instead (dupMoveRequested). Media dropped on a clip with Alt held replaces
@@ -794,6 +795,12 @@ class Timeline(QWidget):
             if abs(pos.y() - (top + self.row_h(i) - 1)) <= 3 and pos.y() > RULER_H:
                 return i
         return None
+
+    def _sized_with(self, row):
+        """Ids of the tracks sized along with row's by the line under its header: it, or every
+        picked track when it is one of them."""
+        tid = self.rows[row]["id"]
+        return list(self.selected_tracks) if tid in self.selected_tracks else [tid]
 
     def _row_at(self, y):
         """The row at y; none on the ruler (rows scrolled up under it must not be grabbed
@@ -1873,8 +1880,8 @@ class Timeline(QWidget):
         if e.position().x() < self.header_w:
             edge = self._edge_at(e.position())
             if edge is not None:
-                self.drag = {"clip": None, "mode": "resize", "row": edge, "y0": e.position().y(),
-                             "h0": self.row_h(edge), "moved": False}
+                self.drag = {"clip": None, "mode": "resize", "ids": self._sized_with(edge), "y0": e.position().y(),
+                             "h0": self.base_h(edge), "moved": False}
                 return
             row = self._row_at(e.position().y())
             if row is not None:
@@ -2188,7 +2195,7 @@ class Timeline(QWidget):
             return
         if d["mode"] == "resize":
             h = min(MAX_H, max(MIN_H, round(d["h0"] + pos.y() - d["y0"])))
-            self.heights[self.rows[d["row"]]["id"]] = h
+            self.heights.update(dict.fromkeys(d["ids"], h))
             self._layout()
             self.update()
             return
@@ -2741,7 +2748,8 @@ class Timeline(QWidget):
         if e.position().x() < self.header_w:
             edge = self._edge_at(e.position())
             if edge is not None:                       # double-click the edge: default height
-                self.heights.pop(self.rows[edge]["id"], None)
+                for tid in self._sized_with(edge):
+                    self.heights.pop(tid, None)
                 self._layout()
                 self.update()
                 return

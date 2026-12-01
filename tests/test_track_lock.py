@@ -144,6 +144,26 @@ class TimelineTests(unittest.TestCase):
         on, tids = tl.switch_to("locked", every)                         # all are: open them
         self.assertEqual((on, set(tids)), (False, every))
 
+    def test_picked_tracks_resize_together(self):
+        tl = self.tl
+        other = next(i for i in range(len(tl.rows)) if i != 0)
+        alone = tl.base_h(other)
+
+        def drag(dy):
+            edge = QPoint(40, int(tl.tops[0] + tl.row_h(0) - 1))
+            QTest.mousePress(tl, Qt.LeftButton, NONE, edge)
+            QTest.mouseMove(tl, edge + QPoint(0, dy))
+            QTest.mouseRelease(tl, Qt.LeftButton, NONE, edge + QPoint(0, dy))
+
+        drag(20)                                                          # nothing picked: that track only
+        self.assertEqual(tl.base_h(other), alone)
+        tl.select_tracks({t["id"] for t in tl.rows})
+        drag(10)
+        self.assertEqual({tl.base_h(i) for i in range(len(tl.rows))}, {tl.base_h(0)})
+        self.assertEqual(tl.selected_tracks, {t["id"] for t in tl.rows})
+        QTest.mouseDClick(tl, Qt.LeftButton, NONE, QPoint(40, int(tl.tops[0] + tl.row_h(0) - 1)))
+        self.assertEqual(tl.heights, {})
+
 
 class HeaderWidthTests(unittest.TestCase):
     def test_drag_the_edge(self):

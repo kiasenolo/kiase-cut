@@ -75,6 +75,12 @@ matteOffsetEdited on release: the compound's time at the clip's start).
 Audio and video clips show their waveform (scaled by the clip volume and fades). Track
 headers have mute / solo buttons (sound), a hide button (pictures) and a padlock: a locked
 track (hatched) cannot have its clips selected or grabbed, and moves and drops skip it.
+The buttons stand in columns: padlock, speaker, then the eye (pictures) or S (sound); a
+picture track with no sound leaves the speaker's place empty. Press a button and drag over
+other tracks to set them the same way (trackPaint: one undo step). The header's menu locks,
+mutes, hides or solos the selected tracks together, and its 全部軌道 does every track; each is
+one item that sets it, or clears it when every one has it, as the keys H (hide), L (lock) and
+M (mute, with tracks picked) do (switch_to).
 Click a track header to select the track (Ctrl+click: in or out of the selection, Shift+click:
 every track from the last one picked); selected tracks are deleted together (Delete, or the
 header's menu), and the menu's 清除空軌道 removes every track with nothing on it. Drag a
@@ -89,6 +95,7 @@ G with the mouse over the timeline (Blender's grab): the selected clips move wit
 or Enter keeps them; Esc or the right button puts them back.
 """
 import copy
+import itertools
 import math
 import time
 from collections import OrderedDict
@@ -152,6 +159,11 @@ WRAP_MODES = {"seek", "region", "body", "start", "end", "group", "key", "matte",
 MARKER_PX = 6                                        # half a marker flag's width (and its grab distance)
 HEADER_MIN, HEADER_MAX = 110, 520                          # how narrow / wide dragging makes them
 BTN = 18                                             # header button size
+TRACK_SWITCHES = (("locked", "鎖定軌道", "解除鎖定軌道"), ("muted", "靜音軌道", "取消靜音軌道"),   # the header menu's
+                  ("hidden", "隱藏軌道", "顯示軌道"), ("solo", "獨奏軌道", "取消獨奏"))          # (flag, set, clear)
+ALL_SWITCHES = {"locked": ("全部鎖定", "全部解除鎖定"), "muted": ("全部靜音", "全部取消靜音"),   # 全部軌道's
+                "hidden": ("全部隱藏", "全部顯示"), "solo": (None, "全部取消獨奏")}       # (soloing all: nothing)
+PAINTS = itertools.count()                           # a number for each drag over header buttons
 REF_COLOR = "#e0a84a"                                # 參考 tracks: their badge and row lines
 MIN_H, MAX_H = 22, 240                               # track heights
 EDGE_PX, SNAP_PX, DRAG_PX = 6, 8, 3
@@ -291,6 +303,7 @@ class Timeline(QWidget):
     trimRequested = Signal(str, str, int)            # clip id, "start" | "end", time us
     trimManyRequested = Signal(list, str, int)       # clip ids, "start" | "end", how far every one's edge moves (us)
     trackAction = Signal(str, str)                   # action, track id
+    trackPaint = Signal(str, list, bool, str, int)   # flag, track ids, on, the drag's undo key, tracks it has set so far
     tracksReordered = Signal(list)                   # every track id of the level, in the new order on screen
     intoGroupRequested = Signal(list, str, str, int)  # clip ids, group id, its track id, start (level time)
     groupDropped = Signal(list, list, str, str, int)  # media idents, file paths, group id, its track id, start
@@ -392,7 +405,7 @@ class Timeline(QWidget):
         self.rows = list(reversed(visual)) + audio
         self.selected_tracks &= {t["id"] for t in self.rows}
         self._layout()
-        if not (keep_view and self.drag and self.drag["mode"] in ("seek", "pan")):
+        if not (keep_view and self.drag and self.drag["mode"] in ("seek", "pan", "paint")):
             self.drag = None                            # (dragging the playhead goes on past an edit: M adds markers)
         if not keep_view:
             self.selected_id = None
@@ -820,17 +833,48 @@ class Timeline(QWidget):
         return None
 
     def header_buttons(self, i):
-        """[(flag, rect)] of a track header's toggle buttons, right-aligned."""
-        tr = self.rows[i]
-        if tr["kind"] == "audio":
-            flags = ["locked", "muted", "solo"]
-        else:
-            flags = ["locked", "hidden"]
-            if any(c["type"] in ("video", "compound") for c in tr["clips"]):
-                flags.append("muted")
-        y = self.tops[i] + (self.row_h(i) - 2 - BTN) / 2
+        """[(flag, rect)] of a track header's toggle buttons: right-aligned columns, level with
+        the track's name."""
+        flags = self._button_flags(self.rows[i])
+        y = self.tops[i] + (min(self.row_h(i) - 1, 26) - BTN) / 2
         return [(f, QRectF(self.header_w - 6 - (len(flags) - k) * (BTN + 3), y, BTN, BTN))
-                for k, f in enumerate(flags)]
+                for k, f in enumerate(flags) if f is not None]
+
+    @staticmethod
+    def _button_flags(tr):
+        """What stands in a header's button columns (None: an empty one): the padlock, the
+        speaker, then S (sound) or the eye (pictures)."""
+        if tr["kind"] == "audio":
+            return ["locked", "muted", "solo"]
+        sound = any(c["type"] in ("video", "compound") for c in tr["clips"])
+        return ["locked", "muted" if sound else None, "hidden"]
+
+    def tracks_to_set(self, flag, on, ids=None):
+        """Ids of the tracks (of ids; None: of all) that would change when flag is set to on:
+        setting: those with its button; clearing: any that has the flag."""
+        return [t["id"] for t in self.rows if (ids is None or t["id"] in ids) and bool(t.get(flag)) != on
+                and (not on or flag in self._button_flags(t))]
+
+    def switch_to(self, flag, ids=None):
+        """(on, track ids that change) when flag of ids' tracks (None: of all) is toggled: set
+        while any of them can be, else cleared."""
+        tids = self.tracks_to_set(flag, True, ids)
+        return (True, tids) if tids else (False, self.tracks_to_set(flag, False, ids))
+
+    def _paint_to(self, y):
+        """A drag from a header button has got to widget y: the tracks passed over are set too."""
+        d = self.drag
+        y = max(y, RULER_H)
+        row = self._row_at(y)
+        if row is None:
+            row = len(self.rows) - 1 if y >= self.rows_end else d["row"]
+        lo, hi = sorted((d["row"], row))                  # (every row between: a fast mouse skips some)
+        d["row"] = row
+        passed = {t["id"] for t in self.rows[lo:hi + 1]} - d["done"]
+        ids = self.tracks_to_set(d["flag"], d["on"], passed)
+        if ids:
+            d["done"] |= set(ids)
+            self.trackPaint.emit(d["flag"], ids, d["on"], d["key"], len(d["done"]))
 
     def _glide_pan(self, dx, dy):
         """The view goes on after a middle-button drag by the pixels the pointer would have moved it."""
@@ -1835,8 +1879,12 @@ class Timeline(QWidget):
             row = self._row_at(e.position().y())
             if row is not None:
                 for flag, r in self.header_buttons(row):
-                    if r.contains(e.position()):
-                        self.trackAction.emit("toggle:" + flag, self.rows[row]["id"])
+                    if r.contains(e.position()):             # (dragging on: more tracks the same way)
+                        tid, on = self.rows[row]["id"], not self.rows[row].get(flag)
+                        key = f"drag:tracks:{next(PAINTS)}"
+                        self.drag = {"clip": None, "mode": "paint", "flag": flag, "on": on, "row": row,
+                                     "done": {tid}, "key": key, "moved": False}
+                        self.trackPaint.emit(flag, [tid], on, key, 1)
                         return
                 mods = e.modifiers()
                 tid = self.rows[row]["id"]
@@ -2127,6 +2175,9 @@ class Timeline(QWidget):
             self.header_w = int(min(HEADER_MAX, max(HEADER_MIN, d["w0"] + pos.x() - d["x0"])))
             self.update()
             return
+        if d["mode"] == "paint":
+            self._paint_to(pos.y())
+            return
         if d["mode"] == "tracks":
             if not d["moved"] and abs(pos.y() - d["y0"]) < 4:
                 return
@@ -2314,7 +2365,7 @@ class Timeline(QWidget):
                 self._click_header(d["row"], Qt.NoModifier)
             self.update()
             return
-        if not d or d["mode"] in ("seek", "resize", "pan", "zoom", "header"):
+        if not d or d["mode"] in ("seek", "resize", "pan", "zoom", "header", "paint"):
             return
         if d["mode"] == "band":
             self.band = None
@@ -2537,6 +2588,8 @@ class Timeline(QWidget):
             if tid not in self.selected_tracks:
                 self.select_tracks({tid}, tid)
             n = len(self.selected_tracks)
+            self._switch_menu(menu, tid)
+            menu.addSeparator()
             if tr["clips"]:
                 ids = {c["id"] for c in tr["clips"]}
                 menu.addAction("選取軌道上的所有片段", lambda: self.set_selection(ids, tr["clips"][0]["id"]))
@@ -2635,6 +2688,22 @@ class Timeline(QWidget):
                 menu.addAction("新增空白靜態元件（在播放頭）", lambda: self.clipAction.emit("new_component", tid))
         menu.exec(global_pos)
 
+    def _switch_menu(self, menu, tid):
+        """Lock, mute, hide and solo in a header's menu: the selected tracks, or every one."""
+        sel = set(self.selected_tracks)
+        for flag, set_label, clear_label in TRACK_SWITCHES:
+            on, tids = self.switch_to(flag, sel)
+            if tids:
+                menu.addAction((set_label if on else clear_label) + (f"（{len(tids)} 條）" if len(sel) > 1 else ""),
+                               lambda a=f"flag:sel:{flag}:{int(on)}": self.trackAction.emit(a, tid))
+        every = menu.addMenu("全部軌道")
+        for flag, (set_label, clear_label) in ALL_SWITCHES.items():
+            on, tids = self.switch_to(flag) if set_label else (False, self.tracks_to_set(flag, False))
+            a = every.addAction(set_label if on else clear_label,
+                                lambda a=f"flag:all:{flag}:{int(on)}": self.trackAction.emit(a, tid))
+            a.setEnabled(bool(tids))
+        menu.addAction("選取所有軌道", lambda: self.select_tracks({t["id"] for t in self.rows}, tid))
+
     def _marker_menu(self, mk, global_pos):
         menu = Menu(self)
         if mk is not None:
@@ -2676,7 +2745,9 @@ class Timeline(QWidget):
                 self._layout()
                 self.update()
                 return
-            if not any(r.contains(e.position()) for _, r in self.header_buttons(row)):
+            if any(r.contains(e.position()) for _, r in self.header_buttons(row)):
+                self.mousePressEvent(e)                # (a second quick click on a button counts too)
+            else:
                 self.trackAction.emit("rename", self.rows[row]["id"])
         elif c is not None and project.is_group(c):
             self.toggle_group(c)

@@ -76,7 +76,7 @@ def step_waves():
     # click the mute button of the first audio track
     i = audio_rows()[0]
     show_row(i)
-    flag, r = tl.header_buttons(i)[0]
+    flag, r = "muted", dict(tl.header_buttons(i))["muted"]
     QTest.mouseClick(tl, Qt.LeftButton, Qt.NoModifier, r.center().toPoint())
     app.processEvents()
     tr = tl.rows[i]
@@ -86,7 +86,7 @@ def step_waves():
     # solo the second one: only it sounds
     j = audio_rows()[1]
     show_row(j)
-    flag, r = tl.header_buttons(j)[1]
+    flag, r = "solo", dict(tl.header_buttons(j))["solo"]
     QTest.mouseClick(tl, Qt.LeftButton, Qt.NoModifier, r.center().toPoint())
     app.processEvents()
     ids = {c["id"] for c in tl.rows[j]["clips"]}
@@ -95,7 +95,7 @@ def step_waves():
           flag == "solo" and srcs and all(s.clip["id"] in ids for s in srcs))
     # hide the top picture track
     show_row(0)
-    flag, r = tl.header_buttons(0)[0]
+    flag, r = "hidden", dict(tl.header_buttons(0))["hidden"]
     QTest.mouseClick(tl, Qt.LeftButton, Qt.NoModifier, r.center().toPoint())
     app.processEvents()
     check("eye button hid the top picture track", flag == "hidden" and tl.rows[0].get("hidden"))

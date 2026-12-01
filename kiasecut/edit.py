@@ -41,7 +41,8 @@ class History:
 
     def do(self, label, fn, *args, merge=None, **kw):
         """Apply fn(proj, *args, **kw) as one undoable step. Repeated edits with the same
-        merge key within MERGE_S seconds (spinning a value, typing) share one step."""
+        merge key within MERGE_S seconds (spinning a value, typing) share one step; a key
+        starting "drag:" names one drag, whose edits share a step however long it takes."""
         before = self.snap()                           # shared compounds stored once
         TOUCHED.clear()
         try:
@@ -52,7 +53,8 @@ class History:
             raise
         now = time.monotonic()
         last = self.undo_stack[-1] if self.undo_stack else None
-        if merge is not None and last and last[2] == merge and now - last[3] < MERGE_S:
+        held = isinstance(merge, str) and merge.startswith("drag:")
+        if merge is not None and last and last[2] == merge and (held or now - last[3] < MERGE_S):
             self.undo_stack[-1] = (label, last[1], merge, now)
         else:
             self.undo_stack.append((label, before, merge, now))

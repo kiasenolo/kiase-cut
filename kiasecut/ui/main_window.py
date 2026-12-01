@@ -833,6 +833,7 @@ class MainWindow(QMainWindow):
         tl.volumeEdited.connect(self.on_volume_line)
         tl.keyMoveRequested.connect(lambda cid, a, b: self.apply("移動關鍵幀", edit.move_keys_at, cid, a, b))
         tl.trackAction.connect(self.on_track_action)
+        tl.trackPaint.connect(self.set_track_flags)
         tl.clipAction.connect(self.on_clip_action)
         tl.paramBind.connect(self.layer_param_bind)
         tl.paramUnbind.connect(self.unbind_params)
@@ -1337,10 +1338,12 @@ class MainWindow(QMainWindow):
         add(m, "標記入點", "I", lambda: self.set_mark("in"))
         add(m, "標記出點", "O", lambda: self.set_mark("out"))
         add(m, "清除入出點", "Alt+X", lambda: self.set_mark(None))
-        add(m, "新增時間線標記", "M", lambda: self.add_marker())
+        add(m, "新增時間線標記（選了軌道時：靜音）", "M", self.marker_or_mute)
         add(m, "自動吸附", "N", lambda: self.snap_btn.toggle())
         add(m, "跟隨播放頭", None, lambda: self.follow_btn.toggle())
         add(m, "設定 / 取消為參考軌道", "R", self.toggle_reference)
+        add(m, "隱藏 / 顯示軌道", "H", lambda: self.toggle_track_switch("hidden"))
+        add(m, "鎖定 / 解除鎖定軌道", "L", lambda: self.toggle_track_switch("locked"))
         m.addSeparator()
         add(m, "上一個剪輯點", "Up", lambda: self.jump_edit(-1))
         add(m, "下一個剪輯點", "Down", lambda: self.jump_edit(1))
@@ -4732,11 +4735,40 @@ class MainWindow(QMainWindow):
         size = self.level_size()
         self.apply("用路徑當遮罩", lambda lvl: edit.mask_by_shape(lvl, shape["id"], others, size))
 
+    def picked_tracks(self):
+        """Ids of the tracks a track key works on: those picked, else those of the selected clips."""
+        tl = self.timeline
+        return set(tl.selected_tracks) or {t["id"] for t in tl.rows for c in project.walk_clips([t])
+                                           if c["id"] in tl.selected_ids}
+
+    def toggle_track_switch(self, flag):
+        """H / L (and M with tracks picked): hide, lock or mute the picked tracks, or undo that
+        when they all are."""
+        if self.proj is None:
+            return
+        tl = self.timeline
+        ids = self.picked_tracks()
+        if not ids:
+            self.statusBar().showMessage("先點軌道標頭（或選片段），再按 H / L", 4000)
+            return
+        on, tids = tl.switch_to(flag, ids)
+        if not tids:
+            return
+        if flag == "locked":                  # (locking lets go of the clips: the tracks stay picked, so L opens them again)
+            tl.select_tracks(ids)
+        self.set_track_flags(flag, tids, on)
+
+    def marker_or_mute(self):
+        """M: with tracks picked by their headers, mute them; else a 時間線標記."""
+        if self.timeline.selected_tracks:
+            self.toggle_track_switch("muted")
+        else:
+            self.add_marker()
+
     def toggle_reference(self):
         """R: the selected tracks (else the tracks of the selected clips) become 參考 tracks, or stop being."""
         tl = self.timeline
-        ids = set(tl.selected_tracks) or {t["id"] for t in tl.rows for c in project.walk_clips([t])
-                                           if c["id"] in tl.selected_ids}
+        ids = self.picked_tracks()
         tracks = [t for t in tl.rows if t["id"] in ids]
         if not tracks:
             return
@@ -4744,6 +4776,14 @@ class MainWindow(QMainWindow):
         tids = [t["id"] for t in tracks]
         self.apply(("設為" if on else "取消") + "參考軌道" + (f"（{len(tids)} 條）" if len(tids) > 1 else ""),
                    lambda lvl: [edit.set_track_flag(lvl, i, "reference", on) for i in tids])
+
+    def set_track_flags(self, flag, tids, on, merge=None, count=None):
+        """Set or clear a switch of several tracks as one step. A drag over the header buttons
+        gives its undo key and how many tracks it has set so far."""
+        label = {"muted": "靜音", "solo": "獨奏", "hidden": "隱藏", "locked": "鎖定"}[flag]
+        n = count or len(tids)
+        self.apply(("" if on else "取消") + label + "軌道" + (f"（{n} 條）" if n > 1 else ""),
+                   lambda lvl: [edit.set_track_flag(lvl, i, flag, on) for i in tids], merge=merge)
 
     def on_track_action(self, action, tid):
         t = edit.track_by_id(self.container(), tid)
@@ -4775,9 +4815,13 @@ class MainWindow(QMainWindow):
                 self.apply(("設為" if on else "取消") + "參考軌道" + (f"（{len(tids)} 條）" if len(tids) > 1 else ""),
                            lambda lvl: [edit.set_track_flag(lvl, i, flag, on) for i in tids])
                 return
-            label = {"muted": "靜音", "solo": "獨奏", "hidden": "隱藏", "locked": "鎖定"}[flag]
-            self.apply(("取消" if t.get(flag) else "") + label + "軌道", edit.set_track_flag, tid, flag,
-                       not t.get(flag))
+            self.set_track_flags(flag, [tid], not t.get(flag))
+        elif action.startswith("flag:"):                # the header menu's switches
+            _, scope, flag, on = action.split(":")
+            sel = self.timeline.selected_tracks
+            tids = self.timeline.tracks_to_set(flag, on == "1", None if scope == "all" else (sel or {tid}))
+            if tids:
+                self.set_track_flags(flag, tids, on == "1")
         elif action == "gain":
             g = t.get("gain", 1.0)
             db, ok = QInputDialog.getDouble(self, "軌道音量", "音量（dB，-60 以下為靜音）",

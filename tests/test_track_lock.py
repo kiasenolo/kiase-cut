@@ -85,13 +85,64 @@ class TimelineTests(unittest.TestCase):
         flags = [f for f, _ in self.tl.header_buttons(self.row)]
         self.assertEqual(flags[0], "locked")
         got = []
-        self.tl.trackAction.connect(lambda action, tid: got.append((action, tid)))
+        self.tl.trackPaint.connect(lambda flag, tids, on, key, n: got.append((flag, tids, on)))
         r = dict(self.tl.header_buttons(self.row))["locked"]
         QTest.mouseClick(self.tl, Qt.LeftButton, NONE, r.center().toPoint())
-        self.assertEqual(got, [("toggle:locked", "t0")])
+        self.assertEqual(got, [("locked", ["t0"], False)])
+
+    def test_buttons_in_columns(self):
+        tl = self.tl
+        rects = [dict(tl.header_buttons(i)) for i in range(len(tl.rows))]
+        for flag in ("locked", "muted"):
+            self.assertEqual(len({r[flag].x() for r in rects if flag in r}), 1)
+        self.assertEqual(len({r.get("hidden", r.get("solo")).x() for r in rects}), 1)
+
+    def test_drag_over_buttons(self):
+        tl = self.tl
+        history = edit.History(self.p)
+
+        def paint(flag, tids, on, key, n):
+            history.do("鎖定", lambda p: [edit.set_track_flag(p, t, flag, on) for t in tids], merge=key)
+            tl.set_project(self.p, keep_view=True)                        # (as the editor does: the drag goes on)
+            history.undo_stack[-1] = (*history.undo_stack[-1][:3], 0.0)   # (a slow drag: long ago)
+
+        tl.trackPaint.connect(paint)
+        first = dict(tl.header_buttons(0))["locked"].center().toPoint()
+        last = dict(tl.header_buttons(len(tl.rows) - 1))["locked"].center().toPoint()
+        was = [project.locked(t) for t in tl.rows]
+        on = not was[0]
+        QTest.mousePress(tl, Qt.LeftButton, NONE, first)
+        QTest.mouseMove(tl, last)                                         # one jump: the rows between too
+        QTest.mouseRelease(tl, Qt.LeftButton, NONE, last)
+        self.assertEqual([project.locked(t) for t in tl.rows], [on] * len(tl.rows))
+        self.assertEqual(len(history.undo_stack), 1)
+        history.undo()
+        tl.set_project(self.p, keep_view=True)
+        self.assertEqual([project.locked(t) for t in tl.rows], was)
+
+    def test_tracks_to_set(self):
+        tl = self.tl
+        every = [t["id"] for t in tl.rows]
+        self.assertEqual(tl.tracks_to_set("locked", True), [t for t in every if t != "t0"])
+        self.assertEqual(tl.tracks_to_set("locked", False), ["t0"])
+        self.assertEqual(tl.tracks_to_set("locked", True, {"t0"}), [])
+        audio = {t["id"] for t in tl.rows if t["kind"] == "audio"}
+        self.assertEqual(set(tl.tracks_to_set("solo", True)), audio)
+        self.assertEqual(set(tl.tracks_to_set("hidden", True)), set(every) - audio)
 
     def test_no_drop_onto_it(self):
         self.assertIsNone(self.tl._drop_row(self.tl.tops[self.row] + 10))
+
+    def test_switch_to(self):
+        tl = self.tl
+        every = {t["id"] for t in tl.rows}
+        on, tids = tl.switch_to("locked", every)                         # one is locked: lock the rest
+        self.assertTrue(on)
+        self.assertNotIn("t0", tids)
+        for t in tl.rows:
+            t["locked"] = True
+        on, tids = tl.switch_to("locked", every)                         # all are: open them
+        self.assertEqual((on, set(tids)), (False, every))
 
 
 class HeaderWidthTests(unittest.TestCase):

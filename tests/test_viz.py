@@ -106,8 +106,12 @@ class VizTests(unittest.TestCase):
         c = self.clip(self.both)
         c["viz"] = viz.make("spectrogram", {"type": "file", "path": self.both}, W, H)
         c["viz"].update(w=W, h=H, span_s=1.0, f_lo=100.0, f_hi=8000.0, log=1.0)
-        a = lambda t: np.frombuffer(bytes(self.paint(c, t).constBits()), np.uint8).reshape(H, W, 4)
-        img = a(S // 2)                                              # (the tone has played for half a second)
+
+        def a(t):
+            shot = self.paint(c, t)             # (held in a name: constBits() does not keep its QImage alive)
+            return np.frombuffer(bytes(shot.constBits()), np.uint8).reshape(H, W, 4)
+
+        img = a(S // 2)                                            # (the tone has played for half a second)
         rows = img[..., :3].astype(int).sum(axis=(1, 2))
         want = H * (1.0 - np.log(1000 / 100) / np.log(8000 / 100))   # (the row of 1 kHz, from the top)
         self.assertLess(abs(int(np.argmax(rows)) - want), 6)

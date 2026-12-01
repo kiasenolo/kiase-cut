@@ -562,6 +562,9 @@ class MainWindow(QMainWindow):
         cv.seekRequested.connect(self.seek_clip_time)
         cv.addAtPlayhead.connect(self.add_key_at_playhead)
         cv.keyJump.connect(self.jump_key)
+        curve_scroll = QScrollArea()                # (as the mask panel's: a low window, a tablet's, still has room for the status bar)
+        curve_scroll.setWidget(cv)
+        curve_scroll.setWidgetResizable(True)
         self.effects = EffectsPanel()
         ef = self.effects
         self.nodes = NodeEditor()                       # 節點 (nodegraph.py)
@@ -1045,7 +1048,7 @@ class MainWindow(QMainWindow):
         self.panels = Panels(self, {
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
             "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": fx_dock,
-            "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": cv, "rack": self.rack_panel,
+            "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
             "nodes": self.nodes, "timeline": lower})
         nd.fullscreenRequested.connect(lambda: self.panels.toggle_fullscreen("nodes"))
         nd.view.backdropWidth.connect(lambda w: self.set_render_width("nodes", w))

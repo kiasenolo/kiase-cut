@@ -12,6 +12,7 @@ from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from kiasecut import project  # noqa: E402
 from kiasecut.ui.timeline import Timeline  # noqa: E402
 from test_tracks import proj  # noqa: E402
 
@@ -70,6 +71,32 @@ class TimelineViewTests(unittest.TestCase):
         QTest.mouseMove(self.tl, a)
         QTest.mouseRelease(self.tl, Qt.MiddleButton, Qt.ControlModifier, a)
         self.assertEqual((self.tl.vzoom, self.tl.heights["x0"]), (1.0, 61))
+
+
+class LeftEdgeDragTests(unittest.TestCase):
+    """While a clip's start is dragged, its waveform is drawn as the trim will leave it: the sound stays where it is in
+    time, and the edge stops where the source begins."""
+
+    def test_the_sound_stays_in_place_and_stops_at_the_source(self):
+        S = 1_000_000
+        tl = Timeline()
+        tl.resize(1000, 200)
+        c = {"id": "c", "type": "audio", "name": "x", "start_us": 8 * S, "duration_us": 6 * S, "source_start_us": 5 * S,
+             "volume": {"keys": [[0, 1.0, [0, 0], [0, 0]], [S, 0.5, [0, 0], [0, 0]]]},
+             "media": {"path": "x.ogg", "duration_us": 20 * S}}
+        tl.set_project(project.link(dict(project.new(), tracks=[{"id": "a", "kind": "audio", "name": "a", "clips": [c]}])))
+        tl.px_per_s, tl.scroll_s, tl.snapping = 50.0, 0.0, False
+        led = tl._led(c, -2 * S, 8 * S)
+        self.assertEqual((led["source_start_us"], led["duration_us"]), (3 * S, 8 * S))
+        self.assertEqual([k[0] for k in led["volume"]["keys"]], [2 * S, 3 * S])
+        self.assertEqual(c["volume"]["keys"][0][0], 0)                         # (the clip itself is left alone)
+        at = QPoint(int(tl._x(8)) + 2, int(tl.tops[0]) + 30)
+        QTest.mousePress(tl, Qt.LeftButton, NONE, at)
+        QTest.mouseMove(tl, at - QPoint(30, 0))
+        QTest.mouseMove(tl, at - QPoint(380, 0))
+        self.assertEqual(tl.drag["start"], 3 * S)
+        tl.grab()
+        QTest.mouseRelease(tl, Qt.LeftButton, NONE, at - QPoint(380, 0))
 
 
 class AlmostOutOfViewTests(unittest.TestCase):

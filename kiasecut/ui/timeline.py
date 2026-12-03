@@ -753,7 +753,8 @@ class Timeline(QWidget):
         if d and d.get("mode", "").startswith("lane_") and d.get("moved") and d.get("row") == i:
             ln = d["lane_to"]
             self._draw_clip(p, d["clip"], ln["y"], ln["abs0"] + d["start"], d["end"] - d["start"], ghost=True,
-                            track=ln["track"], h=ln["h"])
+                            track=ln["track"], h=ln["h"],
+                            lead=d["start"] - d["clip"]["start_us"] if d["mode"] == "lane_start" else 0)
 
     def _layout(self):
         """Row positions for the current heights and vertical scroll; updates the scroll bar."""
@@ -1259,7 +1260,8 @@ class Timeline(QWidget):
                     if c["id"] in trims:
                         a, b = c["start_us"], c["start_us"] + c["duration_us"]
                         a, b = (a + d["delta"], b) if d["mode"] == "start" else (a, b + d["delta"])
-                        self._draw_clip(p, c, self.tops[i], a, b - a, ghost=True, track=track, h=self.base_h(i))
+                        self._draw_clip(p, c, self.tops[i], a, b - a, ghost=True, track=track, h=self.base_h(i),
+                                        lead=a - c["start_us"])
         if dragged:
             d = self.drag
             h = self.base_h(d["row"])
@@ -1277,7 +1279,8 @@ class Timeline(QWidget):
             else:
                 y = self.tops[d["row"]]
             self._draw_clip(p, dragged, y, d["start"], d["end"] - d["start"], ghost=True,
-                            track=None if d.get("new") else self.rows[d["row"]], h=h)
+                            track=None if d.get("new") else self.rows[d["row"]], h=h,
+                            lead=d["start"] - dragged["start_us"] if d["mode"] == "start" else 0)
         self._draw_matte_region(p)
         if self.band is not None:
             p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
@@ -1460,6 +1463,25 @@ class Timeline(QWidget):
         pix.setDevicePixelRatio(dpr)
         return pix
 
+    @staticmethod
+    def _led(c, lead, dur):
+        """Clip c as it will be with its left edge moved lead us (negative: further out), dur long: what its
+        waveform is drawn from while that edge is dragged."""
+        if not lead:
+            return c
+        out = dict(c, duration_us=dur,
+                   source_start_us=max(0, round(c.get("source_start_us", 0) + lead * project.speed(c))))
+        if curves.is_animated(c.get("volume")):                  # (its keys stay where they are in time)
+            out["volume"] = dict(c["volume"], keys=[[k[0] - lead, *k[1:]] for k in c["volume"]["keys"]])
+        return out
+
+    @staticmethod
+    def _source_room(c):
+        """How far (us of the timeline) c's left edge can go out before its source begins; endless for what has none."""
+        if c["type"] not in ("video", "audio", "compound", "group") or project.is_static(c):
+            return float("inf")
+        return c.get("source_start_us", 0) / project.speed(c)
+
     def _draw_fold(self, p, r, opened, dim, clip):
         """A group's open / fold button: a box with a triangle (pointing down when open)."""
         p.save()
@@ -1476,7 +1498,7 @@ class Timeline(QWidget):
         p.drawPolygon(QPolygonF(pts))
         p.restore()
 
-    def _draw_clip(self, p, c, y, start, dur, ghost=False, track=None, h=TRACK_H, dim=False):
+    def _draw_clip(self, p, c, y, start, dur, ghost=False, track=None, h=TRACK_H, dim=False, lead=0):
         w = self.width()
         x0, x1 = self._x(start / US), self._x((start + dur) / US)
         lo, hi = self.paint_span
@@ -1560,7 +1582,7 @@ class Timeline(QWidget):
             wt, wh = r.top() + r.height() / 2, r.height() / 2 - 1
         wt, wh = round(wt), round(wh)
         if wx1 - wx0 >= 2:
-            tiles = self._wave(c, x0, wx0, wx1, wh) if wh >= 4 and (audio or r.height() >= 24) else []
+            tiles = self._wave(self._led(c, lead, dur), x0, wx0, wx1, wh) if wh >= 4 and (audio or r.height() >= 24) else []
             if tiles:
                 p.save()
                 p.setClipRect(r)
@@ -2097,7 +2119,8 @@ class Timeline(QWidget):
                             ln["track"]["kind"] == ln0["track"]["kind"]:
                         d["lane_to"] = ln
             elif d["mode"] == "lane_start":                     # (past the group's edges: it grows)
-                d["start"] = min(self.on_frame(self._snap(abs0 + s0 + dt, c)) - abs0, e0 - self.frame_us())
+                d["start"] = min(max(self.on_frame(self._snap(abs0 + s0 + dt, c)) - abs0, s0 - self._source_room(c)),
+                                 e0 - self.frame_us())
             else:
                 d["end"] = max(self.on_frame(self._snap(abs0 + e0 + dt, c)) - abs0, s0 + self.frame_us())
             self.clipDragging.emit(c["id"], int(round(abs0 + d["start"])), int(round(d["end"] - d["start"])))
@@ -2284,7 +2307,7 @@ class Timeline(QWidget):
             elif row is None and audio and pos.y() >= self.rows_end:
                 d["new"] = "bottom"                     # below the last audio row
         elif d["mode"] == "start":
-            d["start"] = min(self.on_frame(self._snap(s0 + dt, c)), e0 - self.frame_us())
+            d["start"] = min(max(self.on_frame(self._snap(s0 + dt, c)), s0 - self._source_room(c)), e0 - self.frame_us())
             if d.get("trim_ids"):
                 group = [k for k in self.level_clips() if k["id"] in d["trim_ids"]]
                 d["delta"] = min(max(d["start"] - s0, -min(k["start_us"] for k in group)),

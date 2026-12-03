@@ -18,7 +18,7 @@ import shiboken6
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                               QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSlider, QSplitter,
+                               QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSizePolicy, QSlider, QSplitter,
                                QVBoxLayout, QWidget)
 
 from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, userlib
@@ -1370,10 +1370,11 @@ class AudioPage(QWidget):
             self.strip_row.addWidget(self.strips[t])
         add = QPushButton(tr("＋\nBus"))
         add.setFocusPolicy(Qt.NoFocus)
-        add.setFixedSize(40, 60)
+        add.setFixedWidth(STRIP_W)
+        add.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)     # (the size of a strip)
         add.setToolTip(tr("新增一條 bus"))
         add.clicked.connect(lambda: self.add_bus())
-        self.strip_row.addWidget(add, 0, Qt.AlignTop)
+        self.strip_row.addWidget(add)
         self.strip_row.addStretch()
         master = ("master", "")
         self.strips[master] = Strip(self, master)

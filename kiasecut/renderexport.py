@@ -239,6 +239,7 @@ def still(view, t_us, size, out, alpha=True, background=None, quality=92, cache_
         img = renderer.render(view, frame, W, H, alpha=True)
     finally:
         video.close()
+        renderer.close()
     ext = os.path.splitext(out)[1].lower()
     keeps = next((a for _n, e, a in STILL_FORMATS if e == ext or (ext == ".jpeg" and e == ".jpg")), False)
     if not (alpha and keeps):
@@ -353,12 +354,8 @@ class SidePicture:
         finally:
             if video is not None:
                 video.close()
-            ctx = getattr(getattr(renderer, "gl", None), "ctx", None)
-            if ctx is not None:
-                try:
-                    ctx.release()                      # (its textures go with it)
-                except Exception:
-                    pass
+            if renderer is not None:
+                renderer.close()
 
     def stop(self):
         """No more pictures; waits for the one being drawn."""
@@ -449,4 +446,5 @@ def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progr
     finally:
         proc.stderr.close()
         video.close()
+        renderer.close()
     return sorted(set(renderer.errors))[:5]

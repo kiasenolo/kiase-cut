@@ -116,7 +116,10 @@ def update(proj, path, video_frame=None):
     what = wanted(proj, path)
     if what == "compound":
         renderer = glrender.make(video_frame) if gpu.enabled else render.Renderer(video_frame)
-        save_image(draw(renderer, compound_view(proj, project.thumbnail_compound(proj)), 0, video_frame), path)
+        try:
+            save_image(draw(renderer, compound_view(proj, project.thumbnail_compound(proj)), 0, video_frame), path)
+        finally:
+            renderer.close()
     return what
 
 

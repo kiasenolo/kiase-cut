@@ -587,6 +587,9 @@ class Renderer:
         p.restore()
 
     # -- frames -----------------------------------------------------------------------------------
+    def close(self):
+        """Done with, of a renderer made for one job (glrender.py's holds a context)."""
+
     def render(self, view, frame, width, height, alpha=False, margin=0.0, region=None):
         """RGB frame `frame` of a project-like view, drawn at width x height; on a transparent
         background instead of black with alpha (transparent exports). margin: the picture is

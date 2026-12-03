@@ -1173,6 +1173,17 @@ class GLRenderer(render.Renderer):
         if self.matte_preview and self.matte_preview.get("clip") == c["id"]:
             self.gl_matte_ghost(tgt, c.get("mask"), t, disp, world, fps, self.matte_preview.get("opacity", 0.4))
 
+    def close(self):
+        """A renderer made for one job (an export, a still, a thumbnail) is done with: its context goes, and with it every
+        texture and layer it kept. (moderngl lets none of that go when the object is merely forgotten: each export left
+        ~1.7 GB behind.) Not for the preview's shared one, whose pictures the window may still show."""
+        ctx = getattr(getattr(self, "gl", None), "ctx", None)
+        if ctx is not None:
+            try:
+                ctx.release()
+            except Exception:
+                pass
+
     def gl_matte(self, mask, t, disp, world, fps):
         window, self.window = self.window, None                 # (placed by its own mask: drawn whole)
         try:

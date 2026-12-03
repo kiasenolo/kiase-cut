@@ -18,7 +18,7 @@ import numpy as np  # noqa: E402
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter, QRadialGradient  # noqa: E402
 
-from kiasecut import fx, glrender, project, render  # noqa: E402
+from kiasecut import fx, glrender, project, render, renderexport  # noqa: E402
 
 APP = QGuiApplication.instance() or QGuiApplication([])
 S = 1_000_000
@@ -635,6 +635,20 @@ class GpuMatchesCpu(unittest.TestCase):
             self.assertEqual(self.gpu.errors, [], name)
             self.assertGreater(float(got["whole"].mean()), 20.0, name)
             self.assertLessEqual(float(np.abs(got["window"] - got["whole"]).mean()), 0.5, name)
+
+    def test_a_renderer_made_for_one_job_lets_its_context_go(self):
+        """An export, a still and a saved thumbnail each make a renderer of their own: left unclosed, each left all
+        its textures behind (~1.7 GB an export of a big project)."""
+        closed = []
+        real = glrender.GLRenderer.close
+        glrender.GLRenderer.close = lambda r: (closed.append(r), real(r))
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual(renderexport.still(self.view([self.bg()]), 0, (W, H), os.path.join(d, "a.png"), cache_dir=d), [])
+                self.assertEqual(QImage(os.path.join(d, "a.png")).width(), W)
+        finally:
+            glrender.GLRenderer.close = real
+        self.assertEqual(len(closed), 1)
 
     def test_a_static_strip_is_drawn_at_the_size_it_is_shown_up_to_the_cards_textures(self):
         if int(self.gpu.gl.ctx.info["GL_MAX_TEXTURE_SIZE"]) < 16384:

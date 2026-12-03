@@ -16,7 +16,7 @@ from PySide6 import QtCore, QtGui, QtOpenGLWidgets, QtWidgets  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # names kept as they are: nothing calls the Qt method on these objects (the playhead's frame, a worker's QThread, a scroll area)
-KNOWN = {("MainWindow", "pos"), ("Timeline", "pos"), ("SeekBar", "pos"), ("Player", "thread"), ("Thumbs", "thread"),
+KNOWN = {("MainWindow", "pos"), ("Timeline", "pos"), ("Player", "thread"), ("Thumbs", "thread"),
          ("ParamPanel", "scroll")}
 
 

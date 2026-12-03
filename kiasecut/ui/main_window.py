@@ -6228,6 +6228,8 @@ class MainWindow(QMainWindow):
         if self.audio_page_open():
             self.audio_page.set_playing(playing)
         self.play_btn.setIcon(icons.icon("pause" if playing else "play"))
+        if self.fullscreen:
+            self.fullscreen.set_playing(playing)
         if playing:
             self.hear_timer.start()
         else:
@@ -6406,7 +6408,9 @@ class MainWindow(QMainWindow):
         fs.seekRequested.connect(self.seek)
         fs.canvas.renderWidth.connect(lambda w: self.set_render_width("full", w))
         fs.closed.connect(self._fullscreen_closed)
+        fs.bar.clock = lambda frame, fps: time_text(frame / fps * US, fps, self.timebase)
         fs.set_position(self.pos, self.length, self.fps)
+        fs.set_playing(self.playing)
         self.fullscreen = fs
         fs.present()
 

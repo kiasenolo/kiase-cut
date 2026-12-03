@@ -92,7 +92,7 @@ box, scales its 字號; a double click types its words (sourceTextEdited) unless
 Every drag shows live (paramsLive) and becomes one edit on release (paramsCommitted), in
 the project's units: transform x / y in half-canvas units (y up), scale, clockwise degrees;
 mask cx / cy in half-material units (y up), w / h as fractions of the material, feather.
-A fullscreen window shows the same frames.
+A fullscreen window shows the same frames, with its own controls.
 
 Media can be dragged onto the canvas from the media library, the Library tab, 內建素材, the
 compound list or the file manager: mediaDropped reports them and where they were let go (centred
@@ -114,15 +114,17 @@ import os
 import sys
 import types
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPolygonF, QTransform
-from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QInputDialog, QLineEdit, QPlainTextEdit, QTextEdit,
-                               QWidget)
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
+                           QTransform)
+from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QInputDialog, QLineEdit, QPlainTextEdit,
+                               QTextEdit, QWidget)
 
 from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, nodegraph, project, render, sharedgl, textlayout, textvars
 from ..i18n import N_, tr
-from . import appevents, randomdialog, touch, viewglide, wheel
+from . import appevents, icons, randomdialog, touch, viewglide, wheel
 from .pentool import PenMixin
+from .timeline import timecode
 from .view3d import View3D
 from .zoomglide import ZoomGlide
 from .wrapdrag import WrapDrag
@@ -3390,56 +3392,79 @@ class ClickOutside(QObject):
         return False
 
 
-class SeekBar(QWidget):
-    """Progress bar of the fullscreen preview: position / length, click or drag to seek."""
-    seekRequested = Signal(int)                 # frame
-    HEIGHT = 46
+class RoundButton(QAbstractButton):
+    """An icon over the picture: nothing round it till the mouse is on it, then a faint disc (the style's buttons have a
+    frame and a ground of their own)."""
 
-    def __init__(self, parent=None):
+    def __init__(self, name, icon_px, side, parent=None):
         super().__init__(parent)
-        self.pos, self.length, self.fps = 0, 1, 60.0
-        self.dragging = False
-        self.setFixedHeight(self.HEIGHT)
-        self.setMouseTracking(True)
+        self.setIcon(icons.icon(name))
+        self.setIconSize(QSize(icon_px, icon_px))
+        self.setFixedSize(side, side)
+        self.setFocusPolicy(Qt.NoFocus)         # (the keys stay the fullscreen preview's)
         self.setCursor(Qt.PointingHandCursor)
-
-    def set_position(self, pos, length, fps):
-        if (pos, length, fps) != (self.pos, self.length, self.fps):
-            self.pos, self.length, self.fps = pos, max(1, length), fps
-            self.update()
-
-    @staticmethod
-    def _clock(frame, fps):
-        s = frame / fps
-        return f"{int(s // 60):02d}:{int(s % 60):02d}.{int(round((s % 1) * 100)) % 100:02d}"
-
-    def _track(self):
-        return QRectF(88, self.height() / 2 - 2, max(1, self.width() - 176), 4)
+        self.setAttribute(Qt.WA_Hover)          # (painted again as the mouse comes and goes)
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(0, 0, 0, 150))
+        if self.isDown() or self.underMouse():
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 70 if self.isDown() else 40))
+            p.drawEllipse(self.rect())
+        size = self.iconSize()
+        self.icon().paint(p, QRect((self.width() - size.width()) // 2, (self.height() - size.height()) // 2,
+                                   size.width(), size.height()))
+
+
+class SeekBar(QWidget):
+    """The track of the fullscreen preview's controls: where the playhead is in the length, click or drag to seek."""
+    seekRequested = Signal(int)                 # frame
+    HEIGHT = 20
+    KNOB = 7                                    # its radius; the track stops that far short of the ends, so the knob stays inside
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.at, self.length = 0, 1
+        self.dragging = self.hover = False
+        self.setFixedHeight(self.HEIGHT)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def set_position(self, pos, length):
+        if (pos, length) != (self.at, self.length):
+            self.at, self.length = pos, max(1, length)
+            self.update()
+
+    def _track(self):
+        h = 6 if self.hover or self.dragging else 4
+        return QRectF(self.KNOB, (self.height() - h) / 2, max(1, self.width() - 2 * self.KNOB), h)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
         tr = self._track()
-        frac = min(1.0, max(0.0, self.pos / max(1, self.length - 1)))
+        r = tr.height() / 2
+        x = tr.x() + tr.width() * min(1.0, max(0.0, self.at / max(1, self.length - 1)))
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#4a4a52"))
-        p.drawRoundedRect(tr, 2, 2)
-        p.setBrush(QColor("#e6e6e6"))
-        p.drawRoundedRect(QRectF(tr.x(), tr.y(), tr.width() * frac, tr.height()), 2, 2)
-        p.drawEllipse(QPointF(tr.x() + tr.width() * frac, tr.center().y()), 6, 6)
-        p.setPen(QColor("#ffffff"))
-        f = p.font()
-        f.setPixelSize(13)
-        p.setFont(f)
-        p.drawText(QRectF(8, 0, 76, self.height()), Qt.AlignRight | Qt.AlignVCenter, self._clock(self.pos, self.fps))
-        p.drawText(QRectF(self.width() - 84, 0, 76, self.height()), Qt.AlignLeft | Qt.AlignVCenter,
-                   self._clock(self.length, self.fps))
+        p.setBrush(QColor(255, 255, 255, 70))
+        p.drawRoundedRect(tr, r, r)
+        p.setBrush(QColor("#ffffff"))
+        p.drawRoundedRect(QRectF(tr.x(), tr.y(), x - tr.x(), tr.height()), r, r)
+        knob = self.KNOB if self.hover or self.dragging else self.KNOB - 1
+        p.drawEllipse(QPointF(x, tr.center().y()), knob, knob)
 
     def _seek(self, x):
         tr = self._track()
         frac = min(1.0, max(0.0, (x - tr.x()) / tr.width()))
         self.seekRequested.emit(round(frac * (self.length - 1)))
+
+    def enterEvent(self, e):
+        self.hover = True
+        self.update()
+
+    def leaveEvent(self, e):
+        self.hover = False
+        self.update()
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -3452,15 +3477,89 @@ class SeekBar(QWidget):
 
     def mouseReleaseEvent(self, e):
         self.dragging = False
+        self.update()
+
+
+class FullscreenControls(QWidget):
+    """Along the bottom of the fullscreen preview, over a shade: the track, and under it the time / length on the left, the
+    transport in the middle and the way out on the right."""
+    seekRequested = Signal(int)                 # frame
+    jumpRequested = Signal(int)                 # frame: the start / end buttons
+    step = Signal(int)
+    togglePlay = Signal()
+    leaveRequested = Signal()
+    HEIGHT = 108
+    SIDE = 24                                   # the margin left and right
+    BUTTON = 40
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.at, self.length, self.fps = 0, 1, 60.0
+        self.clock = lambda frame, fps: timecode(frame / fps * US, fps)     # how a time reads (the window gives its timebase's)
+        self.setFixedHeight(self.HEIGHT)
+        self.setStyleSheet("background: transparent;")
+        self.track = SeekBar(self)
+        self.track.seekRequested.connect(self.seekRequested)
+        self.start_btn = self._button("start", tr("到開頭（Home）"), lambda: self.jumpRequested.emit(0))
+        self.prev_btn = self._button("prev", tr("上一幀（←）"), lambda: self.step.emit(-1))
+        self.play_btn = self._button("play", tr("播放 / 暫停（空白鍵）"), self.togglePlay.emit, 26)
+        self.next_btn = self._button("next", tr("下一幀（→）"), lambda: self.step.emit(1))
+        self.end_btn = self._button("end", tr("到結尾（End）"), lambda: self.jumpRequested.emit(self.length - 1))
+        self.leave_btn = self._button("leave_fullscreen", tr("離開全螢幕（Esc）"), self.leaveRequested.emit)
+
+    def _button(self, name, tip, fn, size=20):
+        b = RoundButton(name, size, self.BUTTON, self)
+        b.setToolTip(tip)
+        b.clicked.connect(fn)
+        return b
+
+    def set_position(self, pos, length, fps):
+        if (pos, length, fps) != (self.at, self.length, self.fps):
+            self.at, self.length, self.fps = pos, max(1, length), fps
+            self.track.set_position(self.at, self.length)
+            self.update()
+
+    def set_playing(self, playing):
+        self.play_btn.setIcon(icons.icon("pause" if playing else "play"))
+        self.play_btn.update()
+
+    def time_text(self):
+        return f"{self.clock(self.at, self.fps)}  /  {self.clock(self.length, self.fps)}"
+
+    def resizeEvent(self, e):
+        w = self.width()
+        self.track.setGeometry(self.SIDE - SeekBar.KNOB, 34, max(1, w - 2 * (self.SIDE - SeekBar.KNOB)), SeekBar.HEIGHT)
+        y = self.height() - self.BUTTON - 10
+        row = (self.start_btn, self.prev_btn, self.play_btn, self.next_btn, self.end_btn)
+        x = (w - len(row) * self.BUTTON - (len(row) - 1) * 8) // 2
+        for b in row:
+            b.move(x, y)
+            x += self.BUTTON + 8
+        self.leave_btn.move(w - self.SIDE - self.BUTTON + 10, y)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        shade = QLinearGradient(0, 0, 0, self.height())
+        shade.setColorAt(0, QColor(0, 0, 0, 0))
+        shade.setColorAt(0.45, QColor(0, 0, 0, 150))
+        shade.setColorAt(1, QColor(0, 0, 0, 215))
+        p.fillRect(self.rect(), shade)
+        f = p.font()
+        f.setPixelSize(14)
+        p.setFont(f)
+        p.setPen(QColor("#ffffff"))
+        y = self.height() - self.BUTTON - 10
+        room = self.start_btn.x() - self.SIDE - 8
+        p.drawText(QRectF(self.SIDE, y, max(0, room), self.BUTTON), Qt.AlignLeft | Qt.AlignVCenter, self.time_text())
 
 
 class FullscreenPreview(QWidget):
-    """Frameless fullscreen copy of the preview with a progress bar along the bottom (it shows
-    when the mouse moves and hides after a moment). Esc / double-click closes, Space plays."""
+    """Frameless fullscreen copy of the preview with its controls along the bottom (FullscreenControls: they show
+    when the mouse moves and hide after a moment). Esc / double-click closes, Space plays."""
     closed = Signal()
     togglePlay = Signal()
     step = Signal(int)
-    seekRequested = Signal(int)                 # frame, from the progress bar
+    seekRequested = Signal(int)                 # frame, from the controls
 
     def __init__(self, cover=None):
         """cover: a window to cover, as a widget of its own - where a second window of the program is a poor thing (Android's: closing
@@ -3476,14 +3575,21 @@ class FullscreenPreview(QWidget):
         self.canvas.doubleClicked.connect(self.close)
         self.canvas.setMouseTracking(True)
         self.canvas.installEventFilter(self)
-        self.bar = SeekBar(self)
+        self.bar = FullscreenControls(self)
         self.bar.seekRequested.connect(self.seekRequested)
+        self.bar.jumpRequested.connect(self.seekRequested)
+        self.bar.step.connect(self.step)
+        self.bar.togglePlay.connect(self.togglePlay)
+        self.bar.leaveRequested.connect(self.close)
         self.hide_timer = QTimer(self, singleShot=True, interval=2500)
         self.hide_timer.timeout.connect(self._hide_bar)
         self.setMouseTracking(True)
 
     def set_position(self, pos, length, fps):
         self.bar.set_position(pos, length, fps)
+
+    def set_playing(self, playing):
+        self.bar.set_playing(playing)
 
     def eventFilter(self, obj, e):
         if e.type() == QEvent.MouseMove:
@@ -3509,7 +3615,7 @@ class FullscreenPreview(QWidget):
         self.hide_timer.start()
 
     def _hide_bar(self):
-        if self.bar.dragging or self.bar.underMouse():
+        if self.bar.track.dragging or self.bar.underMouse():
             self.hide_timer.start()
             return
         self.bar.hide()
@@ -3521,7 +3627,7 @@ class FullscreenPreview(QWidget):
 
     def resizeEvent(self, e):
         self.canvas.setGeometry(self.rect())
-        self.bar.setGeometry(0, self.height() - SeekBar.HEIGHT, self.width(), SeekBar.HEIGHT)
+        self.bar.setGeometry(0, self.height() - FullscreenControls.HEIGHT, self.width(), FullscreenControls.HEIGHT)
 
     def keyPressEvent(self, e):
         k = e.key()
@@ -3531,6 +3637,8 @@ class FullscreenPreview(QWidget):
             self.togglePlay.emit()
         elif k in (Qt.Key_Left, Qt.Key_Right):
             self.step.emit(-1 if k == Qt.Key_Left else 1)
+        elif k in (Qt.Key_Home, Qt.Key_End):
+            self.seekRequested.emit(0 if k == Qt.Key_Home else self.bar.length - 1)
         self._show_bar()
 
     def closeEvent(self, e):

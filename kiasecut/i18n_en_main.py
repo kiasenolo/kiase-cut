@@ -115,6 +115,7 @@ TEXTS = {
     "時間軸縮小": "Zoom timeline out",
     "時間軸縮放至適合": "Zoom timeline to fit",
     "全螢幕預覽": "Fullscreen preview",
+    "離開全螢幕（Esc）": "Leave fullscreen (Esc)",
     "返回上一層": "Up one level",
     "離線維基": "Offline Wiki",
 

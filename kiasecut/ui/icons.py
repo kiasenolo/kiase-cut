@@ -75,6 +75,11 @@ def _draw(p, name):
         p.setPen(QPen(pen.color(), 2))
         for x, y, dx, dy in ((4, 4, 1, 1), (20, 4, -1, 1), (4, 20, 1, -1), (20, 20, -1, -1)):
             p.drawPolyline(QPolygonF([QPointF(x, y + 5 * dy), QPointF(x, y), QPointF(x + 5 * dx, y)]))
+    elif name == "leave_fullscreen":                       # (the corners turned inwards)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(pen.color(), 2))
+        for x, y, dx, dy in ((9, 9, -1, -1), (15, 9, 1, -1), (9, 15, -1, 1), (15, 15, 1, 1)):
+            p.drawPolyline(QPolygonF([QPointF(x, y + 5 * dy), QPointF(x, y), QPointF(x + 5 * dx, y)]))
     elif name in ("undo", "redo"):
         s = 1 if name == "redo" else -1
         p.setBrush(Qt.NoBrush)

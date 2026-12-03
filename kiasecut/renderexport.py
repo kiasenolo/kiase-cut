@@ -43,7 +43,10 @@ def needs_renderer(proj):
     compound mask, a speed or a frozen frame, is a group, is a text with a mask (build.py fits a
     text's picture in its own way), or is a built-in asset with keyframes or an outline
     reaching out of its frame or 0 wide or high (MLT divides by its size), or a component's clip with values of its own (MLT would show
-    the component's), or has rounded corners (圓角), or is 只當遮罩 (MLT would draw it)."""
+    the component's), or has rounded corners (圓角), or is 只當遮罩 (MLT would draw it). Also when
+    files are missing (proj["missing"]): only this one draws the picture that stands for them."""
+    if proj.get("missing"):
+        return True
     if soundfx.used(proj):                      # processed sound: only audiomix makes it
         return True
     return any(c["type"] == "filter" or c.get("effects") or c.get("matte_only") or project.is_static(c) or _blend_or_mask_keys(c)

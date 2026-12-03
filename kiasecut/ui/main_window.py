@@ -6590,7 +6590,7 @@ class MainWindow(QMainWindow):
         if not n:
             return True
         box = QMessageBox(QMessageBox.Warning, tr("素材找不到"),
-                          tr("有 {n} 個片段的素材找不到，匯出的影片會缺少它們的畫面或聲音。").format(n=n), parent=self)
+                          tr("有 {n} 個片段的素材找不到，匯出的影片裡它們的畫面會是「找不到素材」的圖，聲音會缺少。").format(n=n), parent=self)
         find = box.addButton(tr("重新連結素材…"), QMessageBox.AcceptRole)
         anyway = box.addButton(tr("照樣匯出"), QMessageBox.DestructiveRole)
         box.addButton(tr("取消"), QMessageBox.RejectRole)
@@ -6643,7 +6643,7 @@ class MainWindow(QMainWindow):
         self.player.worker.set_playing(False)
         snapshot = json.loads(json.dumps(self.proj))
         if self.gone:
-            snapshot["missing"] = sorted(self.gone)      # (their pictures are left out, not drawn magenta)
+            snapshot["missing"] = sorted(self.gone)      # (drawn as missing, as in the preview)
         if kid:                                          # a compound of its own: its tracks at its size are the picture
             snapshot["tracks"] = snapshot["compounds"][kid]["tracks"]
             snapshot["buses"] = snapshot["compounds"][kid].get("buses") or []

@@ -1045,8 +1045,6 @@ class GLRenderer(render.Renderer):
             elif c.get("viz"):                       # drawn from the sound at t (viz.py)
                 tex, straight = gl.picture(self.viz_picture(c, t, tw, th))
             elif m["path"] in self.missing:          # (its file is not there)
-                if not self.editing:
-                    return
                 pic = self.lost_picture(tw, th)
                 tex, straight = gl.picture(pic, mipmap=True)
                 made_of = pic.cacheKey()

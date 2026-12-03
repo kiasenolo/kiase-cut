@@ -15,7 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 
-from kiasecut import edit, library, project, relink, render, workspace  # noqa: E402
+from kiasecut import edit, library, project, relink, render, renderexport, workspace  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
 S = 1_000_000
@@ -143,15 +143,16 @@ class Applying(Dirs):
 
 
 class Drawing(Dirs):
-    def test_the_preview_says_so_and_an_export_draws_nothing(self):
+    def test_the_preview_and_an_export_both_say_so(self):
         p = made(["a.png"], self.old)
         gone = relink.missing(p)
         r = render.Renderer()
-        for editing, drawn in ((True, True), (False, False)):
+        for editing in (True, False):
             view = dict(json.loads(project.dumps(p)), tracks=p["tracks"], missing=sorted(gone), editing=editing)
+            self.assertTrue(renderexport.needs_renderer(view))
             im = r.render(view, 0, 320, 180)
             c = QColor(im.pixel(20, 20))
-            self.assertEqual(c.red() > 30 and c.blue() < 100, drawn, c.name())
+            self.assertTrue(c.red() > 30 and c.blue() < 100, c.name())
 
 
 class Window(Dirs):

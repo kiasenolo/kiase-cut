@@ -452,9 +452,9 @@ class Renderer:
         self.canvas_h = view.get("height") or 1080          # (a text node's size is in px of a 1080-high canvas, as a text clip's)
 
     def lost_picture(self, w, h):
-        """What the preview shows for a picture or video whose file is not there: the picture
-        drawn for it (LOST_PICTURE), whole, on black where the shapes differ, about w x h px.
-        An export draws nothing instead."""
+        """What the preview and an export show for a picture or video whose file is not there:
+        the picture drawn for it (LOST_PICTURE), whole, on black where the shapes differ,
+        about w x h px."""
         k = min(1.0, 1280 / max(w, h, 1))
         w, h = max(8, round(w * k)), max(8, round(h * k))
         im = self._lost.get((w, h))
@@ -923,8 +923,6 @@ class Renderer:
             elif c.get("viz"):                       # drawn from the sound at t (viz.py)
                 pic = self.viz_picture(c, t, tw, th)
             elif m["path"] in self.missing:      # (its file is not there)
-                if not self.editing:
-                    return
                 pic = self.lost_picture(tw, th)
             elif kind == "image":
                 pl = c.get("place") or {}

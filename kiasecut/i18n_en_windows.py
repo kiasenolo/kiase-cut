@@ -723,7 +723,7 @@ TEXTS = {
     "找不到素材 · {name}": "Missing · {name}",
     "重新連結素材…": "Relink media…",
     "沒有找不到的素材": "No assets are missing",
-    "有 {n} 個片段的素材找不到，匯出的影片會缺少它們的畫面或聲音。": "Clips with missing assets: {n}. The exported video will lack their picture or sound.",
+    "有 {n} 個片段的素材找不到，匯出的影片裡它們的畫面會是「找不到素材」的圖，聲音會缺少。": "Clips with missing assets: {n}. In the exported video their picture is the \"not found\" image and their sound is left out.",
     "照樣匯出": "Export anyway",
     "已重新連結素材": "Relinked media",
     "選擇素材所在的資料夾": "Choose the folder where the assets are",

@@ -213,6 +213,7 @@ def render(args, proj, say=lambda text: print(text, file=sys.stderr, flush=True)
         if not args.allow_errors:
             raise CliError(text + "\n（要照樣輸出就加 --allow-errors）")
         say(text)
+        view["missing"] = missing                       # (their pictures are drawn as missing)
 
     fmt = formats.get(args.format)
     if not find_ffmpeg():

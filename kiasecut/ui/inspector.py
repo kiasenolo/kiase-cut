@@ -31,6 +31,7 @@ with two or more, 平均間距 and the gap between them (typing one sets it; it 
 With several clips selected the form shows what they have in common: a value they share
 is shown, one that differs shows "--", and typing a value sets it on all of them.
 """
+import shiboken6
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QValidator
 import os
@@ -42,7 +43,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
 from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textlayout, textvars, viz
 from .. import fonts as fontlib
 from ..i18n import N_, tr
-from . import icons, linkmark, look, motion
+from . import icons, linkmark, look, motion, typecaret
 from .colorpick import pick_color, qcolor, rgba
 from .library import PictureDrop
 from . import ask
@@ -375,6 +376,8 @@ class Inspector(QWidget):
     pk = {}
     # every edit names the clips it applies to (the whole selection)
     textEdited = Signal(list, dict)                 # clip ids, {field: value}
+    typingChanged = Signal()                        # words typed in 內容: they, the caret or the selection changed
+    words_caret = None                              # typecaret.Caret of the 內容 box (one text clip)
     paramEdited = Signal(list, str, str, object)    # clip ids, group, key, value (number or colour)
     keyToggled = Signal(list, str, str)             # clip ids, group, key
     easingChosen = Signal(list, str, list)          # clip ids, easing name, parameter groups
@@ -494,6 +497,10 @@ class Inspector(QWidget):
             edit_.setPlaceholderText("--")
             edit_.textChanged.connect(lambda: self._queue("text", "content", edit_.toPlainText()))
             self.widgets["content"] = edit_
+            self.words_caret = None
+            if len(self.clip_ids) == 1 and not curves.is_animated(c["text"].get("content")):
+                self.words_caret = typecaret.Caret(edit_)           # (shown in the picture as they are typed)
+                self.words_caret.changed.connect(self._words_moved)
             self._inst_menu(edit_, "content")           # (綁定全局參數)
             form.addRow(tr("內容"), edit_)
             if len(self.clip_ids) == 1:                  # 文字變數 (one text at a time)
@@ -2639,6 +2646,19 @@ class Inspector(QWidget):
         s.show_mixed() if value is None else s.show_value(value)
 
     # -- edits ----------------------------------------------------------------------------------
+    def _words_moved(self):
+        if self.words_caret is not None and shiboken6.isValid(self.words_caret) and not self.words_caret.box.hasFocus() \
+                and ("text", "content") in self.pending and QApplication.activePopupWidget() is None:
+            self._flush()                                    # (left: the words are the clip's at once)
+        self.typingChanged.emit()
+
+    def typed_words(self):
+        """(clip id, None, words, caret state) while words are typed in 內容, else None."""
+        c = self.words_caret
+        if c is None or not shiboken6.isValid(c) or len(self.clip_ids) != 1 or not c.box.hasFocus():
+            return None
+        return (self.clip_ids[0], None) + c.state()
+
     def _queue(self, group, key, value):
         self.pending[(group, key)] = value
         self.timer.start()

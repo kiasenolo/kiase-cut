@@ -753,8 +753,8 @@ class Worker(QObject):
         if not self.fill_pending or self._input_going() or self.frozen():
             self.fill_pending = self.fill_pending and not self.frozen()      # (unlocking asks again)
             return
-        if not (self.cache_on and self.cache_idle) or self.view is None or self.length <= 0:
-            self.fill_pending = False
+        if not (self.cache_on and self.cache_idle) or self.view is None or self.length <= 0 or self.view.get("typing"):
+            self.fill_pending = False                    # (words being typed: every key and blink of the caret would start it over)
             return
         w, h, margin, region = self._geometry()
         key = self._cache_key(w, h, margin, region)

@@ -568,7 +568,7 @@ def text_of(node, nid, params, t, bound=None, src=None, graph=None):
             out[key] = str(v) if v is not None else out[key]
     if not out["font_path"]:
         out["font_path"] = None
-    for k in ("vars", "styles"):
+    for k in ("vars", "styles", "editing"):
         if (src or {}).get(k):
             out[k] = (src or {})[k]
     for q in text_def(node).params:

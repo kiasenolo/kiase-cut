@@ -70,7 +70,7 @@ from .browsers import CATEGORY_BROWSER as BROWSER_OF, MinePage, SourceBrowser
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
-from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, symbolfont, touch, wheel, wheelkeys
+from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, symbolfont, touch, typecaret, wheel, wheelkeys
 from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
@@ -465,6 +465,7 @@ class MainWindow(QMainWindow):
         self.preview.dupLive.connect(self.live_dup)
         self.preview.grabCancelled.connect(lambda: self.cancel_live("preview"))
         self.preview.dupCommitted.connect(self.on_preview_dup)
+        self.preview.typingChanged.connect(self.on_typing)
         self.preview.textEdited.connect(lambda cid, words: self.on_text_edited([cid], {"content": words}))
         self.preview.sourceTextEdited.connect(lambda cid, eid, nid, words: self.fx_each(
             "文字", [cid], eid, lambda lvl, c, e: edit.set_effect_text(lvl, c, e, nid, words)))
@@ -479,6 +480,7 @@ class MainWindow(QMainWindow):
         ins.pivot_units = self.pivot_units
         ins.scene_check = self.in_scene
         ins.textEdited.connect(self.on_text_edited)
+        ins.typingChanged.connect(self.on_typing)
         ins.paramEdited.connect(self.on_param_edited)
         ins.parentChosen.connect(self.bind_clips)
         ins.picture_of = self.dropped_picture
@@ -1465,6 +1467,8 @@ class MainWindow(QMainWindow):
         if not isinstance(obj, QWidget) or QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
             return False
         w = escapekey.typing()                              # (Qt has moved the focus already when what is clicked takes it)
+        if w is not None and getattr(w, "keeps_click", lambda *_a: False)(obj, e):
+            return False                                    # (the words typed on the preview, clicked in the picture)
         if w is None or obj is w or w.isAncestorOf(obj)                 or obj.window() is w.window() and w.rect().contains(w.mapFromGlobal(e.globalPosition().toPoint())):
             return False
         o = obj
@@ -2059,7 +2063,7 @@ class MainWindow(QMainWindow):
                 return
             self.statusBar().showMessage(said, 4000)
             return
-        view = self.snapshot()
+        view = self.snapshot(typing=False)
         view["selected"] = []                          # (空物體 show only while selected)
         view.pop("matte_preview", None)
         view.pop("thumbs", None)
@@ -5826,7 +5830,7 @@ class MainWindow(QMainWindow):
             self.rebuild()                              # (the page's meters need the mix made channel by channel)
             self.seek(self.pos)
 
-    def snapshot(self, resolve=True):
+    def snapshot(self, resolve=True, typing=True):
         """A private copy of the open level for the renderer thread, counted in the editor's
         frames (時間線精度) and played at the project's frame rate. Pickled rather than through
         JSON: it keeps what clips share shared (a compound's content, written out again for each of
@@ -5855,7 +5859,21 @@ class MainWindow(QMainWindow):
         if self.nodes.show_thumbs:                       # the node effects of the selected clip: send each node's picture
             sel = self.timeline.selected
             v["thumbs"] = [e["id"] for e in (sel or {}).get("effects") or [] if e.get("filter") == fx.GRAPH]
+        if typing and (words := self.typed_words()) is not None:
+            typecaret.apply(v, *words)                  # (words being typed: as they are now, with the caret and the selection)
         return v
+
+    def typed_words(self):
+        """(clip id, text node's (effect id, node id) or None, words, caret state) of the words being typed that the preview
+        shows as they are - on the picture or in the properties - else None."""
+        tb = self.preview.text_box
+        if tb is not None:
+            return (tb.clip_id, tb.source) + tb.caret.state() if tb.inline else None
+        return self.inspector.typed_words()
+
+    def on_typing(self):
+        if self.proj is not None:
+            self.push_view()
 
     def inside_a_layer(self):
         """Whether the open level is shown as a clear layer where it is used: a compound or a group, not a timeline -

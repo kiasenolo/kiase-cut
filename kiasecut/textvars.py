@@ -121,6 +121,8 @@ def spec_at(tx, t, fields, fps=30.0):
     """A text's spec at clip time t (curves.static of fields) with its variables written into its
     words - what is drawn."""
     spec = curves.static(tx, t, fields)
+    if tx.get("editing"):                       # (words being typed show as typed: the caret is a place in them)
+        return spec
     if tx.get("vars") or "\\{" in tx.get("content", ""):
         spec["content"] = expand(tx, t, fps)
         spec.pop("vars", None)

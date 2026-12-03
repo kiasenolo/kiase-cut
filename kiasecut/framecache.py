@@ -35,7 +35,7 @@ PAD = 1                                   # frames dropped round a changed clip'
 GLOBAL_SKIP = ("tracks", "compounds", "markers", "guides", "selected", "thumbs", "duration_us")
 # kept in the project, never read to draw a frame. (vfx_nodes: every effect that uses one holds its graph itself.
 # open_component: the open level's own dict, for the timeline. meter_channels: how the sound is mixed for the meters.)
-NOT_DRAWN = ("library", "info", "view", "compound_folders", "vfx_nodes", "open_component", "meter_channels")
+NOT_DRAWN = ("library", "info", "view", "compound_folders", "vfx_nodes", "open_component", "meter_channels", "typing")
 SOUND_KEYS = ("master_gain", "buses", "master")      # heard only: what an Audio Visualizer shows has them
 PER_CLIP = ("matte_preview", "meter_generation")     # part of the signatures of the clips they show on
 TRACK_UI = ("clips", "name", "locked", "color")

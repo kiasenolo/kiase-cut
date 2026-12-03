@@ -115,14 +115,14 @@ import sys
 import types
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
-                           QTransform)
-from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QInputDialog, QLineEdit, QPlainTextEdit,
-                               QTextEdit, QWidget)
+from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPolygonF, QTextCursor, QTransform)
+from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QFrame, QInputDialog, QLineEdit,
+                               QPlainTextEdit, QTextEdit, QWidget)
 
-from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, nodegraph, project, render, sharedgl, textlayout, textvars
+from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, mesh3d, nodegraph, project, render, sharedgl, textlayout, textvars
 from ..i18n import N_, tr
-from . import appevents, icons, randomdialog, touch, viewglide, wheel
+from . import appevents, icons, randomdialog, touch, typecaret, viewglide, wheel
 from .pentool import PenMixin
 from .timeline import timecode
 from .view3d import View3D
@@ -744,6 +744,7 @@ class Preview(PenMixin, _Surface):
     dupCommitted = Signal(dict)                 # the same on release: make the copies
     doubleClicked = Signal()
     textEdited = Signal(str, str)               # text clip id, its words: typed in on the canvas
+    typingChanged = Signal()                        # words typed on the canvas: they, the caret or the selection changed
     sourceTextEdited = Signal(str, str, str, str)   # clip id, effect id, text node id, its words: typed in on the canvas
     regionChanged = Signal(object)              # (left, top, right, bottom) of what the widget shows, as fractions of the canvas
     renderWidth = Signal(int)                   # width of the canvas on screen, device px
@@ -792,6 +793,7 @@ class Preview(PenMixin, _Surface):
         self.gizmo = None                       # id of the effect whose handles (gizmos.py) are on the canvas (編輯控制點)
         self.mask_group = "mask"                # which mask mask mode edits: the clip's, "fxmask:<effect id>"
         self.text_box = None                    # TextBox while a text clip's words are typed on the canvas
+        self.type_drag = False                   # the mouse is selecting in those words
         self.drag = None
         self.guides = []
         self.mask_guides = []                   # (a, b) canvas points: lines a mask drag has snapped to
@@ -2498,6 +2500,8 @@ class Preview(PenMixin, _Surface):
         return math.hypot(a.x() - b.x(), a.y() - b.y()) <= PICK_PX * touch.scale() * k
 
     def mousePressEvent(self, e):
+        if self._type_press(e):
+            return
         if self.view3d_on and self.view3d.mouse_press(e):
             return
         if self.drag and self.drag.get("modal"):         # (the click that keeps a grab, or the right button that puts it back)
@@ -3024,6 +3028,12 @@ class Preview(PenMixin, _Surface):
             self._view_changed()
 
     def mouseMoveEvent(self, e):
+        if self.type_drag and self._typed() is not None:
+            self._caret_to(self._index_at(e.position()), True)
+            return
+        if self.drag is None and self.text_box is not None and self.over_typing(e.position()):
+            self.setCursor(Qt.IBeamCursor)
+            return
         if self.view3d_on and self.view3d.mouse_move(e):
             return
         d = self.drag
@@ -3152,6 +3162,9 @@ class Preview(PenMixin, _Surface):
             self.paramsCommitted.emit(d["box"].clip["id"], *live)
 
     def mouseReleaseEvent(self, e):
+        if self.type_drag:
+            self.type_drag = False
+            return
         if self.view3d_on and self.view3d.mouse_release(e):
             return
         if self.drag and self.drag.get("modal"):
@@ -3202,6 +3215,11 @@ class Preview(PenMixin, _Surface):
         self.update()
 
     def mouseDoubleClickEvent(self, e):
+        if self.text_box is not None and e.button() == Qt.LeftButton and self.over_typing(e.position()):
+            cur = self.text_box.textCursor()                 # (the word under it)
+            cur.select(QTextCursor.WordUnderCursor)
+            self.text_box.setTextCursor(cur)
+            return
         if not self.interactive:
             self.doubleClicked.emit()
             return
@@ -3272,11 +3290,7 @@ class Preview(PenMixin, _Surface):
         self.text_box = TextBox(self, box.clip["id"], str(src.get("content", "")), info[3].get("align"))
         self.text_box.source = (eid, nid)
         self.text_box.edited.connect(lambda cid, words: self.sourceTextEdited.emit(cid, eid, nid, words))
-        self.text_box.finished.connect(self.close_text_box)
-        self._place_text_box(g)
-        self.text_box.show()
-        self.text_box.setFocus()
-        self.text_box.selectAll()
+        self._open_text_box(box.clip, g)
 
     def _graph_of(self, clip):
         eid = self.mask_group[6:].partition(":")[0]
@@ -3290,13 +3304,142 @@ class Preview(PenMixin, _Surface):
         self.text_box = TextBox(self, box.clip["id"], box.clip["text"]["content"],
                                 curves.value(box.clip["text"].get("align") or "center", box.t))
         self.text_box.edited.connect(lambda cid, words: self.textEdited.emit(cid, words))
-        self.text_box.finished.connect(self.close_text_box)
-        self._place_text_box(box)
-        self.text_box.show()
-        self.text_box.setFocus()
-        self.text_box.selectAll()
+        self._open_text_box(box.clip, box)
+
+    def _open_text_box(self, clip, frame):
+        """Show self.text_box over frame (the clip's Box, a text node's MaskGeo) and start typing, all of it selected. In the
+        picture itself where the words are drawn flat (the box then only takes the keys); a 立體 text keeps the box to be seen."""
+        tb = self.text_box
+        tb.finished.connect(self.close_text_box)
+        if not (tb.source is None and mesh3d.on(clip)):
+            tb.go_inline()
+            self._policy_before = self.focusPolicy()
+            self.setFocusPolicy(Qt.NoFocus)              # (a click in the words must not take the focus from the box)
+        self._place_text_box(frame)
+        tb.show()
+        tb.setFocus()
+        tb.selectAll()
+        tb.caret.changed.connect(self._typing_moved)
+        self._typing_moved()
+
+    def _typing_moved(self):
+        if self.text_box is not None and self.text_box.inline:
+            self._place_at_caret()
+            self.typingChanged.emit()
+
+    # -- the words typed in the picture: where their characters are ----------------------------
+    def _typed(self):
+        """(words as they show, the caret's state, the lines of textlayout.carets, words' frame -> widget) of the words being
+        typed in the picture, or None (not shown at this moment)."""
+        tb = self.text_box
+        if tb is None or not tb.inline or not self.view:
+            return None
+        words, state = tb.caret.state()
+        if tb.source is None:
+            box = next((b for b in self.visible_boxes() if b.clip["id"] == tb.clip_id), None)
+            if box is None or box.clip["type"] != "text":
+                return None
+            box = box.moved(dict(box.clip, text=dict(box.clip["text"], content=words)))     # (its size with what is typed)
+            spec = textvars.spec_at(dict(box.clip["text"], editing=state), box.t, render.TEXT_FIELDS)
+            xf = box.xf()
+        else:
+            box = self.selected_box()
+            mbox = self.mask_box(box) if box is not None else None
+            info = text_node(box.clip, self.mask_group, box.t) if mbox is not None else None
+            if info is None or (info[0], info[1]) != tb.source:
+                return None
+            spec = dict(info[3], content=words)
+            xf = MaskGeo(mbox, self.mask_of(box.clip)).xf
+        r = self._rect()
+        to_widget = xf * QTransform(r.width() / self.W, 0, 0, r.height() / self.H, r.x(), r.y())
+        return words, state, textlayout.carets(spec, self.H), to_widget
+
+    def _place_at_caret(self):
+        """The unseen box sits on the caret: the input method opens its list of words there."""
+        got = self._typed()
+        if got is None:
+            return
+        _words, state, lines, xf = got
+        stop = next((s for line in reversed(lines) for s in line if s[0] == state["caret"]), lines[-1][-1])
+        a, b = xf.map(QPointF(*stop[1])), xf.map(QPointF(*stop[2]))
+        h = round(min(max(math.hypot(b.x() - a.x(), b.y() - a.y()), 8), 200))
+        x = min(max(round(min(a.x(), b.x())), 0), max(self.width() - 4, 0))
+        y = min(max(round(min(a.y(), b.y())), 0), max(self.height() - h, 0))
+        self.text_box.setGeometry(x, y, 4, h)
+        QGuiApplication.inputMethod().update(Qt.ImCursorRectangle)
+
+    def over_typing(self, pos):
+        """Whether widget point pos is on the words being typed in the picture (a click there moves the caret)."""
+        got = self._typed()
+        if got is None:
+            return False
+        inv, ok = got[3].inverted()
+        if not ok:
+            return False
+        p = inv.map(QPointF(pos))
+        pts = [q for line in got[2] for s in line for q in s[1:]]
+        pad = 0.5 * max(math.hypot(s[2][0] - s[1][0], s[2][1] - s[1][1]) for line in got[2] for s in line)
+        return min(q[0] for q in pts) - pad <= p.x() <= max(q[0] for q in pts) + pad \
+            and min(q[1] for q in pts) - pad <= p.y() <= max(q[1] for q in pts) + pad
+
+    def _index_at(self, pos):
+        words, state, lines, xf = self._typed()
+        p = xf.inverted()[0].map(QPointF(pos))
+        mid = lambda s: ((s[1][0] + s[2][0]) / 2, (s[1][1] + s[2][1]) / 2)
+        flat = all(len({round(s[1][1], 3) for s in line}) == 1 for line in lines)
+        if flat:                                       # the line first, then the place in it
+            line = min(lines, key=lambda ln: abs(mid(ln[0])[1] - p.y()))
+            index = min(line, key=lambda s: abs(mid(s)[0] - p.x()))[0]
+        else:                                          # (words on a path)
+            index = min((s for line in lines for s in line), key=lambda s: math.hypot(mid(s)[0] - p.x(), mid(s)[1] - p.y()))[0]
+        first, last = state["compose"]
+        return index - max(0, min(index, last) - first)      # (places in toPlainText: without what is being composed)
+
+    def _caret_to(self, index, keep):
+        tb = self.text_box
+        cur = tb.textCursor()
+        cur.setPosition(typecaret.to_position(tb.toPlainText(), index), QTextCursor.KeepAnchor if keep else QTextCursor.MoveAnchor)
+        tb.setTextCursor(cur)
+
+    def type_key(self, key, keep):
+        """↑ ↓ Home End in the words typed in the picture: by its lines as they are drawn (the box wraps none of them)."""
+        got = self._typed()
+        if got is None:
+            return False
+        _words, state, lines, _xf = got
+        at = next((n for n in range(len(lines) - 1, -1, -1) if any(s[0] == state["caret"] for s in lines[n])), len(lines) - 1)
+        if key in (Qt.Key_Home, Qt.Key_End):
+            index = lines[at][0 if key == Qt.Key_Home else -1][0]
+        else:
+            n = at + (-1 if key == Qt.Key_Up else 1)
+            x = next((s[1][0] for s in lines[at] if s[0] == state["caret"]), 0.0)
+            if 0 <= n < len(lines):
+                index = min(lines[n], key=lambda s: abs(s[1][0] - x))[0]
+            else:
+                index = lines[at][0 if key == Qt.Key_Up else -1][0]
+        self._caret_to(index, keep)
+        return True
+
+    def _type_press(self, e):
+        """A press on the words being typed. True: it was one."""
+        if self.text_box is None or not self.text_box.inline or not self.over_typing(e.position()):
+            return False
+        QGuiApplication.inputMethod().commit()
+        if e.button() == Qt.LeftButton:
+            self.type_drag = True
+            self._caret_to(self._index_at(e.position()), bool(e.modifiers() & Qt.ShiftModifier))
+        elif e.button() == Qt.RightButton:
+            menu = self.text_box.createStandardContextMenu()
+            menu.exec(e.globalPosition().toPoint())
+            menu.deleteLater()
+        else:
+            return False
+        return True
 
     def _place_text_box(self, box):
+        if self.text_box.inline:
+            self._place_at_caret()
+            return
         sr = self._screen_rect(box)
         w = min(max(sr.width() + 24, 220), self.width() - 8)
         h = min(max(sr.height() + 16, 70), self.height() - 8)
@@ -3311,6 +3454,11 @@ class Preview(PenMixin, _Surface):
             tb.flush()
             tb.hide()
             tb.deleteLater()
+            self.type_drag = False
+            if tb.inline:
+                self.setFocusPolicy(self._policy_before)
+                self.unsetCursor()
+                self.typingChanged.emit()
 
 
 class TextBox(QPlainTextEdit):
@@ -3332,6 +3480,7 @@ class TextBox(QPlainTextEdit):
         self.document().setDefaultTextOption(option)
         self.clip_id, self.original, self.sent = clip_id, words, words
         self.source = None                      # (effect id, node id) when it types a text node's words
+        self.inline = False                     # not seen: the words, caret and selection show in the picture (go_inline)
         self.setPlainText(words)
         self.setToolTip(tr("Ctrl+Enter、Esc 或點別的地方完成（Ctrl+Z 復原）"))
         self.setStyleSheet("QPlainTextEdit { background: rgba(20, 20, 24, 225); color: #ffffff;"
@@ -3342,6 +3491,33 @@ class TextBox(QPlainTextEdit):
         self.done = False
         self.watch = ClickOutside(self)
         self.finished.connect(self._finish)
+        self.caret = typecaret.Caret(self)
+
+    def go_inline(self):
+        """Only the keys and the input method stay: nothing of the box is drawn, and the mouse goes to the preview under it."""
+        self.inline = True
+        self.setToolTip("")
+        self.setFrameShape(QFrame.NoFrame)
+        self.setStyleSheet("QPlainTextEdit { background: transparent; color: transparent; border: none; padding: 0; }")
+        self.viewport().setAutoFillBackground(False)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.viewport().setAttribute(Qt.WA_TransparentForMouseEvents)
+
+    def keeps_click(self, obj, e):
+        """Whether a press on obj leaves the typing going on: one on the words in the picture."""
+        return self.inline and obj is self.parentWidget() and obj.over_typing(e.position())
+
+    def paintEvent(self, e):
+        if not self.inline:
+            super().paintEvent(e)
+
+    def inputMethodQuery(self, query, *a):
+        if self.inline and query == Qt.ImCursorRectangle:
+            return QRectF(0, 0, 1, self.height())
+        return super().inputMethodQuery(query, *a)
 
     def _finish(self):
         if not self.done:
@@ -3366,6 +3542,10 @@ class TextBox(QPlainTextEdit):
             self.finished.emit()
         elif e.key() in (Qt.Key_Return, Qt.Key_Enter) and e.modifiers() & Qt.ControlModifier:
             self.finished.emit()
+        elif self.inline and e.key() in (Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End) \
+                and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier) \
+                and self.parentWidget().type_key(e.key(), bool(e.modifiers() & Qt.ShiftModifier)):
+            pass
         else:
             super().keyPressEvent(e)
 
@@ -3390,7 +3570,7 @@ class ClickOutside(QObject):
     def eventFilter(self, obj, e):
         if (e.type() == QEvent.MouseButtonPress and isinstance(obj, QWidget) and not self.box.done
                 and obj is not self.box and not self.box.isAncestorOf(obj)
-                and obj.window().windowType() != Qt.Popup):
+                and obj.window().windowType() != Qt.Popup and not self.box.keeps_click(obj, e)):
             self.box.finished.emit()
         return False
 

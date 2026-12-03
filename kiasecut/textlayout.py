@@ -213,8 +213,117 @@ def _layout(spec, scale, canvas_h):
     fw, fh = fix_w or content_w, fix_h or content_h
     # where the text's top is, from the frame's centre (垂直對齊)
     ct = {"middle": -content_h / 2, "bottom": fh / 2 - content_h}.get(spec.get("valign"), -fh / 2)
-    return dict(lines=lines, base_em=base_em, asc=asc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
+    return dict(lines=lines, base_em=base_em, asc=asc, desc=desc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
                 half_w=max(fw / 2, content_w - fw / 2), half_h=max(fh / 2, -ct, ct + content_h))
+
+
+def _line_x(align, lines, li, fw):
+    """(left of line li from the frame's centre, px added between every two of its characters)."""
+    glyphs, lw = lines[li]
+    left = -fw / 2
+    ox = {"left": left, "justify": left, "right": left + fw - lw}.get(align, -lw / 2)
+    spread = 0.0
+    if align == "justify" and li < len(lines) - 1 and len(glyphs) > 1:
+        spread = (fw - lw) / (len(glyphs) - 1)          # between every two characters
+    return ox, spread
+
+
+# -- words being typed: the caret and the selection are part of the picture (spec["editing"]), so every effect is on them too --------
+
+SELECTION = (77, 163, 255, 150)
+
+
+def _line_spans(text, lines):
+    """[(first index in text of each laid-out line, [index of each of its characters])]: a line ends at a "\\n" or where it
+    wraps, and a space it wraps at is on neither line."""
+    out, pos = [], 0
+    for li, (glyphs, _w) in enumerate(lines):
+        start, at = pos, []
+        for g in glyphs:
+            while pos < len(text) - 1 and text[pos] != g[1]:
+                pos += 1
+            at.append(pos)
+            pos += 1
+        out.append((at[0] if at else start, at))
+        if li + 1 < len(lines) and pos < len(text):
+            following = lines[li + 1][0]
+            if text[pos] == "\n" or text[pos].isspace() and (not following or following[0][1] != text[pos]):
+                pos += 1
+    return out
+
+
+def _stops(spec, lay, geo):
+    """The places a caret can be, line by line: [(index in the words, its top, its bottom)], px from the picture's centre,
+    before the slant."""
+    lines, asc, desc = lay["lines"], lay["asc"], lay["desc"]
+    align = spec.get("align") or "center"
+    out = []
+    for li, ((start, at), (glyphs, lw)) in enumerate(zip(_line_spans(spec["content"], lines), lines)):
+        n = len(glyphs)
+        index = at + [at[-1] + 1 if at else start]
+        if geo:
+            offset = float(spec.get("path_offset") or 0.0) * geo.length
+            s0 = {"right": offset - lw, "center": offset - lw / 2}.get(align, offset)
+            down = li * lay["step"]
+            stops = []
+            for i, gx in zip(index, [g[0] for g in glyphs] + [lw]):
+                (x, y), deg = geo.at(s0 + gx)
+                nx, ny = -math.sin(math.radians(deg)), math.cos(math.radians(deg))
+                stops.append((i, (x + nx * (down - asc), y + ny * (down - asc)), (x + nx * (down + desc), y + ny * (down + desc))))
+        else:
+            ox, spread = _line_x(align, lines, li, lay["fw"])
+            top = lay["ct"] + lay["ext_top"] + li * lay["step"]
+            xs = [ox + g[0] + j * spread for j, g in enumerate(glyphs)] + [ox + lw + max(n - 1, 0) * spread]
+            stops = [(i, (x, top), (x, top + asc + desc)) for i, x in zip(index, xs)]
+        out.append(stops)
+    return out
+
+
+def carets(spec, canvas_h=1080):
+    """_stops at scale 1 as they show (slanted): for the mouse and the keys on words typed on the picture."""
+    lay = _layout(spec, 1.0, canvas_h)
+    m = _margins(spec, 1.0, canvas_h, lay)
+    k = m["shear"]
+    return [[(i, (a[0] - k * a[1], a[1]), (b[0] - k * b[1], b[1])) for i, a, b in line] for line in _stops(spec, lay, m["geo"])]
+
+
+def _draw_editing(spec, lay, geo, im, W, H):
+    """im with the selection behind the words, a line under those the input method is still composing, and the caret."""
+    ed = spec["editing"]
+    text, em = spec["content"], lay["base_em"]
+    lines = _stops(spec, lay, geo)
+    at = lambda p: (W / 2 + p[0], H / 2 + p[1])
+    lo, hi = sorted((ed.get("caret", 0), ed.get("anchor", ed.get("caret", 0))))
+    if hi > lo:
+        under = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        dr = ImageDraw.Draw(under)
+        for line in lines:
+            for (i, a, b), (j, c, d) in zip(line, line[1:]):
+                if i >= lo and j <= hi:
+                    dr.polygon([at(a), at(c), at(d), at(b)], fill=SELECTION)
+            i, a, b = line[-1]
+            if lo <= i < hi and i < len(text) and text[i] == "\n":           # (the line break is selected too)
+                more = em * 0.3
+                dr.polygon([at(a), at((a[0] + more, a[1])), at((b[0] + more, b[1])), at(b)], fill=SELECTION)
+        under.alpha_composite(im)
+        im = under
+    color = spec.get("color") if spec.get("fill", True) else spec.get("stroke_color")
+    color = tuple(int(round(v * 255)) for v in (color or [1, 1, 1])[:3]) + (255,)
+    over = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    dr = ImageDraw.Draw(over)
+    thick = max(1, int(round(em * 0.05)))
+    first, last = ed.get("compose") or (0, 0)
+    for line in lines:
+        for (i, a, b), (j, c, d) in zip(line, line[1:]):
+            if first <= i < last:
+                low = lambda p, q: at((p[0] + (q[0] - p[0]) * 0.97, p[1] + (q[1] - p[1]) * 0.97))
+                dr.line([low(a, b), low(c, d)], fill=color, width=thick)
+    if ed.get("on", True):
+        found = next((s for line in reversed(lines) for s in line if s[0] == ed.get("caret", 0)), None)
+        if found:
+            dr.line([at(found[1]), at(found[2])], fill=color, width=max(2, int(round(em * 0.06))))
+    im.alpha_composite(over)
+    return im
 
 
 def frame_size(spec, canvas_h=1080, scale=1.0):
@@ -381,11 +490,8 @@ def render(spec, scale, canvas_h=1080):
     align = spec.get("align") or "center"
     fill_on = spec.get("fill", True)
     for li, (glyphs, lw) in enumerate([] if geo else lines):
-        left = (W - fw) / 2
-        ox = {"left": left, "justify": left, "right": left + fw - lw}.get(align, (W - lw) / 2)
-        spread = 0.0
-        if align == "justify" and li < len(lines) - 1 and len(glyphs) > 1:
-            spread = (fw - lw) / (len(glyphs) - 1)          # between every two characters
+        ox, spread = _line_x(align, lines, li, fw)
+        ox += W / 2
         top = H / 2 + lay["ct"] + lay["ext_top"] + li * lay["step"]
         for gi, (gx, ch, f, rgba, _adv) in enumerate(glyphs):
             at = (ox + gx + gi * spread, top + lay["asc"])
@@ -404,6 +510,8 @@ def render(spec, scale, canvas_h=1080):
         stroke_layer = Image.new("RGBA", im.size, stroke_color)
         stroke_layer.putalpha(Image.fromarray(outline, "L"))
         im = Image.alpha_composite(im, stroke_layer)             # (the outline over the fill: inside and centre show)
+    if spec.get("editing"):                                      # (before the slant and the shadow: they are on these too)
+        im = _draw_editing(spec, lay, geo, im, W, H)
     if shear:
         im = im.transform(im.size, Image.AFFINE, (1, shear, -shear * H / 2, 0, 1, 0),
                           resample=Image.BICUBIC)

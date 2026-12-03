@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QKeyEvent  # noqa: E402
+from PySide6.QtGui import QKeyEvent, QNativeGestureEvent, QPointingDevice, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -107,6 +107,67 @@ class View3DTests(unittest.TestCase):
         QTest.mouseRelease(pv, Qt.MiddleButton, Qt.ShiftModifier, QPoint(440, 262))
         c = pv.render_camera()
         self.assertNotEqual(b["tx"], c["tx"])                             # (its point moved)
+
+    def wheel(self, pv, pixel, mods=Qt.NoModifier):
+        e = QWheelEvent(QPointF(400, 250), QPointF(400, 250), QPoint(*pixel), QPoint(pixel[0] * 3, pixel[1] * 3), Qt.NoButton, mods,
+                        Qt.ScrollUpdate, False)
+        pv.wheelEvent(e)
+
+    @staticmethod
+    def far(cam):
+        wide = {"x": 1920 / 1080, "y": 1.0, "z": 1.0}                      # (x is in half widths, y and z in half heights)
+        return sum(((cam[k] - cam["t" + k]) * wide[k]) ** 2 for k in "xyz") ** 0.5
+
+    def test_two_fingers_turn_the_view_shift_slides_and_ctrl_goes_nearer(self):
+        pv = self.preview()
+        pv.set_view3d(True)
+        a = dict(pv.render_camera())
+        self.wheel(pv, (30, 12))
+        b = dict(pv.render_camera())
+        self.assertNotAlmostEqual(a["x"], b["x"], 3)
+        self.assertAlmostEqual(self.far(a), self.far(b), 3)                # (turned, no nearer)
+        self.assertEqual((a["tx"], a["ty"]), (b["tx"], b["ty"]))
+        self.wheel(pv, (30, 12), Qt.ShiftModifier)
+        c = dict(pv.render_camera())
+        self.assertNotEqual(b["tx"], c["tx"])
+        self.wheel(pv, (0, -40), Qt.ControlModifier)
+        self.assertLess(self.far(pv.render_camera()), self.far(c))
+        self.assertEqual((pv.zoom, pv.pan), (1.0, QPointF(0, 0)))
+
+    def test_a_pinch_moves_the_camera_and_not_the_picture(self):
+        pv = self.preview()
+        pv.set_view3d(True)
+        a = self.far(pv.render_camera())
+        e = QNativeGestureEvent(Qt.ZoomNativeGesture, QPointingDevice.primaryPointingDevice(), 2, QPointF(400, 250), QPointF(400, 250),
+                                QPointF(400, 250), 0.2, QPointF())
+        self.assertTrue(pv.event(e))
+        self.assertAlmostEqual(self.far(pv.render_camera()), a / np.exp(0.2), 2)
+        self.assertEqual(pv.zoom, 1.0)
+
+    def test_the_flat_views_zoom_is_put_aside_and_comes_back(self):
+        pv = self.preview()
+        pv.zoom_to(2.0, QPointF(100, 100))
+        was = (pv.zoom, QPointF(pv.pan))
+        pv.set_view3d(True)
+        self.assertEqual((pv.zoom, pv.pan), (1.0, QPointF(0, 0)))
+        pv.set_view3d(False)
+        self.assertEqual((pv.zoom, pv.pan), was)
+
+    def test_the_number_pad_turns_by_steps_and_goes_nearer(self):
+        pv = self.preview()
+        pv.set_view3d(True)
+        pv.view3d.look_from("front")
+        key = lambda k, mods=Qt.KeypadModifier: pv.view3d.key_action(QKeyEvent(QEvent.KeyPress, k, mods))()
+        a = dict(pv.render_camera())
+        key(Qt.Key_4)
+        self.assertLess(pv.render_camera()["x"], a["x"])                    # (round to the left)
+        key(Qt.Key_6)
+        self.assertAlmostEqual(pv.render_camera()["x"], a["x"], 3)
+        key(Qt.Key_8)
+        self.assertGreater(pv.render_camera()["y"], a["y"])                 # (up over it)
+        key(Qt.Key_Plus)
+        self.assertLess(self.far(pv.render_camera()), self.far(a))
+        self.assertEqual(pv.zoom, 1.0)
 
     def test_it_paints_the_grid_the_camera_and_the_planes(self):
         pv = self.preview()

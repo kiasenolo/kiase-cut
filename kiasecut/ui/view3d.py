@@ -5,7 +5,8 @@ It is for a level whose camera is on (a 3D 場景 that is opened): the picture i
 axes (X red, Y green - up -, Z blue - away), the scene's own camera as a pyramid and the outline of every plane.
 
 Moving about is Blender's: the middle button turns the view round what it looks at, with Shift it slides it, with Ctrl it goes nearer or
-farther (the wheel too); the number pad's 1 / 3 / 7 look from the front / right / top (Ctrl: the opposite side), 0 looks through the
+farther (the wheel too); on a touchpad two fingers turn it, with Shift they slide it, with Ctrl they - or a pinch - go nearer or farther.
+The view's picture itself is never zoomed: the pad's + / - go nearer / farther, 4 / 6 / 8 / 2 turn by a step (Ctrl: slide); the number pad's 1 / 3 / 7 look from the front / right / top (Ctrl: the opposite side), 0 looks through the
 scene's camera (what is rendered), Home shows the whole scene, the pad's . puts the selected plane in the middle. Turning the view from
 the camera's own view starts from where the camera is.
 
@@ -25,6 +26,7 @@ from ..i18n import tr
 
 ORBIT_PER_PX = 0.4            # degrees a screen px of drag turns the view
 ZOOM_PER_PX = 0.006           # (exponent of the distance)
+TURN_STEP = 15.0              # degrees a number pad key turns the view
 WHEEL_NOTCH = 0.14
 GRID = 0.5                    # units (half heights) between grid lines
 GRID_N = 8
@@ -42,6 +44,7 @@ PLANE_EDGE_ON = 0.15                          # (a square seen nearer to edge-on
 PARTICLE_HANDLES = ("ewidth", "eheight", "erot", "speed", "spread_a", "spread_b", "aim", "accel")      # (the emitter's place is the plane's: its arrows)
 
 NUMPAD = {Qt.Key_1: ("front", "back"), Qt.Key_3: ("right", "left"), Qt.Key_7: ("top", "bottom")}
+STEPS = {Qt.Key_4: (1, 0), Qt.Key_6: (-1, 0), Qt.Key_8: (0, 1), Qt.Key_2: (0, -1)}     # (the way a middle-button drag would go)
 
 
 def marker(clip):
@@ -607,6 +610,34 @@ class View3D:
             return True
         return False
 
+    def swipe(self, dx, dy, shift=False, ctrl=False):
+        """Two fingers on a touchpad went (dx, dy) screen px: as a middle-button drag that far (Shift slides, Ctrl goes nearer or farther)."""
+        if ctrl:
+            self.zoom(-dy * ZOOM_PER_PX)
+        elif shift:
+            k = self.p._k()
+            self.pan(dx * k, dy * k)
+        else:
+            self.orbit(dx, dy)
+
+    def pinch(self, factor):
+        """A touchpad's pinch: factor > 1 (the fingers apart) goes that much nearer."""
+        self.zoom(math.log(max(factor, 1e-3)))
+
+    def key_step(self, e):
+        """The number pad's steps: + / - nearer / farther, 4 / 6 / 8 / 2 turn (Ctrl: slide). A function to call, or None."""
+        k, ctrl = e.key(), bool(e.modifiers() & Qt.ControlModifier)
+        if not e.modifiers() & Qt.KeypadModifier:
+            return None
+        if k in (Qt.Key_Plus, Qt.Key_Minus):
+            return lambda: self.zoom(WHEEL_NOTCH if k == Qt.Key_Plus else -WHEEL_NOTCH)
+        if k not in STEPS:
+            return None
+        x, y = STEPS[k]
+        if ctrl:
+            return lambda: self.pan(x * 40 * self.p._k(), y * 40 * self.p._k())
+        return lambda: self.orbit(x * TURN_STEP / ORBIT_PER_PX, y * TURN_STEP / ORBIT_PER_PX)
+
     def wheel(self, notches, shift=False, ctrl=False):
         k = self.p._k()
         if shift:
@@ -622,6 +653,8 @@ class View3D:
         k, mods = e.key(), e.modifiers()
         if mods & (Qt.AltModifier | Qt.ShiftModifier):
             return None
+        if (step := self.key_step(e)) is not None:
+            return step
         if k in NUMPAD:
             side = NUMPAD[k][1 if mods & Qt.ControlModifier else 0]
             return lambda: self.look_from(side)

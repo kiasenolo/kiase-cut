@@ -796,6 +796,7 @@ class Preview(PenMixin, _Surface):
         self.live = None                        # (group, values) shown while dragging
         self.zoom = 1.0                         # view zoom (1 = canvas fits the widget)
         self.pan = QPointF(0, 0)                # view offset, screen px
+        self._flat_view = None                  # (zoom, pan) of the flat view while the 3D view is on
         self.box_zoom = False                   # Shift+B: the next left drag is a box to zoom into
         self.wrap = WrapDrag(self, lambda: QRectF(self.rect()))
         self.glide = viewglide.ViewGlide(self, self._glide_pan)         # (the view goes on a little after a middle-button drag)
@@ -943,6 +944,7 @@ class Preview(PenMixin, _Surface):
         if view and (self.W, self.H) != (view["width"], view["height"]):
             self.W, self.H = view["width"], view["height"]
             self.zoom, self.pan = 1.0, QPointF(0, 0)          # (another resolution - a compound of its own size: the view fits it, not as the other one was left)
+            self._flat_view = None
             self._view_changed()
             self._report_size()
         self.t_us = t_us
@@ -950,6 +952,7 @@ class Preview(PenMixin, _Surface):
         self.selected_ids = (set(selected_ids or ()) | {selected_id}) if selected_id else set()
         if self.view3d_on and not self.view3d.available():       # (a level without a camera: back to the flat view)
             self.view3d_on = False
+            self._view3d_turned()
             self.view3dChanged.emit()
         self.pen_reload()
         if self.drag is None:
@@ -1211,13 +1214,24 @@ class Preview(PenMixin, _Surface):
         self._report_size()
         self.update()
 
+    def _view3d_turned(self):
+        """The 3D view went on or off. The 3D view fills the preview as it fits (its own camera is what moves): the flat view's zoom and
+        place are put aside meanwhile."""
+        self.view3d.pointer = self.view3d.lit = None
+        self.unsetCursor()
+        if self.view3d_on:
+            self._flat_view = (self.zoom, QPointF(self.pan))
+            self.zoom, self.pan = 1.0, QPointF(0, 0)
+        else:
+            (self.zoom, self.pan), self._flat_view = self._flat_view or (self.zoom, self.pan), None
+        self._view_changed()
+
     def set_view3d(self, on):
         """The 3D 視角 (view3d.py) on or off; it only works for a level whose camera is on."""
         on = bool(on) and self.view3d.available()
         if on != self.view3d_on:
             self.view3d_on = on
-            self.view3d.pointer = self.view3d.lit = None
-            self.unsetCursor()
+            self._view3d_turned()
             if on:
                 self.view3d.cam = None
             self.view3dChanged.emit()
@@ -1233,9 +1247,12 @@ class Preview(PenMixin, _Surface):
             return
         e.accept()
         if self.view3d_on:
-            n = wheel.notch(e)
-            if n:
-                self.view3d.wheel(n, bool(e.modifiers() & Qt.ShiftModifier), bool(e.modifiers() & Qt.ControlModifier))
+            shift, ctrl = bool(e.modifiers() & Qt.ShiftModifier), bool(e.modifiers() & Qt.ControlModifier)
+            if wheel.touchpad(e):
+                d = e.pixelDelta()
+                self.view3d.swipe(d.x(), d.y(), shift, ctrl)
+            elif n := wheel.notch(e):
+                self.view3d.wheel(n, shift, ctrl)
             return
         if wheel.touchpad(e) and not e.modifiers() & Qt.ControlModifier:   # two-finger scroll: moves the view
             self.pan += QPointF(e.pixelDelta())
@@ -1253,7 +1270,10 @@ class Preview(PenMixin, _Surface):
     def event(self, e):
         f = wheel.pinch(e) if self.interactive else None
         if f is not None:                                # a touchpad's pinch
-            self.zoom_to(self.zoom * f, e.position())
+            if self.view3d_on:                           # (the 3D view's camera, not the picture on the screen)
+                self.view3d.pinch(f)
+            else:
+                self.zoom_to(self.zoom * f, e.position())
             return True
         return super().event(e)
 

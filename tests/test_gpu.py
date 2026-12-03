@@ -62,6 +62,24 @@ class ReaderTests(unittest.TestCase):
         inf = videoreader.info(self.path)
         self.assertEqual((inf["w"], inf["h"], round(inf["fps"])), (64, 36, 30))
 
+    def test_stream_gives_what_ffmpeg_sends_to_the_end(self):
+        """Pictures far bigger than a pipe's usual room, byte for byte, and the last one held at the end of the file."""
+        w, h = 640, 360
+        inf = videoreader.info(self.path)
+        want = subprocess.run([find_ffmpeg(), "-v", "error", "-ss", "0", "-i", self.path, "-vf",
+                               f"scale={w}:{h}:flags=bicubic:in_color_matrix={inf['matrix']},format=rgba", "-fps_mode", "cfr",
+                               "-r", f"{inf['fps']:.6f}", "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+                              capture_output=True, check=True).stdout
+        n = len(want) // (w * h * 4)
+        s = videoreader.Stream(self.path, 0, w, h, inf["fps"], False, inf["matrix"])
+        try:
+            for i in range(n):
+                self.assertEqual(bytes(s.read_to(i).constBits()), want[i * w * h * 4:(i + 1) * w * h * 4], i)
+            self.assertEqual(bytes(s.read_to(n + 5).constBits()), want[-w * h * 4:])
+            self.assertEqual(s.index, n - 1)
+        finally:
+            s.close()
+
     def test_follows_on_and_jumps(self):
         r = videoreader.Readers()
         try:

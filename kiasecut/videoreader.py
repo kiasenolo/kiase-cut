@@ -40,6 +40,7 @@ MAX_STREAMS = 6
 ENGINE = sys.platform != "android"      # (Android has no MLT engine: a jump starts a stream too)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PIPE_SIZE = 1031 if sys.platform.startswith("linux") else 0          # (fcntl's F_SETPIPE_SZ)
+WIN_PIPE_MAX = 36 << 20       # the largest pipe asked of Windows (a 4K RGBA picture is 32 MB)
 PUMP_AHEAD = 3                # frames a stream's thread reads ahead of the renderer
 
 _info = {}
@@ -98,6 +99,35 @@ def alpha_decoder(inf):
     return None
 
 
+def _spawn(cmd, frame_bytes):
+    """(the process of cmd, the unbuffered file its standard output is read from), its pipe widened for pictures of frame_bytes."""
+    quiet = {"stdin": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "creationflags": NO_WINDOW}
+    if sys.platform == "win32":
+        # Windows hands over what is in the pipe, and ffmpeg writes ~32 KB at a time: through the default pipe a 1080p picture
+        # took ~250 reads, each waiting for the interpreter's lock beside the renderer (6 ms a picture on average, 11 ms at
+        # worst). Room for a whole picture: the next one is there in one read (2 ms)
+        import _winapi
+        import msvcrt
+        r, w = _winapi.CreatePipe(None, min(frame_bytes + (1 << 16), WIN_PIPE_MAX))
+        out = open(msvcrt.open_osfhandle(r, os.O_RDONLY), "rb", buffering=0)
+        wfd = msvcrt.open_osfhandle(w, 0)
+        try:
+            return subprocess.Popen(cmd, stdout=wfd, **quiet), out
+        except BaseException:
+            out.close()
+            raise
+        finally:
+            os.close(wfd)                    # (ffmpeg has its own: the end of the file is seen when it exits)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=0, **quiet)
+    if PIPE_SIZE:                            # (64 KB by default: a 1080p frame took 128 trips between ffmpeg and us)
+        try:
+            import fcntl
+            fcntl.fcntl(proc.stdout.fileno(), PIPE_SIZE, min(frame_bytes, 1 << 20))
+        except (OSError, ImportError):
+            pass
+    return proc, proc.stdout
+
+
 class Stream:
     """One ffmpeg process sending frames of `path` from start_us on, at w x h; decoder: the
     one to use instead of ffmpeg's choice (alpha_decoder).
@@ -127,14 +157,7 @@ class Stream:
         vf = (f"scale_cuda=w={w}:h={h}:format=nv12,hwdownload,format=nv12,scale={to_rgb}" if hw
               else f"scale={w}:{h}:flags=bicubic:{to_rgb}")
         cmd += ["-vf", vf, "-fps_mode", "cfr", "-r", f"{fps:.6f}", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                     bufsize=0, creationflags=NO_WINDOW)
-        if PIPE_SIZE:                        # (64 KB by default: a 1080p frame took 128 trips between ffmpeg and us)
-            try:
-                import fcntl
-                fcntl.fcntl(self.proc.stdout.fileno(), PIPE_SIZE, min(w * h * 4, 1 << 20))
-            except (OSError, ImportError):
-                pass
+        self.proc, self.out = _spawn(cmd, w * h * 4)
         self.thread = threading.Thread(target=self._pump, name="video-stream", daemon=True)
         self.thread.start()
 
@@ -144,7 +167,7 @@ class Stream:
         if img.isNull():
             return None
         buf = img.bits()
-        got, size, raw = 0, self.w * self.h * 4, self.proc.stdout
+        got, size, raw = 0, self.w * self.h * 4, self.out
         while got < size:
             n = raw.readinto(buf[got:size])           # (without the GIL)
             if not n:
@@ -215,7 +238,7 @@ class Stream:
             self.cv.notify_all()
         try:
             self.proc.kill()
-            self.proc.stdout.close()
+            self.out.close()
             self.proc.wait(timeout=2)
         except Exception:
             pass

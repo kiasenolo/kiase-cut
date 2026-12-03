@@ -43,6 +43,7 @@ TRACK_SOUND = ("muted", "solo", "gain")
 # the node types that read a measured sound (nodegraph.hears), as they are in a pickled clip
 HEARING = (b"soundlevel", b"waveform", b"spectrum")
 FREE_CHECK = 30                           # frames kept between two looks at the system's free memory
+TRIM = 2                                  # frames let go with each one kept while what is kept is being halved
 
 
 def _digest(data):
@@ -168,6 +169,7 @@ class FrameCache:
         self.order, self.on_track = [], {}
         self.changed = True                   # what is kept changed since the last look (the timeline's bar)
         self.puts = 0
+        self.trim_to = None                   # short of memory: the bytes what is kept is being brought down to
         self.still = []                       # [(first, end)] frames of the view's still stretches (stillspans.py)
         self._still_lo = []
         self._reps = {}                       # still stretch -> the frame kept that stands for it
@@ -182,6 +184,7 @@ class FrameCache:
             self.changed = True
         self.frames.clear()
         self.bytes = 0
+        self.trim_to = None
 
     def set_view(self, view, generation=0):
         """Drop what a new project state changes (see the module's text)."""
@@ -303,7 +306,8 @@ class FrameCache:
 
     def put(self, pos, geometry, img, low_memory=None):
         """Keep picture img as frame pos (the least recently used go to make room). low_memory(): whether the
-        system is short of memory (asked every FREE_CHECK frames): then half of what is kept goes."""
+        system is short of memory (asked every FREE_CHECK frames): then half of what is kept goes, TRIM frames with
+        each one kept (all at once, giving back some hundred 1080p pictures held playing up for 0.1 - 0.2 s)."""
         nbytes = img.sizeInBytes()
         if nbytes > self.limit:
             return
@@ -322,8 +326,14 @@ class FrameCache:
         self.bytes += nbytes
         self.changed = True
         self.puts += 1
-        if low_memory is not None and self.puts % FREE_CHECK == 0 and low_memory():
-            self._shrink(self.bytes // 2)
+        if low_memory is not None and self.puts % FREE_CHECK == 0:
+            self.trim_to = self.bytes // 2 if low_memory() else None
+        if self.trim_to is not None:
+            for _ in range(TRIM):
+                if self.bytes <= self.trim_to or len(self.frames) <= 1:
+                    self.trim_to = None
+                    break
+                self.bytes -= self.frames.popitem(last=False)[1][2]
 
     def _shrink(self, to):
         while self.frames and self.bytes > to:

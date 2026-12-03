@@ -237,6 +237,20 @@ class Memory(unittest.TestCase):
         fc.set_limit(one)
         self.assertEqual(sorted(fc.frames), [3])
 
+    def test_short_of_memory_half_goes_a_few_frames_at_a_time(self):
+        fc = framecache.FrameCache(1 << 30)
+        for p in range(framecache.FREE_CHECK * 2 - 1):
+            fc.put(p, "g", pic(), lambda: False)
+        n = len(fc.frames)
+        fc.put(n, "g", pic(), lambda: True)                    # a look finds the memory short
+        self.assertEqual(len(fc.frames), n + 1 - framecache.TRIM)
+        for p in range(n + 1, n + framecache.FREE_CHECK):      # until half of what was kept is gone, then it grows again
+            fc.put(p, "g", pic(), lambda: True)
+        self.assertLess(len(fc.frames), n)
+        self.assertGreaterEqual(len(fc.frames), n // 2)
+        self.assertEqual(fc.bytes, len(fc.frames) * pic().sizeInBytes())
+        self.assertIn(n + framecache.FREE_CHECK - 1, fc.frames)    # (the newest stay)
+
     def test_runs(self):
         self.assertEqual(framecache.runs([5, 1, 2, 3, 9]), [(1, 4), (5, 6), (9, 10)])
         self.assertEqual(framecache.runs([0, 2, 4, 8], step=2), [(0, 6), (8, 10)])

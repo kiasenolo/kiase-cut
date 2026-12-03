@@ -409,6 +409,12 @@ class Timeline(QWidget):
 
     def set_project(self, proj, keep_view=False):
         self.proj = proj
+        if proj is None:                                    # (the project was closed)
+            self.rows, self.drag, self.selected_id, self.scroll_y, self.scroll_s = [], None, None, 0, 0
+            self.selected_tracks.clear()
+            self._layout()
+            self.update()
+            return
         self.fps = self.edit_fps or proj["fps"]
         visual = [t for t in proj["tracks"] if t["kind"] != "audio"]
         audio = [t for t in proj["tracks"] if t["kind"] == "audio"]

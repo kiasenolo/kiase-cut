@@ -1,0 +1,124 @@
+"""專案管理器's 關閉目前專案: the editor goes back to how it is before a project is opened (nothing of the closed one left
+on the timeline, in the library or in the preview), unsaved changes are asked about, another project opens after it, and the
+manager's cards move a little a notch of the wheel."""
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QWheelEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+from kiasecut import assets, library, project, workspace  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+
+
+def wait(s=0.4):
+    end = time.monotonic() + s
+    while time.monotonic() < end:
+        APP.processEvents()
+        time.sleep(0.01)
+
+
+class Closing(unittest.TestCase):
+    def setUp(self):
+        from kiasecut.ui.main_window import MainWindow
+        self.tmp = library.norm(tempfile.mkdtemp(prefix="close-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.file = self.tmp + "/one/one.kiasecut.json"
+        os.makedirs(self.tmp + "/one")
+        p = project.new(640, 360, 30)
+        workspace.ensure_info(p, self.file)
+        params = assets.make(assets.get("solid.2"), "#808080", "#000000", 640, 360)
+        path = assets.store(workspace.media_dir(self.tmp + "/one"), params)
+        c = library.place_item(p, assets.item(params, path), None, 0)
+        c["asset"] = params
+        workspace.save(p, self.file, backup=False)
+        self.win = MainWindow()
+        self.addCleanup(self.win.close)
+        self.addCleanup(lambda: setattr(self.win, "dirty", False))      # (closing asks nothing)
+        self.assertTrue(self.win.open_path(self.file))
+        wait()
+
+    def test_nothing_of_the_project_is_left(self):
+        w = self.win
+        w.timeline.set_selection({w.proj["tracks"][0]["clips"][0]["id"]}, w.proj["tracks"][0]["clips"][0]["id"])
+        w.refresh_inspector()
+        failed = []
+        w.player.worker.failed.connect(failed.append)
+        w.player.worker.set_playing(True)
+        wait(0.2)
+        self.assertTrue(w.close_project())
+        wait()
+        self.assertEqual((w.proj, w.path, w.root, w.history), (None, None, None, None))
+        self.assertEqual(w.windowTitle(), "KiaseCut")
+        self.assertEqual((w.timeline.rows, w.timeline.selected, w.tl_tabs.count()), ([], None, 0))
+        self.assertIsNone(w.preview.img)
+        self.assertIsNone(w.preview.view)
+        self.assertIsNone(w.player.worker.view)
+        self.assertFalse(w.player.worker.playing)
+        w.toggle_play()                                      # (the keys of an editor with nothing open do nothing)
+        w.save_project()
+        w.rebuild()
+        w.recheck_missing()
+        w._autosave()
+        w.timeline.grab()
+        w.preview.grab()
+        wait()
+        self.assertEqual(failed, [])
+        self.assertTrue(w.close_project())                   # (with nothing open: nothing to do)
+        self.assertTrue(w.open_path(self.file))              # (and another opens after it)
+        wait()
+        self.assertIsNotNone(w.player.worker.view)
+        self.assertEqual(len(w.timeline.rows), len(w.proj["tracks"]))
+
+    def test_unsaved_changes_are_asked_about(self):
+        w = self.win
+        w.dirty = True
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel):
+            self.assertFalse(w.close_project())
+        self.assertIsNotNone(w.proj)
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Discard):
+            self.assertTrue(w.close_project())
+        self.assertIsNone(w.proj)
+
+    def test_the_managers_button_and_wheel(self):
+        from kiasecut.ui.project_manager import WHEEL_STEP, ProjectManager
+        w = self.win
+        for i in range(30):
+            os.makedirs(f"{self.tmp}/p{i}")
+            shutil.copy(self.file, f"{self.tmp}/p{i}/p{i}.kiasecut.json")
+        dlg = ProjectManager(w, self.tmp, [self.file], current=w.path, close_current=w.close_project)
+        self.addCleanup(dlg.deleteLater)
+        dlg.show()
+        wait()
+        self.assertTrue(dlg.close_btn.isVisible())
+        self.assertTrue(dlg._is_open(self.file))
+        bar = dlg.list.verticalScrollBar()
+        self.assertEqual(bar.singleStep(), WHEEL_STEP)
+        self.assertGreater(bar.maximum(), 300)
+        at = QPointF(50, 50)
+        APP.sendEvent(dlg.list.viewport(), QWheelEvent(at, dlg.list.viewport().mapToGlobal(at), QPoint(), QPoint(0, -120),
+                                                       Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+        wait(0.8)                                            # (the glide comes to rest)
+        self.assertTrue(0 < bar.value() <= WHEEL_STEP * QApplication.wheelScrollLines(), bar.value())
+        dlg.close_btn.click()
+        wait()
+        self.assertIsNone(w.proj)
+        self.assertTrue(dlg.isVisible())                     # (the manager stays)
+        self.assertFalse(dlg.close_btn.isVisible())
+        self.assertFalse(dlg._is_open(self.file))
+        self.assertEqual(dlg.list.verticalScrollBar().singleStep(), WHEEL_STEP)
+        dlg.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

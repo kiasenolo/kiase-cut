@@ -1942,7 +1942,8 @@ class MainWindow(QMainWindow):
 
     def show_project_manager(self):
         """Every project with its thumbnail; open one, or start / find another."""
-        dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path)
+        dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path,
+                             close_current=self.close_project if self.proj else None)
         accepted = dlg.exec() == QDialog.Accepted
         if dlg.new_location:                             # ✎: the projects folder changed there
             self.settings().setValue("project_dir", dlg.new_location)
@@ -1960,6 +1961,49 @@ class MainWindow(QMainWindow):
             self.new_project(dlg.choice[1])
         else:
             self.open_project()
+
+    def close_project(self):
+        """關閉專案: the editor is again as before one is opened. Whether it closed (False: the user chose to keep it,
+        over unsaved changes)."""
+        if self.proj is None:
+            return True
+        self.player.worker.set_playing(False)
+        if not self.maybe_save():
+            return False
+        self.sync.clear()
+        self.sync_timer.stop()
+        for panel in (self.inspector, self.mask_panel, self.effects):
+            panel.timer.stop()
+            panel.pending.clear()
+        if self.fullscreen:
+            self.fullscreen.close()
+        self.close_compile_progress()
+        if self.font_dlg is not None:
+            self.font_dlg.close()
+        self.font_check = None
+        self.player.worker.set_loop(None)
+        self.player.worker.set_view(None, None)
+        self.proj = self.history = self.path = self.root = None
+        self.dirty = False
+        self._session(autosave=None)
+        self._autosaved = self.new_location = self.pending_seek = None
+        self.path_ids, self.open_tls, self.tl_views = [], None, {}
+        self.level_zoom, self._level_key, self.timebases, self.tb_key = {}, None, {}, None
+        self._thumb_renderer = None
+        self.sound_meter.forget()
+        self.pos = self.length = 0
+        self.time_lbl.setText("00:00.00")
+        self.dur_lbl.setText("")
+        self.timeline.mark_in = self.timeline.mark_out = None
+        self.timeline.set_project(None)
+        self.watch_media()
+        self.refresh_library()
+        self._update_title()
+        self._update_crumb()
+        self._update_buttons()
+        self.refresh_inspector()
+        self.preview.show_image(None)
+        return True
 
     def thumbnail_from_frame(self):
         """The frame the preview shows becomes the project's thumbnail: drawn afresh, whole and
@@ -6147,6 +6191,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(tr("{width}×{height} {fps:g}fps{fine}，長度 {v}").format(width=info['width'], height=info['height'], fps=self.proj['fps'], fine=fine, v=timecode(self.length / self.fps * US, self.fps)), 3000)
 
     def on_frame(self, img, pos):
+        if self.proj is None:                            # (one that was on its way as the project was closed)
+            return
         if self.preview_lock.on:                         # (one that was on its way as the lock went on: not shown)
             self.after_frame(None, pos)
             return

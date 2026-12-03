@@ -12,7 +12,8 @@ Double-click (or 開啟) opens one; 新增專案… makes one in the folder show
 開啟其他專案… does what the 檔案 menu does. Right-click a card to rename it, copy it (建立副本),
 move it to another folder (or drag it onto a folder card / 上一層), delete it (to the recycle
 bin: a project that owns its folder goes with the whole folder), open its folder or take its
-thumbnail away. The open project cannot be deleted, moved or renamed here.
+thumbnail away. The open project cannot be deleted, moved or renamed here: 關閉目前專案 closes it
+first (the editor is then as before one is opened).
 排序 orders the folders and the projects (each among their own) by name, the time they were last
 changed or their size (a project that owns its folder: the whole folder), either way round; it is
 remembered. The ✎ beside the path picks another projects folder (設定's 新專案預設位置), left in
@@ -149,8 +150,9 @@ class Cards(QListWidget):
 
 
 class ProjectManager(QDialog):
-    def __init__(self, parent, location, recent=(), current=None):
-        """current: the project open in the editor (it is not deleted, moved or renamed here)."""
+    def __init__(self, parent, location, recent=(), current=None, close_current=None):
+        """current: the project open in the editor (it is not deleted, moved or renamed here). close_current: given while
+        the editor has a project open, closes it; returns whether it did (關閉目前專案)."""
         super().__init__(parent)
         self.setWindowTitle(tr("專案管理器"))
         self.resize(900, 620)
@@ -161,6 +163,7 @@ class ProjectManager(QDialog):
         if last and os.path.isdir(last) and self.inside(last):
             self.folder = last
         self.current = os.path.abspath(current) if current else None
+        self.close_current = close_current
         self.choice = None
         self.moved, self.removed = [], []
         self.new_location = None                    # ✎: another projects folder was picked
@@ -224,13 +227,16 @@ class ProjectManager(QDialog):
         folder.clicked.connect(self.make_folder)
         browse = QPushButton(tr("開啟其他專案…"))
         browse.clicked.connect(lambda: self._done(("browse",)))
+        self.close_btn = QPushButton(tr("關閉目前專案"))
+        self.close_btn.setVisible(close_current is not None)
+        self.close_btn.clicked.connect(self.close_open_project)
         self.open_btn = QPushButton(tr("開啟"))
         self.open_btn.setDefault(True)
         self.open_btn.setEnabled(False)
         self.open_btn.clicked.connect(lambda: self.list.currentItem() and self._activated(self.list.currentItem()))
         close = QPushButton(tr("關閉"))
         close.clicked.connect(self.reject)
-        for b in (new, folder, browse):
+        for b in (new, folder, browse, self.close_btn):
             bottom.addWidget(b)
         bottom.addStretch(1)
         bottom.addWidget(self.open_btn)
@@ -445,6 +451,15 @@ class ProjectManager(QDialog):
         self.choice = choice
         self.accept()
 
+    def close_open_project(self):
+        """關閉目前專案: the editor closes it (asking about unsaved changes); the manager stays, and it can now be
+        renamed, moved or deleted."""
+        if self.close_current is None or not self.close_current():
+            return
+        self.close_current = self.current = None
+        self.close_btn.hide()
+        self.refresh()                       # (saved just now: its time and thumbnail)
+
     # -- file operations --------------------------------------------------------------------------
     def _is_open(self, path):
         if not self.current:
@@ -454,7 +469,7 @@ class ProjectManager(QDialog):
 
     def _refuse_open(self, path):
         if self._is_open(path):
-            QMessageBox.information(self, tr("專案管理器"), tr("這個專案正在編輯中：先關掉它（開啟別的專案）再做這件事。"))
+            QMessageBox.information(self, tr("專案管理器"), tr("這個專案正在編輯中：先關閉它（下面的「關閉目前專案」）再做這件事。"))
             return True
         return False
 

@@ -443,7 +443,17 @@ class Worker(QObject):
                     self.failed.emit(tr("RAM 預覽：{name}: {exc}").format(name=type(exc).__name__, exc=exc))
                 continue
             try:
-                if new:
+                if new and new[0] is None:                      # (the project was closed: nothing to show or hear)
+                    self.view = self.mixer = None
+                    self.cache.clear()
+                    self.readers.close()
+                    self.readers = videoreader.Readers()
+                    self.length = self.pos = 0
+                    self.stat = self.recent = self.real_fps = self.filling = None
+                    self.asked, self.prefetch, self.rough, self.fill_pending = [], None, False, False
+                    want = None
+                    self._send_bar(force=True)
+                elif new:
                     view, cache = new
                     first = self.view is None
                     self.view = view

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QDockWidget, QHBoxLayout, QLabel, Q
                                QStackedWidget, QTabBar, QTabWidget, QWidget)
 
 from ..i18n import N_, tr
-from . import appevents, icons
+from . import appevents, escapekey, icons
 
 STATE_VERSION = 1
 LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
@@ -292,8 +292,8 @@ class Panels(QObject):
         # a click in a panel, or the pointer coming into it (as Blender: the area under the pointer is the one in use)
         if e.type() in (QEvent.MouseButtonPress, QEvent.Enter) and isinstance(obj, QWidget):
             if e.type() == QEvent.Enter and (QApplication.mouseButtons() != Qt.NoButton or QApplication.activePopupWidget() is not None
-                                             or QApplication.activeModalWidget() is not None):
-                return False                       # (a drag, a menu or a dialog going on)
+                                             or QApplication.activeModalWidget() is not None or escapekey.typing() is not None):
+                return False                       # (a drag, a menu, a dialog or typing going on)
             w = obj
             while w is not None and not isinstance(w, Dock):
                 w = w.parentWidget()

@@ -13,7 +13,8 @@ import sys
 import shiboken6
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QPlainTextEdit, QTextEdit
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QGraphicsProxyWidget, QGraphicsView, QLineEdit,
+                               QPlainTextEdit, QTextEdit)
 
 from . import appevents
 
@@ -28,6 +29,20 @@ def is_field(w):
     if isinstance(w, (QPlainTextEdit, QTextEdit)):
         return not w.isReadOnly()
     return False
+
+
+def typing():
+    """The widget with the focus when words or a number are being typed in it, else None. For a field inside a graphics view
+    (a node's words) that is the view."""
+    w = QApplication.focusWidget()
+    inner = w
+    if isinstance(w, QGraphicsView) and w.scene() is not None:
+        item = w.scene().focusItem()
+        if isinstance(item, QGraphicsProxyWidget) and item.widget() is not None:
+            inner = item.widget().focusWidget() or item.widget()
+    if isinstance(inner, QComboBox):
+        return w if inner.isEditable() else None
+    return w if inner is not None and is_field(inner) else None
 
 
 def leave(w):

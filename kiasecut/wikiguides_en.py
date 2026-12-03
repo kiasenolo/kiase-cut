@@ -242,7 +242,7 @@ Drag one onto the timeline or double-click to add it. With it selected, "Object 
 <li>Pictures, videos and compounds have a dot inside each corner; drag it inwards to round the corners (Shift: all four together). Double-click a dot to type that corner's value (Shift+double-click for all four).</li>
 <li>Right-clicking the preview gives common actions: convert to path, edit path, path operations, flip, and rulers and grid lines on and off.</li>
 <li>To adjust a mask in the preview, press "Edit mask" in the Mask panel (or Shift+M). While it is on, dragging moves the mask, its squares scale it, the dot rotates it and the arrow changes the feather, and the clip itself does not move. Press it again, select another clip or close the Mask panel to return to normal dragging. With the panel open but the button off, dragging still moves the clip.</li>
-<li>The preview, timeline and node editor take the keyboard focus as soon as the mouse is over them (except while you are typing); no click needed.</li>
+<li>The preview, timeline and node editor take the keyboard focus as soon as the mouse is over them; no click needed. While you are typing in a field (words or numbers) the focus stays in it wherever the mouse goes, until you press Esc or click outside the field.</li>
 <li>For rulers, guides, grid lines and Alt measuring see "[[guide:design|Rulers, alignment and design tools]]"; for drawing paths see "[[guide:pen|The pen and paths]]".</li>
 </ul>
 <h3>The Properties panel</h3>

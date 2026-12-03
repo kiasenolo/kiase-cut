@@ -1389,6 +1389,8 @@ class MainWindow(QMainWindow):
         appevents.watch(self, (QEvent.ShortcutOverride,), self.eventFilter)
         appevents.watch(self, (QEvent.ShortcutOverride,), self._global_undo_keys, first=True)
         appevents.watch(self, (QEvent.Enter,), self._hover_focus)
+        appevents.watch(self, (QEvent.MouseButtonPress,), self._click_out_of_field)
+        appevents.watch(self, (QEvent.KeyPress,), self._esc_out_of_field)
         appevents.watch(self, (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseMove, QEvent.Wheel,
                                QEvent.KeyPress, QEvent.TouchBegin, QEvent.TouchUpdate), self._note_input, first=True)
         appevents.watch(self, (QEvent.ShortcutOverride, QEvent.KeyPress), self._tab_key)
@@ -1427,21 +1429,24 @@ class MainWindow(QMainWindow):
         return False
 
     def _hover_focus(self, obj, e):
-        """The panel under the mouse has the keyboard focus (as Hyprland's focus follows mouse, and Blender's areas): when the
-        pointer comes into another panel, a field still holding the focus in the one it left lets go (a number or text being
-        edited is kept as it is) and the new panel takes it - the preview, timeline and node editor themselves, any other panel
-        by its own first widget that takes focus, else nobody holds it and the keys are the window's."""
-        if not isinstance(obj, QWidget) or not obj.isVisible() or QApplication.mouseButtons() or QApplication.activePopupWidget() \
-                or QApplication.activeModalWidget() is not None:
+        """The panel under the mouse has the keyboard focus (as Hyprland's focus follows mouse, and Blender's areas) - except
+        while words or a number are being typed: the field keeps it wherever the pointer goes, until Esc or a click outside."""
+        if not isinstance(obj, QWidget) or not obj.isVisible() or QApplication.mouseButtons() or QApplication.activePopupWidget()                 or QApplication.activeModalWidget() is not None or escapekey.typing() is not None:
             return False
+        self._focus_panel(obj)
+        return False
+
+    def _focus_panel(self, obj):
+        """The focus to the panel obj is in, when it is not there yet: the preview, timeline and node editor themselves, any
+        other panel by its own first widget that takes focus, else nobody holds it and the keys are the window's."""
         dock = obj
         while dock is not None and not isinstance(dock, QDockWidget):
             dock = dock.parentWidget()
         if dock is None or obj.window() is not QApplication.activeWindow():
-            return False
+            return
         w = QApplication.focusWidget()
         if w is not None and (w is dock or dock.isAncestorOf(w)):
-            return False                                    # (it is in this panel already)
+            return                                          # (it is in this panel already)
         if w is not None:
             w.clearFocus()
         inner = dock.widget()
@@ -1453,7 +1458,37 @@ class MainWindow(QMainWindow):
             if target.focusPolicy() == Qt.NoFocus:
                 target.setFocusPolicy(Qt.ClickFocus)
             target.setFocus(Qt.MouseFocusReason)
+
+    def _click_out_of_field(self, obj, e):
+        """A click outside the field being typed in leaves it - on something that takes no focus too (the preview's bars, a
+        panel's empty space, a label). The menus and the Android bar keep it: their copy / paste are for the field."""
+        if not isinstance(obj, QWidget) or QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
+            return False
+        w = escapekey.typing()                              # (Qt has moved the focus already when what is clicked takes it)
+        if w is None or obj is w or w.isAncestorOf(obj)                 or obj.window() is w.window() and w.rect().contains(w.mapFromGlobal(e.globalPosition().toPoint())):
+            return False
+        o = obj
+        while o is not None:
+            if isinstance(o, (QMenuBar, QMenu, androidbar.AndroidBar)):
+                return False
+            o = o.parentWidget()
+        w.clearFocus()
+        self._focus_panel(obj)
         return False
+
+    def _esc_out_of_field(self, _obj, e):
+        """After Esc has left a field (escapekey) the panel under the mouse takes the focus, without the mouse having to leave
+        it and come back."""
+        if e.key() == Qt.Key_Escape and not e.modifiers() and escapekey.typing() is not None:
+            QTimer.singleShot(20, self._focus_under_mouse)          # (after the field was left)
+        return False
+
+    def _focus_under_mouse(self):
+        under = QApplication.widgetAt(QCursor.pos())
+        if under is None or escapekey.typing() is not None or QApplication.mouseButtons() or QApplication.activePopupWidget()                 or QApplication.activeModalWidget() is not None:
+            return
+        self.panels.eventFilter(under, QEvent(QEvent.Enter))        # (that panel is the one in use again too)
+        self._focus_panel(under)
 
     def _global_undo_keys(self, obj, e):
         """復原 / 重做 are global: a field takes Ctrl+Z / Ctrl+Y only while it has something of its own to undo / redo (the words being

@@ -204,7 +204,7 @@ class Sync(Base):
         plan = library.external_media(self.proj, self.root)
         self.assertEqual(len(plan), 2)
         self.assertEqual(sorted(os.path.relpath(v, self.root + "/Media").replace("\\", "/") for v in plan.values()),
-                         ["匯入的素材/e.png", "素材/e.png"])
+                         ["e.png", "素材/e.png"])          # (a clip's file the library has not: Media itself)
         done = library.collect(plan)
         for src, dst in done.items():
             library.retarget(self.proj, src, dst)
@@ -213,7 +213,7 @@ class Sync(Base):
         self.assertEqual(library.external_count(self.proj, self.root), 0)
         self.assertTrue(all(os.path.exists(k["media"]["path"]) for k in project.all_clips(self.proj)))
         names = sorted(f["name"] for f in library.lib(self.proj)["folders"])
-        self.assertEqual(names, ["匯入的素材", "素材"])
+        self.assertEqual(names, ["素材"])
         self.assertEqual(len(library.lib(self.proj)["items"]), 2)     # both are in the mirror now
 
 

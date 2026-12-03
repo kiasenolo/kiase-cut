@@ -1311,7 +1311,6 @@ TEXTS = {
     "name|模型": "Model",
     "{name} 副本": "{name} copy",
     "剪映草稿": "Jianying draft",
-    "匯入的素材": "Imported media",
     "參數架": "Parameter rack",
     "夢幻光暈": "Dreamy glow",
     "復古錄影帶": "Retro videotape",

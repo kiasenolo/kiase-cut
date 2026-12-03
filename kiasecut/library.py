@@ -193,20 +193,17 @@ def add_files(proj, paths, to_folder=None, probes=None, reuse=False):
     return added
 
 
-def add_from_project(proj, folder_name=None):
+def add_from_project(proj):
     """Fill the library with the media a project already uses (after importing a draft)."""
     seen = {it["path"] for it in lib(proj)["items"]}
-    f = None
     for c in project.all_clips(proj):
         m = c.get("media")
         if not m or m["path"] in seen or in_user_library(m["path"]):
             continue
         seen.add(m["path"])
-        if f is None:
-            f = add_folder(proj, folder_name or tr("匯入的素材"))
         kind = "audio" if c["type"] == "audio" else ("image" if c["type"] == "image" else "video")
         lib(proj)["items"].append({"id": _id("m"), "name": os.path.basename(m["path"]), "path": m["path"],
-                                   "folder": f["id"], "kind": kind, "width": m.get("width"),
+                                   "folder": None, "kind": kind, "width": m.get("width"),
                                    "height": m.get("height"), "duration_us": m.get("duration_us")})
 
 
@@ -542,11 +539,11 @@ def _outside(proj, root):
     each path once."""
     mroot = norm(mroot_of(root))
     todo = [(it["path"], folder_rel(proj, it["folder"]) if it.get("folder") else "") for it in lib(proj)["items"]]
-    todo += [(c["media"]["path"], assets.FOLDER if c.get("asset") or c.get("viz") else "匯入的素材")      # (drawn here: back in 內建素材)
+    todo += [(c["media"]["path"], assets.FOLDER if c.get("asset") or c.get("viz") else "")      # (drawn here: back in 內建素材)
              for c in project.all_clips(proj) if c.get("media")]
     solids = [c.get("solid") or {} for c in project.all_clips(proj)]
     todo += [(s["model"], assets.FOLDER) for s in solids if s.get("model")]
-    todo += [(s["surface"], "匯入的素材") for s in solids if s.get("surface")]
+    todo += [(s["surface"], "") for s in solids if s.get("surface")]
     out = {}
     for path, rel in todo:
         path = slash(path or "")

@@ -495,7 +495,7 @@ MAX_SLICES = 16                             # a particle system in a 3D 場景 i
 class GLRenderer(render.Renderer):
     """render.Renderer's pictures, composited on the GPU (same interface)."""
 
-    window = None                      # (w, h, (x0, y0, x1, y1)) of the layer whose effects only work out that part (a static_live compound)
+    window = None                      # (w, h, (x0, y0, x1, y1)) of the layer in which a clip's last effect only works out that part (a static_live compound)
 
     def __init__(self, video_frame=None, cache_limit=600, shared=False):
         super().__init__(video_frame, cache_limit)
@@ -1103,7 +1103,8 @@ class GLRenderer(render.Renderer):
                     gl.release(snap)
                     self.outer = (held, under)
                 window, self.window = self.window, None
-                if vis is full:
+                # (only when nothing reads the layer from further off afterwards: no effect of the clip's own, no 濾鏡片段 in it)
+                if vis is full and not project.visual_effects(c, True) and not any(q["type"] == "filter" for tr_ in comp["tracks"] for q in tr_["clips"]):
                     sx, sy = k / fit, k / fit
                     px = 0.05 * max(shown.width(), shown.height()) * sx + 64
                     self.window = (held.w, held.h, ((shown.left() - vis.left()) * sx - px, (shown.top() - vis.top()) * sy - px,
@@ -1173,6 +1174,13 @@ class GLRenderer(render.Renderer):
             self.gl_matte_ghost(tgt, c.get("mask"), t, disp, world, fps, self.matte_preview.get("opacity", 0.4))
 
     def gl_matte(self, mask, t, disp, world, fps):
+        window, self.window = self.window, None                 # (placed by its own mask: drawn whole)
+        try:
+            return self._gl_matte(mask, t, disp, world, fps)
+        finally:
+            self.window = window
+
+    def _gl_matte(self, mask, t, disp, world, fps):
         """(layer, give it back after) with a compound mask's picture (see render.matte_image),
         or None for other masks."""
         comp = self.matte_compound(mask, t)
@@ -1243,7 +1251,11 @@ class GLRenderer(render.Renderer):
         if lay is None:
             lay = Layer(self.gl, max(1, math.ceil(cw * k)), max(1, math.ceil(ch * k)))
             lay.fbo.clear(0.0, 0.0, 0.0, 0.0)
-            self.gl_tracks(lay, QTransform.fromScale(k, k), comp["tracks"], cw, ch, fps, 0, k)
+            window, self.window = self.window, None             # (kept and read from anywhere: drawn whole)
+            try:
+                self.gl_tracks(lay, QTransform.fromScale(k, k), comp["tracks"], cw, ch, fps, 0, k)
+            finally:
+                self.window = window
             while self.gl_stills and (len(self.gl_stills) >= 24 or sum(v.bytes for v in self.gl_stills.values()) + lay.bytes > TEX_CACHE_BYTES):
                 self.gl_stills.pop(next(iter(self.gl_stills))).release()
         self.gl_stills[key] = lay
@@ -1254,6 +1266,15 @@ class GLRenderer(render.Renderer):
         with the result (lay itself when nothing ran, else a new one the caller gives back).
         look: what lay's picture is (looks_of), when it can be told. start: where the clip begins on
         its level's timeline (what a node effect that follows a sound reads at start + t)."""
+        # (self.window is for the last effect alone: what the others work out - and what is drawn for them, the
+        # pictures and node sources they read - a later one may read from anywhere)
+        window, self.window = self.window, None
+        try:
+            return self._gl_chain(window, list(effects), lay, t, duration, fps, world, disp, ppu, look, start)
+        finally:
+            self.window = window
+
+    def _gl_chain(self, window, effects, lay, t, duration, fps, world, disp, ppu, look, start):
         gl = self.gl
         inv, _ = world.inverted()
         cur = lay
@@ -1282,7 +1303,7 @@ class GLRenderer(render.Renderer):
                     sources[name] = (pic[0].tex, render.source_map(src, t, disp, world, cur.w, cur.h))
                     if any(q.name == name and q.type == "float" for q in d.params):
                         vals[name + fx.RANGE_MIN], vals[name + fx.RANGE_MAX] = fx.source_range(src, vals.get(name, 0.0), t)
-            gl.fx.window = self.window[2] if self.window and self.window[:2] == (cur.w, cur.h) else None      # (a picture that is more than shows: only the part that shows is worked out)
+            gl.fx.window = window[2] if window and e is effects[-1] and window[:2] == (cur.w, cur.h) else None      # (a picture that is more than shows: only the part that shows is worked out)
             try:
                 out = gl.fx.run_tex(d, vals, cur.tex, cur.w, cur.h, time=t / US,
                                     progress=min(1.0, max(0.0, t / max(1, duration))), frame=max(0, round(t * fps / US)),

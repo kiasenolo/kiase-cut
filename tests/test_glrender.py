@@ -597,6 +597,45 @@ class GpuMatchesCpu(unittest.TestCase):
         self.assertLessEqual(float(np.abs(pixels(self.gpu.render(copy.deepcopy(turn), 30, W, H))
                                           - pixels(self.gpu.render(copy.deepcopy(turn), 0, W, H))).mean()), 1.0)
 
+    def test_what_a_scroll_reads_in_a_big_static_clip_is_worked_out_whole(self):
+        """Only the clip's last effect keeps to the part that shows: a still drawn on the way (its pictures' 陰影) and
+        an effect before a 滾動 are read from anywhere in the strip (they lost every picture outside that part)."""
+        strip_w = 4 * W
+        picture = self.bg(transform=dict(tf(scale=4.0), scale_y=1.0, shadow_on=True, shadow_opacity=1.0,
+                                         shadow_x=0.0, shadow_y=0.0, shadow_blur=8.0))
+        scroll = fx.new_effect("builtin:scroll", "e8")
+        scroll["params"].update(speed_x=float(strip_w) / 2, loop=True)        # (a second on: half the strip away)
+
+        def strip(clips):
+            return {"name": "s", "width": strip_w, "height": H, "static": True, "duration_us": 2 * S,
+                    "tracks": [{"id": "i0", "kind": "video", "name": "v", "clips": clips}]}
+
+        def held(comp, **more):
+            return dict({"id": "n", "type": "compound", "name": "n", "start_us": 0, "duration_us": 30 * S,
+                         "source_start_us": 0, "compound_id": "kn", "compound": comp, "transform": tf()}, **more)
+
+        nested = held(strip([picture]), effects=[scroll])                       # (a still with a shadowed picture, scrolled)
+        chained = dict(copy.deepcopy(picture), duration_us=30 * S,              # (an effect, then the scroll)
+                       effects=[fx.new_effect("builtin:hue_cycle", "e9"), scroll])
+        real = type(self.gpu.gl.fx)._chain
+        for name, inner in (("still", nested), ("chain", chained)):
+            outer = held(strip([inner]), static_live=True)
+            outer["transform"] = tf(scale=4.0)                                  # (at 1:1: a quarter of it shows)
+            got = {}
+            for how in ("window", "whole"):
+                if how == "whole":
+                    type(self.gpu.gl.fx)._chain = lambda fx_, *a, **k: (setattr(fx_, "window", None), real(fx_, *a, **k))[1]
+                try:
+                    with self.gpu.gl.ctx:
+                        while self.gpu.gl_stills:
+                            self.gpu.gl_stills.popitem()[1].release()
+                    got[how] = pixels(self.gpu.render(self.view([], [copy.deepcopy(outer)]), 30, W, H))
+                finally:
+                    type(self.gpu.gl.fx)._chain = real
+            self.assertEqual(self.gpu.errors, [], name)
+            self.assertGreater(float(got["whole"].mean()), 20.0, name)
+            self.assertLessEqual(float(np.abs(got["window"] - got["whole"]).mean()), 0.5, name)
+
     def test_a_static_strip_is_drawn_at_the_size_it_is_shown_up_to_the_cards_textures(self):
         if int(self.gpu.gl.ctx.info["GL_MAX_TEXTURE_SIZE"]) < 16384:
             self.skipTest("small textures here")

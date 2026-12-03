@@ -1232,7 +1232,7 @@ class Engine:
     compositor's own is shared: glrender.py)."""
 
     def __init__(self, mgl=None, ctx=None):
-        self.window = None                    # (x0, y0, x1, y1) px of the full-size pictures: the passes draw only there (the rest of it is read, not drawn: glrender's static_live compounds)
+        self.window = None                    # (x0, y0, x1, y1) px of the full-size result: the last pass draws only there (glrender's static_live compounds)
         self.scene = None                     # (16 numbers of a mat4 by columns, focal px) while a particle system is drawn in a 3D 場景 (camera.scene_matrix)
         self.overscan = None                  # (scale, offset) of the pictures read and of the one drawn, while a node effect with 延伸範圍 runs (nodegraph._evaluate)
         if ctx is None:
@@ -1519,7 +1519,7 @@ class Engine:
                     pr.put(name, v)
             dst_fbo.use()
             self.ctx.viewport = (0, 0, tw, th)
-            part = self.window if self.window and (tw, th) == (w, h) else None
+            part = self.window if self.window and (tw, th) == (w, h) and i == d.passes - 1 else None      # (the passes before are read around it)
             if part:
                 x0, y0 = max(0, int(part[0])), max(0, int(part[1]))
                 dst_fbo.scissor = (x0, y0, max(1, min(tw, int(math.ceil(part[2]))) - x0), max(1, min(th, int(math.ceil(part[3]))) - y0))

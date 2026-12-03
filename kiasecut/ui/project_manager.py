@@ -67,6 +67,7 @@ def order(paths, how, projects=False):
 from .menukeys import Menu
 
 CARD = QSize(240, 135)
+WHEEL_STEP = 30                 # px of the cards' single step: a notch of the wheel moves three of them
 KIND = Qt.UserRole + 1          # "project", "folder" or "up" (the folder above)
 
 
@@ -202,6 +203,7 @@ class ProjectManager(QDialog):
         self.list.setMovement(QListView.Snap)
         self.list.setWordWrap(True)
         self.list.setUniformItemSizes(True)
+        self.list.verticalScrollBar().setSingleStep(WHEEL_STEP)      # (Qt's own is a good part of a card: far too fast)
         self.list.itemActivated.connect(self._activated)
         self.list.currentItemChanged.connect(
             lambda cur, _old: self.open_btn.setEnabled(cur is not None and cur.data(KIND) == "project"))

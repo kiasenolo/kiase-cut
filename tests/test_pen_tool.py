@@ -1,6 +1,10 @@
 """The pen tool: path assets (nodes stored across their box), drawing a path, editing its nodes."""
+import copy
 import os
+import shutil
 import sys
+import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -378,6 +382,75 @@ class DoubleClickDrawing(unittest.TestCase):
         self.assertEqual(len(self.done), 1)
         self.assertTrue(self.done[0][0]["closed"])
         self.assertEqual(smooth(self.done[0][0]["nodes"]), [False] * 3)
+
+
+class LiveWhileDragging(unittest.TestCase):
+    """The clip itself follows a node drag (the window draws it so), the project only on release."""
+
+    def setUp(self):
+        from kiasecut import library, project, workspace
+        from kiasecut.ui.main_window import MainWindow
+        tmp = library.norm(tempfile.mkdtemp(prefix="penlive-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        file = tmp + "/one/one.kiasecut.json"
+        os.makedirs(tmp + "/one")
+        p = project.new(640, 360, 30)
+        workspace.ensure_info(p, file)
+        sq = [{"nodes": [[x, y, 0, 0, 0, 0] for x, y in ((220, 80), (420, 80), (420, 280), (220, 280))], "closed": True}]
+        params = assets.path_params(sq)[0]
+        path = assets.store(workspace.media_dir(tmp + "/one"), params)
+        c = library.place_item(p, assets.item(params, path), None, 0)
+        c["asset"], self.cid = params, c["id"]
+        workspace.save(p, file, backup=False)
+        self.win = MainWindow()
+        self.addCleanup(self.win.close)
+        self.addCleanup(lambda: setattr(self.win, "dirty", False))
+        self.assertTrue(self.win.open_path(file))
+        self.wait()
+        self.win.timeline.set_selection({self.cid}, self.cid)
+        self.win.refresh_inspector()
+        self.win.push_view()
+        self.wait()
+        self.win.preview.resize(1000, 600)
+        self.assertTrue(self.win.preview.pen_edit())
+        self.before = copy.deepcopy(self.asset(self.win.proj))
+
+    def wait(self, s=0.4):
+        end = time.monotonic() + s
+        while time.monotonic() < end:
+            APP.processEvents()
+            time.sleep(0.01)
+
+    def asset(self, level):
+        return edit.find(level, self.cid)[1]["asset"]
+
+    def drag(self):
+        pv = self.win.preview
+        at = pv.pen["paths"][0]["nodes"][0][:2]
+        mouse(pv, "press", at)
+        mouse(pv, "move", (at[0] - 80, at[1]), mods=Qt.ControlModifier)
+        self.wait(0.1)
+        return at
+
+    def test_the_clip_follows_and_one_edit_is_made(self):
+        w, pv, before = self.win, self.win.preview, self.before
+        at = self.drag()
+        self.assertAlmostEqual(self.asset(w.player.worker.view)["w"], before["w"] + 80, delta=1)
+        self.assertEqual(self.asset(w.proj), before)                       # (not an edit yet)
+        mouse(pv, "move", (at[0] - 120, at[1]), mods=Qt.ControlModifier)
+        self.wait(0.1)
+        self.assertAlmostEqual(self.asset(w.player.worker.view)["w"], before["w"] + 120, delta=1)
+        mouse(pv, "release", (at[0] - 120, at[1]), mods=Qt.ControlModifier)
+        self.wait()
+        self.assertAlmostEqual(self.asset(w.proj)["w"], before["w"] + 120, delta=1)
+        self.assertAlmostEqual(self.asset(w.player.worker.view)["w"], before["w"] + 120, delta=1)
+
+    def test_ended_in_the_middle_of_a_drag(self):
+        self.drag()
+        self.win.preview.pen_end()
+        self.wait()
+        self.assertEqual(self.asset(self.win.proj), self.before)
+        self.assertEqual(self.asset(self.win.player.worker.view)["w"], self.before["w"])
 
 
 class Booleans(unittest.TestCase):

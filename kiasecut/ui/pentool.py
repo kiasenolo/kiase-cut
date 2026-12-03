@@ -14,7 +14,7 @@ selects all. Handles: drag one (a smooth point keeps its handles in line, Alt br
 Alt+click or a double click on a point toggles corner / smooth (all selected ones). Ctrl+click on the end of an open path goes on drawing from it
 (a click on the first point closes it, on the end of another open path joins the two), Shift+click on empty space starts a
 new part. Enter / Esc end the drawing, then the tool; a click on another clip ends it and picks that clip. Every change is one
-edit (paramsCommitted, group "multi": the paths, the frame they fill and where it sits).
+edit (paramsCommitted, group "multi": the paths, the frame they fill and where it sits); a drag shows live (paramsLive).
 
 A 路徑 mask (masks.PATH) is drawn and edited the same way in mask mode (the 遮罩 tab open): P with a clip whose mask is not a
 path draws a new one (maskPathDrawn: the parts across the clip, 0 - 1), P or Enter on one whose mask is a path edits its
@@ -328,6 +328,9 @@ class PenMixin:
         return True
 
     def pen_end(self):
+        d = self.pen["drag"] if self.pen is not None else None
+        if d is not None and d.get("live"):             # (ended in the middle of a drag: what it showed is put back)
+            self.grabCancelled.emit()
         self.pen = None
         self.guides = []
         self.unsetCursor()
@@ -438,20 +441,24 @@ class PenMixin:
             self.penFinished.emit(paths)
 
     def _pen_commit(self):
-        """An edited path as one edit: its paths in the clip's own frame, the frame they fill and where it sits (a 路徑 mask:
-        its parts across the mask's frame)."""
+        """An edited path as one edit (see _pen_values)."""
+        got = self._pen_values()
+        if got:
+            self.paramsCommitted.emit(self.pen["box"].clip["id"], *got)
+
+    def _pen_values(self):
+        """(group, values) of the path being edited: its paths in the clip's own frame, the frame they fill and where it sits
+        (a 路徑 mask: its parts across the mask's frame); None when there is nothing to write."""
         pen = self.pen
         box = pen["box"]
         if pen.get("mask"):
             xf, fw, fh = self.mask_frame(box)
             got = self._across([s for s in pen["paths"] if len(s["nodes"]) >= 2], xf, fw, fh)
-            if got:
-                self.paramsCommitted.emit(box.clip["id"], "mask", {"paths": got})
-            return
+            return ("mask", {"paths": got}) if got else None
         inv, ok = box.xf().inverted()
         paths = [s for s in pen["paths"] if len(s["nodes"]) >= 2]
         if not ok or not paths:
-            return
+            return None
         local = []
         for sub in paths:
             nodes = []
@@ -463,9 +470,8 @@ class PenMixin:
             local.append({"nodes": nodes, "closed": sub["closed"]})
         params, (cx, cy) = assets.path_params(local)
         centre = box.xf().map(QPointF(cx, cy))
-        self.paramsCommitted.emit(box.clip["id"], "multi", {
-            "asset": {"paths": params["paths"], "w": params["w"], "h": params["h"]},
-            "transform": {"x": box.x_at(centre.x()), "y": box.y_at(centre.y())}})
+        return "multi", {"asset": {"paths": params["paths"], "w": params["w"], "h": params["h"]},
+                         "transform": {"x": box.x_at(centre.x()), "y": box.y_at(centre.y())}}
 
     # -- snapping -------------------------------------------------------------------------------------------------------
     def _pen_snap(self, pt, mods, skip=()):
@@ -670,6 +676,11 @@ class PenMixin:
                 r = math.hypot(dx, dy)
                 dx, dy = r * math.cos(ang), r * math.sin(ang)
             set_handle(n, d["which"], dx, dy, d["mirror"] and not alt)
+        if pen["edit"] is not None:                                 # the clip is drawn as it will be (not an edit yet)
+            got = self._pen_values()
+            if got:
+                d["live"] = True
+                self.paramsLive.emit(pen["box"].clip["id"], *got)
         self.update()
 
     def pen_release(self, e):

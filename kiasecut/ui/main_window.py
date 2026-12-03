@@ -3646,7 +3646,7 @@ class MainWindow(QMainWindow):
         elif group.startswith("fxsrc:"):
             label = tr("效果來源位置")
         elif group == "multi":                          # a built-in asset or a 文字框 resized: size and place
-            label = tr("編輯路徑") if "nodes" in (values.get("asset") or {}) else tr("調整大小")
+            label = tr("編輯路徑") if "paths" in (values.get("asset") or {}) else tr("調整大小")
         elif group.startswith("fx:"):
             label = tr("效果控制點")
         elif group == "asset":

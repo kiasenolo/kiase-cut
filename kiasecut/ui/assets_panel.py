@@ -69,6 +69,7 @@ def text_thumbnail(key):
 
 
 SCENE_CAT = ("scene3d", "3D")                   # (a 3D 場景: a compound with a camera)
+TEST_CAT = ("test", N_("測試用圖片"))             # (assets.TEST_PICTURES: drawn by hand, to try things on)
 VIZ_CAT = ("viz", "Audio Visualizer")           # (after the presets: drawn from sound, not from colours)
 
 
@@ -567,6 +568,28 @@ class AssetsPanel(QWidget):
         blay.addWidget(head)
         blay.addWidget(lst)
         self.lists[VIZ_CAT[0]] = lst
+        head = QLabel(tr(TEST_CAT[1]))
+        head.setStyleSheet("font-weight: bold; margin-top: 4px;")
+        lst = AssetList(self)
+        lst.itemDoubleClicked.connect(lambda it: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
+        lst.setContextMenuPolicy(Qt.CustomContextMenu)
+        lst.customContextMenuRequested.connect(lambda pos, l=lst: self._menu(l, pos))
+        for name in assets.TEST_PICTURES:
+            it = QListWidgetItem(name)
+            it.setData(ROLE_KEY, "test." + name)
+            it.setToolTip(tr("{name}（拿來試濾鏡、遮罩和節點的圖片）").format(name=name))
+            thumb = QPixmap(*THUMB)
+            thumb.fill(QColor("#222226"))                    # (some are see-through, and light)
+            picture = QImage(assets.test_thumb_source(name))
+            if not picture.isNull():
+                p = QPainter(thumb)
+                p.drawImage(0, 0, picture.scaled(*THUMB, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+                p.end()
+            it.setIcon(QIcon(thumb))
+            lst.addItem(it)
+        blay.addWidget(head)
+        blay.addWidget(lst)
+        self.lists[TEST_CAT[0]] = lst
         blay.addStretch(1)
         toggles = [list_toggle("assets", lst, QSize(*THUMB), QSize(THUMB[0] + 18, THUMB[1] + 34), QSize(*THUMB))
                    for lst in self.lists.values()]
@@ -638,6 +661,8 @@ class AssetsPanel(QWidget):
     def ident(self, key):
         if key.startswith("viz."):
             return "viz:" + key[4:]
+        if key.startswith("test."):
+            return assets.TEST_PREFIX + key[5:]
         if key.startswith("text."):
             return textpresets.ident(key[5:])
         if key.startswith("scene3d."):

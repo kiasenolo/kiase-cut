@@ -558,7 +558,8 @@ def _outside(proj, root):
     each path once."""
     mroot = norm(mroot_of(root))
     todo = [(it["path"], folder_rel(proj, it["folder"]) if it.get("folder") else "") for it in lib(proj)["items"]]
-    todo += [(c["media"]["path"], assets.FOLDER if c.get("asset") or c.get("viz") else "")      # (drawn here: back in 內建素材)
+    todo += [(c["media"]["path"], assets.FOLDER if c.get("asset") or c.get("viz")              # (the program's own: back in 內建素材)
+              or os.path.basename(os.path.dirname(c["media"]["path"])) == assets.FOLDER else "")
              for c in project.all_clips(proj) if c.get("media")]
     solids = [c.get("solid") or {} for c in project.all_clips(proj)]
     todo += [(s["model"], assets.FOLDER) for s in solids if s.get("model")]

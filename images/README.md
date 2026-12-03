@@ -4,6 +4,8 @@ The pictures drawn by hand (in Lunacy: `../images.free`) that the wiki's demos a
 (`tools/make_wiki_demos.py` reads `example-wiki-<name>.png`; the filter thumbnails are made over `example-filter.png`), and
 `image-not-found.png`, which the preview and exports show in place of a picture or video whose file is missing.
 
+`hq/` holds the same pictures at 3200 × 1800: the 內建素材 > 測試用圖片.
+
 © 2026 KIASENOLO. Licensed under [CC BY 4.0](../LICENSES/CC-BY-4.0.txt) — use, change and share
 them, also for money, as long as you credit "KIASENOLO" and say if you changed them.
 `https://creativecommons.org/licenses/by/4.0/`

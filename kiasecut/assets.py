@@ -44,6 +44,11 @@ from .i18n import tr
 
 FOLDER = ".內建素材"
 PREFIX = "asset:"
+TEST_PREFIX = "test:"                      # 測試用圖片: drawn by hand (images/hq/*.png), ordinary picture clips once placed
+TEST_PICTURES = ("example-filter", "example-wiki-scene", "example-wiki-scene2",     # (shown by these names, as the user has them)
+                 "example-wiki-badge", "example-wiki-mask", "image-not-found")
+TEST_SIZE = (3200, 1800)
+TEST_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images", "hq")
 CATEGORIES = [("solid", "純色"), ("gradient", "漸變色"), ("shape", "基礎形狀"), ("empty", "空物體"), ("particle", "粒子")]
 DEFAULT_COLORS = ("#ffffff", "#000000")
 SHAPE_PX = 400                             # a new shape's size on a 1080-high canvas
@@ -1067,13 +1072,45 @@ def item(p, path):
     return {"kind": "image", "name": name_of(p), "path": path, "width": w, "height": h}
 
 
+def test_source(name):
+    """The file of the test picture name, in the program's folder."""
+    return os.path.join(TEST_DIR, name + ".png")
+
+
+def test_thumb_source(name):
+    """What the panel's thumbnail of a test picture is made from: the small copy beside hq/ when there is one (quicker to read)."""
+    small = os.path.join(os.path.dirname(TEST_DIR), name + ".png")
+    return small if os.path.exists(small) else test_source(name)
+
+
+def test_item(media_dir, name):
+    """A library-item-like dict for placing test picture name, copied into media_dir/.內建素材
+    (so the project holds what it shows). OSError when it cannot be."""
+    with open(test_source(name), "rb") as fh:
+        data = fh.read()
+    d = os.path.join(media_dir, FOLDER)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, f"test-{name}-{hashlib.sha1(data).hexdigest()[:12]}.png")
+    if not os.path.exists(path):
+        with open(path + ".tmp", "wb") as fh:
+            fh.write(data)
+        os.replace(path + ".tmp", path)
+    return {"kind": "image", "name": name, "path": path.replace("\\", "/"), "width": TEST_SIZE[0], "height": TEST_SIZE[1]}
+
+
 def restore(clips, media_dir):
     """Draw again the asset files that are missing (a cleaned Media folder, a project copied
     without hidden files). Returns [(old path, new path)] of the clips that changed."""
     out = []
     for c in clips:
         p = c.get("asset")
-        if p and not os.path.exists((c.get("media") or {}).get("path") or ""):
+        was = (c.get("media") or {}).get("path") or ""
+        test = re.search(r"/" + re.escape(FOLDER) + r"/test-(.+)-[0-9a-f]{12}\.png$", was.replace("\\", "/"))
+        if test and test[1] in TEST_PICTURES and not os.path.exists(was):
+            new = test_item(media_dir, test[1])["path"]
+            out.append((was, new))
+            c["media"]["path"] = new
+        if p and not os.path.exists(was):
             new = store(media_dir, normalize(p))
             out.append((c["media"].get("path"), new))
             w, h = size_at(p, 0)

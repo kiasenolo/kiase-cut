@@ -4262,7 +4262,9 @@ class MainWindow(QMainWindow):
         is_pic = lambda path: bool(path) and os.path.splitext(path)[1].lower() in library.IMAGE_EXT
         if md.hasFormat(MEDIA_MIME):
             for iid in bytes(md.data(MEDIA_MIME)).decode("utf-8").split(","):
-                if iid.startswith("mu"):
+                if iid.startswith(assets.TEST_PREFIX):
+                    it = self.test_picture(iid)
+                elif iid.startswith("mu"):
                     it = self.ulib.find(iid)[1] if self.ulib else None
                 else:
                     it = next((i for i in library.lib(self.proj)["items"] if i["id"] == iid), None) if self.proj else None
@@ -4446,7 +4448,7 @@ class MainWindow(QMainWindow):
             for ident in idents:
                 if ident.startswith("cmp:"):
                     self.place_compound(ident[4:], tid, start)
-                elif ident.startswith((assets.PREFIX, "viz:", "scene3d:", textpresets.PREFIX)):
+                elif ident.startswith((assets.PREFIX, assets.TEST_PREFIX, "viz:", "scene3d:", textpresets.PREFIX)):
                     self.place_asset(ident, tid, start)
                 elif ident.startswith("m"):
                     self.place_media(ident, tid, start)
@@ -5342,6 +5344,18 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, tr("無法建立素材"), str(exc))
             return None
 
+    def test_picture(self, ident):
+        """The picture item of a 測試用圖片 ident, its file copied into the project; None when
+        there is nothing to make."""
+        name = ident[len(assets.TEST_PREFIX):]
+        if name not in assets.TEST_PICTURES or not self.ensure_project():
+            return None
+        try:
+            return assets.test_item(self.asset_media_dir(), name)
+        except OSError as exc:
+            QMessageBox.critical(self, tr("無法建立素材"), str(exc))
+            return None
+
     def viz_media(self):
         """The (empty) picture an Audio Visualizer clip stands on, in Media/.內建素材."""
         d = os.path.join(self.asset_media_dir(), assets.FOLDER)
@@ -5442,6 +5456,11 @@ class MainWindow(QMainWindow):
         if ident.startswith("viz:"):                       # an Audio Visualizer of the 內建素材 tab
             self.add_visualizer(ident[4:], track_id, start_us)
             return
+        if ident.startswith(assets.TEST_PREFIX):
+            it = self.test_picture(ident)
+            if it is not None:
+                self.apply("加入內建素材", lambda lvl: library.place_item(lvl, it, track_id or None, start_us), select=lambda c: c["id"])
+            return
         made = self.new_asset(ident)
         if made is None:
             return
@@ -5523,6 +5542,11 @@ class MainWindow(QMainWindow):
                 return
             params, path = made
             one = lambda root, level, k: edit.replace_media(level, k, assets.item(params, path), params)
+        elif ident.startswith(assets.TEST_PREFIX):
+            it = self.test_picture(ident)
+            if it is None:
+                return
+            one = lambda root, level, k: edit.replace_media(level, k, dict(it))
         elif ident.startswith("cmp:"):
             one = lambda root, level, k: edit.replace_with_compound(root, level, k, ident[4:])
         else:
@@ -7838,6 +7862,11 @@ class MainWindow(QMainWindow):
                 parsed = assets.parse(ident)
                 if parsed and parsed[0].cat == "shape":
                     found.append(("asset", {"key": parsed[0].key, "colors": parsed[1:3]}))
+                continue
+            if ident.startswith(assets.TEST_PREFIX):
+                it = self.test_picture(ident)
+                if it is not None:
+                    found.append(("image", self._node_media("image", it["path"], it)))
                 continue
             if ident.startswith("cmp:"):
                 comp = self.proj.get("compounds", {}).get(ident[4:])

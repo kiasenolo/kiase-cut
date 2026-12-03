@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtGui import QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from kiasecut import assets, curves, edit, library, project, svgimage  # noqa: E402
@@ -814,6 +815,31 @@ class VisualizerAssetTests(unittest.TestCase):
         md = lst.mimeData([lst.item(1)])
         self.assertEqual(bytes(md.data("application/x-kiasecut-media")).decode(), "viz:wave")
         panel.refresh()                                             # (the colours of the panel do not touch them)
+
+
+class TestPictureTests(unittest.TestCase):
+    """內建素材 > 測試用圖片: the hand drawn pictures."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_every_picture_is_there_and_draws(self):
+        for name in assets.TEST_PICTURES:
+            it = assets.test_item(self.dir, name)
+            self.assertEqual(os.path.basename(os.path.dirname(it["path"])), assets.FOLDER)
+            im = QImage(it["path"])
+            self.assertEqual((im.width(), im.height()), assets.TEST_SIZE, name)
+
+    def test_a_copy_that_was_lost_is_made_again(self):
+        p = proj()
+        c = library.place_item(p, assets.test_item(self.dir, "example-filter"), None, 0)
+        was = c["media"]["path"]
+        os.remove(was)
+        self.assertEqual(assets.restore([c], self.dir + "/other"), [(was, c["media"]["path"])])
+        self.assertTrue(os.path.exists(c["media"]["path"]))
 
 
 if __name__ == "__main__":

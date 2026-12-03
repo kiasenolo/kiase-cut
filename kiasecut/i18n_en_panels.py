@@ -564,6 +564,8 @@ TEXTS = {
         "Import a 3D model (.obj, .gltf, .glb): double-click or drag to the timeline and choose a file, or drag a model file into the window",
     "{name}（聽時間線上有聲音的軌道，或一個檔案；在屬性裡設定）": "{name} (listens to a track with sound, or a file; set it in the properties)",
     "在播放頭加入": "Add at playhead",
+    "測試用圖片": "Test pictures",
+    "{name}（拿來試濾鏡、遮罩和節點的圖片）": "{name} (a picture to try filters, masks and nodes on)",
     "asset|基礎形狀": "Shapes",
     "asset|漸變色": "Gradients",
     "asset|空物體": "Empties",

@@ -4,8 +4,21 @@ Jianying stores keyframe times relative to the material's time zero (clip start 
 source start); KiaseCut keeps them relative to the clip start.
 """
 import json
+import os
+import re
 
-from .. import curves, project
+from PIL import Image
+
+from .. import curves, edit, fx, project, textlayout
+
+# 剪映 writes a file it made inside the draft's folder (a 定格 still, say) with this in front
+DRAFT_DIR = re.compile(r"^##_draftpath_placeholder_[^#]*_##")
+DEFAULT_FPS = 30.0                  # older drafts name no frame rate
+# 混合模式, by the name the draft keeps
+MIX_MODES = {"正片叠底": "multiply", "滤色": "screen", "叠加": "overlay", "变暗": "darken", "变亮": "lighten",
+             "颜色减淡": "color_dodge", "颜色加深": "color_burn", "强光": "hard_light", "柔光": "soft_light"}
+BRIGHTNESS = 1.0                    # 亮度 added to a colour (0 - 1) at strength 1
+BLUR_PX = 80.0                      # 模糊 effect: blur radius px (1080-high) at strength 1
 
 
 def _kfs(seg):
@@ -13,9 +26,21 @@ def _kfs(seg):
             for k in seg.get("common_keyframes", []) if k.get("keyframe_list")}
 
 
+def _all_white(path):
+    """Whether the picture at path is opaque white all over."""
+    try:
+        with Image.open(path) as im:
+            return all(lo == 255 for lo, _ in im.convert("RGBA").getextrema())
+    except (OSError, ValueError):
+        return False
+
+
 class Importer:
-    def __init__(self, draft, remap=()):
+    def __init__(self, draft, remap=(), folder=""):
         self.d = draft
+        self.folder = folder.replace("\\", "/")
+        self._src = None
+        self.height = (draft.get("canvas_config") or {}).get("height", 1080)
         self.remap = list(remap)
         self.registry = {}
         self.warnings = []
@@ -38,10 +63,24 @@ class Importer:
 
     def _path(self, p):
         p = (p or "").replace("\\", "/")
+        p = DRAFT_DIR.sub(lambda m: self.folder, p)
         for old, new in self.remap:
             if p.startswith(old):
                 return new + p[len(old):]
+        if p and self.folder and not os.path.exists(p):
+            return self._kept().get(p.rsplit("/", 1)[-1].lower(), p)
         return p
+
+    def _kept(self):
+        """{file name: path} of the media kept for this draft in .SRC beside the drafts' folder, where a file whose
+        recorded place has gone (the drafts were moved) is looked for."""
+        if self._src is None:
+            home, name = os.path.split(self.folder.rstrip("/"))
+            self._src = {}
+            for base, _, files in os.walk(os.path.join(home, ".SRC", name)):
+                for f in files:
+                    self._src.setdefault(f.lower(), os.path.join(base, f).replace("\\", "/"))
+        return self._src
 
     def _id(self):
         self._n += 1
@@ -102,18 +141,95 @@ class Importer:
             "line_spacing": mat.get("line_spacing", 0.0),
             "italic_deg": mat.get("italic_degree", 0) if any(s.get("italic") for s in styles) else 0,
         }
+        line = (styles[0].get("strokes") or [None])[0]
+        if line and line.get("width", 0) > 0:
+            em = spec["size"] * textlayout.PX_PER_FONT_UNIT              # (1080-high canvas px)
+            spec.update(stroke_on=True, stroke_align="outside", stroke=round(line["width"] * em, 2),
+                        stroke_color=line.get("content", {}).get("solid", {}).get("color", [0, 0, 0])[:3])
         if len(styles) > 1:
             spec["styles"] = [{"range": s.get("range"), "size": s.get("size"), "color": col(s),
                                "font_path": s.get("font", {}).get("path")} for s in styles]
         return spec
 
+    def _effect(self, ref, **params):
+        e = fx.new_effect(ref, edit.new_effect_id())
+        e["params"].update(params)
+        return e
+
+    def _looks(self, c, refs, kfs, shift, draft):
+        """混合模式, 飽和度 and the 漸顯 / 漸隱 animations of a visual clip."""
+        effects, anims = self._mats(draft, "effects"), self._mats(draft, "material_animations")
+        saturation = None
+        for e in (effects[r] for r in refs if r in effects):
+            if e.get("type") == "mix_mode" and e.get("name") in MIX_MODES:
+                c["blend"] = MIX_MODES[e["name"]]
+            elif e.get("type") == "brightness":
+                if e.get("value"):
+                    c.setdefault("effects", []).append(
+                        self._effect("builtin:color_adjust", brightness=e["value"] * BRIGHTNESS))
+            elif e.get("type") == "saturation":
+                saturation = e.get("value", 0.0)
+            else:
+                self.warnings.append(f"{e.get('type')} {e.get('name') or ''} not imported")
+        if "KFTypeSaturation" in kfs or saturation:
+            sat = self._param(kfs, "KFTypeSaturation", saturation or 0.0, shift)         # -1 grey ... 0 as it is
+            if curves.is_animated(sat):
+                for k in sat["keys"]:
+                    k[1] += 1.0
+            else:
+                sat += 1.0
+            c.setdefault("effects", []).append(self._effect("builtin:color_adjust", saturation=sat))
+        if any(r in self._mats(draft, "hsl") for r in refs):
+            self.warnings.append("HSL adjustment not imported")
+        fade = {}
+        for a in (x for r in refs if r in anims for x in anims[r].get("animations", [])):
+            if a.get("name") in ("渐显", "渐隐"):
+                fade[a["type"]] = min(int(a.get("duration", 0)), c["duration_us"])
+            else:
+                self.warnings.append(f"animation {a.get('name')!r} not imported")
+        if fade:
+            op = c["transform"]["opacity"]
+            if curves.is_animated(op):
+                self.warnings.append("fade animation on a clip with opacity keyframes not imported")
+                return
+            n, fin, fout = c["duration_us"], fade.get("in", 0), fade.get("out", 0)
+            keys = {}
+            if fin:
+                keys.update({0: 0.0, fin: op})
+            if fout:
+                keys.setdefault(max(n - fout, 0), op)
+                keys[n] = 0.0
+            c["transform"]["opacity"] = {"keys": [[t, v, 0.0, 0.0, 0.0, 0.0] for t, v in sorted(keys.items())]}
+
+    def _effect_track(self, tr, draft):
+        """A 特效 track as filter clips (only 模糊 is known)."""
+        vfx = self._mats(draft, "video_effects")
+        clips = []
+        for seg in tr.get("segments", []):
+            m = vfx.get(seg["material_id"], {})
+            if m.get("name") != "模糊":
+                self.warnings.append(f"effect {m.get('name')!r} not imported")
+                continue
+            strength = next((a["value"] for a in m.get("adjust_params", []) if a["name"] == "effects_adjust_blur"), 0.5)
+            rng = seg["target_timerange"]
+            clips.append({"id": self._id(), "type": "filter", "name": m["name"], "start_us": rng.get("start", 0),
+                          "duration_us": rng["duration"], "source_start_us": 0,
+                          "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0},
+                          "effects": [self._effect("builtin:blur", radius=round(strength * BLUR_PX, 2), extend=False)]})
+        return clips
+
     def tracks(self, draft):
         vid, aud = self._mats(draft, "videos"), self._mats(draft, "audios")
         txt, drf = self._mats(draft, "texts"), self._mats(draft, "drafts")
         masks, fades = self._mats(draft, "common_mask"), self._mats(draft, "audio_fades")
-        out = []
+        out, effects = [], []
         for ti, tr in enumerate(draft.get("tracks", [])):
             kind = tr.get("type")
+            if kind == "effect":
+                clips = self._effect_track(tr, draft)
+                if clips:
+                    effects.append({"id": f"t{ti}", "kind": "video", "name": f"filter {ti + 1}", "clips": clips})
+                continue
             if kind not in ("video", "text", "audio"):
                 if tr.get("segments"):
                     self.warnings.append(f"{kind} track not imported")
@@ -133,6 +249,7 @@ class Importer:
                     c.update(type="text", text=self._text(mat), name=json.loads(mat["content"])["text"][:20])
                     ga = mat.get("global_alpha", 1.0)
                     c["transform"] = self._transform(seg, kfs, shift, True, ga)
+                    self._looks(c, refs, kfs, shift, draft)
                 elif mid in vid:
                     v = vid[mid]
                     c["transform"] = self._transform(seg, kfs, shift, False)
@@ -159,6 +276,11 @@ class Importer:
                     for r in refs:
                         if r in masks:
                             c["mask"] = self._mask(masks[r], kfs, shift)
+                    self._looks(c, refs, kfs, shift, draft)
+                    # 剪映's 颜色减淡 with white gives white over black too (ours leaves black black): over a white
+                    # picture that is just 正常
+                    if c.get("blend") == "color_dodge" and c["type"] == "image" and _all_white(c["media"]["path"]):
+                        del c["blend"]
                 elif mid in aud:
                     a = aud[mid]
                     c.update(type="audio", name=a.get("name") or a["path"].split("/")[-1],
@@ -172,18 +294,22 @@ class Importer:
                     continue
                 clips.append(c)
             out.append({"id": f"t{ti}", "kind": kind, "name": f"{kind} {ti + 1}", "clips": clips})
+        top = next((i for i, t in enumerate(out) if t["kind"] == "audio"), len(out))
+        out[top:top] = effects                  # 剪映 lays a 特效 track over every picture track
         return out
 
     def run(self):
         p = project.new(self.d["canvas_config"]["width"], self.d["canvas_config"]["height"],
-                        float(self.d["fps"]))
-        p["tracks"] = self.tracks(self.d)
+                        float(self.d.get("fps") or DEFAULT_FPS))
+        p["tracks"] = p["compounds"][p["active_timeline"]]["tracks"] = self.tracks(self.d)
         p["duration_us"] = self.d.get("duration") or project.end_us(p["tracks"])
         return project.normalize(p)
 
 
-def import_draft(path, remap=()):
+def import_draft(path, remap=(), folder=None):
+    """(project, warnings) of the decrypted draft at path; folder: the draft's own folder, when path is a copy
+    kept elsewhere."""
     with open(path, encoding="utf-8") as fh:
         draft = json.load(fh)
-    imp = Importer(draft, remap)
+    imp = Importer(draft, remap, folder or os.path.dirname(os.path.abspath(path)))
     return imp.run(), imp.warnings

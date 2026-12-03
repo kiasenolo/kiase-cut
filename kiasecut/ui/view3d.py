@@ -8,6 +8,11 @@ Moving about is Blender's: the middle button turns the view round what it looks 
 farther (the wheel too); the number pad's 1 / 3 / 7 look from the front / right / top (Ctrl: the opposite side), 0 looks through the
 scene's camera (what is rendered), Home shows the whole scene, the pad's . puts the selected plane in the middle. Turning the view from
 the camera's own view starts from where the camera is.
+
+The selected plane's handles: arrows move along an axis, the small squares between two arrows move along both (each coloured as the
+axis it leaves alone), the boxes scale, the rings turn. What a press would take (target_at) is lit while the pointer is over it; while
+something is dragged only that is drawn, with the line of the axes it is held to, where it began and what the numbers are now.
+G / S with Shift + an axis hold the other two.
 """
 import math
 
@@ -30,6 +35,10 @@ PLANE_COLOR = QColor(120, 200, 255, 190)
 SELECTED_COLOR = QColor(255, 170, 40)
 
 PARTICLE_COLOR = QColor(255, 200, 60)
+HOVER_COLOR = QColor(255, 245, 140)           # what a press would take now, and what is being dragged
+HOVER_PLANE = QColor(255, 255, 255)
+PLANE_IN, PLANE_OUT = 0.2, 0.4                # of an arrow's length: where along its two axes a two-axis square starts and ends
+PLANE_EDGE_ON = 0.15                          # (a square seen nearer to edge-on than this is not there: a drag on it would run away)
 PARTICLE_HANDLES = ("ewidth", "eheight", "erot", "speed", "spread_a", "spread_b", "aim", "accel")      # (the emitter's place is the plane's: its arrows)
 
 NUMPAD = {Qt.Key_1: ("front", "back"), Qt.Key_3: ("right", "left"), Qt.Key_7: ("top", "bottom")}
@@ -63,6 +72,8 @@ class View3D:
         self.pdrag = None                # a drag of a handle of the selected particle system's emitter
         self.plive = {}                  # {field: value} of that drag (the handles follow before the edit is made)
         self.sel_cam = None              # "camera" | "target": the scene's camera or its target is what is selected (not a plane)
+        self.pointer = None              # where the pointer is over the view (None: not over it): what is under it is lit
+        self.lit = None                  # target_at(pointer) as it was last drawn
 
     # -- the cameras ------------------------------------------------------------------------------------------------------------
     def level_on(self):
@@ -107,10 +118,11 @@ class View3D:
             at = seen.point(place)
             if at is None:
                 continue
-            color = SELECTED_COLOR if c["id"] in self.p.selected_ids else PARTICLE_COLOR
+            under = self._under("light", c["id"])
+            color = HOVER_COLOR if under else SELECTED_COLOR if c["id"] in self.p.selected_ids else PARTICLE_COLOR
             mid = QPointF(*at)
             kind = c["light"].get("kind")
-            p.setPen(QPen(color, 1.5 * k))
+            p.setPen(QPen(color, (3.0 if under else 1.5) * k))
             p.setBrush(Qt.NoBrush)
             if kind == "ambient":
                 p.drawChord(QRectF(mid.x() - 10 * k, mid.y() - 6 * k, 20 * k, 20 * k), 0, 180 * 16)
@@ -346,8 +358,25 @@ class View3D:
         t = float((o - c) @ n) / den
         return c + d * t if t > 0 else None
 
+    PLANES = {"xy": "z", "xz": "y", "yz": "x"}          # (a two-axis square -> the axis it leaves alone)
+
+    def plane_squares(self, seen, o, k):
+        """{"xy" | "xz" | "yz": its four corners on the picture} of the two-axis squares that can be seen."""
+        n = self.arrow_length(seen, o, k)
+        to_eye = seen.ray(*seen.point(o))[1] if seen.point(o) is not None else None
+        out = {}
+        for name, normal in self.PLANES.items():
+            if to_eye is None or abs(float(to_eye @ np.array(self.AXES[normal]))) < PLANE_EDGE_ON:
+                continue
+            a, b = (np.array(self.AXES[c]) for c in name)
+            pts = [seen.point(o + (a * u + b * v) * n) for u, v in ((PLANE_IN, PLANE_IN), (PLANE_OUT, PLANE_IN), (PLANE_OUT, PLANE_OUT), (PLANE_IN, PLANE_OUT))]
+            if all(q is not None for q in pts):
+                out[name] = pts
+        return out
+
     def hit_arrow(self, pos):
-        """("x" | "y" | "z" | "plane", box) when the pointer is on an arrow of the selected plane or on its middle, else None."""
+        """(handle, box) when the pointer is on a handle of the selected plane, else None: "x" | "y" | "z" an arrow, "xy" | "xz" | "yz" a two-axis
+        square, "sx" | "sy" | "su" a scale box, "rx" | "ry" | "rz" a ring, "plane" the middle of what is only moved."""
         b = self.selected()
         if b is None or self.through:
             return None
@@ -365,14 +394,29 @@ class View3D:
             for a in ("x", "y"):
                 if near(seen.point(o + np.array(self.AXES[a]) * n * self.BOX_AT), 8):
                     return "s" + a, b
-        for a, (_tip, at) in self.arrows(seen, o, k).items():
+        arrows = self.arrows(seen, o, k)
+        for a, (_tip, at) in arrows.items():
             if near(at, 9):
                 return a, b
+        for name, pts in self.plane_squares(seen, o, k).items():
+            if QPolygonF([QPointF(*q) for q in pts]).containsPoint(m, Qt.OddEvenFill):
+                return name, b
         if not isinstance(b, CamThing):
             ring = self.hit_ring(pos, o, seen, k)
             if ring is not None:
                 return ring, b
+        for a, (_tip, at) in arrows.items():                      # (the shafts' outer part, after the rings that cross them)
+            if at is not None and self._to_segment(m, [mid[i] + (at[i] - mid[i]) * 0.65 for i in (0, 1)], at) <= 5 * k:
+                return a, b
         return None
+
+    @staticmethod
+    def _to_segment(m, a, b):
+        """How far the point m is from the line piece a-b, on the picture."""
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = dx * dx + dy * dy
+        t = 0.0 if n < 1e-9 else min(1.0, max(0.0, ((m.x() - a[0]) * dx + (m.y() - a[1]) * dy) / n))
+        return math.hypot(a[0] + t * dx - m.x(), a[1] + t * dy - m.y())
 
     def ring_points(self, o, axis, r):
         n = np.array(self.NORMALS[axis])
@@ -437,6 +481,55 @@ class View3D:
             return False
         return self.nearest(pos) == b.clip["id"]
 
+    def target_at(self, pos):
+        """What a press at pos takes - the one answer both the press and what is lit under the pointer go by:
+        ("handle", name, box) | ("emitter", id, handle) | ("body", clip id) | ("light", clip id) | ("camera" | "target", None) |
+        ("clip", clip id) | None."""
+        if self.through:
+            lamp = None
+        else:
+            hit = self.hit_arrow(pos)
+            if hit is not None:
+                return "handle", hit[0], hit[1]
+            h = self.hit_phandle(pos)
+            if h is not None:
+                return "emitter", h["id"], h
+            lamp = self.pick_light(pos)
+        if lamp is not None:
+            return "light", lamp["id"]
+        thing = self.pick_camera(pos)
+        if thing is not None:                                    # (an icon over the plane is picked, not the plane dragged)
+            return thing, None
+        if self.on_body(pos):
+            return "body", self.p.selected_id
+        cid = self.nearest(pos)
+        return None if cid is None else ("clip", cid)
+
+    # -- what is under the pointer --------------------------------------------------------------------------------------------
+    def busy(self):
+        return self.drag is not None or self.pdrag is not None or self.modal is not None or self.nav is not None
+
+    def hover(self, pos):
+        """The pointer is at pos (None: it left): light what is under it and give the pointer the shape that goes with it."""
+        self.pointer = pos
+        if self.busy():
+            return
+        got = None if pos is None else self.target_at(pos)
+        if self._same(got) != self._same(self.lit):
+            self.lit = got
+            self.p.update()
+        self._cursor(got)
+
+    @staticmethod
+    def _same(t):
+        return None if t is None else t[:2]
+
+    def _cursor(self, t):
+        if t is None:
+            self.p.unsetCursor()
+        else:
+            self.p.setCursor(Qt.OpenHandCursor if t[0] in ("handle", "emitter") else Qt.SizeAllCursor if t[0] == "body" else Qt.PointingHandCursor)
+
     # -- events ---------------------------------------------------------------------------------------------------------------
     def mouse_press(self, e):
         if self.modal is not None:                            # (the click that keeps a G / R / S, or the right button that puts it back)
@@ -444,15 +537,22 @@ class View3D:
                 self.modal_end(e.button() == Qt.LeftButton)
             return True
         if e.button() == Qt.LeftButton:
-            hit = self.hit_arrow(e.position())
-            if hit is not None:
-                self.start_drag(hit[0], hit[1], e.position())
-            elif self.start_phandle(e.position()):
-                pass
-            elif self.pick_light(e.position()) is None and self.pick_camera(e.position()) is None and self.on_body(e.position()):     # (an icon over the plane is picked, not the plane dragged)
+            self.pointer = e.position()
+            got = self.target_at(e.position())
+            if got is not None and got[0] == "handle":
+                self.start_drag(got[1], got[2], e.position())
+            elif got is not None and got[0] == "emitter":
+                self.start_phandle(e.position())
+            elif got is not None and got[0] == "body":
                 self.start_drag("plane", self.selected(), e.position())
             else:
                 self.pick(e.position(), bool(e.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier)))
+            if self.drag is not None or self.pdrag is not None:
+                self.p.setCursor(Qt.ClosedHandCursor)
+                self.p.update()
+            else:
+                self.lit = None
+                self.hover(e.position())
             return True
         if e.button() == Qt.MiddleButton:
             mods = e.modifiers()
@@ -463,6 +563,7 @@ class View3D:
         return False
 
     def mouse_move(self, e):
+        self.pointer = e.position()
         if self.modal is not None:
             self.modal_move(e.position())
             return True
@@ -473,7 +574,9 @@ class View3D:
             self.phandle_move(e.position(), bool(e.modifiers() & Qt.AltModifier))
             return True
         if self.nav is None:
-            return False
+            if e.buttons() == Qt.NoButton:
+                self.hover(e.position())
+            return True                                       # (nothing of the flat view's pointer work is done here)
         d = e.position() - self.nav["pos"]
         self.nav["pos"] = e.position()
         if self.nav["kind"] == "orbit":
@@ -488,13 +591,19 @@ class View3D:
     def mouse_release(self, e):
         if self.drag is not None and e.button() == Qt.LeftButton:
             self.drag_end()
+            self.lit = None
+            self.hover(e.position())
             return True
         if self.pdrag is not None and e.button() == Qt.LeftButton:
             self.phandle_end()
+            self.lit = None
+            self.hover(e.position())
             return True
         if self.nav is not None and e.button() == Qt.MiddleButton:
             self.nav = None
+            self.lit = None
             self.p.unsetCursor()
+            self.hover(e.position())
             return True
         return False
 
@@ -643,8 +752,8 @@ class View3D:
         o0 = self.origin(v0)
         seen = self.seen()
         ray = self._ray(pos)
-        if kind == "plane":
-            n = seen.axes[2]
+        if kind == "plane" or kind in self.PLANES:
+            n = np.array(self.AXES[self.PLANES[kind]]) if kind in self.PLANES else seen.axes[2]
             self.drag = {"kind": kind, "b": b, "v0": v0, "start": self._in_plane(ray, o0, n), "n": n, "o0": o0, "moved": False}
         elif kind == "su":
             mid, m = seen.point(o0), self._canvas(pos)
@@ -663,6 +772,7 @@ class View3D:
 
     def drag_move(self, pos):
         d = self.drag
+        self.pointer = pos
         ray = self._ray(pos)
         if d["start"] is None:
             return
@@ -686,11 +796,11 @@ class View3D:
             vals = {"scale": d["v0"]["scale"], "scale_y": d["v0"]["scale_y"]}
             key = "scale" if d["kind"] == "sx" else "scale_y"
             vals[key] = round(vals[key] * f, 5)
-        elif d["kind"] == "plane":
+        elif d["kind"] == "plane" or d["kind"] in self.PLANES:
             q = self._in_plane(ray, d["o0"], d["n"])
             if q is None:
                 return
-            vals = self._moved(d["v0"], q - d["start"])
+            vals = self._moved(d["v0"], q - d["start"], d["kind"] if d["kind"] in self.PLANES else "xyz")
         else:
             s = self._on_axis(ray, d["o0"], d["a"])
             if s is None:
@@ -713,16 +823,22 @@ class View3D:
         self.modal = {"kind": kind, "b": b, "v0": v0, "o0": self.origin(v0), "m0": pos, "axis": None}
         self._modal_anchor()
         self.p.setCursor(Qt.SizeAllCursor)
+        self.pointer = pos
         self.p.update()
 
     def _modal_anchor(self):
         """Where the line of sight met the plane's axis (or the picture's plane) when the move began - what the move is measured from."""
         m = self.modal
         ray = self._ray(m["m0"])
-        if m["axis"]:
+        if m["axis"] and len(m["axis"]) == 1:
             m["start"] = self._on_axis(ray, m["o0"], np.array(self.AXES[m["axis"]]))
         else:
-            m["start"] = self._in_plane(ray, m["o0"], self.seen().axes[2])
+            m["start"] = self._in_plane(ray, m["o0"], self._modal_normal())
+
+    def _modal_normal(self):
+        """The normal of the plane a G without a single axis moves in: the two held axes', else the picture's."""
+        axis = self.modal["axis"]
+        return np.array(self.AXES[self.PLANES[axis]]) if axis else self.seen().axes[2]
 
     def _typed_vals(self):
         """The edit that the number typed while G / R / S is on makes (None for none yet): G the move in the numbers of the fields along the held axis
@@ -734,12 +850,16 @@ class View3D:
             return None
         v0, kind = m["v0"], m["kind"]
         if kind == "move":
-            a = m["axis"] or "x"
-            return {a: round(v0[a] + num, 5)}
+            return {a: round(v0[a] + num, 5) for a in (m["axis"] or "x")}
         if kind == "rotate":
             key = {"x": "rot_x", "y": "rot_y"}.get(m["axis"], "rotation")
             return {key: round(v0[key] + num, 3)}
-        return {"scale": round(v0["scale"] * num, 5), "scale_y": round(v0["scale_y"] * num, 5)}
+        return self._scaled(v0, num)
+
+    def _scaled(self, v0, f):
+        """S by the factor f: both ways, or only the one of a held X or Y."""
+        axis = self.modal["axis"]
+        return {"scale": round(v0["scale"] * (f if axis != "y" else 1.0), 5), "scale_y": round(v0["scale_y"] * (f if axis != "x" else 1.0), 5)}
 
     def modal_move(self, pos):
         m = self.modal
@@ -755,22 +875,21 @@ class View3D:
         if kind == "move":
             if m["start"] is None:
                 return
-            if m["axis"]:
+            if m["axis"] and len(m["axis"]) == 1:
                 s = self._on_axis(ray, m["o0"], np.array(self.AXES[m["axis"]]))
                 if s is None:
                     return
                 vals = self._moved(v0, np.array(self.AXES[m["axis"]]) * (s - m["start"]), m["axis"])
             else:
-                q = self._in_plane(ray, m["o0"], self.seen().axes[2])
+                q = self._in_plane(ray, m["o0"], self._modal_normal())
                 if q is None:
                     return
-                vals = self._moved(v0, q - m["start"])
+                vals = self._moved(v0, q - m["start"], m["axis"] or "xyz")
         elif kind == "rotate":
             key = {"x": "rot_x", "y": "rot_y"}.get(m["axis"], "rotation")
             vals = {key: round(v0[key] + (pos.x() - m["m0"].x()) * 0.5, 3)}
         else:
-            f = max(0.01, 1.0 + (pos.x() - m["m0"].x()) / 200.0)
-            vals = {"scale": round(v0["scale"] * f, 5), "scale_y": round(v0["scale_y"] * f, 5)}
+            vals = self._scaled(v0, max(0.01, 1.0 + (pos.x() - m["m0"].x()) / 200.0))
         m["moved"] = True
         self._emit_live(m["b"], vals)
 
@@ -812,6 +931,8 @@ class View3D:
         if axis:
             if act:
                 m = self.modal
+                if e.modifiers() & Qt.ShiftModifier and m["kind"] != "rotate":          # (Shift: all but that one)
+                    axis = next(pair for pair, left in self.PLANES.items() if left == axis)
                 m["axis"] = None if m["axis"] == axis else axis
                 if self.live.get(m["b"].clip["id"]):                 # (the other way of moving starts again from where it began)
                     self.live.pop(m["b"].clip["id"], None)
@@ -826,15 +947,20 @@ class View3D:
     def modal_end(self, keep):
         m, self.modal = self.modal, None
         self.p.unsetCursor()
+        self.lit = None
         self._end_live(m["b"], keep and m.get("moved", False))
 
     # -- painting -------------------------------------------------------------------------------------------------------------
+    def _under(self, kind, key=None):
+        return self.lit is not None and self.lit[:2] == (kind, key)
+
     def paint(self, p, k):
         """The grid, axes, camera and planes over the picture. p: a painter in canvas px, k canvas px per screen px."""
         if self.cam is None:
             self.start()
         if self.through:
             return
+        self.lit = None if self.busy() or self.pointer is None else self.target_at(self.pointer)    # (the view or the planes may have moved under it)
         seen = self.seen()
         s = self.p.H / 2.0
 
@@ -856,18 +982,22 @@ class View3D:
         for cid, pts in self.plane_corners().items():
             chosen = cid in self.p.selected_ids
             color, width = (SELECTED_COLOR, 2.0) if chosen else (PLANE_COLOR, 1.25)
+            under = self._under("clip", cid) or self._under("body", cid)
+            if under:
+                color, width = (HOVER_COLOR if chosen else HOVER_PLANE), 3.0
             scr = [seen.point(q) for q in pts]
             if any(q is None for q in scr):                     # (a corner is behind the view: only the lines in front)
                 for i in range(4):
                     line(pts[i], pts[(i + 1) % 4], color, width)
                 continue
             p.setPen(QPen(color, width * k))
-            p.setBrush(QColor(255, 170, 40, 30) if chosen else Qt.NoBrush)
+            p.setBrush(QColor(255, 170, 40, 55 if under else 30) if chosen else QColor(255, 255, 255, 28) if under else Qt.NoBrush)
             p.drawPolygon(QPolygonF([QPointF(*q) for q in scr]))
             p.setBrush(Qt.NoBrush)
         self._paint_lights(p, k, seen)
         self._paint_particles(p, k, seen)
         self._paint_arrows(p, k, seen)
+        self._paint_readout(p, k)
 
     # -- a particle system's emitter ------------------------------------------------------------------------------------------
     def particle(self):
@@ -951,11 +1081,10 @@ class View3D:
             out.append(({"kind": "thick", "id": "ethick", "style": "square", "label": tr("厚度"), "centre": c}, o + r @ (c + np.array([0, 0, reach]))))
         return out
 
-    def start_phandle(self, pos):
-        """A press on a handle of the particle system starts its drag; True when it did."""
-        got = self.particle()
-        if got is None:
-            return False
+    def hit_phandle(self, pos):
+        """The particle system's handle the pointer is on, or None."""
+        if self.through or self.particle() is None:
+            return None
         seen, k = self.seen(), self.p._k()
         m = self._canvas(pos)
         best = None
@@ -964,12 +1093,18 @@ class View3D:
             d = None if q is None else math.hypot(q[0] - m.x(), q[1] - m.y())
             if d is not None and d <= 9 * k and (best is None or d < best[0]):
                 best = (d, h)
-        if best is None:
+        return None if best is None else best[1]
+
+    def start_phandle(self, pos):
+        """A press on a handle of the particle system starts its drag; True when it did."""
+        h = self.hit_phandle(pos)
+        if h is None:
             return False
-        self.pdrag = {"h": best[1], "b": got[0], "state": {}, "moved": False, "vals": None}
+        self.pdrag = {"h": h, "b": self.particle()[0], "state": {}, "moved": False, "vals": None}
         return True
 
     def phandle_move(self, pos, free):
+        self.pointer = pos
         d = self.pdrag
         b, h = d["b"], d["h"]
         o, r = self._frame(b)
@@ -1030,83 +1165,184 @@ class View3D:
             if base is not None:
                 p.setPen(QPen(PARTICLE_COLOR, 1.0 * k, Qt.DashLine))
                 p.drawLine(QPointF(*base), QPointF(*at))
+            held = self.pdrag["h"]["id"] if self.pdrag else self.lit[1] if self.lit and self.lit[0] == "emitter" else None
+            lit = h["id"] == held
+            if self.pdrag and not lit:
+                continue
             p.setPen(QPen(QColor(30, 30, 30), 1.0 * k))
-            p.setBrush(PARTICLE_COLOR)
-            sz = 4.5 * k
+            p.setBrush(HOVER_COLOR if lit else PARTICLE_COLOR)
+            sz = (6.5 if lit else 4.5) * k
             if h.get("style") in ("round", "arrow", "cross"):
                 p.drawEllipse(QPointF(*at), sz, sz)
             else:
                 p.drawRect(QRectF(at[0] - sz, at[1] - sz, 2 * sz, 2 * sz))
             p.setBrush(Qt.NoBrush)
 
+    def held(self):
+        """The handle being dragged ("body" a drag of the plane itself, "free" a G with no axis held), or None."""
+        if self.drag is not None:
+            return "body" if self.drag["kind"] == "plane" else self.drag["kind"]
+        if self.modal is not None:
+            axis, kind = self.modal["axis"], self.modal["kind"]
+            if kind == "move":
+                return axis or "free"
+            if kind == "rotate":
+                return "r" + (axis if axis in ("x", "y") else "z")
+            return "s" + axis if axis in ("x", "y") else "su"
+        return None
+
     def _paint_arrows(self, p, k, seen):
-        """The three arrows (X red, Y green, Z blue) and the middle of the selected plane; while G / R is on the axis it is held to is drawn long."""
+        """The handles of the selected plane: arrows (X red, Y green, Z blue), the two-axis squares, scale boxes, rings and the middle. The one
+        under the pointer is lit; while one is dragged (or G / R / S is on) it alone is drawn, with its axes' lines and where it began."""
         b = self.selected()
-        if b is None:
+        if b is None or self.pdrag is not None:
             return
         o = self.origin(self.values(b))
         mid = seen.point(o)
         if mid is None:
             return
         m0 = QPointF(*mid)
-        axis = self.modal["axis"] if self.modal else None
-        if axis:
-            a = np.array(self.AXES[axis])
-            seg = seen.segment(o - a * self.p.H * 6, o + a * self.p.H * 6)
-            if seg is not None:
-                p.setPen(QPen(self.COLORS[axis], 1.0 * k, Qt.DashLine))
-                p.drawLine(QPointF(*seg[0]), QPointF(*seg[1]))
-        if self.modal is not None:
-            if self.modal.get("typed"):
-                p.setPen(QColor(255, 255, 255))
-                f = p.font()
-                f.setPixelSize(round(15 * k))
-                p.setFont(f)
-                what = {"move": tr("移動"), "rotate": tr("旋轉"), "scale": tr("縮放")}[self.modal["kind"]]
-                p.drawText(QPointF(mid[0] + 14 * k, mid[1] - 14 * k), f"{what}{(' ' + self.modal['axis'].upper()) if self.modal['axis'] else ''}: {self.modal['typed']}")
-            return
+        held = self.held()
+        hot = held or (self.lit[1] if self.lit and self.lit[0] == "handle" else None)
+        shown = lambda name: held is None or held == name
+        n = self.arrow_length(seen, o, k)
+        scalable = not isinstance(b, CamThing) and not marker(b.clip)
+        if held is not None:
+            self._paint_held(p, k, seen, o, held)
         if not isinstance(b, CamThing):
-            n = self.arrow_length(seen, o, k) * self.RING_AT
             for name, (axis, _key, _u) in self.RINGS.items():
-                col = QColor(self.COLORS[axis])
-                col.setAlpha(150)
-                p.setPen(QPen(col, 1.5 * k))
-                pts = self.ring_points(o, axis, n)
+                if not shown(name):
+                    continue
+                col = QColor(HOVER_COLOR if hot == name else self.COLORS[axis])
+                col.setAlpha(255 if hot == name else 150)
+                p.setPen(QPen(col, (3.5 if hot == name else 1.5) * k))
+                pts = self.ring_points(o, axis, n * self.RING_AT)
                 for a, c in zip(pts, pts[1:]):
                     seg = seen.segment(a, c)
                     if seg is not None:
                         p.drawLine(QPointF(*seg[0]), QPointF(*seg[1]))
-        for name, (_tip, at) in self.arrows(seen, o, k).items():
-            if at is None:
+        for name, pts in self.plane_squares(seen, o, k).items():
+            if not shown(name):
                 continue
+            base = self.COLORS[self.PLANES[name]]
+            fill = QColor(HOVER_COLOR if hot == name else base)
+            fill.setAlpha(220 if hot == name else 100)
+            p.setPen(QPen(HOVER_COLOR if hot == name else base, (2.5 if hot == name else 1.25) * k))
+            p.setBrush(fill)
+            p.drawPolygon(QPolygonF([QPointF(*q) for q in pts]))
+        for name, (_tip, at) in self.arrows(seen, o, k).items():
+            if at is None or not shown(name):
+                continue
+            color = HOVER_COLOR if hot == name else self.COLORS[name]
+            big = 1.35 if hot == name else 1.0
             tip = QPointF(*at)
-            p.setPen(QPen(self.COLORS[name], 2.0 * k))
+            p.setPen(QPen(color, 2.0 * big * big * k))
             p.drawLine(m0, tip)
-            p.setBrush(self.COLORS[name])
+            p.setPen(QPen(color, 1.0 * k))
+            p.setBrush(color)
             dx, dy = tip.x() - m0.x(), tip.y() - m0.y()
             ln = math.hypot(dx, dy) or 1.0
             ux, uy = dx / ln, dy / ln
-            h, w = 14 * k, 5 * k                                     # (the arrow's head)
+            h, w = 14 * big * k, 5 * big * k                         # (the arrow's head)
             base = QPointF(tip.x() - ux * h, tip.y() - uy * h)
             p.drawPolygon(QPolygonF([QPointF(tip.x() + ux * 4 * k, tip.y() + uy * 4 * k),
                                      QPointF(base.x() - uy * w, base.y() + ux * w),
                                      QPointF(base.x() + uy * w, base.y() - ux * w)]))
-        if not isinstance(b, CamThing) and not marker(b.clip):                              # (the boxes scale: along X, along Y)
-            n = self.arrow_length(seen, o, k)
-            for name in ("x", "y"):
-                at = seen.point(o + np.array(self.AXES[name]) * n * self.BOX_AT)
-                if at is not None:
+        if scalable:                                                 # (the boxes scale: along X, along Y; the middle both)
+            for name, axis in (("sx", "x"), ("sy", "y")):
+                at = seen.point(o + np.array(self.AXES[axis]) * n * self.BOX_AT)
+                if at is not None and shown(name):
+                    sz = (6.5 if hot == name else 4.5) * k
                     p.setPen(QPen(QColor(30, 30, 30), 1.0 * k))
-                    p.setBrush(self.COLORS[name])
-                    p.drawRect(QRectF(at[0] - 4.5 * k, at[1] - 4.5 * k, 9 * k, 9 * k))
-            p.setPen(QPen(QColor(30, 30, 30), 1.0 * k))
-            p.setBrush(QColor(235, 235, 235))
-            p.drawRect(QRectF(m0.x() - 5 * k, m0.y() - 5 * k, 10 * k, 10 * k))
+                    p.setBrush(HOVER_COLOR if hot == name else self.COLORS[axis])
+                    p.drawRect(QRectF(at[0] - sz, at[1] - sz, 2 * sz, 2 * sz))
+            if shown("su"):
+                sz = (7 if hot == "su" else 5) * k
+                p.setPen(QPen(QColor(30, 30, 30), 1.0 * k))
+                p.setBrush(HOVER_COLOR if hot == "su" else QColor(235, 235, 235))
+                p.drawRect(QRectF(m0.x() - sz, m0.y() - sz, 2 * sz, 2 * sz))
         else:
-            p.setPen(QPen(QColor(255, 255, 255), 1.5 * k))
-            p.setBrush(QColor(255, 255, 255, 90))
-            p.drawEllipse(m0, 6 * k, 6 * k)
+            r = (8 if hot == "plane" else 6) * k
+            p.setPen(QPen(HOVER_COLOR if hot == "plane" else QColor(255, 255, 255), 1.5 * k))
+            p.setBrush(QColor(255, 245, 140, 200) if hot == "plane" else QColor(255, 255, 255, 90))
+            p.drawEllipse(m0, r, r)
         p.setBrush(Qt.NoBrush)
+
+    def _paint_held(self, p, k, seen, o, held):
+        """Under the handle being dragged: the long lines of the axes it is held to, where the plane's middle was, and for a turn or an
+        all-round scale a line to the pointer."""
+        d = self.drag or self.modal
+        o0 = d["o0"] if "o0" in d else self.origin(d["v0"])
+        start = seen.point(o0)
+        turn = held in self.RINGS
+        scale = held in ("sx", "sy", "su")
+        axes = self.RINGS[held][0] if turn else held[1:] if scale and held != "su" else held if held == "free" or set(held) <= set("xyz") else ""
+        if held != "free":
+            for a in axes:
+                v = np.array(self.AXES[a])
+                seg = seen.segment(o0 - v * self.p.H * 6, o0 + v * self.p.H * 6)
+                if seg is not None:
+                    p.setPen(QPen(self.COLORS[a], 1.25 * k))
+                    p.drawLine(QPointF(*seg[0]), QPointF(*seg[1]))
+        if start is None:
+            return
+        if not turn and not scale:                               # (a move: from where to where)
+            at = seen.point(o)
+            p.setPen(QPen(HOVER_PLANE, 1.0 * k, Qt.DashLine))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QPointF(*start), 5 * k, 5 * k)
+            if at is not None:
+                p.drawLine(QPointF(*start), QPointF(*at))
+        elif self.pointer is not None and (turn or held == "su"):
+            p.setPen(QPen(HOVER_PLANE, 1.0 * k, Qt.DashLine))
+            p.drawLine(QPointF(*start), self._canvas(self.pointer))
+
+    def readout(self):
+        """What is being done and its numbers now, as a line of text ("" when nothing is dragged)."""
+        if self.pdrag is not None:
+            h = self.pdrag["h"]
+            nums = "  ".join(f"{v:g}" for v in self.plive.values() if isinstance(v, (int, float)))
+            return f"{h.get('label') or ''}  {nums}".strip()
+        d = self.drag or self.modal
+        if d is None:                                            # (the emitter's handles look alike: the one under the pointer is named)
+            return self.lit[2].get("label") or "" if self.lit and self.lit[0] == "emitter" else ""
+        held, v0 = self.held(), d["v0"]
+        now = dict(v0, **self.live.get(d["b"].clip["id"], {}))
+        if held in self.RINGS:
+            axis, key, _u = self.RINGS[held]
+            text = f"{tr('旋轉')} {axis.upper()}  {now[key] - v0[key]:+.1f}°"
+        elif held in ("sx", "sy", "su"):
+            parts = [("X", "scale"), ("Y", "scale_y")]
+            parts = [parts[0]] if held == "sx" else [parts[1]] if held == "sy" else parts
+            text = f"{tr('縮放')}  " + "  ".join(f"{a} ×{now[key] / (v0[key] or 1.0):.3f}" for a, key in parts)
+        else:
+            axes = held if set(held) <= set("xyz") else "xyz"
+            text = f"{tr('移動')}  " + "  ".join(f"{a.upper()} {now[a] - v0[a]:+.3f}" for a in axes)
+        if self.modal is not None and self.modal.get("typed"):
+            text += f"   [{self.modal['typed']}]"
+        return text
+
+    def _paint_readout(self, p, k):
+        """The readout, beside the pointer."""
+        text = self.readout()
+        if not text or self.pointer is None:
+            return
+        p.save()
+        f = p.font()
+        f.setPixelSize(max(1, round(13 * k)))
+        p.setFont(f)
+        w, h = p.fontMetrics().horizontalAdvance(text) + 14 * k, 22 * k
+        m = self._canvas(self.pointer)
+        left, top = self._canvas(QPointF(0, 0)), self._canvas(QPointF(self.p.width(), self.p.height()))
+        x = m.x() + 18 * k if m.x() + 18 * k + w <= top.x() else m.x() - 18 * k - w
+        y = m.y() + 18 * k if m.y() + 18 * k + h <= top.y() else m.y() - 18 * k - h
+        box = QRectF(max(x, left.x()), max(y, left.y()), w, h)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(20, 20, 24, 215))
+        p.drawRoundedRect(box, 4 * k, 4 * k)
+        p.setPen(QColor(255, 255, 255))
+        p.drawText(box, Qt.AlignCenter, text)
+        p.restore()
 
     def _paint_camera(self, p, k, seen):
         real = self.scene_camera()
@@ -1117,7 +1353,11 @@ class View3D:
         obj = self.active_object()
         color = SELECTED_COLOR if self.sel_cam == "camera" or (obj is not None and obj["id"] in self.p.selected_ids) else CAMERA_COLOR
 
-        def line(a, b, width=1.25):
+        under = self._under("camera")
+        if under:
+            color = HOVER_COLOR
+
+        def line(a, b, width=2.75 if under else 1.25):
             seg = seen.segment(a, b)
             if seg is not None:
                 p.setPen(QPen(color, width * k))
@@ -1133,5 +1373,6 @@ class View3D:
         line(corners[1], top)
         at = seen.point(tg) if self.has_target() else None
         if at is not None:
-            p.setPen(QPen(SELECTED_COLOR if self.sel_cam == "target" else CAMERA_COLOR, 1.5 * k))
-            p.drawEllipse(QPointF(*at), 5 * k, 5 * k)
+            aim = self._under("target")
+            p.setPen(QPen(HOVER_COLOR if aim else SELECTED_COLOR if self.sel_cam == "target" else CAMERA_COLOR, (3.0 if aim else 1.5) * k))
+            p.drawEllipse(QPointF(*at), (7 if aim else 5) * k, (7 if aim else 5) * k)

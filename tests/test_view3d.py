@@ -310,6 +310,69 @@ class Editing3D(unittest.TestCase):
         self.assertNotEqual(float(before[0]), float(v.plane_corners()["c1"][0][0]))
 
 
+class Feedback(Editing3D):
+    """What the pointer is on is lit, and the two-axis squares."""
+
+    def square(self, name):
+        v = self.pv.view3d
+        seen, k = v.seen(), self.pv._k()
+        pts = v.plane_squares(seen, v.origin(v.values(v.selected())), k)[name]
+        x, y = np.mean(pts, axis=0)
+        r = self.pv._rect()
+        return QPoint(round(r.x() + x / self.pv.W * r.width()), round(r.y() + y / self.pv.H * r.height()))
+
+    def test_a_two_axis_square_moves_along_its_two_axes_only(self):
+        pv, v = self.pv, self.pv.view3d
+        for name in ("xy", "xz", "yz"):
+            del self.done[:]
+            start = self.square(name)
+            self.assertEqual(v.hit_arrow(QPointF(start))[0], name)
+            QTest.mousePress(pv, Qt.LeftButton, Qt.NoModifier, start)
+            QTest.mouseMove(pv, start + QPoint(20, 12))
+            self.assertEqual(v.held(), name)
+            self.assertTrue(v.readout())
+            pv.grab()
+            QTest.mouseRelease(pv, Qt.LeftButton, Qt.NoModifier, start + QPoint(20, 12))
+            (_cid, group, vals), = self.done
+            self.assertEqual((group, set(vals)), ("transform", set(name)))
+            self.assertEqual(v.readout(), "")
+
+    def test_what_a_press_would_take_is_lit_and_shapes_the_pointer(self):
+        pv, v = self.pv, self.pv.view3d
+        pv.show()
+        v.hover(QPointF(self.square("xy")))
+        self.assertEqual(v.lit[:2], ("handle", "xy"))
+        self.assertEqual(pv.cursor().shape(), Qt.OpenHandCursor)
+        a = pv.grab().toImage()
+        v.hover(QPointF(self.middle_of("c2")))
+        self.assertEqual(v.lit[:2], ("clip", "c2"))
+        self.assertEqual(pv.cursor().shape(), Qt.PointingHandCursor)
+        self.assertNotEqual(a, pv.grab().toImage())
+        v.hover(None)
+        self.assertIsNone(v.lit)
+        self.assertEqual((self.done, self.picked), ([], []))             # (looking changes nothing)
+
+    def test_g_with_shift_and_an_axis_holds_the_other_two(self):
+        v = self.pv.view3d
+        v.key_action(QKeyEvent(QEvent.KeyPress, Qt.Key_G, Qt.NoModifier))()
+        v.modal["m0"] = QPointF(self.at(v.origin(v.values(v.selected()))))
+        v.modal_key(QKeyEvent(QEvent.KeyPress, Qt.Key_Z, Qt.ShiftModifier), True)
+        self.assertEqual(v.modal["axis"], "xy")
+        v.modal_move(v.modal["m0"] + QPointF(50, -30))
+        self.assertEqual(set(self.live[-1][2]), {"x", "y"})
+        self.pv.grab()
+        v.modal_end(False)
+
+    def test_s_held_to_an_axis_scales_only_it(self):
+        v = self.pv.view3d
+        v.key_action(QKeyEvent(QEvent.KeyPress, Qt.Key_S, Qt.NoModifier))()
+        v.modal_key(QKeyEvent(QEvent.KeyPress, Qt.Key_X, Qt.NoModifier), True)
+        v.modal_move(v.modal["m0"] + QPointF(100, 0))
+        self.assertAlmostEqual(self.live[-1][2]["scale"], 0.75, 3)
+        self.assertAlmostEqual(self.live[-1][2]["scale_y"], 0.5, 3)
+        v.modal_end(False)
+
+
 class CameraThing(Editing3D):
     """The scene's camera and its target can be selected and moved in the view."""
 

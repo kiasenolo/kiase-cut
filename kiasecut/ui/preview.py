@@ -1216,6 +1216,8 @@ class Preview(PenMixin, _Surface):
         on = bool(on) and self.view3d.available()
         if on != self.view3d_on:
             self.view3d_on = on
+            self.view3d.pointer = self.view3d.lit = None
+            self.unsetCursor()
             if on:
                 self.view3d.cam = None
             self.view3dChanged.emit()
@@ -3052,6 +3054,8 @@ class Preview(PenMixin, _Surface):
         self._live(d, group, vals)
 
     def leaveEvent(self, e):
+        if self.view3d_on:
+            self.view3d.hover(None)
         if self.gap_hover:
             self.gap_hover = None
             self.update()

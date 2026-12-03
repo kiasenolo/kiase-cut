@@ -18,7 +18,7 @@ from PySide6.QtGui import QWheelEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from kiasecut import curves, edit, fx, nodegraph  # noqa: E402
-from kiasecut.ui import ctrlwheel  # noqa: E402
+from kiasecut.ui import ctrlwheel, vfx_panel  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from test_edit import S, proj  # noqa: E402
 
@@ -26,6 +26,8 @@ APP = QApplication.instance() or QApplication([])
 HOME = tempfile.mkdtemp()                       # (never the user's own Library and root folder)
 MainWindow.app_root = lambda self: HOME
 MainWindow.default_library_root = lambda self: os.path.join(HOME, "Library")
+# no filter thumbnails: every window would start a process of its own for them, which lives as long as this one does
+vfx_panel.Thumbs.get = vfx_panel.Thumbs.animation = lambda self, ref: None
 
 
 def wheel(w, notches):

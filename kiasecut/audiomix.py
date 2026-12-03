@@ -24,7 +24,6 @@ from .build import audio_stream, audio_streams, find_ffmpeg, media_start
 
 RATE, CHANNELS = 48000, 2
 RETRY_S = 30.0                   # a file found to have no sound is tried again this long after (Mixer.failed)
-SAVE_REST_S = 2.0                # a range cut out of one already read is written to the cache once the edits rest this long
 US = 1_000_000
 
 
@@ -60,24 +59,77 @@ def key_of(c):
             audio_stream(c))
 
 
+def _prefix(key):
+    """What the cache names of every range of a source start with: the file as it is now, and the sound stream."""
+    path, _src, _dur, stream = key
+    st = os.stat(path)
+    return hashlib.sha1(repr((path, st.st_size, st.st_mtime) + ((stream,) if stream else ())).encode()).hexdigest()[:16]
+
+
 def cache_path(cache_dir, key):
     """The file the decoded sound of a source range (key_of) is kept in."""
-    path, src_us, dur_us, stream = key
-    st = os.stat(path)
-    name = hashlib.sha1(repr((path, st.st_size, st.st_mtime, src_us, dur_us)
-                             + ((stream,) if stream else ())).encode()).hexdigest()[:16]
-    return os.path.join(cache_dir, "audio", name + ".npy")
+    return os.path.join(cache_dir, "audio", f"{_prefix(key)}_{key[1]}_{key[2]}.npy")
+
+
+def _cut(lead, held, key):
+    """Where (in samples) the sound of key begins in the sound decoded for the range held = (source us, us) of the
+    same file and stream, or None when that does not hold all of it."""
+    _path, src_us, dur_us, _stream = key
+    a, b = max(src_us / US, lead), max(held[0] / US, lead)      # where each one's sound begins
+    if a < b or a + dur_us / US > b + held[1] / US + 0.001:
+        return None
+    return round((a - b) * RATE)
+
+
+def _kept(cache_dir, key):
+    """[(source us, us)] of the ranges of key's source the cache folder holds."""
+    start = _prefix(key) + "_"
+    try:
+        names = os.listdir(os.path.join(cache_dir, "audio"))
+    except OSError:
+        return []
+    out = []
+    for n in names:
+        if n.startswith(start) and n.endswith(".npy"):
+            try:
+                src, dur = n[len(start):-4].split("_")
+                out.append((int(src), int(dur)))
+            except ValueError:
+                pass
+    return out
+
+
+def covering(cache_dir, key):
+    """A range key (key_of) of the cache folder whose sound holds all of key's (key itself when that is there),
+    or None."""
+    kept = _kept(cache_dir, key)
+    if (key[1], key[2]) in kept:
+        return key
+    lead = media_start(key[0], key[3])
+    for held in sorted(kept, key=lambda r: r[1]):                       # (the shortest that will do)
+        if _cut(lead, held, key) is not None:
+            return key[0], held[0], held[1], key[3]
+    return None
 
 
 def decode(cache_dir, key):
-    """(int16 [n, 2] pcm, samples of leading silence) of a source range (key_of), decoded once
-    into the cache's audio folder."""
+    """(int16 [n, 2] pcm, samples of leading silence) of a source range (key_of). The cache's audio folder keeps one
+    copy of each stretch of a source: a range inside one it holds (a clip split or trimmed) is read from that, and a
+    range read from the file takes the place of the ones inside it. (Every range used to be kept on its own: cutting
+    a half-hour recording up filled tens of GB.)"""
     path, src_us, dur_us, stream = key
-    cached = cache_path(cache_dir, key)
     lead = media_start(path, stream)                    # the stream's first sample time
     offset = max(0, round((lead - src_us / US) * RATE))
-    if os.path.exists(cached):
-        return np.load(cached), offset
+    held = covering(cache_dir, key)
+    if held is not None:
+        try:
+            if held == key:
+                return np.load(cache_path(cache_dir, key)), offset
+            i = _cut(lead, held[1:3], key)
+            pcm = np.load(cache_path(cache_dir, held), mmap_mode="r")
+            return np.array(pcm[i:i + round((dur_us / US + 0.1) * RATE)]), offset
+        except (OSError, ValueError):                   # gone or half written: read from the file
+            pass
     start = max(src_us / US, lead)
     r = subprocess.run([find_ffmpeg(), "-v", "error", "-ss", f"{start:.6f}", "-t", f"{dur_us / US + 0.1:.6f}",
                         "-i", path, "-map", f"0:a:{stream}", "-vn", "-f", "s16le", "-ac", str(CHANNELS), "-ar", str(RATE), "-"],
@@ -86,9 +138,30 @@ def decode(cache_dir, key):
         raise RuntimeError(r.stderr.decode(errors="replace")[-300:])
     pcm = np.frombuffer(r.stdout, np.int16)
     pcm = pcm[: len(pcm) // CHANNELS * CHANNELS].reshape(-1, CHANNELS).copy()
-    os.makedirs(os.path.dirname(cached), exist_ok=True)  # (the project's cache may have been cleared)
-    np.save(cached, pcm)
+    _keep(cache_dir, key, lead, pcm)
     return pcm, offset
+
+
+def _keep(cache_dir, key, lead, pcm):
+    """Write key's sound to the cache folder, and drop the ranges it holds all of. A full disk leaves it unkept."""
+    cached = cache_path(cache_dir, key)
+    try:
+        os.makedirs(os.path.dirname(cached), exist_ok=True)  # (the project's cache may have been cleared)
+        with open(cached + ".part", "wb") as fh:
+            np.save(fh, pcm)
+        os.replace(cached + ".part", cached)
+    except OSError:
+        try:
+            os.remove(cached + ".part")
+        except OSError:
+            pass
+        return
+    for src, dur in _kept(cache_dir, key):
+        if (src, dur) != (key[1], key[2]) and _cut(lead, key[1:3], (key[0], src, dur, key[3])) is not None:
+            try:
+                os.remove(cache_path(cache_dir, (key[0], src, dur, key[3])))
+            except OSError:
+                pass
 
 
 def sources(tracks, offset_us=0, win=(0, float("inf")), gain=1.0, only=None, rate=1.0, level=()):
@@ -139,8 +212,6 @@ class Mixer:
         os.makedirs(self.dir, exist_ok=True)
         self.decoded = {}                     # key -> (pcm, offset)
         self.stamps = {}                      # key -> its file's stamp when it was read
-        self.unsaved = set()                  # keys cut out of another's sound, not in the cache folder yet
-        self.saver = None                     # the timer that will write them
         self.failed = {}                      # key -> (its file's stamp, when) of the sources whose file has no sound (a silent video)
         self.sources = []
         self.lock = threading.Lock()
@@ -178,7 +249,6 @@ class Mixer:
         if self.queue and (self.thread is None or not self.thread.is_alive()):
             self.thread = threading.Thread(target=self._decode_all, daemon=True)
             self.thread.start()
-        self._save_later()
 
     def _cut_out(self, s):
         """Take s's sound from a range already read that holds all of it (a clip just split or
@@ -190,44 +260,38 @@ class Mixer:
             if o[0] != path or o[3] != stream or o[4:] != k[4:] or not len(pcm):
                 continue
             lead = media_start(path, stream)
-            a, held = max(src_us / US, lead), max(o[1] / US, lead)      # where each one's sound begins
-            if a < held or a + dur_us / US > held + o[2] / US + 0.001 or self.stamps.get(o) != _stamp(path):
+            i = _cut(lead, o[1:3], k[:4])
+            if i is None or self.stamps.get(o) != _stamp(path):
                 continue
-            i = round((a - held) * RATE / sp)
-            part = pcm[i:i + round((dur_us / US + 0.1) * RATE / sp)]
+            i = round(i / sp)
+            part = pcm[i:i + round((dur_us / US + 0.1) * RATE / sp)]      # (a view: no second copy in memory)
             self.decoded[k] = (part, round(max(0, round((lead - src_us / US) * RATE)) / sp))
             self.stamps[k] = self.stamps[o]
-            if not s.pitched:
-                self.unsaved.add(k)
             return True
         return False
 
-    def _save_later(self):
-        """Write the ranges cut out of others to the cache folder, where the next opening of the
-        project reads them - once the edits rest (a drag makes a new range at every tick)."""
-        if self.saver is not None:
-            self.saver.cancel()
-            self.saver = None
-        if self.unsaved:
-            self.saver = threading.Timer(SAVE_REST_S, self._save)
-            self.saver.daemon = True
-            self.saver.start()
+    def _take_in(self, k, value, stamp):
+        """Remember a range just read, and forget the ones it holds all of (their clips take theirs out of it), so a
+        clip dragged longer and longer does not pile up copies. Call with the lock held."""
+        if len(k) == 4:
+            lead = media_start(k[0], k[3])
+            for o in [o for o in self.decoded if len(o) == 4 and o != k and o[0] == k[0] and o[3] == k[3]
+                      and _cut(lead, k[1:3], o) is not None]:
+                del self.decoded[o]
+        self.decoded[k], self.stamps[k] = value, stamp
 
-    def _save(self):
+    def _read_held(self, s):
+        """When the cache folder holds a longer range with s's sound in it, take that one in whole, once, and cut
+        s's out of it: the pieces of a cut-up recording share it in memory too."""
+        key = s.key()
+        held = covering(self.cache_dir, key) if not s.pitched else None
+        if held is None or held == key:
+            return False
+        stamp = _stamp(key[0])
+        value = decode(self.cache_dir, held)
         with self.lock:
-            keys = {s.dkey() for s in self.sources} & self.unsaved      # (those still in the project)
-            parts = [(k, self.decoded[k][0]) for k in keys]
-            self.unsaved = set()
-        for k, pcm in parts:
-            try:
-                cached = cache_path(self.cache_dir, k)
-                if not os.path.exists(cached):
-                    os.makedirs(os.path.dirname(cached), exist_ok=True)
-                    with open(cached + ".part", "wb") as fh:
-                        np.save(fh, pcm)
-                    os.replace(cached + ".part", cached)
-            except OSError:                             # gone or no room: read from the file next time
-                pass
+            self._take_in(held, value, stamp)
+            return self._cut_out(s)
 
     def pending(self):
         """How many sources' sound is still to be read."""
@@ -239,7 +303,7 @@ class Mixer:
             with self.lock:
                 self.decoding = False
                 if not self.queue:
-                    break
+                    return
                 s = self.queue.pop(0)
                 if s.dkey() in self.decoded or self._cut_out(s):    # (a longer range may have arrived)
                     s.pcm, s.offset = self.decoded[s.dkey()]
@@ -247,6 +311,14 @@ class Mixer:
                 self.decoding = True
             stamp = _stamp(s.key()[0])
             try:
+                if self._read_held(s):
+                    with self.lock:
+                        pcm, offset = self.decoded[s.dkey()]
+                        for o in self.sources:
+                            if o.dkey() == s.dkey():
+                                o.pcm, o.offset = pcm, offset
+                    normalize.remember(s.key(), pcm)
+                    continue
                 pcm, offset = self._decode(s)
             except Exception:                           # silent for now; the next set_view tries again...
                 path = s.key()[0]
@@ -263,13 +335,10 @@ class Mixer:
                 sp = project.speed(s.clip)
                 pcm, offset = stretch.stretch_all(pcm, sp), round(offset / sp)
             with self.lock:
-                self.decoded[s.dkey()] = (pcm, offset)
-                self.stamps[s.dkey()] = stamp
+                self._take_in(s.dkey(), (pcm, offset), stamp)
                 for o in self.sources:
                     if o.dkey() == s.dkey():
                         o.pcm, o.offset = pcm, offset
-        if self.unsaved:
-            self._save_later()
 
     def _decode(self, s):
         return decode(self.cache_dir, s.key())

@@ -155,9 +155,26 @@ class StreamMediaTests(unittest.TestCase):
             n = round(s.key()[2] / S * audiomix.RATE)
             self.assertEqual(s.offset, offset)
             self.assertLess(np.abs(s.pcm[:n].astype(int) - pcm[:n]).max(), 200)
-        mix.saver.join()                                                    # kept for the next opening
-        for s in mix.sources:
-            self.assertTrue(os.path.exists(audiomix.cache_path(cache, s.key())))
+        folder = os.path.join(cache, "audio")
+        self.assertEqual(len(os.listdir(folder)), 1)                        # one copy, however it is cut
+
+        again = audiomix.Mixer(cache)                                       # the project opened again
+        run, audiomix.subprocess.run = audiomix.subprocess.run, lambda *a, **k: self.fail("read from the file")
+        try:
+            again.set_view(view((0, 2 * S), (3 * S, 3 * S)))
+            again.thread.join()
+        finally:
+            audiomix.subprocess.run = run
+        self.assertEqual([len(s.pcm) > 0 for s in again.sources], [True, True])
+        self.assertTrue(all(s.pcm.base is not None for s in again.sources))     # both cut out of one in memory
+        self.assertEqual(len(os.listdir(folder)), 1)
+
+    def test_a_longer_range_takes_the_place_of_shorter_ones(self):
+        cache = tempfile.mkdtemp(dir=self.dir)
+        for src, dur in ((S // 2, S // 2), (S // 4, S), (0, 2 * S)):        # a clip dragged longer and longer
+            audiomix.decode(cache, (self.path, src, dur, 0))
+            self.assertEqual(os.listdir(os.path.join(cache, "audio")),
+                             [os.path.basename(audiomix.cache_path(cache, (self.path, src, dur, 0)))])
 
     def test_obs_names_are_left_out(self):
         path = os.path.join(self.dir, "obs.mkv")

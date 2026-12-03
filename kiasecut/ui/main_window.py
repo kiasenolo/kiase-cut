@@ -6186,13 +6186,15 @@ class MainWindow(QMainWindow):
         return views
 
     def on_texture(self, frame, pos):
-        """A frame that stays in the GPU (sharedgl.py): the preview draws its texture; a picture is read back only for what
-        shows one too (the node editor's backdrop, the fullscreen preview)."""
+        """A frame that stays in the GPU (sharedgl.py): the preview, and the fullscreen one, draw its texture; a picture is
+        read back only for what shows one (the node editor's backdrop, the audio page's)."""
         if self.preview_lock.on:
             self.after_frame(None, pos)
             return
         self.preview.show_texture(frame)
-        seen = bool(self.fullscreen) or (self.nodes.view.backdrop_visible and self.nodes.view.isVisible()) \
+        if self.fullscreen:                          # (read back and sent up again for it, a 1080p picture held every frame up ~12 ms)
+            self.fullscreen.canvas.show_texture(frame)
+        seen = (self.nodes.view.backdrop_visible and self.nodes.view.isVisible()) \
             or (self.audio_page_open() and self.audio_page.wants_picture())
         self.after_frame(self.preview.image() if seen else None, pos)
 
@@ -6415,15 +6417,19 @@ class MainWindow(QMainWindow):
         fs.step.connect(self.step)
         fs.seekRequested.connect(self.seek)
         fs.canvas.renderWidth.connect(lambda w: self.set_render_width("full", w))
+        fs.canvas.textureFailed.connect(self.texture_failed)
         fs.closed.connect(self._fullscreen_closed)
         fs.bar.clock = lambda frame, fps: time_text(frame / fps * US, fps, self.timebase)
         fs.set_position(self.pos, self.length, self.fps)
         fs.set_playing(self.playing)
         self.fullscreen = fs
         fs.present()
+        if fs.isWindow() and fs.screen() == self.screen():
+            self.setUpdatesEnabled(False)            # (all of it is covered; painted behind the fullscreen window, pictures came in bunches)
 
     def _fullscreen_closed(self):
         fs, self.fullscreen = self.fullscreen, None
+        self.setUpdatesEnabled(True)
         self.set_render_width("full", 0)
         if fs is not None:
             # (closed from its own closeEvent, or from the double click on its canvas: dropping the last reference here deleted the window

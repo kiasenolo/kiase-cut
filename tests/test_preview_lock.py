@@ -208,6 +208,9 @@ class LockTests(unittest.TestCase):
         self.assertEqual(win.status.strip.text("frame"), "預覽已鎖定")
         win.preview_lock.set(False)
         self.assertFalse(win.fullscreen.canvas.locked)
+        self.assertFalse(win.updatesEnabled())                    # (covered: not painted behind it, which held pictures up)
+        win.toggle_fullscreen()
+        self.assertTrue(win.updatesEnabled() and win.preview.updatesEnabled())
 
     def test_android_top_bar_button(self):
         win = self.win

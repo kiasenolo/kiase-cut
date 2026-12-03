@@ -925,6 +925,9 @@ class Preview(PenMixin, _Surface):
             fb.use()
             ctx.viewport = (0, 0, W, H)
             fb.scissor = None
+            if not self.interactive:                       # (only the canvas, of a frame that holds what lies round it too)
+                c = self._rect()
+                fb.scissor = (round(c.left() * dpr), H - round(c.bottom() * dpr), round(c.width() * dpr), round(c.height() * dpr))
             ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST | moderngl.CULL_FACE)
             x0, x1 = dest.left() * dpr / W * 2 - 1, dest.right() * dpr / W * 2 - 1
             y0, y1 = 1 - dest.top() * dpr / H * 2, 1 - dest.bottom() * dpr / H * 2
@@ -2037,7 +2040,7 @@ class Preview(PenMixin, _Surface):
             outside.addRect(m)
             canvas = QPainterPath()
             canvas.addRect(r)
-            if not free:
+            if self.interactive and not free:
                 p.fillPath(outside.subtracted(canvas), QColor(42, 42, 47, 150))
         elif shown and self.margin:       # (what lies outside the canvas: drawn dimmed)
             m = QRectF(r.x() - r.width() * self.margin, r.y() - r.height() * self.margin,
@@ -2046,7 +2049,7 @@ class Preview(PenMixin, _Surface):
             outside = QPainterPath()
             outside.addRect(m)
             outside.addRect(r)
-            if not free:
+            if self.interactive and not free:
                 p.fillPath(outside, QColor(42, 42, 47, 150))
         elif shown:
             self._draw_picture(p, r)                   # (no smoothing: zoomed in, the pixels stay square)

@@ -69,7 +69,7 @@ from .browsers import CATEGORY_BROWSER as BROWSER_OF, MinePage, SourceBrowser
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
-from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, touch, wheel
+from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, touch, wheel, wheelkeys
 from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
@@ -8489,6 +8489,7 @@ def run(argv):
     win = MainWindow()
     inputstate.install(win)                          # Ctrl+Alt+Shift+R: lets go of what holds the mouse (inputstate.py)
     if sys.platform == "android":
+        wheelkeys.install()                          # Ctrl / Shift + a mouse's wheel: Qt's events come without the keys
         androidbar.install(win)                      # our own status bar; Android's are hidden (fullscreen) until a swipe from an edge
         win.showFullScreen()
     else:

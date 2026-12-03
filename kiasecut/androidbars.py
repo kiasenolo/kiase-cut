@@ -20,7 +20,8 @@ CALL_STATIC_VOID_A, GET_STATIC_FIELD, GET_STATIC_OBJECT_FIELD, GET_STATIC_BOOLEA
 _probe = None            # None: not tried yet, False: cannot, else a function returning True while a system bar shows
 
 
-def _build():
+def java():
+    """(the JNI helper, f(name) giving one of the application's own classes, the activity)."""
     j = haptic._Jni()
     p = ctypes.c_void_p
     thread = j.cls("android/app/ActivityThread")
@@ -40,6 +41,12 @@ def _build():
     activity = j.call(GET_STATIC_OBJECT_FIELD, p, (p, activity_cls), (p, activity_field))
     if not activity:
         raise RuntimeError("no activity")
+    return j, app_class, activity
+
+
+def _build():
+    j, app_class, activity = java()
+    p = ctypes.c_void_p
     bars_cls = app_class("io.github.kiasenolo.kiasecut.SystemBars")
     install = j.static_method(bars_cls, "install", "(Landroid/app/Activity;)V")
     args = j.values(("l", activity))

@@ -596,12 +596,15 @@ class Renderer:
         given that fraction of width / height more on every side, the canvas in the middle
         (what lies outside the canvas, for the preview). region: (left, top, right, bottom) as fractions of the canvas
         (0 - 1 is the canvas): only that part is drawn, at the canvas's width x height scale (a canvas too big to be drawn
-        whole; its text "rect" says where it is)."""
+        whole; its text "rect" says where it is).
+        view["clear_under"] (the editor looking inside a compound): drawn on a clear background, as the compound is
+        where a clip shows it - nothing for 套用至背景 to work on where it is empty - and only then laid over black."""
         full_w, full_h, tx, ty, rect = frame_geometry(width, height, margin, region)
+        clear = alpha or view.get("clear_under")
         img = QImage(full_w, full_h, QImage.Format_ARGB32_Premultiplied)
         if region:
             img.setText("rect", repr(rect))
-        img.fill(Qt.transparent if alpha else QColor("black"))
+        img.fill(Qt.transparent if clear else QColor("black"))
         p = QPainter(img)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         p.translate(tx, ty)
@@ -610,6 +613,10 @@ class Renderer:
         self.names = rack.values(view, frame / view["fps"] * US)
         self.draw_tracks(p, view["tracks"], view["width"], view["height"], view["fps"],
                          frame / view["fps"] * US, width / view["width"], view.get("camera"))
+        if clear and not alpha:
+            p.resetTransform()
+            p.setCompositionMode(QPainter.CompositionMode_DestinationOver)
+            p.fillRect(img.rect(), QColor("black"))
         p.end()
         return img
 

@@ -516,13 +516,16 @@ class GLRenderer(render.Renderer):
         with gl.ctx:                    # (another renderer's filters may have made theirs current)
             gl.new_frame()
             self.graph_cache.frame()
-            tgt = gl.layer(full_w, full_h, (0.0, 0.0, 0.0, 0.0 if alpha else 1.0))
+            clear = alpha or view.get("clear_under")
+            tgt = gl.layer(full_w, full_h, (0.0, 0.0, 0.0, 0.0 if clear else 1.0))
             self.begin(view)
             self.names = rack.values(view, frame / view["fps"] * US)
             try:
                 base = QTransform.fromScale(width / view["width"], height / view["height"]) * QTransform.fromTranslate(tx, ty)
                 self.gl_tracks(tgt, base, view["tracks"], view["width"], view["height"], view["fps"],
                                frame / view["fps"] * US, width / view["width"], view.get("camera"))
+                if clear and not alpha:
+                    tgt = self.gl_on_black(tgt)
                 gpusync.finish(gl.ctx)                # (the read below holds the GIL while it waits for the GPU: wait here without it)
                 tgt.fbo.read_into(img.bits(), components=4)      # (straight into the picture: reading to bytes and copying took ~2.5 ms more at 1080p)
             finally:
@@ -539,13 +542,15 @@ class GLRenderer(render.Renderer):
         with gl.ctx:
             gl.new_frame()
             self.graph_cache.frame()
-            tgt = gl.layer(full_w, full_h, (0.0, 0.0, 0.0, 1.0))
+            tgt = gl.layer(full_w, full_h, (0.0, 0.0, 0.0, 0.0 if view.get("clear_under") else 1.0))
             self.begin(view)
             self.names = rack.values(view, frame / view["fps"] * US)
             try:
                 base = QTransform.fromScale(width / view["width"], height / view["height"]) * QTransform.fromTranslate(tx, ty)
                 self.gl_tracks(tgt, base, view["tracks"], view["width"], view["height"], view["fps"],
                                frame / view["fps"] * US, width / view["width"], view.get("camera"))
+                if view.get("clear_under"):
+                    tgt = self.gl_on_black(tgt)
                 gpusync.finish(gl.ctx)                # (what the preview's context draws from must be complete)
             except BaseException:
                 gl.release(tgt)
@@ -555,6 +560,14 @@ class GLRenderer(render.Renderer):
         while len(self.shown) > SHOWN:
             gl.release(self.shown.pop(0).layer)
         return out
+
+    def gl_on_black(self, lay):
+        """A new layer: lay laid over black (view["clear_under"], render.py); lay is given back."""
+        gl = self.gl
+        black = gl.layer(lay.w, lay.h, (0.0, 0.0, 0.0, 1.0))
+        gl.draw(black, lay.tex, False, QRectF(0, 0, lay.w, lay.h), QTransform())
+        gl.release(lay)
+        return black
 
     def read_frame(self, frame):
         """A GpuFrame of render_gpu as the QImage render() gives (RGBA8888, its text "margin" set), for the RAM preview."""

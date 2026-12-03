@@ -636,6 +636,23 @@ class GpuMatchesCpu(unittest.TestCase):
             self.assertGreater(float(got["whole"].mean()), 20.0, name)
             self.assertLessEqual(float(np.abs(got["window"] - got["whole"]).mean()), 0.5, name)
 
+    def test_inside_a_compound_an_empty_canvas_gives_backdrop_nothing_to_work_on(self):
+        """view["clear_under"] (the preview inside a compound): drawn on a clear background and then laid over black,
+        so 套用至背景 shows there what it shows where the compound is used - nothing, over nothing."""
+        lit = fx.new_effect("builtin:color_adjust", "e1")
+        lit["params"].update(brightness=0.35)
+        clip = self.top(effects=[lit], backdrop={"on": True, "hide": False})
+        for r in (self.cpu, self.gpu):
+            on_black = pixels(r.render(self.view([clip]), 0, W, H))
+            inside = pixels(r.render(dict(self.view([clip]), clear_under=True), 0, W, H))
+            self.assertGreater(int(on_black.max()), 60)                      # (a timeline: the black is there to brighten)
+            self.assertEqual(int(inside.max()), 0)
+        plain = self.view([self.bg(transform=tf(scale=0.5, opacity=0.6))])   # (what is there looks as before)
+        self.check("clear under", dict(plain, clear_under=True))
+        for r in (self.cpu, self.gpu):
+            self.assertLessEqual(int(np.abs(pixels(r.render(plain, 0, W, H))
+                                            - pixels(r.render(dict(plain, clear_under=True), 0, W, H))).max()), 1)
+
     def test_a_renderer_made_for_one_job_lets_its_context_go(self):
         """An export, a still and a saved thumbnail each make a renderer of their own: left unclosed, each left all
         its textures behind (~1.7 GB an export of a big project)."""

@@ -5656,6 +5656,7 @@ class MainWindow(QMainWindow):
         Its 參考 tracks show and sound (editing): an export's copy leaves them out."""
         v = pickle.loads(pickle.dumps(self.view(), pickle.HIGHEST_PROTOCOL))
         v["play_fps"], v["fps"], v["editing"] = self.proj["fps"], self.fps, True
+        v["clear_under"] = self.inside_a_layer()
         self.sync.holds.apply(v)                        # (what is being changed: every view has it)
         if self.sync.holds.dups:
             self._add_dups(v, self.sync.holds.dups)
@@ -5675,6 +5676,13 @@ class MainWindow(QMainWindow):
             sel = self.timeline.selected
             v["thumbs"] = [e["id"] for e in (sel or {}).get("effects") or [] if e.get("filter") == fx.GRAPH]
         return v
+
+    def inside_a_layer(self):
+        """Whether the open level is shown as a clear layer where it is used: a compound or a group, not a timeline -
+        unless a clip on the way to it has 效果穿透 (what is in it then works on the picture under that clip)."""
+        if not self.path_ids:
+            return False
+        return not any(c is not None and project.passes_through(c) for c, _node, _id in walk_path(self.proj, self.path_ids))
 
     def matte_target(self):
         """{clip, opacity} while the 遮罩 tab edits a compound mask that has its compound and

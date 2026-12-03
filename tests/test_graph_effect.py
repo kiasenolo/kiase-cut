@@ -40,8 +40,8 @@ class GraphEditTests(unittest.TestCase):
         self.assertEqual(self.e["params"][nid + ".op"], "向下取整")
         self.assertEqual(self.e["params"][nid + ".value"], 0.5)                       # (the rest as it starts)
         other = edit.add_graph_node(self.p, "c1", self.e["id"], {"type": "filter", "ref": "builtin:nodes/math", "set": {"op": "沒有這個", "value": 9}})
-        self.assertEqual(self.e["params"][other + ".op"], "相加")                        # (a choice that is not in the menu, or not a menu: ignored)
-        self.assertEqual(self.e["params"][other + ".value"], 0.5)
+        self.assertEqual(self.e["params"][other + ".op"], "相加")                        # (a choice that is not in the menu: ignored)
+        self.assertEqual(self.e["params"][other + ".value"], 9)                          # (a parameter of another kind takes its value)
 
     def p_clip(self):
         return edit.find(self.p, "c1")[1]

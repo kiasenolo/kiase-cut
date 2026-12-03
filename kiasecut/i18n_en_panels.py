@@ -508,7 +508,7 @@ TEXTS = {
     "記憶體 —": "Memory —",
     "記憶體 {size}": "Memory {size}",
     "快取資料夾大小": "Cache folder size",
-    "快取資料夾 000.0 MB": "Cache folder 000.0 MB",
+    "快取資料夾 00000.0 MB": "Cache folder 00000.0 MB",
     "快取資料夾 —": "Cache folder —",
     "快取資料夾 {size}": "Cache folder {size}",
     "開啟快取資料夾": "Open the cache folder",

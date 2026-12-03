@@ -25,7 +25,7 @@ CELLS = (
     ("renderer", "GPU / CPU", "GPU"),
     ("memory", N_("記憶體"), N_("記憶體 00.0 GB")),
     ("cache", N_("RAM 預覽快取"), N_("快取 00.0 GB / 00.0 GB")),
-    ("folder", N_("快取資料夾大小"), N_("快取資料夾 000.0 MB")),
+    ("folder", N_("快取資料夾大小"), N_("快取資料夾 00000.0 MB")),
 )
 DROP_ORDER = ("renderer", "memory", "quality", "folder", "cache", "fps", "frame", "jobs")     # on a narrow window, first to go
 MESSAGE_MIN = 260           # px the messages keep on the left

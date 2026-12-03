@@ -12,7 +12,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Si
 from PySide6.QtGui import QColor, QFontMetrics, QPainter
 from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
 
-from .. import fx, gpu, proxies, sysmem
+from .. import fx, gpu, proxies, sysmem, workspace
 from ..i18n import N_, tr
 from . import look
 
@@ -25,12 +25,14 @@ CELLS = (
     ("renderer", "GPU / CPU", "GPU"),
     ("memory", N_("記憶體"), N_("記憶體 00.0 GB")),
     ("cache", N_("RAM 預覽快取"), N_("快取 00.0 GB / 00.0 GB")),
+    ("folder", N_("快取資料夾大小"), N_("快取資料夾 000.0 MB")),
 )
-DROP_ORDER = ("renderer", "memory", "quality", "cache", "fps", "frame", "jobs")     # on a narrow window, first to go
+DROP_ORDER = ("renderer", "memory", "quality", "folder", "cache", "fps", "frame", "jobs")     # on a narrow window, first to go
 MESSAGE_MIN = 260           # px the messages keep on the left
 PAD = 9                     # px each side of a cell's text
 POLL_MS = 250
 MEMORY_S = 2.0              # how often the memory is looked at (a walk through every process)
+FOLDER_S = 5.0              # how often the cache folder is measured (a walk through its files)
 SLOW = 0.95                 # playing under this share of the target rate is shown as not keeping up
 SHARES = (10, 25, 50)       # RAM 預覽's limit, % of the system's memory
 HIDDEN_KEY = "statusbar_hidden"
@@ -229,6 +231,9 @@ class StatusBar(QObject):
         self.memory = None
         self._memory_at = 0.0
         self._memory_thread = None
+        self.folder = None              # (the folders measured, their size in bytes)
+        self._folder_at = 0.0
+        self._folder_thread = None
         self.menu = None
         fx.compile_listeners.append(self._compile)
         self.timer = QTimer(self, interval=POLL_MS)
@@ -304,6 +309,31 @@ class StatusBar(QObject):
         self._memory_thread = threading.Thread(target=look_, daemon=True)
         self._memory_thread.start()
 
+    def _look_at_folder(self, dirs):
+        now = time.monotonic()
+        if self._folder_thread is not None and self._folder_thread.is_alive():
+            return
+        if self.folder is not None and self.folder[0] == dirs and now - self._folder_at < FOLDER_S:
+            return
+        self._folder_at = now
+
+        def look_():
+            self.folder = (dirs, sum(workspace.folder_size(d) for d in dirs))
+
+        self._folder_thread = threading.Thread(target=look_, daemon=True)
+        self._folder_thread.start()
+
+    def folder_changed(self):
+        """The cache folder was just emptied: measured again at once."""
+        self.folder = None
+        self.refresh()
+
+    def folder_size(self):
+        """The open project's cache folders in bytes, as last measured (None: no project, or not measured yet)."""
+        if self.win.proj is None or self.folder is None:
+            return None
+        return self.folder[1] if self.folder[0] == self.win.project_cache_dirs() else None
+
     def target_fps(self, playing):
         """Pictures a second playing is meant to show: the project's rate, times 播放速度 while playing."""
         worker = self.win.player.worker
@@ -341,6 +371,10 @@ class StatusBar(QObject):
             strip.set("cache", tr("快取 {used} / {limit}").format(used=sysmem.gb(worker.cache.bytes), limit=sysmem.gb(worker.cache.limit)))
         else:
             strip.set("cache", tr("快取 匯出中停用") if worker.exporting else tr("快取 關閉"), colour=DIM)
+        if "folder" not in strip.hidden and win.proj is not None:
+            self._look_at_folder(win.project_cache_dirs())
+        size = self.folder_size()
+        strip.set("folder", tr("快取資料夾 —") if size is None else tr("快取資料夾 {size}").format(size=workspace.show_size(size)))
 
     def _fit(self):
         self.strip.set_room(max(0, self.bar.width() - MESSAGE_MIN))
@@ -439,6 +473,12 @@ class StatusBar(QObject):
 
     def _menu_memory(self, m):
         self._add(m, tr("清除專案緩存…"), lambda _on: self.win.clear_project_cache(), enabled=self.win.proj is not None)
+        m.addSeparator()
+        self._add(m, tr("開啟設定…"), lambda _on: self.win.open_settings())
+
+    def _menu_folder(self, m):
+        self._add(m, tr("清除專案緩存…"), lambda _on: self.win.clear_project_cache(), enabled=self.win.proj is not None)
+        self._add(m, tr("開啟快取資料夾"), lambda _on: self.win.open_cache_folder(), enabled=self.win.proj is not None)
         m.addSeparator()
         self._add(m, tr("開啟設定…"), lambda _on: self.win.open_settings())
 

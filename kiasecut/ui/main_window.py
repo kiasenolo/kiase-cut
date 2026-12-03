@@ -7048,16 +7048,28 @@ class MainWindow(QMainWindow):
                 self.timeline.peaks.dir = os.path.join(self.cache_dir(), "peaks")
             self.rebuild()                            # the player's sound cache follows
 
+    def project_cache_dirs(self):
+        """Every folder the open project's cache can be in (in the project, in the default place, in the folder
+        picked in 設定)."""
+        if not self.root:
+            return [self.cache_dir()]
+        return workspace.cache_dirs(self.root, workspace.cache_id(self.proj, self.root),
+                                    [self.default_cache_base(), self.cache_custom()])
+
+    def open_cache_folder(self):
+        """Show the folder the project's cache goes into now."""
+        if self.proj is None:
+            return
+        where = self.cache_dir()
+        os.makedirs(where, exist_ok=True)
+        self.reveal_path(where)
+
     def clear_project_cache(self):
         """Delete the open project's cache wherever it is (in the project, in the default place,
         in the folder picked in 設定): it is made again when needed."""
         if self.proj is None:
             return
-        if self.root:
-            dirs = workspace.cache_dirs(self.root, workspace.cache_id(self.proj, self.root),
-                                        [self.default_cache_base(), self.cache_custom()])
-        else:
-            dirs = [self.cache_dir()]
+        dirs = self.project_cache_dirs()
         size = sum(workspace.folder_size(d) for d in dirs if os.path.isdir(d))
         if not size:
             self.statusBar().showMessage(tr("這個專案沒有緩存"), 4000)
@@ -7066,6 +7078,7 @@ class MainWindow(QMainWindow):
                             tr("要刪除這個專案的緩存（{v}）嗎？\n波形、聲音、文字和遮罩的圖片、代理圖片會在需要時重新產生，素材和專案不受影響。").format(v=workspace.show_size(size))):
             return
         freed = workspace.clear_cache(dirs)
+        self.status.folder_changed()
         self.statusBar().showMessage(tr("已清除專案緩存（{v}）").format(v=workspace.show_size(freed)), 4000)
 
     def autosave_min(self):

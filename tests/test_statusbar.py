@@ -194,6 +194,24 @@ class WindowTests(unittest.TestCase):
         self.assertIsNotNone(status.strip.rect_of("memory"))
         self.assertEqual(statusbar.load_hidden(self.win.settings()), set())
 
+    def test_the_cache_folder_cell(self):
+        win, status = self.win, self.win.status
+        root = tempfile.mkdtemp()
+        old = win.project_cache_dirs
+        win.project_cache_dirs = lambda: [root]
+        had, win.proj = win.proj, win.proj or proj()
+        try:
+            with open(os.path.join(root, "a.npy"), "wb") as fh:
+                fh.write(b"x" * 3 * 1024 * 1024)
+            status.folder_changed()
+            self.assertTrue(wait(lambda: status.strip.text("folder") == "快取資料夾 3.0 MB"))
+            self.assertIn("清除專案緩存…", [a.text() for a in status.menu_for("folder").actions()])
+            os.remove(os.path.join(root, "a.npy"))
+            status.folder_changed()
+            self.assertTrue(wait(lambda: status.strip.text("folder") == "快取資料夾 0 B"))
+        finally:
+            win.project_cache_dirs, win.proj = old, had
+
     def test_click_opens_that_cells_menu(self):
         strip = self.win.status.strip
         run_for(0.05)

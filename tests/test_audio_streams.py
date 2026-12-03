@@ -133,6 +133,32 @@ class StreamMediaTests(unittest.TestCase):
         mix.thread.join()
         self.assertGreater(len(mix.sources[0].pcm), 0)
 
+    def test_a_cut_clip_sounds_at_once(self):
+        path = os.path.join(self.dir, "cut.ogg")
+        subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=6",
+                        "-ac", "2", "-c:a", "libvorbis", path], check=True)
+
+        def view(*spans):
+            return project.link(dict(project.new(), tracks=[{"id": "a", "kind": "audio", "name": "a", "clips": [
+                {"id": f"c{n}", "type": "audio", "name": "x", "start_us": a, "source_start_us": a, "duration_us": d,
+                 "volume": 1.0, "media": {"path": path, "duration_us": 6 * S}} for n, (a, d) in enumerate(spans)]}]))
+
+        cache = tempfile.mkdtemp(dir=self.dir)
+        mix = audiomix.Mixer(cache)
+        mix.set_view(view((0, 6 * S)))
+        mix.thread.join()
+        mix._decode = lambda s: self.fail("read again")
+        mix.set_view(view((0, 2 * S + 12345), (3 * S + 6789, 6 * S - 3 * S - 6789)))
+        self.assertEqual(mix.pending(), 0)
+        for s in mix.sources:
+            pcm, offset = audiomix.decode(tempfile.mkdtemp(dir=self.dir), s.key())      # as read from the file
+            n = round(s.key()[2] / S * audiomix.RATE)
+            self.assertEqual(s.offset, offset)
+            self.assertLess(np.abs(s.pcm[:n].astype(int) - pcm[:n]).max(), 200)
+        mix.saver.join()                                                    # kept for the next opening
+        for s in mix.sources:
+            self.assertTrue(os.path.exists(audiomix.cache_path(cache, s.key())))
+
     def test_obs_names_are_left_out(self):
         path = os.path.join(self.dir, "obs.mkv")
         subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1",

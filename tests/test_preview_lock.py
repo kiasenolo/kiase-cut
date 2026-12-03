@@ -16,7 +16,7 @@ from PySide6.QtCore import QEvent, QSettings, Qt  # noqa: E402
 QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, tempfile.mkdtemp())
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 from PySide6.QtGui import QImage, QKeyEvent, QWindow  # noqa: E402
-from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDoubleSpinBox, QLineEdit, QWidget  # noqa: E402
 
 from kiasecut import capslock, gpu  # noqa: E402
 from kiasecut.ui import androidbar, previewlock  # noqa: E402
@@ -95,6 +95,58 @@ class LightTests(unittest.TestCase):
         self.assertTrue(lock.on)
         self.press(window)
         self.assertFalse(lock.on)
+
+
+class TypingTests(unittest.TestCase):
+    def test_while_words_are_typed_the_key_does_nothing(self):
+        light, typing = [False], [False]
+        lock = previewlock.PreviewLock(read=lambda: light[0], typing=lambda: typing[0])
+        self.addCleanup(lock.stop)
+        lock.start()
+        typing[0] = True
+        lock.focus_moved()
+        light[0] = True                                             # (capitals)
+        lock.poll()
+        self.assertFalse(lock.on)
+        typing[0] = False
+        lock.focus_moved()
+        lock.poll()
+        self.assertFalse(lock.on)                                   # (left on: still not locked)
+        light[0] = False
+        lock.poll()
+        light[0] = True
+        lock.poll()
+        self.assertTrue(lock.on)                                    # (pressed again, outside: it locks)
+        typing[0] = True
+        lock.focus_moved()
+        self.assertFalse(lock.on)                                   # (the words show as they are typed)
+        light[0] = False
+        lock.poll()
+        typing[0] = False
+        lock.focus_moved()
+        self.assertTrue(lock.on)                                    # (as before the typing)
+
+    def test_without_a_light_a_press_while_typing_is_not_counted(self):
+        typing = [True]
+        lock = previewlock.PreviewLock(read=lambda: None, typing=lambda: typing[0])
+        self.addCleanup(lock.stop)
+        LightTests.press(QWindow())
+        typing[0] = False
+        lock.focus_moved()
+        self.assertFalse(lock.on)
+
+    def test_a_field_of_words_counts_and_a_number_does_not(self):
+        host = QWidget()
+        line, number = QLineEdit(host), QDoubleSpinBox(host)
+        number.move(0, 40)
+        host.show()
+        host.activateWindow()
+        self.addCleanup(host.close)
+        rest(0.1)
+        for field, words in ((line, True), (number, False)):
+            field.setFocus()
+            rest(0.05)
+            self.assertIs(previewlock.typing_words(), words)
 
 
 class LockTests(unittest.TestCase):

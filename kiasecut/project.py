@@ -211,6 +211,38 @@ def _map_sources(sources, fn):
                 src[k] = fn(src[k])
 
 
+def map_clip_paths(c, comps, fn):
+    """Replace every file path clip c holds with fn(path, role): role "media", "solid", "mask",
+    "filter", "source" (an effect colour's picture or video) or "param" (a component's picture).
+    comps: the project's compounds, which say which of the clip's parameters are pictures."""
+    m = c.get("media")
+    if m and m.get("path"):
+        m["path"] = fn(m["path"], "media")
+    held = c.get("solid")
+    for k in ("model", "surface"):                       # an imported model's file, a picture on a solid
+        if isinstance(held, dict) and held.get(k):
+            held[k] = fn(held[k], "solid")
+    mk = c.get("mask")
+    for k in ("image", "video"):                         # an image / video mask's file
+        if isinstance(mk, dict) and mk.get(k):
+            mk[k] = fn(mk[k], "mask")
+    for e in c.get("effects") or []:                     # filter files (the built-in ones are not paths)
+        if e.get("filter") and not e["filter"].startswith("builtin:") and e["filter"] != GRAPH_FILTER:
+            e["filter"] = fn(e["filter"], "filter")
+        _map_sources(e.get("sources"), lambda s: fn(s, "source"))       # its colours' pictures and videos
+    own = c.get("params") or {}                          # a component clip's own pictures
+    for p in (comps.get(c.get("compound_id")) or {}).get("params") or []:
+        v = own.get(p["id"])
+        if p["kind"] != "image" or not v:
+            continue
+        if isinstance(v, dict):
+            for k in v.get("keys") or []:
+                if k[1]:
+                    k[1] = fn(k[1], "param")
+        else:
+            own[p["id"]] = fn(v, "param")
+
+
 def _map_paths(data, fn):
     """Apply fn to every media path of a stored project: library items and clips (timelines
     and compounds)."""
@@ -226,32 +258,7 @@ def _map_paths(data, fn):
     for tracks in holders:
         for t in all_tracks(tracks):
             for c in t["clips"]:
-                m = c.get("media")
-                if m and m.get("path"):
-                    m["path"] = fn(m["path"])
-                held = c.get("solid")
-                for k in ("model", "surface"):                       # an imported model's file, a picture on a solid
-                    if isinstance(held, dict) and held.get(k):
-                        held[k] = fn(held[k])
-                mk = c.get("mask")
-                for k in ("image", "video"):                         # an image / video mask's file
-                    if isinstance(mk, dict) and mk.get(k):
-                        mk[k] = fn(mk[k])
-                for e in c.get("effects") or []:              # filter files (the built-in ones are not paths)
-                    if e.get("filter") and not e["filter"].startswith("builtin:") and e["filter"] != GRAPH_FILTER:
-                        e["filter"] = fn(e["filter"])
-                    _map_sources(e.get("sources"), fn)             # its colours' pictures and videos
-                own = c.get("params") or {}                    # a component clip's own pictures
-                for p in (comps.get(c.get("compound_id")) or {}).get("params") or []:
-                    v = own.get(p["id"])
-                    if p["kind"] != "image" or not v:
-                        continue
-                    if isinstance(v, dict):
-                        for k in v.get("keys") or []:
-                            if k[1]:
-                                k[1] = fn(k[1])
-                    else:
-                        own[p["id"]] = fn(v)
+                map_clip_paths(c, comps, lambda s, _role: fn(s))
 
 
 def end_us(tracks):

@@ -258,10 +258,12 @@ class LibraryPanel(QWidget):
     filesDropped = Signal(list, object)       # paths, folder id or None (dragged in from outside)
     revealRequested = Signal(object)          # item / folder id, or None for the Media folder itself
     collectRequested = Signal()               # copy the media from outside the Media folder into it
+    relinkRequested = Signal(str)             # find an item's missing file again: item id
 
     def __init__(self, parent=None, import_label=N_("匯入素材"), view_key="media"):
         super().__init__(parent)
         self.extra_menu = None                  # fn(menu, ident or None): more context menu entries
+        self.lost = set()                       # ids of the items whose file is not there
         self.setMinimumWidth(240)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
@@ -340,7 +342,9 @@ class LibraryPanel(QWidget):
                 node.setIcon(0, icon)
             it += 1
 
-    def set_library(self, lib):
+    def set_library(self, lib, gone=()):
+        """Show lib; gone: the paths that are not there, whose items are marked."""
+        self.lost = {i["id"] for i in lib.get("items", []) if i.get("path") in gone} if gone else set()
         expanded = {self.tree.topLevelItem(i).data(0, ROLE_ID) for i in range(self.tree.topLevelItemCount())
                     if self.tree.topLevelItem(i).isExpanded()}
         expanded |= self._expanded_ids()
@@ -368,6 +372,12 @@ class LibraryPanel(QWidget):
             node.setData(0, ROLE_ID, it["id"])
             node.setIcon(0, self._icon(it))
             node.setToolTip(0, it["path"])
+            if it["id"] in self.lost:
+                node.setText(1, tr("遺失"))
+                node.setIcon(0, self.style().standardIcon(QStyle.SP_MessageBoxWarning))
+                for col in (0, 1):
+                    node.setForeground(col, QColor("#ff6b6b"))
+                node.setToolTip(0, tr("找不到這個檔案：{path}").format(path=it["path"]))
             parent = nodes.get(it.get("folder"))
             (parent.addChild(node) if parent else self.tree.addTopLevelItem(node))
             nodes[it["id"]] = node
@@ -427,6 +437,9 @@ class LibraryPanel(QWidget):
         menu = Menu(self)
         if node is not None:
             ident = node.data(0, ROLE_ID)
+            if ident in self.lost:
+                menu.addAction(tr("重新連結素材…"), lambda: self.relinkRequested.emit(ident))
+                menu.addSeparator()
             if not ident.startswith("f"):
                 menu.addAction(tr("加到播放頭位置"), lambda: self.addRequested.emit(ident))
             menu.addAction(tr("重新命名…"), lambda: (inplace.item_hint(self.tree, node), self.renameRequested.emit(ident)))

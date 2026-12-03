@@ -21,6 +21,7 @@ from .build import find_ffprobe
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".svg"}
 IMAGE_DEFAULT_US = 5_000_000
+ASSET_PICTURES = ("fill_image", "stroke_image", "pt_sprite_image")     # a built-in asset's fields that are files
 MEDIA_EXT = IMAGE_EXT | {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".flv", ".wmv", ".ts", ".mts",
                          ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma"}
 
@@ -447,6 +448,12 @@ def apply_scan(proj, root, res):
             if st and any((s := _stamp(f)) and s[1] == st[1] and abs(s[2] - st[2]) <= 1 for f in cands):
                 L["items"].remove(it)
                 changed = True
+    files = set(res["files"])
+    used = set()                                   # (folded) the paths clips hold
+    map_paths(proj, lambda p, role, _c: (role != "library" and used.add(project._fold(slash(p))), p)[1])
+    lost = {it["id"] for it in L["items"]          # gone from Media while clips use it: it stays, to be relinked
+            if within(it["path"], mroot) and it["path"] not in files
+            and project._fold(slash(it["path"])) in used and not os.path.exists(it["path"])}
     byrel = {folder_rel(proj, f["id"]): f for f in L["folders"]}
     for rel in res["dirs"]:
         if rel not in byrel:
@@ -455,10 +462,10 @@ def apply_scan(proj, root, res):
             L["folders"].append(f)
             byrel[rel] = f
             changed = True
-    keep = set()                                   # folders that items outside Media still sit in
+    keep = set()                                   # folders that items outside Media (or lost ones) still sit in
     for it in L["items"]:
         fid = it.get("folder")
-        if fid and not within(it["path"], mroot):
+        if fid and (not within(it["path"], mroot) or it["id"] in lost):
             while fid and fid not in keep:
                 keep.add(fid)
                 fid = folder(proj, fid)["parent"]
@@ -467,13 +474,12 @@ def apply_scan(proj, root, res):
         if f["id"] not in live:
             L["folders"].remove(f)
             changed = True
-    files = set(res["files"])
     have = {}
     for it in list(L["items"]):
         if within(it["path"], mroot):
             if it["path"] in files:
                 have[it["path"]] = it
-            else:
+            elif it["id"] not in lost:
                 L["items"].remove(it)
                 changed = True
     for path in res["files"]:
@@ -497,6 +503,30 @@ def apply_scan(proj, root, res):
     return changed
 
 
+def map_paths(proj, fn):
+    """Replace every file path an open project (or an undo snapshot of one, which has no
+    library) holds with fn(path, role, clip): role "library" or "vfx" (clip None), "asset" (a
+    built-in asset's fill / outline / sprite picture) or one of project.map_clip_paths'. What
+    clips share is visited once for every user, so fn must leave its own results as they are."""
+    for it in (proj.get("library") or {}).get("items", []):
+        if it.get("path"):
+            it["path"] = fn(it["path"], "library", None)
+    for m in (proj.get("vfx_nodes") or {}).values():
+        project._map_sources(m.get("sources"), lambda s: fn(s, "vfx", None))
+    comps = proj.get("compounds") or {}
+    for c in project.all_clips(proj):
+        project.map_clip_paths(c, comps, lambda s, role: fn(s, role, c))
+        held = c.get("asset")
+        for k in ASSET_PICTURES if held else ():
+            v = held.get(k)
+            if isinstance(v, str) and v:
+                held[k] = fn(v, "asset", c)
+            elif isinstance(v, dict):                        # keyframed
+                for key in v.get("keys") or []:
+                    if isinstance(key[1], str) and key[1]:
+                        key[1] = fn(key[1], "asset", c)
+
+
 def retarget(proj, old, new, is_dir=False):
     """The file (or folder) old is now at new: items and clips follow it."""
     old, new = slash(old), slash(new)
@@ -506,20 +536,9 @@ def retarget(proj, old, new, is_dir=False):
         if is_dir:
             return new + p[len(old):] if project._fold(p).startswith(project._fold(old) + "/") else path
         return new if project._fold(p) == project._fold(old) else path
-    for it in lib(proj)["items"]:
-        it["path"] = fix(it["path"])
-    for c in project.all_clips(proj):
-        m = c.get("media")
-        if m and m.get("path"):
-            m["path"] = fix(m["path"])
-        held = c.get("solid") or {}
-        for k in ("model", "surface"):
-            if held.get(k):
-                held[k] = fix(held[k])
-        for e in c.get("effects") or []:                 # a filter file of the user's
-            if not e["filter"].startswith("builtin:") and e["filter"] != project.GRAPH_FILTER:
-                e["filter"] = fix(e["filter"])
-    dedupe(proj)
+    map_paths(proj, lambda path, _role, _clip: fix(path))
+    if "library" in proj:
+        dedupe(proj)
 
 
 def retarget_text(text, old, new, is_dir=False):
@@ -560,9 +579,29 @@ def external_count(proj, root):
 def external_media(proj, root):
     """{path outside Media: where a copy would go}: the library items and clips that use files
     from elsewhere. Items keep their library folder as a sub-folder of Media."""
+    return _copy_plan(root, _outside(proj, root))
+
+
+def plan_for(proj, root, paths):
+    """external_media() for these files only (those just relinked): whatever holds them - a
+    mask or an effect's picture too - and each straight in Media, unless the library keeps it
+    in a folder."""
+    mroot = norm(mroot_of(root))
+    rels = {project._fold(slash(it["path"])): folder_rel(proj, it["folder"]) for it in lib(proj)["items"] if it.get("folder")}
+    want = {}
+    for path in paths:
+        path = slash(path)
+        if path not in want and not path.lower().endswith(".glsl") and os.path.isfile(path) and not within(path, mroot) and not in_user_library(path):
+            want[path] = rels.get(project._fold(path), "")
+    return _copy_plan(root, want)
+
+
+def _copy_plan(root, wanted):
+    """{path: where its copy goes} for wanted {path: folder below Media}: a name taken by
+    another file gets a number."""
     mroot = norm(mroot_of(root))
     plan, taken = {}, {}
-    for path, rel in _outside(proj, root).items():
+    for path, rel in wanted.items():
         d = mroot + ("/" + rel if rel else "")
         stem, ext = os.path.splitext(os.path.basename(path))
         cand, n = stem + ext, 1

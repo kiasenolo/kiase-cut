@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
                                QWidget)
 
 from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, i18n, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
-               mapping, nodegraph, rack, racklinks, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
+               mapping, nodegraph, rack, racklinks, relink, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import liveedit
 from ..client import EngineClient
 from ..i18n import N_, tr
@@ -41,6 +41,7 @@ from . import colorpick
 from .toolbarscroll import ToolbarScroll
 from .colorpick import pick_color, qcolor, rgba
 from .font_dialog import FontMapDialog
+from .relink_dialog import DONT_OPEN, RelinkDialog
 from . import ask as questions
 from .compounds import PREFIX as COMPOUND_PREFIX, CompoundPanel
 from .docks import Panels
@@ -358,6 +359,8 @@ class MainWindow(QMainWindow):
         self.pending_seek = None
         self.fullscreen = None
         self.export_panel = None                         # the ExportProgress of the export going on
+        self.gone = set()                                # the project's files that are not there (relink.py)
+        self._relinked = None                            # (what relink() found for the project being opened)
         self.taskCall.connect(self._task_call)
         self.compile_dialog = None
         self.shaderCompile.connect(self.on_shader_compile)
@@ -373,6 +376,7 @@ class MainWindow(QMainWindow):
         lb.deleteRequested.connect(self.delete_library)
         lb.moveRequested.connect(self.move_library)
         lb.revealRequested.connect(self.reveal)
+        lb.relinkRequested.connect(lambda ident: self.relink_media(item=ident))
         lb.addRequested.connect(lambda iid: self.place_media(iid, "", self.edge_us()))
         lb.filesDropped.connect(lambda paths, folder: self.drop_files(paths, folder))
         lb.collectRequested.connect(lambda: self.collect_external(ask=False))
@@ -1264,6 +1268,7 @@ class MainWindow(QMainWindow):
         add(m, N_("解散群組"), "Ctrl+Shift+G", lambda: self.ungroup())
         add(m, N_("建立複合片段"), "Alt+G", self.do_make_compound)
         m.addSeparator()
+        add(m, N_("重新連結素材…"), None, lambda: self.relink_media())
         add(m, N_("字體對應…"), None, lambda: self.check_fonts(auto=False))
         add(m, N_("重新掃描字體"), None, self.rescan_fonts)
         m = keyed(self.menuBar().addMenu(tr("濾鏡(&T)")))
@@ -2421,6 +2426,9 @@ class MainWindow(QMainWindow):
         self.watch_media()
         self.request_sync(0)
         self.check_fonts(auto=True)
+        relinked, self._relinked = self._relinked, None
+        if relinked:
+            self.finish_relink(*relinked)
         return True
 
     # -- project folder: info, time spent, backups -----------------------------------------------
@@ -2572,6 +2580,9 @@ class MainWindow(QMainWindow):
                 return
             if library.apply_scan(self.proj, root, res):
                 self.refresh_library()
+                self.rebuild()
+            else:
+                self.recheck_missing()
             self.watch_media()
             if res["failed"] and self.sync_retries < 4:   # a file still being written: look again
                 self.sync_retries += 1
@@ -2591,11 +2602,15 @@ class MainWindow(QMainWindow):
         if e.type() == QEvent.ActivationChange and self.isActiveWindow():
             self.request_sync(300)
             self.request_ul_sync(300)
+            if getattr(self, "history", None) and not self.root:     # (with a folder, the sync looks)
+                self.recheck_missing()
         super().changeEvent(e)
 
     def refresh_library(self):
         """Show the project's library, and the copy button while some media sit outside Media."""
-        self.library.set_library(library.lib(self.proj) if self.proj else {})
+        self.gone = relink.missing(self.proj) if self.proj else set()
+        self.library.set_library(library.lib(self.proj) if self.proj else {}, self.gone)
+        self.timeline.set_missing(*relink.broken(self.proj, self.gone) if self.gone else (set(), set()))
         self.library.set_external(library.external_count(self.proj, self.root) if self.proj and self.root else 0)
 
     def paths_changed(self, pairs, label):
@@ -2622,6 +2637,13 @@ class MainWindow(QMainWindow):
                 self, "collect_media", tr("整理素材"),
                 tr("有 {n} 個素材在專案資料夾外面。\n要把它們複製到專案的 Media 資料夾嗎？\n（原檔不會被動到）").format(n=len(plan))):
             return
+        self.copy_into_media(plan, "已整理素材")
+
+    def copy_into_media(self, plan, label):
+        """Copy the files of plan {file: where its copy goes} off the UI thread, then point the
+        project at the copies; label names that in the status bar."""
+        if not plan:
+            return
         prog = QProgressDialog(tr("複製素材到專案資料夾…"), None, 0, 1000, self)
         prog.setWindowModality(Qt.WindowModal)
         prog.setMinimumDuration(0)
@@ -2635,7 +2657,7 @@ class MainWindow(QMainWindow):
             for src, dst in copied.items():
                 library.retarget(self.proj, src, dst)
                 pairs.append((src, dst, False))
-            self.paths_changed(pairs, "已整理素材")
+            self.paths_changed(pairs, label)
             if len(copied) < len(plan):
                 QMessageBox.warning(self, tr("部分素材找不到"),
                                     tr("{v} 個素材的檔案不存在，沒有複製（片段保留原路徑）。").format(v=len(plan) - len(copied)))
@@ -2646,42 +2668,84 @@ class MainWindow(QMainWindow):
                       lambda p: prog.setValue(int(p * 1000)))
 
     def relink(self, proj):
-        """Offer to find missing media by file name under a folder the user picks.
-        False when the user would rather not open the project after all."""
-        clips = [c for c in project.all_clips(proj) if c.get("media")]
-        items = library.lib(proj)["items"]
-        refs = [c["media"] for c in clips] + items
-        missing = sorted({x["path"] for x in refs if not os.path.exists(x["path"])})
-        if not missing:
+        """素材找不到: when files the project being opened needs are not there, ask where they
+        are (set_project goes on from there). False when the user would rather not open it."""
+        self._relinked = None
+        gone = relink.missing(proj)
+        if not gone:
             return True
-        box = QMessageBox(QMessageBox.Question, tr("找不到素材"),
-                          tr("有 {n} 個素材檔案找不到，例如：\n{v}\n\n要選一個資料夾自動尋找嗎？").format(n=len(missing), v=missing[0]),
-                          parent=self)
-        find = box.addButton(tr("選資料夾尋找"), QMessageBox.AcceptRole)
-        skip = box.addButton(tr("直接開啟"), QMessageBox.RejectRole)
-        back = box.addButton(tr("那先不要開好了"), QMessageBox.DestructiveRole)
-        box.setDefaultButton(find)
-        box.setEscapeButton(skip)
-        box.exec()
-        if box.clickedButton() is back:
+        waiting = self.compile_dialog                    # (the shaders' progress waits behind the question)
+        if waiting is not None:
+            waiting.hide()
+        root = workspace.root_of(self.path) if self.path else None
+        result, (found, infos, copy) = self.ask_relink(proj, gone, opening=True, can_copy=bool(root))
+        if result == DONT_OPEN:
             return False
-        if box.clickedButton() is not find:
-            return True
-        root = QFileDialog.getExistingDirectory(self, tr("選擇素材所在的資料夾"))
-        if not root:
-            return True
-        found = {}
-        for d, _, files in os.walk(root):
-            for f in files:
-                found.setdefault(f.lower(), os.path.join(d, f).replace("\\", "/"))
-        fixed = 0
-        for x in refs:
-            name = os.path.basename(x["path"]).lower()
-            if not os.path.exists(x["path"]) and name in found:
-                x["path"] = found[name]
-                fixed += 1
-        self.statusBar().showMessage(tr("已重新連結 {fixed} 個素材").format(fixed=fixed), 8000)
+        if waiting is not None and waiting is self.compile_dialog:
+            waiting.show()
+        if result == QDialog.Accepted and found:
+            relink.apply(proj, found, infos)
+            self._relinked = (found, copy)
         return True
+
+    def ask_relink(self, proj, gone, opening, can_copy, focus=None):
+        """Show the 素材找不到 window: (its result, ({old: new}, probes, whether to copy them
+        into Media))."""
+        st = self.settings()
+        dlg = RelinkDialog(self, proj, gone, opening=opening, can_copy=can_copy,
+                           copy=st.value("relink_copy", False, type=bool), focus=focus)
+        result = dlg.exec()
+        out = (dict(dlg.found), dict(dlg.infos), dlg.copy())
+        if result == QDialog.Accepted and can_copy:
+            st.setValue("relink_copy", out[2])
+        dlg.deleteLater()
+        return result, out
+
+    def relink_media(self, clip=None, item=None):
+        """重新連結素材… in a project that is open: the same window, at the file of a clip or
+        library item when one is given. Relinking is not a step of the edit: the undo history
+        takes the new paths too."""
+        if not self.proj:
+            return
+        self.settle()
+        self.sync.finish()
+        self.recheck_missing()
+        if not self.gone:
+            self.statusBar().showMessage(tr("沒有找不到的素材"), 4000)
+            return
+        focus = None
+        if item is not None:
+            focus = next((i["path"] for i in library.lib(self.proj)["items"] if i["id"] == item), None)
+        elif clip is not None:
+            focus = next((e["path"] for e in relink.entries(self.proj, self.gone)
+                          if any(c["id"] == clip for _, c in e["clips"])), None)
+        result, (found, infos, copy) = self.ask_relink(self.proj, set(self.gone), opening=False,
+                                                       can_copy=bool(self.root), focus=focus)
+        if result != QDialog.Accepted or not found:
+            return
+        relink.apply(self.proj, found, infos)
+        if self.history:
+            self.history.rewrite(lambda text: relink.apply_text(text, found, infos))
+        self.fs_epoch += 1
+        self.after_edit(tr("已重新連結 {fixed} 個素材").format(fixed=len(found)))
+        self.request_sync(300)
+        if copy:
+            self.copy_into_media(library.plan_for(self.proj, self.root, found.values()), "已重新連結素材")
+
+    def finish_relink(self, found, copy):
+        """What follows opening a project whose files were found again: it has unsaved changes."""
+        self.dirty = True
+        self._update_title()
+        self.statusBar().showMessage(tr("已重新連結 {fixed} 個素材").format(fixed=len(found)), 8000)
+        if copy and self.root:
+            self.copy_into_media(library.plan_for(self.proj, self.root, found.values()), "已重新連結素材")
+
+    def recheck_missing(self):
+        """Look again which of the project's files are there (one may have come back, or gone)."""
+        if self.proj is None or relink.missing(self.proj) == self.gone:
+            return
+        self.refresh_library()
+        self.rebuild()
 
     # -- editing ----------------------------------------------------------------------------------
     def apply(self, label, fn, *args, merge=None, select=None):
@@ -4870,6 +4934,9 @@ class MainWindow(QMainWindow):
             sel = [c["id"] for c in self.timeline.selected_clips() if c["type"] in ("audio", "video")]
             self.apply_each("音軌", edit.set_audio_stream, sel if cid in sel else [cid], int(action[13:]))
             return
+        if action == "relink":
+            self.relink_media(clip=cid)
+            return
         if action == "paste":
             self.do_paste()
             return
@@ -5657,6 +5724,8 @@ class MainWindow(QMainWindow):
         v = pickle.loads(pickle.dumps(self.view(), pickle.HIGHEST_PROTOCOL))
         v["play_fps"], v["fps"], v["editing"] = self.proj["fps"], self.fps, True
         v["clear_under"] = self.inside_a_layer()
+        if self.gone:                                    # (the preview says so where such a picture would be)
+            v["missing"] = sorted(self.gone)
         self.sync.holds.apply(v)                        # (what is being changed: every view has it)
         if self.sync.holds.dups:
             self._add_dups(v, self.sync.holds.dups)
@@ -6514,6 +6583,23 @@ class MainWindow(QMainWindow):
         pv = self.preview
         return pv if pv.isVisible() and not self.audio_page_open() else self
 
+    def export_despite_missing(self):
+        """Before an export: with clips whose files are not there, whether to go on without them."""
+        self.recheck_missing()
+        n = len(relink.broken(self.proj, self.gone)[0])
+        if not n:
+            return True
+        box = QMessageBox(QMessageBox.Warning, tr("素材找不到"),
+                          tr("有 {n} 個片段的素材找不到，匯出的影片會缺少它們的畫面或聲音。").format(n=n), parent=self)
+        find = box.addButton(tr("重新連結素材…"), QMessageBox.AcceptRole)
+        anyway = box.addButton(tr("照樣匯出"), QMessageBox.DestructiveRole)
+        box.addButton(tr("取消"), QMessageBox.RejectRole)
+        box.setDefaultButton(find)
+        box.exec()
+        if box.clickedButton() is find:
+            self.relink_media()
+        return box.clickedButton() is anyway
+
     def export(self):
         if not self.proj or self.export_panel is not None:
             return
@@ -6531,6 +6617,8 @@ class MainWindow(QMainWindow):
         level = comp or self.proj
         width, height = (comp.get("width") or self.proj["width"], comp.get("height") or self.proj["height"]) if comp else \
             (self.proj["width"], self.proj["height"])
+        if not self.export_despite_missing():
+            return
         out_tracks = [t for t in level["tracks"] if project.present(t)]     # (參考 tracks are not exported)
         total = max(round(project.end_us(out_tracks or level["tracks"]) / US * self.fps), 1)
         default = (os.path.join(workspace.exports_dir(self.root), workspace.project_name(self.path) + ".mp4")
@@ -6554,6 +6642,8 @@ class MainWindow(QMainWindow):
             return
         self.player.worker.set_playing(False)
         snapshot = json.loads(json.dumps(self.proj))
+        if self.gone:
+            snapshot["missing"] = sorted(self.gone)      # (their pictures are left out, not drawn magenta)
         if kid:                                          # a compound of its own: its tracks at its size are the picture
             snapshot["tracks"] = snapshot["compounds"][kid]["tracks"]
             snapshot["buses"] = snapshot["compounds"][kid].get("buses") or []

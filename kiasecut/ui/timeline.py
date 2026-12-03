@@ -128,6 +128,7 @@ WAVE_BYTES = 64 << 20                                # kept up to about this muc
 # a clip is filled with its colour at this alpha and outlined in the colour itself, so even a
 # light colour leaves its name readable
 FILL_ALPHA = 0x50
+LOST_COLOR = "#e0433f"          # a clip whose file is not there
 
 
 ROW_SHADE = 0.3                                      # a coloured row's brightness, of its colour's
@@ -345,6 +346,7 @@ class Timeline(QWidget):
         self.band = None                           # selection box (QRectF) while dragging
         self.glide = viewglide.ViewGlide(self, self._glide_pan, scale=GLIDE_SCALE)    # (the view goes on a little after a middle-button drag)
         self.lit_id = None                         # the clip a finger has held, to be dragged: it is white
+        self.lost_ids, self.lost_inside = set(), set()     # set_missing()
         self.snapping = True                       # 自動吸附: moves / trims snap to edges and the playhead
         self.rows = []
         self.drag = None
@@ -398,6 +400,12 @@ class Timeline(QWidget):
         """{clip id: [(param, prop)]} the open component's parameters set (none outside one)."""
         comp = (self.proj or {}).get("open_component")
         return components.bound(comp) if comp is not None else {}
+
+    def set_missing(self, own, holding):
+        """Clip ids to mark: own lack a file of theirs (red), holding have such a clip inside."""
+        if (own, holding) != (self.lost_ids, self.lost_inside):
+            self.lost_ids, self.lost_inside = own, holding
+            self.update()
 
     def set_project(self, proj, keep_view=False):
         self.proj = proj
@@ -1476,7 +1484,8 @@ class Timeline(QWidget):
         near.setLeft(max(r.left(), lo - SEEN_PAD))
         near.setRight(max(near.left() + 1.0, min(r.right(), min(w, hi) + SEEN_PAD)))
         kind = clip_kind(c)
-        col = clip_color(c, track)
+        lost = c["id"] in self.lost_ids
+        col = QColor(LOST_COLOR) if lost else clip_color(c, track)
         sel = c["id"] in self.selected_ids
         dim = dim or bool(c.get("matte_only"))           # 只當遮罩: not drawn, only read by masks
         if dim:
@@ -1569,6 +1578,10 @@ class Timeline(QWidget):
                 label += "  " + components.ICON
             if c.get("matte_only"):
                 label = tr("遮罩用 · {name}").format(name=label)
+            if lost:
+                label = tr("找不到素材 · {name}").format(name=label)
+            elif c["id"] in self.lost_inside:
+                label = "⚠ " + label
             lr = r.adjusted(4, 0, -2, 0)
             if project.is_group(c):
                 fr = self._fold_rect(x0, y, h)
@@ -2659,6 +2672,8 @@ class Timeline(QWidget):
             else:
                 items += [None, (tr("建立複合片段"), "make_compound"), (tr("建立元件"), "make_component")]
             streams = build.audio_streams(c["media"]["path"]) if c["type"] in ("audio", "video") and c.get("media") else []
+            if c["id"] in self.lost_ids or c["id"] in self.lost_inside:
+                items = [(tr("重新連結素材…"), "relink"), None] + items
             if c["type"] == "video":
                 head = [(tr("分離音訊"), "detach_audio")]
                 if len(streams) > 1:

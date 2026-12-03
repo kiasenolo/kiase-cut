@@ -9,7 +9,7 @@ rm -rf "$BUILD/src"
 mkdir -p "$BUILD/src"
 cp "$HERE/main.py" "$BUILD/src/main.py"
 cp "$ROOT/images/app-Icon.svg" "$BUILD/src/Icon.svg"
-mkdir -p "$BUILD/src/images" && cp "$ROOT/images/app-Icon.svg" "$BUILD/src/images/app-Icon.svg"
+mkdir -p "$BUILD/src/images" && cp "$ROOT/images/app-Icon.svg" "$ROOT/images/image-not-found.png" "$BUILD/src/images/"
 rsvg-convert -w 512 -h 512 "$ROOT/images/app-Icon.svg" -o "$BUILD/src/Icon.png"
 # Adaptive icon: 108 dp layers at xxxhdpi (432 px); the logo is scaled so its outer radius (240 of 512) fills 4/5 of the 66 dp safe circle
 rsvg-convert -w 225 "$ROOT/images/app-Icon.svg" -b none | magick png:- -background none -gravity center -extent 432x432 "$BUILD/src/Icon-fg.png"

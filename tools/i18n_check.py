@@ -49,7 +49,7 @@ def code_texts():
 # methods that take the name of an undo step, and which argument it is: the name is shown through tr(name, "undo")
 UNDO_CALLS = {"apply": 0, "apply_root": 0, "edit": 0, "edit_many": 1, "edit_target": 1, "wire_each": 1, "do": 0,
               "after_edit": 0, "apply_each": 0, "apply_each_timed": 0, "fx_each": 0, "align_or_space": 0, "library_do": 0,
-              "paths_changed": 1, "ul_paths_changed": 1, "ul_do": 2, "add_effects_to": 2, "add_path_clip": 1}
+              "paths_changed": 1, "copy_into_media": 1, "ul_paths_changed": 1, "ul_do": 2, "add_effects_to": 2, "add_path_clip": 1}
 
 
 def undo_texts():

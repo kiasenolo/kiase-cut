@@ -33,6 +33,7 @@ reference and the fallback.
 """
 import json
 import math
+import os
 
 import numpy as np
 from PIL.ImageQt import ImageQt
@@ -43,6 +44,7 @@ from . import assets, camera, components, curves, fonts, fx, lights, masks, node
 from .i18n import tr
 
 US = 1_000_000
+LOST_PICTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images", "image-not-found.png")
 TEXT_FIELDS = textlayout.ANIM_FIELDS + tuple(textlayout.DECOR)
 BIG = 1e5
 IMAGE_FILES = 600
@@ -147,6 +149,8 @@ class Renderer:
         self.matte_preview = None   # {clip, opacity}: show that clip's mask compound over it
         self.editing = False
         self.selected = set()
+        self.missing = frozenset()  # media files that are not there (view["missing"])
+        self._lost = {}             # (w, h) -> the picture that stands for a missing one
         self.thumbs = {}            # {effect id: nodegraph.thumb_tap store} of the node effects the editor shows thumbnails of
         self.want_thumbs = set()
         self.thumb_memo = {}        # {effect id: {(node id, output): (signature, thumbnail)}}: pictures of nodes that did not change are not read back again
@@ -444,7 +448,29 @@ class Renderer:
         self.editing = bool(view.get("editing"))            # (the editor's preview: a node effect shows the node picked with 預覽)
         self.selected = set(view.get("selected") or ())     # (the clips picked on the timeline: an 空物體 shows while it is)
         self.level = project.level_tracks(view)
+        self.missing = frozenset(view.get("missing") or ())
         self.canvas_h = view.get("height") or 1080          # (a text node's size is in px of a 1080-high canvas, as a text clip's)
+
+    def lost_picture(self, w, h):
+        """What the preview shows for a picture or video whose file is not there: the picture
+        drawn for it (LOST_PICTURE), whole, on black where the shapes differ, about w x h px.
+        An export draws nothing instead."""
+        k = min(1.0, 1280 / max(w, h, 1))
+        w, h = max(8, round(w * k)), max(8, round(h * k))
+        im = self._lost.get((w, h))
+        if im is None:
+            im = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+            drawn = QImage(LOST_PICTURE)
+            im.fill(QColor("#000000" if not drawn.isNull() else "#5a0000"))     # (plain red without it)
+            if not drawn.isNull():
+                drawn = drawn.scaled(w, h, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                p = QPainter(im)
+                p.drawImage((w - drawn.width()) // 2, (h - drawn.height()) // 2, drawn)
+                p.end()
+            if len(self._lost) > 32:
+                self._lost.clear()
+            self._lost[(w, h)] = im
+        return im
 
     track_ctx = None                    # (tracks, W, H, time) of the level being drawn: what 軌道 sources read
 
@@ -896,6 +922,10 @@ class Renderer:
                     cover = lambda qq=p: qq.drawImage(rect, shape)
             elif c.get("viz"):                       # drawn from the sound at t (viz.py)
                 pic = self.viz_picture(c, t, tw, th)
+            elif m["path"] in self.missing:      # (its file is not there)
+                if not self.editing:
+                    return
+                pic = self.lost_picture(tw, th)
             elif kind == "image":
                 pl = c.get("place") or {}
                 pic = self.image(m["path"], tw * pl.get("w", 1.0), th * pl.get("h", 1.0))

@@ -2647,6 +2647,12 @@ class Inspector(QWidget):
 
     def show_live(self, clip_id, group, values):
         """The numbers of a drag on the canvas, while it goes on (not an edit yet)."""
+        if group == "viz":                                 # (dragging an Audio Visualizer's size)
+            for key, v in values.items():
+                s = self.widgets.get(("viz", key))
+                if self.clip_ids == [clip_id] and s is not None and not s.hasFocus():
+                    s.show_value(round(v))
+            return
         if self.clip_ids != [clip_id] or group not in self.groups and not group.startswith("place:"):
             return
         if group.startswith("place:"):

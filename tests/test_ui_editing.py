@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from kiasecut import assets, edit  # noqa: E402
+from kiasecut import assets, edit, project, viz  # noqa: E402
 from kiasecut.ui.main_window import edit_rate  # noqa: E402
 from kiasecut.ui.player import Worker  # noqa: E402
 from kiasecut.ui.preview import Box, Preview  # noqa: E402
@@ -53,6 +53,31 @@ class ScaleDragTests(unittest.TestCase):
         tl = after.corners()[0]
         self.assertAlmostEqual(tl.x(), before.x(), 1)
         self.assertAlmostEqual(tl.y(), before.y(), 1)
+
+    def test_a_visualizer_is_resized_as_a_shape_is(self):
+        for kind in viz.KINDS:
+            level = {"width": 1920, "height": 1080, "tracks": []}
+            c = edit.add_visualizer(level, kind, {"type": "track", "id": "a"}, "v.png", 0, S, 1920, 1080)
+            before = Box(c, 1920, 1080, 0)
+            w, h, tl = before.bw, before.bh, before.corners()[0]
+            pv = Preview()
+            handle = next(pt for sx, sy, pt in before.handles() if (sx, sy) == (1, 1))
+            group, out = pv._scale_values(before, {"side": (1, 1), "m0": handle},
+                                          QPointF(handle.x() - 100, handle.y() + 40), Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual(group, "multi", kind)
+            self.assertEqual(set(out["transform"]), {"x", "y"}, kind)          # (the scale is not touched)
+            self.assertAlmostEqual(out["viz"]["w"], w - 100, 0)               # each side on its own
+            self.assertAlmostEqual(out["viz"]["h"], h + 40, 0)
+            for g, vals in out.items():
+                for key, v in vals.items():
+                    edit.set_param(level, c["id"], g, key, v, 0)
+            after = Box(c, 1920, 1080, 0)
+            self.assertAlmostEqual(after.corners()[0].x(), tl.x(), 0)
+            self.assertAlmostEqual(after.corners()[0].y(), tl.y(), 0)
+            self.assertEqual((c["media"]["width"], c["media"]["height"]), (round(c["viz"]["w"]), round(c["viz"]["h"])))
+            edit.write_held(level, c["id"], "viz", "w", 0.0, 0)                  # never narrower than a pixel
+            self.assertEqual((c["viz"]["w"], c["media"]["width"]), (1.0, 1))
+            self.assertEqual(project.picture_size(c, 1920, 1080)[0], 1.0)
 
     def test_alt_scales_about_the_centre(self):
         out, after = self.drag(picture(), (1, 1), (96, 54), Qt.KeyboardModifier.AltModifier)

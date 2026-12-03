@@ -27,7 +27,8 @@ the centre, where a plain drag moves the clip) - x / y stay (a turned or scaled 
 scale linked a corner or an edge keeps their ratio; unlinked, a corner sets both freely (Shift
 keeps the ratio) and an edge only its own axis. The anchor (錨點, the orange diamond: the point of the clip that 位置 places, unmoved while the pivot is) is dragged like the pivot (Alt+drag while it is at the centre): the diamond stays and the clip moves the other way. A picture, video or compound clip also has a round handle inside each corner for 圓角 (drag it in or out, Shift: all four; radius_*). A built-in asset (assets.py) is resized instead:
 its 寬 / 高 change and its scale stays (an edge changes one side, a corner both, Shift keeps
-their ratio); that drag reports group "multi": {"asset": {w, h}, "transform": {x, y}}. So is a
+their ratio); that drag reports group "multi": {"asset": {w, h}, "transform": {x, y}}. An Audio
+Visualizer (viz.py) is resized the same way ("viz": {w, h}; its bar and line widths stay). So is a
 text with a 文字框 (textlayout.py; not one as big as its words, which scales): an edge sets its
 own side's box_w / box_h, a corner both (a box of 自動高度 gets a fixed height), "multi":
 {"text": {box_w, box_h}, "transform": {x, y}}.
@@ -2857,7 +2858,7 @@ class Preview(PenMixin, _Surface):
 
     def _scale_values(self, box, d, m, mods):
         """(group, values) of a drag of scale handle d["side"] to canvas point m (see the
-        module notes): scale, scale_y - or a built-in asset's w / h - and, unless Alt holds
+        module notes): scale, scale_y - or a built-in asset's or an Audio Visualizer's w / h - and, unless Alt holds
         the centre, x / y so that the opposite corner or edge stays where it is."""
         sx, sy = d["side"]
         centre = bool(mods & Qt.AltModifier)
@@ -2869,9 +2870,9 @@ class Preview(PenMixin, _Surface):
         kx = (px - ax) / (hx - ax) if sx and hx != ax else 1.0
         ky = (py - ay) / (hy - ay) if sy and hy != ay else 1.0
         tf = box.clip.get("transform") or {}
-        asset = box.clip.get("asset")
+        sized = "asset" if box.clip.get("asset") else "viz" if box.clip.get("viz") else None   # (has a w / h of its own)
         framed = box.clip["type"] == "text" and textlayout.boxed(box.clip["text"])     # (its 文字框 is resized)
-        tied = bool((edit.linked(tf) and not (asset or framed)) or (sx and sy and mods & Qt.ShiftModifier))
+        tied = bool((edit.linked(tf) and not (sized or framed)) or (sx and sy and mods & Qt.ShiftModifier))
         if tied:
             if sx and sy:                                      # along the diagonal
                 vx, vy = hx - ax, hy - ay
@@ -2882,9 +2883,9 @@ class Preview(PenMixin, _Surface):
         if not mods & Qt.ControlModifier:                      # Ctrl: scale freely
             kx, ky, self.guides = self._snap_scale(box, d.get("others", []), (bool(sx) or tied, bool(sy) or tied),
                                                    (ax, ay), (kx, ky), tied)
-        if asset or framed:                                    # its own size changes, not the scale
+        if sized or framed:                                    # its own size changes, not the scale
             w0, h0 = box.bw, box.bh
-            least = 0.0 if asset else 1.0                      # (a shape can be 0 wide or high)
+            least = 0.0 if sized == "asset" else 1.0           # (a shape can be 0 wide or high)
             nw, nh = max(least, w0 * kx), max(least, h0 * ky)
             grown = [0.0, 0.0]                                 # (a side of 0 has no ratio to grow by: it is as long as the drag)
             if not w0 and sx:
@@ -2892,8 +2893,8 @@ class Preview(PenMixin, _Surface):
             if not h0 and sy:
                 nh, grown[1] = (abs(py - ay) * (2 if centre else 1) / (abs(box.sy) or 1.0)), (py - ay) / 2
             kx, ky = (nw / w0 if w0 else 1.0), (nh / h0 if h0 else 1.0)
-            if asset:
-                vals = {"asset": {"w": round(nw, 1), "h": round(nh, 1)}, "transform": {}}
+            if sized:
+                vals = {sized: {"w": round(nw, 1), "h": round(nh, 1)}, "transform": {}}
             else:                                              # (an edge fixes its own side: 自動高度 -> 固定大小)
                 k = 1080 / box.H
                 vals = {"text": {f: round(n * k, 1) for f, n, on in (("box_w", nw, sx), ("box_h", nh, sy)) if on},
@@ -2906,7 +2907,7 @@ class Preview(PenMixin, _Surface):
             kx, ky = ns / box.s if box.s else 1.0, nsy / box.sy if box.sy else 1.0
         if not centre:
             dx, dy = ax - ax * kx, ay - ay * ky                    # the anchor's move, cancelled
-            if asset or framed:
+            if sized or framed:
                 dx, dy = dx + grown[0], dy + grown[1]
             c, s = math.cos(box.rot), math.sin(box.rot)
             cx, cy = box.cx + dx * c - dy * s, box.cy + dx * s + dy * c
@@ -2915,15 +2916,15 @@ class Preview(PenMixin, _Surface):
                 for key, k in zip(project.PIVOT_KEYS, (kx, ky, kx, ky)):
                     grown_tf[key] = curves.value(grown_tf.get(key, 0.0), box.t) * k
                 pdx, pdy = project.pivot_shift(grown_tf, box.t, box.W, box.H)
-            elif asset or framed:
+            elif sized or framed:
                 pdx, pdy = box.pdx, box.pdy
             else:
                 pdx, pdy = project.pivot_shift(project.placed_tf(box.clip, box.t, box.W, box.H), box.t, box.W, box.H,
                                                scale=out["scale"], scale_y=out["scale_y"])
             out.update(x=box.x_at(cx, pdx), y=box.y_at(cy, pdy))
-        if (asset or framed) and not out:
+        if (sized or framed) and not out:
             del vals["transform"]
-        return ("multi" if asset or framed else "transform"), vals
+        return ("multi" if sized or framed else "transform"), vals
 
     def _grabs_anchor(self, box, m, k, mods):
         """Whether a press at m takes the anchor's diamond: once it is off the centre, else with

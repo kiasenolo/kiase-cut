@@ -1170,6 +1170,10 @@ def _holder(c, group):
         if not c.get("asset"):
             raise EditError("not a built-in asset")
         return c["asset"]
+    if group == "viz":                                          # (an Audio Visualizer's own size, dragged on the canvas)
+        if not c.get("viz"):
+            raise EditError(tr("不是 Audio Visualizer"))
+        return c["viz"]
     if group == "params":
         if components.of_clip(c) is None:
             raise EditError(tr("不是元件"))
@@ -1289,6 +1293,11 @@ def set_param(proj, clip_id, group, key, value, t=None):
             raise EditError(tr("元件沒有這個圖片參數"))
         value = max(0.01, float(value)) if key in ("w", "h") else float(value)
     h = _holder(c, group)
+    if group == "viz":                                  # (plain numbers: set_viz keeps the picture's size in step)
+        if key not in ("w", "h"):
+            raise EditError(f"unknown visualizer setting {key}")
+        lo, hi = viz.LIMITS[key]
+        return set_viz(proj, clip_id, **{key: min(hi, max(lo, float(value)))})
     if group == "transform" and key in ("scale", "scale_y"):
         if "scale_y" not in h and not linked(h):
             h["scale_y"] = copy.deepcopy(h.get("scale", 1.0))     # Y gets a curve of its own
@@ -1388,6 +1397,8 @@ def pivot_value(level, clip_id, group, key, value, t):
 
 def write_held(proj, clip_id, group, key, value, t):
     """One value of a live edit, plain or its key at t (what 圓角 / scale linking adds is a value of its own there)."""
+    if group == "viz":                                  # (never keyframed)
+        return set_param(proj, clip_id, group, key, value)
     value = pivot_value(proj, clip_id, group, key, value, t)
     _, c = find(proj, clip_id)
     if not _valid_key(c, group, key):

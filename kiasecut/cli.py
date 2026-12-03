@@ -129,7 +129,7 @@ def load(path):
         raise CliError(f"找不到專案檔：{path}")
     proj = project.load(path)
     # built-in assets are drawn again rather than looked for, as when the editor opens the project
-    assets.restore(project.all_clips(proj), workspace.media_dir(workspace.root_of(path)))
+    assets.restore_project(proj, workspace.media_dir(workspace.root_of(path)))
     return proj
 
 

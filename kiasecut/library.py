@@ -199,7 +199,7 @@ def add_from_project(proj):
     seen = {it["path"] for it in lib(proj)["items"]}
     for c in project.all_clips(proj):
         m = c.get("media")
-        if not m or m["path"] in seen or in_user_library(m["path"]):
+        if not m or m["path"] in seen or in_user_library(m["path"]) or c.get("asset") or c.get("viz"):
             continue
         seen.add(m["path"])
         kind = "audio" if c["type"] == "audio" else ("image" if c["type"] == "image" else "video")
@@ -562,7 +562,7 @@ def _outside(proj, root):
               or os.path.basename(os.path.dirname(c["media"]["path"])) == assets.FOLDER else "")
              for c in project.all_clips(proj) if c.get("media")]
     solids = [c.get("solid") or {} for c in project.all_clips(proj)]
-    todo += [(s["model"], assets.FOLDER) for s in solids if s.get("model")]
+    todo += [(s["model"], assets.MODEL_FOLDER) for s in solids if s.get("model")]
     todo += [(s["surface"], "") for s in solids if s.get("surface")]
     out = {}
     for path, rel in todo:

@@ -6,6 +6,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -169,6 +170,31 @@ class Window(Dirs):
         p = made(["a.png", "b.png", "c.png"], self.old)
         workspace.ensure_info(p, self.root + "/x.kiasecut.json")
         self.proj = p
+
+    def test_the_builtin_folder_deleted_is_no_loss(self):
+        from kiasecut import assets
+        p = made([], self.old)
+        media = workspace.media_dir(self.root)
+        folder = media + "/" + assets.FOLDER
+
+        def delete():                                        # (Windows: not while a thread is reading a file)
+            for _ in range(100):
+                shutil.rmtree(folder, ignore_errors=True)
+                if not os.path.exists(folder):
+                    return
+                time.sleep(0.05)
+            self.fail("the folder would not go")
+        library.place_item(p, assets.test_item(media, "example-filter"), None, 0)
+        workspace.ensure_info(p, self.root + "/x.kiasecut.json")
+        self.win.path = self.root + "/x.kiasecut.json"
+        delete()
+        self.assertTrue(self.win.set_project(p))             # (on opening: nothing is asked)
+        self.assertEqual(self.win.gone, set())
+        delete()
+        self.win.recheck_missing()                           # (deleted while it is open)
+        self.win.refresh_library()
+        self.assertEqual(self.win.gone, set())
+        self.assertTrue(os.listdir(folder))
 
     def open_with(self, act):
         from kiasecut.ui.relink_dialog import RelinkDialog

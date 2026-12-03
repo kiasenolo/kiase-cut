@@ -841,6 +841,39 @@ class TestPictureTests(unittest.TestCase):
         self.assertEqual(assets.restore([c], self.dir + "/other"), [(was, c["media"]["path"])])
         self.assertTrue(os.path.exists(c["media"]["path"]))
 
+    def test_the_folder_may_be_deleted(self):
+        p = proj()
+        pic = assets.test_item(self.dir, "example-filter")["path"]
+        c = library.place_item(p, assets.test_item(self.dir, "example-wiki-mask"), None, 0)
+        c["mask"] = {"image": pic}
+        c["effects"] = [{"filter": "builtin:x", "sources": {"a": {"image": pic}}}]
+        viz = {"id": "v", "type": "image", "viz": {}, "start_us": 0, "duration_us": 1,
+               "media": {"path": assets.viz_file(self.dir)}}
+        p["tracks"][0]["clips"].append(viz)
+        shutil.rmtree(os.path.join(self.dir, assets.FOLDER))
+        moved = assets.restore_project(p, self.dir)
+        self.assertEqual(len(moved), 3)
+        for path in (c["media"]["path"], c["mask"]["image"], c["effects"][0]["sources"]["a"]["image"], viz["media"]["path"]):
+            self.assertTrue(os.path.exists(path), path)
+        self.assertEqual(QImage(viz["media"]["path"]).pixelColor(0, 0).alpha(), 0)
+
+    def test_models_leave_the_folder(self):
+        old = os.path.join(self.dir, assets.FOLDER, "models", "m.kmodel").replace("\\", "/")
+        os.makedirs(os.path.dirname(old))
+        with open(old, "wb") as fh:
+            fh.write(b"model")
+        p = proj()
+        c = library.place_item(p, assets.test_item(self.dir, "example-filter"), None, 0)
+        c["solid"] = {"model": old}
+        assets.move_models(p, self.dir)
+        new = c["solid"]["model"]
+        self.assertIn("/" + assets.MODEL_FOLDER + "/", new)
+        shutil.rmtree(os.path.join(self.dir, assets.FOLDER))
+        self.assertTrue(os.path.exists(new))
+        c["solid"]["model"] = old                       # (a project never saved since)
+        assets.restore_project(p, self.dir)
+        self.assertEqual(c["solid"]["model"], new)
+
 
 if __name__ == "__main__":
     unittest.main()

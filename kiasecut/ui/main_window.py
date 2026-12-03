@@ -2363,7 +2363,8 @@ class MainWindow(QMainWindow):
         """Whether it was opened (False: the user chose not to, over its missing media)."""
         root = workspace.root_of(self.path) if self.path else None
         if root:                            # built-in assets are drawn again rather than looked for
-            assets.restore(project.all_clips(proj), workspace.media_dir(root))
+            assets.move_models(proj, workspace.media_dir(root))
+            assets.restore_project(proj, workspace.media_dir(root))
         if not self.relink(proj):
             return False
         self.root = root
@@ -2609,9 +2610,23 @@ class MainWindow(QMainWindow):
     def refresh_library(self):
         """Show the project's library, and the copy button while some media sit outside Media."""
         self.gone = relink.missing(self.proj) if self.proj else set()
+        if any(assets.FOLDER in p for p in self.gone):    # (.內建素材 deleted while the project is open)
+            self.redraw_builtin()
+            self.gone = relink.missing(self.proj)
         self.library.set_library(library.lib(self.proj) if self.proj else {}, self.gone)
         self.timeline.set_missing(*relink.broken(self.proj, self.gone) if self.gone else (set(), set()))
         self.library.set_external(library.external_count(self.proj, self.root) if self.proj and self.root else 0)
+
+    def redraw_builtin(self):
+        """Make the lost files of .內建素材 again; the undo history follows a path that changed."""
+        try:
+            moved = assets.restore_project(self.proj, self.asset_media_dir())
+        except OSError:
+            return                                       # (they stay 找不到)
+        moved = {old: new for old, new in moved.items() if old and old != new}
+        if moved and self.history:
+            self.history.rewrite(lambda text: relink.apply_text(text, moved))
+        self.fs_epoch += 1
 
     def paths_changed(self, pairs, label):
         """Files were renamed / moved: the undo history follows them, and the views refresh."""
@@ -5358,14 +5373,7 @@ class MainWindow(QMainWindow):
 
     def viz_media(self):
         """The (empty) picture an Audio Visualizer clip stands on, in Media/.內建素材."""
-        d = os.path.join(self.asset_media_dir(), assets.FOLDER)
-        os.makedirs(d, exist_ok=True)
-        path = os.path.join(d, "audio-visualizer.png")
-        if not os.path.exists(path):
-            img = QImage(1, 1, QImage.Format_ARGB32)
-            img.fill(Qt.transparent)
-            img.save(path)
-        return path.replace("\\", "/")
+        return assets.viz_file(self.asset_media_dir())
 
     def add_visualizer(self, kind, track_id=None, start_us=None):
         """新增 Audio Visualizer: at start_us (the playhead), on track_id when it has room, listening to the first
@@ -5481,7 +5489,7 @@ class MainWindow(QMainWindow):
         if made is None:
             return
         params, path = made
-        root, folder = self.root, os.path.join(self.asset_media_dir(), assets.FOLDER, "models")
+        root, folder = self.root, os.path.join(self.asset_media_dir(), assets.MODEL_FOLDER)
         self.statusBar().showMessage(tr("讀取 {n} 個模型…").format(n=len(files)))
         job = object()
         self.status.task(job, tr("讀取模型"), 0.0)

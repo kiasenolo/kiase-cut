@@ -31,6 +31,9 @@ thickness when it is resized. The renderers draw it from its parameters at each 
 (at(), svg()); the SVG written into the project's Media/.內建素材 folder (hidden from the
 media library) when the clip is made only gives it a file, as every picture clip has.
 
+Media/.內建素材 is a cache: all in it is the program's own and is made again when it is gone
+(restore_project()). What cannot be made again, imported models, is kept in Media/.模型.
+
 The 內建素材 tab names a preset on its drag data as "asset:<key>:<colour 1>:<colour 2>":
 presets carry their own colours, the 自訂 ones and every shape take the tab's two colours.
 """
@@ -38,11 +41,16 @@ import hashlib
 import math
 import os
 import re
+import shutil
+import struct
+import zlib
 
 from . import curves, fx, textures
 from .i18n import tr
 
 FOLDER = ".內建素材"
+MODEL_FOLDER = ".模型"                      # imported models (.kmodel); older projects have them in FOLDER/models
+VIZ_NAME = "audio-visualizer.png"
 PREFIX = "asset:"
 TEST_PREFIX = "test:"                      # 測試用圖片: drawn by hand (images/hq/*.png), ordinary picture clips once placed
 TEST_PICTURES = ("example-filter", "example-wiki-scene", "example-wiki-scene2",     # (shown by these names, as the user has them)
@@ -1098,21 +1106,101 @@ def test_item(media_dir, name):
     return {"kind": "image", "name": name, "path": path.replace("\\", "/"), "width": TEST_SIZE[0], "height": TEST_SIZE[1]}
 
 
+def viz_file(media_dir):
+    """The (empty) picture an Audio Visualizer clip stands on: one see-through pixel in
+    media_dir/.內建素材. Returns its path."""
+    d = os.path.join(media_dir, FOLDER)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, VIZ_NAME)
+    if not os.path.exists(path):
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        with open(path + ".tmp", "wb") as fh:
+            fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(bytes(5))) + chunk(b"IEND", b""))
+        os.replace(path + ".tmp", path)
+    return path.replace("\\", "/")
+
+
+def redraw(path, media_dir):
+    """The file that stands in for path, a lost file of a .內建素材 folder that its name is
+    enough to make again (a test picture, the Audio Visualizer's) or a model that has since
+    moved to .模型; made in media_dir. None when path is none of these."""
+    p = (path or "").replace("\\", "/")
+    if "/" + FOLDER + "/" not in p or os.path.exists(path):
+        return None
+    head = "/" + re.escape(FOLDER) + "/"
+    test = re.search(head + r"test-(.+)-[0-9a-f]{12}\.png$", p)
+    if test and test[1] in TEST_PICTURES:
+        return test_item(media_dir, test[1])["path"]
+    if re.search(head + re.escape(VIZ_NAME) + "$", p):
+        return viz_file(media_dir)
+    model = re.search(head + r"models/([^/]+)$", p)
+    if model:
+        new = os.path.join(media_dir, MODEL_FOLDER, model[1])
+        if os.path.exists(new):
+            return new.replace("\\", "/")
+    return None
+
+
 def restore(clips, media_dir):
-    """Draw again the asset files that are missing (a cleaned Media folder, a project copied
-    without hidden files). Returns [(old path, new path)] of the clips that changed."""
+    """Make again the files of these clips' own pictures that are missing (a deleted
+    .內建素材, a project copied without hidden files). Returns [(old path, new path)] of the
+    clips that changed."""
     out = []
     for c in clips:
         p = c.get("asset")
         was = (c.get("media") or {}).get("path") or ""
-        test = re.search(r"/" + re.escape(FOLDER) + r"/test-(.+)-[0-9a-f]{12}\.png$", was.replace("\\", "/"))
-        if test and test[1] in TEST_PICTURES and not os.path.exists(was):
-            new = test_item(media_dir, test[1])["path"]
-            out.append((was, new))
-            c["media"]["path"] = new
+        if not was and not p:
+            continue
         if p and not os.path.exists(was):
             new = store(media_dir, normalize(p))
-            out.append((c["media"].get("path"), new))
+            out.append((was, new))
             w, h = size_at(p, 0)
             c["media"] = {"path": new, "width": w, "height": h}
+            continue
+        new = redraw(was, media_dir)
+        if new:
+            out.append((was, new))
+            c["media"]["path"] = new
     return out
+
+
+def restore_project(proj, media_dir):
+    """restore() for all a project holds: also the masks, effect and component pictures and
+    library items that use a file of .內建素材. Returns {old path: new path} of what was made
+    again (mostly the same path)."""
+    from . import library, project
+    moved = {}
+
+    def fix(path, _role, _clip):
+        new = moved.get(path) or redraw(path, media_dir)
+        if not new:
+            return path
+        moved[path] = new
+        return new
+    library.map_paths(proj, fix)                    # (first: an asset may be filled with one of these)
+    moved.update(restore(project.all_clips(proj), media_dir))
+    library.map_paths(proj, fix)                    # (whatever else named an asset's lost file)
+    return moved
+
+
+def move_models(proj, media_dir):
+    """Models an older version kept in .內建素材/models are copied to .模型, and the project
+    points at the copies: deleting .內建素材 must not lose them."""
+    from . import library
+    head = "/" + FOLDER + "/models/"
+
+    def fix(path, role, _clip):
+        if role != "solid" or head not in path.replace("\\", "/") or not os.path.isfile(path):
+            return path
+        new = os.path.join(media_dir, MODEL_FOLDER, os.path.basename(path))
+        try:
+            os.makedirs(os.path.dirname(new), exist_ok=True)
+            if not os.path.exists(new):
+                shutil.copy2(path, new + ".tmp")
+                os.replace(new + ".tmp", new)
+        except OSError:
+            return path
+        return new.replace("\\", "/")
+    library.map_paths(proj, fix)

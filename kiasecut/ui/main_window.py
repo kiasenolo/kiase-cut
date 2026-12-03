@@ -22,7 +22,8 @@ import time
 from PySide6.QtCore import (QEvent, QFile, QFileSystemWatcher, QMimeData, QObject, QPointF, QRect, QSettings, QSize,
                             QStandardPaths, Qt, QProcess, QProcessEnvironment,
                             QThread, QTimer, QUrl, Signal, Slot)
-from PySide6.QtGui import QAction, QColor, QCursor, QDesktopServices, QDrag, QIcon, QImage, QKeySequence, QPainter, QPixmap
+from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QDrag, QGuiApplication, QIcon, QImage, QKeySequence,
+                           QPainter, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QDialogButtonBox, QFileDialog, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMenuBar, QPlainTextEdit, QMessageBox, QProgressDialog, QSpinBox, QTextBrowser, QMenu, QToolButton, QWidgetAction,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStackedWidget, QTabBar, QTextEdit, QToolBar,
@@ -50,7 +51,7 @@ from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
 from . import node_editor, searchbox
 from .. import proxies, sharedgl
-from . import inputstate, pentool, statusbar
+from . import inputstate, pentool, statusbar, systempaste
 from .. import pathfollow
 from .. import textvars, vector
 from .node_editor import NodeEditor
@@ -3081,6 +3082,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(tr("先在時間軸上選取片段"), 3000)
             return
         self.clipboard = edit.copy_clips(self.container(), ids)
+        systempaste.mark_clips()
         self.statusBar().showMessage((tr("已剪下 {n} 個片段") if cut else tr("已複製 {n} 個片段")).format(n=len(ids)), 3000)
         if cut:
             self.do_delete()
@@ -3090,11 +3092,35 @@ class MainWindow(QMainWindow):
         if fw is not None:
             fw.paste()
             return
+        kind, got = systempaste.read(QGuiApplication.clipboard().mimeData())
+        if kind is not None:                             # something copied elsewhere since the clips were
+            self.paste_outside(kind, got)
+            return
         if not self.proj or not self.clipboard:
             self.statusBar().showMessage(tr("沒有複製的片段"), 3000)
             return
         self._select_new(self.apply_root("貼上", lambda root: edit.paste_clips(
             root, self.container(root), self.clipboard, self.edge_us())))
+
+    def paste_outside(self, kind, got):
+        """Ctrl+V of what another program put on the clipboard, at the playhead: words as a text clip, files imported
+        (one after another), a picture saved as a PNG among the project's media and imported."""
+        if not self.ensure_project():
+            return
+        at, folder = self.edge_us(), self.library.current_folder()
+        if kind == "text":
+            self.apply("貼上文字", edit.add_text, at, got, select=lambda c: c["id"])
+        elif kind == "files":
+            self.drop_files(got, folder, (None, at, True))
+        else:
+            try:
+                where = library.folder_dir(self.proj, self.root, folder) if self.root else systempaste.unsaved_dir()
+                path = systempaste.save_image(got, where)
+            except OSError as exc:
+                QMessageBox.warning(self, tr("貼上圖片"), tr("無法儲存剪貼簿的圖片：{exc}").format(exc=exc))
+                return
+            self.fs_epoch += 1
+            self.import_files([path], folder, (None, at, True))
 
     def do_duplicate(self):
         ids = [c["id"] for c in self.timeline.selected_clips()]

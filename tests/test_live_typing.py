@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -12,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QInputMethodEvent, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QPlainTextEdit  # noqa: E402
 
 from kiasecut import edit, library, project, textlayout, textvars, workspace  # noqa: E402
 from kiasecut.ui import typecaret  # noqa: E402
@@ -45,6 +46,13 @@ class Drawing(unittest.TestCase):
         tx = spec("{n}", vars=[{"name": "n", "kind": "number", "value": 5}])
         self.assertEqual(textvars.spec_at(tx, 0, ())["content"], "5")
         self.assertEqual(textvars.spec_at(dict(tx, editing={"caret": 0}), 0, ())["content"], "{n}")
+
+    def test_a_long_text_does_not_look_at_the_disk_for_every_character(self):
+        long = spec("長長的文字 long words " * 60, box_w=2000.0)
+        textlayout._layout(long, 1.0, 1080)
+        with mock.patch("os.path.exists", wraps=os.path.exists) as looked:
+            textlayout._layout(long, 1.0, 1080)
+        self.assertLess(looked.call_count, 5)
 
     def test_qt_positions_count_an_emoji_twice(self):
         self.assertEqual(typecaret.to_position("a\U0001F600b", 2), 3)
@@ -92,7 +100,7 @@ class OnThePreview(unittest.TestCase):
         return edit.find(view, self.cid)[1]
 
     def at(self, index):
-        _w, _s, lines, xf = self.pv._typed()
+        _w, _s, lines, xf = self.pv._words_geo()
         s = next(s for line in lines for s in line if s[0] == index)
         return xf.map(QPointF((s[1][0] + s[2][0]) / 2, (s[1][1] + s[2][1]) / 2)).toPoint()
 
@@ -131,6 +139,42 @@ class OnThePreview(unittest.TestCase):
         self.assertNotIn("typing", view)
         self.assertEqual(self.clip(view)["text"]["content"], "Hello world?")
         self.assertNotIn("editing", self.clip(view)["text"])
+
+    def test_nothing_of_the_box_is_painted_with_the_theme_on(self):
+        from kiasecut.ui import motion
+        motion.attach_field(self.box)                       # (what the theme does as it polishes a field)
+        wait()
+        self.assertFalse([f for f in self.box.findChildren(motion.Frame) if f.isVisible()])
+        other = QPlainTextEdit()                            # (and one already given its outline loses it)
+        motion.attach_field(other)
+        from kiasecut.ui.preview import TextBox
+        framed = TextBox(self.pv, self.cid, "x")
+        self.addCleanup(framed.watch.stop)
+        motion.attach_field(framed)
+        framed.go_inline()
+        framed.show()
+        wait()
+        self.assertFalse([f for f in framed.findChildren(motion.Frame) if f.isVisible()])
+        framed.hide()
+
+    def test_the_text_can_still_be_dragged_and_sized_on_the_preview(self):
+        QTest.keyClick(self.box, Qt.Key_Escape)
+        wait()
+        for handle in (None, (1, 0)):
+            box = next(b for b in self.pv.visible_boxes() if b.clip["id"] == self.cid)
+            p = QPointF(box.cx, box.cy) if handle is None else next(h for x, y, h in box.handles() if (x, y) == handle)
+            r = self.pv._rect()
+            at = QPointF(r.x() + p.x() / self.pv.W * r.width(), r.y() + p.y() / self.pv.H * r.height())
+            before = repr(self.clip(self.win.view()))
+            QTest.mousePress(self.pv, Qt.LeftButton, pos=at.toPoint())
+            to = at + QPointF(60, 30)
+            with mock.patch.object(sys, "excepthook") as failed:
+                APP.sendEvent(self.pv, QMouseEvent(QMouseEvent.MouseMove, to, QPointF(self.pv.mapToGlobal(to.toPoint())),
+                                                   Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+                QTest.mouseRelease(self.pv, Qt.LeftButton, pos=to.toPoint())
+                wait()
+            failed.assert_not_called()
+            self.assertNotEqual(repr(self.clip(self.win.view())), before, handle)
 
     def test_the_slant_switch_in_the_properties(self):
         QTest.keyClick(self.box, Qt.Key_Escape)

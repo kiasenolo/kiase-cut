@@ -50,11 +50,13 @@ MAX_FONTS = 24      # a CJK face is ~10 MB in memory: a size that is animated as
 def font(path, size):
     if not isinstance(path, (str, bytes, os.PathLike)):
         path = None                             # (PIL's built-in font has no file: its .path is a BytesIO)
-    path = fonts.resolve(path)                  # a font this system lacks: its stand-in (font map)
     size = max(size, 0.01)                      # (字號 0: FreeType wants more than nothing; draws nothing seen)
-    key = (path, round(size * 100))
+    # (asked for once a character: no look at the disk unless the font is not open yet - hundreds of words took a fifth of a
+    # second a layout for it)
+    key = (path, round(size * 100), fonts.map_key())
     got = _fonts.pop(key, None)
     if got is None:
+        path = fonts.resolve(path)              # a font this system lacks: its stand-in (font map)
         while len(_fonts) >= MAX_FONTS:
             del _fonts[next(iter(_fonts))]
         for p in [path] + FALLBACK_FONTS:
@@ -91,9 +93,11 @@ def forget():
     """Drop the opened fonts (the installed ones changed)."""
     _fonts.clear()
     _has.clear()
+    _fallbacks.clear()
 
 
 _has = {}
+_fallbacks = {}                                 # FALLBACK_FONTS: whether this computer has it
 
 
 def has_glyph(f, ch):
@@ -115,7 +119,10 @@ def with_fallback(f, ch, em):
     if has_glyph(f, ch):
         return f
     for p in FALLBACK_FONTS:
-        if os.path.exists(p) and p != face_name(f):
+        here = _fallbacks.get(p)
+        if here is None:
+            here = _fallbacks[p] = os.path.exists(p)
+        if here and p != face_name(f):
             g = font(p, em)
             if has_glyph(g, ch):
                 return g
@@ -245,6 +252,7 @@ def line_slant(spec, lay, li):
 # -- words being typed: the caret and the selection are part of the picture (spec["editing"]), so every effect is on them too --------
 
 SELECTION = (77, 163, 255, 150)
+_carets = {}
 
 
 def _line_spans(text, lines):
@@ -296,10 +304,17 @@ def _stops(spec, lay, geo):
 
 def carets(spec, canvas_h=1080):
     """_stops at scale 1 as they show (slanted): for the mouse and the keys on words typed on the picture."""
-    lay = _layout(spec, 1.0, canvas_h)
-    m = _margins(spec, 1.0, canvas_h, lay)
-    k = m["shear"]
-    return [[(i, (a[0] - k * a[1], a[1]), (b[0] - k * b[1], b[1])) for i, a, b in line] for line in _stops(spec, lay, m["geo"])]
+    key = json.dumps([{k: v for k, v in spec.items() if k != "editing"}, canvas_h, fonts.map_key()], sort_keys=True, default=str)
+    got = _carets.get(key)                      # (asked for at every move of the mouse over them)
+    if got is None:
+        lay = _layout(spec, 1.0, canvas_h)
+        m = _margins(spec, 1.0, canvas_h, lay)
+        k = m["shear"]
+        got = [[(i, (a[0] - k * a[1], a[1]), (b[0] - k * b[1], b[1])) for i, a, b in line] for line in _stops(spec, lay, m["geo"])]
+        if len(_carets) >= 16:
+            del _carets[next(iter(_carets))]
+        _carets[key] = got
+    return got
 
 
 def _draw_editing(spec, lay, geo, im, W, H):

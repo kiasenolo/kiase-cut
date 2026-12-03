@@ -122,7 +122,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, 
 
 from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, mesh3d, nodegraph, project, render, sharedgl, textlayout, textvars
 from ..i18n import N_, tr
-from . import appevents, icons, randomdialog, touch, typecaret, viewglide, wheel
+from . import appevents, icons, motion, randomdialog, touch, typecaret, viewglide, wheel
 from .pentool import PenMixin
 from .timeline import timecode
 from .view3d import View3D
@@ -3028,7 +3028,7 @@ class Preview(PenMixin, _Surface):
             self._view_changed()
 
     def mouseMoveEvent(self, e):
-        if self.type_drag and self._typed() is not None:
+        if self.type_drag and self._words_geo() is not None:
             self._caret_to(self._index_at(e.position()), True)
             return
         if self.drag is None and self.text_box is not None and self.over_typing(e.position()):
@@ -3328,7 +3328,7 @@ class Preview(PenMixin, _Surface):
             self.typingChanged.emit()
 
     # -- the words typed in the picture: where their characters are ----------------------------
-    def _typed(self):
+    def _words_geo(self):
         """(words as they show, the caret's state, the lines of textlayout.carets, words' frame -> widget) of the words being
         typed in the picture, or None (not shown at this moment)."""
         tb = self.text_box
@@ -3356,7 +3356,7 @@ class Preview(PenMixin, _Surface):
 
     def _place_at_caret(self):
         """The unseen box sits on the caret: the input method opens its list of words there."""
-        got = self._typed()
+        got = self._words_geo()
         if got is None:
             return
         _words, state, lines, xf = got
@@ -3370,7 +3370,7 @@ class Preview(PenMixin, _Surface):
 
     def over_typing(self, pos):
         """Whether widget point pos is on the words being typed in the picture (a click there moves the caret)."""
-        got = self._typed()
+        got = self._words_geo()
         if got is None:
             return False
         inv, ok = got[3].inverted()
@@ -3383,7 +3383,7 @@ class Preview(PenMixin, _Surface):
             and min(q[1] for q in pts) - pad <= p.y() <= max(q[1] for q in pts) + pad
 
     def _index_at(self, pos):
-        words, state, lines, xf = self._typed()
+        words, state, lines, xf = self._words_geo()
         p = xf.inverted()[0].map(QPointF(pos))
         mid = lambda s: ((s[1][0] + s[2][0]) / 2, (s[1][1] + s[2][1]) / 2)
         flat = all(len({round(s[1][1], 3) for s in line}) == 1 for line in lines)
@@ -3403,7 +3403,7 @@ class Preview(PenMixin, _Surface):
 
     def type_key(self, key, keep):
         """↑ ↓ Home End in the words typed in the picture: by its lines as they are drawn (the box wraps none of them)."""
-        got = self._typed()
+        got = self._words_geo()
         if got is None:
             return False
         _words, state, lines, _xf = got
@@ -3496,6 +3496,11 @@ class TextBox(QPlainTextEdit):
     def go_inline(self):
         """Only the keys and the input method stay: nothing of the box is drawn, and the mouse goes to the preview under it."""
         self.inline = True
+        fader = self.property("kcField")                    # (the theme's outline round a field, motion.FieldFader: none here,
+        if isinstance(fader, motion.FieldFader):            #  it showed as a little box on the caret)
+            fader.frame.hide()
+        else:
+            self.setProperty("kcField", False)              # (not given one later either)
         self.setToolTip("")
         self.setFrameShape(QFrame.NoFrame)
         self.setStyleSheet("QPlainTextEdit { background: transparent; color: transparent; border: none; padding: 0; }")

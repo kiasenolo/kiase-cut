@@ -69,7 +69,7 @@ from .browsers import CATEGORY_BROWSER as BROWSER_OF, MinePage, SourceBrowser
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
-from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, touch, wheel, wheelkeys
+from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, symbolfont, touch, wheel, wheelkeys
 from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
@@ -8472,6 +8472,8 @@ def run(argv):
         dialogframe.install()                       # a title bar, a ✕ and an outline on every dialog (the system gives none)
         touch.install_scrolling()                   # one finger scrolls every list and panel; a hold first, then it drags
     look.apply(app, sheet=False)                    # the same on every platform; MainWindow puts the style sheet on
+    if sys.platform == "android":
+        symbolfont.install()                        # ✎ ☰ ✦ ◧ …: drawn as empty boxes there without it
     middledrag.install()                            # 中鍵拖拽 on every scroll area
     fontkeep.install()                              # the fonts painters are given stay loaded
     escapekey.install()                             # Esc leaves a field; on Android the Back key is Esc

@@ -21,7 +21,8 @@ path draws a new one (maskPathDrawn: the parts across the clip, 0 - 1), P or Ent
 nodes (pen["mask"]: paramsCommitted, group "mask", {"paths": the parts across the mask's frame, 0 - 1, y down}).
 
 A bar over the preview's bottom edge sets the kind of the selected points (the last one while drawing): 角點, 自動, 對齊 (handles in
-line, any lengths), 自由 (independent; a 7th value 1 on the node), 向量 (handles toward the neighbours), and 封閉 / 開口 for their path.
+line, any lengths), 自由 (independent; a 7th value 1 on the node), 向量 (handles toward the neighbours) - keys 1 - 5 in that
+order (not the numpad's, which move the view) - and 封閉 / 開口 for their path.
 
 Nodes here are [x, y, in dx, in dy, out dx, out dy] in canvas px (the handles as offsets from their point); a path is
 {"nodes": [...], "closed": bool}. combine() / paths_of_qpath() / qpath_of_paths() are the boolean operations of 路徑運算.
@@ -768,6 +769,9 @@ class PenMixin:
         if step and editing and pen["sel"] and pen["cur"] is None and not mods & (Qt.ControlModifier | Qt.AltModifier):
             n = 10 if mods & Qt.ShiftModifier else 1
             return lambda: self._pen_nudge(step[0] * n, step[1] * n)
+        if Qt.Key_1 <= k < Qt.Key_1 + len(TYPES) and not mods and pen["drag"] is None and self.pen_state()[0]:
+            kind = TYPES[k - Qt.Key_1][0]
+            return lambda: self.pen_set_type(kind)
         if k == Qt.Key_P and not mods:
             return self.pen_end if not editing and not pen["paths"][0]["nodes"] else None
         return None
@@ -965,8 +969,8 @@ class PenBar(QWidget):
         lay.setContentsMargins(5, 4, 5, 4) if parent is None else lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
         self.buttons = {}
-        for kind, tip in TYPES:
-            tip = tr(tip)
+        for n, (kind, tip) in enumerate(TYPES, 1):
+            tip = f"{tr(tip)} ({n})"                    # (its number key, see PenMixin.pen_key)
             self._add(lay, kind, tip, lambda _=False, k=kind: preview.pen_set_type(k))
         lay.addSpacing(8)
         self.toggle = self._add(lay, "open", "", lambda _=False: preview.pen_toggle_closed())

@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QMouseEvent  # noqa: E402
+from PySide6.QtGui import QKeyEvent, QMouseEvent  # noqa: E402
 
 from kiasecut import assets, edit  # noqa: E402
 from kiasecut.ui import pentool  # noqa: E402
@@ -451,6 +451,28 @@ class LiveWhileDragging(unittest.TestCase):
         self.wait()
         self.assertEqual(self.asset(self.win.proj), self.before)
         self.assertEqual(self.asset(self.win.player.worker.view)["w"], self.before["w"])
+
+
+class TypeKeys(unittest.TestCase):
+    def test_1_to_5_set_the_kind_of_the_selected_point(self):
+        _p, pv = scene((100, 100))
+        pv.resize(1000, 600)
+        pv.pen_begin()
+        for at in ((300, 300), (600, 500), (900, 300)):
+            mouse(pv, "press", at)
+            mouse(pv, "release", at)
+        key = lambda k, mods=Qt.NoModifier: pv.pen_key(QKeyEvent(QEvent.KeyPress, k, mods))
+        node = lambda: pv.pen["paths"][0]["nodes"][2]                      # (while drawing: the last point)
+        key(Qt.Key_2)()
+        self.assertTrue(pentool.is_smooth(pv.pen["paths"][0]["nodes"][2]) or any(node()[2:6]))
+        key(Qt.Key_4)()
+        self.assertEqual(node()[6:], [1.0])
+        key(Qt.Key_1)()
+        self.assertEqual(node()[2:], [0, 0, 0, 0])
+        key(Qt.Key_5)()
+        self.assertTrue(any(node()[2:4]))
+        self.assertIsNone(key(Qt.Key_6))
+        self.assertIsNone(key(Qt.Key_1, Qt.KeypadModifier))               # (the numpad moves the view)
 
 
 class Booleans(unittest.TestCase):

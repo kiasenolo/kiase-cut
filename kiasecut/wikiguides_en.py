@@ -300,14 +300,14 @@ With two or more selected, "Space evenly" makes the gaps between neighboring cli
 <li>Enter or Esc finishes; clicking another clip also finishes and selects that clip. Every action is one undo step.</li>
 </ul>
 <h3>The point type bar</h3>
-<p>While the pen tool is on, a bar along the bottom of the preview sets the type of the selected points (while drawing, the last one):</p>
+<p>While the pen tool is on, a bar along the bottom of the preview sets the type of the selected points (while drawing, the last one); the number keys <b>1</b>–<b>5</b> do the same (not the numpad's, which move the view):</p>
 <table border="1" cellspacing="0" cellpadding="4">
-<tr><th>Type</th><th>Meaning</th></tr>
-<tr><td>Corner</td><td>No handles</td></tr>
-<tr><td>Auto</td><td>The handles follow the line between the points before and after, each a third as long (applied once; they are not worked out again later)</td></tr>
-<tr><td>Aligned</td><td>The two handles stay in a straight line and can differ in length</td></tr>
-<tr><td>Free</td><td>Each handle is on its own</td></tr>
-<tr><td>Vector</td><td>The handles point at the neighboring points</td></tr>
+<tr><th>Key</th><th>Type</th><th>Meaning</th></tr>
+<tr><td>1</td><td>Corner</td><td>No handles</td></tr>
+<tr><td>2</td><td>Auto</td><td>The handles follow the line between the points before and after, each a third as long (applied once; they are not worked out again later)</td></tr>
+<tr><td>3</td><td>Aligned</td><td>The two handles stay in a straight line and can differ in length</td></tr>
+<tr><td>4</td><td>Free</td><td>Each handle is on its own</td></tr>
+<tr><td>5</td><td>Vector</td><td>The handles point at the neighboring points</td></tr>
 </table>
 <p>The button at the far right switches the path between <b>closed and open</b>.</p>
 <h3>Path operations</h3>

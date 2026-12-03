@@ -142,7 +142,7 @@ class _Gestures(QObject):
 
     def eventFilter(self, obj, e):
         global _finger
-        if obj is not self.w:
+        if obj is not getattr(self, "w", None):            # (events still came to one that had lost its attributes: it takes none)
             return False
         t = e.type()
         if t in (QEvent.MouseButtonPress, QEvent.MouseMove) and not self.sending \

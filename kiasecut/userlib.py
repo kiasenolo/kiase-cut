@@ -193,7 +193,7 @@ class UserLibrary:
 
 # -- text styles ------------------------------------------------------------------------------------
 STYLE_FIELDS = ("font_path", "size", "color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
-                "letter_spacing", "line_spacing", "italic_deg", "align", "shadow_on", "shadow_color", "shadow_x",
+                "letter_spacing", "line_spacing", "italic_deg", "italic_each", "align", "shadow_on", "shadow_color", "shadow_x",
                 "shadow_y", "shadow_blur", "bg_on", "bg_color", "bg_pad", "bg_pad_l", "bg_pad_r", "bg_pad_t", "bg_pad_b", "bg_radius")
 
 

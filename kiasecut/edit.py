@@ -773,7 +773,7 @@ def new_track_id(proj):
 
 
 TEXT_FIELDS = ("content", "font_path", "size", "color", "fill", "stroke_on", "stroke_color", "stroke",
-               "stroke_align", "letter_spacing", "line_spacing", "italic_deg", "align", "valign", "box_w", "box_h") \
+               "stroke_align", "letter_spacing", "line_spacing", "italic_deg", "italic_each", "align", "valign", "box_w", "box_h") \
     + tuple(textlayout.DECOR)
 TEXT_ALIGNS = ("left", "center", "right", "justify")      # 對齊 (justify: 齊頭尾)
 TEXT_VALIGNS = ("top", "middle", "bottom")               # 垂直對齊 in a 文字框
@@ -851,7 +851,7 @@ def replace_fonts(proj, mapping):
 
 
 STYLE_TEXT_FIELDS = ("font_path", "size", "color", "fill", "stroke_on", "stroke_color", "stroke",
-                     "stroke_align", "letter_spacing", "line_spacing", "italic_deg", "align", "valign") \
+                     "stroke_align", "letter_spacing", "line_spacing", "italic_deg", "italic_each", "align", "valign") \
     + tuple(textlayout.DECOR)
 
 
@@ -1026,7 +1026,7 @@ def set_transform(proj, clip_id, key, value, t=None):
 
 # -- keyframes ------------------------------------------------------------------------------------
 TEXT_ANIM_FIELDS = ("size", "color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
-                    "letter_spacing", "line_spacing", "italic_deg", "font_path", "align", "valign", "box_w", "box_h",
+                    "letter_spacing", "line_spacing", "italic_deg", "italic_each", "font_path", "align", "valign", "box_w", "box_h",
                     "path_offset") + tuple(textlayout.DECOR)
 GROUP_FIELDS = {
     "transform": TRANSFORM_FIELDS,
@@ -1042,7 +1042,7 @@ GROUP_FIELDS = {
 BLEND_MODES = ("normal", "multiply", "screen", "overlay", "darken", "lighten", "color_dodge", "color_burn",
                "hard_light", "soft_light", "difference", "exclusion", "add", "pass_through")
 DISCRETE_DEFAULTS = {"font_path": project.DEFAULT_FONT, "kind": "rectangle", "invert": False, "blend": "normal",
-                     "align": "center", "valign": "top", "fill": True, "stroke_on": False,
+                     "align": "center", "valign": "top", "fill": True, "stroke_on": False, "italic_each": True,
                      "stroke_align": "inside", "shadow_on": False, "bg_on": False}
 KEY_TOL_US = 1_000_000 // 120      # half a 60 fps frame
 

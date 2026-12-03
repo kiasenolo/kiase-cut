@@ -132,6 +132,16 @@ class OnThePreview(unittest.TestCase):
         self.assertEqual(self.clip(view)["text"]["content"], "Hello world?")
         self.assertNotIn("editing", self.clip(view)["text"])
 
+    def test_the_slant_switch_in_the_properties(self):
+        QTest.keyClick(self.box, Qt.Key_Escape)
+        wait()
+        switch = self.win.inspector.widgets["italic_each"]
+        self.assertTrue(switch.isChecked())                       # (on unless turned off)
+        switch.click()
+        wait()
+        self.assertIs(self.clip(self.win.view())["text"]["italic_each"], False)
+        self.assertFalse(self.win.inspector.widgets["italic_each"].isChecked())
+
     def test_typing_in_the_properties_shows_too(self):
         QTest.keyClick(self.box, Qt.Key_Escape)
         wait()

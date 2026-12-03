@@ -463,6 +463,7 @@ def text_layers(spec, canvas_h=1080):
     for li, (glyphs, lw) in enumerate(lay["lines"]):
         ox = {"left": -fw / 2, "justify": -fw / 2, "right": fw / 2 - lw}.get(align, -lw / 2)
         spread = (fw - lw) / (len(glyphs) - 1) if align == "justify" and li < len(lay["lines"]) - 1 and len(glyphs) > 1 else 0.0
+        ox += textlayout.line_slant(spec, lay, li)
         base = lay["ct"] + lay["ext_top"] + li * lay["step"] + lay["asc"]
         for gi, (gx, ch, f, _rgba, _adv) in enumerate(glyphs):
             if not ch.strip():

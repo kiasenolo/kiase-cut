@@ -308,7 +308,7 @@ class MainWindow(QMainWindow):
                     ("text", "stroke_color"): N_("外框顏色"), ("text", "stroke"): N_("外框粗細"),
                     ("text", "stroke_align"): N_("外框位置"),
                     ("text", "letter_spacing"): N_("字距"), ("text", "line_spacing"): N_("行距"),
-                    ("text", "italic_deg"): N_("斜體"), ("text", "font_path"): N_("字體"), ("text", "align"): N_("對齊"), ("text", "valign"): N_("垂直對齊"),
+                    ("text", "italic_deg"): N_("斜體"), ("text", "italic_each"): N_("逐行斜"), ("text", "font_path"): N_("字體"), ("text", "align"): N_("對齊"), ("text", "valign"): N_("垂直對齊"),
                     ("text", "box_mode"): N_("文字框"), ("text", "box_w"): N_("文字框"), ("text", "box_h"): N_("文字框"), ("clip", "blend"): N_("混合模式"), ("clip", "static_live"): N_("讀取時間"),
                     ("mask", "kind"): N_("遮罩形狀"), ("mask", "invert"): N_("反轉遮罩")}
 

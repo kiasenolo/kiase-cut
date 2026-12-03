@@ -639,6 +639,12 @@ class Inspector(QWidget):
             for r in PARAMS["text"]:
                 if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] not in ("stroke", "path_offset"):
                     form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
+                if r[0] == "italic_deg":
+                    each = QCheckBox(tr("啟用"))
+                    each.setToolTip(tr("開：每一行各自斜，行與行照原本對齊；關：整段文字當一塊一起斜"))
+                    each.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "italic_each", bool(on)))
+                    self.widgets["italic_each"] = each
+                    form.addRow(tr("逐行斜"), self._with_key(each, "text", "italic_each"))
         if c.get("transform") is not None:
             if c["type"] == "filter":                     # a filter has no place of its own: only how strongly it works
                 form.addRow(section(tr("濾鏡")))
@@ -2380,7 +2386,7 @@ class Inspector(QWidget):
             self._show_text_color("color",
                                   [curves.value(k["text"].get("color", [1, 1, 1]), t) for k, t in zip(clips, ts)],
                                   clips, ts)
-            for key, default in (("fill", True), ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
+            for key, default in (("fill", True), ("italic_each", True), ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
                 values = [curves.value(k["text"].get(key, default), t) for k, t in zip(clips, ts)]
                 box = w[key]
                 box.blockSignals(True)

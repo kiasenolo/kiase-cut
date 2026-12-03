@@ -7,7 +7,8 @@ Calibrated frame by frame against a Jianying export:
   * the box grows to fit glyphs above the ascent (first line) / below the descent (last)
   * lines are centred (or, by spec["align"], left / right aligned or justified: every line
     but the last spread to the widest one, as CSS does); the box centre is the clip
-    position; italic shears about the centre
+    position; italic shears every line about its own middle, so the lines stay aligned as
+    they were (spec["italic_each"] off: the whole text about its centre, as one)
   * a 文字框 (box_w / box_h, in px of a 1080-high canvas at scale 1; 0 or none: as wide /
     as high as the text, the default) is like Lunacy's fixed-size text: lines wrap at its
     width (a Latin word goes down whole, CJK breaks anywhere) and the text sits at its top,
@@ -123,7 +124,7 @@ def with_fallback(f, ch, em):
 
 # the text fields that can have keyframes, besides the words
 ANIM_FIELDS = ("size", "color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
-               "letter_spacing", "line_spacing", "italic_deg", "font_path", "align", "valign",
+               "letter_spacing", "line_spacing", "italic_deg", "italic_each", "font_path", "align", "valign",
                "box_w", "box_h", "path_offset")
 
 
@@ -228,6 +229,19 @@ def _line_x(align, lines, li, fw):
     return ox, spread
 
 
+def slant_of(spec):
+    return math.tan(math.radians(spec.get("italic_deg", 0.0) or 0.0))
+
+
+def line_slant(spec, lay, li):
+    """px line li is moved sideways before the whole picture is slanted about its centre: what makes that a slant about the
+    line's own middle (italic_each, 逐行斜; on unless turned off)."""
+    if not spec.get("italic_each", True):
+        return 0.0
+    middle = lay["ct"] + lay["ext_top"] + li * lay["step"] + (lay["asc"] + lay["desc"]) / 2
+    return slant_of(spec) * middle
+
+
 # -- words being typed: the caret and the selection are part of the picture (spec["editing"]), so every effect is on them too --------
 
 SELECTION = (77, 163, 255, 150)
@@ -272,6 +286,7 @@ def _stops(spec, lay, geo):
                 stops.append((i, (x + nx * (down - asc), y + ny * (down - asc)), (x + nx * (down + desc), y + ny * (down + desc))))
         else:
             ox, spread = _line_x(align, lines, li, lay["fw"])
+            ox += line_slant(spec, lay, li)
             top = lay["ct"] + lay["ext_top"] + li * lay["step"]
             xs = [ox + g[0] + j * spread for j, g in enumerate(glyphs)] + [ox + lw + max(n - 1, 0) * spread]
             stops = [(i, (x, top), (x, top + asc + desc)) for i, x in zip(index, xs)]
@@ -483,6 +498,9 @@ def render(spec, scale, canvas_h=1080):
     m = _margins(spec, scale, canvas_h, lay)
     W, H, shear, stroke_width, stroke_align = (m[k] for k in ("W", "H", "shear", "stroke_width", "stroke_align"))
     px, d, shadow, sx, sy, blur, pads, geo = (m[k] for k in ("px", "d", "shadow", "sx", "sy", "blur", "pads", "geo"))
+    moved = [0.0 if geo else line_slant(spec, lay, li) for li in range(len(lines))]
+    extra = int(math.ceil(max(map(abs, moved)))) + 2 if any(moved) else 0      # (room at the sides until the slant is made)
+    W += 2 * extra
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     dr = ImageDraw.Draw(im)
     glyph_mask = Image.new("L", im.size, 0) if stroke_width else None
@@ -491,7 +509,7 @@ def render(spec, scale, canvas_h=1080):
     fill_on = spec.get("fill", True)
     for li, (glyphs, lw) in enumerate([] if geo else lines):
         ox, spread = _line_x(align, lines, li, fw)
-        ox += W / 2
+        ox += W / 2 + moved[li]
         top = H / 2 + lay["ct"] + lay["ext_top"] + li * lay["step"]
         for gi, (gx, ch, f, rgba, _adv) in enumerate(glyphs):
             at = (ox + gx + gi * spread, top + lay["asc"])
@@ -515,6 +533,9 @@ def render(spec, scale, canvas_h=1080):
     if shear:
         im = im.transform(im.size, Image.AFFINE, (1, shear, -shear * H / 2, 0, 1, 0),
                           resample=Image.BICUBIC)
+    if extra:
+        W -= 2 * extra
+        im = im.crop((extra, 0, extra + W, H))
     if not (shadow or d["bg_on"]):
         return im
     out = Image.new("RGBA", im.size, (0, 0, 0, 0))

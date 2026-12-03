@@ -259,6 +259,9 @@ TEXTS = {
     "文字沿路徑": "Text on path",
     "路徑跟隨": "Follow path",
     "文字起點": "Text start",
+    "逐行斜": "Slant each line",
+    "開：每一行各自斜，行與行照原本對齊；關：整段文字當一塊一起斜":
+        "On: every line is slanted by itself and the lines stay aligned; off: the whole text is slanted as one block",
     "路徑進度": "Path progress",
     "↻ 跟隨旋轉": "↻ Turn with path",
     "片段隨路徑的方向轉動（旋轉的數值變成再加上去的角度）；也可以直接在預覽上拖曳片段來決定路徑進度":

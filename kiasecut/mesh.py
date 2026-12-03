@@ -219,7 +219,7 @@ def text_letters(spec, canvas_h):
             k = f.size / EM
             moved = []
             for c in contours_of(textlayout.face_name(f), ch):
-                p = c * k + (ox + gx + gi * spread, baseline)
+                p = c * k + (ox + gx + gi * spread + textlayout.line_slant(spec, lay, li), baseline)
                 if shear:
                     p = p - np.stack([shear * p[:, 1], np.zeros(len(p))], axis=1)
                 moved.append(p)

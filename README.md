@@ -7,6 +7,9 @@
 ### 哦對了 我不會python 所以這個專案裡面的東西我都不懂
 ### 出事了 你丟issues 我只會 自己復現 -> 給AI修
 ### 這東西不會有多少人工介入
+# Beta 0.3.0b1 （2026 12 03）
+## 聲音頁面、3D、粒子、英文介面 一樣只有桌面版（Linux / Windows）
+## 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.3.0b1)
 # Beta 0.2.0b1 （2026 11 12）
 ## 第一個公開 Beta：只有桌面版（Linux / Windows） Android 還沒有 下週之後再說
 ## 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.2.0b1)

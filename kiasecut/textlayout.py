@@ -17,7 +17,14 @@ Calibrated frame by frame against a Jianying export:
   * text on a path (路徑文字): spec["path_pts"] [[x, y], ...] (px of a 1080-high canvas at scale 1, the polyline's bounding box centred
     on 0) sets every glyph on it, turned to the line, from spec["path_offset"] (0 - 1 of the line's length, where the text starts;
     its alignment says which end of it: the left, middle or right) - lines below the first sit under it, off the line's left. The
-    image is as big as the polyline plus room for the text round it; 文字框, justify, slant and the background do not apply
+    image is as big as the polyline plus room for the text round it; 文字框, justify, slant and the background do not apply.
+    How it is set there (PATH, every one optional): path_style - the glyphs turned to the line ("rotate"), "upright", "bend" (their
+    shapes bent along it), "skew" (the baseline slopes with it, upright strokes stay upright) or "radial" (their feet to the path's
+    middle); path_angle, degrees added to each glyph (not to bent ones); path_fit - "none", "fit" (spaced out or drawn together to
+    fill the line) or "repeat" (the words over and over along it), both between path_margin_a and path_margin_b (0 - 1 of the
+    length, left free at the start and the end); path_overflow - what is past an end: goes on straight ("extend"), comes round
+    again ("wrap") or is not drawn ("hide"); path_side - the line the path is under the words: "base" (their baseline), "middle"
+    or "below" (they hang under it); path_shift, px away from there (up, off the line's left); path_reverse, the line run backwards
   * a shadow (shadow_on: the drawn text and its outline in shadow_color, moved shadow_x /
     shadow_y and blurred by shadow_blur) and a background (bg_on: a rectangle in bg_color
     round the text's frame, bg_pad_l / _r / _t / _b (left, right, top, bottom) further out -
@@ -132,7 +139,15 @@ def with_fallback(f, ch, em):
 # the text fields that can have keyframes, besides the words
 ANIM_FIELDS = ("size", "color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
                "letter_spacing", "line_spacing", "italic_deg", "italic_each", "font_path", "align", "valign",
-               "box_w", "box_h", "path_offset")
+               "box_w", "box_h", "path_offset", "path_style", "path_angle", "path_fit", "path_overflow", "path_side", "path_shift",
+               "path_reverse", "path_margin_a", "path_margin_b")
+# how text sits on a path (the module's docstring), and what each is when not given
+PATH = {"path_style": "rotate", "path_angle": 0.0, "path_fit": "none", "path_overflow": "extend", "path_side": "base",
+        "path_shift": 0.0, "path_reverse": False, "path_margin_a": 0.0, "path_margin_b": 0.0}
+PATH_CHOICES = {"path_style": ("rotate", "upright", "bend", "skew", "radial"), "path_fit": ("none", "fit", "repeat"),
+                "path_overflow": ("extend", "wrap", "hide"), "path_side": ("base", "middle", "below")}
+MAX_COPIES = 400                    # (重複填滿 of a very short word on a very long line)
+PAST_ENDS = 4000                    # (px the picture grows at most for words past the ends of their line)
 
 
 def _style_at(spec, i):
@@ -221,7 +236,7 @@ def _layout(spec, scale, canvas_h):
     fw, fh = fix_w or content_w, fix_h or content_h
     # where the text's top is, from the frame's centre (垂直對齊)
     ct = {"middle": -content_h / 2, "bottom": fh / 2 - content_h}.get(spec.get("valign"), -fh / 2)
-    return dict(lines=lines, base_em=base_em, asc=asc, desc=desc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
+    return dict(lines=lines, base_em=base_em, px=px, asc=asc, desc=desc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
                 half_w=max(fw / 2, content_w - fw / 2), half_h=max(fh / 2, -ct, ct + content_h))
 
 
@@ -284,14 +299,12 @@ def _stops(spec, lay, geo):
         n = len(glyphs)
         index = at + [at[-1] + 1 if at else start]
         if geo:
-            offset = float(spec.get("path_offset") or 0.0) * geo.length
-            s0 = {"right": offset - lw, "center": offset - lw / 2}.get(align, offset)
-            down = li * lay["step"]
+            run = _path_run(spec, lay, geo, li)
+            down = _path_down(spec, lay, li)
             stops = []
-            for i, gx in zip(index, [g[0] for g in glyphs] + [lw]):
-                (x, y), deg = geo.at(s0 + gx)
-                nx, ny = -math.sin(math.radians(deg)), math.cos(math.radians(deg))
-                stops.append((i, (x + nx * (down - asc), y + ny * (down - asc)), (x + nx * (down + desc), y + ny * (down + desc))))
+            for i, s in zip(index, run["stops"]):
+                (x, y), m = _path_frame(spec, geo, run["fold"](s), down)
+                stops.append((i, (x - m[1] * asc, y - m[3] * asc), (x + m[1] * desc, y + m[3] * desc)))
         else:
             ox, spread = _line_x(align, lines, li, lay["fw"])
             ox += line_slant(spec, lay, li)
@@ -373,6 +386,7 @@ class PathGeo:
         for a, b in zip(self.pts, self.pts[1:]):
             self.cum.append(self.cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
         self.length = self.cum[-1]
+        self.closed = len(self.pts) > 2 and math.hypot(self.pts[0][0] - self.pts[-1][0], self.pts[0][1] - self.pts[-1][1]) < 0.5
         xs, ys = [p[0] for p in self.pts], [p[1] for p in self.pts]
         self.w, self.h = (max(xs) - min(xs), max(ys) - min(ys)) if self.pts else (0.0, 0.0)
 
@@ -402,38 +416,294 @@ class PathGeo:
         return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
 
 
-def _draw_on_path(spec, lay, geo, px, im, glyph_mask, fill_on, W, H):
-    """Every glyph of the laid-out text on the polyline geo (px): a tile each, turned to the line, put on im (and its outline mask)."""
+def _on(spec, key):
+    """The value of one of PATH's settings."""
+    v = spec.get(key)
+    return PATH[key] if v is None else v
+
+
+def _path_run(spec, lay, geo, li):
+    """Where line li's characters go along the path, in px from its start: spots [(glyph index, the left of one drawing of it)]
+    (more than one a glyph with 重複填滿), stops (where the caret can be: before each glyph and after the last), fold(s) (a distance
+    brought onto the line, round it again where it wraps), range ((lo, hi) outside which nothing is drawn, or None) and wraps."""
+    glyphs, lw = lay["lines"][li]
+    n = len(glyphs)
+    L = geo.length
     align = spec.get("align") or "center"
-    start = float(spec.get("path_offset") or 0.0) * geo.length
+    off = float(spec.get("path_offset") or 0.0) * L
+    fit, over = _on(spec, "path_fit"), _on(spec, "path_overflow")
+    ma, mb = (min(1.0, max(0.0, float(_on(spec, k) or 0.0))) for k in ("path_margin_a", "path_margin_b"))
+    lo = ma * L if fit != "none" else 0.0
+    hi = max(lo, L - mb * L) if fit != "none" else L
+    room = hi - lo
+    xs = [g[0] for g in glyphs]
+    wraps, keep, copies = over == "wrap", (0.0, L) if over == "hide" else None, [0.0]
+    if fit == "fit":
+        gaps = n if geo.closed and not (ma or mb) else n - 1            # (round a closed line the last stands off the first too)
+        extra = (room - lw) / gaps if gaps > 0 else 0.0
+        s0 = lo + off + (0.0 if gaps > 0 else (room - lw) / 2)
+        xs = [x + i * extra for i, x in enumerate(xs)]
+        lw += extra * max(n - 1, 0)
+    elif fit == "repeat":
+        gap = 0.0 if not glyphs or glyphs[-1][1].isspace() else lay["base_em"] * (0.3 + max(spec.get("letter_spacing", 0.0), 0.0))
+        unit = max(lw + gap, lay["base_em"] * 0.2, 1.0)
+        s0 = {"right": hi - lw, "center": lo + (room - lw) / 2}.get(align, lo) + off
+        if geo.closed and not (ma or mb):                                # (a whole number of them round, the spare room
+            count = min(MAX_COPIES, max(1, int(L / unit + 0.5)))         #  shared among the characters: no seam)
+            extra = (L / count - unit) / max(n, 1)
+            xs = [x + i * extra for i, x in enumerate(xs)]
+            lw += extra * max(n - 1, 0)
+            unit = L / count
+            wraps, keep = True, None
+            copies = [k * unit for k in range(count)]
+        else:
+            wraps, keep = False, (lo, hi)
+            first = math.floor((lo - s0 - lw) / unit)
+            last = min(math.ceil((hi - s0) / unit), first + MAX_COPIES)
+            copies = [k * unit for k in range(first, last + 1)]
+    else:
+        s0 = {"right": off - lw, "center": off - lw / 2}.get(align, off)
+
+    def fold(s):
+        return s % L if wraps and L > 0 and not -1e-6 <= s <= L + 1e-6 else s
+    spots = [(i, s0 + c + x) for c in copies for i, x in enumerate(xs)] if n else []
+    return dict(spots=spots, stops=[s0 + x for x in xs] + [s0 + lw], fold=fold, range=keep, wraps=wraps)
+
+
+def _path_down(spec, lay, li):
+    """px line li's baseline is off the path, down the way the glyphs stand (off the line's right)."""
+    side = {"middle": (lay["asc"] - lay["desc"]) / 2, "below": lay["asc"]}.get(_on(spec, "path_side"), 0.0)
+    return li * lay["step"] + side - float(_on(spec, "path_shift") or 0.0) * lay["px"]
+
+
+def _past_ends(spec, lay, geo):
+    """The room round the line's own box the glyphs drawn past its ends (直線延伸) need."""
+    need = 0.0
+    for li, (glyphs, _lw) in enumerate(lay["lines"]):
+        run = _path_run(spec, lay, geo, li)
+        if run["wraps"] or run["range"] or not run["spots"]:
+            continue
+        down = _path_down(spec, lay, li)
+        for gi, s in (run["spots"][0], run["spots"][-1]):             # (the line goes straight there: the farthest are these)
+            mid = s + glyphs[gi][4] / 2
+            if 0 <= mid <= geo.length:
+                continue
+            (x, y), _m = _path_frame(spec, geo, mid, down)
+            need = max(need, abs(x) - geo.w / 2, abs(y) - geo.h / 2)
+    return int(math.ceil(min(need + lay["base_em"] * 1.4, PAST_ENDS))) if need > 0 else 0
+
+
+def _path_frame(spec, geo, s, down):
+    """((x, y) of the baseline point at distance s, moved `down` off the line, (a, b, c, d)): how a glyph stands there - its own
+    x goes to (a, c), its own y (down) to (b, d) of the picture."""
+    (x, y), deg = geo.at(s)
+    t = math.radians(deg)
+    x, y = x - math.sin(t) * down, y + math.cos(t) * down
+    style = _on(spec, "path_style")
+    base = (1.0, 0.0, 0.0, 1.0)
+    turn = float(_on(spec, "path_angle") or 0.0)
+    if style == "rotate":
+        turn += deg
+    elif style == "bend":
+        turn = deg
+    elif style == "radial":                                  # (feet to the path's middle, which is (0, 0))
+        turn += math.degrees(math.atan2(x, -y)) if x or y else 0.0
+    elif style == "skew":                                    # (the baseline along the line, read left to right either way)
+        c, sn = math.cos(t), math.sin(t)
+        base = (max(abs(c), 0.25), 0.0, sn * (-1.0 if c < 0 else 1.0), 1.0)
+    a = math.radians(turn)
+    ca, sa = math.cos(a), math.sin(a)
+    p, q, r, w = base
+    return (x, y), (ca * p - sa * r, ca * q - sa * w, sa * p + ca * r, sa * q + ca * w)
+
+
+def _put(target, tile, x, y):
+    """tile on target with its top left at (x, y): over it (the picture) or the larger of the two (the outline's mask)."""
+    x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + tile.width, target.width), min(y + tile.height, target.height)
+    if x1 <= x0 or y1 <= y0:
+        return
+    tile = tile.crop((x0 - x, y0 - y, x1 - x, y1 - y))
+    if target.mode == "RGBA":
+        target.alpha_composite(tile, (x0, y0))
+    else:
+        region = target.crop((x0, y0, x1, y1))
+        target.paste(Image.fromarray(np.maximum(np.asarray(region), np.asarray(tile))), (x0, y0))
+
+
+def _draw_on_path(spec, lay, geo, im, glyph_mask, fill_on, W, H):
+    """Every glyph of the laid-out text on the polyline geo (px): a tile each, standing as path_style says, put on im (and its
+    outline mask); path_style "bend" bends whole lines (_bend_line)."""
+    if _on(spec, "path_style") == "bend":
+        for li in range(len(lay["lines"])):
+            _bend_line(spec, lay, geo, li, im, glyph_mask, fill_on, W, H)
+        return
     em = lay["base_em"]
     T = int(em * 2.4) + 8
     T += T % 2
-    for li, (glyphs, lw) in enumerate(lay["lines"]):
-        s0 = {"right": start - lw, "center": start - lw / 2}.get(align, start)
-        down = li * lay["step"]
-        for gx, ch, f, rgba, adv in glyphs:
+    for li, (glyphs, _lw) in enumerate(lay["lines"]):
+        run = _path_run(spec, lay, geo, li)
+        down = _path_down(spec, lay, li)
+        for gi, left in run["spots"]:
+            _gx, ch, f, rgba, adv = glyphs[gi]
             if not ch.strip():
                 continue
-            (x, y), deg = geo.at(s0 + gx + adv / 2)
-            a = math.radians(deg)
-            x, y = x - math.sin(a) * down, y + math.cos(a) * down       # (below the line, off its left)
+            mid = run["fold"](left + adv / 2)
+            if run["range"] and not run["range"][0] - 0.5 <= mid <= run["range"][1] + 0.5:
+                continue
+            (x, y), (a, b, c, d) = _path_frame(spec, geo, mid, down)
+            if not (-T * 2 < W / 2 + x < W + T * 2 and -T * 2 < H / 2 + y < H + T * 2):
+                continue
+            turned = abs(a - d) < 1e-9 and abs(b + c) < 1e-9 and abs(a * a + c * c - 1) < 1e-9
+            out = T if turned else int(T * max(1.0, abs(a) + abs(b), abs(c) + abs(d))) + 2
+            out += out % 2
             for target, color in ((im, rgba if fill_on else (0, 0, 0, 0)), (glyph_mask, 255)):
                 if target is None:
                     continue
-                tile = Image.new("RGBA" if target is im else "L", (T, T), 0)
+                tile = Image.new(target.mode, (T, T), 0)
                 ImageDraw.Draw(tile).text((T / 2 - adv / 2, T / 2), ch, font=f, fill=color, anchor="ls")
-                tile = tile.rotate(-deg, resample=Image.BICUBIC, center=(T / 2, T / 2))
-                dx, dy = int(round(W / 2 + x - T / 2)), int(round(H / 2 + y - T / 2))
-                x0, y0, x1, y1 = max(dx, 0), max(dy, 0), min(dx + T, W), min(dy + T, H)
-                if x1 <= x0 or y1 <= y0:
-                    continue
-                tile = tile.crop((x0 - dx, y0 - dy, x1 - dx, y1 - dy))
-                if target is im:
-                    im.alpha_composite(tile, (x0, y0))
-                else:
-                    region = target.crop((x0, y0, x1, y1))
-                    target.paste(Image.fromarray(np.maximum(np.asarray(region), np.asarray(tile))), (x0, y0))
+                if turned:
+                    tile = tile.rotate(-math.degrees(math.atan2(c, a)), resample=Image.BICUBIC, center=(T / 2, T / 2))
+                else:                                        # (PIL asks where each pixel of the result comes from)
+                    det = a * d - b * c
+                    ia, ib, ic, id_ = d / det, -b / det, -c / det, a / det
+                    tile = tile.transform((out, out), Image.AFFINE,
+                                          (ia, ib, T / 2 - (ia + ib) * out / 2, ic, id_, T / 2 - (ic + id_) * out / 2),
+                                          resample=Image.BICUBIC)
+                _put(target, tile, int(round(W / 2 + x - tile.width / 2)), int(round(H / 2 + y - tile.height / 2)))
+
+
+def _bend_line(spec, lay, geo, li, im, glyph_mask, fill_on, W, H):
+    """Line li drawn flat, then bent along the path: the flat strip is cut into narrow slices, and each goes between the two
+    lines square to the path at its ends."""
+    glyphs, _lw = lay["lines"][li]
+    em, L = lay["base_em"], geo.length
+    run = _path_run(spec, lay, geo, li)
+    spots = [(gi, s) for gi, s in run["spots"] if glyphs[gi][1].strip()]
+    if run["range"]:
+        lo, hi = run["range"]
+        spots = [(gi, s) for gi, s in spots if s + glyphs[gi][4] + em * 0.5 > lo and s - em * 0.5 < hi]
+    if not spots or L <= 0:
+        return
+    left = min(s for _g, s in spots) - em * 0.5
+    right = max(s + glyphs[gi][4] for gi, s in spots) + em * 0.5
+    right = min(right, left + L * 8 + em * 4)
+    top = -int(math.ceil(lay["asc"] + em * 0.4))
+    bottom = int(math.ceil(lay["desc"] + em * 0.4))
+    size = (int(math.ceil(right - left)) + 2, bottom - top)
+    strips = [(im, Image.new("RGBA", size, 0))] + ([(glyph_mask, Image.new("L", size, 0))] if glyph_mask else [])
+    for target, strip in strips:
+        dr = ImageDraw.Draw(strip)
+        for gi, s in spots:
+            _gx, ch, f, rgba, _adv = glyphs[gi]
+            dr.text((s - left, -top), ch, font=f, fill=255 if target is glyph_mask else rgba if fill_on else (0, 0, 0, 0),
+                    anchor="ls")
+    first, last = (max(left, run["range"][0]), min(right, run["range"][1])) if run["range"] else (left, right)
+    if last <= first:
+        return
+    step = max(2.0, em / 16)
+    knots = {first + i * step for i in range(int((last - first) / step) + 1)} | {last}
+    if run["wraps"]:                                                     # (a slice never straddles the end of the line)
+        knots |= {k * L for k in range(math.ceil(first / L), math.floor(last / L) + 1)}
+    knots = sorted(knots)
+    reach = max(step, em * 0.12)                             # (the way it runs, over a little length: corners fan out)
+
+    def way(s):
+        """The direction of the line at distance s, over `reach` either side of it (past an open end: straight on)."""
+        if run["wraps"] and geo.closed:
+            a, b = geo.at((s - reach) % L)[0], geo.at((s + reach) % L)[0]
+        elif 0 <= s <= L:
+            a, b = geo.at(max(s - reach, 0.0))[0], geo.at(min(s + reach, L))[0]
+        else:
+            a, b = geo.at(s - reach)[0], geo.at(s + reach)[0]
+        d = math.hypot(b[0] - a[0], b[1] - a[1])
+        return ((b[0] - a[0]) / d, (b[1] - a[1]) / d) if d > 1e-9 else (1.0, 0.0)
+    down = _path_down(spec, lay, li)
+    edges = []                                               # (dest top, dest bottom, strip x) of each slice's two ends
+    for u0, u1 in zip(knots, knots[1:]):
+        if u1 - u0 < 1e-6:
+            continue
+        back = math.floor((u0 + u1) / 2 / L) * L if run["wraps"] else 0.0
+        pair = []
+        for u in (u0, u1):
+            s = u - back
+            (x, y), (tx, ty) = geo.at(s)[0], way(s)
+            pair.append(tuple((W / 2 + x - ty * (down + v), H / 2 + y + tx * (down + v)) for v in (top, bottom)) + (u - left,))
+        edges.append(pair)
+    _warp(strips, edges)
+
+
+def _warp(strips, edges):
+    """Each (target, strip) of strips: the strip's slices (between strip x u0 and u1) drawn into the four-cornered places edges
+    gives them, as two triangles each - every triangle's pixels worked out at once, and only once for all the targets."""
+    if not edges:
+        return
+    h, w = strips[0][1].height, strips[0][1].width
+    W, H = strips[0][0].size
+    src = [np.asarray(strip, np.float32) for _t, strip in strips]
+    src = [np.concatenate([a[..., :3] * a[..., 3:] / 255.0, a[..., 3:]], axis=2) if a.ndim == 3 else a[..., None]
+           for a in src]                                     # (premultiplied while it is sampled)
+    inked = np.logical_or.reduce([a[..., -1] > 0 for a in src])                  # rows x columns of the strip
+    # a slice goes in pieces from top to bottom, only where it has ink: a long thin leaning triangle has a box far bigger than
+    # itself, and every pixel of the box is looked at
+    pieces = []                                              # (top left, top right, bottom left, bottom right, u0, u1, v0, v1)
+    for (t0, b0, u0), (t1, b1, u1) in edges:
+        rows = np.flatnonzero(inked[:, max(0, int(u0) - 1):int(u1) + 2].any(axis=1))
+        if not len(rows):
+            continue
+        top, bottom = max(0, int(rows[0]) - 1), min(h, int(rows[-1]) + 2)
+        n = max(1, int(math.ceil((bottom - top) / max(8.0, 2 * (u1 - u0)))))
+        cut = [top + (bottom - top) * i / n for i in range(n + 1)]
+        on = lambda p, q, v: (p[0] + (q[0] - p[0]) * v / h, p[1] + (q[1] - p[1]) * v / h)
+        for v0, v1 in zip(cut, cut[1:]):
+            pieces.append(on(t0, b0, v0) + on(t1, b1, v0) + on(t0, b0, v1) + on(t1, b1, v1) + (u0, u1, v0, v1))
+    if not pieces:
+        return
+    e = np.array(pieces, np.float64)
+    a0, a1, c0, c1 = e[:, 0:2], e[:, 2:4], e[:, 4:6], e[:, 6:8]
+    u0, u1, v0, v1 = e[:, 8], e[:, 9], e[:, 10], e[:, 11]
+    corner = lambda u, v: np.stack([u, v], axis=1)
+    # (the two triangles of every piece: its corners in the picture, and the same ones in the strip)
+    P = np.concatenate([np.stack([a0, a1, c1], axis=1), np.stack([a0, c1, c0], axis=1)])
+    S = np.concatenate([np.stack([corner(u0, v0), corner(u1, v0), corner(u1, v1)], axis=1),
+                        np.stack([corner(u0, v0), corner(u1, v1), corner(u0, v1)], axis=1)])
+    d1, d2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+    det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    x0 = np.clip(np.floor(P[..., 0].min(axis=1)), 0, W).astype(np.intp)
+    x1 = np.clip(np.ceil(P[..., 0].max(axis=1)) + 1, 0, W).astype(np.intp)
+    y0 = np.clip(np.floor(P[..., 1].min(axis=1)), 0, H).astype(np.intp)
+    y1 = np.clip(np.ceil(P[..., 1].max(axis=1)) + 1, 0, H).astype(np.intp)
+    bw = x1 - x0
+    count = np.where(np.abs(det) > 1e-9, bw * (y1 - y0), 0)
+    if not count.sum():
+        return
+    of = np.repeat(np.arange(len(count)), count)              # the triangle of every candidate pixel, and which of its box
+    at = np.arange(len(of)) - np.repeat(np.cumsum(count) - count, count)
+    ix, iy = x0[of] + at % bw[of], y0[of] + at // bw[of]
+    gx, gy = ix + 0.5 - P[of, 0, 0], iy + 0.5 - P[of, 0, 1]
+    l1 = (gx * d2[of, 1] - gy * d2[of, 0]) / det[of]
+    l2 = (gy * d1[of, 0] - gx * d1[of, 1]) / det[of]
+    inside = (l1 >= -1e-4) & (l2 >= -1e-4) & (l1 + l2 <= 1 + 1e-4)
+    of, ix, iy, l1, l2 = of[inside], ix[inside], iy[inside], l1[inside], l2[inside]
+    q = S[of, 0] + l1[:, None] * (S[of, 1] - S[of, 0]) + l2[:, None] * (S[of, 2] - S[of, 0])
+    u, v = np.clip(q[:, 0] - 0.5, 0, w - 1.001), np.clip(q[:, 1] - 0.5, 0, h - 1.001)
+    ui, vi = u.astype(np.intp), v.astype(np.intp)
+    fu, fv = (u - ui).astype(np.float32)[:, None], (v - vi).astype(np.float32)[:, None]
+    place = iy * W + ix
+    for (target, _strip), a in zip(strips, src):
+        got = (a[vi, ui] * (1 - fu) * (1 - fv) + a[vi, ui + 1] * fu * (1 - fv)
+               + a[vi + 1, ui] * (1 - fu) * fv + a[vi + 1, ui + 1] * fu * fv)
+        some = np.flatnonzero(got[:, -1] > 0)
+        some = some[np.argsort(got[some, -1], kind="stable")]   # (where the bend folds over itself: the fuller one, written last)
+        out = np.zeros((H * W, a.shape[2]), np.float32)
+        out[place[some]] = got[some]
+        out = out.reshape(H, W, a.shape[2])
+        if a.shape[2] == 4:
+            alpha = out[..., 3:]
+            rgb = np.where(alpha > 0, out[..., :3] * 255.0 / np.maximum(alpha, 1e-6), 0)
+            out = np.concatenate([rgb, alpha], axis=2)
+        else:
+            out = out[..., 0]
+        _put(target, Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8), target.mode), 0, 0)
 
 
 def _dilate(a, r):
@@ -472,10 +742,18 @@ def _margins(spec, scale, canvas_h, lay):
     pads = {k: (spec[f"bg_pad_{k}"] if f"bg_pad_{k}" in spec else d["bg_pad"]) * px for k in PADS}
     if d["bg_on"]:
         pad = max(pad, int(math.ceil(max(pads.values()))) + 2)
-    geo = PathGeo([(x * px, y * px) for x, y in spec["path_pts"]]) if spec.get("path_pts") else None
+    geo = None
+    if spec.get("path_pts"):
+        pts = [(x * px, y * px) for x, y in spec["path_pts"]]
+        geo = PathGeo(pts[::-1] if _on(spec, "path_reverse") else pts)
     if geo:
         d["bg_on"], shear = False, 0.0
         pad += int(base_em * 1.4)
+        # room for what stands further off the line: other lines, another side of it, the distance, sloped glyphs
+        pad += int(math.ceil(max(abs(_path_down(spec, lay, li)) for li in range(len(lay["lines"])))))
+        if _on(spec, "path_style") == "skew":
+            pad += int(base_em)
+        pad = max(pad, _past_ends(spec, lay, geo))
         W, H = int(math.ceil(geo.w)) + 2 * pad, int(math.ceil(geo.h)) + 2 * pad
     else:
         W = int(math.ceil(2 * lay["half_w"])) + 2 * pad
@@ -532,7 +810,7 @@ def render(spec, scale, canvas_h=1080):
             if mask_draw:
                 mask_draw.text(at, ch, font=f, fill=255, anchor="ls")
     if geo:
-        _draw_on_path(spec, lay, geo, px, im, glyph_mask, fill_on, W, H)
+        _draw_on_path(spec, lay, geo, im, glyph_mask, fill_on, W, H)
     if glyph_mask:
         radius = stroke_width if stroke_align != "center" else (stroke_width + 1) // 2
         g = np.asarray(glyph_mask)

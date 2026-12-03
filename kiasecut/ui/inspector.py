@@ -56,6 +56,15 @@ from .wrapdrag import WrapDrag
 
 DEBOUNCE_MS = 350
 
+# 文字沿路徑's menus: setting -> ((stored value, name), ...)
+PATH_NAMES = {
+    "path_style": (("rotate", N_("跟著路徑轉")), ("upright", N_("保持直立")), ("bend", N_("彎曲變形")),
+                   ("skew", N_("傾斜（直筆畫垂直）")), ("radial", N_("朝向路徑中心"))),
+    "path_fit": (("none", N_("照原本字距")), ("fit", N_("撐滿路徑")), ("repeat", N_("重複填滿"))),
+    "path_overflow": (("extend", N_("直線延伸")), ("wrap", N_("循環繞回")), ("hide", N_("隱藏"))),
+    "path_side": (("base", N_("字在線上方")), ("middle", N_("線穿過字中間")), ("below", N_("字在線下方"))),
+}
+
 # group, key, label, min, max, step, decimals, display factor, default
 PARAMS = {
     "text": (("size", "字號", 0.0, 200.0, 0.1, 2, 1, 5.0),
@@ -66,6 +75,10 @@ PARAMS = {
              ("box_w", "寬", 0.0, 4000.0, 1.0, 1, 1, 0.0),             # 文字框 (0: 自動)
              ("box_h", "高", 0.0, 4000.0, 1.0, 1, 1, 0.0),
              ("path_offset", "文字起點 %", -300.0, 400.0, 0.5, 1, 100, 0.0),          # 路徑文字 (textlayout path_pts): stored 0 - 1 of the line
+             ("path_angle", "字的角度 °", -360.0, 360.0, 1.0, 1, 1, 0.0),
+             ("path_shift", "離路徑距離 px", -2000.0, 2000.0, 1.0, 1, 1, 0.0),
+             ("path_margin_a", "起點留白 %", 0.0, 100.0, 0.5, 1, 100, 0.0),
+             ("path_margin_b", "終點留白 %", 0.0, 100.0, 0.5, 1, 100, 0.0),
              ("shadow_x", "陰影 X px", -500.0, 500.0, 0.5, 1, 1, 4.0),     # 陰影 / 背景 (textlayout.DECOR)
              ("shadow_y", "陰影 Y px", -500.0, 500.0, 0.5, 1, 1, 4.0),
              ("shadow_blur", "陰影模糊 px", 0.0, 200.0, 0.5, 1, 1, 6.0),
@@ -87,7 +100,8 @@ PARAMS = {
                   ("pivot_x", "中心點 X", -1.0, 1.0, 0.01, 3, 1, 0.0),       # 中心點: turns / scales about it (shown in
                   ("pivot_y", "中心點 Y", -1.0, 1.0, 0.01, 3, 1, 0.0),       # object widths / heights, see pivot_units)
                   ("opacity", "不透明度 %", 0.0, 100.0, 1.0, 0, 100, 1.0),
-                  ("path_progress", "路徑進度 %", 0.0, 100.0, 0.5, 1, 100, 0.0),       # 路徑跟隨 (pathfollow.py): stored 0 - 1
+                  ("path_progress", "路徑進度 %", -300.0, 400.0, 0.5, 1, 100, 0.0),     # 路徑跟隨 (pathfollow.py): stored 0 - 1
+                  ("path_shift", "離路徑距離 px", -2000.0, 2000.0, 1.0, 1, 1, 0.0),
                   ("radius_tl", "圓角 左上", 0.0, 4000.0, 1.0, 1, 1, 0.0),       # 圓角 (project.CORNERS): px of a
                   ("radius_tr", "圓角 右上", 0.0, 4000.0, 1.0, 1, 1, 0.0),       # 1080-high canvas, the clip at scale 1
                   ("radius_bl", "圓角 左下", 0.0, 4000.0, 1.0, 1, 1, 0.0),
@@ -637,7 +651,7 @@ class Inspector(QWidget):
                     if r[0] in DECOR_ROWS[part] and not r[0].startswith("bg_pad_"):
                         form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
             for r in PARAMS["text"]:
-                if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] not in ("stroke", "path_offset"):
+                if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] != "stroke" and not r[0].startswith("path_"):
                     form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
                 if r[0] == "italic_deg":
                     each = QCheckBox(tr("啟用"))
@@ -660,7 +674,7 @@ class Inspector(QWidget):
                 form.addRow(section(tr("畫面")))
                 scene = bool(self.scene_check and self.scene_check(c))
                 self._rows(form, "transform", [(r[0], N_("旋轉 Z °")) + r[2:] if scene and r[0] == "rotation" else r for r in PARAMS["transform"]
-                                               if r[0] not in project.CORNERS and r[0] != "path_progress" and not r[0].startswith("shadow_")
+                                               if r[0] not in project.CORNERS and not r[0].startswith("path_") and not r[0].startswith("shadow_")
                                                and (scene or r[0] not in ("z", "rot_x", "rot_y"))],
                            (("x", "y", N_("位置")), ("scale", "scale_y", N_("縮放")), ("anchor_x", "anchor_y", N_("錨點")),
                             ("pivot_x", "pivot_y", N_("中心點"))))
@@ -1491,16 +1505,63 @@ class Inspector(QWidget):
         box.activated.connect(lambda i: self.pathFollowChosen.emit(box.itemData(i)))
         self.widgets["path_id"] = box
         form.addRow(tr("文字沿路徑") if text else tr("路徑跟隨"), box)
+        following = bool(((c.get("text") or {}).get("on_path")) if text else (c.get("transform") or {}).get("path_id"))
         if text:
             form.addRow(tr("文字起點"), self._param_row("text", *next(r for r in PARAMS["text"] if r[0] == "path_offset")))
+            if following:
+                self._build_text_path(form)
         else:
             form.addRow(tr("路徑進度"), self._param_row("transform", *next(r for r in PARAMS["transform"] if r[0] == "path_progress")))
-            turn = QPushButton(tr("↻ 跟隨旋轉"))
-            turn.setCheckable(True)
-            turn.setToolTip(tr("片段隨路徑的方向轉動（旋轉的數值變成再加上去的角度）；也可以直接在預覽上拖曳片段來決定路徑進度"))
-            turn.clicked.connect(lambda on: self._emit_now(self.paramEdited, "transform", "path_rotate", bool(on)))
-            self.widgets["path_rotate"] = turn
-            form.addRow("", turn)
+            if following:
+                form.addRow(tr("離路徑距離"), self._param_row("transform", *next(r for r in PARAMS["transform"] if r[0] == "path_shift")))
+            def line():
+                row = QWidget()
+                lay = QHBoxLayout(row)
+                lay.setContentsMargins(0, 0, 0, 0)
+                form.addRow("", row)
+                return lay
+            lay = line()
+            for key, label, tip in (
+                    ("path_rotate", N_("↻ 跟隨旋轉"), N_("片段隨路徑的方向轉動（旋轉的數值變成再加上去的角度）；也可以直接在預覽上拖曳片段來決定路徑進度")),
+                    ("path_loop", N_("循環繞回"), N_("路徑進度超過 100%（或小於 0%）時繞回另一端再走，不停在端點")),
+                    ("path_reverse", N_("反向"), N_("沿著路徑倒著走：進度 0% 在路徑終點"))):
+                b = QPushButton(tr(label))
+                b.setCheckable(True)
+                b.setToolTip(tr(tip))
+                b.clicked.connect(lambda on, key=key: self._emit_now(self.paramEdited, "transform", key, bool(on)))
+                self.widgets[key] = b
+                lay.addWidget(b)
+                if key != "path_loop":                  # (↻ 跟隨旋轉 on its own, the other two share a row)
+                    lay.addStretch(1)
+                    if key == "path_rotate":
+                        lay = line()
+
+    def _build_text_path(self, form):
+        """How the words sit on their path (textlayout.PATH): the glyphs' shape, spacing, what is past the ends, side and distance."""
+        for key, label, tip in (
+                ("path_style", N_("字的樣子"), N_("每個字在路徑上怎麼擺")),
+                ("path_angle", None, None),
+                ("path_fit", N_("排列"), N_("照原本的字距、調整字距讓文字剛好排滿路徑，或同一段文字一直重複鋪滿路徑")),
+                ("path_margin_a", None, None), ("path_margin_b", None, None),
+                ("path_overflow", N_("超出路徑"), N_("排到路徑兩端以外的字（重複填滿時不用）")),
+                ("path_side", N_("貼線位置"), N_("路徑穿過文字的哪裡")),
+                ("path_shift", None, None)):
+            if label is None:
+                r = next(r for r in PARAMS["text"] if r[0] == key)
+                form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
+                continue
+            box = ComboBox()
+            box.setToolTip(tr(tip))
+            for value, name in PATH_NAMES[key]:
+                box.addItem(tr(name, "inspector"), value)
+            box.activated.connect(lambda i, key=key, box=box: self._emit_now(self.paramEdited, "text", key, box.itemData(i)))
+            self.widgets[key] = box
+            form.addRow(tr(label), box)
+        back = QCheckBox(tr("反向"))
+        back.setToolTip(tr("文字沿路徑倒著排：從路徑終點往起點走，字也換到線的另一邊"))
+        back.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "path_reverse", bool(on)))
+        self.widgets["path_reverse_text"] = back
+        form.addRow("", back)
 
     def _build_flip(self, form):
         """翻轉: the picture turned over across (水平) and / or down (垂直)."""
@@ -2308,6 +2369,7 @@ class Inspector(QWidget):
         streams = sound_streams(clips)
         # what the form is built from (not which clips: the form is kept for alike ones)
         shape = None if c is None else (len(clips) > 1, c["type"], bool(c.get("text")), c.get("transform") is not None,
+                                         bool((c.get("text") or {}).get("on_path")), bool((c.get("transform") or {}).get("path_id")),
                                          bool(c.get("timed", c["type"] in edit.TIMED and not project.is_static(c))),
                                          tuple(streams), kind_tag(c.get("mask")), "volume" in c,
                                          all(k.get("speed_curve") for k in clips),
@@ -2519,7 +2581,23 @@ class Inspector(QWidget):
                 button.setText("--")
                 look.set_sheet(button, "")
             self._key_state(w[("key", "transform", "shadow_color")], [k["transform"].get("shadow_color") for k in clips], clips, ts)
-        for key in ("flip_h", "flip_v", "path_rotate"):
+        if "path_style" in w:                                    # 文字沿路徑
+            for key in PATH_NAMES:
+                values = {k["text"].get(key) or textlayout.PATH[key] for k in clips}
+                self._set_combo(w[key], values.pop() if len(values) == 1 else "--")
+            back = w["path_reverse_text"]
+            back.blockSignals(True)
+            back.setChecked(all(bool(k["text"].get("path_reverse")) for k in clips))
+            back.blockSignals(False)
+            styles = {k["text"].get("path_style") or "rotate" for k in clips}
+            fits = {k["text"].get("path_fit") or "none" for k in clips}
+            if ("text", "path_angle") in w:
+                w[("text", "path_angle")].setEnabled(styles != {"bend"})
+            for key in ("path_margin_a", "path_margin_b"):
+                if ("text", key) in w:
+                    w[("text", key)].setEnabled(fits != {"none"})
+            w["path_overflow"].setEnabled(fits != {"repeat"})
+        for key in ("flip_h", "flip_v", "path_rotate", "path_loop", "path_reverse"):
             if key in w:
                 w[key].blockSignals(True)
                 w[key].setChecked(all(bool(k["transform"].get(key)) for k in clips))

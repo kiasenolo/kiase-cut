@@ -34,7 +34,7 @@ from .i18n import tr
 US = 1_000_000
 TEXT_LAYOUT_FIELDS = ("color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
                "letter_spacing", "line_spacing", "italic_deg", "italic_each", "font_path", "align", "valign",
-                      "box_w", "box_h") + tuple(textlayout.DECOR)
+                      "box_w", "box_h", "path_offset") + tuple(textlayout.PATH) + tuple(textlayout.DECOR)
 
 
 def _hash(*parts):

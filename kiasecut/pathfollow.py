@@ -1,7 +1,10 @@
 """路徑跟隨 and 父子綁定 (parenting.py, worked out here too): a clip moves along the outline of a shape or pen path clip of its own level.
 
 clip["transform"]["path_id"] = the shape / path clip's id, ["path_progress"] = how far along (0 - 1, a number or a curve: keyframes,
-easing, LFOs like any other); the clip's own x / y then are an offset from the point of the path it is at. The outline is the
+easing, LFOs like any other); the clip's own x / y then are an offset from the point of the path it is at. ["path_loop"]: progress
+past 100% (or under 0%) comes round again instead of stopping at the end; ["path_reverse"]: the path is gone along backwards;
+["path_shift"]: px of a 1080-high canvas off the path, up for a path running to the right (off its left); ["path_rotate"]: the clip
+turns with the way it goes. The outline is the
 asset's (assets.outline_d: a path's parts, a rectangle's edge, a star...) as the path clip is placed, scaled and turned - at each
 moment, so a moving path takes its followers with it.
 
@@ -17,7 +20,7 @@ from PySide6.QtGui import QTransform
 
 from . import assets, curves, parenting, project, rack, vector
 
-FIELDS = ("path_id", "path_progress", "path_rotate")
+FIELDS = ("path_id", "path_progress", "path_rotate", "path_loop", "path_reverse", "path_shift")
 NOT_PATHS = ("solid", "gradient", "empty", "grid")
 MAX_KEYS = 4000
 MOVING = ("x", "y", "scale", "scale_y", "rotation", "pivot_x", "pivot_y", "anchor_x", "anchor_y")
@@ -81,6 +84,15 @@ def _frame(path_clip, tp, W, H):
         .scale(sx * (-1 if tf.get("flip_h") else 1), sy * (-1 if tf.get("flip_v") else 1))
 
 
+def along(progress, loop=False, reverse=False):
+    """Where on the outline (0 - 1 of it) a clip at `progress` is: held at the ends, or with loop round again."""
+    u = float(progress)
+    if loop and not -1e-9 <= u <= 1 + 1e-9:
+        u %= 1.0
+    u = min(1.0, max(0.0, u))
+    return 1.0 - u if reverse else u
+
+
 def point_at(path_clip, progress, tp, W, H, outline=None):
     """Canvas point (px) of the path clip's outline `progress` (0 - 1) of the way along, at the path clip's time tp."""
     qp = outline if outline is not None else _outline(path_clip)
@@ -119,7 +131,7 @@ def progress_near(path_clip, pt, tp, W, H):
 
 def _moving(c):
     tf = c.get("transform") or {}
-    return any(curves.is_animated(tf.get(k)) for k in MOVING + ("path_progress",)) or tf.get("scale_link") is False
+    return any(curves.is_animated(tf.get(k)) for k in MOVING + ("path_progress", "path_shift")) or tf.get("scale_link") is False
 
 
 def _apply(c, p, W, H, fps):
@@ -132,15 +144,19 @@ def _apply(c, p, W, H, fps):
         return
     turn = bool(tf.get("path_rotate"))
     rot = tf.get("rotation", 0.0)
-    still = not curves.is_animated(tf.get("path_progress")) and not _moving(p) and not curves.is_animated(bx) \
+    loop, back = bool(tf.get("path_loop")), bool(tf.get("path_reverse"))
+    still = not curves.is_animated(tf.get("path_progress")) and not curves.is_animated(tf.get("path_shift")) and not _moving(p) and not curves.is_animated(bx) \
         and not curves.is_animated(by) and not (turn and curves.is_animated(rot))
 
     def at(t):
-        prog = curves.value(tf.get("path_progress", 0.0), t)
+        u = along(curves.value(tf.get("path_progress", 0.0), t), loop, back)
         tp = c["start_us"] + t - p["start_us"]
-        pt = point_at(p, prog, tp, W, H, qp)
-        return ((pt.x() - W / 2) / (W / 2) + curves.value(bx, t), (H / 2 - pt.y()) / (H / 2) + curves.value(by, t),
-                _angle_at(p, min(1.0, max(0.0, prog)), tp, W, H, qp) if turn else 0.0)
+        pt = point_at(p, u, tp, W, H, qp)
+        shift = curves.value(tf.get("path_shift", 0.0), t) * H / 1080.0
+        deg = _angle_at(p, u, tp, W, H, qp) + (180.0 if back else 0.0) if turn or shift else 0.0       # (the way it goes)
+        a = math.radians(deg)
+        x, y = pt.x() + math.sin(a) * shift, pt.y() - math.cos(a) * shift
+        return ((x - W / 2) / (W / 2) + curves.value(bx, t), (H / 2 - y) / (H / 2) + curves.value(by, t), deg if turn else 0.0)
     if still:
         x, y, a = at(0)
         tf["x"], tf["y"] = round(x, 5), round(y, 5)
@@ -218,9 +234,8 @@ def resolve(root):
                 found = True
                 _apply(c, by_id.get(tf["path_id"]), W, H, fps)
                 tf["_followed"] = True
-                tf.pop("path_id", None)
-                tf.pop("path_progress", None)
-                tf.pop("path_rotate", None)
+                for k in FIELDS:
+                    tf.pop(k, None)
     # 父子綁定 (after the paths: a parent that follows one takes its clips along)
     if parenting.has_parents(root):
         found = parenting.bake(root, lambda T: rack.values(root, T)) or found

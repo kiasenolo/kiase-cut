@@ -308,7 +308,9 @@ class MainWindow(QMainWindow):
                     ("text", "stroke_color"): N_("外框顏色"), ("text", "stroke"): N_("外框粗細"),
                     ("text", "stroke_align"): N_("外框位置"),
                     ("text", "letter_spacing"): N_("字距"), ("text", "line_spacing"): N_("行距"),
-                    ("text", "italic_deg"): N_("斜體"), ("text", "italic_each"): N_("逐行斜"), ("text", "font_path"): N_("字體"), ("text", "align"): N_("對齊"), ("text", "valign"): N_("垂直對齊"),
+                    ("text", "italic_deg"): N_("斜體"), ("text", "italic_each"): N_("逐行斜"),
+                    **{("text", k): N_("文字沿路徑") for k in textlayout.PATH}, ("text", "path_offset"): N_("文字起點"),
+                    **{("transform", k): N_("路徑跟隨") for k in ("path_progress", "path_shift", "path_rotate", "path_loop", "path_reverse")}, ("text", "font_path"): N_("字體"), ("text", "align"): N_("對齊"), ("text", "valign"): N_("垂直對齊"),
                     ("text", "box_mode"): N_("文字框"), ("text", "box_w"): N_("文字框"), ("text", "box_h"): N_("文字框"), ("clip", "blend"): N_("混合模式"), ("clip", "static_live"): N_("讀取時間"),
                     ("mask", "kind"): N_("遮罩形狀"), ("mask", "invert"): N_("反轉遮罩")}
 
@@ -5715,7 +5717,15 @@ class MainWindow(QMainWindow):
             ct = self.clip_time(cid)
             ox = curves.value(tf.get("x", 0.0), ct) * W / 2
             oy = -curves.value(tf.get("y", 0.0), ct) * H / 2
-            return pathfollow.progress_near(path, QPointF(pt.x() - ox, pt.y() - oy), t, W, H)
+            got = pathfollow.progress_near(path, QPointF(pt.x() - ox, pt.y() - oy), t, W, H)
+            if got is None:
+                return None
+            if tf.get("path_reverse"):
+                got = 1.0 - got
+            if tf.get("path_loop"):                           # (it stays on the lap it is on, or goes into the next)
+                now = curves.value(tf.get("path_progress", 0.0), ct)
+                got += round(now - got)
+            return got
         except (edit.EditError, KeyError):
             return None
 

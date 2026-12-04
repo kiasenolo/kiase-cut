@@ -96,7 +96,9 @@ class Closing(unittest.TestCase):
         for i in range(30):
             os.makedirs(f"{self.tmp}/p{i}")
             shutil.copy(self.file, f"{self.tmp}/p{i}/p{i}.kiasecut.json")
-        dlg = ProjectManager(w, self.tmp, [self.file], current=w.path, close_current=w.close_project)
+        w.show()
+        wait()
+        dlg = ProjectManager(w, self.tmp, [self.file], current=w.path, close_current=w.close_project_from_manager)
         self.addCleanup(dlg.deleteLater)
         dlg.show()
         wait()
@@ -113,6 +115,7 @@ class Closing(unittest.TestCase):
         dlg.close_btn.click()
         wait()
         self.assertIsNone(w.proj)
+        self.assertFalse(w.isVisible())
         self.assertTrue(dlg.isVisible())                     # (the manager stays)
         self.assertFalse(dlg.close_btn.isVisible())
         self.assertFalse(dlg._is_open(self.file))

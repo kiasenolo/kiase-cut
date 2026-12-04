@@ -2007,7 +2007,9 @@ class MainWindow(QMainWindow):
     def show_project_manager(self):
         """Every project with its thumbnail; open one, or start / find another."""
         dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path,
-                             close_current=self.close_project if self.proj else None)
+                             close_current=self.close_project_from_manager if self.proj else None)
+        dlg.show()
+        splash.finish(dlg)
         accepted = dlg.exec() == QDialog.Accepted
         if dlg.new_location:                             # ✎: the projects folder changed there
             self.settings().setValue("project_dir", dlg.new_location)
@@ -2016,15 +2018,18 @@ class MainWindow(QMainWindow):
             moved = dict(dlg.moved)
             rec = [moved.get(p, p) for p in self.recent() if p not in dlg.removed]
             self.settings().setValue("recent", rec)
-        if not accepted or not dlg.choice:
-            return
-        what = dlg.choice[0]
-        if what == "open":
-            self.open_recent(dlg.choice[1])
-        elif what == "new":
-            self.new_project(dlg.choice[1])
+        if accepted and dlg.choice:
+            what = dlg.choice[0]
+            if what == "open":
+                self.open_recent(dlg.choice[1])
+            elif what == "new":
+                self.new_project(dlg.choice[1])
+            else:
+                self.open_project()
+        if sys.platform == "android":
+            self.showFullScreen()
         else:
-            self.open_project()
+            self.show()
 
     def close_project(self):
         """關閉專案: the editor is again as before one is opened. Whether it closed (False: the user chose to keep it,
@@ -2067,6 +2072,13 @@ class MainWindow(QMainWindow):
         self._update_buttons()
         self.refresh_inspector()
         self.preview.show_image(None)
+        return True
+
+    def close_project_from_manager(self):
+        """Close the current project and hide the editor while its manager remains open."""
+        if not self.close_project():
+            return False
+        self.hide()
         return True
 
     def thumbnail_from_frame(self):
@@ -8944,23 +8956,30 @@ def run(argv):
     logo = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "images", "app-Icon.svg")
     if os.path.exists(logo):
         app.setWindowIcon(QIcon(logo))
+    startup_window = len(argv) > 1
     win = MainWindow()
     inputstate.install(win)                          # Ctrl+Alt+Shift+R: lets go of what holds the mouse (inputstate.py)
     if sys.platform == "android":
         wheelkeys.install()                          # Ctrl / Shift + a mouse's wheel: Qt's events come without the keys
         androidbar.install(win)                      # our own status bar; Android's are hidden (fullscreen) until a swipe from an edge
-        win.showFullScreen()
+        if startup_window:
+            win.showFullScreen()
     else:
         splash.step(85, "Opening the window")
-        win.show()
-        splash.finish(win)
+        if startup_window:
+            win.show()
+            splash.finish(win)
     if sys.platform == "android" and not androidfs.can_read():
         QMessageBox.information(win, tr("需要權限"), tr(androidfs.HOW_TO_ALLOW))
     win.begin_session()
     win.start_prewarm()                              # (it waits a few seconds, and while the program is at work)
     if win.offer_recovery():
-        pass
-    elif len(argv) > 1:
+        if sys.platform == "android":
+            win.showFullScreen()
+        else:
+            win.show()
+            splash.finish(win)
+    elif startup_window:
         a = argv[1]
         if a.endswith(workspace.EXTS):
             win.open_path(os.path.abspath(a))

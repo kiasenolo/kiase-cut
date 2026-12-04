@@ -96,6 +96,32 @@ class IntoGroupTests(unittest.TestCase):
         h.undo()
         self.assertEqual(inside(), ["c1", "c2", "c4"])
 
+    def test_deleting_in_groups_that_share_their_content(self):
+        from kiasecut.ui.timeline import Timeline
+        other = edit.duplicate_clips(self.p, self.p, [self.g["id"]])[0]         # a linked copy: the same content
+        self.assertIs(other["tracks"], self.g["tracks"])
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+        tl = Timeline()
+        tl.set_project(self.p)
+        tl.set_selection({"c4"}, "c4")
+        self.assertEqual([c["id"] for c in tl.selected_clips()], ["c4"])
+        edit.delete_many(self.p, ["c4", "c4"])
+        self.assertEqual([k["id"] for t in other["tracks"] for k in t["clips"]], ["c1"])
+
+    def test_parting_groups_in_a_compound_no_timeline_uses(self):
+        self.p["compounds"]["still"] = {"name": "靜態元件", "static": True, "width": 100, "height": 100,
+                                        "tracks": [{"id": "s0", "kind": "video", "clips": [clip("a", 0, S)]}]}
+        project.link(self.p)
+        level = self.p["compounds"]["still"]
+        g = edit.make_group(self.p, level, ["a"])
+        other = edit.duplicate_clips(self.p, level, [g["id"]])[0]
+        edit.make_unique(self.p, level, other["id"])
+        self.assertNotEqual(other["compound_id"], g["compound_id"])
+        with self.assertRaises(edit.EditError):
+            edit.make_unique(self.p, level, g["id"])
+
     def test_group_ids(self):
         self.assertEqual([gid for gid, _ in edit.group_ids(self.p)], [self.g["id"]])
 

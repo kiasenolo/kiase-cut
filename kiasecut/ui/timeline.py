@@ -459,8 +459,9 @@ class Timeline(QWidget):
         self.selected_ids = {cid} if cid else set()
 
     def level_clips(self):
-        """Every clip of the open level, those inside groups included."""
-        return [c for t in project.all_tracks(self.rows) for c in t["clips"]]
+        """Every clip of the open level, those inside groups included - each once (groups sharing their content show the
+        same clips: an edit given one of them twice, 刪除 say, would find it gone the second time)."""
+        return list({c["id"]: c for t in project.all_tracks(self.rows) for c in t["clips"]}.values())
 
     def selected_clips(self):
         return [c for c in self.level_clips() if c["id"] in self.selected_ids]

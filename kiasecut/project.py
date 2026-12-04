@@ -968,6 +968,12 @@ def all_clips(p):
             yield from t["clips"]
 
 
+def shown_by(p, kid):
+    """How many clips show compound kid, wherever they are - also in compounds no timeline uses (compound_uses starts
+    from the timelines: a component only built so far is not reached)."""
+    return sum(ref_of(c) == kid for c in all_clips(p))
+
+
 def new_compound_id(p):
     ids = set(p.get("compounds", {}))
     n = len(ids) + 1

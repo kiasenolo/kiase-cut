@@ -445,6 +445,7 @@ def delete(proj, clip_id):
 
 
 def delete_many(proj, clip_ids):
+    clip_ids = list(dict.fromkeys(clip_ids))
     _release(proj, clip_ids)
     for cid in clip_ids:
         delete(proj, cid)
@@ -454,6 +455,7 @@ def ripple_delete(proj, clip_ids):
     """波紋刪除: delete the clips and close the gaps they leave - each later clip of their
     tracks moves left by the time the deleted clips before it covered."""
     cut = {}                                             # id(track) -> (track, [(start, end)])
+    clip_ids = list(dict.fromkeys(clip_ids))
     _release(proj, clip_ids)
     for cid in clip_ids:
         t, c = find(proj, cid)
@@ -4655,7 +4657,7 @@ def make_unique(root, container, clip_id):
     if not project.ref_of(c):
         raise EditError("not a compound clip")
     if project.is_group(c):
-        if len(project.compound_uses(root).get(c["compound_id"]) or []) < 2:
+        if project.shown_by(root, c["compound_id"]) < 2:
             raise EditError(tr("這個群組沒有和別的群組共用內容"))
         renamed = _own_group(root, c)
         for p in container.get("params") or []:

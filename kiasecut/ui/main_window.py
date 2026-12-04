@@ -4593,7 +4593,7 @@ class MainWindow(QMainWindow):
             level = self.container(root)
             groups = [c for c in (edit.find(level, i)[1] for i in ids) if project.is_group(c)]
             done = [edit.make_unique(root, level, c["id"]) for c in groups
-                    if len(project.compound_uses(root).get(c["compound_id"]) or []) > 1]
+                    if project.shown_by(root, c["compound_id"]) > 1]
             if groups and not done:
                 edit.make_unique(root, level, groups[0]["id"])       # (says why not)
             return done

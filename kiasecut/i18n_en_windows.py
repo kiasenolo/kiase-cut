@@ -450,7 +450,6 @@ TEXTS = {
     "新增聲音效果": "Add sound effect",
     "套用聲音效果預設": "Apply sound effect preset",
     "新增 bus": "Add bus",
-    "＋\nBus": "+\nBus",
     "新增一條 bus": "Add a new bus",
     "把圖片或資料夾拖進來": "Drag pictures or folders here",
     "批量裁切圖片至單一解析度": "Crop many pictures to one resolution",

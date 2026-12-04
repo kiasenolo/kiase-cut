@@ -376,7 +376,7 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <h3>Mixer</h3>
 <ul>
 <li>There is a strip for each track, each bus and the Master, with effects, pan, fader, mute (M) and solo (S). Click one to select it and its effects show at the top right; clicking a clip on the timeline shows that clip's effects.</li>
-<li>"+ Bus" adds a bus. Drag the divider between the Master and the spectrum to widen the spectrum; its place is remembered.</li>
+<li>The large "+" button adds a bus. Drag the divider between the Master and the spectrum to widen the spectrum; its place is remembered.</li>
 <li><b>Selecting several</b>: Ctrl+click adds or removes, Shift+click selects a range. Dragging one fader or pan changes the others by the same amount; M, S, adding effects and applying presets apply to all of them too (each gets its own copy of an effect).</li>
 <li><b>Order and color</b>: drag names left and right to reorder (this only changes the mixer, not the tracks on the timeline). Right-click a name to change its color, rename it, or delete the selected buses at once.</li>
 </ul>

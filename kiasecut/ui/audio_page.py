@@ -1384,7 +1384,8 @@ class AudioPage(QWidget):
         for t in targets:
             self.strips[t] = Strip(self, t)
             self.strip_row.addWidget(self.strips[t])
-        add = QPushButton(tr("＋\nBus"))
+        add = QPushButton("＋")
+        add.setStyleSheet("QPushButton { font-size: 48px; padding: 0; }")
         add.setFocusPolicy(Qt.NoFocus)
         add.setFixedWidth(STRIP_W)
         add.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)     # (the size of a strip)

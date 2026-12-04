@@ -51,7 +51,7 @@ from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
 from . import node_editor, searchbox
 from .. import proxies, sharedgl
-from . import inputstate, pentool, statusbar, systempaste
+from . import inputstate, pentool, splash, statusbar, systempaste
 from .. import pathfollow
 from .. import textvars, vector
 from .node_editor import NodeEditor
@@ -371,6 +371,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)       # files dragged in from the file manager go to the library
 
         # library | preview | inspector
+        splash.step(10, tr("讀取素材面板"))
         self.library = LibraryPanel()
         lb = self.library
         lb.importRequested.connect(self.import_media)
@@ -427,6 +428,7 @@ class MainWindow(QMainWindow):
             panel.addRequested.connect(lambda ident: self.place_media(ident, "", self.edge_us()))
             panel.filesDropped.connect(lambda paths, folder, k=key: self.ul_drop(k, paths, folder))
             panel.extra_menu = lambda menu, ident, k=key: self.ul_menu(k, menu, ident)
+        splash.step(30, tr("讀取濾鏡與內建素材"))
         self.vfx = VfxPanel()
         self.vfx.addClipRequested.connect(lambda ref: self.add_filter_clip(ref))
         self.vfx.applyRequested.connect(self.apply_filter_to_selected)
@@ -449,6 +451,7 @@ class MainWindow(QMainWindow):
             "compounds": SourceBrowser("compounds", {"project": self.compounds, "mine": self.mine_pages["compounds"]}, store,
                                        "project")}
 
+        splash.step(60, tr("建立預覽與屬性面板"))
         self.preview = Preview()
         self.preview.clipPicked.connect(lambda c: self.timeline.select(c))
         self.preview.groupPicked.connect(self.pick_in_group)
@@ -831,6 +834,7 @@ class MainWindow(QMainWindow):
         cl.addWidget(bar_w)
 
 
+        splash.step(65, tr("建立時間軸"))
         # timeline with its toolbar and the compound breadcrumb
         self.timeline = Timeline()
         tl = self.timeline
@@ -1108,6 +1112,7 @@ class MainWindow(QMainWindow):
         ins.placeEditChanged.connect(mask_mode)
         self.layout_key = None          # the layout the panels are in (layouts.py key)
 
+        splash.step(68, tr("啟動播放器"))
         self.player = Player(self)
         self.sound_meter = MeterWorker(lambda: self.proj, self.cache_dir, self)     # (聲音轉數值, measured behind the editing)
         self.sound_meter.changed.connect(self.on_sound_measured)
@@ -1167,6 +1172,7 @@ class MainWindow(QMainWindow):
         self.autosave_timer.start()
         self.apply_library_root(self.library_root())
         self.start_font_scan()
+        splash.step(70, tr("建立選單與佈局"))
         self._menus()
         self._global_menu()
         look.finish()                   # the style sheet (run), now the widgets are built: before the layout is measured
@@ -8786,6 +8792,9 @@ def run(argv):
             sharedgl.configure_application()
             direct = True
     app = QApplication(argv)
+    if sys.platform != "android":                    # 啟動畫面 (splash.py); Android shows its own
+        splash.show()
+        splash.step(0, tr("啟動中"))
     if direct:
         try:
             sharedgl.prepare()
@@ -8820,7 +8829,9 @@ def run(argv):
         androidbar.install(win)                      # our own status bar; Android's are hidden (fullscreen) until a swipe from an edge
         win.showFullScreen()
     else:
+        splash.step(85, tr("開啟視窗"))
         win.show()
+        splash.finish(win)
     if sys.platform == "android" and not androidfs.can_read():
         QMessageBox.information(win, tr("需要權限"), tr(androidfs.HOW_TO_ALLOW))
     win.begin_session()

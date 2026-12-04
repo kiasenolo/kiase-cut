@@ -20,7 +20,13 @@ def no_mlt(binaries):
 # the sound effects' C library: built here when there is a compiler, else the ready-made one
 # (Windows has one committed: tools/build_dsp.py). Its sources are left out, so it is used as it is.
 sys.path.insert(0, ROOT)
-from kiasecut import dsp  # noqa: E402
+from kiasecut import commitid, dsp  # noqa: E402
+
+# the commit built from, for the start-up picture (commitid.py: a built program has no repository)
+commit_stamp = os.path.join(ROOT, ".cache", "commit", commitid.STAMP)
+os.makedirs(os.path.dirname(commit_stamp), exist_ok=True)
+with open(commit_stamp, "w", encoding="utf-8") as f:
+    f.write(commitid.from_repository(ROOT))
 
 dsp_name = "kcdsp" + dsp.SUFFIX
 dsp_lib = os.path.join(ROOT, "kiasecut", "dsp", "bin", dsp.platform_tag(), dsp_name)
@@ -34,6 +40,7 @@ app = Analysis([os.path.join(SPECPATH, "entry.py")], pathex=[ROOT],
                datas=[(os.path.join(ROOT, "kiasecut", "filters"), "kiasecut/filters"),
                       (os.path.join(ROOT, "kiasecut", "look"), "kiasecut/look"),
                       (os.path.join(ROOT, "images"), "images"),
+                      (commit_stamp, "kiasecut"),
                       (os.path.join(ROOT, "LICENSE"), "."),
                       (os.path.join(ROOT, "THIRD-PARTY-NOTICES.md"), "."),
                       (os.path.join(ROOT, "LICENSES"), "LICENSES")],

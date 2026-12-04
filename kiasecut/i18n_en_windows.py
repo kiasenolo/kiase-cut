@@ -2,6 +2,14 @@
 and the error messages. Traditional Chinese source text -> English (see i18n.py)."""
 
 TEXTS = {
+    "啟動中": "Starting",
+    "讀取濾鏡與內建素材": "Loading filters and built-in assets",
+    "讀取素材面板": "Loading the panels",
+    "建立預覽與屬性面板": "Building the preview and properties",
+    "建立時間軸": "Building the timeline",
+    "啟動播放器": "Starting the player",
+    "建立選單與佈局": "Building the menus and layout",
+    "開啟視窗": "Opening the window",
     "JavaScript 表達式": "JavaScript expression",
     "直接（原值）": "Direct (as it is)",
     "線性（最小值 - 最大值）": "Linear (minimum to maximum)",

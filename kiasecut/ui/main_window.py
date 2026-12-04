@@ -2102,35 +2102,40 @@ class MainWindow(QMainWindow):
 
     def open_recent(self, path):
         if self.maybe_save():
-            self.open_path(path)
+            return self.open_path(path)
+        return False
 
     def show_project_manager(self):
         """Every project with its thumbnail; open one, or start / find another."""
-        dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path,
-                             close_current=self.close_project_from_manager if self.proj else None)
-        dlg.show()
-        splash.finish(dlg)
-        accepted = dlg.exec() == QDialog.Accepted
-        if dlg.new_location:                             # ✎: the projects folder changed there
-            self.settings().setValue("project_dir", dlg.new_location)
-            self.settings().setValue("project_dir_chosen", True)
-        if dlg.moved or dlg.removed:                     # projects moved, renamed or deleted there
-            moved = dict(dlg.moved)
-            rec = [moved.get(p, p) for p in self.recent() if p not in dlg.removed]
-            self.settings().setValue("recent", rec)
-        selected = accepted and bool(dlg.choice)
-        if selected:
-            what = dlg.choice[0]
-            if what == "open":
-                self.open_recent(dlg.choice[1])
-            elif what == "new":
-                self.new_project(dlg.choice[1])
-            else:
-                self.open_project()
-        elif self.proj is None:
-            if self.close():
-                QApplication.quit()
-            return
+        while True:
+            dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path,
+                                 close_current=self.close_project_from_manager if self.proj else None)
+            dlg.show()
+            splash.finish(dlg)
+            accepted = dlg.exec() == QDialog.Accepted
+            if dlg.new_location:                             # ✎: the projects folder changed there
+                self.settings().setValue("project_dir", dlg.new_location)
+                self.settings().setValue("project_dir_chosen", True)
+            if dlg.moved or dlg.removed:                     # projects moved, renamed or deleted there
+                moved = dict(dlg.moved)
+                rec = [moved.get(p, p) for p in self.recent() if p not in dlg.removed]
+                self.settings().setValue("recent", rec)
+            selected = accepted and bool(dlg.choice)
+            if selected:
+                what = dlg.choice[0]
+                if what == "open":
+                    ok = self.open_recent(dlg.choice[1])
+                elif what == "new":
+                    ok = self.new_project(dlg.choice[1])
+                else:
+                    ok = self.open_project()
+                if not ok and self.proj is None:
+                    continue
+            elif self.proj is None:
+                if self.close():
+                    QApplication.quit()
+                return
+            break
         if sys.platform == "android":
             self.showFullScreen()
         else:
@@ -2448,11 +2453,12 @@ class MainWindow(QMainWindow):
 
     def open_project(self):
         if not self.maybe_save():
-            return
+            return False
         fn, _ = QFileDialog.getOpenFileName(self, tr("開啟專案"), self.default_location(),
                                             tr("KiaseCut 專案 (*.kiasecut.json *.tesetoa.json)"))
         if fn:
-            self.open_path(fn)
+            return self.open_path(fn)
+        return False
 
     def open_path(self, fn):
         try:

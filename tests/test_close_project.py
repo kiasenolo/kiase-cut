@@ -168,6 +168,43 @@ class Closing(unittest.TestCase):
         self.assertEqual(dlg.list.verticalScrollBar().singleStep(), WHEEL_STEP)
         dlg.close()
 
+    def test_not_opening_missing_media_returns_to_manager(self):
+        from kiasecut.ui.relink_dialog import DONT_OPEN, RelinkDialog
+        w = self.win
+        self.assertTrue(w.close_project())
+        w.hide()
+
+        missing_file = self.tmp + "/missing/missing.kiasecut.json"
+        os.makedirs(self.tmp + "/missing")
+        p = project.new(640, 360, 30)
+        workspace.ensure_info(p, missing_file)
+        library.place_item(p, {"id": "m1", "kind": "image", "name": "gone.png",
+                               "path": self.tmp + "/missing/gone.png",
+                               "width": 640, "height": 360, "duration_us": 0}, None, 0)
+        workspace.save(p, missing_file, backup=False)
+
+        first = mock.Mock()
+        first.exec.return_value = QDialog.Accepted
+        first.choice = ("open", missing_file)
+        first.new_location = None
+        first.moved = first.removed = []
+
+        second = mock.Mock()
+        second.exec.return_value = QDialog.Accepted
+        second.choice = ("open", self.file)
+        second.new_location = None
+        second.moved = second.removed = []
+
+        with mock.patch("kiasecut.ui.main_window.ProjectManager", side_effect=[first, second]) as pm, \
+             mock.patch("kiasecut.ui.main_window.splash.finish"), \
+             mock.patch.object(RelinkDialog, "exec", return_value=DONT_OPEN):
+            w.show_project_manager()
+
+        self.assertEqual(pm.call_count, 2)
+        self.assertEqual(w.path, self.file)
+        self.assertIsNotNone(w.proj)
+        self.assertTrue(w.isVisible())
+
 
 if __name__ == "__main__":
     unittest.main()

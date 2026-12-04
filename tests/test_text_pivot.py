@@ -21,7 +21,7 @@ from PySide6.QtGui import QImage  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from kiasecut import build, curves, edit, liveedit, project, render, textlayout  # noqa: E402
+from kiasecut import build, curves, edit, liveedit, project, render, textlayout, textvars  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from kiasecut.ui.preview import Box, Preview, base_size  # noqa: E402
 from test_edit import S, proj  # noqa: E402
@@ -78,13 +78,20 @@ def gl_renderer():
 
 
 class BoxSize(unittest.TestCase):
-    def test_is_the_size_of_what_render_makes(self):
+    def test_is_the_frame_without_the_margin_drawn_round_it(self):
         for kw in ({}, {"align": "right"}, {"italic_deg": 20.0}, {"stroke_on": True, "stroke": 12.0, "stroke_align": "outside"},
                    {"shadow_on": True, "shadow_x": 40.0, "shadow_blur": 9.0}, {"bg_on": True, "bg_pad_l": 90.0},
                    {"path_pts": [[0, 0], [400, 100]]}):
             spec = dict({"content": "Hello world\ngy", "size": 6.3, "font_path": project.DEFAULT_FONT}, **kw)
             for canvas_h in (1080, 720):
-                self.assertEqual(textlayout.box_size(spec, canvas_h), textlayout.render(spec, 1.0, canvas_h).size, kw)
+                drawn = textlayout.render(spec, 1.0, canvas_h).size
+                self.assertEqual(textlayout.picture_size(spec, canvas_h), drawn, kw)
+                box = textlayout.box_size(spec, canvas_h)
+                if "path_pts" in kw:
+                    self.assertEqual(box, drawn)
+                else:                                       # (as a 文字框 of the same words)
+                    self.assertEqual(box, textlayout.frame_size(spec, canvas_h), kw)
+                    self.assertLess(box[0], drawn[0])
 
     def test_a_text_box_is_its_frame(self):
         spec = {"content": "Hello", "size": 5.0, "box_w": 500.0, "box_h": 200.0, "font_path": project.DEFAULT_FONT}
@@ -296,6 +303,32 @@ class Renderers(unittest.TestCase):
 
 
 class Edits(unittest.TestCase):
+    def test_a_project_from_before_keeps_its_look(self):
+        """Version 8 had the drawn margin in an automatic text's box: its pivot_rel values are worked into the tighter one."""
+        p, cid = text_project()
+        c = edit.find(p, cid)[1]
+        c["transform"].update(pivot_x=-0.5, anchor_y={"keys": [[0, 0.25, 0, 0, 0, 0], [2 * S, 0.5, 0, 0, 0, 0]]}, pivot_rel=True)
+        p["version"] = 8
+        spec = textvars.spec_at(c["text"], 0, textlayout.ANIM_FIELDS)
+        old, new = textlayout.picture_size(spec), textlayout.box_size(spec)
+        path = os.path.join(tempfile.mkdtemp(), "old.kiasecut")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(project.dumps(p))
+        got = project.load(path)
+        tf = edit.find(got, cid)[1]["transform"]
+        self.assertAlmostEqual(tf["pivot_x"] * new[0], -0.5 * old[0], delta=0.01)
+        self.assertAlmostEqual(tf["anchor_y"]["keys"][1][1] * new[1], 0.5 * old[1], delta=0.01)
+        project.save(got, path)
+        self.assertEqual(edit.find(project.load(path), cid)[1]["transform"]["pivot_x"], tf["pivot_x"])     # (once only)
+
+    def test_masks_stay_in_the_drawn_picture(self):
+        p, cid = text_project()
+        c = edit.find(p, cid)[1]
+        box = Box(c, W, H, 0)
+        spec = textvars.spec_at(c["text"], 0, textlayout.ANIM_FIELDS)
+        self.assertEqual((box.dw, box.dh), textlayout.picture_size(spec))
+        self.assertLess(box.bw, box.dw)
+
     def test_ungroup_keeps_it_in_place(self):
         p, cid = text_project()
         edit.find(p, cid)[1]["transform"].update(pivot_x=-0.5, pivot_y=0.5, pivot_rel=True, x=0.2)

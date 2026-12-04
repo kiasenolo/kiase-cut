@@ -400,7 +400,8 @@ class Renderer:
 
     def text_disp(self, spec, canvas_h, pic_size, k_size):
         """The size a text's mask and effect ranges are placed in at scale 1 (canvas px), as
-        the editor outlines it: its 文字框 when it has one, else pic_size (what is drawn)."""
+        textlayout.picture_size says: its 文字框 when it has one, else pic_size (what is drawn,
+        margin included)."""
         if not textlayout.boxed(spec):
             return pic_size
         key = (json.dumps(spec, sort_keys=True, default=str), canvas_h, fonts.map_key())

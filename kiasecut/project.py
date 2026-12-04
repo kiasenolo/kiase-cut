@@ -126,7 +126,7 @@ from kiasecut.i18n import tr
 
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
-VERSION = 8                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域
+VERSION = 9                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字
 DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
                                  "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
                                  "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -390,6 +390,35 @@ def placed_tf(c, t, W, H):
     out = dict(tf, pivot_rel=False)
     out.update((k, v * (ux if k.endswith("x") else uy)) for k, v in zip(PIVOT_KEYS, values))
     return out
+
+
+def _tighten_pivot(c):
+    """Before version 9 a text without a 文字框 had the margin of its drawn picture in its box: its 中心點 / 錨點, kept in
+    widths / heights of the box (pivot_rel), are worked into those of the tighter box, so it looks the same (keys: by the
+    sizes at their own times; one with an expression is left)."""
+    tf = c.get("transform") or {}
+    if c.get("type") != "text" or not tf.get("pivot_rel"):
+        return
+    from . import textlayout, textvars
+
+    def ratio(t, axis):
+        spec = textvars.spec_at(c["text"], t, textlayout.ANIM_FIELDS + tuple(textlayout.DECOR))
+        box, drawn = textlayout.box_size(spec), textlayout.picture_size(spec)
+        return drawn[axis] / max(box[axis], 1e-6)
+
+    for k in PIVOT_KEYS:
+        v = tf.get(k)
+        if not v or f"transform.{k}" in (c.get("expr") or {}) or not _plain_numbers(v):
+            continue
+        axis = 0 if k.endswith("x") else 1
+        if curves.is_animated(v):
+            keys = []
+            for key in v["keys"]:
+                u = ratio(key[0], axis)
+                keys.append([key[0], key[1] * u] + [h * u if i in (1, 3) else h for i, h in enumerate(key[2:])])
+            tf[k] = dict(v, keys=keys)
+        else:
+            tf[k] = v * ratio(0, axis)
 
 
 def _plain_numbers(p):
@@ -1032,6 +1061,9 @@ def normalize(p):
                 keep_old_glare(e, (shared.get(e.get("vfx")) or {}).get("graph"))
         for m in shared.values():                          # (what new uses of the node start with)
             keep_old_glare({"graph": m.get("graph"), "params": m.setdefault("params", {})})
+    if p.get("version", VERSION) < 9:
+        for c in all_clips(p):
+            _tighten_pivot(c)
     p["version"] = VERSION
     return link(p)
 

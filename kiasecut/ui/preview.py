@@ -170,6 +170,14 @@ def base_size(c, W, H, t):
     return w * k, h * k
 
 
+def disp_size(c, W, H, t, box):
+    """On-canvas size at scale 1 of what clip c's mask and effect ranges are placed in: its box (base_size), but a text
+    without a 文字框 places them in its drawn picture, margin included."""
+    if c["type"] != "text":
+        return box
+    return textlayout.picture_size(textvars.spec_at(c["text"], t, render.TEXT_FIELDS), H)
+
+
 def text_node(clip, group, t):
     """(effect id, node id, node, text spec at t) of the text node that source group "fxsrc:<effect id>:<node id>" of
     clip edits, else None."""
@@ -197,6 +205,7 @@ class Box:
         tf = project.placed_tf(c, t, W, H)                  # (中心點 / 錨點 in half-canvas units)
         v = lambda k, d: curves.value(tf.get(k, d), t)
         self.bw, self.bh = base_size(c, W, H, t)
+        self.dw, self.dh = disp_size(c, W, H, t, (self.bw, self.bh))    # (what its mask and effects are placed in)
         # what the values dragged out of this box are in, per half-canvas unit: a text clip's box (project.own_pivot)
         self.unit = (self.bw / (W / 2) or 1.0, self.bh / (H / 2) or 1.0) if c["type"] == "text" else (1.0, 1.0)
         self.s = v("scale", 1.0)
@@ -303,6 +312,7 @@ class CanvasFrame:
     def __init__(self, box):
         self.clip, self.t, self.locked = box.clip, box.t, box.locked
         self.bw, self.bh, self.W, self.H = box.W, box.H, box.W, box.H
+        self.dw, self.dh = box.W, box.H
 
     def xf(self):
         return QTransform.fromTranslate(self.W / 2.0, self.H / 2.0)
@@ -347,6 +357,7 @@ class LayerFrame:
         self.inst, self.pid, self.clip, self.t = box, pid, c, box.t
         self.W, self.H = box.W, box.H
         self.bw, self.bh = layer.bw, layer.bh
+        self.dw, self.dh = layer.dw, layer.dh
         self._xf = layer.xf() * gxf * to_inst * box.xf()
         self.s = math.hypot(self._xf.m11(), self._xf.m12()) or 1e-6      # (canvas px per frame px)
         self.sy = math.hypot(self._xf.m21(), self._xf.m22()) or 1e-6
@@ -431,7 +442,7 @@ class MaskGeo:
         v = lambda k, d: curves.value(m.get(k, d), t)
         self.box, self.m = box, m
         self.kind = v("kind", "rectangle")                      # (a shape can have keyframes)
-        self.dw, self.dh = box.bw, box.bh                       # material size at scale 1
+        self.dw, self.dh = box.dw, box.dh                       # material size at scale 1
         self.cx, self.cy, self.rot = v("cx", 0.0), v("cy", 0.0), v("rotation", 0.0)
         self.mw, self.mh, self.feather = v("w", 1.0), v("h", 1.0), v("feather", 0.0)
         self.hw = 0.0 if self.kind in ("line", "mirror") else self.mw * self.dw / 2   # half size, clip px
@@ -597,7 +608,7 @@ def paint_gizmo(p, e, box, k):
     xf = box.xf()
     col = QColor(GIZMO_COLOR)
     casing, line = QPen(QColor("#070707"), 3.5 * k), QPen(col, 1.5 * k)
-    for h in gizmos.handles(e, box.t, box.bw, box.bh):
+    for h in gizmos.handles(e, box.t, box.dw, box.dh):
         pt = xf.map(QPointF(*h["local"]))
         kind = h["kind"]
         p.setBrush(Qt.NoBrush)
@@ -1009,7 +1020,7 @@ class Preview(PenMixin, _Surface):
         if e.get("canvas"):
             box = CanvasFrame(box)
         xf = box.xf()
-        for h in reversed(gizmos.handles(e, box.t, box.bw, box.bh)):
+        for h in reversed(gizmos.handles(e, box.t, box.dw, box.dh)):
             pt = xf.map(QPointF(*h["local"]))
             if self._near(pt, m, k):
                 return dict(h, canvas=pt, effect=e["id"])
@@ -1029,11 +1040,11 @@ class Preview(PenMixin, _Surface):
             info = box is not None and box.clip["id"] == clip["id"] and text_node(clip, self.mask_group, box.t)
             if info:
                 w, h = text_frame(info[3], self.H)
-                return dict(m, w=w / max(box.bw, 1e-6), h=h / max(box.bh, 1e-6))
+                return dict(m, w=w / max(box.dw, 1e-6), h=h / max(box.dh, 1e-6))
         elif self.mask_group.startswith("fxsrc:") and curves.value(m.get("fit", 0.0), 0) > 0:
             box, node = self.selected_box(), self._source_node(clip)
             if box is not None and box.clip["id"] == clip["id"] and node is not None and nodegraph.is_asset(node):
-                size = nodegraph.fitted(curves.value(m.get("w", 1.0), box.t) * box.bw, curves.value(m.get("h", 1.0), box.t) * box.bh,
+                size = nodegraph.fitted(curves.value(m.get("w", 1.0), box.t) * box.dw, curves.value(m.get("h", 1.0), box.t) * box.dh,
                                         curves.value(m["fit"], box.t))
                 return dict(m, anchor_size=size)
         return m
@@ -2760,7 +2771,7 @@ class Preview(PenMixin, _Surface):
             inv, _ = box.xf().inverted()
             pt = inv.map(m + d["grab"])
             h = d["handle"]
-            vals = gizmos.dragged(h, (pt.x(), pt.y()), box.bw, box.bh, d["turn"], snap=not e.modifiers() & Qt.AltModifier,
+            vals = gizmos.dragged(h, (pt.x(), pt.y()), box.dw, box.dh, d["turn"], snap=not e.modifiers() & Qt.AltModifier,
                                   turn_snap=lambda v: snap_angle(v, free))
             if self.gizmo_node:
                 vals = {f"{self.gizmo_node}.{k}": v for k, v in vals.items()}

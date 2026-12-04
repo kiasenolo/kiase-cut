@@ -765,22 +765,36 @@ def _margins(spec, scale, canvas_h, lay):
 _box_sizes = {}
 
 
-def box_size(spec, canvas_h=1080):
-    """(w, h) in canvas px, at scale 1, of a text clip's box - the one outlined on the preview, which its 中心點 and 錨點 are
-    measured in: the 文字框 when it has one, else the size of the image render makes for it."""
+def _sizes(spec, canvas_h):
+    """(box_size, picture_size) of spec."""
     key = json.dumps([spec, canvas_h, fonts.map_key()], sort_keys=True, default=str)
     got = _box_sizes.get(key)
     if got is None:
         lay = _layout(spec, 1.0, canvas_h)
-        if boxed(spec):
-            got = lay["fw"], lay["fh"]
-        else:
-            m = _margins(spec, 1.0, canvas_h, lay)
-            got = m["W"], m["H"]
+        m = _margins(spec, 1.0, canvas_h, lay)
+        drawn = m["W"], m["H"]
+        if m["geo"]:
+            box = drawn
+        else:                                       # (no words yet: still something to take hold of)
+            box = max(lay["fw"], lay["base_em"] * 0.5), lay["fh"]
+        got = box, (box if boxed(spec) else drawn)
         if len(_box_sizes) > 4000:
             _box_sizes.clear()
         _box_sizes[key] = got
     return got
+
+
+def box_size(spec, canvas_h=1080):
+    """(w, h) in canvas px, at scale 1, of a text clip's box - the one outlined on the preview, which its 中心點 and 錨點 are
+    measured in: its frame (the 文字框 where fixed, else what the words take up), without the margin render leaves round
+    them; text on a path: the image render makes for it."""
+    return _sizes(spec, canvas_h)[0]
+
+
+def picture_size(spec, canvas_h=1080):
+    """(w, h) in canvas px, at scale 1, of what a text clip's mask and effect ranges are placed in (render.text_disp): the
+    文字框 when it has one, else the image render makes for it, margin included."""
+    return _sizes(spec, canvas_h)[1]
 
 
 def render(spec, scale, canvas_h=1080):

@@ -1,9 +1,23 @@
 version = 1
 
-# The pictures and icons drawn by hand (the wiki's demos, the logo, the interface's icons) are not KiaseCut's code: they have their own license.
+# Hand-drawn assets are not KiaseCut's code: demo art uses CC BY 4.0, and start-up pictures use CC BY-NC 4.0.
 # (look/icons/ is not theirs: it is KDE's Breeze, LGPL-3.0-or-later.)
 [[annotations]]
-path = ["images/**", "images.free", "icon/**", "icons.free", "kiasecut/look/glyphs/**",
+path = ["images/app-Icon.svg", "images/app-Icon-bg.svg", "images/app-Icon-stable.svg",
+        "images/example-filter.png", "images/example-wiki-badge.png", "images/example-wiki-mask.png",
+        "images/example-wiki-scene.png", "images/example-wiki-scene2.png", "images/image-not-found.png",
+        "images/README.md",
+        "images/hq/**", "images.free", "icon/**", "icons.free", "kiasecut/look/glyphs/**",
         "kiasecut/look/arrow-*.svg", "kiasecut/look/partial.svg", "kiasecut/look/check.svg"]
 SPDX-FileCopyrightText = "2026 KIASENOLO"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = ["images/boot-up/01.png", "images/boot-up/03.png", "images/boot-up/04.png", "images/boot-up/05.png"]
+SPDX-FileCopyrightText = "2026 KIASENOLO"
+SPDX-License-Identifier = "CC-BY-NC-4.0"
+
+[[annotations]]
+path = "images/boot-up/02.png"
+SPDX-FileCopyrightText = "spidermonkey20000"
+SPDX-License-Identifier = "CC-BY-NC-4.0"

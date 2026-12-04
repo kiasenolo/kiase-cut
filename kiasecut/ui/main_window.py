@@ -1250,7 +1250,7 @@ class MainWindow(QMainWindow):
         add(m, N_("剪下"), "Ctrl+X", lambda: self.do_copy(cut=True))
         add(m, N_("貼上"), "Ctrl+V", self.do_paste)
         add(m, N_("關聯貼上"), "Ctrl+Shift+V", lambda: self.do_paste(linked=True))
-        add(m, N_("建立副本"), ("Ctrl+Shift+C", "Shift+D"), self.do_duplicate)
+        add(m, N_("建立副本"), ("Ctrl+Shift+C", "Shift+D", "Alt+D"), self.do_duplicate)
         add(m, N_("用路徑／形狀當遮罩"), None, self.mask_by_shape)
         sub = m.addMenu(tr("路徑運算"))
         for name, op in pentool.OPS:
@@ -1267,7 +1267,7 @@ class MainWindow(QMainWindow):
         add(m, N_("打亂順序"), "Alt+R", self.do_shuffle)
         add(m, N_("反轉排序（上下顛倒）"), None, self.do_reverse_rows)
         add(m, N_("刪除"), ("Delete", "Backspace", "X"), self.do_delete)
-        add(m, N_("波紋刪除（後面的片段補上空隙）"), ("Shift+Delete", "Shift+Backspace", "Shift+X"), self.do_ripple_delete)
+        add(m, N_("波紋刪除（後面的片段補上空隙）"), ("Shift+Delete", "Shift+Backspace", "Shift+X", "Ctrl+Shift+X"), self.do_ripple_delete)
         add(m, N_("移到上面的軌道"), "Ctrl+Up", lambda: self.do_move_rows(-1))
         add(m, N_("移到下面的軌道"), "Ctrl+Down", lambda: self.do_move_rows(1))
         add(m, N_("編輯遮罩（開／關）"), "Shift+M", self.toggle_mask_edit)
@@ -1376,7 +1376,7 @@ class MainWindow(QMainWindow):
         add(m, N_("跟隨播放頭"), None, lambda: self.follow_btn.toggle())
         add(m, N_("設定 / 取消為參考軌道"), "R", self.toggle_reference)
         add(m, N_("隱藏 / 顯示軌道"), "H", lambda: self.toggle_track_switch("hidden"))
-        add(m, N_("鎖定 / 解除鎖定軌道"), "L", lambda: self.toggle_track_switch("locked"))
+        add(m, N_("鎖定 / 解除鎖定軌道"), "Alt+L", lambda: self.toggle_track_switch("locked"))
         m.addSeparator()
         add(m, N_("上一個剪輯點"), "Up", lambda: self.jump_edit(-1))
         add(m, N_("下一個剪輯點"), "Down", lambda: self.jump_edit(1))
@@ -1385,9 +1385,12 @@ class MainWindow(QMainWindow):
         add(m, N_("上一個關鍵幀"), "Alt+Left", lambda: self.jump_key(-1))
         add(m, N_("下一個關鍵幀"), "Alt+Right", lambda: self.jump_key(1))
         m.addSeparator()
+        add(m, N_("播放入出點區段"), "Ctrl+Alt+P", self.play_mark_range)
+        m.addSeparator()
         add(m, N_("時間軸放大"), ("Ctrl+=", "Ctrl++"), lambda: self.timeline.zoom_by(1.25, self.pos / self.fps))
         add(m, N_("時間軸縮小"), "Ctrl+-", lambda: self.timeline.zoom_by(0.8, self.pos / self.fps))
         add(m, N_("時間軸縮放至適合"), "Shift+Z", lambda: self.timeline.zoom_fit())
+        add(m, N_("時間軸縮放至整個專案"), "Ctrl+0", lambda: self.timeline.zoom_fit())
         m.addSeparator()
         add(m, N_("全螢幕預覽"), "F", self.toggle_fullscreen)
         add(m, N_("返回上一層"), "Esc", self.leave_compound)
@@ -1401,6 +1404,14 @@ class MainWindow(QMainWindow):
             a.setShortcut(QKeySequence(key))
             a.setShortcutContext(Qt.ApplicationShortcut if key in ("Ctrl+Shift+Z", "Space") else Qt.WindowShortcut)
             a.triggered.connect(fn if key not in ("Ctrl+Shift+Z", "Space") else lambda *_a, fn=fn: QApplication.activeModalWidget() is None and fn())
+            self.addAction(a)
+        for key, fn in (("J", lambda: self.cycle_play_rate(-1)),
+                        ("K", self.pause_playback),
+                        ("L", lambda: self.cycle_play_rate(1))):
+            a = QAction(self)
+            a.setShortcut(QKeySequence(key))
+            a.setShortcutContext(Qt.WindowShortcut)
+            a.triggered.connect(lambda *_a, fn=fn: not self._editing_shortcut_field() and QApplication.activeModalWidget() is None and fn())
             self.addAction(a)
         appevents.watch(self, (QEvent.ShortcutOverride,), self.eventFilter)
         appevents.watch(self, (QEvent.ShortcutOverride,), self._global_undo_keys, first=True)
@@ -6475,6 +6486,45 @@ class MainWindow(QMainWindow):
             self.seek(self.play_from)
         else:
             w.set_playing(False)
+
+    def _editing_shortcut_field(self):
+        """Bare J / K / L must not steal letters from a text or number field."""
+        w = QApplication.focusWidget()
+        if isinstance(w, QAbstractSpinBox):
+            w = w.lineEdit()
+        return isinstance(w, (QLineEdit, QPlainTextEdit, QTextEdit, QComboBox))
+
+    def pause_playback(self):
+        if self.proj is not None:
+            self.player.worker.set_playing(False)
+
+    def cycle_play_rate(self, direction):
+        if self.proj is None:
+            return
+        rate = float(self.rate_box.currentData() or 1.0)
+        try:
+            i = RATES.index(rate)
+        except ValueError:
+            i = min(range(len(RATES)), key=lambda n: abs(RATES[n] - rate))
+        i = max(0, min(len(RATES) - 1, i + direction))
+        self.set_play_rate(RATES[i])
+        self.statusBar().showMessage(tr("播放速度：{rate}×").format(rate=RATES[i]), 2000)
+
+    def play_mark_range(self):
+        """播放入出點區段，並停留在區段內循環。"""
+        if self.proj is None:
+            return
+        tl = self.timeline
+        if tl.mark_in is None and tl.mark_out is None:
+            self.statusBar().showMessage(tr("請先設定入點或出點"), 3000)
+            return
+        a = tl.mark_in or 0
+        b = tl.mark_out if tl.mark_out is not None else max(a, self.length - 1)
+        if b < a:
+            b = a
+        self.seek(a)
+        self.marks_changed()
+        self.player.worker.set_playing(True)
 
     def show_time(self):
         """The playhead's time as the timebase counts it (and, on a BPM one, in seconds too)."""

@@ -135,5 +135,42 @@ class ZoomTests(unittest.TestCase):
         self.assertAlmostEqual(tl._x(tl.proj["duration_us"] / S), tl.width() - 20)
 
 
+class NewShortcutTests(unittest.TestCase):
+    def test_play_rate_steps(self):
+        class Box:
+            def currentData(self):
+                return getattr(self, "rate", 1.0)
+
+        seen = []
+        box = Box()
+
+        def set_rate(rate):
+            seen.append(rate)
+            box.rate = rate
+
+        w = SimpleNamespace(
+            proj=proj(),
+            rate_box=box,
+            set_play_rate=set_rate,
+            statusBar=lambda: SimpleNamespace(showMessage=lambda *a: None),
+        )
+        MainWindow.cycle_play_rate(w, 1)
+        MainWindow.cycle_play_rate(w, -1)
+        self.assertEqual(seen, [1.25, 1.0])
+
+    def test_play_mark_range(self):
+        seen = []
+        tl = SimpleNamespace(mark_in=30, mark_out=90)
+        worker = SimpleNamespace(set_playing=seen.append)
+        w = SimpleNamespace(proj=proj(), timeline=tl, length=300, seek=lambda f: seen.append(("seek", f)),
+                            marks_changed=lambda: seen.append(("marks",)),
+                            player=SimpleNamespace(worker=worker),
+                            statusBar=lambda: SimpleNamespace(showMessage=lambda *a: None))
+        MainWindow.play_mark_range(w)
+        self.assertIn(("seek", 30), seen)
+        self.assertIn(("marks",), seen)
+        self.assertIn(True, seen)
+
+
 if __name__ == "__main__":
     unittest.main()

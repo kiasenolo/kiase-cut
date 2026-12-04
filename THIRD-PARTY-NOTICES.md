@@ -24,7 +24,7 @@ KiaseCut 本身是 GPL-3.0-or-later（見 `LICENSE`）。這份清單列出打�
 | Hack Nerd Font Regular (`kiasecut/look/fonts/`, the start-up picture's text) | Hack 3.003, Nerd Fonts 3.4.0 | MIT AND Bitstream-Vera (Hack), OFL-1.1 (the patched font) | `LICENSES/third-party/HackNerdFont-LICENSE.txt` |
 | KiaseCut's hand-drawn logo, icons, demo pictures | — | CC-BY-4.0, © 2026 KIASENOLO | `LICENSES/CC-BY-4.0.txt` |
 | Start-up pictures (`images/boot-up/01.png`, `03.png`–`05.png`) | KIASENOLO | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
-| Start-up picture (`images/boot-up/02.png`) | spidermonkey20000 (used with permission) | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
+| Start-up picture (`images/boot-up/02.png`) | KIASENOLO (composition); spidermonkey20000 (artwork, used with permission) | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
 
 ### Hack Nerd Font's icons 字型裡的圖示
 

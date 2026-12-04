@@ -234,7 +234,7 @@ AI來了也沒輒 claude直接說 沒辦法 但可以嘗試換軟體或者直接
 - [GenRyu Font](https://github.com/ButTaiwan/genryu-font)
 - [GenSeki Font](https://github.com/ButTaiwan/genseki-font) (雖然目前還沒用到 但還是放一下好了 因爲這個也很好看)
 
-[第二張圖](./images/boot-up/02.png)由 [spidermonkey20000](https://www.instagram.com/spidermonkey20000) 繪製，經同意以 CC BY-NC 4.0 授權；其餘啓動畫面圖由 KIASENOLO 繪製。
+[第二張圖](./images/boot-up/02.png)由 KIASENOLO 製作，其中插畫由 [spidermonkey20000](https://www.instagram.com/spidermonkey20000) 繪製；經同意以 CC BY-NC 4.0 授權整張圖。其餘啓動畫面圖由 KIASENOLO 繪製。
 
 啓動畫面圖片均可非商業使用、分享與改作，但須標示作者，並說明是否修改。
 
@@ -315,8 +315,9 @@ also commercially, with credit to "KIASENOLO". `REUSE.toml` says it for each fil
 
 The start-up pictures in `images/boot-up/` are separately licensed under CC BY-NC 4.0
 (`LICENSES/CC-BY-NC-4.0.txt`): they may be shared and adapted for non-commercial purposes with
-attribution. Pictures 01, 03, 04, and 05 are © 2026 KIASENOLO; picture 02 is by
-[spidermonkey20000](https://www.instagram.com/spidermonkey20000), used with permission.
+attribution. Pictures 01, 03, 04, and 05 are © 2026 KIASENOLO; picture 02 was composed by
+KIASENOLO and includes artwork by [spidermonkey20000](https://www.instagram.com/spidermonkey20000),
+used with permission.
 
 Taken from elsewhere:
 

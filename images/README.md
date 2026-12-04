@@ -12,8 +12,8 @@ them, also for money, as long as you credit "KIASENOLO" and say if you changed t
 
 The start-up pictures in `boot-up/` have a separate license: [CC BY-NC 4.0](../LICENSES/CC-BY-NC-4.0.txt).
 They may be shared and adapted for non-commercial purposes with attribution. Pictures 01, 03, 04, and 05
-are © 2026 KIASENOLO; picture 02 is by [spidermonkey20000](https://www.instagram.com/spidermonkey20000),
-used with permission. Say if you changed a picture.
+are © 2026 KIASENOLO. Picture 02 was composed by KIASENOLO and includes artwork by
+[spidermonkey20000](https://www.instagram.com/spidermonkey20000), used with permission. Say if you changed a picture.
 `https://creativecommons.org/licenses/by-nc/4.0/`
 
 This is not the license of KiaseCut's code (GPL-3.0-or-later: `../LICENSE`).

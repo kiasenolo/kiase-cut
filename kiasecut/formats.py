@@ -70,7 +70,7 @@ def encoders():
         ffmpeg = find_ffmpeg()
         if ffmpeg:
             try:
-                out = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=30,
+                out = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
                 found = {line.split()[1] for line in out.splitlines() if line.startswith(" V") or line.startswith(" A")}
             except (OSError, subprocess.SubprocessError):

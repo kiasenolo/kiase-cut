@@ -57,7 +57,7 @@ def key_frame_gap(path, seconds=30):
     try:
         r = subprocess.run([_ffprobe(), "-v", "error", "-select_streams", "v:0", "-read_intervals", f"%+{seconds}",
                             "-skip_frame", "nokey", "-show_entries", "frame=pts_time", "-of", "csv=p=0", path],
-                           capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=NO_WINDOW)
         ts = sorted(float(x) for x in r.stdout.split() if x.replace(".", "", 1).replace("-", "", 1).isdigit())
     except (OSError, subprocess.SubprocessError, ValueError):
         return None

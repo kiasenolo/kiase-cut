@@ -201,7 +201,7 @@ def media_start(path):
         try:
             r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
                                 "stream=start_time", "-of", "csv=p=0", path],
-                               capture_output=True, text=True, timeout=30)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             _starts[path] = float(r.stdout.strip() or 0)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             _starts[path] = 0.0

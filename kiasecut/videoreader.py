@@ -64,7 +64,7 @@ def info(path):
         r = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
                             "stream=width,height,avg_frame_rate,r_frame_rate,codec_name,color_space:stream_tags=alpha_mode",
                             "-of", "json", path],
-                           capture_output=True, text=True, timeout=30, creationflags=NO_WINDOW)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, creationflags=NO_WINDOW)
         s = json.loads(r.stdout)["streams"][0]
 
         def rate(text):

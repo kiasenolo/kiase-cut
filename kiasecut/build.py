@@ -92,7 +92,7 @@ def media_start(p, stream=0):
         try:
             r = subprocess.run([find_ffprobe(), "-v", "error", "-select_streams", f"a:{stream}", "-show_entries",
                                 "stream=start_time", "-of", "csv=p=0", p],
-                               capture_output=True, text=True, timeout=30)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             _starts[key] = float(r.stdout.strip() or 0)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             _starts[key] = 0.0
@@ -110,7 +110,7 @@ def audio_streams(p):
             r = subprocess.run([find_ffprobe(), "-v", "error", "-select_streams", "a", "-print_format", "json",
                                 "-show_entries", "stream=index,channels:stream_tags=title,name,language,handler_name",
                                 p],
-                               capture_output=True, text=True, timeout=30)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             out = []
             for s in json.loads(r.stdout or "{}").get("streams", []):
                 tags = {k.lower(): v for k, v in (s.get("tags") or {}).items()}

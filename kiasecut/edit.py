@@ -468,7 +468,7 @@ def ripple_delete(proj, clip_ids):
 
 def trim_to(proj, clip_ids, at_us, side, ripple=False):
     """向左裁剪 / 向右裁剪: what is before (side "start") or after ("end") at_us (the level's
-    time) is cut off each clip at_us is inside; the others stay. ripple (Shift+Q / W): the time
+    time) is cut off each clip at_us is inside; the others stay. ripple (Q / W): the time
     cut goes too - the clip and the later clips of its track close up, as 波紋刪除 does. Returns
     the clips trimmed."""
     done, cut = [], {}                                   # id(track) -> (track, [(start, end) of the time cut])

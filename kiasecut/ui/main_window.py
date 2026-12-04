@@ -1257,10 +1257,10 @@ class MainWindow(QMainWindow):
             add(sub, name, None, lambda op=op, name=name: self.path_boolean(op, name))
         m.addSeparator()
         add(m, N_("分割"), "Ctrl+B", self.do_split)
-        add(m, N_("向左裁剪（刪掉播放頭之前）"), "Q", lambda: self.do_trim_to_playhead("start"))
-        add(m, N_("向右裁剪（刪掉播放頭之後）"), "W", lambda: self.do_trim_to_playhead("end"))
-        add(m, N_("波紋向左裁剪（後面的片段補上）"), "Shift+Q", lambda: self.do_trim_to_playhead("start", True))
-        add(m, N_("波紋向右裁剪（後面的片段補上）"), "Shift+W", lambda: self.do_trim_to_playhead("end", True))
+        add(m, N_("波紋向左裁剪（後面的片段補上）"), "Q", lambda: self.do_trim_to_playhead("start", True))
+        add(m, N_("波紋向右裁剪（後面的片段補上）"), "W", lambda: self.do_trim_to_playhead("end", True))
+        add(m, N_("向左裁剪（刪掉播放頭之前）"), "Shift+Q", lambda: self.do_trim_to_playhead("start"))
+        add(m, N_("向右裁剪（刪掉播放頭之後）"), "Shift+W", lambda: self.do_trim_to_playhead("end"))
         add(m, N_("頭尾對齊拍子"), "Alt+Q", self.do_snap_beats)
         add(m, N_("切換 BPM 對齊"), "Alt+B", self.do_toggle_beat)
         add(m, N_("進階對齊編輯器…"), "Alt+Shift+B", self.do_open_beat_editor)
@@ -3029,9 +3029,8 @@ class MainWindow(QMainWindow):
         self.apply("分割", split_all)
 
     def do_trim_to_playhead(self, side, ripple=False):
-        """Q / W (向左 / 向右裁剪, as in Jianying): the selected clips - or, none selected, every
-        clip under the playhead - lose what is before / after the playhead; Shift (ripple): the
-        later clips of their tracks close up, as Shift+Delete does."""
+        """Q / W ripple the selected clips - or, with no selection, every clip under the playhead -
+        close up the later clips of their tracks. Shift+Q / W trim normally without closing gaps."""
         if not self.proj:
             return
         ids = [c["id"] for c in self.timeline.selected_clips()] or [

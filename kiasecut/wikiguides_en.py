@@ -119,7 +119,8 @@ Here is what each part does, to give you the whole picture first; the details ar
 <tr><td>Shift+D</td><td>Duplicate</td></tr>
 <tr><td>Delete (or X)</td><td>Delete; with Shift, ripple delete (later clips close the gap)</td></tr>
 <tr><td>Ctrl+B</td><td>Split at the playhead</td></tr>
-<tr><td>Q / W</td><td>Delete the part before / after the playhead; with Shift, ripple (later clips close the gap)</td></tr>
+<tr><td>Q / W</td><td>Ripple trim: delete the part before / after the playhead and close the gap in later clips</td></tr>
+<tr><td>Shift+Q / Shift+W</td><td>Trim the part before / after the playhead without closing gaps</td></tr>
 <tr><td>Ctrl+↑ / Ctrl+↓</td><td>Move the selected clips to the track above / below</td></tr>
 <tr><td>Ctrl+G / Ctrl+Shift+G / Alt+G</td><td>Group / ungroup / make a compound</td></tr>
 <tr><td rowspan="6">Playing and moving</td><td>Space</td><td>Play / pause</td></tr>

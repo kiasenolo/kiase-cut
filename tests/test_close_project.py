@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QWheelEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtGui import QCloseEvent, QWheelEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox  # noqa: E402
 
 from kiasecut import assets, library, project, workspace  # noqa: E402
 
@@ -43,10 +43,15 @@ class Closing(unittest.TestCase):
         c["asset"] = params
         workspace.save(p, self.file, backup=False)
         self.win = MainWindow()
-        self.addCleanup(self.win.close)
-        self.addCleanup(lambda: setattr(self.win, "dirty", False))      # (closing asks nothing)
+        self.addCleanup(self.close_window)
         self.assertTrue(self.win.open_path(self.file))
         wait()
+
+    def close_window(self):
+        self.win.dirty = False
+        if self.win.proj is not None:
+            self.win.close_project()
+        self.win.close()
 
     def test_nothing_of_the_project_is_left(self):
         w = self.win
@@ -89,6 +94,45 @@ class Closing(unittest.TestCase):
         with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Discard):
             self.assertTrue(w.close_project())
         self.assertIsNone(w.proj)
+
+    def test_closing_the_editor_returns_to_the_manager_and_can_open_again(self):
+        w = self.win
+        w.show()
+        wait()
+        callbacks = []
+        with mock.patch("kiasecut.ui.main_window.QTimer.singleShot",
+                        side_effect=lambda _delay, fn: callbacks.append(fn)):
+            event = QCloseEvent()
+            w.closeEvent(event)
+        self.assertFalse(event.isAccepted())
+        self.assertIsNone(w.proj)
+        self.assertFalse(w.isVisible())
+        self.assertEqual(callbacks, [w.show_project_manager])
+
+        dlg = mock.Mock()
+        dlg.exec.return_value = QDialog.Accepted
+        dlg.choice = ("open", self.file)
+        dlg.new_location = None
+        dlg.moved = dlg.removed = []
+        with mock.patch("kiasecut.ui.main_window.ProjectManager", return_value=dlg), \
+             mock.patch("kiasecut.ui.main_window.splash.finish"):
+            callbacks[0]()
+        self.assertIsNotNone(w.proj)
+        self.assertTrue(w.isVisible())
+
+    def test_closing_the_manager_without_a_project_exits(self):
+        from kiasecut.ui.main_window import MainWindow
+        w = self.win
+        self.assertTrue(w.close_project())
+        dlg = mock.Mock()
+        dlg.exec.return_value = QDialog.Rejected
+        dlg.choice = dlg.new_location = None
+        dlg.moved = dlg.removed = []
+        with mock.patch("kiasecut.ui.main_window.ProjectManager", return_value=dlg), \
+             mock.patch("kiasecut.ui.main_window.splash.finish"), \
+             mock.patch.object(MainWindow, "close") as close:
+            w.show_project_manager()
+        close.assert_called_once_with()
 
     def test_the_managers_button_and_wheel(self):
         from kiasecut.ui.project_manager import WHEEL_STEP, ProjectManager

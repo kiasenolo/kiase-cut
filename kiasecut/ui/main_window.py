@@ -2018,7 +2018,8 @@ class MainWindow(QMainWindow):
             moved = dict(dlg.moved)
             rec = [moved.get(p, p) for p in self.recent() if p not in dlg.removed]
             self.settings().setValue("recent", rec)
-        if accepted and dlg.choice:
+        selected = accepted and bool(dlg.choice)
+        if selected:
             what = dlg.choice[0]
             if what == "open":
                 self.open_recent(dlg.choice[1])
@@ -2026,6 +2027,9 @@ class MainWindow(QMainWindow):
                 self.new_project(dlg.choice[1])
             else:
                 self.open_project()
+        elif self.proj is None:
+            self.close()
+            return
         if sys.platform == "android":
             self.showFullScreen()
         else:
@@ -8865,6 +8869,14 @@ class MainWindow(QMainWindow):
             self.panel_actions.append(a)
 
     def closeEvent(self, e):
+        if self.proj is not None:
+            if not self.close_project():
+                e.ignore()
+                return
+            e.ignore()
+            self.hide()
+            QTimer.singleShot(0, self.show_project_manager)
+            return
         if not self.maybe_save():
             e.ignore()
             return

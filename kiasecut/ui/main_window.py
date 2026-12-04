@@ -308,6 +308,8 @@ class MainWindow(QMainWindow):
                     ("text", "fill"): N_("文字填充"), ("text", "stroke_on"): N_("文字外框"),
                     ("text", "stroke_color"): N_("外框顏色"), ("text", "stroke"): N_("外框粗細"),
                     ("text", "stroke_align"): N_("外框位置"),
+                    ("text", "stroke_dash"): N_("外框線型"), ("text", "stroke_cap"): N_("虛線端點"),
+                    **{("text", k): N_("虛線外框") for k in ("stroke_dash_len", "stroke_dash_gap", "stroke_dash_offset")},
                     ("text", "letter_spacing"): N_("字距"), ("text", "line_spacing"): N_("行距"),
                     ("text", "italic_deg"): N_("斜體"), ("text", "italic_each"): N_("逐行斜"),
                     **{("text", k): N_("文字沿路徑") for k in textlayout.PATH}, ("text", "path_offset"): N_("文字起點"),

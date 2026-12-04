@@ -40,7 +40,7 @@ from PIL.ImageQt import ImageQt
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QTransform
 
-from . import assets, camera, components, curves, fonts, fx, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
+from . import assets, camera, components, curves, dashes, fonts, fx, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
 from .i18n import tr
 
 US = 1_000_000
@@ -315,7 +315,7 @@ class Renderer:
             fill = vector.paint_of(q, "fill", sw, sh) if q.get("fill", True) else None
             stroke = vector.paint_of(q, "stroke", sw, sh) if assets.stroked(q) else None
             layer = vector.Layer(path, fill, stroke, float(q.get("stroke", 0.0)) if stroke else 0.0, q.get("join", "miter"),
-                                 q.get("stroke_align", "inside"))
+                                 q.get("stroke_align", "inside"), dashes.of(q))
             return [layer.mapped(local)]
         if nodegraph.is_text(node):
             spec = textvars.spec_at(nodegraph.text_of(node, nid, e["params"], t, bound, src, e["graph"]), t, TEXT_FIELDS, fps)

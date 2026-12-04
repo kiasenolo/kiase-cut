@@ -787,6 +787,7 @@ TEXT_FIELDS = ("content", "font_path", "size", "color", "fill", "stroke_on", "st
 TEXT_ALIGNS = ("left", "center", "right", "justify")      # 對齊 (justify: 齊頭尾)
 TEXT_VALIGNS = ("top", "middle", "bottom")               # 垂直對齊 in a 文字框
 TEXT_STROKE_ALIGNS = ("inside", "center", "outside")
+TEXT_DASH_CHOICES = {"stroke_dash": ("solid", "dash", "dot", "dashdot"), "stroke_cap": ("round", "butt")}
 TEXT_BOX_MODES = ("auto", "auto_h", "fixed")             # 自動寬度 / 自動高度 / 固定大小 (Lunacy's)
 TRANSFORM_FIELDS = ("x", "y", "scale", "scale_y", "rotation", "opacity", "pivot_x", "pivot_y",
                     "anchor_x", "anchor_y", "path_progress", "path_shift", "z", "rot_x", "rot_y") + project.CORNERS   # (pivot: 中心點, anchor: 錨點; 圓角)
@@ -1052,7 +1053,7 @@ BLEND_MODES = ("normal", "multiply", "screen", "overlay", "darken", "lighten", "
                "hard_light", "soft_light", "difference", "exclusion", "add", "pass_through")
 DISCRETE_DEFAULTS = {"font_path": project.DEFAULT_FONT, "kind": "rectangle", "invert": False, "blend": "normal",
                      "align": "center", "valign": "top", "fill": True, "stroke_on": False, "italic_each": True,
-                     "stroke_align": "inside", "shadow_on": False, "bg_on": False, "path_loop": False,
+                     "stroke_align": "inside", "stroke_dash": "solid", "stroke_cap": "round", "shadow_on": False, "bg_on": False, "path_loop": False,
                      **{k: v for k, v in textlayout.PATH.items() if isinstance(v, (str, bool))}}
 KEY_TOL_US = 1_000_000 // 120      # half a 60 fps frame
 
@@ -1238,6 +1239,8 @@ def _check_choice(c, group, key, value):
         raise EditError(f"unknown vertical alignment {value}")
     if key == "stroke_align" and group == "text" and value not in TEXT_STROKE_ALIGNS:
         raise EditError(f"unknown text outline alignment {value}")
+    if group == "text" and key in TEXT_DASH_CHOICES and value not in TEXT_DASH_CHOICES[key]:
+        raise EditError(f"unknown text outline {key} {value}")
     if group == "text" and key in textlayout.PATH_CHOICES and value not in textlayout.PATH_CHOICES[key]:
         raise EditError(f"unknown {key} {value}")
     if key == "blend" and group == "clip":

@@ -1347,6 +1347,12 @@ TEXTS = {
     "still|背景顏色": "Background color",
     "undo|位置": "Position",
     "undo|外框位置": "Outline position",
+    "undo|外框線型": "Outline style",
+    "undo|虛線端點": "Dash ends",
+    "undo|虛線外框": "Dashed outline",
+    "外框線型": "Outline style",
+    "虛線端點": "Dash ends",
+    "虛線外框": "Dashed outline",
     "gpu|GPU：": "GPU: ",
     # the names new things get (saved as written: the ones already in a project stay)
     "3D 場景 {n}": "3D scene {n}",

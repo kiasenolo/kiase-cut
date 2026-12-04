@@ -261,7 +261,7 @@ def shape_contours(q):
     parameters q (assets.at's): its fill, or - a line, an open pen path, an outline only - its outline as a ribbon."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QPainterPathStroker
-    from . import assets, vector
+    from . import assets, dashes, vector
     w, h = float(q["w"]), float(q["h"])
     path = vector.parse_d(assets.outline_d(q, w, h))
     colour = "color"
@@ -269,11 +269,12 @@ def shape_contours(q):
         if not q.get("stroke_on") or q.get("stroke", 0) <= 0:
             return [], True, colour
         align = q.get("stroke_align", "center")
-        stroker = QPainterPathStroker()
-        stroker.setWidth(float(q["stroke"]) * (1 if align == "center" else 2))
+        stroker, dash = QPainterPathStroker(), dashes.of(q)
+        stroker.setWidth(float(q["stroke"]) * (1 if align == "center" or dash else 2))
         stroker.setJoinStyle({"round": Qt.RoundJoin, "bevel": Qt.BevelJoin}.get(q.get("join"), Qt.MiterJoin))
-        stroker.setCapStyle(Qt.RoundCap)
-        ribbon = stroker.createStroke(path).simplified()
+        stroker.setCapStyle(Qt.FlatCap if dash and dash.cap == "butt" else Qt.RoundCap)
+        line = dashes.painter_path(dashes.of_path(path, dash, float(q["stroke"]), align)) if dash else path
+        ribbon = stroker.createStroke(line).simplified()
         if align != "center":
             ribbon = ribbon.intersected(path) if align == "inside" else ribbon.subtracted(path)
         path, colour = ribbon, "stroke_color"

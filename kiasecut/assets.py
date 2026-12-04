@@ -12,7 +12,7 @@ clip["asset"] = {key, family, w, h, color, ...}   key: the preset it came from; 
                 the next keyframe.
 
 Shapes have a fill (fill: on / off, in color) and an outline (stroke_on, in stroke_color,
-stroke px wide - 0 draws none) that can be on together. Each is painted with fill_type /
+stroke px wide - 0 draws none; stroke_dash...: dashes.py) that can be on together. Each is painted with fill_type /
 stroke_type: a plain colour, a gradient (to fill_color2 / stroke_color2, linear at fill_angle
 or radial; across the shape's w x h box) or a picture (fill_image / stroke_image: a file,
 covering the box) or one of Blender's textures (textures.py, in the two colours, at *_scale and
@@ -46,7 +46,7 @@ import shutil
 import struct
 import zlib
 
-from . import curves, fx, textures
+from . import curves, dashes, fx, textures
 from .i18n import tr
 
 FOLDER = ".內建素材"
@@ -123,6 +123,11 @@ FIELD_INFO = {
     "stroke": ("外框粗細", "number", 0, 2000, 1, 0),
     "paths": ("路徑", "path"),                  # (the pen tool's paths: not a field to edit by number)
     "stroke_align": ("外框位置", "choice", (("內側", "inside"), ("居中", "center"), ("外側", "outside"))),
+    "stroke_dash": ("外框線型", "choice", dashes.STYLES),
+    "stroke_dash_len": ("虛線長度", "number", 0, 200, 1, 1),
+    "stroke_dash_gap": ("虛線間隔", "number", 0, 200, 1, 1),
+    "stroke_dash_offset": ("虛線偏移", "number", -500, 500, 1, 1),
+    "stroke_cap": ("虛線端點", "choice", dashes.CAPS),
     "join": ("轉角", "choice", (("直角", "miter"), ("圓角", "round"), ("倒角", "bevel"))),
 }
 # the hard limits of numbers (typing or Alt-dragging reaches them; None: unlimited), when not
@@ -131,6 +136,7 @@ HARD = {"w": (0, 65536), "h": (0, 65536), "angle": (None, None), "radius": (0, N
         "sides": (3, 100), "points": (3, 100), "inner": (1, 99), "stroke": (0, None),
         "arc_start": (None, None), "skew": (-89, 89), "gcols": (1, 500), "grows": (1, 500),
         "gratio": (0, 100), "gline": (0.1, None), "armx": (0, None), "army": (0, None), "fill_scale": (0.01, 1000), "stroke_scale": (0.01, 1000),
+        "stroke_dash_len": (0, None), "stroke_dash_gap": (0, None), "stroke_dash_offset": (None, None),
         "fill_seed": (None, None), "stroke_seed": (None, None), "fill_z": (None, None), "stroke_z": (None, None)}
 
 
@@ -142,7 +148,8 @@ def hard_range(f):
 
 FILL_PAINT = ("fill_type", "fill_color2", "fill_stops", "fill_gtype", "fill_angle", "fill_image", "fill_scale", "fill_seed", "fill_z")    # (beside color)
 STROKE = ("fade", "fill", "stroke_on", "stroke_type", "stroke_color", "stroke_color2", "stroke_stops", "stroke_gtype", "stroke_angle",
-          "stroke_image", "stroke_scale", "stroke_seed", "stroke_z", "stroke", "stroke_align", "join") + FILL_PAINT
+          "stroke_image", "stroke_scale", "stroke_seed", "stroke_z", "stroke", "stroke_align",
+          "stroke_dash", "stroke_dash_len", "stroke_dash_gap", "stroke_dash_offset", "stroke_cap", "join") + FILL_PAINT
 FIELDS = {                                 # what each family has besides w, h and color
     "solid": (),
     "gradient": ("color2", "gtype", "angle", "stops"),
@@ -403,7 +410,8 @@ def normalize(p):
     return out
 
 
-_DEFAULTS = {"fill": True, "stroke_on": False, "stroke": 8, "stroke_align": "inside", "join": "miter",
+_DEFAULTS = {"stroke_dash": "solid", "stroke_dash_len": 24, "stroke_dash_gap": 16, "stroke_dash_offset": 0, "stroke_cap": "round",
+             "fill": True, "stroke_on": False, "stroke": 8, "stroke_align": "inside", "join": "miter",
              "stroke_color": "#000000", "radius": 0, "sides": 6, "points": 5, "inner": 40, "angle": 0,
              "arc_start": 0, "arc_sweep": 100, "ratio": 0, "skew": 20, "fade": 0,
              "gcols": 16, "grows": 9, "gratio": 0, "gline": 4, "gleft": True, "gright": True, "gtop": True, "gbottom": True,
@@ -1043,17 +1051,23 @@ def _shape(p, w, h, part=None):
     if stroked(p) and d and part != "fill":
         align, s = p.get("stroke_align", "inside"), p["stroke"]
         line = f'fill="none" stroke-linejoin="{p.get("join", "miter")}" stroke-miterlimit="{MITER_LIMIT}"'
+        dash, wide, sd = dashes.of(p), s, d
+        if dash:                           # the marks themselves, on the side of the edge they show on
+            from . import vector
+            sd = dashes.svg_d(dashes.of_path(vector.parse_d(d), dash, s, align))
+            line += f' stroke-linecap="{dash.cap}"'
         if align == "center":
-            put("stroke", lambda prop, v, op: f'<path d="{d}" {line} {attr("stroke", v, op)} stroke-width="{s:g}"/>')
-        else:                              # twice as wide, half of it masked off by the shape
+            put("stroke", lambda prop, v, op: f'<path d="{sd}" {line} {attr("stroke", v, op)} stroke-width="{s:g}"/>')
+        else:                              # a solid one: twice as wide, half of it masked off by the shape
+            wide = s if dash else 2 * s
             big = f'x="{-pad - s:g}" y="{-pad - s:g}" width="{w + 2 * (pad + s):g}" height="{h + 2 * (pad + s):g}"'
             if align == "inside":
                 defs += f'<mask id="s" maskUnits="userSpaceOnUse" {big}><path d="{d}" fill-rule="evenodd" fill="#fff"/></mask>'
             else:
                 defs += (f'<mask id="s" maskUnits="userSpaceOnUse" {big}><rect {big} fill="#fff"/>'
                          f'<path d="{d}" fill-rule="evenodd" fill="#000"/></mask>')
-            put("stroke", lambda prop, v, op: f'<path d="{d}" {line} {attr("stroke", v, op)} '
-                                              f'stroke-width="{2 * s:g}" mask="url(#s)"/>')
+            put("stroke", lambda prop, v, op: f'<path d="{sd}" {line} {attr("stroke", v, op)} '
+                                              f'stroke-width="{wide:g}" mask="url(#s)"/>')
     return _svg(w, h, "\n".join(body), defs, pad)
 
 

@@ -29,7 +29,7 @@ import hashlib
 import math
 import re
 
-from . import assets, curves, dynamic, fuse, fx, gpusync, sysmem
+from . import assets, curves, dashes, dynamic, fuse, fx, gpusync, sysmem
 from .i18n import tr
 
 US = 1_000_000
@@ -470,6 +470,11 @@ TEXT_FIELDS = (
     ("stroke_color", "color", "外框顏色", [0.0, 0.0, 0.0, 1.0], None, None, "外框"),
     ("stroke", "float", "外框粗細 px", 2.0, 0.0, 100.0, "外框"),
     ("stroke_align", "menu", "外框位置", TEXT_STROKE_ALIGNS, None, None, "外框"),
+    ("stroke_dash", "menu", "外框線型", dashes.STYLES, None, None, "外框"),
+    ("stroke_dash_len", "float", "虛線長度 px", 12.0, 0.0, 200.0, "外框"),
+    ("stroke_dash_gap", "float", "虛線間隔 px", 8.0, 0.0, 200.0, "外框"),
+    ("stroke_dash_offset", "float", "虛線偏移 px", 0.0, -500.0, 500.0, "外框"),
+    ("stroke_cap", "menu", "虛線端點", dashes.CAPS, None, None, "外框"),
     ("box_w", "float", "寬（0＝自動）", 0.0, 0.0, 4000.0, "文字框"),
     ("box_h", "float", "高（0＝自動）", 0.0, 0.0, 4000.0, "文字框"),
     ("shadow_on", "bool", "陰影", False, None, None, "陰影"),
@@ -485,7 +490,8 @@ TEXT_FIELDS = (
     ("bg_pad_r", "float", "背景間隔 右", 12.0, -500.0, 500.0, "背景"),
     ("bg_radius", "float", "背景圓角 px", 0.0, 0.0, 500.0, "背景"),
 )
-TEXT_MENUS = {"align": TEXT_ALIGNS, "valign": TEXT_VALIGNS, "stroke_align": TEXT_STROKE_ALIGNS}
+TEXT_MENUS = {"align": TEXT_ALIGNS, "valign": TEXT_VALIGNS, "stroke_align": TEXT_STROKE_ALIGNS,
+              "stroke_dash": dashes.STYLES, "stroke_cap": dashes.CAPS}
 TEXT_MENU_DEFAULTS = {"align": "置中"}                      # (the first choice otherwise)
 _text_def = []
 

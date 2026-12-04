@@ -222,6 +222,9 @@ Here is what each part does, to give you the whole picture first; the details ar
 <h3>Basic objects</h3>
 <p>The Basic objects panel (Built-in) has solid colors, gradients and basic shapes (rectangle, circle, triangle, star, heart, arrow and so on), as well as text styles, Audio Visualizers and particles (sparks, confetti / streamers, floating bokeh), with no files to import. Of the two colors at the top of the panel, the first is the fill and the second the outline.
 Drag one onto the timeline or double-click to add it. With it selected, "Object settings" in Properties changes its size, color, corner radius, outline and so on, all of which can be keyframed.</p>
+<h3>Dashed outlines</h3>
+<p>The outline of shapes and pen paths and the outline of text both have a line style: solid, dashed, dotted or dash-dot. Dashes have a length, a gap,
+an offset and ends (round or flat); a dot is as large as the outline is wide. A closed outline takes a whole number of repeats, so it shows no seam. Keyframe the offset and the dashes flow along the edge.</p>
 <h3>My Library</h3>
 <p>The Library is a folder for things <b>every project can use</b>: videos, pictures, sound effects, text styles, your own filters, effect presets and compounds. They are shown in the matching panels; press "My Library" on a panel (Media, Basic objects, VFX, Compound) to see them. Above are the Library's location and "Settings…".</p>
 <h3>Replacing media</h3>

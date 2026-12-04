@@ -37,12 +37,14 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import curves, fonts
+from . import curves, dashes, fonts
 
 PX_PER_FONT_UNIT = 11.13
 DECOR = {"shadow_on": False, "shadow_color": [0.0, 0.0, 0.0, 0.6], "shadow_x": 4.0, "shadow_y": 4.0,
          "shadow_blur": 6.0, "bg_on": False, "bg_color": [0.0, 0.0, 0.0, 0.6], "bg_pad": 12.0, "bg_radius": 0.0,
-         "bg_pad_l": 12.0, "bg_pad_r": 12.0, "bg_pad_t": 12.0, "bg_pad_b": 12.0}
+         "bg_pad_l": 12.0, "bg_pad_r": 12.0, "bg_pad_t": 12.0, "bg_pad_b": 12.0,
+         "stroke_dash": "solid", "stroke_dash_len": 12.0, "stroke_dash_gap": 8.0, "stroke_dash_offset": 0.0,     # (虛線邊框, dashes.py)
+         "stroke_cap": "round"}
 PADS = ("l", "r", "t", "b")                      # the background's padding, side by side (bg_pad: every side, older files)
 FALLBACK_FONTS = [
     r"C:\Windows\Fonts\GenSekiGothic2-M.ttc", r"C:\Windows\Fonts\msjh.ttc",
@@ -826,11 +828,15 @@ def render(spec, scale, canvas_h=1080):
     if geo:
         _draw_on_path(spec, lay, geo, im, glyph_mask, fill_on, W, H)
     if glyph_mask:
-        radius = stroke_width if stroke_align != "center" else (stroke_width + 1) // 2
         g = np.asarray(glyph_mask)
-        expanded = _dilate(g, radius) if stroke_align != "inside" else g
-        contracted = 255 - _dilate(255 - g, radius) if stroke_align != "outside" else g
-        outline = np.clip(expanded.astype(np.int16) - contracted, 0, 255).astype(np.uint8)
+        dash = dash_of(spec, px)
+        if dash:
+            outline = dashes.mask(g, dash, stroke_width, stroke_align)
+        else:
+            radius = stroke_width if stroke_align != "center" else (stroke_width + 1) // 2
+            expanded = _dilate(g, radius) if stroke_align != "inside" else g
+            contracted = 255 - _dilate(255 - g, radius) if stroke_align != "outside" else g
+            outline = np.clip(expanded.astype(np.int16) - contracted, 0, 255).astype(np.uint8)
         stroke_color = tuple(int(round(v * 255)) for v in (spec.get("stroke_color") or [0, 0, 0])[:3]) + (255,)
         stroke_layer = Image.new("RGBA", im.size, stroke_color)
         stroke_layer.putalpha(Image.fromarray(outline, "L"))
@@ -863,6 +869,12 @@ def render(spec, scale, canvas_h=1080):
         out.alpha_composite(layer, (int(round(sx)), int(round(sy))))
     out.alpha_composite(im)
     return out
+
+
+def dash_of(spec, px):
+    """The dashes of a text spec's outline (dashes.Dash, in px: px of them to a 1080-high canvas's one), or None: solid."""
+    got = dashes.of({k: spec.get(k, v) for k, v in DECOR.items() if k.startswith("stroke_")})
+    return got and got.scaled(px)
 
 
 def _rgba(col):

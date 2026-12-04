@@ -72,6 +72,9 @@ PARAMS = {
              ("line_spacing", "行距", -0.5, 5.0, 0.01, 2, 1, 0.0),
              ("italic_deg", "斜體角度", 0.0, 45.0, 1.0, 0, 1, 0.0),
              ("stroke", "邊框粗細 px", 0.0, 100.0, 0.1, 1, 1, 2.0),
+             ("stroke_dash_len", "虛線長度 px", 0.0, 200.0, 0.5, 1, 1, 12.0),
+             ("stroke_dash_gap", "虛線間隔 px", 0.0, 200.0, 0.5, 1, 1, 8.0),
+             ("stroke_dash_offset", "虛線偏移 px", -500.0, 500.0, 1.0, 1, 1, 0.0),
              ("box_w", "寬", 0.0, 4000.0, 1.0, 1, 1, 0.0),             # 文字框 (0: 自動)
              ("box_h", "高", 0.0, 4000.0, 1.0, 1, 1, 0.0),
              ("path_offset", "文字起點 %", -300.0, 400.0, 0.5, 1, 100, 0.0),          # 路徑文字 (textlayout path_pts): stored 0 - 1 of the line
@@ -142,6 +145,8 @@ PLACE_ROWS = (("cx", "中心 X", -5.0, 5.0, 0.01, 3, 1, 0.0), ("cy", "中心 Y",
 # none at all.
 HARD = {("text", "size"): (0.0, None), ("text", "italic_deg"): (-89.0, 89.0),
         ("text", "stroke"): (0.0, None),
+        ("text", "stroke_dash_len"): (0.0, None), ("text", "stroke_dash_gap"): (0.0, None),
+        ("text", "stroke_dash_offset"): (None, None),
         ("text", "box_w"): (0.0, None), ("text", "box_h"): (0.0, None),
         ("transform", "scale"): (0.0, None), ("transform", "scale_y"): (0.0, None),
         ("transform", "opacity"): (0.0, 1.0), ("transform", "shadow_opacity"): (0.0, 1.0), ("transform", "shadow_blur"): (0.0, None), ("transform", "shadow_spread"): (0.0, 64.0),
@@ -167,6 +172,8 @@ BOX_NAMES = (("自動寬度", "auto", "文字框跟著文字長大，不換行")
              ("自動高度", "auto_h", "固定寬度，文字超過就換行，高度跟著文字"),
              ("固定大小", "fixed", "固定寬高：文字在框裡換行，靠上／置中／靠下"))
 STROKE_ALIGN_NAMES = (("內邊框", "inside"), ("中邊框", "center"), ("外邊框", "outside"))
+DASH_NAMES = (("實線", "solid"), ("虛線", "dash"), ("點線", "dot"), ("點劃線", "dashdot"))       # (dashes.STYLES / CAPS)
+CAP_NAMES = (("圓頭", "round"), ("平頭", "butt"))
 BOX_KEYS = ("box_w", "box_h")
 DECOR_ROWS = {"shadow": ("shadow_x", "shadow_y", "shadow_blur"),
               "bg": ("bg_pad_t", "bg_pad_b", "bg_pad_l", "bg_pad_r", "bg_radius")}
@@ -618,6 +625,25 @@ class Inspector(QWidget):
                 lambda i: self._emit_now(self.paramEdited, "text", "stroke_align", stroke_align.itemData(i)))
             self.widgets["stroke_align"] = stroke_align
             form.addRow(tr("外框位置"), self._with_key(stroke_align, "text", "stroke_align"))
+            self._dash_rows = []                     # (shown for a dashed outline only)
+            for key, label, names in (("stroke_dash", N_("外框線型"), DASH_NAMES), ("stroke_cap", N_("虛線端點"), CAP_NAMES)):
+                combo = ComboBox()
+                for name, value in names:
+                    combo.addItem(tr(name, "inspector"), value)
+                combo.activated.connect(
+                    lambda i, c=combo, k=key: self._emit_now(self.paramEdited, "text", k, c.itemData(i)))
+                self.widgets[key] = combo
+                row = self._with_key(combo, "text", key)
+                form.addRow(tr(label, "inspector"), row)
+                if key == "stroke_dash":
+                    for r in PARAMS["text"]:
+                        if r[0].startswith("stroke_dash_"):
+                            w = self._param_row("text", *r)
+                            form.addRow(tr(r[1], "inspector"), w)
+                            self._dash_rows.append(w)
+                else:
+                    self._dash_rows.append(row)
+            self._dash_form = form
             for part, label, tip in (("shadow", N_("陰影"), N_("文字（和外框）的陰影：顏色可以有透明度")),
                                      ("bg", N_("背景"), N_("文字框後面的底色：內間隔可以是負數（比文字範圍小）"))):
                 row = QWidget()
@@ -651,7 +677,7 @@ class Inspector(QWidget):
                     if r[0] in DECOR_ROWS[part] and not r[0].startswith("bg_pad_"):
                         form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
             for r in PARAMS["text"]:
-                if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] != "stroke" and not r[0].startswith("path_"):
+                if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] != "stroke" and not r[0].startswith(("path_", "stroke_dash_")):
                     form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
                 if r[0] == "italic_deg":
                     each = QCheckBox(tr("啟用"))
@@ -2145,6 +2171,12 @@ class Inspector(QWidget):
             for f in ("color", "color2"):
                 if f in rows:
                     form.setRowVisible(rows[f], False)
+        if form is not None and "stroke_dash" in rows:
+            dashed = any(assets.clean("stroke_dash", curves.value(k["asset"].get("stroke_dash"), t)) != "solid"
+                         for k, t in zip(clips, ts))
+            for f in ("stroke_dash_len", "stroke_dash_gap", "stroke_dash_offset", "stroke_cap"):
+                if f in rows:
+                    form.setRowVisible(rows[f], dashed)
         for pre in ("fill", "stroke"):
             col = "color" if pre == "fill" else "stroke_color"
             kinds = {assets.clean(pre + "_type", curves.value(k["asset"].get(pre + "_type"), t)) for k, t in zip(clips, ts)}
@@ -2467,6 +2499,15 @@ class Inspector(QWidget):
             self._set_combo(w["stroke_align"], stroke_aligns.pop() if len(stroke_aligns) == 1 else "--")
             self._key_state(w[("key", "text", "stroke_align")],
                             [k["text"].get("stroke_align", "inside") for k in clips], clips, ts)
+            dashed = False
+            for key in ("stroke_dash", "stroke_cap"):
+                got = {curves.value(k["text"].get(key, textlayout.DECOR[key]), t) for k, t in zip(clips, ts)}
+                dashed = dashed or (key == "stroke_dash" and got != {"solid"})
+                self._set_combo(w[key], got.pop() if len(got) == 1 else "--")
+                self._key_state(w[("key", "text", key)],
+                                [k["text"].get(key, textlayout.DECOR[key]) for k in clips], clips, ts)
+            for row in self._dash_rows:
+                self._dash_form.setRowVisible(row, dashed)
         easings = set()
         self.pk = {}
         self.pk_text = bool(clips) and clips[0].get("type") == "text"

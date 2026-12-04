@@ -7,6 +7,20 @@ As in i18n_en_filters.py, a word another file already has is not repeated; anoth
 
 TEXTS = {
     # -- the same word, another meaning ------------------------------------------------------------------------
+    "node|實線": "Solid",
+    "node|虛線": "Dashed",
+    "node|點線": "Dotted",
+    "node|點劃線": "Dash-dot",
+    "node|圓頭": "Round",
+    "node|平頭": "Flat",
+    "node|外框線型": "Line style",
+    "node|虛線長度": "Dash length",
+    "node|虛線間隔": "Dash gap",
+    "node|虛線偏移": "Dash offset",
+    "node|虛線端點": "Dash ends",
+    "node|虛線長度 px": "Dash (px)",
+    "node|虛線間隔 px": "Gap (px)",
+    "node|虛線偏移 px": "Offset (px)",
     "node|中": "Middle",
     "node|上": "Top",
     "node|下": "Bottom",

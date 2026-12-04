@@ -15,7 +15,7 @@ from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QRadialGradient, QRawFont, QTransform)
 
-from . import assets, svgimage, textures  # noqa: E402
+from . import assets, dashes, svgimage, textures  # noqa: E402
 from . import fonts as fontlib
 
 OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
@@ -25,20 +25,22 @@ MAX_PX = 4096                      # longest side of a picture made from a drawi
 class Layer:
     """One outline with its paint. fill / stroke: (r, g, b, a) in 0..1, a QBrush (a gradient or a picture, in the outline's own
     coordinates: it is turned and moved with it) or None; width px; join "miter" | "round" | "bevel";
-    align "center" | "inside" | "outside" (which side of the outline the stroke is on)."""
-    __slots__ = ("path", "fill", "stroke", "width", "join", "align")
+    align "center" | "inside" | "outside" (which side of the outline the stroke is on); dash: dashes.Dash or None (solid)."""
+    __slots__ = ("path", "fill", "stroke", "width", "join", "align", "dash")
 
-    def __init__(self, path, fill=(1.0, 1.0, 1.0, 1.0), stroke=None, width=0.0, join="miter", align="center"):
+    def __init__(self, path, fill=(1.0, 1.0, 1.0, 1.0), stroke=None, width=0.0, join="miter", align="center", dash=None):
         self.path, self.fill, self.stroke, self.width, self.join, self.align = path, fill, stroke, width, join, align
+        self.dash = dash
 
     def mapped(self, tf):
         """The layer moved / turned / scaled by QTransform tf (the stroke's width follows a scale)."""
         k = math.sqrt(abs(tf.determinant()))
         moved = lambda c: _brush_moved(c, tf)
-        return Layer(tf.map(self.path), moved(self.fill), moved(self.stroke), self.width * k, self.join, self.align)
+        return Layer(tf.map(self.path), moved(self.fill), moved(self.stroke), self.width * k, self.join, self.align,
+                     self.dash and self.dash.scaled(k))
 
     def styled(self, path):
-        return Layer(path, self.fill, self.stroke, self.width, self.join, self.align)
+        return Layer(path, self.fill, self.stroke, self.width, self.join, self.align, self.dash)
 
 
 def _brush_moved(c, tf):
@@ -496,7 +498,8 @@ def text_layers(spec, canvas_h=1080):
         sc = spec.get("stroke_color") or (0.0, 0.0, 0.0, 1.0)
         stroke = tuple(float(x) for x in (list(sc) + [1.0])[:4])
     return [Layer(out, fill, stroke, width if stroke else 0.0, "round",
-                  {"inside": "inside", "outside": "outside", "center": "center"}.get(spec.get("stroke_align"), "inside"))]
+                  {"inside": "inside", "outside": "outside", "center": "center"}.get(spec.get("stroke_align"), "inside"),
+                  textlayout.dash_of(spec, canvas_h / 1080))]
 
 
 # -- combining ---------------------------------------------------------------------------------------------------------------
@@ -566,7 +569,7 @@ def signature(layers):
     h = hashlib.sha1()
     for l in layers:
         p = l.path
-        h.update(repr((_paint_key(l.fill), _paint_key(l.stroke), round(l.width, 3), l.join, l.align, p.fillRule() == Qt.WindingFill, p.elementCount())).encode())
+        h.update(repr((_paint_key(l.fill), _paint_key(l.stroke), round(l.width, 3), l.join, l.align, l.dash and l.dash.key(), p.fillRule() == Qt.WindingFill, p.elementCount())).encode())
         h.update(b"".join(("%d:%.2f:%.2f;" % (e.type.value, e.x, e.y)).encode() for e in (p.elementAt(i) for i in range(p.elementCount()))))
     return h.hexdigest()
 
@@ -657,11 +660,14 @@ def render(layers, w, h, k=1.0):
             p.fillPath(l.path, _qcolour(l.fill))
         if l.stroke and l.width > 0:
             joins = {"round": Qt.RoundJoin, "bevel": Qt.BevelJoin}.get(l.join, Qt.MiterJoin)
+            line, wide, cap = l.path, l.width, Qt.FlatCap
+            if l.dash:                               # the marks themselves, on the side of the edge they show on
+                line = dashes.painter_path(dashes.of_path(l.path, l.dash, l.width, l.align))
+                cap = Qt.RoundCap if l.dash.cap == "round" else Qt.FlatCap
             if l.align == "center":
-                pen = QPen(_qcolour(l.stroke), l.width, Qt.SolidLine, Qt.FlatCap, joins)
-                p.strokePath(l.path, pen)
-            else:                                    # (twice as wide, the other half cut off by the outline)
-                pen = QPen(_qcolour(l.stroke), 2 * l.width, Qt.SolidLine, Qt.FlatCap, joins)
+                p.strokePath(line, QPen(_qcolour(l.stroke), wide, Qt.SolidLine, cap, joins))
+            else:                                    # (a solid one: twice as wide, the other half cut off by the outline)
+                pen = QPen(_qcolour(l.stroke), wide if l.dash else 2 * wide, Qt.SolidLine, cap, joins)
                 p.save()
                 if l.align == "inside":
                     p.setClipPath(l.path)
@@ -669,7 +675,7 @@ def render(layers, w, h, k=1.0):
                     cut = QPainterPath()
                     cut.addRect(QRectF(-w / k, -h / k, 2 * w / k, 2 * h / k))
                     p.setClipPath(cut.subtracted(l.path))
-                p.strokePath(l.path, pen)
+                p.strokePath(line, pen)
                 p.restore()
     p.end()
     return img

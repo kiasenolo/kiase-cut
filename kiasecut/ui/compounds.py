@@ -329,10 +329,7 @@ class CompoundPanel(QWidget):
             self.openRequested.emit(d[3], list(d[2]) + [d[1]])
         elif (self.comps.get(d[1]) or {}).get("fit"):
             self.timelineRequested.emit(d[1])
-        elif self.uses.get(d[1]):
-            tl, path, c = self.uses[d[1]][0]
-            self.openRequested.emit(tl, path + [c["id"]])
-        else:                                            # no clip shows it: open it by itself
+        else:
             self.entryRequested.emit(d[1])
 
     def clone_current(self):
@@ -368,8 +365,9 @@ class CompoundPanel(QWidget):
         menu.exec(at)
 
     def _create_actions(self, menu):
-        for text, kind, tip in ((tr("新增複合片段"), "compound", tr("空白的複合片段，建立後直接進入編輯；拖到時間軸上使用")),
-                                (tr("新增靜態複合片段"), "static", tr("空白的靜態片段（像圖片，只顯示第一幀），建立後直接進入編輯")),
+        for text, kind, tip in ((tr("新增時間線"), "timeline", tr("新增一條時間線（在新的分頁開啟；也可以拖進其他時間線裡）")),
+                                (tr("新增複合片段"), "compound", tr("空白的複合片段，建立後在新的分頁開啟；拖到時間軸上使用")),
+                                (tr("新增靜態複合片段"), "static", tr("空白的靜態片段（像圖片，只顯示第一幀），建立後在新的分頁開啟")),
                                 (tr("新增元件"), "component", tr("空白的元件：帶參數的複合片段，每個使用它的片段可以設定自己的文字、"
                                                         "顏色、圖片和顯示開關")),
                                 (tr("新增靜態元件"), "static_component", tr("空白的靜態元件：帶參數的靜態片段（像圖片）"))):
@@ -409,9 +407,10 @@ class CompoundPanel(QWidget):
         else:
             kid = d[1]
             fit = bool((self.comps.get(kid) or {}).get("fit"))
-            if not fit:
+            if fit:
+                menu.addAction(tr("在新的分頁開啟"), lambda: self.tabRequested.emit(kid))
+            else:
                 menu.addAction(tr("進入編輯"), lambda: self.entryRequested.emit(kid))
-            menu.addAction(tr("在新的分頁開啟"), lambda: self.tabRequested.emit(kid))
             menu.addAction(tr("重新命名…"), lambda: (inplace.item_hint(self.tree, it), self.renameRequested.emit(kid)))
             menu.addAction(tr("建立副本"), lambda: self.cloneRequested.emit(kid))
             self._move_menu(menu, kid)

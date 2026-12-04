@@ -91,6 +91,19 @@ class OpenByItselfTests(unittest.TestCase):
                    if panel.tree.topLevelItem(i).data(0, 0x0100)[1] == kid)
         self.assertTrue(row.font(0).bold())
 
+    def test_list_double_click_used_compound_emits_entry(self):
+        p = proj()
+        c = edit.new_compound(p, p, 0)
+        kid = c["compound_id"]
+        panel = CompoundPanel()
+        panel.set_project(p)
+        got = []
+        panel.entryRequested.connect(got.append)
+        row = next(panel.tree.topLevelItem(i) for i in range(panel.tree.topLevelItemCount())
+                   if panel.tree.topLevelItem(i).data(0, 0x0100)[1] == kid)
+        panel._double(row, 0)
+        self.assertEqual(got, [kid])
+
 
 class PanelRefreshTests(unittest.TestCase):
     """Every edit hands the project to the list again: it is filled again only when what it shows has changed."""
@@ -147,10 +160,10 @@ class PanelMenuTests(unittest.TestCase):
         menu = QMenu()
         panel._create_actions(menu)
         acts = [a for a in menu.actions() if not a.isSeparator()]
-        self.assertEqual([a.text() for a in acts], ["新增複合片段", "新增靜態複合片段", "新增元件", "新增靜態元件"])
+        self.assertEqual([a.text() for a in acts], ["新增時間線", "新增複合片段", "新增靜態複合片段", "新增元件", "新增靜態元件"])
         for a in acts:
             a.trigger()
-        self.assertEqual(got, ["compound", "static", "component", "static_component"])
+        self.assertEqual(got, ["timeline", "compound", "static", "component", "static_component"])
 
 
 class ToStaticTests(unittest.TestCase):
@@ -249,6 +262,78 @@ class FolderTests(unittest.TestCase):
         sub = next(x for x in menu.actions() if x.text() == "移到資料夾").menu()
         next(x for x in sub.actions() if "夾" in x.text()).trigger()
         self.assertEqual(got, [(a, f)])
+
+
+class TabBehaviorTests(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        import tempfile
+        from kiasecut import workspace
+        from kiasecut.ui.main_window import MainWindow
+        self.tmp = tempfile.mkdtemp(prefix="tabs-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.file = os.path.join(self.tmp, "proj", "proj.kiasecut.json")
+        os.makedirs(os.path.dirname(self.file))
+        p = project.new(640, 360, 30)
+        workspace.ensure_info(p, self.file)
+        self.comp_clip = edit.new_compound(p, p, 0)
+        self.kid = self.comp_clip["compound_id"]
+        workspace.save(p, self.file, backup=False)
+        self.win = MainWindow()
+        self.addCleanup(self.close_window)
+        self.assertTrue(self.win.open_path(self.file))
+
+    def close_window(self):
+        self.win.dirty = False
+        if self.win.proj is not None:
+            self.win.close_project()
+        self.win.close()
+
+    def test_enter_and_open_compound_path_open_in_new_tab(self):
+        w = self.win
+        tl_id = w.proj["active_timeline"]
+        w.enter_compound(self.comp_clip["id"])
+        self.assertEqual(w.current_tab(), "cmp:" + self.kid)
+        self.assertEqual(w.path_ids, ["cmp:" + self.kid])
+        self.assertIn("cmp:" + self.kid, w.open_tls)
+
+        w.open_tab(tl_id)
+        self.assertEqual(w.current_tab(), tl_id)
+        self.assertEqual(w.path_ids, [])
+
+        w.open_compound_path(tl_id, [self.comp_clip["id"]])
+        self.assertEqual(w.current_tab(), "cmp:" + self.kid)
+        self.assertEqual(w.path_ids, ["cmp:" + self.kid])
+
+    def test_plus_opens_blank_tab_and_picks_target(self):
+        w = self.win
+        tl_id = w.proj["active_timeline"]
+        w.add_blank_tab()
+        self.assertTrue(w.current_tab().startswith("new:"))
+        self.assertEqual(w.lower_stack.currentIndex(), 2)
+        self.assertNotIn(w.current_tab(), w.view_state().get("tabs", []))
+
+        # Closing the only timeline tab is blocked even while a blank tab is open
+        w.close_timeline(tl_id)
+        self.assertIn(tl_id, w.open_tls)
+
+        # Picking the compound from the blank tab replaces the blank tab with the compound tab
+        refs = [w.blank_list.item(i).data(0x0100) for i in range(w.blank_list.count())]
+        self.assertIn(tl_id, refs)
+        self.assertIn(self.kid, refs)
+        w.open_in_tab(self.kid)
+        self.assertEqual(w.current_tab(), "cmp:" + self.kid)
+        self.assertNotEqual(w.lower_stack.currentIndex(), 2)
+        self.assertFalse(any(t.startswith("new:") for t in w.open_tls))
+
+        # Picking an already-open active timeline from a blank tab also leaves the blank picker
+        w.open_tab(tl_id)
+        w.add_blank_tab()
+        self.assertEqual(w.lower_stack.currentIndex(), 2)
+        w.open_in_tab(tl_id)
+        self.assertEqual(w.current_tab(), tl_id)
+        self.assertEqual(w.lower_stack.currentIndex(), 0)
+        self.assertFalse(any(t.startswith("new:") for t in w.open_tls))
 
 
 if __name__ == "__main__":

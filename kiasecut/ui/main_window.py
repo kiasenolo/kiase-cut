@@ -25,7 +25,7 @@ from PySide6.QtCore import (QEvent, QFile, QFileSystemWatcher, QMimeData, QObjec
 from PySide6.QtGui import (QAction, QColor, QCursor, QDesktopServices, QDrag, QGuiApplication, QIcon, QImage, QKeySequence,
                            QPainter, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QDialogButtonBox, QFileDialog, QHBoxLayout,
-                               QInputDialog, QLabel, QLineEdit, QMainWindow, QMenuBar, QPlainTextEdit, QMessageBox, QProgressDialog, QSpinBox, QTextBrowser, QMenu, QToolButton, QWidgetAction,
+                               QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenuBar, QPlainTextEdit, QMessageBox, QProgressDialog, QSpinBox, QTextBrowser, QMenu, QToolButton, QWidgetAction,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStackedWidget, QTabBar, QTextEdit, QToolBar,
                                QVBoxLayout,
                                QWidget)
@@ -109,6 +109,7 @@ OVERFLOW = 0.5                 # 顯示畫布外: how much round the canvas is d
 PLAYING_PROPS_MS = 100         # while playing, the selection's panels show its values this often
 EXPORT_PICTURE_S = 0.25        # an export drawn here shows its picture at most this often (a scaled copy: ~1.5 ms each)
 OPEN_PREFIX = "cmp:"            # path_ids[0] = OPEN_PREFIX + compound id: that compound opened by itself
+BLANK_PREFIX = "new:"           # blank tab id ("new:1", ...) for picking a timeline or compound to open
 
 
 def walk_path(root, path):
@@ -352,6 +353,7 @@ class MainWindow(QMainWindow):
         self._level_key = None          # the level the timeline shows now
         self.clipboard = None           # clips copied with 複製 / 剪下 (edit.copy_clips)
         self.open_tls = None            # timelines with a tab (None: all, until the first tab update)
+        self.blank_tab = None           # currently shown blank tab key ("new:...") or None
         self.xml = None                 # truthy once the preview has a project
         self.length = 0
         self.fps = 60.0
@@ -895,7 +897,7 @@ class MainWindow(QMainWindow):
         self.tl_tabs.tabBarDoubleClicked.connect(lambda i: self.timeline_action("rename", i))
         self.tl_tabs.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tl_tabs.customContextMenuRequested.connect(self._timeline_menu)
-        add_tl = tool("plus", tr("新增時間線"), lambda: self.proj and self.apply_root("新增時間線", edit.add_timeline))
+        add_tl = tool("plus", tr("新增分頁"), self.add_blank_tab)
         tl_icon = QLabel()
         tl_icon.setPixmap(icons.icon("timeline").pixmap(16, 16))
         tabs_row.addWidget(tl_icon)
@@ -1048,9 +1050,24 @@ class MainWindow(QMainWindow):
         lp.shapeRequested.connect(lambda key: self.place_asset(assets.ident(key, *self.assets.colors), "", 0))
         tl_page = QWidget()
         tl_page.setLayout(tl_row)
+        self.blank_page = QWidget()
+        bp_lay = QVBoxLayout(self.blank_page)
+        bp_lay.setContentsMargins(24, 18, 24, 18)
+        bp_lay.setSpacing(8)
+        bp_title = QLabel(tr("選擇要在此分頁開啟的時間線或複合片段"))
+        bp_title.setStyleSheet("color: #bbb; font-weight: bold;")
+        bp_lay.addWidget(bp_title)
+        self.blank_list = QListWidget()
+        self.blank_list.setStyleSheet("QListWidget { background: #141414; border: 1px solid #2b2b2b; }"
+                                      "QListWidget::item { padding: 6px 10px; }"
+                                      "QListWidget::item:hover { background: #262626; }")
+        self.blank_list.itemClicked.connect(lambda it: it.data(Qt.UserRole) and self.open_in_tab(it.data(Qt.UserRole)))
+        self.blank_list.itemActivated.connect(lambda it: it.data(Qt.UserRole) and self.open_in_tab(it.data(Qt.UserRole)))
+        bp_lay.addWidget(self.blank_list, 1)
         self.lower_stack = QStackedWidget()
         self.lower_stack.addWidget(tl_page)
         self.lower_stack.addWidget(self.layers)
+        self.lower_stack.addWidget(self.blank_page)
         ll.addWidget(self.lower_stack, 1)
 
         self.rack_panel = RackPanel()                  # 全局參數架 (rack.py)
@@ -1563,16 +1580,52 @@ class MainWindow(QMainWindow):
             self.android_bar.refresh()
 
     def current_tab(self):
-        """The tab the editor shows: "cmp:<id>" for a compound open in a tab of its own, else
-        the open timeline's id."""
+        """The tab the editor shows: "new:<n>" for a blank tab, "cmp:<id>" for a compound
+        open in a tab of its own, else the open timeline's id."""
+        if self.blank_tab and self.blank_tab in (self.open_tls or []):
+            return self.blank_tab
         if self.path_ids and self.path_ids[0].startswith(OPEN_PREFIX) and self.path_ids[0] in (self.open_tls or []):
             return self.path_ids[0]
         return self.proj["active_timeline"]
 
+    @staticmethod
+    def _is_tl_tab(key):
+        return not key.startswith(OPEN_PREFIX) and not key.startswith(BLANK_PREFIX)
+
+    def add_blank_tab(self):
+        """Open a new blank tab where the user can pick a timeline or compound to open."""
+        if not self.proj:
+            return
+        if self.open_tls is None:
+            self.open_tls = [k for k, _ in project.timelines(self.proj)]
+        self._blank_seq = getattr(self, "_blank_seq", 0) + 1
+        key = f"{BLANK_PREFIX}{self._blank_seq}"
+        self.open_tls.append(key)
+        self.open_tab(key)
+
+    def _refresh_blank_page(self):
+        """Fill the blank tab's picker with the project's timelines and compounds."""
+        self.blank_list.clear()
+        if not self.proj:
+            return
+        for k, tl in project.timelines(self.proj):
+            it = QListWidgetItem("🎬 " + (tl.get("name") or tr("時間線")))
+            it.setData(Qt.UserRole, k)
+            self.blank_list.addItem(it)
+        hidden = project.static_groups(self.proj)
+        comps = sorted(((k, v) for k, v in (self.proj.get("compounds") or {}).items()
+                        if k not in hidden and not v.get("fit")),
+                       key=lambda kv: kv[1].get("name") or "")
+        for k, comp in comps:
+            prefix = components.ICON + " " if components.is_component(comp) else "◧ " if comp.get("static") else "▣ "
+            it = QListWidgetItem(prefix + (comp.get("name") or tr("複合片段")))
+            it.setData(Qt.UserRole, k)
+            self.blank_list.addItem(it)
+
     def _update_timeline_tabs(self):
-        """One tab per open timeline - and per compound opened in a tab of its own - each with
-        an X (closing hides the tab, the timeline or compound stays in the project and in the
-        compound list). The open timeline always has a tab."""
+        """One tab per open timeline, compound, or blank tab - each with an X (closing hides
+        the tab, the timeline or compound stays in the project and in the compound list).
+        The open timeline always has a tab."""
         self._tabs_updating = True
         while self.tl_tabs.count():
             self.tl_tabs.removeTab(0)
@@ -1582,13 +1635,16 @@ class MainWindow(QMainWindow):
             if self.open_tls is None:
                 self.open_tls = list(ids)
             self.open_tls = [t for t in self.open_tls if t in ids or
-                             (t.startswith(OPEN_PREFIX) and t[len(OPEN_PREFIX):] in comps)]
+                             (t.startswith(OPEN_PREFIX) and t[len(OPEN_PREFIX):] in comps) or
+                             t.startswith(BLANK_PREFIX)]
             if self.proj["active_timeline"] not in self.open_tls:
                 self.open_tls.append(self.proj["active_timeline"])
             many = len(self.open_tls) > 1
             current = self.current_tab()
             for key in self.open_tls:
-                if key.startswith(OPEN_PREFIX):
+                if key.startswith(BLANK_PREFIX):
+                    name, tip = tr("新分頁"), tr("關閉這個分頁")
+                elif key.startswith(OPEN_PREFIX):
                     comp = comps[key[len(OPEN_PREFIX):]]
                     name = ("◧ " if comp.get("static") else "⧉ ") + (comp.get("name") or tr("複合片段"))
                     tip = tr("關閉這個分頁（複合片段保留）")
@@ -1606,19 +1662,19 @@ class MainWindow(QMainWindow):
         self._tabs_updating = False
 
     def close_timeline(self, tid):
-        """Close a tab (a timeline's or a compound's); the one before / after it opens if it
-        was the one shown."""
+        """Close a tab (a timeline's, a compound's, or a blank tab); the one before / after it
+        opens if it was the one shown."""
         if not self.proj or self.open_tls is None or len(self.open_tls) < 2 or tid not in self.open_tls:
             return
         shown = self.current_tab() == tid
         i = self.open_tls.index(tid)
         rest = [t for t in self.open_tls if t != tid]
-        if not tid.startswith(OPEN_PREFIX) and not any(not t.startswith(OPEN_PREFIX) for t in rest):
+        if self._is_tl_tab(tid) and not any(self._is_tl_tab(t) for t in rest):
             return                                       # a timeline must keep a tab
         if shown:                                        # show the tab before it first
             self.open_tab(rest[max(0, i - 1)])
-        if tid == self.proj["active_timeline"]:          # (a compound tab is shown: its timeline goes)
-            edit.open_timeline(self.proj, next(t for t in rest if not t.startswith(OPEN_PREFIX)))
+        if tid == self.proj["active_timeline"]:          # (a compound/blank tab is shown: its timeline goes)
+            edit.open_timeline(self.proj, next(t for t in rest if self._is_tl_tab(t)))
             self.dirty = True
         self.open_tls = rest
         self._update_timeline_tabs()
@@ -1628,7 +1684,8 @@ class MainWindow(QMainWindow):
             self.open_tab(self.tl_tabs.tabData(i))
 
     def open_in_tab(self, ref):
-        """Open a compound (or timeline) in a tab of its own (added when it has none)."""
+        """Open a compound (or timeline) in a tab of its own (added when it has none, or
+        replacing the current blank tab)."""
         if not self.proj:
             return
         key = ref if self.is_fit(ref) else OPEN_PREFIX + ref
@@ -1636,19 +1693,38 @@ class MainWindow(QMainWindow):
             return
         if self.open_tls is None:
             self.open_tls = [k for k, _ in project.timelines(self.proj)]
-        if key not in self.open_tls:
+        was_blank = self.blank_tab if (self.blank_tab and self.blank_tab in self.open_tls) else None
+        if was_blank:
+            self.blank_tab = None
+            if key in self.open_tls:
+                self.open_tls.remove(was_blank)
+            else:
+                self.open_tls[self.open_tls.index(was_blank)] = key
+        elif key not in self.open_tls:
             self.open_tls.append(key)
-        self.open_tab(key)
+        self.open_tab(key, force=bool(was_blank))
 
-    def open_tab(self, key):
-        """Show a tab: a timeline (as it was left) or a compound opened by itself."""
+    def open_tab(self, key, force=False):
+        """Show a tab: a timeline (as it was left), a compound opened by itself, or a blank tab."""
         if not self.proj:
             return
         cur = self.current_tab()
-        if key == cur:
+        if key == cur and not force:
             self._update_timeline_tabs()
             return
-        self.tl_views[cur] = self.level_view()
+        if not cur.startswith(BLANK_PREFIX) and not force:
+            self.tl_views[cur] = self.level_view()
+        if key.startswith(BLANK_PREFIX):
+            self.blank_tab = key
+            self.player.worker.set_playing(False)
+            self._refresh_blank_page()
+            self.lower_stack.setCurrentIndex(2)
+            self.static_btn.setVisible(False)
+            self.tl_params.setVisible(False)
+            self._update_crumb()
+            self._update_title()
+            return
+        self.blank_tab = None
         if key.startswith(OPEN_PREFIX):
             v = self.tl_views.get(key) or {}
             self.path_ids = [key]
@@ -1676,7 +1752,7 @@ class MainWindow(QMainWindow):
         """Open another timeline of the project (not an edit: undo does not step through it)."""
         if not self.proj or (tl_id == self.proj["active_timeline"] and self.current_tab() == tl_id):
             return
-        self.open_tab(tl_id)
+        self.open_in_tab(tl_id)
 
     def level_view(self):
         """Where the open timeline is looked at: playhead, open compounds, scroll, zoom,
@@ -1689,10 +1765,13 @@ class MainWindow(QMainWindow):
     def view_state(self):
         """Every timeline's level_view, stored in the project file when it is saved."""
         tls = dict(self.tl_views)
-        tls[self.current_tab()] = self.level_view()
+        cur = self.current_tab()
+        if not cur.startswith(BLANK_PREFIX):
+            tls[cur] = self.level_view()
         out = {"vzoom": round(self.timeline.vzoom, 4), "timelines": tls}
-        if self.open_tls:
-            out["tabs"] = list(self.open_tls)
+        tabs = [t for t in (self.open_tls or []) if not t.startswith(BLANK_PREFIX)]
+        if tabs:
+            out["tabs"] = tabs
         if self.fps != self.proj["fps"]:
             out["edit_fps"] = self.fps
         tbs = {k: dict(tb) for k, tb in self.timebases.items() if tb != timebase_of(None)}
@@ -1752,14 +1831,25 @@ class MainWindow(QMainWindow):
         i = self.tl_tabs.tabAt(pos)
         if i < 0:
             return
+        tid = self.tl_tabs.tabData(i)
         menu = Menu(self)
+        if tid.startswith(BLANK_PREFIX):
+            a = menu.addAction(tr("關閉分頁"), lambda: self.close_timeline(tid))
+            a.setEnabled(self.tl_tabs.count() > 1)
+            menu.exec(self.tl_tabs.mapToGlobal(pos))
+            return
         menu.addAction(tr("重新命名…"), lambda: self.timeline_action("rename", i))
         menu.addAction(tr("建立副本"), lambda: self.timeline_action("duplicate", i))
-        a = menu.addAction(tr("關閉時間線"), lambda: self.close_timeline(self.tl_tabs.tabData(i)))
-        a.setEnabled(self.tl_tabs.count() > 1)
-        menu.addSeparator()
-        a = menu.addAction(tr("刪除時間線"), lambda: self.timeline_action("delete", i))
-        a.setEnabled(self.tl_tabs.count() > 1)
+        if tid.startswith(OPEN_PREFIX):
+            a = menu.addAction(tr("關閉分頁"), lambda: self.close_timeline(tid))
+            a.setEnabled(self.tl_tabs.count() > 1)
+        else:
+            tl_count = len(project.timelines(self.proj)) if self.proj else 1
+            a = menu.addAction(tr("關閉時間線"), lambda: self.close_timeline(tid))
+            a.setEnabled(self.tl_tabs.count() > 1 and tl_count > 1)
+            menu.addSeparator()
+            a = menu.addAction(tr("刪除時間線"), lambda: self.timeline_action("delete", i))
+            a.setEnabled(tl_count > 1)
         menu.exec(self.tl_tabs.mapToGlobal(pos))
 
     def timeline_action(self, action, i):
@@ -1767,7 +1857,14 @@ class MainWindow(QMainWindow):
             self.timeline_do(action, self.tl_tabs.tabData(i))
 
     def timeline_do(self, action, tid):
-        if not self.proj:
+        if not self.proj or tid.startswith(BLANK_PREFIX):
+            return
+        if tid.startswith(OPEN_PREFIX):
+            kid = tid[len(OPEN_PREFIX):]
+            if action == "rename":
+                self.rename_compound(kid)
+            elif action == "duplicate":
+                self.clone_compound_item(kid)
             return
         tl = project.timeline(self.proj, tid)
         if action == "rename":
@@ -1783,6 +1880,13 @@ class MainWindow(QMainWindow):
 
     def _update_crumb(self):
         self._update_timeline_tabs()
+        if self.blank_tab:
+            self.viewer_lbl.setText(tr("新分頁"))
+            self.crumb.setText("")
+            self.compounds.set_project(self.proj, [])
+            self._update_library_tabs()
+            self.back_btn.setVisible(False)
+            return
         self.viewer_lbl.setText(project.timeline(self.proj)["name"] if self.proj else "")
         names = [project.timeline(self.proj)["name"] if self.proj else tr("主時間軸")]
         for c, node, _ref in walk_path(self.proj, self.path_ids) if self.proj else []:
@@ -1794,7 +1898,7 @@ class MainWindow(QMainWindow):
         self.crumb.setText(" › ".join(names) if self.path_ids else "")
         self.compounds.set_project(self.proj, self.path_ids)
         self._update_library_tabs()
-        self.back_btn.setVisible(bool(self.path_ids))
+        self.back_btn.setVisible(bool(self.path_ids) and not (len(self.path_ids) == 1 and self.path_ids[0].startswith(OPEN_PREFIX)))
         key = self.level_key()
         if key != self.tb_key:                           # 時基 goes with the level shown
             self.tb_key = key
@@ -1837,23 +1941,25 @@ class MainWindow(QMainWindow):
                    for g in project.walk_clips(v["tracks"]) if project.is_group(g) and g.get("camera"))
 
     def show_compound(self, tl_id, parent_path, cid):
-        """From the compound list: open the level holding the clip, select it, seek to it."""
-        if tl_id and tl_id != self.proj["active_timeline"]:
-            self.switch_timeline(tl_id)
+        """From the compound list: open the tab holding the clip, select it, seek to it."""
         try:
-            node = self.proj
+            node, parent_clip = self.proj, None
             for pid in parent_path:
-                node = edit.find(node, pid)[1]["compound"]
+                parent_clip = edit.find(node, pid)[1]
+                node = parent_clip["compound"]
             _, c = edit.find(node, cid)
         except edit.EditError:
             return
-        self.path_ids = list(parent_path)
+        if parent_clip is not None:
+            ref = project.ref_of(parent_clip)
+            if ref:
+                self.open_in_tab(ref)
+        elif tl_id:
+            self.open_in_tab(tl_id)
         self._switch_level(round(c["start_us"] / US * self.fps), select=c)
 
     def open_compound_path(self, tl_id, path):
-        """From the compound list: edit that compound, at the start of the part that shows."""
-        if tl_id and tl_id != self.proj["active_timeline"]:
-            self.switch_timeline(tl_id)
+        """From the compound list: open that compound in a tab of its own."""
         try:
             node, c = self.proj, None
             for pid in path:
@@ -1861,27 +1967,21 @@ class MainWindow(QMainWindow):
                 node = c["compound"]
         except edit.EditError:
             return
-        self.path_ids = list(path)
-        self._switch_level(round(c.get("source_start_us", 0) / US * self.fps))
+        ref = project.ref_of(c) if c else None
+        if ref:
+            self.open_in_tab(ref)
 
     def open_compound_entry(self, kid):
-        """From the compound list: edit compound kid by itself (no clip has to show it)."""
+        """From the compound list: open compound kid in a tab of its own."""
         if not self.proj or kid not in self.proj.get("compounds", {}):
             return
-        if not (self.path_ids and self.path_ids[0].startswith(OPEN_PREFIX)):
-            self.return_pos = self.pos if not self.path_ids else 0     # where 返回上一層 goes back to
-            self._return_path = list(self.path_ids)
-        self.path_ids = [OPEN_PREFIX + kid]
-        self._switch_level(0)
+        self.open_in_tab(kid)
 
     def enter_compound(self, cid):
         _, c = edit.find(self.container(), cid)
-        if project.is_static(c):                         # its picture is its first frame
-            inner = 0
-        else:
-            inner = round(project.source_time(c, self.playhead_us() - c["start_us"]) / US * self.fps)
-        self.path_ids.append(cid)
-        self._switch_level(max(0, inner))
+        ref = project.ref_of(c)
+        if ref:
+            self.open_in_tab(ref)
 
     def leave_compound(self):
         if not self.path_ids:
@@ -2062,6 +2162,7 @@ class MainWindow(QMainWindow):
         self._session(autosave=None)
         self._autosaved = self.new_location = self.pending_seek = None
         self.path_ids, self.open_tls, self.tl_views = [], None, {}
+        self.blank_tab = None
         self.level_zoom, self._level_key, self.timebases, self.tb_key = {}, None, {}, None
         self._thumb_renderer = None
         self.sound_meter.forget()
@@ -2513,6 +2614,7 @@ class MainWindow(QMainWindow):
         self._session(autosave=None)
         self.path_ids = []
         self.open_tls = None
+        self.blank_tab = None
         self.tl_views = {}
         self.level_zoom, self._level_key = {}, (self.proj["active_timeline"], ())
         self._thumb_renderer = None                    # (layer thumbnails: the last project's pictures go)
@@ -3270,6 +3372,7 @@ class MainWindow(QMainWindow):
         if not self.proj:
             return
         if kind == "timeline":
+            self.blank_tab = None
             self.apply_root("新增時間線", edit.add_timeline)
             return
         component = kind in ("component", "static_component")
@@ -4455,7 +4558,7 @@ class MainWindow(QMainWindow):
         self.tl_params.setVisible(live)
         if live:
             self.tl_params.set_component(comp)
-        self.lower_stack.setCurrentIndex(1 if static else 0)
+        self.lower_stack.setCurrentIndex(2 if self.blank_tab else 1 if static else 0)
         self.static_btn.setVisible(bool(comp) and not static and edit.steady(comp))
         if comp:
             self.static_btn.setText(static_label(comp))
@@ -6900,6 +7003,8 @@ class MainWindow(QMainWindow):
         if not self.proj or self.export_panel is not None:
             return
         tab = self.current_tab()                         # 匯出 the tab shown: the root, or a compound open in a tab of its own
+        if tab.startswith(BLANK_PREFIX):
+            return
         kid = tab[len(OPEN_PREFIX):] if tab.startswith(OPEN_PREFIX) else None
         comp = self.proj["compounds"].get(kid) if kid else None
         if comp is not None and comp.get("static"):      # (a picture: the root instead)

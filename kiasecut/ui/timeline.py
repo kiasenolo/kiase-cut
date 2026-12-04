@@ -2675,7 +2675,7 @@ class Timeline(QWidget):
             if c["type"] == "compound":
                 comp = components.of_clip(c)
                 head = [(tr("編輯元件") if comp else tr("編輯靜態片段") if project.is_static(c) else tr("編輯複合片段"), "enter"),
-                        (tr("在新的分頁開啟"), "open_tab"), (tr("建立獨立副本"), "clone"), (tr("設為獨立（不再共用）"), "unique")]
+                        (tr("建立獨立副本"), "clone"), (tr("設為獨立（不再共用）"), "unique")]
                 if comp:
                     head.append((tr("轉回靜態片段") if project.is_static(c) else tr("轉回複合片段"), "from_component"))
                 elif c.get("compound_id"):

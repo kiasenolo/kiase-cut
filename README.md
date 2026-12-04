@@ -223,6 +223,19 @@ AI來了也沒輒 claude直接說 沒辦法 但可以嘗試換軟體或者直接
 然後把它轉出來 給kiaseCut用的  
 你可以在VFX聞到我的臭味 不是一個很好的體驗 但是無所謂  
 
+# 其他 神奇的東西
+## 這些圖是我做的 OwO
+基本上 [image/*](./images/) 底下的東西 都是我自己做的  
+雖然講真的 我的設計風格也沒有好到哪裏去就是了 但就 自己做圖還是比較好玩的  
+
+## 啓動畫面的圖源&字體
+啓動畫面中 用到的字體有這些：
+- [Hack Nerd Font](https://github.com/source-foundry/Hack)
+- [GenRyu Font](https://github.com/ButTaiwan/genryu-font)
+- [GenSeki Font](https://github.com/ButTaiwan/genseki-font) (雖然目前還沒用到 但還是放一下好了 因爲這個也很好看)
+
+[第二張圖](./images/boot-up/02.png)的繪師：[spidermonkey20000](https://www.instagram.com/spidermonkey20000)  
+
 # KiaseCut是什麼？
 
 就是 一個我自己覺得 跟剪映差不多簡單 但是會比剪映還要能夠做更多事情的軟體

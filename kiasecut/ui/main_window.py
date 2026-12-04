@@ -2028,7 +2028,8 @@ class MainWindow(QMainWindow):
             else:
                 self.open_project()
         elif self.proj is None:
-            self.close()
+            if self.close():
+                QApplication.quit()
             return
         if sys.platform == "android":
             self.showFullScreen()

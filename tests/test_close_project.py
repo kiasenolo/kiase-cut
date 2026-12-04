@@ -130,9 +130,11 @@ class Closing(unittest.TestCase):
         dlg.moved = dlg.removed = []
         with mock.patch("kiasecut.ui.main_window.ProjectManager", return_value=dlg), \
              mock.patch("kiasecut.ui.main_window.splash.finish"), \
-             mock.patch.object(MainWindow, "close") as close:
+             mock.patch.object(MainWindow, "close", return_value=True) as close, \
+             mock.patch.object(QApplication, "quit") as quit_app:
             w.show_project_manager()
         close.assert_called_once_with()
+        quit_app.assert_called_once_with()
 
     def test_the_managers_button_and_wheel(self):
         from kiasecut.ui.project_manager import WHEEL_STEP, ProjectManager

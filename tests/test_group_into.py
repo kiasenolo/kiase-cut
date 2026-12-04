@@ -131,6 +131,76 @@ class IntoGroupUiTests(unittest.TestCase):
         lst._drop_inside(e)
         self.assertEqual(got, [(["c2"], self.g["id"], ["c2", "c4", "c1"])])
 
+    def test_list_drag_between_a_groups_layers(self):
+        """The rows stay as they were and Qt is told the drop was not taken: a move it took would remove the rows the
+        list was filled with anew."""
+        from PySide6.QtCore import QMimeData, QPointF, Qt
+        from PySide6.QtGui import QDropEvent
+        panel = self.panel()                             # g, (c4, c1 inside it), c2
+        got = []
+        panel.movedInto.connect(lambda ids, gid, order: got.append(("into", ids, order)))
+        panel.movedOut.connect(lambda ids, order: got.append(("out", ids, order)))
+        panel.orderChanged.connect(lambda orders: got.append(("order", orders)))
+        lst = panel.list
+
+        def drag(row, onto, low):
+            lst.clearSelection()
+            lst.item(row).setSelected(True)
+            r = lst.visualItemRect(lst.item(onto))
+            pos = QPointF(r.center().x(), r.bottom() - 2 if low else r.top() + 2)
+            md = QMimeData()                         # (the event does not own it)
+            e = QDropEvent(pos, Qt.MoveAction, md, Qt.LeftButton, Qt.NoModifier)
+            lst.dropEvent(e)
+            self.assertFalse(e.isAccepted())
+            self.assertEqual(self.rows(panel), [self.g["id"], "c4", "c1", "c2"])
+            return got.pop()
+        self.assertEqual(drag(3, 1, True), ("into", ["c2"], ["c4", "c2", "c1"]))
+        self.assertEqual(drag(3, 2, True), ("into", ["c2"], ["c4", "c1", "c2"]))
+        self.assertEqual(drag(1, 3, True), ("out", ["c4"], [self.g["id"], "c2", "c4"]))
+        self.assertEqual(drag(2, 1, False), ("order", {"": [self.g["id"], "c2"], self.g["id"]: ["c1", "c4"]}))
+
+    def test_copies_of_their_own(self):
+        from kiasecut import project
+        p, g = self.p, self.g
+        linked = edit.duplicate_clips(p, p, [g["id"]])[0]                    # (the timeline: shared)
+        self.assertEqual(linked["compound_id"], g["compound_id"])
+        own = edit.duplicate_clips(p, p, [g["id"]], own=True)[0]
+        self.assertNotEqual(own["compound_id"], g["compound_id"])
+        ids = lambda x: {k["id"] for t in x["tracks"] for k in t["clips"]}
+        self.assertFalse(ids(own) & ids(g))
+        edit.make_unique(p, p, linked["id"])
+        self.assertNotEqual(linked["compound_id"], g["compound_id"])
+        self.assertFalse(ids(linked) & ids(g))
+        before = len(ids(g))
+        edit.delete(p, next(iter(ids(own))))
+        self.assertEqual(len(ids(g)), before)
+        with self.assertRaises(edit.EditError):
+            edit.make_unique(p, p, linked["id"])
+
+    def test_a_nested_group_and_a_components_parameters(self):
+        p, g = self.p, self.g
+        k = next(k for t in g["tracks"] for k in t["clips"] if k["id"] == "c4")
+        nested = edit.make_group(p, p, [k["id"]])
+        other = edit.duplicate_clips(p, p, [g["id"]])[0]
+        p["params"] = [{"id": "p1", "kind": "visible", "binds": [["c4", "visible"]]}]
+        edit.make_unique(p, p, other["id"])
+        inside = next(c for t in other["tracks"] for c in t["clips"] if c["type"] == "group")
+        self.assertNotEqual(inside["compound_id"], nested["compound_id"])
+        new = next(c["id"] for t in inside["tracks"] for c in t["clips"])
+        self.assertEqual(p["params"][0]["binds"], [["c4", "visible"], [new, "visible"]])
+
+    def test_snaps_to_the_others_in_the_group(self):
+        from kiasecut.ui.preview import Preview, snap_others
+        pv = Preview()
+        pv.resize(960, 540)
+        pv.set_scene(self.p, 1500000, "c4")              # c1 and c4 both show, in a group that is not moved
+        boxes = pv.visible_boxes()
+        moving = [b for b in boxes if b.clip["id"] == "c4"]
+        self.assertTrue(moving)
+        self.assertEqual(sorted(b.clip["id"] for b in snap_others(boxes, {"c4"})), ["c1"])
+        group = [b.clip["id"] for b in snap_others(boxes, {"nothing"})]
+        self.assertIn(self.g["id"], group)               # (from outside it, a group is one box)
+
     def test_window_moves_and_stacks(self):
         from types import SimpleNamespace
         from kiasecut.ui.main_window import MainWindow

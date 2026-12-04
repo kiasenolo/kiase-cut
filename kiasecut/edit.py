@@ -630,17 +630,18 @@ def copy_clips(level, clip_ids):
     return {"anchor_us": items[0]["clip"]["start_us"], "items": items}
 
 
-def paste_clips(root, level, payload, at_us):
+def paste_clips(root, level, payload, at_us, own=False):
     """Put copies of copy_clips' clips into `level` with the earliest one at at_us, keeping
     their spacing. Each goes back to its own track if it fits there, else to another track
-    of its kind with room, else to a new track. Returns the new clips."""
+    of its kind with room, else to a new track. A copied group shows the same content as the
+    original (關聯); own (a copy in the static compound editor): content of its own. Returns the new clips."""
     at_us, anchor = max(0, int(at_us)), payload["anchor_us"]
-    own = _container_id(root, level)
+    inside = _container_id(root, level)
     new = []
     for item in payload["items"]:
         c = copy.deepcopy(item["clip"])
         ref = project.ref_of(c)
-        if ref and own is not None and project.contains(root, ref, own):
+        if ref and inside is not None and project.contains(root, ref, inside):
             raise EditError("a timeline or compound cannot show itself")
         c["id"] = new_clip_id()
         _reid(c)                                        # (a group's clips get ids of their own)
@@ -666,22 +667,28 @@ def paste_clips(root, level, payload, at_us):
         elif up is not None and up not in here:
             c.pop("parent")
     project.link(root)
+    if own:
+        for c in new:
+            if project.is_group(c) and c.get("compound_id"):
+                _own_group(root, c)
+        project.link(root)
     return new
 
 
-def duplicate_clips(root, level, clip_ids):
-    """Copies of the clips right after the last of them (on the same tracks when free)."""
+def duplicate_clips(root, level, clip_ids, own=False):
+    """Copies of the clips right after the last of them (on the same tracks when free). own: see paste_clips."""
     payload = copy_clips(level, clip_ids)
     return paste_clips(root, level, payload,
-                       max(i["clip"]["start_us"] + i["clip"]["duration_us"] for i in payload["items"]))
+                       max(i["clip"]["start_us"] + i["clip"]["duration_us"] for i in payload["items"]), own)
 
 
-def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=None):
+def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=None, own=False):
     """Alt+drag: copies of the clips, the originals staying where they are. On the timeline
     the copies go d_us later and d_rows rows down (negative: up) - onto that row when it is
     of their kind and free there, else wherever paste_clips finds room. On the preview
     (d_us 0) each copy goes just above its original (the free row above, else a new one) and
-    gets moves[original id] ({x, y}) at clip time t_of(original id). Returns the new clips."""
+    gets moves[original id] ({x, y}) at clip time t_of(original id). own: see paste_clips.
+    Returns the new clips."""
     payload = copy_clips(level, clip_ids)
     held = {}                                            # a group's clips are copied inside it, among its tracks
     for item in payload["items"]:
@@ -714,7 +721,7 @@ def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=No
                 _grow_group(level, holder, last)
             if last > group_end(holder):
                 raise EditError(tr("群組後面沒有空間放這些片段"))
-        copies = paste_clips(root, holder, {"anchor_us": anchor, "items": items}, at)
+        copies = paste_clips(root, holder, {"anchor_us": anchor, "items": items}, at, own)
         made.update((id(item), c) for item, c in zip(items, copies))
     new = [made[id(item)] for item in payload["items"]]
     from . import parenting
@@ -4594,6 +4601,45 @@ def _copy_compound(root, src):
     return kid
 
 
+def _repoint(obj, renamed):
+    """What names a clip or track of a copied content by its id (父子綁定, 路徑跟隨, text on a path, a track mask or source) names
+    its copy."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("parent", "path_id", "on_path", "track_id") and isinstance(v, str):
+                obj[k] = renamed.get(v, v)
+            else:
+                _repoint(v, renamed)
+    elif isinstance(obj, list):
+        for v in obj:
+            _repoint(v, renamed)
+
+
+def _own_group(root, g):
+    """Give group g content of its own, the groups inside it too, with new ids for the clips and tracks (the layer list, the
+    preview and every edit find a clip by its id). Returns {old clip id: new} of its own clips and those inside (link the
+    project afterwards)."""
+    src = root["compounds"][g["compound_id"]]
+    comp = {k: copy.deepcopy(v) for k, v in src.items() if k not in ("id", "tracks")}
+    comp["tracks"] = json.loads(json.dumps(project._tracks_out(src["tracks"])))
+    renamed, clips = {}, {}
+    for t in comp["tracks"]:
+        renamed[t["id"]] = t["id"] = "g" + uuid.uuid4().hex[:8]
+        for k in t["clips"]:
+            old, k["id"] = k["id"], new_clip_id()
+            renamed[old] = clips[old] = k["id"]
+    _repoint(comp["tracks"], renamed)
+    kid = project.new_compound_id(root)
+    root["compounds"][kid] = comp
+    g["compound_id"] = kid
+    project.link_clip(root["compounds"], g)
+    for t in comp["tracks"]:
+        for k in t["clips"]:
+            if project.is_group(k) and k.get("compound_id"):
+                clips.update(_own_group(root, k))
+    return clips
+
+
 def clone_compound(root, compound_id):
     """A copy of compound compound_id as a compound of its own (no clip shows it yet).
     Returns its id."""
@@ -4603,10 +4649,23 @@ def clone_compound(root, compound_id):
 
 
 def make_unique(root, container, clip_id):
-    """Give one compound clip its own copy of its compound (edits no longer reach the others)."""
+    """Give one compound clip or group its own copy of its content (edits no longer reach the others). What a component's
+    parameters set inside a group goes on being set in it."""
     _, c = find(container, clip_id)
     if not project.ref_of(c):
         raise EditError("not a compound clip")
+    if project.is_group(c):
+        if len(project.compound_uses(root).get(c["compound_id"]) or []) < 2:
+            raise EditError(tr("這個群組沒有和別的群組共用內容"))
+        renamed = _own_group(root, c)
+        for p in container.get("params") or []:
+            p["binds"] = (p.get("binds") or []) + [[renamed[cid], prop] for cid, prop in p.get("binds") or [] if cid in renamed]
+            for k, x in list((p.get("exprs") or {}).items()):
+                cid, prop = k.split(":", 1)
+                if cid in renamed:
+                    p["exprs"][components.expr_key(renamed[cid], prop)] = x
+        project.link(root)
+        return c
     kid = _copy_compound(root, c["compound"])
     c["compound_id"] = kid
     project.link(root)

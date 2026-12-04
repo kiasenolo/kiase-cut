@@ -427,6 +427,19 @@ class GroupBox(Box):
         return l <= x <= r and t <= y <= b
 
 
+def snap_others(boxes, moving):
+    """The boxes a drag of the clips `moving` (their ids) snaps to, of the visible boxes: the rest - a group that holds one of
+    them by its other clips, not by its own outline (which goes along with the one dragged)."""
+    def holds(b):
+        return getattr(b, "group", False) and any(k.clip["id"] in moving or holds(k) for k in b.kids)
+    out = []
+    for b in boxes:
+        if b.clip["id"] in moving:
+            continue
+        out += snap_others(b.kids, moving) if holds(b) else [b]
+    return out
+
+
 def grabs(b, x, y):
     """A selected clip is taken hold of where it is (a selected group: anywhere in its box)."""
     return b.grabs(x, y) if getattr(b, "group", False) else b.contains(x, y)
@@ -2579,7 +2592,7 @@ class Preview(PenMixin, _Surface):
             side = next(((sx, sy) for sx, sy, pt in box.handles() if self._near(pt, m, k)), None)
             if side is not None:
                 self.drag = {"kind": "scale", "box": box, "m0": m, "moved": False, "side": side,
-                             "others": [b for b in self.visible_boxes() if b.clip["id"] != box.clip["id"]]}
+                             "others": snap_others(self.visible_boxes(), {box.clip["id"]})}
                 return
             if self._has_radius_handles(box):
                 corner = self._radius_hit(box, m, k)
@@ -2618,7 +2631,7 @@ class Preview(PenMixin, _Surface):
             self.update()
             return
         moving = [b for b in boxes if b.clip["id"] in self.selected_ids]
-        others = [b for b in boxes if b.clip["id"] not in self.selected_ids]
+        others = snap_others(boxes, {b.clip["id"] for b in moving})
         self.drag = {"kind": "move", "box": hit, "boxes": moving, "x0": x, "y0": y, "moved": False, "others": others}
         self.update()
 

@@ -113,8 +113,9 @@ Here is what each part does, to give you the whole picture first; the details ar
 <tr><td>Ctrl+Shift+O</td><td>Project manager</td></tr>
 <tr><td>Ctrl+Shift+I</td><td>Import media</td></tr>
 <tr><td>Ctrl+E / Ctrl+Shift+E</td><td>Export video / export the current frame</td></tr>
-<tr><td rowspan="8">Edit</td><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo (touch: tap with two fingers to undo, three to redo)</td></tr>
+<tr><td rowspan="9">Edit</td><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo (touch: tap with two fingers to undo, three to redo)</td></tr>
 <tr><td>Ctrl+C / Ctrl+X / Ctrl+V</td><td>Copy / cut / paste</td></tr>
+<tr><td>Ctrl+Shift+V</td><td>Paste linked: the pasted group shares its content with the original (in the static compound editor a plain paste makes an independent one)</td></tr>
 <tr><td>Shift+D</td><td>Duplicate</td></tr>
 <tr><td>Delete (or X)</td><td>Delete; with Shift, ripple delete (later clips close the gap)</td></tr>
 <tr><td>Ctrl+B</td><td>Split at the playhead</td></tr>
@@ -348,7 +349,7 @@ With two or more selected, "Space evenly" makes the gaps between neighboring cli
 </table>
 <h3>Groups</h3>
 <p>Select clips (pictures, text or sound) and press Ctrl+G (or right-click ▸ Group). They become one group clip on the highest of their tracks, with positions and times unchanged; sound goes onto the sound tracks inside the group.
-A group is also a compound: after duplicating (Shift+D) or splitting (Ctrl+B), both clips use <b>the same content</b>, so changing one changes the other; to separate them, right-click ▸ Make independent. Shortening a group only shows less of it: the clips inside are not cut, and they come back when you lengthen it again.
+A group is also a compound: after duplicating on the timeline (Shift+D) or splitting (Ctrl+B), both clips use <b>the same content</b>, so changing one changes the other; to separate them, right-click ▸ Make unique (no longer shared). In the static compound's layer editor a copied or pasted group gets content of its own; for a linked copy use Ctrl+Shift+V (Paste linked). Shortening a group only shows less of it: the clips inside are not cut, and they come back when you lengthen it again.
 Press a group's ▸ or double-click it to expand it and see its tracks. In the preview a group is a box; drag inside the box to move the whole group, and scale and rotate it in Properties. Ctrl+Shift+G ungroups.
 A group's effects, mask and blend mode act on the whole group.
 "Bottom object is the mask" cuts the clips above to the shape on the group's lowest track (a clipping mask), and "Invert mask" does the reverse.</p>

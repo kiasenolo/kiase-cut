@@ -12,6 +12,9 @@ copy, delete, group and restack the selection; right-click a layer for the same.
 does not cover the picture's moment (time 0 - a static compound shows only that) is listed
 dimmed.
 
+A copy of a group made here (複製, Ctrl+V, 建立副本, Alt-drag) has content of its own; Ctrl+Shift+V (關聯貼上) pastes one that
+goes on sharing the original's, and 設為獨立 in the right-click menu parts a shared one.
+
 Layers dragged in under an open group's row, among its layers, or onto a group's row go into
 that group (移入群組, as the menu's 移入群組 does), the same on the canvas. Media dropped on
 the list (from the media library, the Library tab, 內建素材, the compound list or the file
@@ -113,11 +116,13 @@ class LayerList(QListWidget):
         g = self._on_group(pos)
         if g is not None:
             return g.data(ROLE), 0
-        it = self.itemAt(pos.toPoint())
-        row = self.count() if it is None else \
-            self.row(it) + (1 if pos.y() > self.visualItemRect(it).center().y() else 0)
+        row = self._gap_row(pos)
         parent = self._parent_below(self.item(row - 1) if row > 0 else None)
         return parent, sum(1 for i in range(row) if (self.item(i).data(PARENT) or "") == parent)
+
+    def _gap_row(self, pos):
+        """The row a drop at pos goes in front of (count(): after the last): the gap nearest to it."""
+        return next((i for i in range(self.count()) if pos.y() <= self.visualItemRect(self.item(i)).center().y()), self.count())
 
     def drop_index(self, pos):
         """How many layers of the level (open groups' layers not counted) are above a drop at pos."""
@@ -208,34 +213,38 @@ class LayerList(QListWidget):
 
     def _drop_inside(self, e):
         """Layers dragged within the list: restacked in their own groups, or into another group
-        (under an open group's row or among its layers, or on a group's row)."""
-        moving = self.selectedItems()
+        (under an open group's row or among its layers, or on a group's row). The rows are not
+        moved here, and the drop is refused to Qt: the list is filled anew from the project, and
+        after a drop Qt takes for a move it removes the selected rows - the ones just put back."""
+        e.ignore()
+        rows = [self.item(i) for i in range(self.count())]
+        moving = [it for it in rows if it.isSelected()]
+        if not moving:
+            return
         ids = [it.data(ROLE) for it in moving]
         onto = self._on_group(e.position())
         if onto is not None and onto.data(ROLE) not in ids:          # on a group's row: into it, on top
             gid = onto.data(ROLE)
-            inner = [self.item(i).data(ROLE) for i in range(self.count())
-                     if self.item(i).data(PARENT) == gid and self.item(i).data(ROLE) not in ids]
-            e.ignore()
+            inner = [it.data(ROLE) for it in rows if it.data(PARENT) == gid and it.data(ROLE) not in ids]
             self.movedInto.emit(ids, gid, ids + inner)
             return
-        super().dropEvent(e)
-        if moving:
-            r = min(self.row(it) for it in moving)
-            above = next((self.item(i) for i in range(r - 1, -1, -1) if not self.item(i).isSelected()), None)
-            parent = self._parent_below(above)
-            into = [it for it in moving if (it.data(PARENT) or "") != parent]
-            if not parent and into and not any(it.data(ROLE) in {x.data(PARENT) for x in into} for it in moving):
-                order = [self.item(i).data(ROLE) for i in range(self.count())
-                         if (self.item(i).data(PARENT) or "") == "" or self.item(i) in into]
-                self.movedOut.emit([it.data(ROLE) for it in into], order)
-                return
-            if parent and into and not any(it.data(ROLE) == parent for it in moving):
-                order = [self.item(i).data(ROLE) for i in range(self.count())
-                         if (self.item(i).data(PARENT) or "") == parent or self.item(i) in into]
-                self.movedInto.emit([it.data(ROLE) for it in into], parent, order)
-                return
-        self.reordered.emit(self.orders())         # (a layer stays in its own group)
+        rest = [it for it in rows if not it.isSelected()]
+        at = sum(1 for it in rows[:self._gap_row(e.position())] if not it.isSelected())
+        after = rest[:at] + moving + rest[at:]                       # the list as the drop leaves it
+        parent = self._parent_below(rest[at - 1] if at else None)
+        into = [it for it in moving if (it.data(PARENT) or "") != parent]
+        if not parent and into and not any(it.data(ROLE) in {x.data(PARENT) for x in into} for it in moving):
+            order = [it.data(ROLE) for it in after if (it.data(PARENT) or "") == "" or it in into]
+            self.movedOut.emit([it.data(ROLE) for it in into], order)
+            return
+        if parent and into and parent not in ids:
+            order = [it.data(ROLE) for it in after if (it.data(PARENT) or "") == parent or it in into]
+            self.movedInto.emit([it.data(ROLE) for it in into], parent, order)
+            return
+        orders = {}                                                  # (a layer stays in its own group)
+        for it in after:
+            orders.setdefault(it.data(PARENT) or "", []).append(it.data(ROLE))
+        self.reordered.emit(orders)
 
     def contextMenuEvent(self, e):
         it = self.itemAt(e.pos())
@@ -453,6 +462,7 @@ class LayerPanel(QWidget):
             menu.addSeparator()
         mattes = [it.data(MATTE) for it in items if it.data(MATTE) is not None]
         if mattes:                                         # groups: their bottom object cuts the rest
+            menu.addAction(tr("設為獨立（不再共用）"), lambda: self.actionRequested.emit("unique"))
             act = menu.addAction(tr("最下面的物件當遮罩"), lambda: self.actionRequested.emit("group_matte"))
             act.setCheckable(True)
             act.setChecked(all(m["on"] for m in mattes))

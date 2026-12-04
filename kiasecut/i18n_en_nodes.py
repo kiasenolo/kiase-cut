@@ -742,6 +742,8 @@ TEXTS = {
     "在播放頭加關鍵幀": "Add a keyframe at the playhead",
     "（沒有可以接的軌道或 bus）": "(no track or bus can be used)",
     "貼上": "Paste",
+    "關聯貼上": "Paste linked",
+    "這個群組沒有和別的群組共用內容": "This group does not share its content with another",
     "複製一份（Shift+D）": "Duplicate (Shift+D)",
     "拷貝（Ctrl+C）": "Copy (Ctrl+C)",
     "停用 / 啟用（M）": "Turn off / on (M)",

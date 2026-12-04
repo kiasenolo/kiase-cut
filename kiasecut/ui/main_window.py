@@ -845,7 +845,8 @@ class MainWindow(QMainWindow):
         tl.matteOffsetLive.connect(lambda cid, off: self.on_live_edit([cid], self.matte_group, "t_off", off))
         tl.matteOffsetEdited.connect(self.on_matte_offset)
         tl.dupMoveRequested.connect(lambda ids, dt, dr: self._select_new(self.apply_root(
-            "複製並移動", lambda root: edit.duplicate_moved(root, self.container(root), ids, dt, dr))))
+            "複製並移動", lambda root: edit.duplicate_moved(
+                root, self.container(root), ids, dt, dr, own=self.editing_static()))))
         tl.marksChanged.connect(self.marks_changed)
         tl.markerAdd.connect(self.add_marker)
         tl.markerMoved.connect(lambda mid, t: self.apply("移動標記", edit.move_marker, mid, t))
@@ -1239,6 +1240,7 @@ class MainWindow(QMainWindow):
         add(m, N_("複製"), "Ctrl+C", self.do_copy)
         add(m, N_("剪下"), "Ctrl+X", lambda: self.do_copy(cut=True))
         add(m, N_("貼上"), "Ctrl+V", self.do_paste)
+        add(m, N_("關聯貼上"), "Ctrl+Shift+V", lambda: self.do_paste(linked=True))
         add(m, N_("建立副本"), ("Ctrl+Shift+C", "Shift+D"), self.do_duplicate)
         add(m, N_("用路徑／形狀當遮罩"), None, self.mask_by_shape)
         sub = m.addMenu(tr("路徑運算"))
@@ -3087,7 +3089,9 @@ class MainWindow(QMainWindow):
         if cut:
             self.do_delete()
 
-    def do_paste(self):
+    def do_paste(self, linked=False):
+        """Ctrl+V. In the static compound editor a pasted group gets content of its own; linked (Ctrl+Shift+V, 關聯貼上): it
+        goes on sharing the original's, as on the timeline."""
         fw = self._typing_widget()
         if fw is not None:
             fw.paste()
@@ -3099,8 +3103,9 @@ class MainWindow(QMainWindow):
         if not self.proj or not self.clipboard:
             self.statusBar().showMessage(tr("沒有複製的片段"), 3000)
             return
-        self._select_new(self.apply_root("貼上", lambda root: edit.paste_clips(
-            root, self.container(root), self.clipboard, self.edge_us())))
+        own = not linked and self.editing_static()
+        self._select_new(self.apply_root("關聯貼上" if linked else "貼上", lambda root: edit.paste_clips(
+            root, self.container(root), self.clipboard, self.edge_us(), own)))
 
     def paste_outside(self, kind, got):
         """Ctrl+V of what another program put on the clipboard, at the playhead: words as a text clip, files imported
@@ -3127,8 +3132,9 @@ class MainWindow(QMainWindow):
         if not self.proj or not ids:
             self.statusBar().showMessage(tr("先在時間軸上選取片段"), 3000)
             return
+        own = self.editing_static()
         self._select_new(self.apply_root("建立副本", lambda root: edit.duplicate_clips(
-            root, self.container(root), ids)))
+            root, self.container(root), ids, own)))
 
     def do_snap_beats(self):
         """Alt+Q: the selected clips' starts and ends trimmed to the nearest beats."""
@@ -4497,9 +4503,11 @@ class MainWindow(QMainWindow):
             self.toggle_group_matte(ids)
         elif action == "group_invert":
             self.toggle_group_matte(ids, "invert")
+        elif action == "unique":
+            self.make_groups_unique(ids)
         elif action == "copy" and ids:                       # copies right above, at the same moment
             self._select_new(self.apply_root("複製圖層", lambda root: edit.duplicate_moved(
-                root, self.container(root), ids, moves={})))
+                root, self.container(root), ids, moves={}, own=self.editing_static())))
         elif action in ("up", "down") and ids:
             orders = {}                                       # each layer moves inside its own group
             step = -1 if action == "up" else 1
@@ -4578,6 +4586,18 @@ class MainWindow(QMainWindow):
                     self.place_asset(ident, tid, start)
                 elif ident.startswith("m"):
                     self.place_media(ident, tid, start)
+
+    def make_groups_unique(self, ids):
+        """設為獨立 of the selected groups that share their content with others, one undo step."""
+        def fn(root):
+            level = self.container(root)
+            groups = [c for c in (edit.find(level, i)[1] for i in ids) if project.is_group(c)]
+            done = [edit.make_unique(root, level, c["id"]) for c in groups
+                    if len(project.compound_uses(root).get(c["compound_id"]) or []) > 1]
+            if groups and not done:
+                edit.make_unique(root, level, groups[0]["id"])       # (says why not)
+            return done
+        self.apply_root("設為獨立", fn)
 
     def layers_into_group(self, ids, gid, order):
         """Layers dragged into a group in the layer list: moved in, then stacked as dropped."""
@@ -4785,7 +4805,7 @@ class MainWindow(QMainWindow):
         """Alt+drag on the canvas: copies of the clips, put where they were dragged (one edit)."""
         self.sync.holds.dups = {}
         new = self.apply_root("複製並移動", lambda root: edit.duplicate_moved(
-            root, self.container(root), list(moves), moves=moves, t_of=self.clip_time))
+            root, self.container(root), list(moves), moves=moves, t_of=self.clip_time, own=self.editing_static()))
         self._select_new(new)
 
     def track_anchor(self, tid, name=False):

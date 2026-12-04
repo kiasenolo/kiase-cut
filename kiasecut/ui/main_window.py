@@ -3039,7 +3039,12 @@ class MainWindow(QMainWindow):
             label = tr("波紋向左裁剪") if ripple else tr("向左裁剪")
         else:
             label = tr("波紋向右裁剪") if ripple else tr("向右裁剪")
-        self.apply(label, edit.trim_to, ids, self.edge_us(), side, ripple)
+        done = self.apply(label, edit.trim_to, ids, self.edge_us(), side, ripple)
+        if done and ripple and side == "start":
+            starts = edit.abs_starts(self.container())
+            ends_at = [starts[c["id"]] for c in done if c["id"] in starts]
+            if ends_at:
+                self.seek(round(max(ends_at) / US * self.fps))
 
     def do_ripple_delete(self):
         """Shift+Delete: the selected clips go and the later clips of their tracks close up."""

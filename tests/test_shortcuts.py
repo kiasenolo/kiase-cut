@@ -58,6 +58,42 @@ class TrimToTests(unittest.TestCase):
         self.assertEqual(edit.abs_start(p, "c1"), 1 * S)
         self.assertEqual(edit.find(p, "c1")[1]["duration_us"], 1 * S)
 
+    def test_ripple_q_seeks_playhead_to_cut_point(self):
+        def make_win(at_us):
+            p = proj()                                   # c1 0-2 s, c2 5-7 s, c3 2-6 s
+            tl = Timeline()
+            tl.set_project(p)
+            seen = []
+
+            def apply_fn(label, fn, *args):
+                try:
+                    return fn(p, *args)
+                except edit.EditError:
+                    return None
+
+            w = SimpleNamespace(
+                proj=p, timeline=tl, fps=30.0, container=lambda: p,
+                edge_us=lambda: at_us, apply=apply_fn, seek=seen.append,
+            )
+            return w, seen
+
+        w, seen = make_win(6 * S)                        # inside c2 (5-7 s)
+        MainWindow.do_trim_to_playhead(w, "start", ripple=True)
+        self.assertEqual(span(w.proj, "c2"), (5 * S, 6 * S))
+        self.assertEqual(seen, [150])                    # jumped back to 5 s (30 fps * 5)
+
+        w, seen = make_win(6 * S)                        # Shift+Q leaves the gap; playhead is already at 6 s
+        MainWindow.do_trim_to_playhead(w, "start", ripple=False)
+        self.assertEqual(seen, [])
+
+        w, seen = make_win(6 * S)                        # W trims the tail; playhead is already at 6 s
+        MainWindow.do_trim_to_playhead(w, "end", ripple=True)
+        self.assertEqual(seen, [])
+
+        w, seen = make_win(8 * S)                        # nothing under the playhead: no seek
+        MainWindow.do_trim_to_playhead(w, "start", ripple=True)
+        self.assertEqual(seen, [])
+
 
 class RippleDeleteTests(unittest.TestCase):
     def test_later_clips_close_up(self):

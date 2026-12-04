@@ -3,7 +3,8 @@ window, with the version beside the "KiaseCut" the picture holds and how far sta
 It closes as the main window appears.
 
 The places are those of the template the pictures are made from (5030 x 2010, black bars at top and bottom), so
-everything here is in the template's pixels. step() says how far starting is; without a start-up picture (tests,
+everything here is in the template's pixels. The progress words are always English, whatever the interface's
+language (they suit the font). step() says how far starting is; without a start-up picture (tests,
 the command line) it does nothing."""
 import math
 import os

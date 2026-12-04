@@ -371,7 +371,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)       # files dragged in from the file manager go to the library
 
         # library | preview | inspector
-        splash.step(10, tr("讀取素材面板"))
+        splash.step(10, "Loading the panels")
         self.library = LibraryPanel()
         lb = self.library
         lb.importRequested.connect(self.import_media)
@@ -428,7 +428,7 @@ class MainWindow(QMainWindow):
             panel.addRequested.connect(lambda ident: self.place_media(ident, "", self.edge_us()))
             panel.filesDropped.connect(lambda paths, folder, k=key: self.ul_drop(k, paths, folder))
             panel.extra_menu = lambda menu, ident, k=key: self.ul_menu(k, menu, ident)
-        splash.step(30, tr("讀取濾鏡與內建素材"))
+        splash.step(30, "Loading filters and built-in assets")
         self.vfx = VfxPanel()
         self.vfx.addClipRequested.connect(lambda ref: self.add_filter_clip(ref))
         self.vfx.applyRequested.connect(self.apply_filter_to_selected)
@@ -451,7 +451,7 @@ class MainWindow(QMainWindow):
             "compounds": SourceBrowser("compounds", {"project": self.compounds, "mine": self.mine_pages["compounds"]}, store,
                                        "project")}
 
-        splash.step(60, tr("建立預覽與屬性面板"))
+        splash.step(60, "Building the preview and properties")
         self.preview = Preview()
         self.preview.clipPicked.connect(lambda c: self.timeline.select(c))
         self.preview.groupPicked.connect(self.pick_in_group)
@@ -834,7 +834,7 @@ class MainWindow(QMainWindow):
         cl.addWidget(bar_w)
 
 
-        splash.step(65, tr("建立時間軸"))
+        splash.step(65, "Building the timeline")
         # timeline with its toolbar and the compound breadcrumb
         self.timeline = Timeline()
         tl = self.timeline
@@ -1112,7 +1112,7 @@ class MainWindow(QMainWindow):
         ins.placeEditChanged.connect(mask_mode)
         self.layout_key = None          # the layout the panels are in (layouts.py key)
 
-        splash.step(68, tr("啟動播放器"))
+        splash.step(68, "Starting the player")
         self.player = Player(self)
         self.sound_meter = MeterWorker(lambda: self.proj, self.cache_dir, self)     # (聲音轉數值, measured behind the editing)
         self.sound_meter.changed.connect(self.on_sound_measured)
@@ -1172,7 +1172,7 @@ class MainWindow(QMainWindow):
         self.autosave_timer.start()
         self.apply_library_root(self.library_root())
         self.start_font_scan()
-        splash.step(70, tr("建立選單與佈局"))
+        splash.step(70, "Building the menus and layout")
         self._menus()
         self._global_menu()
         look.finish()                   # the style sheet (run), now the widgets are built: before the layout is measured
@@ -8794,7 +8794,7 @@ def run(argv):
     app = QApplication(argv)
     if sys.platform != "android":                    # 啟動畫面 (splash.py); Android shows its own
         splash.show()
-        splash.step(0, tr("啟動中"))
+        splash.step(0, "Starting")
     if direct:
         try:
             sharedgl.prepare()
@@ -8829,7 +8829,7 @@ def run(argv):
         androidbar.install(win)                      # our own status bar; Android's are hidden (fullscreen) until a swipe from an edge
         win.showFullScreen()
     else:
-        splash.step(85, tr("開啟視窗"))
+        splash.step(85, "Opening the window")
         win.show()
         splash.finish(win)
     if sys.platform == "android" and not androidfs.can_read():

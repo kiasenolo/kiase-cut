@@ -162,6 +162,24 @@ class AssetTests(unittest.TestCase):
         none = changed(base, fill=False, stroke=0)
         self.assertEqual(at(none, 2, 50).alpha(), 0)
 
+    def test_corner_frame(self):
+        from kiasecut import vector
+        p = assets.make(assets.get("shape.corners"), "#000000", "#ffffff", 1920, 1080)
+        q = assets.at(p, 0)
+        box = lambda q: vector.parse_d(assets.outline_d(q, q["w"], q["h"]))
+        path = box(q)
+        self.assertEqual((path.boundingRect().width(), path.boundingRect().height()), (960, 540))
+        from PySide6.QtCore import QPointF
+        for x, y in ((50, 6), (6, 50), (910, 6), (954, 490), (50, 534)):          # on the bars
+            self.assertTrue(path.contains(QPointF(x, y)), (x, y))
+        for x, y in ((480, 6), (6, 270), (50, 50), (480, 270)):                    # between them, and inside
+            self.assertFalse(path.contains(QPointF(x, y)), (x, y))
+        self.assertTrue(box(dict(q, armx=2000)).contains(QPointF(480, 6)))        # long arms meet half way
+        self.assertFalse(box(dict(q, ctl=False)).contains(QPointF(50, 6)))
+        self.assertEqual(assets.outline_d(dict(q, armx=0, army=0), 960, 540), "")  # keyframed from 0: they grow
+        self.assertGreater(box(dict(q, radius=60)).elementCount(), path.elementCount())
+        self.assertFalse(box(dict(q, radius=60)).contains(QPointF(3, 3)))
+
     def test_grid_lines_and_cells(self):
         p = assets.make(assets.get("shape.grid"), "#ffffff", "", 1080, 1080)
         self.assertEqual((p["gcols"], p["grows"]), (16, 9))

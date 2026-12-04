@@ -4,8 +4,8 @@ A clip made from one is a picture clip that also holds its parameters:
 
 clip["asset"] = {key, family, w, h, color, ...}   key: the preset it came from; family: what
                 is drawn (solid, gradient, rect, ellipse, polygon, star, heart, arrow,
-                parallelogram, line); w, h: its size in canvas pixels; the rest depends on the
-                family (FIELDS).
+                parallelogram, line, grid, corners); w, h: its size in canvas pixels; the rest
+                depends on the family (FIELDS).
                 Every field is a parameter like a clip's position: a value or a curve dict
                 with keyframes (curves.py). Colours are [r, g, b, a] (0 - 1), so their
                 keyframes blend; choices and switches (gtype, fill, stroke_align...) hold until
@@ -21,7 +21,8 @@ the shape's edge, on it or outside it; join shapes its corners (miter, round, be
 ellipse can be an arc (arc_start °, clockwise from 3 o'clock; arc_sweep % of the full turn)
 with a hole (ratio: the inner radius, % of the outer), as in Lunacy; a parallelogram leans
 by skew °; a rectangle's and a star's corners are rounded by radius px (a star's inner ones
-curve inwards). An outline outside or on the edge reaches past the w x h frame (overflow()): the
+curve inwards). 角框 (corners) is only the corners of its box: from each corner that is on a
+bar of gline px runs armx px along the top / bottom edge and one army px along the side. An outline outside or on the edge reaches past the w x h frame (overflow()): the
 SVG is drawn that much larger, around the same centre. Older projects had outline (filled or
 outline only): normalize() turns it into fill / stroke_on.
 
@@ -94,6 +95,12 @@ FIELD_INFO = {
     "gright": ("右外框", "toggle"),
     "gtop": ("上外框", "toggle"),
     "gbottom": ("下外框", "toggle"),
+    "armx": ("橫邊長 px", "number", 0, 2000, 1, 0),
+    "army": ("直邊長 px", "number", 0, 2000, 1, 0),
+    "ctl": ("左上角", "toggle"),
+    "ctr": ("右上角", "toggle"),
+    "cbl": ("左下角", "toggle"),
+    "cbr": ("右下角", "toggle"),
     "fill": ("填充", "toggle"),
     "fill_type": ("填充類型", "choice", PAINT_TYPES),
     "fill_color2": ("填充顏色 2", "color"),
@@ -123,7 +130,7 @@ FIELD_INFO = {
 HARD = {"w": (0, 65536), "h": (0, 65536), "angle": (None, None), "radius": (0, None),
         "sides": (3, 100), "points": (3, 100), "inner": (1, 99), "stroke": (0, None),
         "arc_start": (None, None), "skew": (-89, 89), "gcols": (1, 500), "grows": (1, 500),
-        "gratio": (0, 100), "gline": (0.1, None), "fill_scale": (0.01, 1000), "stroke_scale": (0.01, 1000),
+        "gratio": (0, 100), "gline": (0.1, None), "armx": (0, None), "army": (0, None), "fill_scale": (0.01, 1000), "stroke_scale": (0.01, 1000),
         "fill_seed": (None, None), "stroke_seed": (None, None), "fill_z": (None, None), "stroke_z": (None, None)}
 
 
@@ -150,9 +157,10 @@ FIELDS = {                                 # what each family has besides w, h a
     "path": ("paths",) + STROKE,
     "empty": (),
     "grid": ("gcols", "grows", "gratio", "gline", "gleft", "gright", "gtop", "gbottom", "fade"),
+    "corners": ("gline", "armx", "army", "radius", "ctl", "ctr", "cbl", "cbr") + STROKE,
 }
 NAMES = {"solid": "純色", "gradient": "漸變", "rect": "矩形", "ellipse": "橢圓", "polygon": "多邊形",
-         "star": "星形", "heart": "心形", "arrow": "箭頭", "parallelogram": "平行四邊形", "line": "線條", "grid": "網格", "path": "路徑", "empty": "空物體"}
+         "star": "星形", "heart": "心形", "arrow": "箭頭", "parallelogram": "平行四邊形", "line": "線條", "grid": "網格", "corners": "角框", "path": "路徑", "empty": "空物體"}
 
 
 class Asset:
@@ -199,7 +207,8 @@ _SHAPES = [("rect", "矩形", "rect", {}), ("roundrect", "圓角矩形", "rect",
            ("rectframe", "外框矩形", "rect", {"fill": False, "stroke_on": True, "stroke": 24}),
            ("circleframe", "外框圓形", "ellipse", {"fill": False, "stroke_on": True, "stroke": 24}),
            ("line", "線條", "line", {"w": 800, "h": 16}),
-           ("grid", "網格", "grid", {"w": 1440, "h": 810})]
+           ("grid", "網格", "grid", {"w": 1440, "h": 810}),
+           ("corners", "角框", "corners", {"w": 960, "h": 540, "gline": 12, "armx": 100, "army": 100})]
 
 ASSETS = ([Asset(f"solid.{i}", "solid", name, "solid", (c, c)) for i, (name, c) in enumerate(_SOLIDS)]
           + [Asset("solid.custom", "solid", "自訂純色", "solid")]
@@ -352,7 +361,7 @@ def make(a, c1, c2, canvas_w, canvas_h):
     if a.cat == "empty" and not a.params:                  # (滿版)
         p.update(w=int(canvas_w), h=int(canvas_h))
     elif a.cat in ("shape", "empty"):
-        for f in ("w", "h", "radius", "stroke", "gline"):
+        for f in ("w", "h", "radius", "stroke", "gline", "armx", "army"):
             if f in p:
                 p[f] = max(1, round(p[f] * k)) if f in ("w", "h") else round(p[f] * k)
     else:
@@ -398,6 +407,7 @@ _DEFAULTS = {"fill": True, "stroke_on": False, "stroke": 8, "stroke_align": "ins
              "stroke_color": "#000000", "radius": 0, "sides": 6, "points": 5, "inner": 40, "angle": 0,
              "arc_start": 0, "arc_sweep": 100, "ratio": 0, "skew": 20, "fade": 0,
              "gcols": 16, "grows": 9, "gratio": 0, "gline": 4, "gleft": True, "gright": True, "gtop": True, "gbottom": True,
+             "armx": 100, "army": 100, "ctl": True, "ctr": True, "cbl": True, "cbr": True,
              "gtype": "linear", "w": SHAPE_PX, "h": SHAPE_PX, "paths": [],
              "fill_type": "solid", "fill_color2": "#000000", "fill_gtype": "linear", "fill_angle": 0, "fill_image": "",
              "stroke_type": "solid", "stroke_color2": "#ffffff", "stroke_gtype": "linear", "stroke_angle": 0,
@@ -871,6 +881,35 @@ def _parallelogram(w, h, skew):
     return [(0, 0), (w + off, 0), (w, h), (-off, h)]
 
 
+def _corners_d(p, w, h):
+    """角框: an L-shaped bar in each corner of the w x h box that is on - gline px thick, running armx px along the top or
+    bottom edge and army px along the side, its corner rounded by radius px. An arm stops half way when the corner at its
+    other end is on too (the bars then meet); both arms 0: nothing, so keyframed from 0 the bars grow out of the corners."""
+    on = {(0, 0): p.get("ctl", True), (1, 0): p.get("ctr", True), (0, 1): p.get("cbl", True), (1, 1): p.get("cbr", True)}
+    s = min(p.get("gline", 4), w / 2, h / 2)
+    out = []
+    for (right, bottom), shown in on.items():
+        ax, ay = p.get("armx", 0), p.get("army", 0)
+        if not shown or (ax <= 0 and ay <= 0):
+            continue
+        ax = max(min(ax, w / 2 if on[(1 - right, bottom)] else w), s)
+        ay = max(min(ay, h / 2 if on[(right, 1 - bottom)] else h), s)
+        r = min(p.get("radius", 0), ax, ay)
+        ri = max(min(r - s, ax - s, ay - s), 0)
+
+        def pt(x, y):                                   # (the top left one, mirrored into its corner)
+            return f"{_num(w - x if right else x)} {_num(h - y if bottom else y)}"
+        c = 1 - 0.5522847498                             # (a quarter circle as a cubic)
+        d = f"M{pt(0, r)}"
+        if r > 0:
+            d += f" C{pt(0, r * c)} {pt(r * c, 0)} {pt(r, 0)}"
+        d += f" L{pt(ax, 0)} L{pt(ax, s)} L{pt(s + ri, s)}"
+        if ri > 0:
+            d += f" C{pt(s + ri * c, s)} {pt(s, s + ri * c)} {pt(s, s + ri)}"
+        out.append(d + f" L{pt(s, ay)} L{pt(0, ay)} Z")
+    return " ".join(out)
+
+
 def outline_d(p, w, h):
     """The path (SVG d, in a w x h box) of a shape family."""
     fam = p["family"]
@@ -878,6 +917,8 @@ def outline_d(p, w, h):
         return _path_d(p, w, h)
     if fam in ("rect", "line"):
         return _rect_d(w, h, p.get("radius", 0))
+    if fam == "corners":
+        return _corners_d(p, w, h)
     if fam == "ellipse":
         return _ellipse_d(w, h, p.get("arc_start", 0), p.get("arc_sweep", 100), p.get("ratio", 0))
     if fam == "star":

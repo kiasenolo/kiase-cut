@@ -4317,10 +4317,10 @@ def flatten_static(level, fps):
                     c["start_us"], c["duration_us"] = 0, frame
                     for f in ("fade_in_us", "fade_out_us"):
                         c.pop(f, None)
-                if project.is_group(c):
-                    c["tracks"] = flat(c["tracks"])
+                if project.is_group(c):                  # (in place: the list is its compound's, shared by
+                    c["tracks"][:] = flat(c["tracks"])   # every group showing it - a new one would part them)
         return out
-    level["tracks"] = flat(level["tracks"])
+    level["tracks"][:] = flat(level["tracks"])           # (in place too: an open group's content is this list)
     level["duration_us"] = frame
     return level
 

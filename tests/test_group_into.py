@@ -1,4 +1,5 @@
 """移入群組: clips put into a group that is already there, the same on the canvas and in time."""
+import json
 import os
 import sys
 import unittest
@@ -6,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from kiasecut import edit  # noqa: E402
+from kiasecut import edit, project  # noqa: E402
 from test_edit import S, clip  # noqa: E402
 from test_groups import scene  # noqa: E402
 
@@ -69,6 +70,31 @@ class IntoGroupTests(unittest.TestCase):
         edit.move_into_group(self.p, self.p, ["c2"], self.g["id"])
         self.assertAlmostEqual(edit.find(self.p, "c2")[1]["transform"]["x"], 0.4)
         self.assertEqual(edit.abs_start(self.p, "c2"), 5 * S)
+
+    def test_static_editing_keeps_a_group_and_its_content_one(self):
+        h, g, kid = edit.History(self.p), self.g, self.g["compound_id"]
+
+        def do(fn):                                          # as an edit in the static compound editor
+            def run(root):
+                fn(root)
+                edit.flatten_static(root, 30)
+            h.do("x", run)
+
+        def inside():
+            group = edit.find(self.p, g["id"])[1]
+            self.assertIs(group["tracks"], self.p["compounds"][kid]["tracks"])
+            return sorted(k["id"] for t in group["tracks"] for k in t["clips"])
+
+        do(lambda r: None)
+        self.assertEqual(inside(), ["c1", "c4"])
+        do(lambda r: edit.move_into_group(r, r, ["c2"], g["id"]))
+        self.assertEqual(inside(), ["c1", "c2", "c4"])
+        do(lambda r: edit.delete_many(r, ["c4"]))
+        self.assertEqual(inside(), ["c1", "c2"])
+        saved = json.loads(project.dumps(self.p))["compounds"][kid]["tracks"]
+        self.assertEqual(sorted(k["id"] for t in saved for k in t["clips"]), ["c1", "c2"])
+        h.undo()
+        self.assertEqual(inside(), ["c1", "c2", "c4"])
 
     def test_group_ids(self):
         self.assertEqual([gid for gid, _ in edit.group_ids(self.p)], [self.g["id"]])

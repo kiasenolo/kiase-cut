@@ -79,7 +79,8 @@ class Preview(QObject):
                 r = subprocess.run([find_ffmpeg(), "-v", "error", "-ss", f"{a / US:.6f}", "-t", f"{(b - a) / US:.6f}",
                                     "-i", path, "-map", f"0:a:{stream}", "-vn", "-af", tempo_filter(k),
                                     "-ac", str(CHANNELS), "-ar", str(RATE), "-f", "s16le", "-"],
-                                   capture_output=True, timeout=600)
+                                   capture_output=True, timeout=600,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 data = r.stdout if r.returncode == 0 or r.stdout else None
             except Exception:
                 data = None

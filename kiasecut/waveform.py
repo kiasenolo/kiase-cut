@@ -68,7 +68,8 @@ class Peaks:
         if os.path.exists(cached):
             return np.load(cached), start
         r = subprocess.run([find_ffmpeg(), "-v", "error", "-i", path, "-map", f"0:a:{stream}", "-vn", "-ac", "1", "-ar", str(RATE),
-                            "-f", "s16le", "-"], capture_output=True, timeout=600)
+                            "-f", "s16le", "-"], capture_output=True, timeout=600,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         pcm = np.frombuffer(r.stdout, np.int16)          # (bins found on the samples: no float copy of it all)
         n = round(RATE * BIN_S)
         pcm = pcm[: len(pcm) // n * n].reshape(-1, n)

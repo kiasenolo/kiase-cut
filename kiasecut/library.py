@@ -60,7 +60,8 @@ def probe(path):
         with Image.open(path) as im:
             return {"kind": "image", "width": im.width, "height": im.height}
     r = subprocess.run([find_ffprobe(), "-v", "error", "-print_format", "json", "-show_format",
-                        "-show_streams", path], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+                        "-show_streams", path], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode != 0:
         raise edit.EditError(f"cannot read {os.path.basename(path)}")
     info = json.loads(r.stdout)

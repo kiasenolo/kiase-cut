@@ -133,7 +133,8 @@ def decode(cache_dir, key):
     start = max(src_us / US, lead)
     r = subprocess.run([find_ffmpeg(), "-v", "error", "-ss", f"{start:.6f}", "-t", f"{dur_us / US + 0.1:.6f}",
                         "-i", path, "-map", f"0:a:{stream}", "-vn", "-f", "s16le", "-ac", str(CHANNELS), "-ar", str(RATE), "-"],
-                       capture_output=True, timeout=120 + dur_us / US / 5)   # (an hour off a USB drive)
+                       capture_output=True, timeout=120 + dur_us / US / 5,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # (an hour off a USB drive)
     if r.returncode != 0 and not r.stdout:
         raise RuntimeError(r.stderr.decode(errors="replace")[-300:])
     pcm = np.frombuffer(r.stdout, np.int16)

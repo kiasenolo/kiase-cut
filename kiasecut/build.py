@@ -92,7 +92,8 @@ def media_start(p, stream=0):
         try:
             r = subprocess.run([find_ffprobe(), "-v", "error", "-select_streams", f"a:{stream}", "-show_entries",
                                 "stream=start_time", "-of", "csv=p=0", p],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             _starts[key] = float(r.stdout.strip() or 0)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             _starts[key] = 0.0
@@ -110,7 +111,8 @@ def audio_streams(p):
             r = subprocess.run([find_ffprobe(), "-v", "error", "-select_streams", "a", "-print_format", "json",
                                 "-show_entries", "stream=index,channels:stream_tags=title,name,language,handler_name",
                                 p],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             out = []
             for s in json.loads(r.stdout or "{}").get("streams", []):
                 tags = {k.lower(): v for k, v in (s.get("tags") or {}).items()}
@@ -255,7 +257,7 @@ class Builder:
                 canvas.save(os.path.join(tmp, f"{i:06d}.png"), compress_level=1)
             subprocess.run([find_ffmpeg(), "-v", "error", "-y", "-framerate", str(self.fps),
                             "-i", os.path.join(tmp, "%06d.png"), "-c:v", "png", "-pix_fmt", "rgba", out],
-                           check=True)
+                           check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             shutil.rmtree(tmp, ignore_errors=True)
             with open(meta, "w") as fh:
                 json.dump({"w": cw, "h": ch}, fh)
@@ -286,7 +288,8 @@ class Builder:
         if animated:
             subprocess.run([find_ffmpeg(), "-v", "error", "-y", "-framerate", str(self.fps),
                             "-i", os.path.join(tmpdir, "%06d.png"), "-c:v", "png",
-                            "-pix_fmt", "rgba", movie], check=True)
+                            "-pix_fmt", "rgba", movie], check=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         shutil.rmtree(tmpdir, ignore_errors=True)
         return single if not animated else movie
 

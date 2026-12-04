@@ -85,7 +85,8 @@ def compile_to(out, cc=None, windows=None, extra=()):
     if not windows:
         cmd.append("-lm")
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=300)
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=300,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if r.returncode != 0:
             raise DspError(tr("聲音效果函式庫編譯失敗：\n") + r.stderr[-2000:])
         os.replace(tmp, out)

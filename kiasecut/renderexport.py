@@ -20,7 +20,7 @@ import wave
 
 from PySide6.QtGui import QImage
 
-from . import assets, audiomix, components, curves, dsp, formats, glrender, gpu, project, render, soundfx, soundmeter, sysmem, videoreader
+from . import assets, audiomix, components, curves, dsp, formats, glrender, gpu, project, render, soundfx, soundmeter, sysmem, thumbnail, videoreader, workspace
 from .build import find_ffmpeg
 from .i18n import tr
 
@@ -255,6 +255,36 @@ def still(view, t_us, size, out, alpha=True, background=None, quality=92, cache_
     if not img.save(out, None, quality):
         raise RuntimeError(tr("無法寫入 {out}").format(out=out))
     return list(renderer.errors)
+
+
+# 批量匯出靜態片段: each one's picture as a file of its own
+def static_view(proj, comp, clip=None):
+    """(view, t_us) for still(): the picture of static compound comp on its own canvas - as clip, which shows it, has it
+    (its component values; with 讀取時間, its first moment) - without the clip's own transform, effects or mask."""
+    shown, t = comp, 0
+    if clip is not None:
+        shown = components.content(clip, 0, clip.get("duration_us"))
+        if (clip.get("camera") or {}).get("on"):
+            shown = dict(shown, camera=clip["camera"])
+        if project.static_live(clip):
+            t = project.source_time(clip, 0)
+    view = thumbnail.compound_view(proj, shown)           # (a copy of its own: editing may go on while it is drawn)
+    view["editing"] = False                               # (an export: a node effect's 預覽 pick does not count)
+    view["duration_us"] = max(view["duration_us"], int(t) + US)
+    return view, t
+
+
+def still_names(names):
+    """A file name (no extension) for each of names: made safe, and numbered where two would be one file."""
+    out, used = [], set()
+    for name in names:
+        base = workspace.safe_name(name, tr("靜態片段"))[:120].rstrip(". ")
+        pick, k = base, 2
+        while pick.lower() in used:
+            pick, k = f"{base} {k}", k + 1
+        used.add(pick.lower())
+        out.append(pick)
+    return out
 
 
 def sequence_dir(out):

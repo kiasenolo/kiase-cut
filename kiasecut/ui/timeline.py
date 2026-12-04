@@ -2685,6 +2685,10 @@ class Timeline(QWidget):
                 if c.get("compound_id"):                     # (not a nested timeline)
                     head.append((tr("存到 Library…"), "save_library"))
                 items = head + [None] + items
+            n = sum(map(project.is_static, self.selected_clips()))
+            if n:                                            # 批量匯出: the selection's still clips, each as a picture
+                items += [None, (tr("匯出靜態片段圖片（{n} 張）…").format(n=n) if n > 1 else tr("匯出靜態片段圖片…"),
+                                 "export_stills")]
             if project.is_group(c):
                 m = c.get("matte") or {}
                 head = [(tr("摺疊群組") if self.is_open(c) else tr("展開群組"), "fold"), (tr("解散群組"), "ungroup"),

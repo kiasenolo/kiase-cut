@@ -1,6 +1,7 @@
 """截取並匯出當下幀: the frame at the playhead as a picture file - its format (PNG, JPEG, WebP,
 TIFF, BMP), its size (a multiple of the project's resolution, as the video export), and a
-transparent background where the format keeps one, or a background colour."""
+transparent background where the format keeps one, or a background colour. Also 批量匯出靜態片段
+(batch): the same choices, with a folder the pictures go in instead of a file."""
 import os
 
 from PySide6.QtGui import QColor
@@ -15,10 +16,14 @@ from .export_dialog import SCALE_CHOICES
 
 
 class StillDialog(QDialog):
-    def __init__(self, parent, default_path, width, height, settings=None):
-        """settings: what was used last time {format, scale, alpha, background, quality}."""
+    def __init__(self, parent, default_path, width, height, settings=None, batch=None):
+        """settings: what was used last time {format, scale, alpha, background, quality}.
+        batch: the file names (no extension) of a batch - default_path is then the folder, and width / height
+        the size all of them have (0 when they differ)."""
         super().__init__(parent)
-        self.setWindowTitle(tr("匯出目前畫面"))
+        self.batch = batch
+        self.title = tr("匯出目前畫面") if batch is None else tr("匯出靜態片段圖片")
+        self.setWindowTitle(self.title)
         st = dict({"format": ".png", "scale": 1, "alpha": True, "background": "#000000", "quality": 92},
                   **(settings or {}))
         self.W, self.H = width, height
@@ -27,12 +32,12 @@ class StillDialog(QDialog):
         row = QWidget()
         rl = QHBoxLayout(row)
         rl.setContentsMargins(0, 0, 0, 0)
-        self.path = QLineEdit(os.path.splitext(default_path)[0] + st["format"])
+        self.path = QLineEdit(os.path.splitext(default_path)[0] + st["format"] if batch is None else default_path)
         browse = QPushButton(tr("瀏覽…"))
         browse.clicked.connect(self._browse)
         rl.addWidget(self.path, 1)
         rl.addWidget(browse)
-        form.addRow(tr("檔案"), row)
+        form.addRow(tr("檔案") if batch is None else tr("資料夾"), row)
         self.fmt = QComboBox()
         for name, ext, _a in STILL_FORMATS:
             self.fmt.addItem(name, ext)
@@ -41,7 +46,8 @@ class StillDialog(QDialog):
         form.addRow(tr("格式"), self.fmt)
         self.scale = QComboBox()
         for k in SCALE_CHOICES:
-            self.scale.addItem(tr("{k:g}×（{v} × {v2}）").format(k=k, v=round(width * k), v2=round(height * k)), k)
+            self.scale.addItem(tr("{k:g}×（{v} × {v2}）").format(k=k, v=round(width * k), v2=round(height * k)) if width
+                               else f"{k:g}×", k)
         self.scale.setCurrentIndex(max(0, self.scale.findData(st["scale"])))
         form.addRow(tr("大小", "inspector"), self.scale)
         self.alpha = QCheckBox(tr("透明背景"))
@@ -64,6 +70,12 @@ class StillDialog(QDialog):
         ql.addWidget(self.q_lbl)
         form.addRow(tr("品質"), qrow)
         lay.addLayout(form)
+        if batch is not None:
+            some = tr("、").join(batch[:5]) + ("…" if len(batch) > 5 else "")
+            names = QLabel(tr("共 {n} 張，檔名跟隨片段名稱：{names}").format(n=len(batch), names=some))
+            names.setTextFormat(Qt.PlainText)
+            names.setWordWrap(True)
+            lay.addWidget(names)
         self.note = QLabel()
         self.note.setStyleSheet("color: #8a8a90")
         self.note.setWordWrap(True)
@@ -80,8 +92,8 @@ class StillDialog(QDialog):
         return next(a for _n, e, a in STILL_FORMATS if e == self.fmt.currentData())
 
     def _format_changed(self, _i):
-        base = os.path.splitext(self.path.text())[0]
-        self.path.setText(base + self.fmt.currentData())
+        if self.batch is None:
+            self.path.setText(os.path.splitext(self.path.text())[0] + self.fmt.currentData())
         self._update()
 
     def _update(self):
@@ -103,8 +115,13 @@ class StillDialog(QDialog):
             self._update()
 
     def _browse(self):
+        if self.batch is not None:
+            path = QFileDialog.getExistingDirectory(self, self.title, self.path.text())
+            if path:
+                self.path.setText(path)
+            return
         ext = self.fmt.currentData()
-        path, _ = QFileDialog.getSaveFileName(self, tr("匯出目前畫面"), self.path.text(), f"{self.fmt.currentText()} (*{ext})")
+        path, _ = QFileDialog.getSaveFileName(self, self.title, self.path.text(), f"{self.fmt.currentText()} (*{ext})")
         if path:
             if not os.path.splitext(path)[1]:
                 path += ext

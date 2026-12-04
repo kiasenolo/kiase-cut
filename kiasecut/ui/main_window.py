@@ -410,6 +410,7 @@ class MainWindow(QMainWindow):
         self.compounds.libraryRequested.connect(self.save_compound_to_library)
         self.compounds.cloneRequested.connect(self.clone_compound_item)
         self.compounds.thumbnailRequested.connect(lambda _kid: self.apply_thumbnail_compound())
+        self.compounds.exportRequested.connect(self.export_compound_stills)
         self.ulpanel = UserLibraryPanel()
         self.ulpanel.settingsRequested.connect(self.open_settings)
         self.ulpanel.newFilterRequested.connect(self.new_filter_file)
@@ -5094,6 +5095,13 @@ class MainWindow(QMainWindow):
         if action == "paste":
             self.do_paste()
             return
+        if action == "export_stills":
+            sel = self.timeline.selected_clips()
+            if cid not in {c["id"] for c in sel}:
+                sel = [edit.find(self.container(), cid)[1]]
+            self.export_stills([(c.get("name") or c["compound"].get("name"), c["compound"], c)
+                                for c in sorted(sel, key=lambda c: c["start_us"]) if project.is_static(c)])
+            return
         if action == "show_matte":                          # 只當遮罩 off (the selection's, or the clip's)
             sel = [c["id"] for c in self.timeline.selected_clips() if c.get("matte_only")]
             self.apply_each("顯示遮罩形狀", edit.set_matte_only, sel if cid in sel else [cid], False)
@@ -7024,6 +7032,68 @@ class MainWindow(QMainWindow):
 
         self.begin_export(prog)
         self.run_task(work, done, failed, show_progress)
+
+    def export_compound_stills(self, picks):
+        """匯出圖片 in the compound list. picks: [(compound id, the clip showing it, or None: the compound itself)]."""
+        comps = self.proj.get("compounds", {}) if self.proj else {}
+        self.export_stills([((c or {}).get("name") or comps[k].get("name"), comps[k], c) for k, c in picks if k in comps])
+
+    def export_stills(self, items):
+        """批量匯出靜態片段: a picture file for each of items [(name, static compound, the clip showing it or None)],
+        named after it, in a folder picked in the dialog."""
+        if not self.proj or not items:
+            return
+        folder = workspace.exports_dir(self.root) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
+        try:
+            last = json.loads(self.settings().value("still_spec", "") or "{}")
+        except (TypeError, ValueError):
+            last = {}
+        names = renderexport.still_names([name for name, _comp, _clip in items])
+        sizes = {(comp["width"], comp["height"]) for _name, comp, _clip in items}
+        dlg = StillDialog(self, folder, *(next(iter(sizes)) if len(sizes) == 1 else (0, 0)), last, batch=names)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        out, _size, alpha, bg, quality, st = dlg.options()
+        if not out:
+            return
+        outs = [os.path.join(out, name + st["format"]) for name in names]
+        there = sum(map(os.path.exists, outs))
+        if there and QMessageBox.question(self, dlg.title, tr("資料夾裡已經有 {n} 個同名的檔案，要覆寫嗎？").format(n=there),
+                                          QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        self.settings().setValue("still_spec", json.dumps(st))
+        k = st["scale"]
+        jobs = [(name, path, (max(1, round(comp["width"] * k)), max(1, round(comp["height"] * k))),
+                 renderexport.static_view(self.proj, comp, clip))
+                for name, path, (_n, comp, clip) in zip(names, outs, items)]
+        cache = self.cache_dir()
+
+        def work(progress):
+            os.makedirs(out, exist_ok=True)
+            made, problems = 0, []
+            for i, (name, path, size, (view, t)) in enumerate(jobs):
+                progress(i + 1)
+                try:                                      # (one that fails does not stop the rest)
+                    soundmeter.require(view, cache)
+                    errors = renderexport.still(view, t, size, path, alpha, bg, quality, cache)
+                    made += 1
+                    if errors:
+                        problems.append(tr("{name}：{n} 個片段畫不出來").format(name=name, n=len(errors)))
+                except Exception as exc:
+                    problems.append(f"{name}：{exc}")
+            return made, problems
+
+        def show_progress(i):
+            self.statusBar().showMessage(tr("匯出靜態片段圖片 {i} / {n}…").format(i=int(i), n=len(jobs)))
+
+        def done(result):
+            made, problems = result
+            said = tr("已匯出 {n} 張圖片：{out}").format(n=made, out=out)
+            self.statusBar().showMessage(said, 6000)
+            if problems:
+                QMessageBox.warning(self, dlg.title, said + "\n\n" + "\n".join(problems[:20]))
+
+        self.run_task(work, done, lambda m: QMessageBox.warning(self, dlg.title, m), show_progress)
 
     # -- settings ---------------------------------------------------------------------------------
     def export_still(self):

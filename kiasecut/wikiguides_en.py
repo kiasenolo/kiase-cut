@@ -364,7 +364,8 @@ A group's effects, mask and blend mode act on the whole group.
 </ul>
 <h3>Still clips</h3>
 <p>Right-click selected picture clips ▸ Make still clip to freeze how they look at the playhead into one picture; or right-click empty space on a picture track ▸ Add blank still clip (at playhead).
-Double-click to edit it: the timeline's place is taken by a <b>list of layers</b>, one picture clip per layer, with the top one in front. Drag to reorder, hide or lock them, and add layers with "Text" and "Shape".</p>
+Double-click to edit it: the timeline's place is taken by a <b>list of layers</b>, one picture clip per layer, with the top one in front. Drag to reorder, hide or lock them, and add layers with "Text" and "Shape".
+To save still clips as picture files: select one or several on the timeline ▸ right-click ▸ Export still clip pictures (Ctrl / Shift selection in the Compounds panel works too), then pick a folder and a format. Each picture is saved at the size of its own canvas and named after the clip; the clip's own position, effects and mask are not part of it.</p>
 <h3>Components</h3>
 <p>Turn a compound or still clip into a component (right-click ▸ Make component / Turn into component), then inside it make texts, colors, pictures and visibility <b>parameters</b> (right-click ▸ Make a component parameter).
 From then on every clip that uses the component has its own values under "Component parameters" in Properties, which can be keyframed; the ones you have not changed follow the component itself.</p>"""),

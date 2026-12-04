@@ -7,6 +7,7 @@ of the content and can be any length; components (❖ 元件) are static compoun
 parameters - live ones and static ones (靜態元件) - which each clip showing one sets for
 itself (componentRequested turns a compound into one and back). A compound whose content all
 lasts its whole length (edit.steady) can be turned into a static one (staticRequested).
+Static ones, several selected at once too, can be saved as picture files (匯出靜態片段圖片, exportRequested).
 Drag a compound onto the timeline to place another clip showing it (every clip shows the
 same content, so editing one edits all). Click a use to select it on its timeline,
 double-click a use to open it there. Double-click a compound that no clip shows (or pick
@@ -20,7 +21,7 @@ or a folder onto a folder (or a gap, for the top) to move it there (moveRequeste
 deleted like a compound (its contents move up).
 """
 from PySide6.QtCore import QEvent, QMimeData, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QTreeWidget, QTreeWidgetItem,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from .. import components, edit, project
@@ -53,6 +54,7 @@ class CompoundTree(QTreeWidget):
         self.setAcceptDrops(True)
         self.setDropIndicatorShown(True)
         self.setDragDropMode(QAbstractItemView.DragDrop)
+        self.setSelectionMode(QAbstractItemView.ExtendedSelection)      # (匯出圖片 takes several)
 
     def mimeTypes(self):
         return [MIME, FOLDER_MIME]
@@ -115,6 +117,7 @@ class CompoundPanel(QWidget):
     libraryRequested = Signal(str)               # compound id: save it in the user's Library
     cloneRequested = Signal(str)                 # compound or timeline id: a copy of it of its own
     thumbnailRequested = Signal(str)             # compound id (_thumbnail): 套用縮圖
+    exportRequested = Signal(list)               # [(compound id, clip or None)]: 匯出圖片 of static ones
     newFolderRequested = Signal(object)          # parent folder id or None: a new folder
     moveRequested = Signal(str, object)          # compound or folder id, folder id or None (the top)
 
@@ -290,8 +293,33 @@ class CompoundPanel(QWidget):
 
     def _clicked(self, it, _col):
         d = it.data(0, Qt.UserRole)
-        if d[0] == "use":
-            self.showRequested.emit(d[3], list(d[2]), d[1])
+        if d[0] == "use" and not QApplication.keyboardModifiers() & (Qt.ControlModifier | Qt.ShiftModifier):
+            self.showRequested.emit(d[3], list(d[2]), d[1])        # (picking several does not jump about)
+
+    def still_picks(self, it):
+        """What 匯出圖片 on row it takes: it and, when it is one of several selected, the others - the static ones, as
+        [(compound id, clip or None)]: a compound's row is the compound itself, a row under it that clip."""
+        rows = self.tree.selectedItems()
+        out = []
+        for row in rows if it in rows else [it]:
+            d = row.data(0, Qt.UserRole)
+            if d[0] == "def":
+                kid, clip = d[1], None
+            elif d[0] == "use":
+                clip = next((c for us in self.uses.values() for tl, path, c in us
+                             if (c["id"], path, tl) == (d[1], d[2], d[3])), None)
+                kid = project.ref_of(clip) if clip else None
+            else:
+                continue
+            if (self.comps.get(kid) or {}).get("static"):
+                out.append((kid, clip))
+        return out
+
+    def _export_action(self, menu, it):
+        picks = self.still_picks(it) if it is not None else []
+        if picks:
+            menu.addAction(tr("匯出靜態片段圖片（{n} 張）…").format(n=len(picks)) if len(picks) > 1 else tr("匯出靜態片段圖片…"),
+                           lambda: self.exportRequested.emit(picks))
 
     def _double(self, it, _col):
         d = it.data(0, Qt.UserRole)
@@ -332,6 +360,7 @@ class CompoundPanel(QWidget):
         d = it.data(0, Qt.UserRole) if it is not None else None
         if it is not None:
             self._item_actions(menu, d, it)
+            self._export_action(menu, it)
             menu.addSeparator()
         self._create_actions(menu)
         here = d[1] if d and d[0] == "folder" else self.tree._folder_at(self.tree.viewport().mapFromGlobal(at)) if d else None

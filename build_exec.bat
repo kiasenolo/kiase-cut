@@ -21,6 +21,7 @@ if errorlevel 1 python -m pip install pyinstaller || goto :fail
 
 set OUT=app-build-exec
 set WORK=.cache\pyinstaller
+python tools\svg_to_ico.py images\app-Icon.svg .cache\app-icon.ico || goto :fail
 if exist "%OUT%\kiasecut" rmdir /s /q "%OUT%\kiasecut"
 if exist "%OUT%\kiasecut-engine" rmdir /s /q "%OUT%\kiasecut-engine"
 if exist "%WORK%" rmdir /s /q "%WORK%"

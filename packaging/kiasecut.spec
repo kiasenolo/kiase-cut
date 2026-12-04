@@ -11,6 +11,7 @@ import sys
 
 ROOT = os.path.dirname(SPECPATH)
 WIN = sys.platform == "win32"
+APP_ICON = os.path.join(ROOT, ".cache", "app-icon.ico")
 
 
 def no_mlt(binaries):
@@ -48,7 +49,7 @@ app = Analysis([os.path.join(SPECPATH, "entry.py")], pathex=[ROOT],
               excludes=["tkinter", "kiasecut.engine"])
 app.binaries = no_mlt(app.binaries)
 app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True, name="kiasecut",
-              console=not WIN)
+              console=not WIN, icon=APP_ICON if WIN else None)
 COLLECT(app_exe, app.binaries, app.datas, name="kiasecut")
 
 eng = Analysis([os.path.join(SPECPATH, "engine_entry.py")], pathex=[ROOT],

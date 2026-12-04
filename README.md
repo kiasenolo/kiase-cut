@@ -261,6 +261,7 @@ python -m kiasecut render 專案.kiasecut.json -f png_seq --from 循環 --to 結
 
 不想裝 Python 的話：`./build_exec.sh`（Linux）或 `build_exec.bat`（Windows）
 會用 PyInstaller（`packaging/kiasecut.spec`）在 `app-build-exec/kiasecut/` 做出執行檔 整個資料夾複製走 裡面的 `kiasecut` / `kiasecut.exe` 就是程式  
+建置時會用 `tools/svg_to_ico.py`（Windows 和 Linux 都可執行）把 `images/app-Icon.svg` 轉成多尺寸 ICO；Windows 的 `kiasecut.exe` 會嵌入這個圖示 Linux 的 AppImage 則直接使用 SVG
 MLT 和 ffmpeg 不包在裡面 找法同上：MLT 的外掛要用它自己編譯時的 Qt 和 FFmpeg 所以渲染引擎（`engine/`）是獨立的程式 不會碰到編輯器的 Qt 和 FFmpeg  
 `build_exec.bat --bundle-mlt` 會把 Kdenlive 的 MLT、Qt 和 ffmpeg 複製進資料夾（`mlt/`） 給沒裝 Kdenlive 的電腦用  
 

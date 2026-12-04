@@ -201,6 +201,53 @@ class DragTests(unittest.TestCase):
         self.assertEqual(sorted(set(seen)), [], str(sorted(set(seen))))
 
 
+class PictureTests(unittest.TestCase):
+    """The page's picture is a small one: the player draws it at that size, or not at all while it is hidden - not at
+    the project's size, to be uploaded and read back for a view a few hundred pixels wide."""
+
+    def test_pictures_are_drawn_for_the_small_view_alone(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1400, 900)
+        win.show()
+        proj = make()
+        proj["duration_us"] = 4_000_000
+        win.set_project(proj)
+        worker = win.player.worker
+        sizes = []
+        worker.frameReady.connect(lambda img, pos: sizes.append(img.width()))
+        win.set_audio_page(True)
+        page = win.audio_page
+        page.preview_btn.setChecked(True)
+        run_for(0.5)
+        wide = page.picture_width()
+        self.assertGreater(wide, 0)
+        self.assertLessEqual(wide, page.picture.width() * page.picture.devicePixelRatioF() + 16)
+        self.assertEqual(worker.small, max(160, wide))
+        del sizes[:]
+        win.seek(3)
+        run_for(0.5)
+        self.assertEqual(set(sizes), {min(worker.small, win.proj["width"])})
+        page.preview_btn.setChecked(False)
+        settle()
+        self.assertEqual(worker.small, 0)
+        self.assertTrue(worker.frozen())
+        del sizes[:]
+        win.seek(7)
+        run_for(0.5)
+        self.assertEqual(sizes, [])
+        self.assertEqual(win.pos, 7)                    # (the playhead goes on without one)
+        page.preview_btn.setChecked(True)
+        run_for(0.3)
+        self.assertTrue(sizes)
+        win.set_audio_page(False)
+        run_for(0.3)
+        self.assertIsNone(worker.small)
+        self.assertFalse(worker.frozen())
+
+
 class StillShownTests(unittest.TestCase):
     """What is painted only when it changed must still be painted when it does: what the window holds is compared
     with all of it painted anew, after each kind of change."""

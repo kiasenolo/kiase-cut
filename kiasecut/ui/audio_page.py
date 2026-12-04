@@ -15,7 +15,7 @@ import os
 
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSizePolicy, QSlider, QSplitter,
@@ -745,6 +745,8 @@ class SmallPreview(QWidget):
     """The picture, fitted in. It paints it itself: a label given a new pixmap had the whole window laid out and
     painted again, for every picture played and every tick of a value dragged."""
 
+    shape_changed = Signal()                # resized, shown or hidden: what the player draws for it changes
+
     def __init__(self):
         super().__init__()
         self.image = None
@@ -760,6 +762,18 @@ class SmallPreview(QWidget):
     def set_locked(self, on):
         self.locked = bool(on)
         self.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.shape_changed.emit()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.shape_changed.emit()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.shape_changed.emit()
 
     def paintEvent(self, _e):
         p = QPainter(self)
@@ -835,6 +849,7 @@ class AudioPage(QWidget):
         self.hsplit.addWidget(slot)
         self.right = QSplitter(Qt.Vertical)
         self.picture = SmallPreview()
+        self.picture.shape_changed.connect(win.sync_picture_size)
         self.picture.setVisible(self.preview_btn.isChecked())
         self.right.addWidget(self.picture)
         self.chain = ChainPanel(self)
@@ -1195,6 +1210,7 @@ class AudioPage(QWidget):
             self.right.addWidget(self.nodes)
             self.nodes.show()
         self.nodes.big_btn.setText(tr("縮回") if self.enlarged else tr("放大", "sound"))
+        self.win.sync_picture_size()                        # (the graph over the page hides the picture)
 
     def clip_selected(self, clip):
         if not self.isVisible():
@@ -1399,6 +1415,17 @@ class AudioPage(QWidget):
 
     def wants_picture(self):
         return self.isVisible() and self.picture.isVisible()
+
+    def picture_width(self):
+        """The width in device pixels the picture is shown at, 0 when it does not show (hidden, dragged shut, under
+        the enlarged node graph)."""
+        pic = self.picture
+        if not self.wants_picture() or self.enlarged or pic.width() <= 4 or pic.height() <= 4:
+            return 0
+        proj = self.win.proj
+        aspect = proj["width"] / proj["height"] if proj else 16 / 9
+        w = min(pic.width(), pic.height() * aspect) * pic.devicePixelRatioF()
+        return math.ceil(w / 16) * 16                      # (in steps: a splitter dragged does not ask for every width)
 
     def after_frame(self, img):
         """The player showed a frame."""

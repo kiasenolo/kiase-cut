@@ -5862,9 +5862,18 @@ class MainWindow(QMainWindow):
             tl.show()
         tl._layout()
         tl.update()
+        self.sync_picture_size()
         if self.proj is not None:
             self.rebuild()                              # (the page's meters need the mix made channel by channel)
             self.seek(self.pos)
+
+    def sync_picture_size(self):
+        """On the 聲音 page the picture is drawn for its small view alone, or not at all while that is hidden
+        (Worker.set_small); fullscreen and the editor get theirs as ever."""
+        if getattr(self, "player", None) is None:
+            return
+        small = self.audio_page.picture_width() if self.audio_page_open() and not self.fullscreen else None
+        self.player.worker.set_small(small)
 
     def snapshot(self, resolve=True, typing=True):
         """A private copy of the open level for the renderer thread, counted in the editor's
@@ -6285,7 +6294,8 @@ class MainWindow(QMainWindow):
         if self.preview_lock.on:                         # (one that was on its way as the lock went on: not shown)
             self.after_frame(None, pos)
             return
-        self.preview.show_image(img)
+        if self.player.worker.small is None:             # (one drawn for the 聲音 page's small view: not the editor's)
+            self.preview.show_image(img)
         self.after_frame(img, pos)
 
     def on_skipped(self, pos):
@@ -6558,6 +6568,7 @@ class MainWindow(QMainWindow):
         fs.set_position(self.pos, self.length, self.fps)
         fs.set_playing(self.playing)
         self.fullscreen = fs
+        self.sync_picture_size()                     # (from the 聲音 page: whole pictures again)
         fs.present()
         if fs.isWindow() and fs.screen() == self.screen():
             self.setUpdatesEnabled(False)            # (all of it is covered; painted behind the fullscreen window, pictures came in bunches)
@@ -6566,6 +6577,7 @@ class MainWindow(QMainWindow):
         fs, self.fullscreen = self.fullscreen, None
         self.setUpdatesEnabled(True)
         self.set_render_width("full", 0)
+        self.sync_picture_size()
         if fs is not None:
             # (closed from its own closeEvent, or from the double click on its canvas: dropping the last reference here deleted the window
             # - and the canvas - under the code that was still running in them, which ends the program on Android; deleted a turn later)

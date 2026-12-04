@@ -21,6 +21,9 @@ the clock runs that much faster or slower, pictures that cannot keep up are skip
 and the sound is made to fit: at its own pitch with 保持音高 (set_keep_pitch, stretch.py), else
 resampled, its pitch following like a tape (speed_pcm).
 
+聲音頁 (set_small): its small picture is all that shows, so pictures are drawn at its size and sent as images - no
+texture, nothing of the project's size drawn, uploaded or read back - and none at all while it is hidden.
+
 預覽鎖定 (set_locked, previewlock.py): no picture is computed - none drawn, none read ahead, none kept - while
 playing, the sound and the playhead go on (skipped says where it is); unlocked, the frame there is drawn at once.
 While a video is exported (set_exporting) the same holds, and the RAM preview is off and emptied.
@@ -174,6 +177,7 @@ class Worker(QObject):
         self.side_busy = False
         self.locked = False         # 預覽鎖定: no picture is computed
         self.exporting = False      # a video is being exported: no picture is computed, none kept
+        self.small = None           # only a small view shows the picture (set_small): its width in px, 0: nothing does
 
     # called from the UI thread -----------------------------------------------------------
     def set_view(self, view, cache_dir):
@@ -302,9 +306,23 @@ class Worker(QObject):
                     self.want = self.pos
             self.cv.notify()
 
+    def set_small(self, w):
+        """All that shows the picture is a small view (the 聲音 page's): frames are drawn w px wide, as images - or not
+        at all (w 0: nothing shows them). None: as usual again. A stopped picture is redrawn at once."""
+        w = None if w is None else 0 if w <= 0 else max(MIN_W, int(w))
+        with self.cv:
+            if w == self.small:
+                return
+            self.small = w
+            if w != 0:
+                self.fill_pending = True
+                if not self.playing and self.view is not None and self.want is None:
+                    self.want = self.pos
+            self.cv.notify()
+
     def frozen(self):
         """Whether no picture is to be computed now."""
-        return self.locked or self.exporting
+        return self.locked or self.exporting or self.small == 0
 
     def user_input(self):
         """The mouse or a key is at work: drawing ahead holds off (it takes the interpreter's lock for most of each
@@ -603,12 +621,15 @@ class Worker(QObject):
 
     def _geometry(self):
         """(w, h, margin, region) a frame is drawn at now; sets self.big (the canvas is drawn by part)."""
-        v = self.view
-        w = max(2, round(v["width"] * self.quality)) if self.quality else max(2, min(self.render_w, v["width"]))
-        if not self.quality:
-            w = max(2, round(w * (self.play_scale if self.playing else PLAY_SCALES[-1] if self.rough else 1.0)))
+        v, small = self.view, self.small
+        if small:                                       # (the small view's own size, whatever 預覽畫質 says)
+            w, margin = max(2, min(small, v["width"])), 0.0
+        else:
+            w = max(2, round(v["width"] * self.quality)) if self.quality else max(2, min(self.render_w, v["width"]))
+            if not self.quality:
+                w = max(2, round(w * (self.play_scale if self.playing else PLAY_SCALES[-1] if self.rough else 1.0)))
+            margin = self.overflow
         h = max(2, round(w * v["height"] / v["width"]))
-        margin = self.overflow
         try:
             limit = int(self.renderer.gl.ctx.info["GL_MAX_TEXTURE_SIZE"])       # (a picture wider than the card's textures cannot be drawn: a compound of another, huge, size)
         except Exception:
@@ -642,7 +663,7 @@ class Worker(QObject):
         return (w, h, margin, isinstance(self.renderer, glrender.GLRenderer))
 
     def _shared(self):
-        return sharedgl.ENABLED and getattr(getattr(self.renderer, "gl", None), "shared", False)
+        return sharedgl.ENABLED and not self.small and getattr(getattr(self.renderer, "gl", None), "shared", False)
 
     def _skip(self, pos):
         """In place of _show while nothing is to be computed: only where the playhead is is told. What was kept may

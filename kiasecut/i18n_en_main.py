@@ -217,4 +217,13 @@ TEXTS = {
     "關閉（視窗選單可以再打開）": "Close (reopen from the Window menu)",
     "拖分頁：只拿出這一頁；拖分頁旁的空白：整組一起移動": "Drag a tab to take out one page; drag the space beside the tabs to move the group",
     "拖這裡移動整組（拖進主視窗：整組放回去）": "Drag here to move the group (into the main window to dock it back)",
+    "新增分頁": "New tab",
+    "新分頁": "New tab",
+    "選擇要在此分頁開啟的時間線或複合片段": "Pick a timeline or compound to open in this tab",
+    "關閉這個分頁": "Close this tab",
+    "關閉分頁": "Close tab",
+    "播放入出點區段": "Play in-to-out range",
+    "時間軸縮放至整個專案": "Zoom timeline to whole project",
+    "播放速度：{rate}×": "Playback speed: {rate}×",
+    "請先設定入點或出點": "Set an in or out point first",
 }

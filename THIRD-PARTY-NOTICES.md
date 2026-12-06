@@ -22,6 +22,8 @@ KiaseCut 本身是 GPL-3.0-or-later（見 `LICENSE`）。這份清單列出打�
 | Breeze icons (`kiasecut/look/icons/`, KDE) | 6.30 | LGPL-3.0-or-later | `LICENSES/LGPL-3.0-or-later.txt` |
 | Shaders from Blender (`kiasecut/filters/`) | 5.2 | GPL-2.0-or-later / CC0 (Blender Studio assets) | `LICENSES/GPL-2.0-or-later.txt`, `LICENSES/CC0-1.0.txt` |
 | Hack Nerd Font Regular (`kiasecut/look/fonts/`, the start-up picture's text) | Hack 3.003, Nerd Fonts 3.4.0 | MIT AND Bitstream-Vera (Hack), OFL-1.1 (the patched font) | `LICENSES/third-party/HackNerdFont-LICENSE.txt` |
+| GenRyu Font (源流明體; only its letters drawn into the start-up pictures, not shipped as a font file) | ButTaiwan, from Adobe's Source Han Serif | OFL-1.1 | `LICENSES/third-party/GenRyu-LICENSE.txt` |
+| GenSeki Font (源石明體; not used yet, listed in the README) | ButTaiwan, from Adobe's Source Han Serif | OFL-1.1 | `LICENSES/third-party/GenSeki-LICENSE.txt` |
 | KiaseCut's hand-drawn logo, icons, demo pictures | — | CC-BY-4.0, © 2026 KIASENOLO | `LICENSES/CC-BY-4.0.txt` |
 | Start-up pictures (`images/boot-up/01.png`, `03.png`–`05.png`) | KIASENOLO | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
 | Start-up picture (`images/boot-up/02.png`) | KIASENOLO (composition); spidermonkey20000 (artwork, used with permission) | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |

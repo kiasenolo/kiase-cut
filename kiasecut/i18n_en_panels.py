@@ -708,9 +708,10 @@ TEXTS = {
     "{where}：按一下選取，按兩下進入編輯": "{where}: click to select, double-click to edit",
     "資料夾：把複合片段拖進來整理；按兩下展開": "Folder: drag compounds in to organize them; double-click to open",
     "新增複合片段": "New compound",
-    "空白的複合片段，建立後直接進入編輯；拖到時間軸上使用": "A blank compound, opened for editing at once; drag onto the timeline to use",
+    "新增一條時間線（在新的分頁開啟；也可以拖進其他時間線裡）": "A new timeline (opened in a new tab; can also be dragged into other timelines)",
+    "空白的複合片段，建立後在新的分頁開啟；拖到時間軸上使用": "A blank compound, opened in a new tab; drag onto the timeline to use",
     "新增靜態複合片段": "New still compound",
-    "空白的靜態片段（像圖片，只顯示第一幀），建立後直接進入編輯": "A blank still clip (like a picture; only the first frame shows), opened for editing at once",
+    "空白的靜態片段（像圖片，只顯示第一幀），建立後在新的分頁開啟": "A blank still clip (like a picture; only the first frame shows), opened in a new tab",
     "新增元件": "New component",
     "空白的元件：帶參數的複合片段，每個使用它的片段可以設定自己的文字、顏色、圖片和顯示開關":
         "A blank component: a compound with parameters; each clip using it can set its own text, colors, pictures and show switches",

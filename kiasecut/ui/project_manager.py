@@ -99,25 +99,9 @@ def label(path):
 
 
 def folder_card(up=False):
-    """The picture of a folder card (up: the way back to the folder above)."""
-    pix = QPixmap(CARD)
-    pix.fill(Qt.transparent)
-    p = QPainter(pix)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(Qt.NoPen)
-    w, h = CARD.width(), CARD.height()
-    p.setBrush(QColor("#3a3a40" if up else "#c9a227"))
-    p.drawRoundedRect(w * 0.28, h * 0.18, w * 0.2, h * 0.16, 6, 6)          # the tab
-    p.setBrush(QColor("#2e2e33" if up else "#e0b93a"))
-    p.drawRoundedRect(w * 0.28, h * 0.26, w * 0.44, h * 0.56, 8, 8)
-    if up:
-        p.setPen(QColor("#ffffff"))
-        f = p.font()
-        f.setPixelSize(34)
-        p.setFont(f)
-        p.drawText(pix.rect().adjusted(0, h * 0.1, 0, 0), Qt.AlignCenter, "↑")
-    p.end()
-    return pix
+    """The picture of a folder card (up: the way back to the folder above): look/glyphs/folder-card[-up].svg."""
+    from .icons import picture
+    return picture("folder-card-up" if up else "folder-card", CARD.width(), CARD.height())
 
 
 class Cards(QListWidget):

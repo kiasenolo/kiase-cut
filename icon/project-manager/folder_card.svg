@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg width="240" height="135" viewBox="0 0 240 135" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g>
+    <g transform="translate(67 27)">
+      <path d="M0 8L7 0L55 0L62 8L62 75L0 75L0 8Z" fill="#BABABA" fill-rule="evenodd" />
+      <path d="M0 7L7 0L99 0L106 7L106 75L0 75L0 7Z" fill="#5C5C5C" fill-rule="evenodd" transform="translate(0 8)" />
+    </g>
+  </g>
+</svg>

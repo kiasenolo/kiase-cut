@@ -27,6 +27,17 @@ def _glyph(name):
     return _svg[name]
 
 
+def picture(name, width, height):
+    """look/glyphs/<name>.svg as it is drawn (its own colours; a picture, not an ink glyph), at width x height."""
+    pm = QPixmap(width, height)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    QSvgRenderer(os.path.join(GLYPHS, name + ".svg")).render(p, QRectF(0, 0, width, height))
+    p.end()
+    return pm
+
+
 def _draw_glyph(p, text, ink, size):
     """The glyph over (0, 0, size, size); its white is the ink, a QColor (what lies out of the board is cut, as the board does)."""
     p.save()

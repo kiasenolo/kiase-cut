@@ -1,6 +1,6 @@
 # images/
 
-The pictures drawn by hand (in Lunacy: `../images.free`) that the wiki's demos are made from
+The pictures drawn by hand (in Lunacy: `images.free` here) that the wiki's demos are made from
 (`tools/make_wiki_demos.py` reads `example-wiki-<name>.png`; the filter thumbnails are made over `example-filter.png`), and
 `image-not-found.png`, which the preview and exports show in place of a picture or video whose file is missing.
 

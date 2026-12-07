@@ -308,7 +308,7 @@ the first commit on. It comes with no warranty.
 The exception is what KIASENOLO drew by hand: the logo and the pictures for the wiki's demos
 (`images/`, except `images/boot-up/`), the interface's icons (`kiasecut/look/glyphs/`, the arrows
 `kiasecut/look/arrow-*.svg` and `partial.svg`; their sources in `icon/`) and the Lunacy documents they are drawn in
-(`images.free`, `icons.free`). The demo pictures the program makes from them
+(`images/images.free`, `icon/icons.free`). The demo pictures the program makes from them
 (`kiasecut/wikibuild.py`, in the user's cache folder, not in the repository) are theirs too.
 They are © 2026 KIASENOLO under CC BY 4.0 (`LICENSES/CC-BY-4.0.txt`): use, change and share them,
 also commercially, with credit to "KIASENOLO". `REUSE.toml` says it for each file.

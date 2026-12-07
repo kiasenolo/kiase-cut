@@ -1,0 +1,94 @@
+"""The curve editor's split view (分行): one row per parameter with its own axis, a speed graph under each."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from kiasecut.ui.curve_editor import CurveCanvas, CurveEditor  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+S = 1_000_000
+
+
+def spec(label, v1, factor=1.0):
+    return {"label": label, "factor": factor, "static": 0.0,
+            "keys": [[0, 0.0, 0, 0, 0, 0], [2 * S, v1, 0, 0, 0, 0]]}
+
+
+class LaneTests(unittest.TestCase):
+    def setUp(self):
+        self.cv = CurveCanvas()
+        self.cv.resize(800, 500)
+        self.cv.set_curves([spec("a", 100.0), spec("b", 5.0)], 2 * S, 30.0, 0)
+
+    def test_each_curve_gets_its_own_row(self):
+        self.cv.set_lanes(True)
+        a, b = self.cv.vrect(0), self.cv.vrect(1)
+        self.assertGreaterEqual(b[0], a[0] + a[1])
+        # the end keys of both curves sit at the same height in their own row (both are normalised)
+        k0, k1 = self.cv.key_point(0, 1), self.cv.key_point(1, 1)
+        self.assertAlmostEqual(k0.y() - a[0], k1.y() - b[0], places=3)
+        self.assertEqual(self.cv.lane_at(k1.y()), 1)
+
+    def test_drag_in_a_row_moves_only_its_key(self):
+        self.cv.set_lanes(True)
+        k = self.cv.key_point(1, 1)
+        got = []
+        self.cv.keysCommitted.connect(got.append)
+        self.cv.wrapping = False
+        QTest.mousePress(self.cv, Qt.LeftButton, Qt.NoModifier, QPoint(int(k.x()), int(k.y())))
+        QTest.mouseMove(self.cv, QPoint(int(k.x()), int(k.y()) + 20))
+        QTest.mouseRelease(self.cv, Qt.LeftButton, Qt.NoModifier, QPoint(int(k.x()), int(k.y()) + 20))
+        self.assertTrue(got)
+        self.assertEqual([ci for ci, _ in got[-1]], [1])
+        self.assertLess(self.cv.curves[1]["keys"][1][1], 5.0)
+        self.assertEqual(self.cv.curves[0]["keys"][1][1], 100.0)
+
+    def test_speed_rows_and_back(self):
+        self.cv.set_lanes(True)
+        self.cv.set_speed(True)
+        sp = self.cv._curve_paths()[3]
+        self.assertEqual(len(sp), 2)
+        self.assertIsNotNone(sp[0])
+        self.assertGreater(self.cv.srect(0)[1], 0)
+        self.cv.set_lanes(False)
+        self.assertFalse(self.cv.speed)
+        self.assertTrue(self.cv.normalize)
+
+    def test_normalize_choice_comes_back(self):
+        self.cv.set_normalize(False)
+        self.cv.set_lanes(True)
+        self.cv.set_lanes(False)
+        self.assertFalse(self.cv.normalize)
+
+    def test_many_rows_scroll(self):
+        self.cv.set_curves([spec(str(i), 1.0) for i in range(8)], 2 * S, 30.0, 0)
+        self.cv.set_lanes(True)
+        self.cv.lane_scroll = 1e9
+        self.cv.clamp_scroll()
+        self.assertGreater(self.cv.lane_scroll, 0)
+        self.cv.grab()                                     # paints
+
+
+class EditorTests(unittest.TestCase):
+    def test_buttons(self):
+        ed = CurveEditor()
+        self.assertFalse(ed.speed_btn.isEnabledTo(ed))
+        ed.rows_btn.setChecked(True)
+        self.assertTrue(ed.canvas.lanes)
+        self.assertFalse(ed.norm.isEnabledTo(ed))
+        self.assertTrue(ed.speed_btn.isEnabledTo(ed))
+        ed.speed_btn.setChecked(True)
+        ed.rows_btn.setChecked(False)
+        self.assertFalse(ed.speed_btn.isChecked())
+        self.assertTrue(ed.norm.isEnabledTo(ed))
+
+
+if __name__ == "__main__":
+    unittest.main()

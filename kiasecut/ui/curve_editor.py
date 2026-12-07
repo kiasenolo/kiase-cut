@@ -47,6 +47,7 @@ CHANNEL_COLORS = ("#ff5a5a", "#5ad65a", "#5a8cff")
 CURVE_COLORS = ("#2fd6c8", "#ff9f43", "#c38bff", "#7bd65a", "#ff6b9a", "#f4d35e", "#5aa9ff", "#e0e0e0")
 PRESETS = (("線性", (0.0, 0.0, 1.0, 1.0)), ("緩入", (0.42, 0.0, 1.0, 1.0)), ("緩出", (0.0, 0.0, 0.58, 1.0)),
            ("緩入緩出", (0.42, 0.0, 0.58, 1.0)), ("回彈", (0.34, 1.56, 0.64, 1.0)))
+LANE_MIN = 96                     # least height (px) of one parameter's row in the split view (分行)
 MAX_HANDLES = 16                  # handles are drawn for at most this many selected keys
 
 
@@ -132,6 +133,10 @@ class CurveCanvas(QWidget):
         self.drag = None
         self.band = None
         self.normalize = True
+        self.lanes = False           # 分行: every curve in a row of its own, as in Premiere's effect controls
+        self.speed = False           # 速度: a speed graph under each row (lanes only)
+        self.lane_scroll = 0.0
+        self._norm_saved = True
         self.t0, self.t1 = 0.0, 1.0  # visible time (us)
         self.vrange = (0.0, 1.0)     # visible plot values
         self.ranges = []             # per curve (lo, hi) for normalising
@@ -227,13 +232,61 @@ class CurveCanvas(QWidget):
     def t_of(self, x):
         return self.t0 + (x - self.L) / max(1, self.width() - self.L - self.R) * (self.t1 - self.t0)
 
-    def y(self, p):
-        lo, hi = self.vrange
-        return self.T + (hi - p) / (hi - lo) * (self.height() - self.T - self.B)
+    def _block(self):
+        """Height of one parameter's row in the split view, and the part of it the value graph takes."""
+        n = max(1, len(self.curves))
+        bh = max(LANE_MIN * (1.5 if self.speed else 1.0), (self.height() - self.T - self.B) / n)
+        return bh, bh * (0.6 if self.speed else 1.0)
 
-    def p_of(self, y):
+    def vrect(self, ci):
+        """(top, height) of curve ci's value graph: the whole plot unless the view is split into rows."""
+        if not self.lanes:
+            return self.T, self.height() - self.T - self.B
+        bh, vh = self._block()
+        return self.T + ci * bh - self.lane_scroll, vh
+
+    def srect(self, ci):
+        bh, vh = self._block()
+        return self.T + ci * bh - self.lane_scroll + vh, bh - vh
+
+    def lane_at(self, y):
+        """The curve whose row holds height y (the nearest one outside)."""
+        bh, _ = self._block()
+        return min(max(int((y - self.T + self.lane_scroll) // bh), 0), max(0, len(self.curves) - 1))
+
+    def clamp_scroll(self):
+        bh, _ = self._block()
+        self.lane_scroll = min(max(self.lane_scroll, 0.0),
+                               max(0.0, len(self.curves) * bh - (self.height() - self.T - self.B)))
+
+    def set_lanes(self, on):
+        if on == self.lanes:
+            return
+        if on:
+            self._norm_saved = self.normalize           # (every row has its own axis: curves are normalised)
+            self.normalize = True
+        else:
+            self.normalize = self._norm_saved
+            self.speed = False
+        self.lanes = on
+        self.lane_scroll = 0.0
+        self.fit()
+
+    def set_speed(self, on):
+        self.speed = on and self.lanes
+        self.clamp_scroll()
+        self._paths = None
+        self.update()
+
+    def y(self, p, ci=0):
         lo, hi = self.vrange
-        return hi - (y - self.T) / max(1, self.height() - self.T - self.B) * (hi - lo)
+        top, h = self.vrect(ci)
+        return top + (hi - p) / (hi - lo) * h
+
+    def p_of(self, y, ci=0):
+        lo, hi = self.vrange
+        top, h = self.vrect(ci)
+        return hi - (y - top) / max(1, h) * (hi - lo)
 
     def snap_t(self, t):
         step = US / self.fps
@@ -245,7 +298,7 @@ class CurveCanvas(QWidget):
 
     def key_point(self, ci, i):
         k = self.curves[ci]["keys"][i]
-        return QPointF(self.x(k[0]), self.y(self.pv(ci, self._kv(k))))
+        return QPointF(self.x(k[0]), self.y(self.pv(ci, self._kv(k)), ci))
 
     def _handle_points(self, ci, i):
         """[(side, point)] for key i of curve ci: 'r' towards the next key, 'l' the previous."""
@@ -255,9 +308,9 @@ class CurveCanvas(QWidget):
         dv = (lambda d: 0) if c["color"] else (lambda d: d)
         base = self._kv(k)
         if i + 1 < len(keys) and (k[4] or dv(k[5])):            # zero-length handles: linear, not shown
-            out.append(("r", QPointF(self.x(k[0] + k[4]), self.y(self.pv(ci, base + dv(k[5]))))))
+            out.append(("r", QPointF(self.x(k[0] + k[4]), self.y(self.pv(ci, base + dv(k[5])), ci))))
         if i > 0 and (k[2] or dv(k[3])):
-            out.append(("l", QPointF(self.x(k[0] + k[2]), self.y(self.pv(ci, base + dv(k[3]))))))
+            out.append(("l", QPointF(self.x(k[0] + k[2]), self.y(self.pv(ci, base + dv(k[3])), ci))))
         return out
 
     def _shown_handles(self):
@@ -281,15 +334,41 @@ class CurveCanvas(QWidget):
                 for ch in chans:
                     path = QPainterPath()
                     for i, (xx, val) in enumerate(zip(xs, vals)):
-                        pt = QPointF(xx, self.y(self.pv(ci, val[ch] if ch is not None else val)))
+                        pt = QPointF(xx, self.y(self.pv(ci, val[ch] if ch is not None else val), ci))
                         path.moveTo(pt) if i == 0 else path.lineTo(pt)
                     paths.append((ch, path))
             out.append(paths)
-        self._paths = (area_w, self.height(), out)
+        speeds = []
+        if self.lanes and self.speed:
+            for ci, c in enumerate(self.curves):
+                speeds.append(self._speed_path(ci, a, b, n) if n and not c["color"] else None)
+        self._paths = (area_w, self.height(), out, speeds)
         return self._paths
+
+    def _speed_path(self, ci, a, b, n):
+        """(path, lo, hi) of curve ci's speed (its units per second) over a..b in n steps, drawn in its speed row."""
+        f = self.curves[ci]["factor"]
+        step = (b - a) / n
+        try:
+            v = [float(self.value_at(ci, a + step * i)) * f for i in range(-1, n + 2)]
+        except (TypeError, ValueError):
+            return None
+        sp = [(v[i + 2] - v[i]) / (2 * step / US) for i in range(n + 1)]
+        lo, hi = min(sp + [0.0]), max(sp + [0.0])
+        if hi - lo < 1e-9:
+            hi = lo + 1.0
+        pad = (hi - lo) * 0.1
+        lo, hi = lo - pad, hi + pad
+        top, h = self.srect(ci)
+        path = QPainterPath()
+        for i, x in enumerate(sp):
+            pt = QPointF(self.x(a + step * i), top + (hi - x) / (hi - lo) * h)
+            path.moveTo(pt) if i == 0 else path.lineTo(pt)
+        return path, lo, hi, top + hi / (hi - lo) * h
 
     def resizeEvent(self, e):
         self._paths = None
+        self.clamp_scroll()
         super().resizeEvent(e)
 
     def paintEvent(self, _):
@@ -308,7 +387,10 @@ class CurveCanvas(QWidget):
                     p.fillRect(QRectF(xa, self.T, xb - xa, area.height()), QColor("#141417"))
         # value grid
         lo, hi = self.vrange
-        if self.normalize:
+        if self.lanes:
+            self._paint_lanes(p, area)
+            grid = []
+        elif self.normalize:
             grid = [(v / 4, f"{v * 25}%") for v in range(-1, 6)]
         else:
             step = 10 ** math.floor(math.log10(max((hi - lo) / 4, 1e-9)))
@@ -339,35 +421,18 @@ class CurveCanvas(QWidget):
             t += ts
         p.save()
         p.setClipRect(area)
-        # curves
-        for ci, paths in enumerate(self._curve_paths()[2]):
-            for ch, path in paths:
-                col = CHANNEL_COLORS[ch] if ch is not None else self.curves[ci]["pen"]
-                p.setPen(QPen(QColor(col), 2 if ch is None else 1.5))
-                p.drawPath(path)
-        # handles of selected keys
-        for ci, i in self._shown_handles():
-            kp = self.key_point(ci, i)
-            for _side, hp in self._handle_points(ci, i):
-                p.setPen(QPen(theme.q("warning"), 1))
-                p.drawLine(kp, hp)
-                p.setBrush(theme.q("warning"))
-                p.drawEllipse(hp, 4.5, 4.5)
-        # keys
-        r = 6
-        for ci, c in enumerate(self.curves):
-            for i in range(len(c["keys"])):
-                pt = self.key_point(ci, i)
-                on = (ci, i) in self.sel
-                p.setPen(QPen(QColor("#ffffff") if on else QColor(c["pen"]), 1.5))
-                p.setBrush(theme.q("warning") if on else QColor("#26262b"))
-                p.drawPolygon(QPolygonF([pt + QPointF(0, -r), pt + QPointF(r, 0), pt + QPointF(0, r), pt + QPointF(-r, 0)]))
-                if i in self.linked.get(ci, ()):            # changes with other clips' keys (批量)
-                    q = r + 4
-                    p.setPen(QPen(QColor("#5ad6ff"), 1.5))
-                    p.setBrush(Qt.NoBrush)
-                    p.drawPolygon(QPolygonF([pt + QPointF(0, -q), pt + QPointF(q, 0), pt + QPointF(0, q),
-                                             pt + QPointF(-q, 0)]))
+        if self.lanes:
+            for ci in range(len(self.curves)):
+                top, vh = self.vrect(ci)
+                if top + vh < self.T or top > h - self.B:
+                    continue
+                p.setClipRect(area.intersected(QRectF(self.L, top, area.width(), vh)))
+                self._paint_curves(p, ci)
+            p.setClipRect(area)
+            if self.speed:
+                self._paint_speeds(p, area)
+        else:
+            self._paint_curves(p, None)
         if self.band is not None:
             p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
             p.setBrush(QColor(255, 255, 255, 35))
@@ -383,6 +448,89 @@ class CurveCanvas(QWidget):
         elif not any(c["keys"] for c in self.curves):
             p.setPen(QColor("#9a9aa0"))
             p.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, tr("沒有關鍵幀：在曲線區雙擊，或按「在播放頭新增」"))
+
+    def _paint_curves(self, p, only):
+        """The curves, the handles of selected keys and the keys of curve `only` (all of them if None)."""
+        paths = self._curve_paths()[2]
+        for ci, cps in enumerate(paths):
+            if only is not None and ci != only:
+                continue
+            for ch, path in cps:
+                col = CHANNEL_COLORS[ch] if ch is not None else self.curves[ci]["pen"]
+                p.setPen(QPen(QColor(col), 2 if ch is None else 1.5))
+                p.drawPath(path)
+        for ci, i in self._shown_handles():
+            if only is not None and ci != only:
+                continue
+            kp = self.key_point(ci, i)
+            for _side, hp in self._handle_points(ci, i):
+                p.setPen(QPen(theme.q("warning"), 1))
+                p.drawLine(kp, hp)
+                p.setBrush(theme.q("warning"))
+                p.drawEllipse(hp, 4.5, 4.5)
+        r = 6
+        for ci, c in enumerate(self.curves):
+            if only is not None and ci != only:
+                continue
+            for i in range(len(c["keys"])):
+                pt = self.key_point(ci, i)
+                on = (ci, i) in self.sel
+                p.setPen(QPen(QColor("#ffffff") if on else QColor(c["pen"]), 1.5))
+                p.setBrush(theme.q("warning") if on else QColor("#26262b"))
+                p.drawPolygon(QPolygonF([pt + QPointF(0, -r), pt + QPointF(r, 0), pt + QPointF(0, r), pt + QPointF(-r, 0)]))
+                if i in self.linked.get(ci, ()):            # changes with other clips' keys (批量)
+                    q = r + 4
+                    p.setPen(QPen(QColor("#5ad6ff"), 1.5))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawPolygon(QPolygonF([pt + QPointF(0, -q), pt + QPointF(q, 0), pt + QPointF(0, q),
+                                             pt + QPointF(-q, 0)]))
+
+    def _paint_lanes(self, p, area):
+        """The rows of the split view: a background, 0 / 100 % lines and the real values at its ends, the name."""
+        w = self.width()
+        for ci, c in enumerate(self.curves):
+            top, vh = self.vrect(ci)
+            bh, _ = self._block()
+            if top + bh < self.T or top > self.height() - self.B:
+                continue
+            p.save()
+            p.setClipRect(area)
+            p.fillRect(QRectF(self.L, top, area.width(), vh), QColor("#1f1f24"))
+            lo, hi = self.ranges[ci] if ci < len(self.ranges) else (0.0, 1.0)
+            for frac in (0.0, 1.0):
+                yy = self.y(frac, ci)
+                p.setPen(QColor("#33333a"))
+                p.drawLine(QPointF(self.L, yy), QPointF(w - self.R, yy))
+                if not c["color"] and top - 4 <= yy <= top + vh + 4:
+                    p.setPen(QColor("#8a8a90"))
+                    p.drawText(QRectF(0, yy - 8, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter,
+                               f"{(lo + frac * (hi - lo)) * c['factor']:.4g}")
+            p.setPen(QColor(c["pen"]))
+            p.drawText(QRectF(self.L + 6, top + 2, area.width() - 12, 16), Qt.AlignLeft | Qt.AlignVCenter, c["label"])
+            p.setPen(QPen(QColor("#4a4a52"), 1))
+            p.drawLine(QPointF(self.L, top + bh - 0.5), QPointF(w - self.R, top + bh - 0.5))
+            p.restore()
+
+    def _paint_speeds(self, p, area):
+        w = self.width()
+        speeds = self._curve_paths()[3]
+        for ci, sp in enumerate(speeds):
+            top, sh = self.srect(ci)
+            if top + sh < self.T or top > self.height() - self.B:
+                continue
+            p.save()
+            p.setClipRect(area.intersected(QRectF(self.L, top, area.width(), sh)))
+            p.fillRect(QRectF(self.L, top, area.width(), sh), QColor("#18181c"))
+            if sp is not None:
+                path, lo, hi, zero = sp
+                p.setPen(QColor("#4a4a52"))
+                p.drawLine(QPointF(self.L, zero), QPointF(w - self.R, zero))
+                p.setPen(QPen(QColor(self.curves[ci]["pen"]), 1.5))
+                p.drawPath(path)
+                p.setPen(QColor("#8a8a90"))
+                p.drawText(QRectF(0, top, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{hi:.3g}")
+                p.drawText(QRectF(0, top + sh - 16, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{lo:.3g}")
+            p.restore()
 
     # -- mouse ------------------------------------------------------------------------------------
     def _hit(self, pos):
@@ -420,11 +568,15 @@ class CurveCanvas(QWidget):
                 hi = min(hi, keys[i + 1][0] - frame - t)
         return lo, hi
 
+    def _ph(self):
+        """Pixels the visible value range spans (one row in the split view)."""
+        return max(1, self.vrect(0)[1])
+
     def _glide_pan(self, dx, dy):
         """The view goes on after a middle-button drag by the pixels the pointer would have moved it."""
         dt = dx / max(1, self.width() - self.L - self.R) * (self.t1 - self.t0)
         lo, hi = self.vrange
-        dv = dy / max(1, self.height() - self.T - self.B) * (hi - lo)
+        dv = dy / self._ph() * (hi - lo)
         self.t0, self.t1 = self.t0 - dt, self.t1 - dt
         self.vrange = (lo + dv, hi + dv)
         self._paths = None
@@ -436,7 +588,7 @@ class CurveCanvas(QWidget):
         if e.button() == Qt.MiddleButton:                    # Ctrl: zoom, else move the view
             zoom = bool(e.modifiers() & Qt.ControlModifier)
             self.drag = {"kind": "zoom" if zoom else "pan", "pos": pos, "t0": self.t0, "t1": self.t1,
-                         "v": self.vrange, "at": (self.t_of(pos.x()), self.p_of(pos.y()))}
+                         "v": self.vrange, "at": (self.t_of(pos.x()), self.p_of(pos.y(), self.lane_at(pos.y())))}
             return
         if e.button() != Qt.LeftButton:
             return
@@ -472,11 +624,11 @@ class CurveCanvas(QWidget):
         if dx:
             k = dx / w * (self.t1 - self.t0)
             self.t0, self.t1 = self.t0 + k, self.t1 + k
-        if dy:
+        if dy and not self.lanes:
             lo, hi = self.vrange
             k = dy / h * (hi - lo)
             self.vrange = (lo - k, hi - k)
-        if dx or dy:
+        if dx or (dy and not self.lanes):
             self._paths = None
 
     def mouseMoveEvent(self, e):
@@ -494,7 +646,7 @@ class CurveCanvas(QWidget):
         if d["kind"] == "pan":
             dt = (pos.x() - d["pos"].x()) / max(1, self.width() - self.L - self.R) * (d["t1"] - d["t0"])
             lo, hi = d["v"]
-            dv = (pos.y() - d["pos"].y()) / max(1, self.height() - self.T - self.B) * (hi - lo)
+            dv = (pos.y() - d["pos"].y()) / self._ph() * (hi - lo)
             self.t0, self.t1 = d["t0"] - dt, d["t1"] - dt
             self.vrange = (lo + dv, hi + dv)
             self._paths = None
@@ -533,7 +685,8 @@ class CurveCanvas(QWidget):
             dt = round((self.t_of(pos.x()) - self.t_of(d["pos"].x())) / frame) * frame
             lo, hi = d["bounds"]
             dt = min(max(dt, lo), hi)
-            dp = self.p_of(pos.y()) - self.p_of(d["pos"].y())
+            rc = d["ref"][0]
+            dp = self.p_of(pos.y(), rc) - self.p_of(d["pos"].y(), rc)
             if e.modifiers() & Qt.ShiftModifier:           # Shift: along the time only (the values stay)
                 dp = 0.0
             elif e.modifiers() & Qt.AltModifier:           # Alt: along the values only (the times stay)
@@ -549,7 +702,7 @@ class CurveCanvas(QWidget):
             c = self.curves[ci]
             keys, k = c["keys"], c["keys"][d["ref"][1]]
             t = min(max(self.t_of(pos.x()), 0), self.duration)
-            v = self.vv(ci, self.p_of(pos.y()))
+            v = self.vv(ci, self.p_of(pos.y(), ci))
             right = d["side"] == "r"
             dt, dv = t - k[0], v - k[1]
             if e.modifiers() & Qt.ShiftModifier:          # Shift: one direction only - whichever way it has gone further
@@ -609,12 +762,13 @@ class CurveCanvas(QWidget):
         pos = e.position()
         t = int(self.snap_t(min(max(self.t_of(pos.x()), 0), self.duration)))
         # the curve passing closest to the click
-        ci = min(range(len(self.curves)),
-                 key=lambda j: abs(self.y(self.pv(j, self._kv([0, self.value_at(j, t)]))) - pos.y()))
+        ci = self.lane_at(pos.y()) if self.lanes else min(
+            range(len(self.curves)),
+            key=lambda j: abs(self.y(self.pv(j, self._kv([0, self.value_at(j, t)]))) - pos.y()))
         c = self.curves[ci]
         if any(abs(k[0] - t) < US / self.fps for k in c["keys"]):
             return
-        v = self.value_at(ci, t) if c["color"] else self.vv(ci, self.p_of(pos.y()))
+        v = self.value_at(ci, t) if c["color"] else self.vv(ci, self.p_of(pos.y(), ci))
         keys = copy.deepcopy(c["keys"])
         keys.append([t, v, 0.0, 0.0, 0.0, 0.0])
         keys.sort(key=lambda k: k[0])
@@ -629,22 +783,26 @@ class CurveCanvas(QWidget):
         if mods & (Qt.AltModifier | Qt.ControlModifier):
             f = 0.8 ** wheel.notch(e)
             if mods & Qt.AltModifier:                        # zoom values around the mouse
-                a = self.p_of(pos.y())
+                a = self.p_of(pos.y(), self.lane_at(pos.y()))
                 lo, hi = self.vrange
                 self.vrange = (a - (a - lo) * f, a + (hi - a) * f)
             else:                                            # Ctrl: zoom time around the mouse
                 self.zoom_time(f, pos.x())
         else:                                                # a notch: a tenth of the view
-            pw, ph = max(1, self.width() - self.L - self.R), max(1, self.height() - self.T - self.B)
+            pw, ph = max(1, self.width() - self.L - self.R), self._ph()
             shift = mods & Qt.ShiftModifier
             dx, dy = wheel.pixels(e, pw / 10, (pw if shift else ph) / 10)
             if shift:                                        # left / right
                 dx, dy = dy if abs(dy) >= abs(dx) else dx, 0.0
             dt = -dx / pw * (self.t1 - self.t0)              # (a touchpad moves both ways at once)
             self.t0, self.t1 = self.t0 + dt, self.t1 + dt
-            lo, hi = self.vrange
-            dv = dy / ph * (hi - lo)
-            self.vrange = (lo + dv, hi + dv)
+            if self.lanes:                                   # the rows scroll, the values stay
+                self.lane_scroll -= dy
+                self.clamp_scroll()
+            else:
+                lo, hi = self.vrange
+                dv = dy / ph * (hi - lo)
+                self.vrange = (lo + dv, hi + dv)
         self._paths = None
         self.update()
         e.accept()
@@ -734,6 +892,16 @@ class CurveEditor(QWidget):
         only.clicked.connect(self._only_animated)
         fit = QPushButton(tr("全部顯示"))
         fit.clicked.connect(lambda: self.canvas.fit())
+        self.rows_btn = QPushButton(tr("分行"))
+        self.rows_btn.setCheckable(True)
+        self.rows_btn.setToolTip(tr("每個參數一行、各有自己的軸（像 Premiere 的效果控制）；取消則全疊在一起"))
+        self.speed_btn = QPushButton(tr("速度", "curve"))
+        self.speed_btn.setCheckable(True)
+        self.speed_btn.setEnabled(False)
+        self.rows_btn.toggled.connect(self._lanes_toggled)
+        self.speed_btn.toggled.connect(lambda on: self.canvas.set_speed(on))
+        top.addWidget(self.rows_btn)
+        top.addWidget(self.speed_btn)
         top.addWidget(self.norm)
         self.typing = False                 # a value is being typed (set, not moved, on 批量's keys)
         self.batch = QCheckBox(tr("一起修改"))
@@ -820,6 +988,13 @@ class CurveEditor(QWidget):
         self.shown = []              # rows ticked, in list order
         self.links = (0, 0, {})      # (other clips selected, those with alike keys, {(group, key): {key index: n}})
         self.set_clip(None, 0, 60.0)
+
+    def _lanes_toggled(self, on):
+        self.canvas.set_lanes(on)
+        self.norm.setEnabled(not on)               # (every row is normalised on its own)
+        self.speed_btn.setEnabled(on)
+        if not on:
+            self.speed_btn.setChecked(False)
 
     # -- state ------------------------------------------------------------------------------------
     def set_clip(self, c, t, fps):

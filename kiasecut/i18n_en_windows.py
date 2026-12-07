@@ -1486,4 +1486,9 @@ TEXTS = {
     "已經有叫「{new}」的主題": "A theme named \"{new}\" already exists",
     "讀不到主題檔：{exc}": "Cannot read the theme file: {exc}",
     "這個主題檔的版本（{v}）這個程式讀不了": "This program cannot read version {v} of a theme file",
+    "如果它在外接硬碟、網路磁碟或 SSH 掛載上，現在把它插上／掛載起來還來得及。": "If it is on an external drive, a network drive or an SSH mount, there is still time to plug it in or mount it now.",
+    "重試": "Retry",
+    "選擇其他目錄…": "Choose another folder…",
+    "略過": "Skip",
+    "沒有回應": "No answer",
 }

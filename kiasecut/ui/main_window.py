@@ -42,6 +42,7 @@ from . import colorpick
 from .toolbarscroll import ToolbarScroll
 from .colorpick import pick_color, qcolor, rgba
 from .font_dialog import FontMapDialog
+from . import missing_folder
 from .relink_dialog import DONT_OPEN, RelinkDialog
 from . import ask as questions
 from .compounds import PREFIX as COMPOUND_PREFIX, CompoundPanel
@@ -2493,6 +2494,7 @@ class MainWindow(QMainWindow):
         if dlg.exec() != QDialog.Accepted:
             return
         location, name = dlg.values()[:2]
+        location = missing_folder.settle(self, tr("無法建立專案"), location, lambda d: os.makedirs(d, exist_ok=True)) or location
         try:
             os.makedirs(location, exist_ok=True)
             path = workspace.adopt(proj, location, name)
@@ -2634,6 +2636,7 @@ class MainWindow(QMainWindow):
         if dlg.exec() != QDialog.Accepted:
             return False
         location, name = dlg.values()[:2]
+        location = missing_folder.settle(self, tr("無法建立專案"), location, lambda d: os.makedirs(d, exist_ok=True)) or location
         try:
             os.makedirs(location, exist_ok=True)
             self.path = workspace.adopt(self.proj, location, name)
@@ -7714,9 +7717,11 @@ class MainWindow(QMainWindow):
             was = self.ulib.root if self.ulib else None
             if not self.apply_library_root(new):
                 return
+            new_ = self.ulib.root                  # (the folder 選擇其他目錄… chose, if the one asked for was not there)
             if was and self.proj:                  # clips that use Library files follow it
-                library.retarget(self.proj, was, new, True)
-                self.paths_changed([(was, new, True)], "變更 Library 位置")
+                library.retarget(self.proj, was, new_, True)
+                self.paths_changed([(was, new_, True)], "變更 Library 位置")
+            new = new_
             self.statusBar().showMessage(tr("Library 已改為 {new}").format(new=new), 5000)
 
         def failed(msg):
@@ -7728,13 +7733,15 @@ class MainWindow(QMainWindow):
 
     # -- the user's Library -----------------------------------------------------------------------
     def apply_library_root(self, root):
-        root = library.norm(root)
-        try:
-            os.makedirs(root, exist_ok=True)
-            userlib.ensure_layout(root)
-        except OSError as exc:
-            QMessageBox.warning(self, "Library", tr("無法使用這個資料夾：\n{root}\n{exc}").format(root=root, exc=exc))
+        def attempt(folder):
+            os.makedirs(folder, exist_ok=True)
+            userlib.ensure_layout(folder)
+
+        root = missing_folder.settle(self, "Library", library.norm(root), attempt)
+        if root is None:
             return False
+        if root != library.norm(self.library_root()):        # (another folder chosen: it becomes the Library)
+            self.settings().setValue("library_dir", root)
         project.LIBRARY_ROOT = root
         self.ulib = userlib.UserLibrary(root)
         self.ul_prober = userlib.Prober(root)

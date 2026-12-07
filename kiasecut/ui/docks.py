@@ -377,7 +377,7 @@ class DropOverlay(QWidget):
     """Over the main window while panels are dragged (as Kdenlive's and Premiere's drop targets): a cross of five buttons in the group
     under the pointer (above, left, right, below, into its tabs) and one at each edge of the window; the pointer on one lights the place
     the panels go. The strip along an edge of a group docks to that side and the strip along the window's edge at its edge; the
-    middle of a group off the buttons is no target (the panels float where they are dropped)."""
+    middle of a group off the buttons is its tabs; dropped outside the window the panels float where they are."""
     SIZE, GAP, BAND = 36, 4, 20
 
     def __init__(self, win):
@@ -417,6 +417,7 @@ class DropOverlay(QWidget):
         return next((g for g, r in self.rects.items() if r.contains(p)), None)
 
     def update_pointer(self, p):
+        old = (self.target, self.hover)
         self.target = self.group_at(p)
         self.hover = None
         for side, r in self.edges().items():
@@ -427,8 +428,9 @@ class DropOverlay(QWidget):
                 if r.contains(p):
                     self.hover = (zone, self.target)
             if self.hover is None:
-                self.hover = self.band_at(p)
-        self.update()
+                self.hover = self.band_at(p) or ("center", self.target)         # (the middle of a group: its tabs)
+        if old != (self.target, self.hover):
+            self.update()
 
     def band_at(self, p):
         b = self.bound
@@ -782,7 +784,7 @@ class Panels(QObject):
                 self.drop(keys, target, zone.replace("edge-", ""))
             else:
                 g = self.win.mapToGlobal(p)
-                self.layout.float_out(keys, [g.x() - 240, g.y() - 10, 480, 360])        # (over no target: they float there)
+                self.layout.float_out(keys, [g.x() - 240, g.y() - 10, 480, 360])        # (outside the window: they float there)
                 self.rebuild()
 
     def drop(self, keys, target, zone):

@@ -245,7 +245,7 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.pn.layout.root.children[0].panels, ["preview"])
         self.assertEqual(self.pn.groupw[self.pn.layout.root.children[0]].mapTo(self.win, QPoint(0, 0)).x(), 0)
 
-    def test_the_strip_along_a_panels_edge_docks_there_and_the_middle_floats(self):
+    def test_the_strip_along_a_panels_edge_docks_there_and_the_middle_tabs(self):
         title = self.gw("preview").title
         QTest.mousePress(title, Qt.LeftButton, Qt.NoModifier, QPoint(40, 8))
         QTest.mouseMove(title, QPoint(60, 20))
@@ -254,7 +254,7 @@ class PanelTests(unittest.TestCase):
         ov.update_pointer(QPoint(r.left() + r.width() // 2, r.bottom() - 6))
         self.assertEqual(ov.hover[0], "bottom")
         ov.update_pointer(QPoint(r.center().x() - 60, r.center().y() - 60))
-        self.assertIsNone(ov.hover)
+        self.assertEqual(ov.hover, ("center", self.group("inspector")))           # (the middle of a group: its tabs)
         ov.update_pointer(QPoint(5, ov.rects[self.group("library")].center().y()))
         self.assertEqual(ov.hover[0], "edge-left")
         self.pn.end_drag()
@@ -266,7 +266,7 @@ class PanelTests(unittest.TestCase):
         i = self.group("inspector").panels.index("mask")
         at = bar.tabRect(i).center()
         r = self.pn.groupw[self.group("library")]
-        mid = r.mapTo(self.win, QPoint(r.width() // 2 - 70, r.height() // 2 + 90))       # (the middle of the library, off its buttons)
+        mid = QPoint(-60, -60)                                           # (outside the window)
         self._drag(bar, at, bar.mapTo(self.win, at) + QPoint(0, 40), mid)
         self.assertNotIn("mask", self.group("inspector").panels)
         self.assertTrue(self.pn["mask"].isFloating())
@@ -280,7 +280,7 @@ class PanelTests(unittest.TestCase):
         empty = QPoint(bar.width() - 3, bar.height() // 2)
         self.assertLess(bar.tabAt(empty), 0)
         r = self.pn.groupw[self.group("library")]
-        mid = r.mapTo(self.win, QPoint(r.width() // 2 - 70, r.height() // 2 + 90))
+        mid = QPoint(-60, -60)
         self._drag(bar, empty, bar.mapTo(self.win, empty) + QPoint(-40, 40), mid)
         g = self.pn.layout.group_of("inspector")
         self.assertIsNotNone(self.pn.layout.float_of(g))

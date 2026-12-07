@@ -972,6 +972,7 @@ class SoundNodeEditor(QWidget):
         self.view = GraphView(self)
         for text, tip, fn in ((N_("＋ 節點"), N_("新增節點（Shift+A、右鍵）"), self.add_from_button),
                               (N_("全部顯示"), "Home", self.view.show_all),
+                              (N_("分離"), N_("把節點圖拆成獨立視窗（可以拉到別的螢幕）/ 併回聲音頁"), lambda: page.detach_graph()),
                               (N_("放大"), N_("讓節點圖占滿整個聲音頁 / 縮回右邊"), lambda: page.enlarge_graph()),
                               ("✕", N_("關閉節點圖"), lambda: page.close_graph())):
             b = QPushButton(tr(text, "sound"))
@@ -981,8 +982,17 @@ class SoundNodeEditor(QWidget):
             row.addWidget(b)
             if text == "放大":
                 self.big_btn = b
+            elif text == "分離":
+                self.away_btn = b
         lay.addWidget(bar)
         lay.addWidget(self.view, 1)
+
+    def closeEvent(self, e):
+        if self.page.detached:                              # (closing its window puts it back in the page)
+            e.ignore()
+            self.page.detach_graph()
+            return
+        super().closeEvent(e)
 
     # -- what is shown -----------------------------------------------------------------------------------
     def open(self, target, effect_id):

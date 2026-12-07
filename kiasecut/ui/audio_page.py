@@ -935,6 +935,8 @@ class AudioPage(QWidget):
         self.nodes.hide()
         self.right.addWidget(self.nodes)
         self.enlarged = False
+        self.detached = False                           # the node graph in a window of its own
+        self._window_box = None
         self.probe = None                       # (target, effect id, node id, output) heard alone: 試聽
         self._short = None                              # vsplit's sizes before a graph took the mixer's height
         self._narrow = None                             # hsplit's sizes before a graph widened the right side
@@ -1041,6 +1043,8 @@ class AudioPage(QWidget):
         self.refresh()
 
     def close_page(self):
+        if self.detached:
+            self.detach_graph()
         self.set_probe(None)
         self.tick.stop()
         self.hide()
@@ -1285,6 +1289,8 @@ class AudioPage(QWidget):
         if self.nodes.isHidden():
             return
         self.set_probe(None)
+        if self.detached:
+            self.detach_graph()
         if self.enlarged:
             self.enlarge_graph()
         self.nodes.keep_view()
@@ -1302,6 +1308,29 @@ class AudioPage(QWidget):
 
     def nodes_top(self):
         return self.vsplit.y()
+
+    def detach_graph(self):
+        """The node graph in a window of its own (it can go to another screen), and back into the page."""
+        nodes = self.nodes
+        if self.enlarged:
+            self.enlarge_graph()
+        self.detached = not self.detached
+        if self.detached:
+            nodes.setParent(None)
+            nodes.setWindowFlags(Qt.Window)
+            nodes.setWindowTitle(tr("聲音節點效果"))
+            nodes.resize(*(self._window_box or (1000, 650)))
+            nodes.show()
+            nodes.raise_()
+            nodes.activateWindow()
+        else:
+            self._window_box = (nodes.width(), nodes.height())
+            nodes.setWindowFlags(Qt.Widget)
+            self.right.addWidget(nodes)
+            nodes.show()
+        nodes.big_btn.setEnabled(not self.detached)
+        nodes.away_btn.setText(tr("併回") if self.detached else tr("分離", "sound"))
+        self.win.sync_picture_size()
 
     def enlarge_graph(self):
         """The node graph over the whole page (below the transport), and back."""

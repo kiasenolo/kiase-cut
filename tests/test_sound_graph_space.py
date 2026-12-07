@@ -170,6 +170,21 @@ class AddTests(unittest.TestCase):
         now = [e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))]
         self.assertEqual(now[-1], ids[0])
 
+    def test_the_graph_detaches_to_a_window_and_back(self):
+        page, ed = self.page, self.ed
+        page.detach_graph()
+        self.assertTrue(page.detached)
+        self.assertTrue(ed.isWindow() and ed.isVisible())
+        self.assertFalse(ed.big_btn.isEnabled())
+        ed.close()                                          # (the window's close puts it back)
+        self.assertFalse(page.detached)
+        self.assertFalse(ed.isWindow())
+        self.assertTrue(ed.isVisible())
+        page.detach_graph()
+        page.close_graph()                                  # (closing the graph from a window too)
+        self.assertFalse(page.detached)
+        self.assertTrue(ed.isHidden())
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view

@@ -877,7 +877,8 @@ class GraphView(QGraphicsView):
     # -- keys --------------------------------------------------------------------------------------
     KEYS = {(Qt.Key_A, "shift"), (Qt.Key_A, ""), (Qt.Key_X, ""), (Qt.Key_Delete, ""), (Qt.Key_X, "ctrl"),
             (Qt.Key_M, ""), (Qt.Key_D, "shift"), (Qt.Key_C, "ctrl"), (Qt.Key_V, "ctrl"), (Qt.Key_G, ""),
-            (Qt.Key_J, "ctrl"), (Qt.Key_Home, ""), (Qt.Key_Escape, ""), (Qt.Key_Backspace, "")}
+            (Qt.Key_J, "ctrl"), (Qt.Key_Home, ""), (Qt.Key_Escape, ""), (Qt.Key_Backspace, ""),
+            (Qt.Key_Space, "ctrl")}
 
     def _which(self, e):
         mods = e.modifiers()
@@ -928,6 +929,8 @@ class GraphView(QGraphicsView):
             ed.frame_selected()
         elif which == (Qt.Key_Home, ""):
             self.show_all()
+        elif which == (Qt.Key_Space, "ctrl"):
+            ed.page.enlarge_graph()
 
 
 class SoundNodeEditor(QWidget):

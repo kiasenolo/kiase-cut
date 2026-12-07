@@ -795,6 +795,8 @@ class SmallPreview(QWidget):
 
 # -- the page -----------------------------------------------------------------------------------------
 class AudioPage(QWidget):
+    GRAPH_CHAIN = 120                           # the chain's height beside an opened graph
+
     def __init__(self, win):
         super().__init__(win)
         self.win = win
@@ -858,6 +860,7 @@ class AudioPage(QWidget):
         self.nodes.hide()
         self.right.addWidget(self.nodes)
         self.enlarged = False
+        self._short = None                              # vsplit's sizes before a graph took the mixer's height
         self._narrow = None                             # hsplit's sizes before a graph widened the right side
         self.right.setStretchFactor(0, 0)
         self.right.setStretchFactor(1, 1)
@@ -1172,9 +1175,14 @@ class AudioPage(QWidget):
             total = sum(self._narrow)
             self.hsplit.setSizes([total * 2 // 5, total - total * 2 // 5])
             self.nodes.show()
+            self._short = self.vsplit.sizes()               # (the mixer gives way: the graph needs height)
+            total = sum(self._short)
+            low = self.mixsplit.minimumSizeHint().height()
+            self.vsplit.setSizes([max(self._short[0], total - low), min(self._short[1], low)])
             tall = max(1, self.right.height())
-            picture = 150 if self.picture.isVisibleTo(self) else 0
-            self.right.setSizes([picture, (tall - picture) // 4, tall - picture - (tall - picture) // 4])
+            picture = 110 if self.picture.isVisibleTo(self) else 0
+            chain = min(self.GRAPH_CHAIN, (tall - picture) // 3)       # (a graph's chain is one line)
+            self.right.setSizes([picture, chain, tall - picture - chain])
         self.nodes.eid = None
         self.nodes.open(self.target, effect_id)
         QTimer.singleShot(0, lambda: self.nodes.eid == effect_id and effect_id not in self.nodes.views
@@ -1190,6 +1198,9 @@ class AudioPage(QWidget):
         self.nodes.hide()
         if self._narrow:
             self.hsplit.setSizes(self._narrow)
+        if self._short:
+            self.vsplit.setSizes(self._short)
+            self._short = None
 
     def _cover(self):
         top = self.nodes_top()

@@ -13,7 +13,7 @@ import os
 from PySide6.QtCore import QEvent, QMimeData, Qt, Signal
 from PySide6.QtGui import QFont, QKeySequence
 from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMenu, QMessageBox, QPushButton, QToolButton, QTreeWidget,
+                               QListWidgetItem, QMenu, QMessageBox, QPushButton, QSplitter, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import keysets, shortcuts
@@ -114,6 +114,7 @@ class ShortcutEditor(QWidget):
         self.items = {}
         self.scope = "main"
         self.undo_stack, self.redo_stack = [], []
+        self._sized = False
 
         self.set_box = QPushButton()                # (a combo would draw its list over the page: a menu does not)
         self.set_box.setMenu(QMenu(self.set_box))
@@ -191,11 +192,20 @@ class ShortcutEditor(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(top)
-        lay.addWidget(self.keyboard)
-        lay.addLayout(find)
-        lay.addWidget(self.tree, 1)
-        lay.addLayout(bottom)
-        lay.addWidget(self.status)
+        lower = QWidget()                           # (everything under the picture: the sash between them is dragged)
+        low = QVBoxLayout(lower)
+        low.setContentsMargins(0, 0, 0, 0)
+        low.addLayout(find)
+        low.addWidget(self.tree, 1)
+        low.addLayout(bottom)
+        low.addWidget(self.status)
+        self.split = QSplitter(Qt.Vertical)
+        self.split.setChildrenCollapsible(False)
+        self.split.addWidget(self.keyboard)
+        self.split.addWidget(lower)
+        self.split.setStretchFactor(0, 0)
+        self.split.setStretchFactor(1, 1)
+        lay.addWidget(self.split, 1)
         self._build()
         self.set_scope("main")
         self._show_set()
@@ -537,6 +547,10 @@ class ShortcutEditor(QWidget):
 
     # --- the keys held on the real keyboard show on the picture ------------------------------------
     def showEvent(self, e):
+        if not self._sized:                                  # (the picture starts as big as it can be; the sash moves it)
+            self._sized = True
+            want = self.keyboard.heightForWidth(self.width())
+            self.split.setSizes([want, max(1, self.split.height() - want)])
         QApplication.instance().installEventFilter(self)
         super().showEvent(e)
 

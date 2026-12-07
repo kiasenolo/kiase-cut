@@ -359,3 +359,10 @@ class KeyboardPictureTests(Base):
         self.assertEqual(ed.keyboard.mods(), ("Ctrl",))
         ed.eventFilter(None, QKeyEvent(QEvent.KeyRelease, Qt.Key_Control, Qt.NoModifier))
         self.assertEqual(ed.keyboard.mods(), ())
+
+
+class SashTests(Base):
+    def test_a_sash_between_the_picture_and_the_list(self):
+        dlg, ed = self.make()
+        self.assertEqual([ed.split.widget(0), ed.split.orientation()], [ed.keyboard, Qt.Vertical])
+        self.assertFalse(ed.split.isCollapsible(0))

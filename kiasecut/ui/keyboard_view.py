@@ -4,7 +4,7 @@ the picture, or hold them on the real keyboard). Hover a key to read its command
 command, drag a command (from the list, or from another key) onto a key to give it that key."""
 from functools import lru_cache
 
-from PySide6.QtCore import QEvent, QMimeData, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QMimeData, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QDrag, QFont, QFontMetricsF, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
@@ -150,6 +150,9 @@ class KeyboardView(QWidget):
         policy = self.sizePolicy()
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
+
+    def sizeHint(self):
+        return QSize(720, self.heightForWidth(720))
 
     def hasHeightForWidth(self):
         return True

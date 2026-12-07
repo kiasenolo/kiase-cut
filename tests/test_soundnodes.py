@@ -1,4 +1,5 @@
 """聲音節點效果: the graph's edits, and what it sounds like."""
+import copy
 import unittest
 
 import numpy as np
@@ -117,6 +118,24 @@ class GraphSoundTests(Base):
         del v["sound_probe"]
         m.set_view(v)
         self.assertAlmostEqual(rms(self.sound(v, mixer=m)[:, 0]), REF * 0.25, delta=0.003)
+
+    def test_a_chain_as_a_graph_sounds_the_same(self):
+        chain = [fx("gain", "e1", gain=-6.0206), fx("highpass", "e2"), fx("gain", "e3", gain=-3.0)]
+        chain[1]["enabled"] = False
+        v = self.view([{"clips": [self.clip("a", self.low)], "sound_effects": copy.deepcopy(chain)}])
+        before = self.sound(v)[:, 0]
+        level = {"tracks": v["tracks"], "compounds": {}, "buses": [], "master": {}}
+        made = soundedit.chain_to_graph(level, ("track", "t1"))
+        es = v["tracks"][0]["sound_effects"]
+        self.assertEqual([e["effect"] for e in es], [soundfx.GRAPH])
+        self.assertEqual(es[0]["id"], made)
+        nodes = es[0]["graph"]["nodes"]
+        self.assertEqual(sorted(n.get("effect") for n in nodes.values() if n["type"] == "fx"), ["gain", "gain", "highpass"])
+        self.assertEqual(sum(1 for n in nodes.values() if n.get("mute")), 1)        # (the switched-off one)
+        after = self.sound(v)[:, 0]
+        self.assertAlmostEqual(rms(after), rms(before), delta=0.001)
+        with self.assertRaises(edit.EditError):
+            soundedit.chain_to_graph(level, ("track", "t1"))                         # (nothing plain left)
 
     def test_split_merge_and_mute(self):
         def build(g):

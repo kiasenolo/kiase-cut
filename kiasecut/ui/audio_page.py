@@ -362,6 +362,10 @@ class ChainPanel(QWidget):
         self.presets = QPushButton(tr("預設", "preset"))
         self.presets.setFocusPolicy(Qt.NoFocus)
         self.presets.clicked.connect(lambda: page.preset_menu(self.presets.mapToGlobal(self.presets.rect().bottomLeft())))
+        self.to_nodes = QPushButton(tr("轉成節點圖"))
+        self.to_nodes.setFocusPolicy(Qt.NoFocus)
+        self.to_nodes.clicked.connect(page.chain_to_nodes)
+        head.addWidget(self.to_nodes)
         head.addWidget(self.presets)
         head.addWidget(self.add)
         lay.addLayout(head)
@@ -387,6 +391,7 @@ class ChainPanel(QWidget):
         entries = soundedit.chain(level, target) if target else []
         self.add.setEnabled(target is not None)
         self.presets.setEnabled(target is not None)
+        self.to_nodes.setVisible(any(e.get("effect") in soundfx.EFFECTS for e in entries))
         self.title.setText(page.target_name(target))
         why = dsp.error()
         self.warning.setVisible(bool(why))
@@ -1317,6 +1322,15 @@ class AudioPage(QWidget):
         if made and kind == soundfx.GRAPH:
             self.refresh()
             self.open_graph(made[target])
+
+    def chain_to_nodes(self):
+        """The plain effects of the chain become one node graph, which opens."""
+        if not self.target:
+            return
+        made = self.edit("轉成聲音節點圖", soundedit.chain_to_graph)
+        if made:
+            self.refresh()
+            self.open_graph(made)
 
     # -- presets of a whole chain (in the Library) -------------------------------------------------------
     def preset_menu(self, at):

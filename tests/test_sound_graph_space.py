@@ -141,6 +141,22 @@ class AddTests(unittest.TestCase):
                 APP.sendEvent(view, QKeyEvent(kind, Qt.Key_Tab, Qt.NoModifier))
         self.assertEqual(menu.call_count, 1)
 
+    def test_the_chain_button_makes_a_graph_of_the_plain_effects(self):
+        from kiasecut import soundedit, soundfx
+        page = self.page
+        page.close_graph()
+        page.edit("x", soundedit.remove_effect, page.chain.boxes and next(iter(page.chain.boxes)))
+        page.add_effect("gain", ("track", "t0"))
+        page.add_effect("eq", ("track", "t0"))
+        run_for(0.2)
+        self.assertTrue(page.chain.to_nodes.isVisibleTo(page.chain))
+        page.chain.to_nodes.click()
+        run_for(0.3)
+        chain = soundedit.chain(page.level(), ("track", "t0"))
+        self.assertEqual([e["effect"] for e in chain], [soundfx.GRAPH])
+        self.assertTrue(page.nodes.isVisible())
+        self.assertFalse(page.chain.to_nodes.isVisibleTo(page.chain))
+
 
 if __name__ == "__main__":
     unittest.main()

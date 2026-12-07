@@ -91,6 +91,38 @@ def add_effect(level, target, kind, at=None):
     return e["id"]
 
 
+def chain_to_graph(level, target):
+    """The first run of plain effects on target's chain as the nodes of one 聲音節點效果 in their place, wired
+    in a row (a side-chain: an 外部輸入 into its 側鏈, a switched-off effect: a stopped node). Returns its id."""
+    es = holder(level, target).get("sound_effects") or []
+    first = next((i for i, e in enumerate(es) if e.get("effect") in soundfx.EFFECTS), None)
+    if first is None:
+        raise edit.EditError(tr("沒有可以轉成節點的效果"))
+    last = first
+    while last + 1 < len(es) and es[last + 1].get("effect") in soundfx.EFFECTS:
+        last += 1
+    graph = soundnodes.new_graph()
+    nodes, step = graph["nodes"], 340.0
+    prev = "in"
+    for n, e in enumerate(es[first:last + 1]):
+        node = soundnodes.new_node(e["effect"], step * (n + 1), 0.0)
+        node["params"] = copy.deepcopy(e.get("params") or {})
+        if e.get("enabled") is False:
+            node["mute"] = True
+        nid = soundnodes.add(graph, node)
+        soundnodes.connect(graph, prev, 0, nid, 0)
+        side = (e.get("side") or {}).get("id")
+        if side and len(soundnodes.inputs(node)) > 1:
+            ext = soundnodes.add(graph, soundnodes.new_node("ext", step * (n + 1), 160.0, channel=side))
+            soundnodes.connect(graph, ext, 0, nid, 1)
+        prev = nid
+    nodes["out"]["x"] = step * (last - first + 2)
+    soundnodes.connect(graph, prev, 0, "out", 0)
+    entry = {"id": new_id(), "effect": soundfx.GRAPH, "graph": graph}
+    es[first:last + 1] = [entry]
+    return entry["id"]
+
+
 def _prune(level, target):
     h = holder(level, target)
     if not h.get("sound_effects"):

@@ -256,12 +256,12 @@ an offset and ends (round or flat); a dot is as large as the outline is wide. A 
 </ul>
 <h3>The Properties panel</h3>
 <ul>
-<li>Shows the selected clip's values: position, scale, rotation, opacity, blend mode and so on. The ◆ beside each is for keyframes (see "[[guide:keyframes|Keyframes]]").</li>
+<li>Shows the selected clip's values: position, scale, rotation, opacity, blend mode and so on. A row of small tabs at the top sorts them: Parameter (what is specific to that kind of clip: text, object settings, component parameters, filter strength, camera, light, group…), Transform (position, scale, rotation, anchor, parent, follow path), Look (opacity, blend mode, corner radius, shadow, a text's fill and outline, 3D solid), Time (speed, freeze frame) and Sound (volume, normalize). Only the categories the clip has appear, and with just one the row is hidden. Each kind of clip remembers the page it was on. The ◆ beside each is for keyframes (see "[[guide:keyframes|Keyframes]]").</li>
 <li>With several clips selected, values they share are shown and differing ones show "--". Change a value and all the selected clips are set to it (one undo step).</li>
 <li>Type into a number field, or hold and drag on it; at the edge of the screen the cursor jumps to the other side and you carry on.</li>
 </ul>
 <h3>Alignment and even spacing</h3>
-<p>At the top of Properties are six alignment buttons: left, center, right, top, middle and bottom. With several clips selected they align to each other within the box around them; with one it aligns to the canvas.
+<p>At the top of Properties' Transform tab are six alignment buttons: left, center, right, top, middle and bottom. With several clips selected they align to each other within the box around them; with one it aligns to the canvas.
 With two or more selected, "Space evenly" makes the gaps between neighboring clips equal. The "Spacing" field shows the current gap; type a number to set every gap to it (a negative number means overlap).</p>"""),
 
     "guide:design": ("Rulers, alignment and design tools", """<h1>Rulers, alignment and design tools</h1>
@@ -334,7 +334,7 @@ With two or more selected, "Space evenly" makes the gaps between neighboring cli
 <p>Select a shape or path, Ctrl+click the clips to cut, and use Edit ▸ Use path / shape as mask (or right-click). Those clips are masked by it, and the path itself becomes "mask only": it is not drawn, is dimmed on the timeline and marked "Mask only", while other clips on its track show as usual. To make it appear again, right-click it on the timeline or preview ▸ Show this clip.</p>
 <h3>Path animation</h3>
 <ul>
-<li><b>Moving a clip along a path</b>: select the clip, then Properties ▸ Picture ▸ Follow path, and pick a shape or path clip. "Path progress", 0–100%, goes from the start of the path to its end; keyframe it with ◆ or drive it with a curve or LFO. Position X / Y become offsets from the path. When the path clip moves or rotates, the clips following it go with it. A following clip cannot be dragged directly in the preview. "Distance from path" makes the clip travel beside the path (positive is above a path running to the right); "↻ Turn with path" turns it the way it is going; "Loop" brings progress past 100% or under 0% round from the other end; "Reverse" goes backwards.</li>
+<li><b>Moving a clip along a path</b>: select the clip, then Properties ▸ Transform ▸ Follow path, and pick a shape or path clip. "Path progress", 0–100%, goes from the start of the path to its end; keyframe it with ◆ or drive it with a curve or LFO. Position X / Y become offsets from the path. When the path clip moves or rotates, the clips following it go with it. A following clip cannot be dragged directly in the preview. "Distance from path" makes the clip travel beside the path (positive is above a path running to the right); "↻ Turn with path" turns it the way it is going; "Loop" brings progress past 100% or under 0% round from the other end; "Reverse" goes backwards.</li>
 <li><b>Laying text along a path</b>: select a text clip and pick a path under "Text on path" in Properties; each character sits on the path and turns to its direction. Keyframe "Text start" to slide the text; left, center or right alignment decides which end of the text the start refers to. Position X / Y become offsets from the center of the path.
 <ul>
 <li><b>Letter shape</b>: Turn with path, Stay upright, Bend (the letter shapes bend with the path), Skew (the baseline slopes with the path while upright strokes stay upright), Radial (feet to the path's center). "Letter angle" turns each letter further (not used by Bend).</li>

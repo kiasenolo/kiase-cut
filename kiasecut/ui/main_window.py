@@ -109,7 +109,7 @@ class Task(QObject):
 
 QUALITIES = (("1×", 1.0), ("1/2×", 0.5), ("1/4×", 0.25), (N_("自動"), None))       # 預覽畫質
 OVERFLOW = 0.5                 # 顯示畫布外: how much round the canvas is drawn too, as a fraction of the canvas on each side
-RETOUCH = "design"              # the built-in layout the 修圖 page shows (layouts.BUILTIN)
+RETOUCH = "design"              # the built-in layout the 製圖 page shows (layouts.BUILTIN)
 PLAYING_PROPS_MS = 100         # while playing, the selection's panels show its values this often
 COMPILE_GRACE = 1.5           # seconds after the shaders window opened from which a picture that compiled nothing closes it
 EXPORT_PICTURE_S = 0.25        # an export drawn here shows its picture at most this often (a scaled copy: ~1.5 ms each)
@@ -1394,7 +1394,7 @@ class MainWindow(QMainWindow):
         self.page_tabs.setFocusPolicy(Qt.NoFocus)
         self.page_tabs.addTab(tr("剪輯"))
         self.page_tabs.addTab(tr("聲音"))
-        self.page_tabs.addTab(tr("修圖"))
+        self.page_tabs.addTab(tr("製圖"))
         self.page_tabs.currentChanged.connect(self.set_page)
         # (the pages along the bottom, in the middle, as DaVinci Resolve's: a bar of its own above the status bar)
         self.page_bar = QToolBar("pages")
@@ -1873,7 +1873,7 @@ class MainWindow(QMainWindow):
         is looked at - stored with the project, put back when it is opened."""
         ws = {"nodes": self.nodes.view_state()}
         design = layouts.builtin_key(RETOUCH)
-        if self.retouch_open:        # (on the 修圖 page: the 剪輯 page's layout is what it left when it came here, the page itself is stored apart)
+        if self.retouch_open:        # (on the 製圖 page: the 剪輯 page's layout is what it left when it came here, the page itself is stored apart)
             edit_key = getattr(self, "_edit_layout", None) or layouts.builtin_key("edit")
             kept = self._live_layout(edit_key)
             ws["layout"] = edit_key
@@ -1907,7 +1907,7 @@ class MainWindow(QMainWindow):
                 self.panels.restore(*layouts.unpack(ws["panels"]))
             except ValueError:
                 pass
-        if isinstance(ws.get("retouch"), dict):          # the 修圖 page's panels, as this project left them
+        if isinstance(ws.get("retouch"), dict):          # the 製圖 page's panels, as this project left them
             try:
                 layouts.unpack(ws["retouch"])
                 self.settings().setValue("layout_live/" + layouts.builtin_key(RETOUCH), json.dumps(ws["retouch"]))
@@ -6361,14 +6361,14 @@ class MainWindow(QMainWindow):
 
     # -- preview ----------------------------------------------------------------------------------
     # -- the 聲音 page ------------------------------------------------------------------------------
-    retouch_open = False                                  # the 修圖 page is showing
+    retouch_open = False                                  # the 製圖 page is showing
 
     def audio_page_open(self):
         page = getattr(self, "audio_page", None)
         return page is not None and not page.isHidden()
 
     def set_page(self, i):
-        """The page tabs: 0 剪輯, 1 聲音, 2 修圖."""
+        """The page tabs: 0 剪輯, 1 聲音, 2 製圖."""
         if i != 2:
             self.set_retouch_page(False, i)
         self.set_audio_page(i == 1)
@@ -6376,7 +6376,7 @@ class MainWindow(QMainWindow):
             self.set_retouch_page(True)
 
     def set_retouch_page(self, on, tab=0):
-        """The 修圖 page: the editor's panels as the 製圖 layout has them (tools, the picture big, layers, properties, nodes), each time as
+        """The 製圖 page: the editor's panels as the 製圖 layout has them (tools, the picture big, layers, properties, nodes), each time as
         last left; leaving it puts back the layout the 剪輯 page had. `tab`: the page tab to show then."""
         if on == self.retouch_open:
             return
@@ -9348,7 +9348,7 @@ class MainWindow(QMainWindow):
         return layouts.folder_in(self.app_root())
 
     def layout_keys(self):
-        """The layouts of the 剪輯 page: the built-in ones (not 製圖: that is the 修圖 page's) and the user's."""
+        """The layouts of the 剪輯 page: the built-in ones (not 製圖: that is the 製圖 page's) and the user's."""
         return ([layouts.builtin_key(i) for i, _ in layouts.BUILTIN if i != RETOUCH]
                 + [layouts.user_key(n) for n in layouts.list_user(self.layout_dir())])
 

@@ -67,14 +67,13 @@ class Spec:
 
 
 def _arrange_main(ident):
-    if ident == "design":                     # as the retouching programs have it: tools, the picture big in the middle, layers and
-        closed = ("curves", "beats", "subtitles", "timeline")    # properties along the right, the nodes below the picture (a picture has no
-        #                                                           timeline: it would hold the column as wide as itself; 視窗 opens it)
-        side = Group([k for k in SIDE if k not in closed], "inspector")
-        browsers = Split(V, [Group(["assets", "library", "vfx"], "assets"), Group(["compounds"])], [560, 370])
-        right = Split(V, [side, Group(["layers"])], [430, 500])
-        middle = Split(V, [Group(["preview"]), Group(["nodes", "keysheet"], "nodes")], [650, 280])
-        root = Split(H, [Group(["tools"]), browsers, middle, right], [60, 280, 920, 380])
+    if ident == "design":                     # as the design programs have it: the picture big in the middle with the tool bar lying above it and the
+        closed = ("curves", "beats", "subtitles", "timeline", "keysheet")    # nodes below, the browsers on the left, properties and layers on the
+        #                                                           right (no timeline: it would hold the column as wide as itself; 視窗 opens it)
+        browsers = Split(V, [Group(["assets", "library", "vfx"], "assets"), Group(["compounds"])], [530, 350])
+        middle = Split(V, [Group(["tools"]), Group(["preview"]), Group(["nodes"])], [54, 642, 187])
+        right = Split(V, [Group([k for k in SIDE if k not in closed], "inspector"), Group(["layers"])], [443, 437])
+        root = Split(H, [browsers, middle, right], [350, 1118, 440])
     else:                                     # 一般剪片: the panels around the preview, the timeline below
         closed = ("tools",)
         root = Split(V, [Split(H, [Group(list(LEFT), "library"), Group(["preview"]), Group(list(SIDE), "inspector")], [360, 840, 420]),

@@ -42,7 +42,7 @@ class RetouchPageTests(unittest.TestCase):
         win.set_project(make())
         run_for(0.3)
         before = win.layout_key
-        self.assertNotIn("builtin:design", win.layout_keys())         # (the 剪輯 page's layouts leave it to the 修圖 page)
+        self.assertNotIn("builtin:design", win.layout_keys())         # (the 剪輯 page's layouts leave it to the 製圖 page)
         win.page_tabs.setCurrentIndex(2)
         run_for(0.3)
         self.assertTrue(win.retouch_open)
@@ -51,7 +51,7 @@ class RetouchPageTests(unittest.TestCase):
         self.assertFalse(win.panels.docks["tools"].user_closed)
         self.assertGreater(win.panels.docks["preview"].width(), 600)  # (the picture is the biggest thing in it)
         self.assertEqual(win.settings().value("layout"), before)      # (the next start opens the 剪輯 page's layout)
-        win.page_tabs.setCurrentIndex(1)                              # 聲音 from 修圖: one page at a time
+        win.page_tabs.setCurrentIndex(1)                              # 聲音 from 製圖: one page at a time
         run_for(0.3)
         self.assertFalse(win.retouch_open)
         self.assertTrue(win.audio_page_open())
@@ -81,7 +81,7 @@ class RetouchPageTests(unittest.TestCase):
         run_for(0.3)
         ws = win.workspace_state()
         self.assertEqual(ws["page"], "retouch")
-        self.assertEqual(ws["layout"], edit_key)                      # (the 剪輯 page's layout: not the 修圖 page's panels over it)
+        self.assertEqual(ws["layout"], edit_key)                      # (the 剪輯 page's layout: not the 製圖 page's panels over it)
         self.assertIn("tools", ws["panels"]["closed"])
         self.assertNotIn("tools", ws["retouch"]["closed"])
         win.page_tabs.setCurrentIndex(0)
@@ -89,8 +89,8 @@ class RetouchPageTests(unittest.TestCase):
         ws2 = win.workspace_state()
         self.assertNotIn("page", ws2)
         self.assertIn("tools", ws2["panels"]["closed"])
-        self.assertNotIn("tools", ws2["retouch"]["closed"])           # (the 修圖 page's, kept for the next time)
-        win.restore_workspace(ws)                                     # (opening it again: back on the 修圖 page, the 剪輯 page as it was)
+        self.assertNotIn("tools", ws2["retouch"]["closed"])           # (the 製圖 page's, kept for the next time)
+        win.restore_workspace(ws)                                     # (opening it again: back on the 製圖 page, the 剪輯 page as it was)
         run_for(0.3)
         self.assertTrue(win.retouch_open)
         win.page_tabs.setCurrentIndex(0)

@@ -538,12 +538,51 @@ class Renderer:
     PATHFX_PAD = 0.25                 # (the picture of a shape under a 路徑效果 is this much larger than its frame on every side: the outline may leave it)
 
     def pathfx_asset(self, c, q, bw, bh, tw, th, t, fps=30.0, size=None):
-        """(picture, rect) of shape clip c (parameters q) with its 路徑效果s worked on its outline, or None when it has none
-        (or q is not an outline). The outline keeps each of its own colours; rect is where the picture goes (frame bw x bh, centred)."""
-        fxs = [e for e in c.get("effects") or [] if e.get("filter") == project.PATH_FILTER and not e.get("disabled")]
-        if not fxs or q.get("family") not in self.OUTLINE_FAMILIES:
+        """pathfx_picture of shape clip c (parameters q), or None when q is not an outline."""
+        if q.get("family") not in self.OUTLINE_FAMILIES:
             return None
-        layers = [self.asset_outline(q, bw, bh)]
+        return self.pathfx_picture(c, lambda: [self.asset_outline(q, bw, bh)], bw, bh, tw, t, fps, size)
+
+    def base_outline(self, c, t, bw, bh, fps=30.0):
+        """The outlines of clip c as its 路徑效果s get them (centred on its frame bw x bh), at clip time t: [] when it has none."""
+        if c.get("asset"):
+            q = assets.at(c["asset"], t)
+            return [self.asset_outline(q, bw, bh)] if q.get("family") in self.OUTLINE_FAMILIES else []
+        if c.get("type") == "text":
+            return vector.text_layers(textvars.spec_at(c["text"], t, TEXT_FIELDS, fps), self.canvas_h)
+        m = c.get("media") or {}
+        if c.get("type") == "image" and svgimage.is_svg(m.get("path")):
+            layers, box = vector.load_svg(m["path"])
+            if not layers or box.width() <= 0 or box.height() <= 0:
+                return []
+            k = min(bw / box.width(), bh / box.height())
+            fit = QTransform().scale(k, k).translate(-box.center().x(), -box.center().y())
+            return [l.mapped(fit) for l in layers]
+        return []
+
+    def pathfx_text(self, c, spec, k_size, bw, bh, tw, t, fps=30.0, size=None):
+        """pathfx_picture of text clip c (its words as outlines, k_size times their size)."""
+        return self.pathfx_picture(c, lambda: [l.mapped(QTransform().scale(k_size, k_size)) for l in vector.text_layers(spec, self.canvas_h)],
+                                   bw, bh, tw, t, fps, size)
+
+    def pathfx_svg(self, c, path, bw, bh, tw, t, fps=30.0, size=None):
+        """pathfx_picture of an SVG picture clip c (its shapes as outlines, fitted in its frame bw x bh)."""
+        def make():
+            layers, box = vector.load_svg(path)
+            if not layers or box.width() <= 0 or box.height() <= 0:
+                return None
+            k = min(bw / box.width(), bh / box.height())
+            fit = QTransform().scale(k, k).translate(-box.center().x(), -box.center().y())
+            return [l.mapped(fit) for l in layers]
+        return self.pathfx_picture(c, make, bw, bh, tw, t, fps, size)
+
+    def pathfx_picture(self, c, make, bw, bh, tw, t, fps=30.0, size=None):
+        """(picture, rect) of clip c with its 路徑效果s worked on its outlines (make() gives them, centred on the frame bw x bh), or None
+        when it has none (or make() gives nothing). The outlines keep each of their own colours; rect is where the picture goes."""
+        fxs = [e for e in c.get("effects") or [] if e.get("filter") == project.PATH_FILTER and not e.get("disabled")]
+        layers = make() if fxs else None
+        if not layers:
+            return None
         for e in fxs:
             if self.bake and self.bake[0] == e.get("id") and e["graph"]["nodes"].get(self.bake[1]):     # (bake_vector: what that node draws, where the clip is)
                 saved, self.path_in = self.path_in, layers
@@ -1157,7 +1196,11 @@ class Renderer:
             rs = quantize(rs)                   # animated scales reuse a few renderings
             pic = self.text(spec, rs, H)
             bw, bh = pic.width() / rs * k_size, pic.height() / rs * k_size
-            draw = lambda q=p: q.drawImage(QRectF(-bw / 2, -bh / 2, bw, bh), pic)
+            rect = QRectF(-bw / 2, -bh / 2, bw, bh)
+            got = self.pathfx_text(c, spec, k_size, bw, bh, bw * abs(sx) * px_per_unit, t, fps, (W, H, px_per_unit))
+            if got:
+                pic, rect = got
+            draw = lambda q=p: q.drawImage(rect, pic)
             disp = self.text_disp(spec, H, (bw, bh), k_size)
         elif kind in ("image", "video"):
             m = c["media"]
@@ -1183,6 +1226,10 @@ class Renderer:
             elif kind == "image":
                 pl = c.get("place") or {}
                 pic = self.image(m["path"], tw * pl.get("w", 1.0), th * pl.get("h", 1.0))
+                if svgimage.is_svg(m["path"]):
+                    got = self.pathfx_svg(c, m["path"], bw, bh, tw, t, fps, (W, H, px_per_unit))
+                    if got:
+                        pic, rect = got
             else:
                 pic = self.video_frame(m["path"], project.source_time(c, t),
                                        max(1, round(tw)), max(1, round(th))) if self.video_frame else None

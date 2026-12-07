@@ -232,6 +232,17 @@ _BY_KEY = {a.key: a for a in ASSETS}
 OUTLINE_FAMILIES = ("rect", "line", "ellipse", "star", "polygon", "arrow", "parallelogram", "heart", "path")   # the shapes that are outlines (the ones path nodes work on)
 
 
+def has_outline(c):
+    """Whether clip c has outlines the path nodes work on: a shape or pen path, a text, an SVG picture."""
+    if c.get("type") == "text":
+        return True
+    if c.get("asset"):
+        return c["asset"].get("family") in OUTLINE_FAMILIES
+    m = c.get("media") or {}
+    from . import svgimage
+    return c.get("type") == "image" and svgimage.is_svg(m.get("path"))
+
+
 def get(key):
     return _BY_KEY.get(key)
 

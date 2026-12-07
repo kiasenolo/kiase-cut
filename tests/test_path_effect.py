@@ -129,6 +129,49 @@ class PathEffectToolsTests(unittest.TestCase):
         self.assertTrue(all(abs(abs(h["local"][0]) - 480) < 1 and abs(abs(h["local"][1]) - 270) < 1 for h in hs))
 
 
+class TextAndSvgTests(unittest.TestCase):
+    def view(self, clip, op="offset"):
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.PATHFX)
+        node = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": op})
+        edit.connect_graph(p, "c1", eff["id"], "input", node, "v1")
+        edit.connect_graph(p, "c1", eff["id"], node, "output", "src")
+        clip["effects"] = [eff]
+        return {"width": 640, "height": 360, "fps": 30, "duration_us": 2_000_000,
+                "tracks": [{"id": "t0", "kind": "video", "name": "v", "clips": [clip]}]}, eff
+
+    def text(self):
+        return {"id": "tx", "type": "text", "name": "tx", "start_us": 0, "duration_us": 2_000_000, "source_start_us": 0,
+                "text": {"content": "MMMM", "font_path": project.DEFAULT_FONT, "size": 14.0, "color": [1.0, 0.5, 0.0]},
+                "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}
+
+    @unittest.skipUnless(project.DEFAULT_FONT, "no default font")
+    def test_text_goes_through_the_path_effect(self):
+        view, eff = self.view(self.text())
+        node = next(n for n, d in eff["graph"]["nodes"].items() if d.get("op") == "offset")
+        r = render.Renderer()
+        with_fx = r.render(view, 0, 320, 180)
+        view["tracks"][0]["clips"][0]["effects"] = []
+        plain = render.Renderer().render(view, 0, 320, 180)
+        lit = lambda im: count(im, lambda c: c.red() > 120)
+        self.assertGreater(lit(plain), 50)
+        self.assertGreater(lit(with_fx), 50)
+        self.assertTrue(assets.has_outline(self.text()))
+
+    def test_svg_has_outlines(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "a.svg")
+        with open(path, "w") as fh:
+            fh.write('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="10" y="10" width="80" height="80" fill="#ff8800"/></svg>')
+        clip = {"id": "im", "type": "image", "name": "a", "start_us": 0, "duration_us": 2_000_000, "source_start_us": 0,
+                "media": {"path": path, "width": 100, "height": 100}, "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}
+        self.assertTrue(assets.has_outline(clip))
+        view, eff = self.view(clip, "round")
+        with_fx = render.Renderer().render(view, 0, 320, 180)
+        self.assertGreater(count(with_fx, lambda c: c.red() > 200 and c.blue() < 80), 50)
+        shutil.rmtree(d, ignore_errors=True)
+
+
 class PathEffectUiTests(unittest.TestCase):
     def shape_clip(self):
         view, eff = build(Scene(tempfile.mkdtemp()), "round")
@@ -146,7 +189,7 @@ class PathEffectUiTests(unittest.TestCase):
         self.assertEqual(len(panel.boxes), 1)
         panel._fill_menu()
         self.assertEqual([a.text() for a in panel.add_btn.menu().actions()], ["路徑效果（用節點編輯器組合）"])
-        pic = dict(c, asset=None, effects=[])
+        pic = dict(c, asset=None, effects=[], media={"path": "/none.png", "width": 10, "height": 10})
         panel.show_clips([pic], 0, 30)                          # a picture: one kind, no buttons
         self.assertTrue(panel.cat_bar.isHidden())
         self.assertEqual(panel.category, "visual")

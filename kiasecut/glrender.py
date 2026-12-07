@@ -1030,9 +1030,12 @@ class GLRenderer(render.Renderer):
             rs = quantize(max(max(abs(sx), abs(sy)) * k_size * ppu, 1.0 / em_unit))
             pic = self.text(spec, rs, H)
             bw, bh = pic.width() / rs * k_size, pic.height() / rs * k_size
+            rect = QRectF(-bw / 2, -bh / 2, bw, bh)
+            got = self.pathfx_text(c, spec, k_size, bw, bh, bw * abs(sx) * ppu, t, fps, (W, H, ppu))
+            if got:
+                pic, rect = got
             tex, straight = gl.picture(pic)
             made_of = pic.cacheKey()
-            rect = QRectF(-bw / 2, -bh / 2, bw, bh)
             disp = self.text_disp(spec, H, (bw, bh), k_size)
         elif kind in ("image", "video"):
             m = c["media"]
@@ -1061,6 +1064,10 @@ class GLRenderer(render.Renderer):
             elif kind == "image":
                 pl = c.get("place") or {}
                 pic = self.image(m["path"], tw * pl.get("w", 1.0), th * pl.get("h", 1.0))
+                if render.svgimage.is_svg(m["path"]):
+                    got = self.pathfx_svg(c, m["path"], bw, bh, tw, t, fps, (W, H, ppu))
+                    if got:
+                        pic, rect = got
                 tex, straight = gl.picture(pic, mipmap=True)
                 made_of = pic.cacheKey()
             else:

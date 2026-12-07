@@ -1127,7 +1127,7 @@ class EffectsPanel(QWidget):
         if self.widgets and self._gone():
             self.shape = None                       # (the form is built again below)
         pics = [k for k in clips if k["type"] in edit.VISUAL]
-        self.outline = bool(pics) and all((k.get("asset") or {}).get("family") in assets.OUTLINE_FAMILIES for k in pics)
+        self.outline = bool(pics) and all(assets.has_outline(k) for k in pics)
         if not self.outline:
             self.category = "visual"
         self.cat_bar.setVisible(self.outline)

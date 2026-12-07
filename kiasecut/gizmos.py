@@ -212,10 +212,9 @@ def points_handles(e, t, bw, bh):
     disp = (bw, bh)
     if nodegraph.is_path_graph(graph):                          # (a 路徑效果: the outline of the clip, after the path effects before this one)
         clip = e.get("clip") or {}
-        q = clip.get("asset")
-        if not q:
+        outline = r.base_outline(clip, t, bw, bh)
+        if not outline:
             return []
-        outline = [r.asset_outline(assets.at(q, t), bw, bh)]
         for before in clip.get("effects") or []:
             if before["id"] == eff["id"]:
                 break

@@ -82,6 +82,45 @@ class DockTitle(QWidget):
         return QSize(40, 20)
 
 
+class TabButtons(QWidget):
+    """The float / close buttons at the right end of a tab bar (a title bar's own, for panels in tabs):
+    they act on the panel of the tab in front. Hidden when the tabs fill the bar's width."""
+
+    def __init__(self, bar, grip):
+        super().__init__(bar)
+        self.bar, self.grip = bar, grip
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 2, 0)
+        lay.setSpacing(0)
+        self.buttons = {}
+        for name, tip, fn in (("float", N_("浮動視窗 / 放回主視窗（也可以雙擊標題）"), lambda d: d.setFloating(True)),
+                              ("close", N_("關閉（視窗選單可以再打開）"), lambda d: d.close())):
+            b = self.buttons[name] = QPushButton()
+            b.setObjectName("tool")
+            b.setIcon(icons.icon(name))
+            b.setIconSize(QSize(12, 12))
+            b.setFixedSize(18, 18)
+            b.setToolTip(tr(tip))
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _c=False, fn=fn: self.act(fn))
+            lay.addWidget(b)
+        self.adjustSize()
+        self.place()
+
+    def act(self, fn):
+        dock = self.grip.front(self.bar)
+        if dock is not None:
+            fn(dock)
+
+    def place(self):
+        bar = self.bar
+        last = bar.tabRect(bar.count() - 1) if bar.count() else None
+        room = last is not None and last.right() + 6 < bar.width() - self.width()
+        self.setVisible(bool(room))
+        self.move(bar.width() - self.width(), max(0, (bar.height() - self.height()) // 2))
+        self.raise_()
+
+
 class Blank(QWidget):
     """The title bar while in tabs: a line, only there for GroupGrip to start the drag of the
     tabs from (Qt drags a dock's tabs with it only from its title bar)."""
@@ -103,6 +142,8 @@ class GroupGrip(QObject):
 
     def eventFilter(self, bar, e):
         t = e.type()
+        if t in (QEvent.Resize, QEvent.Show, QEvent.LayoutRequest) and bar.property("tabbuttons"):
+            QTimer.singleShot(0, bar.property("tabbuttons").place)
         if t == QEvent.ContextMenu:
             i = bar.tabAt(e.pos())
             if i >= 0:
@@ -487,6 +528,9 @@ class Panels(QObject):
         for bar in self.win.findChildren(QTabBar):          # (Qt makes them as panels go into tabs)
             if bar.metaObject().className() == "QMainWindowTabBar":
                 bar.installEventFilter(self.grip)          # (again on the same one: still once)
+                if bar.property("tabbuttons") is None:
+                    bar.setProperty("tabbuttons", TabButtons(bar, self.grip))
+                bar.property("tabbuttons").place()
                 bar.setToolTip(tr(GroupGrip.TIP))
 
     # -- layouts -----------------------------------------------------------------------------------

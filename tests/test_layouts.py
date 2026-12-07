@@ -212,6 +212,19 @@ class PanelTests(unittest.TestCase):
         QApplication.sendEvent(bar, QContextMenuEvent(QContextMenuEvent.Mouse, r, bar.mapToGlobal(r)))
         self.assertEqual(got[-1], "inspector")
 
+    def test_tabs_have_float_and_close_buttons_for_the_front_panel(self):
+        QApplication.processEvents()
+        bar = next(b for b in self.win.findChildren(QTabBar) if b.metaObject().className() == "QMainWindowTabBar"
+                   and "時間線" in [b.tabText(i) for i in range(b.count())])
+        tb = bar.property("tabbuttons")
+        self.assertTrue(tb.isVisible())
+        self.assertGreater(tb.x(), bar.tabRect(bar.count() - 1).right())
+        tb.buttons["close"].click()
+        self.assertTrue(self.pn["timeline"].user_closed)
+        self.pn.show("timeline")
+        tb.buttons["float"].click()
+        self.assertTrue(self.pn["timeline"].isFloating())
+
     def test_side_panel_in_use(self):
         got = []
         self.pn.activeChanged.connect(got.append)

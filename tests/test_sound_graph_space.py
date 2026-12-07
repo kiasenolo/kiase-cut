@@ -132,6 +132,15 @@ class AddTests(unittest.TestCase):
         self.assertNotIn("sound_probe", self.win.snapshot())
         self.assertIsNone(page.probe)
 
+    def test_tab_opens_the_add_menu(self):
+        from unittest import mock
+        view = self.ed.view
+        view.setFocus()
+        with mock.patch.object(type(self.ed), "add_menu") as menu:
+            for kind in (QEvent.KeyPress, QEvent.KeyRelease):
+                APP.sendEvent(view, QKeyEvent(kind, Qt.Key_Tab, Qt.NoModifier))
+        self.assertEqual(menu.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

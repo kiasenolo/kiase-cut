@@ -885,7 +885,10 @@ class GraphView(QGraphicsView):
     KEYS = {(Qt.Key_A, "shift"), (Qt.Key_A, ""), (Qt.Key_X, ""), (Qt.Key_Delete, ""), (Qt.Key_X, "ctrl"),
             (Qt.Key_M, ""), (Qt.Key_D, "shift"), (Qt.Key_C, "ctrl"), (Qt.Key_V, "ctrl"), (Qt.Key_G, ""),
             (Qt.Key_J, "ctrl"), (Qt.Key_Home, ""), (Qt.Key_Escape, ""), (Qt.Key_Backspace, ""),
-            (Qt.Key_Space, "ctrl")}
+            (Qt.Key_Space, "ctrl"), (Qt.Key_Tab, "")}
+
+    def focusNextPrevChild(self, forward):
+        return False                                        # (Tab adds a node, it does not go to the next widget)
 
     def _which(self, e):
         mods = e.modifiers()
@@ -913,6 +916,8 @@ class GraphView(QGraphicsView):
                 self.set_selected(())
         elif which == (Qt.Key_A, "shift"):
             ed.add_menu(QCursor.pos(), cursor)
+        elif which == (Qt.Key_Tab, ""):
+            ed.add_menu(QCursor.pos(), cursor)              # (type to search: the box has the keys)
         elif which == (Qt.Key_A, ""):
             self.set_selected(set(self.nodes))
         elif which in ((Qt.Key_X, ""), (Qt.Key_Delete, ""), (Qt.Key_Backspace, "")):

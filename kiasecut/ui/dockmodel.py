@@ -174,6 +174,11 @@ class Layout:
             else:
                 self.root = Split(orient, [new, old] if first else [old, new], [0.25, 0.75] if first else [0.75, 0.25])
             return
+        if not any(g is target for g in self.all_groups()):        # (the target went with what was taken out): the window's edge
+            self.put(keys, ROOT, zone if zone in SIDES else "right")
+            return
+        if self.float_of(target) is not None:                      # (a floating window is one set of tabs: beside it is in it)
+            zone = "center"
         if zone == "center":
             target.panels += [k for k in keys if k not in target.panels]
             target.current = keys[0]

@@ -62,6 +62,20 @@ class PutTests(unittest.TestCase):
         self.assertIsNone(lay.root)
 
 
+class PutNeverLosesTests(unittest.TestCase):
+    def test_beside_a_floating_group_is_into_its_tabs(self):
+        from kiasecut.ui.dockmodel import Float
+        lay = Layout(Split(H, [Group(["a"]), Group(["b"])]), [Float(Group(["f"]))])
+        lay.put(["x"], lay.floats[0].group, "left")                     # (was nowhere: the split beside a float was never hung up)
+        self.assertEqual(lay.floats[0].group.panels, ["f", "x"])
+
+    def test_a_target_no_longer_in_the_tree_sends_them_to_the_edge(self):
+        lay = Layout(Split(H, [Group(["a"]), Group(["b"])]))
+        gone = Group(["z"])
+        lay.put(["a"], gone, "top")
+        self.assertEqual(sorted(lay.keys()), ["a", "b"])
+
+
 class FloatTests(unittest.TestCase):
     def test_float_and_back(self):
         lay = edit()

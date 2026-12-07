@@ -9601,6 +9601,8 @@ class MainWindow(QMainWindow):
             self.panel_menu.removeAction(a)
         self.panel_actions = []
         for key in panels.spec.order:
+            if key == "layers" and panels is self.panels and not self.retouch_open:      # (a picture's layers take the timeline's place on the 剪輯 page)
+                continue
             a = self.panel_menu.addAction(tr(panels.spec.titles[key]))
             a.setCheckable(True)
             a.setChecked(not panels[key].user_closed)

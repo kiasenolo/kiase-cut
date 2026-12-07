@@ -83,8 +83,12 @@ class RetouchPageTests(unittest.TestCase):
         self.assertEqual(win.lower_stack.currentWidget(), win.layers_slot)       # (the layers are where the timeline was)
         self.assertIs(win.layers.parent(), win.layers_slot)
         self.assertFalse(win.panels.docks["layers"].isVisible())                  # (no tab for them on this page)
+        win._fill_panel_actions()
+        self.assertNotIn("圖層", [a.text() for a in win.panel_actions])           # (not in 視窗 either)
         win.page_tabs.setCurrentIndex(2)                                          # 製圖: a panel of their own
         run_for(0.3)
+        win._fill_panel_actions()
+        self.assertIn("圖層", [a.text() for a in win.panel_actions])
         self.assertIs(win.layers.parent(), win.layers_dock)
         self.assertEqual(win.lower_stack.currentWidget(), win.lower_stack.widget(0))
         self.assertTrue(win.panels.docks["layers"].isVisible())

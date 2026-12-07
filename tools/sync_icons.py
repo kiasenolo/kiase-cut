@@ -2,13 +2,14 @@
 
     python tools/sync_icons.py [--check]
 
-start_kiasecut.sh / .bat run this before the program starts, so an icon drawn and exported into icon/ is in the program the next
+start_kiasecut.sh / .bat run this before the program starts (and packaging/kiasecut.spec before a build), so an icon drawn and exported into icon/ is in the program the next
 time it is opened. A file is written only when it differs. The map is `plan()`:
 
   icon/<name>.svg                         -> kiasecut/look/glyphs/<name>.svg   (add: plus, outSide: outside, next 2: end, prev 2: start)
   icon/{arrow-*,check,partial}.svg        -> kiasecut/look/<name>.svg          (the board's black square dropped)
   icon/project-manager/folder_card*.svg   -> kiasecut/look/glyphs/folder-card*.svg
   icon/media-library-kinds/<kind>.svg     -> kiasecut/look/glyphs/kind-<kind>.svg   (shap: shape)
+  icon/drop-guides/<name>.svg             -> kiasecut/look/glyphs/drop-<name>.svg
 
 --check writes nothing and exits 1 when something would change.
 """
@@ -46,6 +47,8 @@ def plan(root=ROOT):
     for name in _svgs(os.path.join(icon, "media-library-kinds")):
         out.append((os.path.join(icon, "media-library-kinds", name + ".svg"),
                     os.path.join(glyphs, "kind-" + KIND_RENAMES.get(name, name) + ".svg"), False))
+    for name in _svgs(os.path.join(icon, "drop-guides")):
+        out.append((os.path.join(icon, "drop-guides", name + ".svg"), os.path.join(glyphs, "drop-" + name + ".svg"), False))
     return out
 
 

@@ -23,6 +23,12 @@ def no_mlt(binaries):
 sys.path.insert(0, ROOT)
 from kiasecut import commitid, dsp  # noqa: E402
 
+# the icons exported into icon/ are what is built in (what start_kiasecut does before each start: tools/sync_icons.py)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import sync_icons  # noqa: E402
+for _changed in sync_icons.sync(ROOT):
+    print("icon updated:", os.path.relpath(_changed, ROOT))
+
 # the commit built from, for the start-up picture (commitid.py: a built program has no repository)
 commit_stamp = os.path.join(ROOT, ".cache", "commit", commitid.STAMP)
 os.makedirs(os.path.dirname(commit_stamp), exist_ok=True)

@@ -351,6 +351,24 @@ class PanelTests(unittest.TestCase):
         self.assertTrue(self.pn["mask"].isFloating())
         self.assertEqual(len(self.pn.windows), 2)
 
+    def test_a_floating_windows_title_drags_its_group_and_its_top_strip_moves_it(self):
+        self.pn.float_group(self.group("inspector"))
+        QApplication.processEvents()
+        g = self.group("inspector")
+        fw = self.pn.windows[self.pn.layout.float_of(g)]
+        out, moved = [], []
+        self.pn.drag_out = lambda keys, src: out.append(keys)
+        fw.start_move = lambda e: moved.append(1) or False
+        self._drag(fw.gw.title, QPoint(40, 8), fw.gw.title.mapTo(self.win, QPoint(40, 8)) + QPoint(30, 30))
+        self.assertEqual(out, [g.front_first()])                         # (the title: a drag to a drop target)
+        self.assertEqual(moved, [])
+        QTest.mousePress(fw.strip, Qt.LeftButton, Qt.NoModifier, QPoint(20, 5))
+        QTest.mouseRelease(fw.strip, Qt.LeftButton, Qt.NoModifier, QPoint(20, 5))
+        self.assertEqual(moved, [1])                                     # (the strip: the window moves)
+        QTest.mouseDClick(fw.strip, Qt.LeftButton, Qt.NoModifier, QPoint(20, 5))
+        QApplication.processEvents()
+        self.assertFalse(self.pn["inspector"].isFloating())
+
     def test_a_node_panel_put_back_does_not_cover_the_timeline(self):
         self.pn.float_dock(self.pn["nodes"])
         self.pn.dock_back(self.group("nodes"))

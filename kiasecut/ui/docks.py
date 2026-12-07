@@ -6,8 +6,8 @@ Dragging a group's title bar, a tab (taken out of its bar) or the empty part of 
 the window: a ghost follows the pointer and the drop targets light up (DropOverlay: a cross of buttons in the group under the
 pointer - its tabs, or beside it - and one at each edge of the window, as Kdenlive's; the strip along an edge of a group or of the
 window is a target too, as Premiere's). Let go on one and the panels go there; over none, they float in a window. A floating window
-is dragged by its title bar (the system moves it, so it goes to any screen) and resized by its edges; 放回 puts it back. A tab of a
-floating window, or the empty part of its tab bar (the whole group), is dragged with Qt's drag and drop (under Wayland only that tells
+is moved by the strip along its top (the system moves it, so it goes to any screen) and resized by its edges; 放回 or a double-click
+puts it back. Its group's title bar (the whole group), a tab, or the empty part of its tab bar is dragged with Qt's drag and drop (under Wayland only that tells
 the window the pointer comes to where it is): the drop targets are up in the main window and in the other floating windows (their tabs).
 
 Panels arranges them (the built-in layouts), keeps which side panel was used last (`active`: the one whose tab was switched to, that
@@ -248,15 +248,14 @@ class GroupWidget(QWidget):
             self.panels.close(f.key)
 
     def start_drag(self, src, e):
-        """Dragged by its title: a floating window is moved by the system; in the window, the group is dragged inside it."""
+        """Dragged by its title: the whole group to a drop target (out of a floating window by Qt's drag: it is over when this returns)."""
         if self.window_ is not None:
-            return self.window_.start_move(e)
+            self.panels.drag_out(self.group.front_first(), src)
+            return False
         return self.panels.begin_drag(self.group.front_first(), src, e)
 
     def drag_by(self, src, e):
-        if self.window_ is not None:
-            self.window_.moved_by(e)
-        else:
+        if self.window_ is None:
             self.panels.drag_event(src, e)
 
     # the tab bar: a tab taken out of it, or the empty part of it, is a drag
@@ -303,6 +302,44 @@ class GroupWidget(QWidget):
         return False
 
 
+class MoveStrip(QWidget):
+    """The strip along the top of a floating window: dragged, the window moves (to any screen); double-clicked, it goes back."""
+
+    def __init__(self, fw):
+        super().__init__(fw)
+        self.fw = fw
+        self.setObjectName("movestrip")
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setFixedHeight(12)
+        self.setCursor(Qt.SizeAllCursor)
+        self.moving = False
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.moving = self.fw.start_move(e)
+
+    def mouseMoveEvent(self, e):
+        if self.moving:
+            self.fw.moved_by(e)
+
+    def mouseReleaseEvent(self, _e):
+        self.moving = False
+        self.fw.manual = None
+
+    def mouseDoubleClickEvent(self, _e):
+        if self.fw.gw is not None:
+            self.fw.panels.dock_back(self.fw.gw.group)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QGuiApplication.palette().mid().color())
+        c = self.rect().center()
+        for dx in range(-12, 13, 6):
+            p.drawEllipse(QPoint(c.x() + dx, c.y()), 1, 1)
+
+
 class FloatWindow(QWidget):
     """A group of panels in a window of its own (frameless: its title bar is the group's), over the main window; the system moves and
     resizes it (so it goes to any screen, and it works under Wayland, which gives the program no pointer while a window is moved)."""
@@ -318,7 +355,10 @@ class FloatWindow(QWidget):
         self.setMouseTracking(True)
         self.setMinimumSize(self.MIN)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(self.EDGE, self.EDGE, self.EDGE, self.EDGE)
+        lay.setContentsMargins(self.EDGE, 0, self.EDGE, self.EDGE)
+        lay.setSpacing(0)
+        self.strip = MoveStrip(self)
+        lay.addWidget(self.strip)
         self.gw = None
         self.manual = None
 

@@ -34,6 +34,7 @@ import numpy as np
 from . import soundfx, soundnumbers
 from .i18n import tr
 
+SOUNDLESS = ("level", "frame") + tuple(soundnumbers.TYPES)     # (nodes that give no sound to listen to)
 FIXED = ("in", "out")                   # the two nodes a graph always has, and only once
 MIX_MAX = 8
 TITLES = {"in": "輸入", "out": "輸出", "ext": "外部輸入", "split": "分離聲道", "merge": "合併聲道", "mix": "混音",
@@ -426,4 +427,7 @@ class GraphFx:
             else:                   # out, reroute, a muted or unknown node: straight through
                 result = [first]
             made[nid] = result
+        probe = engine.probe
+        if probe and probe[0] == self.id and probe[1] in made and self.nodes[probe[1]]["type"] not in SOUNDLESS:
+            return made[probe[1]][min(probe[2], len(made[probe[1]]) - 1)], latency + self.after[probe[1]]
         return made[self.out][0] if self.out in made else quiet, latency + self.latency

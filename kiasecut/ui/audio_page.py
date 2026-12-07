@@ -860,6 +860,7 @@ class AudioPage(QWidget):
         self.nodes.hide()
         self.right.addWidget(self.nodes)
         self.enlarged = False
+        self.probe = None                       # (target, effect id, node id, output) heard alone: 試聽
         self._short = None                              # vsplit's sizes before a graph took the mixer's height
         self._narrow = None                             # hsplit's sizes before a graph widened the right side
         self.right.setStretchFactor(0, 0)
@@ -965,6 +966,7 @@ class AudioPage(QWidget):
         self.refresh()
 
     def close_page(self):
+        self.set_probe(None)
         self.tick.stop()
         self.hide()
         self._wake_under()
@@ -1188,9 +1190,26 @@ class AudioPage(QWidget):
         QTimer.singleShot(0, lambda: self.nodes.eid == effect_id and effect_id not in self.nodes.views
                           and self.nodes.view.show_all())           # (once it is laid out)
 
+    def probe_for_view(self):
+        """(effect id, node id, output) heard alone from its chain while the node graph shows it, else None."""
+        if self.probe is None or self.nodes.isHidden() or self.nodes.target != self.probe[0] or self.nodes.eid != self.probe[1]:
+            return None
+        return self.probe[1:]
+
+    def set_probe(self, probe):
+        """probe: (target, effect id, node id, output) of the node to hear alone, or None for the whole chain."""
+        if probe == self.probe:
+            return
+        self.probe = probe
+        if self.nodes.isVisible():
+            self.nodes.view.viewport().update()
+        if self.win.proj is not None:
+            self.win.push_view()
+
     def close_graph(self):
         if self.nodes.isHidden():
             return
+        self.set_probe(None)
         if self.enlarged:
             self.enlarge_graph()
         self.nodes.keep_view()

@@ -6256,6 +6256,9 @@ class MainWindow(QMainWindow):
         v["meter_generation"] = soundmeter.generation()       # (new numbers: the RAM preview's frames are old)
         if self.audio_page_open():
             v["meter_channels"] = True
+            probe = self.audio_page.probe_for_view()
+            if probe:
+                v["sound_probe"] = probe
         if resolve:                                     # (a live edit changes the numbers first, then places the followers)
             pathfollow.resolve(v)
         v["selected"] = sorted(self.timeline.selected_ids)              # (空物體 show only while selected)

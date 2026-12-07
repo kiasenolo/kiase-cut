@@ -283,6 +283,10 @@ class NodeItem(QGraphicsItem):
             colour.setAlpha(90)
         p.fillPath(head, colour)
         p.restore()
+        if self.editor.probed(self.nid):                   # (heard alone: the chain goes on with this node's sound)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#ffd24a"))
+            p.drawEllipse(QPointF(self.w - 10, HEAD / 2), 4.5, 4.5)
         p.setPen(QColor("#ffffff" if not muted else "#8e8e94"))
         f = p.font()
         f.setPixelSize(12)
@@ -532,6 +536,9 @@ class GraphView(QGraphicsView):
             return
         self.curve = None
         item = self.node_at(pos)
+        if item is not None and e.modifiers() & Qt.ControlModifier and e.modifiers() & Qt.ShiftModifier:
+            self.editor.toggle_probe(item.nid)              # (Blender's Ctrl+Shift+click: listen to this one)
+            return
         if item is not None:
             row = self.row_at(item, pos)
             if row is not None:
@@ -1226,6 +1233,20 @@ class SoundNodeEditor(QWidget):
         centre = self.view.mapToScene(self.view.viewport().rect().center())
         self.add_menu(QCursor.pos(), centre, auto=True)
 
+    def can_probe(self, nid):
+        node = self.graph()["nodes"].get(nid)
+        return node is not None and node["type"] not in soundnodes.SOUNDLESS + ("out",)
+
+    def probed(self, nid):
+        return self.page.probe == (self.target, self.eid, nid, 0)
+
+    def toggle_probe(self, nid):
+        """Hear only what node nid gives (the rest of the chain goes on with it), or the whole chain again."""
+        if self.probed(nid) or not self.can_probe(nid):
+            self.page.set_probe(None)
+        else:
+            self.page.set_probe((self.target, self.eid, nid, 0))
+
     def after_selected(self):
         """(node id, feed, link) for a new node put after the one node selected: its sound output goes
         on into it - into the first wire leaving it, or alone when there is none."""
@@ -1311,6 +1332,10 @@ class SoundNodeEditor(QWidget):
         menu.addAction(tr("拷貝（Ctrl+C）"), self.copy)
         menu.addAction(tr("停用 / 啟用（M）"), self.mute_selected)
         menu.addAction(tr("加框架（Ctrl+J）"), self.frame_selected)
+        one = next(iter(self.selected)) if len(self.selected) == 1 else None
+        if one is not None and self.can_probe(one):
+            heard = self.probed(one)
+            menu.addAction(tr("取消試聽") if heard else tr("試聽這個節點（Ctrl+Shift+點）"), lambda: self.toggle_probe(one))
         menu.addSeparator()
         menu.addAction(tr("刪除但保留連線（Ctrl+X）"), lambda: self.delete_selected(True))
         menu.addAction(tr("刪除（X）"), self.delete_selected)

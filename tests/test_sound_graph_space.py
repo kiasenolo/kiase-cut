@@ -115,6 +115,23 @@ class AddTests(unittest.TestCase):
         ed.view.set_selected(())
         self.assertIsNone(ed.after_selected())
 
+    def test_a_node_is_heard_alone_while_its_graph_shows(self):
+        from kiasecut import soundedit
+        ed, page = self.ed, self.page
+        n = ed.edit("x", soundedit.add_node, "gain", 300.0, 40.0, None, None, ["in", 0, "out", 0])
+        run_for(0.1)
+        self.assertNotIn("sound_probe", self.win.snapshot())
+        ed.toggle_probe(n)
+        self.assertEqual(self.win.snapshot()["sound_probe"], (ed.eid, n, 0))
+        self.assertTrue(ed.probed(n))
+        ed.toggle_probe(n)
+        self.assertNotIn("sound_probe", self.win.snapshot())
+        self.assertFalse(ed.can_probe("out"))
+        ed.toggle_probe(n)
+        page.close_graph()
+        self.assertNotIn("sound_probe", self.win.snapshot())
+        self.assertIsNone(page.probe)
+
 
 if __name__ == "__main__":
     unittest.main()

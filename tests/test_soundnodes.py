@@ -95,6 +95,29 @@ class GraphSoundTests(Base):
             soundnodes.connect(g, m, 0, "out", 0)
         self.assertAlmostEqual(rms(self.run_track(self.graph(build))), REF * 0.75, delta=0.003)
 
+    def test_a_probed_node_is_what_the_chain_goes_on_with(self):
+        ids = {}
+
+        def build(g):
+            a = ids["a"] = self.add(g, "gain", gain=-6.0206)
+            b = ids["b"] = self.add(g, "gain", gain=-6.0206)
+            soundnodes.connect(g, "in", 0, a, 0)
+            soundnodes.connect(g, a, 0, b, 0)
+            soundnodes.connect(g, b, 0, "out", 0)
+        entry = self.graph(build)
+        v = self.view([{"clips": [self.clip("a", self.low)], "sound_effects": [entry]}])
+        m = self.mixer(v)
+        self.assertAlmostEqual(rms(self.sound(v, mixer=m)[:, 0]), REF * 0.25, delta=0.003)
+        v["sound_probe"] = ("g1", ids["a"], 0)               # (how the 聲音 page asks: set_view with it)
+        m.set_view(v)
+        self.assertAlmostEqual(rms(self.sound(v, mixer=m)[:, 0]), REF * 0.5, delta=0.003)
+        v["sound_probe"] = ("g1", "in", 0)
+        m.set_view(v)
+        self.assertAlmostEqual(rms(self.sound(v, mixer=m)[:, 0]), REF, delta=0.003)
+        del v["sound_probe"]
+        m.set_view(v)
+        self.assertAlmostEqual(rms(self.sound(v, mixer=m)[:, 0]), REF * 0.25, delta=0.003)
+
     def test_split_merge_and_mute(self):
         def build(g):
             s, m = self.add(g, "split"), self.add(g, "merge")

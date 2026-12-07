@@ -337,6 +337,7 @@ class Engine:
         self.meters = {}                    # effect key -> [(sample, meters)]
         self.scope = []                     # [(sample, mono block)] of the output, for the spectrum
         self.watched = frozenset()          # effect ids whose output is kept to be drawn
+        self.probe = None                   # (effect id, node id, output): the sound of that node is what the chain goes on with
         self.watch = {}                     # effect id -> [(sample, mono block)]
         self.capture = None                 # (channel id of the root's, fn(sample, stereo block)): its sound as it
                                             # leaves its fader, every block (soundmeter.py)
@@ -351,6 +352,11 @@ class Engine:
         self.root, self.only = root, only
         self.settle = self._settle(root)
         self.view, self._names = view, (None, None)
+        probe = view.get("sound_probe")
+        if probe != self.probe:             # (what was made ahead came by the other way)
+            self.probe = probe
+            self.next_in = None
+            self.ready = np.zeros((0, 2), np.float32)
         self.procs = compiler.used
         if latency_was != self.latency:
             self.next_in = None             # (the output moved against the input: start over)

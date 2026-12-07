@@ -264,6 +264,7 @@ class LibraryPanel(QWidget):
         super().__init__(parent)
         self.extra_menu = None                  # fn(menu, ident or None): more context menu entries
         self.lost = set()                       # ids of the items whose file is not there
+        self.link_only = None                   # fn(ids) -> True when removing them deletes no file (a project's own panel)
         self.setMinimumWidth(240)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
@@ -445,7 +446,9 @@ class LibraryPanel(QWidget):
             if not ident.startswith("f"):
                 menu.addAction(tr("加到播放頭位置"), lambda: self.addRequested.emit(ident))
             menu.addAction(tr("重新命名…"), lambda: (inplace.item_hint(self.tree, node), self.renameRequested.emit(ident)))
-            menu.addAction(tr("刪除（移到資源回收筒）"), lambda: self.deleteRequested.emit(self.delete_targets(node)))
+            gone = self.delete_targets(node)
+            menu.addAction(tr("移除") if self.link_only and self.link_only(gone) else tr("刪除（移到資源回收筒）"),
+                           lambda: self.deleteRequested.emit(gone))
             menu.addAction(tr("在檔案總管中顯示"), lambda: self.revealRequested.emit(ident))
             menu.addSeparator()
         menu.addAction(tr("新資料夾"), lambda: self.newFolderRequested.emit(self.current_folder()))

@@ -727,12 +727,18 @@ def move_on_disk(proj, root, ident, to_folder):
     return [(old, new, False)]
 
 
+def link_only(proj, root, ident):
+    """Whether removing the library item ident takes only its link: the file is elsewhere (outside the project's
+    Media, or a Library one), nothing on the disk goes. A folder is Media's own."""
+    return not ident.startswith("f") and not within(item(proj, ident)["path"], norm(mroot_of(root)))
+
+
 def delete_on_disk(proj, root, ident, trash=None):
     """Delete a file, or a folder with everything in it (trash(path) puts it in the recycle bin).
     Clips that used the files stay on the timeline, offline."""
     trash = trash or (lambda p: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p))
     L = lib(proj)
-    if not ident.startswith("f") and not within(item(proj, ident)["path"], norm(mroot_of(root))):
+    if link_only(proj, root, ident):
         L["items"].remove(item(proj, ident))             # a link to a file elsewhere: only the link goes
         return
     if ident.startswith("f"):

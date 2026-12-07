@@ -19,6 +19,7 @@ QUESTIONS = {                                    # key: what it asks, as the set
     "delete_param": N_("刪除元件參數時清掉片段自己設定的值"),
     "delete_tracks": N_("刪除有片段的軌道"),
     "delete_media": N_("刪除專案素材（移到資源回收筒）"),
+    "remove_media": N_("移除專案素材（只移除連結，檔案留在原處）"),
     "clear_cache": N_("清除專案緩存"),
     "delete_library": N_("刪除 Library 的項目（移到資源回收筒）"),
     "overwrite_layout": N_("另存新佈局時覆寫同名的佈局"),

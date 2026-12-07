@@ -383,6 +383,7 @@ class MainWindow(QMainWindow):
         lb.newFolderRequested.connect(self.new_folder)
         lb.renameRequested.connect(self.rename_library)
         lb.deleteRequested.connect(self.delete_library)
+        lb.link_only = lambda ids: self.library_link_only(ids)
         lb.moveRequested.connect(self.move_library)
         lb.revealRequested.connect(self.reveal)
         lb.relinkRequested.connect(lambda ident: self.relink_media(item=ident))
@@ -5565,8 +5566,14 @@ class MainWindow(QMainWindow):
             raise OSError(tr("已取消"))
         shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
 
+    def library_link_only(self, idents):
+        """Whether taking these library entries out deletes no file (all of them are links to files elsewhere)."""
+        return bool(self.proj and self.root and idents) and all(library.link_only(self.proj, self.root, i) for i in idents)
+
     def delete_library(self, idents):
         folders = any(i.startswith("f") for i in idents)
+        links = sum(1 for i in idents if library.link_only(self.proj, self.root, i)) if self.root else 0
+        link_only = links == len(idents)
         what = tr("資料夾和裡面所有的檔案") if folders else tr("素材檔案")
         gone = set()
         for ident in idents:
@@ -5575,15 +5582,25 @@ class MainWindow(QMainWindow):
             else:
                 gone.add(library.item(self.proj, ident)["path"])
         used = sum(1 for c in project.all_clips(self.proj) if c.get("media") and c["media"]["path"] in gone)
-        note = tr("\n\n時間軸上有 {used} 個片段用到，刪除後它們會找不到素材。").format(used=used) if used else ""
-        text = tr("要刪除這個{what}嗎？").format(what=what) if len(idents) == 1 else tr("要刪除這 {n} 個項目（{what}）嗎？").format(n=len(idents), what=what)
-        if questions.question(self, "delete_media", tr("刪除"), tr("{text}它們會被移到資源回收筒。{note}").format(text=text, note=note)):
+        if used:
+            note = (tr("\n\n時間軸上有 {used} 個片段用到，移除後它們會找不到素材。") if link_only
+                    else tr("\n\n時間軸上有 {used} 個片段用到，刪除後它們會找不到素材。")).format(used=used)
+        else:
+            note = ""
+        if link_only:
+            text = tr("要移除這個素材嗎？") if len(idents) == 1 else tr("要移除這 {n} 個素材嗎？").format(n=len(idents))
+            ask = tr("{text}只會從專案移除，原檔案不會被刪除。{note}").format(text=text, note=note)
+        else:
+            text = tr("要刪除這個{what}嗎？").format(what=what) if len(idents) == 1 else tr("要刪除這 {n} 個項目（{what}）嗎？").format(n=len(idents), what=what)
+            mixed = tr("\n其中 {n} 個只是連到別處的檔案，只會移除連結。").format(n=links) if links else ""
+            ask = tr("{text}它們會被移到資源回收筒。{mixed}{note}").format(text=text, mixed=mixed, note=note)
+        if questions.question(self, "remove_media" if link_only else "delete_media", tr("移除") if link_only else tr("刪除"), ask):
             def run():
                 for ident in idents:
                     library.delete_on_disk(self.proj, self.root, ident, self.trash)
-            ok, _ = self.library_do("刪除", run)
+            ok, _ = self.library_do("移除" if link_only else "刪除", run)
             if ok:
-                self.after_edit("刪除素材")
+                self.after_edit("移除素材" if link_only else "刪除素材")
                 self.request_sync(300)
 
     def place_library_compound(self, path, track_id, start_us):

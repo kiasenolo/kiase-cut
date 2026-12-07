@@ -7,7 +7,7 @@ A change is shown at once (the program takes the colours as they are picked); �
 was in use (`revert`). Nothing is written until the settings' OK (`commit`)."""
 import os
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (QApplication, QColorDialog, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
                                QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -152,7 +152,21 @@ class ThemeEditor(QWidget):
         """Show the theme in the program now."""
         if (dict(self.changes()), self.active) == (theme.current(), theme.current_name()):
             return
-        theme.use(self.changes(), self.active)
+        theme.use(self.changes(), self.active)        # (the painters at once, the style sheet when the changes stop: it takes seconds)
+        self._later().start()
+
+    def _later(self):
+        if getattr(self, "_restyle_timer", None) is None:
+            self._restyle_timer = QTimer(self)
+            self._restyle_timer.setSingleShot(True)
+            self._restyle_timer.setInterval(250)
+            self._restyle_timer.timeout.connect(self.restyle_now)
+        return self._restyle_timer
+
+    def restyle_now(self):
+        """The style sheet and palette of the theme in use, now (what a pending change waits for)."""
+        if getattr(self, "_restyle_timer", None) is not None:
+            self._restyle_timer.stop()
         app = QApplication.instance()
         if app is not None:
             from . import look
@@ -347,10 +361,7 @@ class ThemeEditor(QWidget):
         colors, name = self.original
         if (theme.current(), theme.current_name()) != (colors, name):
             theme.use(colors, name)
-            app = QApplication.instance()
-            if app is not None:
-                from . import look
-                look.restyle(app)
+        self.restyle_now()
 
     def commit(self):
         """Write the themes, remember the one in use, and use it."""
@@ -364,3 +375,4 @@ class ThemeEditor(QWidget):
                 QMessageBox.warning(self, tr("主題"), str(exc))
         self.store.setValue(theme.SETTING, self.active)
         self._apply()
+        self.restyle_now()

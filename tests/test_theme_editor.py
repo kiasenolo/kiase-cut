@@ -54,6 +54,25 @@ class Page(unittest.TestCase):
         self.assertEqual(look.ACCENT, "#ff0000")
         self.assertEqual(ed.changes(), {"accent": "#ff0000"})
 
+    def test_style_sheet_waits_for_the_changes_to_stop(self):
+        dlg, ed = self.make()
+        calls = []
+        with mock.patch.object(look, "restyle", lambda app: calls.append(1)):
+            ed.assign("accent", "#ff0000")
+            ed.assign("accent", "#00ff00")
+            self.assertEqual(calls, [])                      # (theme.use is at once, the style sheet is not)
+            self.assertEqual(theme.hex("accent"), "#00ff00")
+            ed.restyle_now()
+            self.assertEqual(calls, [1])
+
+    def test_same_sheet_is_not_set_again(self):
+        sets = []
+        with mock.patch.object(look, "set_app_sheet", lambda app, sheet: sets.append(sheet)):
+            look._sheet_in_use = look.style_sheet()
+            with mock.patch.object(APP, "styleSheet", lambda: look.style_sheet()):
+                look.restyle(APP)
+            self.assertEqual(sets, [])
+
     def test_cancel_puts_back_ok_keeps(self):
         dlg, ed = self.make()
         ed.assign("panel", "#202020")

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSizePolicy, QSlider, QSplitter,
                                QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, userlib
 from ..i18n import N_, tr
 from . import icons, inplace, linkmark, look, sound_follow
@@ -318,8 +319,8 @@ class EffectBox(QFrame):
             band = self.page.bands.get(self.eid, 1)
             for i, b in enumerate(self.band_buttons, 1):
                 look.set_sheet(b, f"QPushButton {{ padding: 1px; border: 2px solid {'#ffffff' if i == band else 'transparent'}; "
-                                f"background: {BAND_COLORS[i - 1] if values[f'o{i}'] > 0.5 else '#222226'}; "
-                                f"color: {'#000000' if values[f'o{i}'] > 0.5 else '#8e8e94'}; }}")
+                                f"background: {BAND_COLORS[i - 1] if values[f'o{i}'] > 0.5 else theme.hex('raised')}; "
+                                f"color: {'#000000' if values[f'o{i}'] > 0.5 else theme.hex('text_muted')}; }}")
         for name, box in self.choices.items():
             if isinstance(box, QCheckBox):
                 box.setChecked(values[name] > 0.5)
@@ -522,8 +523,8 @@ class Strip(QFrame):
             self.solo = small_button("S", tr("獨奏"), True, 0)
             for b, flag, label, off, colour in ((self.mute, "muted", N_("靜音"), N_("取消靜音"), "#c0504a"),
                                                 (self.solo, "solo", N_("獨奏"), N_("取消獨奏"), "#c9a63a")):
-                b.setStyleSheet("QPushButton { background: #222226; color: #8e8e94; border: none; padding: 3px; }"
-                                f"QPushButton:checked {{ background: {colour}; color: #000000; }}")
+                b.setStyleSheet(theme.sheet("QPushButton { background: @raised; color: @text_muted; border: none; padding: 3px; }"
+                                            f"QPushButton:checked {{ background: {colour}; color: #000000; }}"))
                 b.clicked.connect(lambda on, flag=flag, label=label, off=off: page.edit_many(
                     self.group(), label if on else off, soundedit.set_flags, flag, on))
                 row.addWidget(b)
@@ -701,7 +702,7 @@ class Strip(QFrame):
         look.set_sheet(self.name, f"QPushButton {{ background: {colour}; color: {ink}; padding: 3px; "
                                   f"border: 2px solid {edge}; }}")      # (only when another: shown again at every tick of a drag)
         picked = self.target in page.picked
-        look.set_sheet(self, f"QFrame#strip {{ background: {'#222228' if picked else '#161618'}; }}")
+        look.set_sheet(self, f"QFrame#strip {{ background: {theme.hex('border') if picked else theme.hex('bar')}; }}")
 
     def show_wire(self, level):
         """The button (and knob) for the line from the selected strips to this one."""
@@ -719,9 +720,9 @@ class Strip(QFrame):
         if found and len(found) == len(sources):
             style = f"background: {colour}; color: #000000; border: 1px solid {colour};"
         elif found:                                       # (only some of the selected are connected)
-            style = f"background: #222226; color: {colour}; border: 1px dashed {colour};"
+            style = f"background: {theme.hex('raised')}; color: {colour}; border: 1px dashed {colour};"
         else:
-            style = "background: #222226; color: %s; border: 1px solid #3a3a40;" % ("#c8c8ce" if able else "#4a4a50")
+            style = "background: %s; color: %s; border: 1px solid %s;" % (theme.hex("raised"), theme.hex("text" if able else "text_faint"), theme.hex("border"))
         look.set_sheet(self.wire, f"QPushButton {{ {style} padding: 0; }}")
         self.wire.setToolTip((tr("拔掉接到這條的線") if found and len(found) == len(sources) else tr("接到這條"))
                              if able else tr("會接成迴圈"))
@@ -733,8 +734,8 @@ class Strip(QFrame):
         clear_layout(self.slots)
         for e in chain:
             b = small_button(effect_title(e), effect_title(e), width=0)
-            b.setStyleSheet("QPushButton { padding: 1px 2px; background: #222226; text-align: left; %s}"
-                            % ("" if e.get("enabled", True) else "color: #6a6a72; "))
+            b.setStyleSheet(theme.sheet("QPushButton { padding: 1px 2px; background: @raised; text-align: left; %s}"
+                                        % ("" if e.get("enabled", True) else "color: @text_faint; ")))
             b.setMinimumWidth(1)
             b.clicked.connect(lambda _c=False, eid=e["id"]: self.page.select(self.target, eid))
             b.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -911,7 +912,7 @@ class AudioPage(QWidget):
         self.vsplit.setStretchFactor(0, 1)
         self.vsplit.setSizes([460, 400])
         lay.addWidget(self.vsplit, 1)
-        self.setStyleSheet("QWidget#audiopage { background: #0d0d0d; }")
+        self.setStyleSheet(theme.sheet("QWidget#audiopage { background: @chrome; }"))
         for key, split in (("audio/vsplit", self.vsplit), ("audio/hsplit", self.hsplit), ("audio/right", self.right),
                            ("audio/mixsplit", self.mixsplit)):
             state = win.settings().value(key)

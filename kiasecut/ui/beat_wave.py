@@ -16,7 +16,7 @@ from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QMenu, QWidget
 
-from .. import build, edit, project, waveform
+from .. import build, edit, project, theme, waveform
 from ..i18n import tr
 from . import inertia, touch, viewglide, wheel
 from .timeline import BEAT_COLORS, BEAT_PX, US
@@ -312,13 +312,13 @@ class WaveView(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor("#18181b"))
+        p.fillRect(self.rect(), theme.q("bar"))
         if not self.clip:
             return
         wave = QRectF(0, 0, w, h - RULER_H)
         a, b = self.trim()
         xa, xb = self.x_of(a), self.x_of(b)
-        p.fillRect(QRectF(max(xa, 0), 0, min(xb, w) - max(xa, 0), wave.height()), QColor("#202024"))
+        p.fillRect(QRectF(max(xa, 0), 0, min(xb, w) - max(xa, 0), wave.height()), theme.q("raised"))
         self._draw_wave(p, wave, xa, xb)
         self._draw_grid(p, wave)
         for x in (xa, xb):                                   # the clip's in / out
@@ -349,13 +349,13 @@ class WaveView(QWidget):
                               + ([tr("{n} 拍").format(n=pt["meter"]) if pt["meter"] else tr("不分小節")] if pt.get("meter") is not None else []))
             box = QRectF(x + 3, 3, p.fontMetrics().horizontalAdvance(text) + 10, 18)
             p.fillRect(box, col)
-            p.setPen(QColor("#101012"))
+            p.setPen(theme.q("window"))
             p.drawText(box, Qt.AlignCenter, text)
 
     def _draw_wave(self, p, r, xa, xb):
         res = self._res()
         if res is None:
-            p.setPen(QColor("#8a8a90"))
+            p.setPen(theme.q("text_muted"))
             p.drawText(r, Qt.AlignCenter, tr("波形讀取中…"))
             return
         peaks, lead = res
@@ -396,7 +396,7 @@ class WaveView(QWidget):
 
     def _draw_ruler(self, p, h):
         y = h - RULER_H
-        p.fillRect(QRectF(0, y, self.width(), RULER_H), QColor("#222226"))
+        p.fillRect(QRectF(0, y, self.width(), RULER_H), theme.q("raised"))
         span_s = (self.t1 - self.t0) / US
         px_s = self.width() / span_s
         step = next((s for s in STEPS if s * px_s >= 80), STEPS[-1])
@@ -405,9 +405,9 @@ class WaveView(QWidget):
         while k * step * US <= self.t1:
             t = k * step
             x = self.x_of(t * US)
-            p.setPen(QColor("#6c6c74"))
+            p.setPen(theme.q("text_faint"))
             p.drawLine(QLineF(x, y, x, y + 6))
-            p.setPen(QColor("#a8a8b0"))
+            p.setPen(theme.q("text_muted"))
             m, s = divmod(t, 60)
             p.drawText(QPointF(x + 3, y + 17), f"{int(m)}:{s:06.3f}".rstrip("0").rstrip(".") if step < 1 else f"{int(m)}:{int(s):02d}")
             k += 1
@@ -456,13 +456,13 @@ class Overview(QWidget):
     def paintEvent(self, _e):
         w = self.wave
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#141416"))
+        p.fillRect(self.rect(), theme.q("panel"))
         if not w.clip:
             return
         h = self.height()
         a, b = w.trim()
         xa, xb = self.x_of(a), self.x_of(b)
-        p.fillRect(QRectF(xa, 0, max(xb - xa, 1), h), QColor("#26262b"))
+        p.fillRect(QRectF(xa, 0, max(xb - xa, 1), h), theme.q("border"))
         cols = self._columns()
         if cols is not None:
             hi, lo = cols
@@ -477,7 +477,7 @@ class Overview(QWidget):
                 p.drawLines([QLineF(x, half - t * half, x, half - b_ * half)
                              for x, t, b_ in zip(xs[keep], hi[keep], lo[keep])])
         else:
-            p.setPen(QColor("#8a8a90"))
+            p.setPen(theme.q("text_muted"))
             p.drawText(self.rect(), Qt.AlignCenter, tr("波形讀取中…"))
         p.setPen(QPen(QColor("#e8e8ea"), 1.5))                  # the clip's in / out
         for x in (xa, xb):

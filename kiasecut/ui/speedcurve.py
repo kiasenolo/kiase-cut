@@ -49,12 +49,12 @@ class CurveField(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor("#18181b"))
+        p.fillRect(self.rect(), theme.q("bar"))
         r = self.area()
-        p.fillRect(r, QColor("#202024"))
+        p.fillRect(r, theme.q("raised"))
         for s in GRID:
             y = self.to_px(0, s).y()
-            p.setPen(QPen(QColor("#4a4a52" if s == 1.0 else "#2c2c31"), 1, Qt.SolidLine if s == 1.0 else Qt.DotLine))
+            p.setPen(QPen(theme.q("frame" if s == 1.0 else "border"), 1, Qt.SolidLine if s == 1.0 else Qt.DotLine))
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             p.setPen(theme.q("text_muted"))
             p.drawText(QRectF(0, y - 8, 30, 16), Qt.AlignRight | Qt.AlignVCenter, f"{s:g}x")
@@ -135,7 +135,7 @@ class SpeedCurveEditor(QWidget):
         self.field = CurveField()
         self.span_us = 0.0                               # the part of the source the clip plays
         self.length = QLabel()
-        self.length.setStyleSheet("color: #9a9aa0;")
+        self.length.setStyleSheet(theme.sheet("color: @text_muted;"))
         reset = QPushButton(tr("重設"))
         reset.setToolTip(tr("全部回到 1x"))
         reset.clicked.connect(lambda: self.curveChosen.emit([[u, 1.0] for u, _s in self.field.points]))

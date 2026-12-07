@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QFont, QIcon, QImage, QImageReader, QPainter, 
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QStyle,
                                QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import svgimage
 from ..i18n import N_, tr
 from . import inplace
@@ -134,7 +135,7 @@ class PictureDrop(QObject):
     def _lit(self, on):
         if on and self.style is None:
             self.style = self.widget.styleSheet()
-            self.widget.setStyleSheet(self.style + "border: 1px solid #6fb3ff;")
+            self.widget.setStyleSheet(self.style + theme.sheet("border: 1px solid @info;"))
         elif not on and self.style is not None:
             self.widget.setStyleSheet(self.style)
             self.style = None
@@ -269,7 +270,7 @@ class LibraryPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         self.head = QLabel("")                  # the project folder this library mirrors
-        self.head.setStyleSheet("color: #9a9aa0;")
+        self.head.setStyleSheet(theme.sheet("color: @text_muted;"))
         self.head.hide()
         lay.addWidget(self.head)
         bar = QHBoxLayout()

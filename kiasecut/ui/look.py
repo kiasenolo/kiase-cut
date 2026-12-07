@@ -433,15 +433,24 @@ def set_sheet(widget, sheet):
 
 
 _sheet_for = None                     # the app whose style sheet apply(sheet=False) left for finish()
+_sheet_in_use = None                  # the style sheet the application has now
 
 
 def restyle(app):
     """A theme put in use: the palette, the style sheet and the icons drawn in the accent colour, again."""
     _icons.clear()
     app.setPalette(palette())
-    app.setStyleSheet(style_sheet())
+    sheet = style_sheet()
+    if sheet != _sheet_in_use or app.styleSheet() != sheet:      # (the same sheet again re-styles every widget: two seconds)
+        set_app_sheet(app, sheet)
     for w in app.allWidgets():
         w.update()
+
+
+def set_app_sheet(app, sheet):
+    global _sheet_in_use
+    _sheet_in_use = sheet
+    app.setStyleSheet(sheet)
 
 
 theme.bind(__name__, ACCENT="accent", FRAME="frame", BAR="bar")
@@ -454,7 +463,7 @@ def finish():
     global _sheet_for
     app, _sheet_for = _sheet_for, None
     if app is not None:
-        app.setStyleSheet(style_sheet())
+        set_app_sheet(app, style_sheet())
 
 
 def apply(app, sheet=True):

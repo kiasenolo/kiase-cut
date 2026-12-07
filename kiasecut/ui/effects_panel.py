@@ -103,7 +103,7 @@ class Grip(QLabel):
         self.mime = mime
         self.press = None
         self.setCursor(Qt.OpenHandCursor)
-        self.setStyleSheet("font-size: 16px; padding: 0 2px; color: #9a9aa0;")
+        self.setStyleSheet(theme.sheet("font-size: 16px; padding: 0 2px; color: @text_muted;"))
         self.setToolTip(tr("拖曳：在清單裡調整順序；拖到時間軸或圖層上的片段＝把這個效果（連同設定）複製過去；"
                            "拖到時間軸的空白處＝做成濾鏡片段"))
 
@@ -220,7 +220,7 @@ class EffectsPanel(QWidget):
         self.drop_line.setFixedHeight(3)
         self.drop_line.hide()
         self.swap_frame = QFrame(self)              # the effect an Alt-drop would replace
-        self.swap_frame.setStyleSheet("border: 2px solid #6fb3ff; background: transparent;")
+        self.swap_frame.setStyleSheet(theme.sheet("border: 2px solid @info; background: transparent;"))
         self.swap_frame.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.swap_frame.hide()
         self.setAcceptDrops(True)
@@ -368,7 +368,7 @@ class EffectsPanel(QWidget):
     def _note(text):
         lab = QLabel(text)
         lab.setWordWrap(True)
-        lab.setStyleSheet("color: #9a9aa0;")
+        lab.setStyleSheet(theme.sheet("color: @text_muted;"))
         return lab
 
     def _effect_box(self, c, e, index, count):

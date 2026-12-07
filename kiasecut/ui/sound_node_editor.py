@@ -306,7 +306,7 @@ class NodeItem(QGraphicsItem):
             p.drawText(QRectF(11, at.y() - ROW / 2, self.w - 18, ROW), Qt.AlignVCenter | Qt.AlignLeft, input_text(self.node, i, label))
         for row in self.rows:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#2a2a2e"))
+            p.setBrush(theme.q("ne_field"))
             p.drawRect(row.rect)
             if row.spec is not None and not row.spec.get("choices") and not row.spec.get("free"):
                 p.setBrush(QColor("#45454e"))
@@ -315,7 +315,7 @@ class NodeItem(QGraphicsItem):
             fixed = {"channel": N_("來源"), "band": N_("頻段"), "rack": N_("參數")}.get(row.name)
             label = tr(fixed) if fixed else say(self.node, row.spec["label"])
             inner = row.rect.adjusted(5, 0, -5, 0)
-            p.setPen(QColor("#e0c060") if row.mark else QColor("#aaaaaa"))
+            p.setPen(QColor("#e0c060") if row.mark else theme.q("text_muted"))
             p.drawText(inner, Qt.AlignVCenter | Qt.AlignLeft, row.mark + label)
             p.setPen(QColor("#ffffff"))
             p.drawText(inner, Qt.AlignVCenter | Qt.AlignRight, row.text)
@@ -377,7 +377,7 @@ class GraphView(QGraphicsView):
         self.scene_ = QGraphicsScene(self)
         self.scene_.setSceneRect(-20000, -20000, 40000, 40000)
         self.setScene(self.scene_)
-        self.setBackgroundBrush(QColor("#080808"))
+        self.setBackgroundBrush(theme.q("ne_canvas"))
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setTransformationAnchor(QGraphicsView.NoAnchor)

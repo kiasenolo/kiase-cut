@@ -40,7 +40,10 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           node("布林運算（聯集、差集、交集、排除）", type=ng.SOURCE, kind="vector", op="boolean"),
           node("旋轉（矢量）", type=ng.SOURCE, kind="vector", op="rotate"),
           node("移動（矢量）", type=ng.SOURCE, kind="vector", op="move"),
-          node("縮放（矢量）", type=ng.SOURCE, kind="vector", op="scale")]
+          node("縮放（矢量）", type=ng.SOURCE, kind="vector", op="scale"),
+          SEP,
+          node("修剪路徑（取一段）", type=ng.SOURCE, kind="vector", op="trim"),
+          node("沿路徑取點", type=ng.SOURCE, kind="vector", op="points")]
 
 OUTPUT = [node("預覽（編輯器的預覽看這裡）", type=ng.VIEWER)]
 
@@ -95,7 +98,7 @@ LAYOUT = [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FR
 
 # The root, as Blender's NODE_MT_compositor_node_all_base (Tracking has no node here, the empty menus are left out)
 ROOT = [
-    menu("輸入", INPUT), menu("輸出", OUTPUT), menu("矢量", VECTOR),
+    menu("輸入", INPUT), menu("輸出", OUTPUT), menu("路徑", VECTOR),
     SEP,
     menu("色彩", COLOR), menu("創意", CREATIVE), menu("濾鏡", FILTER),
     SEP,

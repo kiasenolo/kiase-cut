@@ -549,6 +549,113 @@ def combine(op, groups):
     return [first.styled(path)]
 
 
+# -- along the outline: 修剪路徑 (a stretch of each outline) and 沿路徑取點 (points spaced along it) --------------------------------------------
+def _lines(path):
+    """[(points (N x 2 array, canvas px), closed)] the subpaths of a QPainterPath flattened (curves into short segments; a closed
+    one without its first point repeated at the end), as dashes.of_path reads them."""
+    import numpy as np
+    box = path.boundingRect()
+    k = max(1.0, min(64.0, 800.0 / max(box.width(), box.height(), 1.0)))
+    out = []
+    for poly in path.toSubpathPolygons(QTransform.fromScale(k, k)):
+        pts = np.array([(q.x(), q.y()) for q in poly], float).reshape(-1, 2) / k
+        if len(pts) < 2:
+            continue
+        closed = len(pts) > 2 and bool(np.hypot(*(pts[0] - pts[-1])) < 0.05)
+        keep = np.concatenate(([True], np.hypot(*np.diff(pts, axis=0).T) >= 0.05))      # (a hair of a segment points anywhere)
+        pts = pts[keep]
+        if closed and len(pts) > 2 and np.hypot(*(pts[0] - pts[-1])) < 0.05:
+            pts = pts[:-1]
+        if len(pts) >= 2:
+            out.append((pts, closed))
+    return out
+
+
+class _Walk:
+    """A flattened subpath to walk along: at(d) is the point d px from its start (a closed one comes back to its start)."""
+
+    def __init__(self, pts, closed):
+        import numpy as np
+        self.closed = closed
+        self.p = np.vstack([pts, pts[:1]]) if closed else pts
+        self.cum = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(self.p, axis=0).T))))
+        self.length = float(self.cum[-1])
+
+    def at(self, d):
+        import numpy as np
+        d = min(max(d, 0.0), self.length)
+        i = int(np.clip(np.searchsorted(self.cum, d, side="right") - 1, 0, len(self.p) - 2))
+        seg = self.cum[i + 1] - self.cum[i]
+        u = 0.0 if seg <= 0 else (d - self.cum[i]) / seg
+        return self.p[i] + (self.p[i + 1] - self.p[i]) * u
+
+    def stretch(self, a, b):
+        """The points of the outline from distance a to b (a <= b, both inside it)."""
+        mid = [self.p[i] for i in range(len(self.p)) if a < self.cum[i] < b]
+        return [self.at(a)] + mid + [self.at(b)]
+
+
+def _ink(layer):
+    return layer.stroke or layer.fill or (1.0, 1.0, 1.0, 1.0)
+
+
+def trimmed(layers, start, end, offset=0.0, width=0.0):
+    """修剪路徑: of every outline, the stretch from `start` to `end` percent of its length (a closed one goes round: `offset` percent
+    turns the stretch along it, and one that passes its start comes out on the other side). What is left is a line - the outline's own
+    stroke, or its fill's colour - `width` px wide (0: the stroke's own, else 8)."""
+    out = []
+    span = min(max((end - start) / 100.0, 0.0), 1.0)
+    for lay in layers:
+        path = QPainterPath()
+        for pts, closed in _lines(lay.path):
+            walk = _Walk(pts, closed)
+            if walk.length <= 0 or span <= 0:
+                continue
+            s = (start + offset) / 100.0
+            if closed:
+                a = (s % 1.0) * walk.length
+                b = a + span * walk.length
+                runs = [walk.stretch(a, b)] if b <= walk.length else [walk.stretch(a, walk.length)[:-1] + walk.stretch(0.0, b - walk.length)]
+                whole = span >= 1.0 - 1e-9
+            else:
+                a, b = min(max(s, 0.0), 1.0) * walk.length, min(max(s + span, 0.0), 1.0) * walk.length
+                runs, whole = ([walk.stretch(a, b)] if b - a > 1e-9 else []), False
+            for run in runs:
+                path.moveTo(QPointF(*run[0]))
+                for q in run[1:]:
+                    path.lineTo(QPointF(*q))
+                if whole:
+                    path.closeSubpath()
+        if path.isEmpty():
+            continue
+        w = width if width > 0 else (lay.width if lay.stroke and lay.width > 0 else 8.0)
+        out.append(Layer(path, None, _ink(lay), w, "round", "center", lay.dash))
+    return out
+
+
+def dotted(layers, count, start, end, size):
+    """沿路徑取點: `count` points spaced evenly along every outline between `start` and `end` percent of it (a closed one all the way
+    round has no point at its end on top of the first), each drawn as a dot `size` px across, in the outline's colour."""
+    out = []
+    count = max(1, int(round(count)))
+    for lay in layers:
+        path = QPainterPath()
+        path.setFillRule(Qt.WindingFill)
+        for pts, closed in _lines(lay.path):
+            walk = _Walk(pts, closed)
+            if walk.length <= 0:
+                continue
+            a, b = min(max(start, 0.0), 100.0) / 100.0 * walk.length, min(max(end, 0.0), 100.0) / 100.0 * walk.length
+            around = closed and b - a >= walk.length - 1e-6
+            step = (b - a) / count if around else (b - a) / (count - 1) if count > 1 else 0.0
+            for i in range(count):
+                c = walk.at(a + (i * step if count > 1 or around else (b - a) / 2))
+                path.addEllipse(QPointF(*c), size / 2, size / 2)
+        if not path.isEmpty():
+            out.append(Layer(path, _ink(lay), None, 0.0))
+    return out
+
+
 def rotated(layers, degrees, about_frame=False):
     """The layers turned clockwise by `degrees` about the middle of the frame, or of their own outlines."""
     if not layers or not degrees:

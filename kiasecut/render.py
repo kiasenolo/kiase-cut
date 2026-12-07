@@ -291,6 +291,11 @@ class Renderer:
                 k = curves.value(nodegraph.bound_value(e["params"], bound, nid, "factor", [1.0, 1.0]), t)
                 about = curves.value(nodegraph.bound_value(e["params"], bound, nid, "about", nodegraph.ROTATE_ABOUT[0]), t)
                 return vector.scaled(vector.add(groups), float(k[0]), float(k[1]), about == nodegraph.ROTATE_ABOUT[1])
+            if op in ("trim", "points"):
+                val = lambda name, d: float(curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t))
+                if op == "trim":
+                    return vector.trimmed(vector.add(groups), val("start", 0.0), val("end", 100.0), val("offset", 0.0), val("width", 0.0))
+                return vector.dotted(vector.add(groups), val("count", 10), val("start", 0.0), val("end", 100.0), val("size", 12.0))
             if op == "rotate":
                 angle = curves.value(nodegraph.bound_value(e["params"], bound, nid, "angle", 0.0), t)
                 about = curves.value(nodegraph.bound_value(e["params"], bound, nid, "about", nodegraph.ROTATE_ABOUT[0]), t)

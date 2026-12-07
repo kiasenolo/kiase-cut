@@ -185,6 +185,8 @@ USAGE = {
     "special:source|vector|rotate": ("Rotates a vector, about its own center or the middle of the frame. The angle is a parameter and can take time.", ["Shape → ＊ → Viewer"]),
     "special:source|vector|move": ("Moves a vector.", ["Shape → ＊ → Viewer"]),
     "special:source|vector|scale": ("Scales a vector.", ["Shape → ＊ → Viewer"]),
+    "special:source|vector|trim": ("Takes a stretch of every outline: Start and End are % of its length, and keyframes on them draw it stroke by stroke. A closed outline goes round with Offset and picks up on the other side of its start. The result is a line (the outline's own stroke, or its fill's colour); a width of 0 keeps the outline's own.", ["Shape (circle) → ＊ (End 0 → 100, keyframed) → Viewer: draws the circle"]),
+    "special:source|vector|points": ("Takes Points points spaced evenly along every outline (Start and End limit the range), each drawn as a dot in the outline's colour. All the way round a closed outline the last point does not land on the first.", ["Shape (circle) → ＊ (Points 12) → Viewer: a ring of dots"]),
     "special:font||": ("Gives a font file; it only goes into a text node's Font.", ["＊ → Text (Font)"]),
     "special:string||": ("Gives a piece of text; it only goes into a text node's Text. To change the words, change this node without going into the text node.", ["＊ → Text (Text)"]),
     "special:viewer||": ("Connect any node's output to it and the editor's preview shows that node's result, handy for checking the steps in between. It is not exported; what is exported is always the Output node.",

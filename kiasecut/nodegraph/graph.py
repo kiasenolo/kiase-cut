@@ -297,8 +297,9 @@ def asset_def(node):
 # of kind "vector" (node["op"]: "add" | "boolean"); its inputs are the sockets of node["items"] ("v1", "v2"...), each taking the outline of
 # a shape, a text, an SVG file or another vector node (vector.py; the picture of the node is its outlines drawn) ---------------------------
 VECTOR = "vector"
-VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), ("move", "移動"), ("scale", "縮放"))
-SINGLE_OPS = ("rotate", "move", "scale")                    # the vector nodes that change one vector (the others take many)
+VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), ("move", "移動"), ("scale", "縮放"), ("trim", "修剪路徑"),
+          ("points", "沿路徑取點"))
+SINGLE_OPS = ("rotate", "move", "scale", "trim", "points")                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心")
 BOOLEAN_OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
 _vecop_defs = {}
@@ -326,9 +327,14 @@ def vecop_def(node):
                   "rotate": [fx.Param("angle", "float", 0.0, -3600.0, 3600.0, "角度 °"),
                              fx.Param("about", "menu", ROTATE_ABOUT[0], label="繞著", items=list(ROTATE_ABOUT))],
                   "move": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）")],
+                  "trim": [fx.Param("start", "float", 0.0, 0.0, 100.0, "開始 %"), fx.Param("end", "float", 100.0, 0.0, 100.0, "結束 %"),
+                           fx.Param("offset", "float", 0.0, -10000.0, 10000.0, "位移 %（封閉的路徑繞一圈）"),
+                           fx.Param("width", "float", 0.0, 0.0, 1000.0, "線寬 px（0：照原本的）")],
+                  "points": [fx.Param("count", "int", 10, 1, 2000, "點數"), fx.Param("start", "float", 0.0, 0.0, 100.0, "開始 %"),
+                             fx.Param("end", "float", 100.0, 0.0, 100.0, "結束 %"), fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
                   "scale": [fx.Param("factor", "vec2", [1.0, 1.0], 0.001, 1000.0, "縮放"),
                             fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))]}.get(op, [])
-        hit = _vecop_defs[op] = fx.FilterDef("vector:" + op, dict(VECOPS).get(op, "相加"), "", params, "矢量", "")
+        hit = _vecop_defs[op] = fx.FilterDef("vector:" + op, dict(VECOPS).get(op, "相加"), "", params, "路徑", "")
     return hit
 
 

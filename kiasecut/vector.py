@@ -511,6 +511,21 @@ def region(layers):
     return path if path is not None else QPainterPath()
 
 
+def combine_paths(op, qpaths):
+    """The QPainterPath of boolean operation op ("union", "subtract", "intersect", "xor") over qpaths: the first minus / with / ..."""
+    path = qpaths[0]
+    for other in qpaths[1:]:
+        if op == "subtract":
+            path = path.subtracted(other)
+        elif op == "intersect":
+            path = path.intersected(other)
+        elif op == "xor":
+            path = path.united(other).subtracted(path.intersected(other))
+        else:
+            path = path.united(other)
+    return path
+
+
 def combine(op, groups):
     """The layers of boolean operation op ("union", "subtract", "intersect" or "xor") over groups (a list of the layers each
     input gave): one layer, painted as the first input is. Only one input: it as it is."""

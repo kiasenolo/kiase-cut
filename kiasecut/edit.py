@@ -2779,6 +2779,22 @@ def set_group_matte(proj, clip_id, on=None, show=None, invert=None, body=None):
     return g
 
 
+def set_group_boolean(proj, clip_id, op):
+    """路徑運算 of a group (非破壞性): its shapes and texts are drawn as one path, combined by op ("union", "subtract", "intersect",
+    "xor"), painted as the bottom one; None draws the clips as they are again. Kept in the group's matte (shared like it)."""
+    _, g = find(proj, clip_id)
+    if not project.is_group(g):
+        raise EditError(tr("這不是群組"))
+    if op not in (None, "union", "subtract", "intersect", "xor"):
+        raise EditError(tr("沒有這個運算"))
+    m = g.setdefault("matte", dict(GROUP_MATTE_DEFAULT))
+    if op:
+        m["boolean"] = op
+    else:
+        m.pop("boolean", None)
+    return g
+
+
 def set_group_anchor(proj, clip_id, on):
     """中心點跟隨最下層物件 (project.anchor_of): the clips above a group's bottom object count
     their x / y from its centre. They stay where they are: each one's x / y loses (or, turned

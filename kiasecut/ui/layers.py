@@ -448,11 +448,18 @@ class LayerPanel(QWidget):
         for text, action in ((tr("上移"), "up"), (tr("下移"), "down"), (tr("建立群組"), "group"), (tr("複製", "layers"), "copy"),
                              (tr("刪除"), "delete")):
             menu.addAction(text, lambda a=action: self.actionRequested.emit(a))
-        if len(items) >= 2:                                 # 路徑運算: shapes / pen paths into one path
-            sub = menu.addMenu(tr("路徑運算"))
-            for name, op in pentool.OPS:
-                sub.addAction(tr(name), lambda op=op: self.actionRequested.emit("bool:" + op))
         level = self._shown[0] if self._shown else None
+        picked = [edit.find(level, it.data(ROLE))[1] for it in items] if level is not None else []
+        booleans = [c for c in picked if project.is_group(c) and (c.get("matte") or {}).get("boolean")]
+        if booleans or sum(1 for c in picked if project.boolean_operand(c)) >= 2:     # 路徑運算 (非破壞性): a boolean group of them
+            sub = menu.addMenu(tr("路徑運算"))
+            now = {(c.get("matte") or {}).get("boolean") for c in booleans}
+            for name, op in pentool.OPS:
+                act = sub.addAction(tr(name), lambda op=op: self.actionRequested.emit("bool:" + op))
+                act.setCheckable(True)
+                act.setChecked(now == {op})
+        if booleans:
+            menu.addAction(tr("轉成路徑"), lambda: self.actionRequested.emit("flatten"))
         if level is not None:                               # 移入群組: one of the picture's groups
             ids = {it.data(ROLE) for it in items}
             skip = set(ids)

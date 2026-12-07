@@ -598,6 +598,13 @@ class GLRenderer(render.Renderer):
         """A compound's or a group's tracks (as render.draw_content: a group's matte); through
         (穿透): what tgt has is under them, not a clear layer."""
         matte = (comp.get("matte") or {}) if comp.get("group") else {}
+        if matte.get("boolean"):                              # 布林群組 (as render.draw_content): its shapes as one path
+            got = render.boolean_path(comp, t_us, W, H, fps)
+            if got:
+                img, rect = render.boolean_image(got[0], got[1], math.sqrt(abs(base.determinant())) or 1.0)
+                tex, straight = self.gl.frame_texture(img)
+                self.gl.draw(tgt, tex, straight, rect, base)
+            return
         tracks = project.matte_tracks(comp["tracks"])
         a = project.anchor_of(comp, t_us) if comp.get("group") else None
         moved = QTransform.fromTranslate(a[1] * W / 2, -a[2] * H / 2) * base if a else base   # (中心點跟隨最下層物件)

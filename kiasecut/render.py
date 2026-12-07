@@ -653,6 +653,11 @@ class Renderer:
         drawn too with show; the clips above are left out with body off (顯示主體). through
         (穿透): what p has is under them, not a clear layer."""
         matte = (comp.get("matte") or {}) if comp.get("group") else {}
+        if matte.get("boolean"):                              # 布林群組: one path of its shapes, not its clips
+            got = boolean_path(comp, t_us, W, H, fps)
+            if got:
+                p.fillPath(got[0], vector._qcolor_of(got[1]))
+            return
         tracks = project.matte_tracks(comp["tracks"])
         a = project.anchor_of(comp, t_us) if comp.get("group") else None
         shift = (a[1] * W / 2, -a[2] * H / 2) if a else (0.0, 0.0)      # (中心點跟隨最下層物件)
@@ -1403,6 +1408,69 @@ def group_content(g, W, H):
     """A group as compound-like content: its tracks on a canvas the size of its level."""
     return {"width": W, "height": H, "tracks": g["tracks"], "group": True, "matte": g.get("matte"),
             "anchor": project.group_anchor(g), "camera": g.get("camera"), "duration_us": (g.get("compound") or g)["duration_us"]}
+
+
+BOOLEAN_NOT = ("solid", "gradient", "empty", "grid")
+
+
+def clip_outline(c, t, W, H, fps=30.0, depth=0):
+    """(QPainterPath of clip c at its time t, in its own space (centre origin, y down), colour #rrggbb[aa]) when it is a shape, a text
+    or a boolean group, else None - what 路徑運算 takes."""
+    if depth > 8:
+        return None
+    if c.get("asset") and c["asset"].get("family") not in BOOLEAN_NOT:
+        q = assets.at(c["asset"], t)
+        qp = vector.parse_d(assets.outline_d(q, q["w"], q["h"]))
+        qp.translate(-q["w"] / 2, -q["h"] / 2)
+        return qp, q.get("color") or "#ffffff"
+    if c["type"] == "text":
+        layers = vector.text_layers(textvars.spec_at(c["text"], t, TEXT_FIELDS, fps), H)
+        if layers:
+            return layers[0].path, assets.hex_of(layers[0].fill) if layers[0].fill else "#ffffff"
+    elif project.is_group(c) and (c.get("matte") or {}).get("boolean"):
+        got = boolean_path(group_content(c, W, H), project.source_time(c, t), W, H, fps, depth + 1)
+        if got:
+            return got[0].translated(-W / 2, -H / 2), got[1]
+    return None
+
+
+def boolean_path(comp, t_us, W, H, fps=30.0, depth=0):
+    """(QPainterPath in canvas px (top left origin), colour) of a boolean group's content at group time t_us: its operands (shapes,
+    texts, boolean groups on its picture tracks, the bottom track's first) put where they are drawn - their own transforms, keyframes
+    and all - and combined by the group's operation; painted as the first operand. None when nothing is there."""
+    op = (comp.get("matte") or {}).get("boolean") or "union"
+    paths, colour = [], None
+    for tr_ in project.matte_tracks(comp["tracks"]):
+        if tr_.get("hidden"):
+            continue
+        for c in sorted(tr_["clips"], key=lambda k: k["start_us"]):
+            if not on_frame(c, t_us, fps):
+                continue
+            t = project.stepped(c, t_us - c["start_us"])
+            got = clip_outline(c, t, W, H, fps, depth)
+            if got is None:
+                continue
+            paths.append(clip_world(c, t, W, H).map(got[0]))
+            colour = colour or got[1]
+    if not paths:
+        return None
+    path = vector.combine_paths(op, paths)
+    return (path, colour) if not path.isEmpty() else None
+
+
+def boolean_image(path, colour, scale):
+    """(QImage, QRectF in canvas px) of a combined outline filled with colour, `scale` picture px per canvas px."""
+    rect = path.boundingRect().adjusted(-2, -2, 2, 2)
+    s = min(scale, 8192 / max(rect.width(), rect.height(), 1.0))
+    img = QImage(max(1, math.ceil(rect.width() * s)), max(1, math.ceil(rect.height() * s)), QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    q = QPainter(img)
+    q.setRenderHints(QPainter.Antialiasing)
+    q.scale(s, s)
+    q.translate(-rect.topLeft())
+    q.fillPath(path, vector._qcolor_of(colour))
+    q.end()
+    return img, rect
 
 
 def clip_world(c, t, W, H):

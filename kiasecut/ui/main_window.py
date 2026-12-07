@@ -4873,6 +4873,9 @@ class MainWindow(QMainWindow):
                if c["id"] in self.timeline.selected_ids]
         if action.startswith("into:"):
             self.move_into_group(ids, action[5:])
+        elif action == "flatten":
+            self.flatten_booleans([c for c in project.walk_clips(level["tracks"]) if c["id"] in ids and project.is_group(c)
+                                   and (c.get("matte") or {}).get("boolean")])
         elif action.startswith("bool:"):
             op = action[5:]
             self.path_boolean(op, next(n for n, o in pentool.OPS if o == op))
@@ -5275,10 +5278,14 @@ class MainWindow(QMainWindow):
                 m.addAction(tr("轉成路徑") + (tr("（{n} 個）").format(n=len(shapes)) if len(shapes) > 1 else "")).triggered.connect(
                     lambda: self.to_path(shapes))
             paths = [b for b in boxes if b.clip.get("asset") and b.clip["asset"].get("family") not in self.SHAPE_FAMILIES_NOT]
-            if len(paths) >= 2:
+            booleans = self.selected_clips_of(lambda c: project.is_group(c) and (c.get("matte") or {}).get("boolean"))
+            if booleans:
+                m.addAction(tr("轉成路徑") + (tr("（{n} 個）").format(n=len(booleans)) if len(booleans) > 1 else "")).triggered.connect(
+                    lambda _=False, g=booleans: self.flatten_booleans(g))
+            if len(self.selected_clips_of(project.boolean_operand)) >= 2 or booleans:
                 sub = m.addMenu(tr("路徑運算"))
                 for name, op in pentool.OPS:
-                    sub.addAction(name).triggered.connect(lambda _=False, op=op, name=name: self.path_boolean(op, name))
+                    sub.addAction(tr(name)).triggered.connect(lambda _=False, op=op, name=name: self.path_boolean(op, name))
             if paths and len(boxes) >= 2:
                 m.addAction(tr("用路徑／形狀當遮罩")).triggered.connect(self.mask_by_shape)
             hidden = [b.clip["id"] for b in boxes if b.clip.get("matte_only")]
@@ -5299,27 +5306,58 @@ class MainWindow(QMainWindow):
             m.addAction(tr("清除所有參考線")).triggered.connect(lambda: self.on_guides({"x": [], "y": []}))
         m.exec(pos)
 
-    def path_boolean(self, op, name):
-        """路徑運算: the selected shapes / pen paths (two or more) become one new path - the lowest one with the others added
-        (聯集), taken from it (差集), kept where they overlap (交集) or where they do not (排除); the old clips go."""
+    def selected_clips_of(self, keep):
+        """The selected clips of the open level (inside groups too) that keep(clip) accepts."""
         ids = set(self.timeline.selected_ids)
-        boxes = [b for b in reversed(self.preview.visible_boxes()) if not getattr(b, "group", False) and b.clip["id"] in ids
-                 and b.clip.get("asset") and b.clip["asset"].get("family") not in self.SHAPE_FAMILIES_NOT]
-        if len(boxes) < 2:
-            self.statusBar().showMessage(tr("路徑運算：先選兩個以上的形狀或鋼筆路徑（Ctrl+點）"), 5000)
+        return [c for c in project.walk_clips(self.container()["tracks"]) if c["id"] in ids and keep(c)]
+
+    def path_boolean(self, op, name):
+        """路徑運算 (非破壞性): the selected shapes / texts (two or more) go into a new boolean group, drawn as one path -
+        聯集, 差集 (the lowest one minus the others), 交集 or 排除 - painted as the lowest; they stay as they are inside it,
+        so they can still be moved, turned and animated. A selected boolean group changes its operation instead.
+        轉成路徑 makes it a path of its own (to_path)."""
+        done = [c for c in self.selected_clips_of(lambda c: project.is_group(c) and (c.get("matte") or {}).get("boolean"))]
+        if done and len(self.timeline.selected_ids) == len(done):
+            self.apply("路徑運算：{name}".format(name=name), lambda lvl: [edit.set_group_boolean(lvl, g["id"], op) for g in done])
             return
-        qpaths = []
-        for b in boxes:
-            q = assets.at(b.clip["asset"], b.t)
-            qp = vector.parse_d(assets.outline_d(q, q["w"], q["h"]))
-            qp.translate(-q["w"] / 2, -q["h"] / 2)
-            qpaths.append(b.xf().map(qp))
-        paths = pentool.paths_of_qpath(pentool.combine(op, qpaths))
-        if not paths:
-            self.statusBar().showMessage(tr("路徑運算（{name}）的結果是空的").format(name=name), 5000)
+        ids = [c["id"] for c in self.selected_clips_of(project.boolean_operand)]
+        if len(ids) < 2:
+            self.statusBar().showMessage(tr("路徑運算：先選兩個以上的形狀或文字（Ctrl+點）"), 5000)
             return
-        color = assets.at(boxes[0].clip["asset"], boxes[0].t).get("color") or "#ffffff"
-        self.add_path_clip(paths, tr("路徑運算：{name}").format(name=tr(name)), color, remove=[b.clip["id"] for b in boxes])
+
+        def fn(root):
+            level = self.container(root)
+            g = edit.make_group(root, level, ids)
+            edit.set_group_boolean(level, g["id"], op)
+            g["name"] = tr("路徑運算：{name}").format(name=tr(name))
+            return g
+        g = self.apply_root("路徑運算：{name}".format(name=name), fn, select=lambda g: g["id"])
+        if g:
+            self.timeline.open_groups.add(g["id"])
+            self.timeline._layout()
+            self.timeline.update()
+
+    def flatten_booleans(self, groups):
+        """轉成路徑 of boolean groups: each becomes a 路徑 clip of what it draws now (same place in time, mask, effects, blend,
+        opacity), the group and its shapes go."""
+        W, H = self.level_size()
+        fps = self.proj["fps"]
+        done = 0
+        for g in groups:
+            t = min(max(self.edge_us() - g["start_us"], 0), g["duration_us"])
+            got = render.boolean_path(render.group_content(g, W, H), project.source_time(g, t), W, H, fps)
+            if not got:
+                continue
+            world = render.clip_world(g, t, W, H)
+            paths = pentool.paths_of_qpath(world.map(got[0].translated(-W / 2, -H / 2)))
+            if not paths:
+                continue
+            keep = {k: copy.deepcopy(g[k]) for k in ("mask", "effects", "start_us", "duration_us") if g.get(k) is not None}
+            self.add_path_clip(paths, "轉成路徑", got[1], remove=[g["id"]], keep=keep,
+                               blend=(g.get("blend"), (g.get("transform") or {}).get("opacity")))
+            done += 1
+        if not done:
+            self.statusBar().showMessage(tr("轉成路徑：這個布林群組現在沒有東西"), 4000)
 
     def mask_by_shape(self):
         """選取一個內建形狀或鋼筆路徑，再加選要被切的片段：它們用那個形狀當遮罩（形狀本身只當遮罩、不畫出來；它的軌道不變）。"""

@@ -33,7 +33,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
-from .. import assets, curves, masks
+from .. import assets, curves, masks, vector
 from ..i18n import N_, tr
 
 PEN_COLOR = "#00eeff"
@@ -249,18 +249,8 @@ def paths_of_qpath(qp):
 
 
 def combine(op, qpaths):
-    """The QPainterPath of boolean operation op ("union", "subtract", "intersect", "xor") over qpaths: the first minus / with / ..."""
-    path = qpaths[0]
-    for other in qpaths[1:]:
-        if op == "subtract":
-            path = path.subtracted(other)
-        elif op == "intersect":
-            path = path.intersected(other)
-        elif op == "xor":
-            path = path.united(other).subtracted(path.intersected(other))
-        else:
-            path = path.united(other)
-    return path
+    """The QPainterPath of boolean operation op over qpaths (vector.combine_paths)."""
+    return vector.combine_paths(op, qpaths)
 
 
 # -- the tool, as part of the preview ----------------------------------------------------------------------------------------

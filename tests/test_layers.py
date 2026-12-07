@@ -264,6 +264,8 @@ class GroupLayerTests(unittest.TestCase):
         from kiasecut.ui import layers
         from kiasecut.ui.layers import LayerPanel
         from kiasecut.ui.main_window import MainWindow
+        for cid in ("c1", "c2"):
+            edit.find(self.p, cid)[1]["asset"] = {"family": "rect"}          # (two shapes: something to combine)
         panel = LayerPanel()
         panel.set_layers(self.p, set(), None)
         panel.list.selectAll()
@@ -289,6 +291,26 @@ class GroupLayerTests(unittest.TestCase):
                               path_boolean=lambda op, name: calls.append((op, name)))
         MainWindow.layer_action(win, "bool:subtract")
         self.assertEqual(calls, [("subtract", "差集")])
+
+    def test_path_operation_groups_without_destroying(self):
+        from types import SimpleNamespace
+        from kiasecut.ui.main_window import MainWindow
+        for cid in ("c1", "c2"):
+            edit.find(self.p, cid)[1]["asset"] = {"family": "rect"}
+        h = edit.History(self.p)
+        shown = []
+        win = SimpleNamespace(container=lambda *_: self.p, timeline=SimpleNamespace(
+            selected_ids={"c1", "c2"}, open_groups=set(), _layout=lambda: None, update=lambda: None),
+            statusBar=lambda: SimpleNamespace(showMessage=lambda *a: shown.append(a)),
+            apply_root=lambda label, fn, select=None: h.do(label, fn), apply=lambda label, fn: h.do(label, fn))
+        win.selected_clips_of = lambda keep: MainWindow.selected_clips_of(win, keep)
+        MainWindow.path_boolean(win, "subtract", "差集")
+        g = next(c for c in project.walk_clips(self.p["tracks"]) if project.is_group(c) and c["matte"].get("boolean"))
+        self.assertEqual(g["matte"]["boolean"], "subtract")
+        self.assertEqual({c["id"] for c in project.walk_clips(g["tracks"])}, {"c1", "c2"})      # both kept, inside
+        win.timeline.selected_ids = {g["id"]}
+        MainWindow.path_boolean(win, "union", "聯集")                                          # one group: its operation changes
+        self.assertEqual(g["matte"]["boolean"], "union")
 
     def test_thumbnail(self):
         from types import SimpleNamespace

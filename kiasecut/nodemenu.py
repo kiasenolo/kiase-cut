@@ -51,6 +51,7 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           node("設定外觀（填色、外框）", type=ng.SOURCE, kind="vector", op="appearance"),
           node("路徑偏移（放大、縮小）", type=ng.SOURCE, kind="vector", op="offset"),
           node("轉成輪廓（外框變形狀）", type=ng.SOURCE, kind="vector", op="outline"),
+          node("移動點（推每個點）", type=ng.SOURCE, kind="vector", op="movepoints"),
           node("圓角", type=ng.SOURCE, kind="vector", op="round"),
           node("反向", type=ng.SOURCE, kind="vector", op="reverse"),
           SEP,

@@ -815,11 +815,13 @@ def outlined(layers, width, join="round"):
     return out
 
 
-def rounded(layers, radius):
+def rounded(layers, radius, sel=(0.0, 100.0, 0.0)):
     """圓角: the corners of every outline rounded off by `radius` px (no more than half of the shorter side next to it); nearly straight
-    places (a curve that was cut into short pieces) stay as they are."""
+    places (a curve that was cut into short pieces) stay as they are. `sel`: (from, to, soft) percent along each outline - only the corners
+    in that stretch are rounded."""
     import numpy as np
     out = []
+    lo, hi = sel[0] / 100.0 - 1e-9, sel[1] / 100.0 + 1e-9
     for lay in layers:
         path = QPainterPath()
         path.setFillRule(lay.path.fillRule())
@@ -829,8 +831,9 @@ def rounded(layers, radius):
                 path.addPath(_path_of([(pts, closed)]))
                 continue
             first = True
+            walk = _Walk(pts, closed)
             for i in range(n):
-                if not closed and i in (0, n - 1):
+                if not closed and i in (0, n - 1) or not lo <= walk.cum[i] / max(walk.length, 1e-9) <= hi:
                     q = QPointF(*pts[i])
                     path.moveTo(q) if first else path.lineTo(q)
                     first = False
@@ -906,8 +909,20 @@ def _resampled(pts, closed, step):
     return np.array(out, float).reshape(-1, 2), walk
 
 
-def _displaced(layers, fn, step):
-    """The layers with every point of their outlines moved by fn(points, distance along it, length, normals) -> (N x 2) offsets."""
+def _weight(f, sel):
+    """How much of the effect the places at fractions f (an array, 0 - 1 along an outline) get: 1 inside sel = (from %, to %, soft %), 0
+    outside, and a smooth ramp `soft` percent wide at both ends."""
+    import numpy as np
+    a, b, soft = sel[0] / 100.0, sel[1] / 100.0, sel[2] / 100.0
+    if soft <= 0:
+        return ((f >= a - 1e-9) & (f <= b + 1e-9)).astype(float)
+    t = np.clip(np.minimum(f - a, b - f) / soft + 0.5, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def _displaced(layers, fn, step, sel=(0.0, 100.0, 0.0)):
+    """The layers with every point of their outlines moved by fn(points, distance along it, length, normals) -> (N x 2) offsets
+    (only in the stretch `sel` of every outline: see _weight)."""
     import numpy as np
     out = []
     for lay in layers:
@@ -924,12 +939,15 @@ def _displaced(layers, fn, step):
                 tan = np.roll(res, -1, axis=0) - np.roll(res, 1, axis=0)
             nrm = np.stack([tan[:, 1], -tan[:, 0]], axis=1)
             nrm /= np.maximum(np.hypot(nrm[:, 0], nrm[:, 1]), 1e-9)[:, None]
-            lines.append((res + fn(res, d, walk.length, nrm), closed))
+            move = fn(res, d, walk.length, nrm)
+            if tuple(sel) != (0.0, 100.0, 0.0):
+                move = move * _weight(d / walk.length, sel)[:, None]
+            lines.append((res + move, closed))
         out.append(lay.styled(_path_of(lines, rule)))
     return out
 
 
-def waved(layers, amplitude, wavelength, phase=0.0):
+def waved(layers, amplitude, wavelength, phase=0.0, sel=(0.0, 100.0, 0.0)):
     """波浪: every outline pushed sideways along a sine wave: `amplitude` px high, `wavelength` px long (a closed outline gets a whole
     number of them), `phase` degrees along."""
     if not amplitude or wavelength <= 0:
@@ -941,7 +959,7 @@ def waved(layers, amplitude, wavelength, phase=0.0):
         n = max(1, round(length / w))
         w = length / n if length / w >= 0.5 else wavelength
         return nrm * (amplitude * np.sin(d / w * 2 * math.pi + math.radians(phase)))[:, None]
-    return _displaced(layers, fn, max(1.0, min(wavelength / 12.0, 6.0)))
+    return _displaced(layers, fn, max(1.0, min(wavelength / 12.0, 6.0)), sel)
 
 
 def _noise2(x, y, seed):
@@ -960,7 +978,7 @@ def _noise2(x, y, seed):
     return top * (1 - fy) + bot * fy
 
 
-def noised(layers, amount, size, seed=0, phase=0.0):
+def noised(layers, amount, size, seed=0, phase=0.0, sel=(0.0, 100.0, 0.0)):
     """雜訊位移: every point of the outlines moved by smooth noise: up to `amount` px, with bumps `size` px across; `seed` another
     pattern, `phase` slides it (turn it with time to make it boil)."""
     if not amount or size <= 0:
@@ -970,25 +988,91 @@ def noised(layers, amount, size, seed=0, phase=0.0):
         import numpy as np
         x, y = res[:, 0] / size, res[:, 1] / size
         return np.stack([_noise2(x + phase, y, seed), _noise2(x, y + phase, seed + 101)], axis=1) * amount
-    return _displaced(layers, fn, max(1.0, min(size / 6.0, 8.0)))
+    return _displaced(layers, fn, max(1.0, min(size / 6.0, 8.0)), sel)
 
 
-def connected(point_layers, closed=False, width=4.0):
-    """取點連線: a line through the points of 沿路徑取點, one after another (`closed`: back to the first), `width` px wide, in
-    the points' colour."""
+def connected(point_layers, closed=False, width=4.0, smooth=0.0, fill=False):
+    """取點連線: a line through the points of 沿路徑取點 / 路徑的點, one after another (`closed`: back to the first), `width` px wide,
+    in the points' colour. `smooth` percent turns the corners into a curve through the points (0: straight lines); `fill` fills it."""
     out = []
+    t = min(max(smooth, 0.0), 100.0) / 100.0
     for lay in point_layers:
-        marks = lay.points or []
-        if len(marks) < 2:
+        marks = [(m[0], m[1]) for m in (lay.points or [])]
+        n = len(marks)
+        if n < 2:
             continue
-        path = QPainterPath(QPointF(marks[0][0], marks[0][1]))
-        for x, y, *_ in marks[1:]:
-            path.lineTo(QPointF(x, y))
+        path = QPainterPath(QPointF(*marks[0]))
+        last = n if closed else n - 1
+        for i in range(last):
+            p1, p2 = marks[i], marks[(i + 1) % n]
+            if t <= 0:
+                path.lineTo(QPointF(*p2))
+                continue
+            pa = marks[(i - 1) % n] if closed or i > 0 else p1
+            pb = marks[(i + 2) % n] if closed or i + 2 < n else p2
+            c1 = (p1[0] + (p2[0] - pa[0]) / 6 * t * 2, p1[1] + (p2[1] - pa[1]) / 6 * t * 2)
+            c2 = (p2[0] - (pb[0] - p1[0]) / 6 * t * 2, p2[1] - (pb[1] - p1[1]) / 6 * t * 2)
+            path.cubicTo(QPointF(*c1), QPointF(*c2), QPointF(*p2))
         if closed:
             path.closeSubpath()
-        out.append(Layer(path, None, _ink(lay), max(width, 0.1), "round", "center"))
+        out.append(Layer(path, _ink(lay) if fill else None, _ink(lay), max(width, 0.1), "round", "center"))
     return out
 
+
+def moved_points(layers, dx=0.0, dy=0.0, amount=0.0, size=80.0, seed=0, phase=0.0, sel=(0.0, 100.0)):
+    """移動點: every point of a path (where its lines and curves start and end - the handles go with their point, so a curve keeps
+    its shape) moved by dx, dy and by smooth noise (up to `amount` px, bumps `size` px across). `sel`: (from %, to %) of the points
+    of every outline (by their order) to move."""
+    import numpy as np
+    out = []
+    for lay in layers:
+        subs = _anchors(lay.path)
+        counts = [len(pts) for pts, _h, _c in subs]
+        path = QPainterPath()
+        path.setFillRule(lay.path.fillRule())
+        src, n = lay.path, lay.path.elementCount()
+        si, ai, i = -1, 0, 0
+
+        def delta(x, y, idx, cnt):
+            f = idx / max(cnt - 1, 1)
+            if not (sel[0] / 100.0 - 1e-9 <= f <= sel[1] / 100.0 + 1e-9):
+                return 0.0, 0.0
+            mx, my = dx, dy
+            if amount and size > 0:
+                a, b = np.array([x / size + phase]), np.array([y / size])
+                mx += float(_noise2(a, b, seed)[0]) * amount
+                my += float(_noise2(a - phase, b, seed + 101)[0]) * amount
+            return mx, my
+        pos = []                                                   # (the anchors of the current subpath, to move the handles with them)
+        while i < n:
+            e = src.elementAt(i)
+            if e.type == QPainterPath.MoveToElement:
+                if 0 <= si < len(subs) and subs[si][2]:
+                    path.closeSubpath()
+                si, ai = si + 1, 0
+                cnt = counts[si] if si < len(counts) else 1
+                pos = subs[si][0] if si < len(subs) else []
+                d = delta(e.x, e.y, 0, cnt)
+                path.moveTo(e.x + d[0], e.y + d[1])
+            elif e.type == QPainterPath.LineToElement:
+                ai += 1
+                idx = ai % cnt if (subs[si][2] and ai >= cnt) else ai
+                d = delta(e.x, e.y, idx, cnt)
+                path.lineTo(e.x + d[0], e.y + d[1])
+            elif e.type == QPainterPath.CurveToElement and i + 2 < n:
+                e2, e3 = src.elementAt(i + 1), src.elementAt(i + 2)
+                ai += 1
+                idx = ai % cnt if (subs[si][2] and ai >= cnt) else ai
+                p0 = pos[(ai - 1) % cnt] if pos else (e.x, e.y)
+                d0 = delta(p0[0], p0[1], (ai - 1) % cnt, cnt)
+                d3 = delta(e3.x, e3.y, idx, cnt)
+                path.cubicTo(QPointF(e.x + d0[0], e.y + d0[1]), QPointF(e2.x + d3[0], e2.y + d3[1]), QPointF(e3.x + d3[0], e3.y + d3[1]))
+                i += 2
+            i += 1
+        if 0 <= si < len(subs) and subs[si][2]:
+            path.closeSubpath()
+        out.append(lay.styled(path))
+    return out
 
 def rotated(layers, degrees, about_frame=False):
     """The layers turned clockwise by `degrees` about the middle of the frame, or of their own outlines."""

@@ -158,6 +158,37 @@ class MoreGeometryTests(unittest.TestCase):
         self.assertEqual(len(vector.vertices([vector.Layer(c)], 6)[0].points), 2)       # (the handles are not points)
         self.assertEqual(len(vector.connected(vector.vertices([square(100)], 6), True, 2.0)), 1)
 
+    def test_selector_limits_the_wave_to_a_stretch(self):
+        out = vector.waved([line(0, 240)], 10, 60, sel=(0.0, 50.0, 0.0))[0]
+        ys = [out.path.elementAt(i).y for i in range(out.path.elementCount()) if out.path.elementAt(i).x > 125]
+        self.assertTrue(all(abs(y) < 1e-6 for y in ys))
+        soft = vector.waved([line(0, 240)], 10, 60, sel=(0.0, 50.0, 40.0))[0].path.boundingRect()
+        self.assertLessEqual(soft.height(), 20.5)
+
+    def test_selector_limits_the_rounding(self):
+        out = vector.rounded([square(100)], 20, (0.0, 30.0, 0.0))[0].path
+        self.assertFalse(out.contains(QPointF(1, 1)))
+        self.assertTrue(out.contains(QPointF(99, 99)))
+
+    def test_move_points_keeps_curves_and_moves_what_is_asked(self):
+        out = vector.moved_points([square(100)], 10, 0)[0].path.boundingRect()
+        self.assertEqual((round(out.left()), round(out.right())), (10, 110))
+        c = QPainterPath()
+        c.moveTo(0, 0)
+        c.cubicTo(10, 50, 60, 50, 100, 0)
+        m = vector.moved_points([vector.Layer(c)], 0, 20)[0].path
+        self.assertEqual([m.elementAt(i).y for i in range(4)], [20, 70, 70, 20])
+        half = vector.moved_points([vector.Layer(c)], 0, 20, sel=(0.0, 0.0))[0].path
+        self.assertEqual([half.elementAt(i).y for i in range(4)], [20, 70, 50, 0])
+        n1 = vector.moved_points([square(100)], 0, 0, 10, 40, 1)[0].path.boundingRect()
+        self.assertNotEqual((n1.left(), n1.top()), (0.0, 0.0))
+
+    def test_connect_can_smooth_and_fill(self):
+        pts = vector.dotted([square(100)], 4, 0, 100, 6)
+        out = vector.connected(pts, True, 3.0, 100.0, True)[0]
+        self.assertIsNotNone(out.fill)
+        self.assertGreater(out.path.elementCount(), 5)
+
     def test_connect_joins_the_points(self):
         pts = vector.dotted([square(100)], 4, 0, 100, 6)
         out = vector.connected(pts, True, 3.0)
@@ -275,7 +306,7 @@ class MoreNodeTests(unittest.TestCase):
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
 

@@ -286,8 +286,9 @@ class Renderer:
             return vector.offset_path(layers, num("distance", 10.0), join())
         if op == "outline":
             return vector.outlined(layers, num("width", 0.0), join())
+        sel = lambda soft=True: (num("sel_from", 0.0), num("sel_to", 100.0), num("sel_soft", 0.0) if soft else 0.0)
         if op == "round":
-            return vector.rounded(layers, num("radius", 20.0))
+            return vector.rounded(layers, num("radius", 20.0), sel(False))
         if op == "reverse":
             return vector.reversed_path(layers)
         if op == "mirror":
@@ -297,13 +298,17 @@ class Renderer:
             off = val("offset", [60.0, 0.0])
             return vector.arrayed(layers, num("count", 5), float(off[0]), float(off[1]), num("angle", 0.0), num("scale", 100.0))
         if op == "wave":
-            return vector.waved(layers, num("amplitude", 10.0), num("wavelength", 60.0), num("phase", 0.0))
+            return vector.waved(layers, num("amplitude", 10.0), num("wavelength", 60.0), num("phase", 0.0), sel())
         if op == "noise":
-            return vector.noised(layers, num("amount", 10.0), num("size", 80.0), num("seed", 0), num("phase", 0.0))
+            return vector.noised(layers, num("amount", 10.0), num("size", 80.0), num("seed", 0), num("phase", 0.0), sel())
         if op == "vertices":
             return vector.vertices(layers, num("size", 12.0), bool(val("handles", False)))
         if op == "connect":
-            return vector.connected(layers, bool(val("closed", False)), num("width", 4.0))
+            return vector.connected(layers, bool(val("closed", False)), num("width", 4.0), num("smooth", 0.0), bool(val("fill", False)))
+        if op == "movepoints":
+            off = val("offset", [0.0, 0.0])
+            return vector.moved_points(layers, float(off[0]), float(off[1]), num("amount", 0.0), num("size", 80.0), num("seed", 0), num("phase", 0.0),
+                                       sel(False)[:2])
         return layers
 
     def vector_layers(self, e, graph, nid, t, disp, fps, seen=()):

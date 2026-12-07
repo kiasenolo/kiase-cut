@@ -87,5 +87,44 @@ class PathEffectTests(unittest.TestCase):
         self.assertLess(abs(count(a, lambda c: c.red() > 200) - count(b, lambda c: c.red() > 200)), 400)
 
 
+class PathEffectUiTests(unittest.TestCase):
+    def shape_clip(self):
+        view, eff = build(Scene(tempfile.mkdtemp()), "round")
+        return view["tracks"][0]["clips"][0], eff
+
+    def test_panel_has_two_kinds_only_for_outlines(self):
+        from kiasecut.ui.effects_panel import EffectsPanel
+        c, eff = self.shape_clip()
+        panel = EffectsPanel()
+        panel.show_clips([c], 0, 30)
+        self.assertFalse(panel.cat_bar.isHidden())
+        self.assertEqual(panel.category, "visual")
+        self.assertEqual(len(panel.boxes), 0)                 # (the 路徑效果 is on the other side)
+        panel._set_category("path")
+        self.assertEqual(len(panel.boxes), 1)
+        panel._fill_menu()
+        self.assertEqual([a.text() for a in panel.add_btn.menu().actions()], ["路徑效果（用節點編輯器組合）"])
+        pic = dict(c, asset=None, effects=[])
+        panel.show_clips([pic], 0, 30)                          # a picture: one kind, no buttons
+        self.assertTrue(panel.cat_bar.isHidden())
+        self.assertEqual(panel.category, "visual")
+
+    def test_node_editor_shows_it_with_path_nodes_only(self):
+        from PySide6.QtCore import QPoint, QPointF
+        from kiasecut.ui.node_editor import NodeEditor
+        c, eff = self.shape_clip()
+        ed = NodeEditor()
+        ed.resize(900, 500)
+        ed.show()
+        ed.show_clip(c)
+        self.assertEqual(ed.eid, eff["id"])
+        menus = []
+        ed.popup = lambda menu, pos: menus.append(menu)
+        ed.add_menu(QPointF(0, 0), QPoint(0, 0))
+        top = [a.text() for a in menus[0].actions() if a.menu()]
+        self.assertIn("路徑", top)
+        self.assertNotIn("色彩", top)
+
+
 if __name__ == "__main__":
     unittest.main()

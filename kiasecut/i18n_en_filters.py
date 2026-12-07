@@ -13,6 +13,8 @@ TEXTS = {
     # -- the node effect ------------------------------------------------------------------------------
     "節點": "Nodes",
     "節點效果": "Node effect",
+    "路徑效果": "Path effect",
+    "用路徑節點改形狀的輪廓": "Changes the outline of a shape with path nodes",
     "用節點編輯器組出來的效果": "An effect built in the node editor",
 
     # -- categories -----------------------------------------------------------------------------------

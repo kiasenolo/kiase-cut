@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame, QGr
                                QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
 from .. import theme
-from .. import components, curves, edit, fx, gizmos, menugroups, nodegraph, racklinks
+from .. import assets, components, curves, edit, fx, gizmos, menugroups, nodegraph, racklinks
 from ..i18n import N_, tr
 from .colorpick import pick_color, qcolor, rgba
 from .inspector import (MASK_NAMES, PARAMS, ComboBox, Inspector, SpinBox, hard_limits, key_button, kind_tag,
@@ -180,6 +180,7 @@ class EffectsPanel(QWidget):
         self.media = {"image": [], "video": [], "compound": [], "track": []}    # [(path / id, name)] sources can show
         self.sounds = []                            # [(level id, name, [(channel id, label)])] a "sound" parameter can be
         self.shape = None
+        self._last = ([], 0, 30)
         self.built = []                             # the effect ids the form was built with
         self.alias = {}                             # those -> the shown clip's effect ids
         self.widgets = {}
@@ -195,6 +196,23 @@ class EffectsPanel(QWidget):
         hl = QVBoxLayout(self.header)
         hl.setContentsMargins(9, 9, 9, 0)
         hl.addWidget(section(tr("效果")))
+        self.category = "visual"                    # which kind of effect the form lists and 新增效果 adds, of a clip that has two (a shape: 視覺 / 路徑)
+        self.outline = False                        # whether every clip of the form is an outline (a shape or pen path): then there are two kinds
+        self.cat_bar = QWidget()
+        cl = QHBoxLayout(self.cat_bar)
+        cl.setContentsMargins(0, 0, 0, 0)
+        self.cat_btns = {}
+        for key, label in (("visual", tr("視覺")), ("path", tr("路徑"))):
+            b = QPushButton(label)
+            b.setCheckable(True)
+            b.setAutoExclusive(True)
+            b.setChecked(key == self.category)
+            b.clicked.connect(lambda _=False, key=key: self._set_category(key))
+            self.cat_btns[key] = b
+            cl.addWidget(b)
+        cl.addStretch(1)
+        self.cat_bar.hide()
+        hl.addWidget(self.cat_bar)
         bar = QHBoxLayout()
         self.add_btn = QToolButton()
         self.add_btn.setText(tr("＋ 新增效果"))
@@ -230,9 +248,21 @@ class EffectsPanel(QWidget):
     def set_user_filters(self, filters):
         self.user_filters = list(filters)
 
+    def _set_category(self, key):
+        if key != self.category:
+            self.category = key
+            self.show_clips(*self._last)
+
+    def _shown(self, e):
+        """Whether effect e is listed in the category the form shows (a clip with only one kind lists them all)."""
+        return not self.outline or (e["filter"] == fx.PATHFX) == (self.category == "path")
+
     def _fill_menu(self):
         menu = self.add_btn.menu()
         menu.clear()
+        if self.outline and self.category == "path":            # (the path effects: one so far, its nodes are the choices)
+            menu.addAction(tr("路徑效果（用節點編輯器組合）"), lambda: self._add(fx.PATHFX)).setToolTip(fx.words(fx.PATHFX_DEF, fx.PATHFX_DEF.description))
+            return
         box = searchbox.install(menu, self._add, tr("搜尋濾鏡…"))
         if self.vfx_nodes:                                      # (the project's VFX Nodes: a use of one, or a new one)
             mine = menu.addMenu(tr("節點效果（VFX Node）"))
@@ -324,14 +354,15 @@ class EffectsPanel(QWidget):
             err.setTextInteractionFlags(Qt.TextSelectableByMouse)
             err.setStyleSheet("color: #e0605a;")
             lay.addWidget(err)
-        if not effects:
+        shown = [(i, e) for i, e in enumerate(effects) if self._shown(e)]
+        if not shown:
             lay.addWidget(self._note(tr("沒有效果。按「新增效果」加一個；\n"
                                         "也可以在 Library 的「濾鏡」頁雙擊，放成獨立的濾鏡片段，"
                                         "它會作用在下面所有的軌道。") if c["type"] != "filter"
                                      else tr("這個濾鏡片段沒有效果了，按「新增效果」加一個。")))
-        if effects and any(k["type"] != "filter" for k in self.clips):
+        if effects and any(k["type"] != "filter" for k in self.clips) and self.category == "visual":
             lay.addWidget(self._backdrop_row())
-        for i, e in enumerate(effects):
+        for i, e in shown:
             box = self._effect_box(c, e, i, len(effects))
             self.boxes.append(box)
             lay.addWidget(box)
@@ -419,6 +450,12 @@ class EffectsPanel(QWidget):
             err.setWordWrap(True)
             err.setStyleSheet("color: #e0605a;")
             lay.addWidget(err)
+        if e["filter"] == fx.PATHFX:                            # (nothing but its nodes: no mix, no range)
+            open_nodes = QPushButton(tr("開啟節點編輯器"))
+            open_nodes.setToolTip(tr("在節點編輯器裡接路徑節點，改這個片段的輪廓"))
+            open_nodes.clicked.connect(lambda _=False, eid=e["id"]: self.nodesRequested.emit(eid))
+            lay.addWidget(open_nodes)
+            return box
         if e["filter"] == fx.GRAPH:
             open_nodes = QPushButton(tr("開啟節點編輯器"))
             open_nodes.setToolTip(tr("在節點編輯器裡接這個效果的節點"))
@@ -1086,17 +1123,24 @@ class EffectsPanel(QWidget):
         return any(not all(isValid(x) for x in (w if isinstance(w, (tuple, list)) else (w,))) for w in self.widgets.values())
 
     def show_clips(self, clips, t_us, fps):
+        self._last = (clips, t_us, fps)
         if self.widgets and self._gone():
             self.shape = None                       # (the form is built again below)
         pics = [k for k in clips if k["type"] in edit.VISUAL]
+        self.outline = bool(pics) and all((k.get("asset") or {}).get("family") in assets.OUTLINE_FAMILIES for k in pics)
+        if not self.outline:
+            self.category = "visual"
+        self.cat_bar.setVisible(self.outline)
+        for key, b in self.cat_btns.items():
+            b.setChecked(key == self.category)
         chains = {tuple(e["filter"] for e in k.get("effects") or []) for k in pics}
         c = pics[0] if len(chains) == 1 else None               # alike (or one clip): a form
         # what the form is built from - not which clips, nor how many when it is the same form
         # (the switches show what the clips have, so which kinds of clip there are): it is kept
         if c is None:                               # for alike ones
-            shape = (len(clips), len(pics))
+            shape = (len(clips), len(pics), self.outline, self.category)
         else:
-            shape = (len(clips) > 1, len(pics) > 1, len(pics) < len(clips),
+            shape = (self.outline, self.category, len(clips) > 1, len(pics) > 1, len(pics) < len(clips),
                      tuple((fx.def_of(e).key(), fx.def_of(e).error) for e in c.get("effects") or []),
                      frozenset((k["type"] == "filter", bool(k.get("asset")),
                                 tuple((e["filter"], bool(e.get("disabled")), kind_tag(e.get("mask")),

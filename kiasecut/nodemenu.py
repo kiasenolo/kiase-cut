@@ -133,6 +133,14 @@ ROOT = [
     SEP,
     menu("紋理", TEXTURE), menu("變換", TRANSFORM), menu("工具", UTILITIES),
 ]
+# A 路徑效果's: only what works on outlines (the 路徑 menu), the numbers they take, and the input / reroute
+PATH_ROOT = [
+    menu("輸入", [INPUT[0], SEP, node("輸入（片段的輪廓）", type=ng.INPUT), node("參數輸入（效果自己的參數）", type=ng.PARAMS), SEP, INPUT[-1]]),
+    menu("路徑", VECTOR),
+    menu("工具", UTILITIES[:2]),
+    menu("聲音", [node("電平 → 數值", type=ng.SOUND_LEVEL)]),
+    menu("佈局", [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FRAME)]),
+]
 AFTER = [menu("聲音", SOUND), menu("佈局", LAYOUT)]            # (after KiaseCut's own: Blender's Group and Layout come last)
 
 

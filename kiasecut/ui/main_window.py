@@ -4009,7 +4009,7 @@ class MainWindow(QMainWindow):
             c = edit.find(self.container(), c["id"])[1]
         except (KeyError, StopIteration, edit.EditError):
             return None
-        return c if any(e.get("filter") == fx.GRAPH for e in c.get("effects") or []) else None
+        return c if any(e.get("filter") in fx.GRAPHS for e in c.get("effects") or []) else None
 
     def _update_side_tabs(self, clips):
         """The side panels a selection has use for (屬性 always): 效果 for pictures, texts and
@@ -4022,7 +4022,7 @@ class MainWindow(QMainWindow):
                 "subtitle": any(c["type"] == "text" for c in clips),
                 "curves": bool(clips),
                 "keysheet": bool(clips),
-                "nodes": self._nodes_shared(clips) and any(e.get("filter") == fx.GRAPH for e in clips[0].get("effects") or [])
+                "nodes": self._nodes_shared(clips) and any(e.get("filter") in fx.GRAPHS for e in clips[0].get("effects") or [])
                          or self._nodes_kept(clips) is not None}
         for key, dock in (("nodes", "nodes"), ("fx", "effects"), ("mask", "mask"), ("beat", "beats"), ("subtitle", "subtitles"),
                           ("curves", "curves"), ("keysheet", "keysheet")):
@@ -4056,7 +4056,7 @@ class MainWindow(QMainWindow):
         if p and wanted:
             for c in project.all_clips(p):
                 for e in c.get("effects") or ():
-                    if e.get("filter") == fx.GRAPH:
+                    if e.get("filter") in fx.GRAPHS:
                         k = node_editor.tab_key(c, e)
                         if k in wanted and k not in names:
                             names[k] = node_editor.tab_label(c, e, vfx_names)
@@ -8667,7 +8667,7 @@ class MainWindow(QMainWindow):
         found = None
         if self.proj:
             for c in project.walk_clips(self.container()["tracks"]):
-                found = next(((c, e) for e in c.get("effects") or () if e.get("filter") == fx.GRAPH and node_editor.tab_key(c, e) == key), None)
+                found = next(((c, e) for e in c.get("effects") or () if e.get("filter") in fx.GRAPHS and node_editor.tab_key(c, e) == key), None)
                 if found:
                     break
         if found is None:

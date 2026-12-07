@@ -229,6 +229,9 @@ ASSETS = ([Asset(f"solid.{i}", "solid", name, "solid", (c, c)) for i, (name, c) 
 _BY_KEY = {a.key: a for a in ASSETS}
 
 
+OUTLINE_FAMILIES = ("rect", "line", "ellipse", "star", "polygon", "arrow", "parallelogram", "heart", "path")   # the shapes that are outlines (the ones path nodes work on)
+
+
 def get(key):
     return _BY_KEY.get(key)
 

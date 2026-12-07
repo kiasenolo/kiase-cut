@@ -265,7 +265,7 @@ class Renderer:
     # -- vector nodes (vector.py) -------------------------------------------------------------------
     bake = baked = None                       # (bake_vector)
     loop_over, loop_index = {}, 0             # (a loop: the outlines the 迴圈起點 gives while its body is worked out, and which round it is)
-    OUTLINE_FAMILIES = ("rect", "line", "ellipse", "star", "polygon", "arrow", "parallelogram", "heart", "path")
+    OUTLINE_FAMILIES = assets.OUTLINE_FAMILIES
 
     @staticmethod
     def centred_source(src, disp, t):

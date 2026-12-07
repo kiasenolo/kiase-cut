@@ -24,7 +24,7 @@ import time
 import numpy as np
 
 from . import curves, gpusync, noisedata, sysmem
-from .i18n import known, language, tr
+from .i18n import N_, known, language, tr
 
 PKG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "filters")
 DOC_PATH = os.path.join(PKG, "FORMAT.md")
@@ -559,7 +559,7 @@ def _file_def(path, ref, fallback):
 GRAPH = "nodes:graph"            # the filter of an effect that is a node graph (nodegraph.py; e["graph"])
 GRAPH_DEF = FilterDef(GRAPH, "節點效果", "", category="節點", description="用節點編輯器組出來的效果")
 PATHFX = "nodes:pathfx"          # the filter of a 路徑效果: a node graph of path nodes (e["graph"], graph["path"]) that changes the outline of a shape clip before it is drawn
-PATHFX_DEF = FilterDef(PATHFX, "路徑效果", "", category="節點", description="用路徑節點改形狀的輪廓")
+PATHFX_DEF = FilterDef(PATHFX, N_("路徑效果"), "", category="節點", description=N_("用路徑節點改形狀的輪廓"))
 GRAPHS = (GRAPH, PATHFX)         # the effects that are node graphs of one kind or the other
 
 

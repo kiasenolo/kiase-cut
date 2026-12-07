@@ -52,8 +52,10 @@ def tab_key(clip, e):
 def tab_label(clip, e, vfx_names):
     if e.get("vfx"):
         return vfx_names.get(e["vfx"]) or "VFX Node"
-    es = [x for x in clip.get("effects") or [] if x.get("filter") == fx.GRAPH]
+    es = [x for x in clip.get("effects") or [] if x.get("filter") == e.get("filter")]
     n = next((i for i, x in enumerate(es) if x["id"] == e["id"]), 0) + 1
+    if e.get("filter") == fx.PATHFX:
+        return tr("{clip}：路徑效果 {n}").format(clip=clip.get("name") or tr("片段"), n=n)
     return tr("{clip}：節點效果 {n}").format(clip=clip.get("name") or tr("片段"), n=n)
 
 
@@ -526,8 +528,9 @@ class NodeEditor(QWidget):
         fields at clip time t."""
         was = (self.clip or {}).get("id"), self.eid
         self.clip = clip
-        es = [e for e in (clip or {}).get("effects") or [] if e.get("filter") == fx.GRAPH]
-        names = [(e["id"], tr("VFX：{name}").format(name=self.vfx_names.get(e["vfx"], "")) if e.get("vfx") else tr("節點效果 {n}").format(n=i + 1))
+        es = [e for e in (clip or {}).get("effects") or [] if e.get("filter") in fx.GRAPHS]
+        names = [(e["id"], tr("VFX：{name}").format(name=self.vfx_names.get(e["vfx"], "")) if e.get("vfx")
+                  else (tr("路徑效果 {n}") if e["filter"] == fx.PATHFX else tr("節點效果 {n}")).format(n=i + 1))
                  for i, e in enumerate(es)]
         if names != self.effects:
             self.effects = names
@@ -1677,6 +1680,13 @@ class NodeEditor(QWidget):
                     fill(sub, it[2], (path + " ▸ " if path else "") + tr(it[1]), zh=(zh + " ▸ " if zh else "") + it[1])
                     if sub.isEmpty():                           # (nothing in it takes the link dropped)
                         sub.menuAction().setVisible(False)
+        if ng.is_path_graph(self.graph):                  # (a 路徑效果: only the nodes that work on outlines)
+            fill(menu, nodemenu.PATH_ROOT, "", True)
+            menu.search, menu.results = box.search, box.results
+            menu.setActiveAction(box.box)
+            QTimer.singleShot(0, box.search.setFocus)
+            self.popup(menu, global_pos)
+            return
         fill(menu, nodemenu.ROOT, "", True)
         placed = nodemenu.placed()
         effects = menu.addMenu(tr("KiaseCut 效果"))           # what Blender has no place for: the other effects of the 效果 list, as nodes

@@ -612,6 +612,7 @@ class MainWindow(QMainWindow):
         nd.groupRequested.connect(self.on_node_group)
         nd.ungroupRequested.connect(self.on_node_ungroup)
         nd.groupRenamed.connect(self.on_node_group_renamed)
+        nd.nodeRenamed.connect(self.on_node_renamed)
         nd.groupPortRequested.connect(self.on_node_group_port)
         nd.groupUnplugRequested.connect(self.on_node_group_unplug)
         nd.thumbsToggled.connect(lambda _on: self.proj is not None and self.rebuild())
@@ -8411,6 +8412,11 @@ class MainWindow(QMainWindow):
         cid = self.node_clip()
         if cid:
             self.apply("群組名稱", lambda lvl: edit.rename_graph_group(lvl, cid, eid, gid, label))
+
+    def on_node_renamed(self, eid, nid, label):
+        cid = self.node_clip()
+        if cid:
+            self.apply("節點改名", lambda lvl: edit.rename_graph_node(lvl, cid, eid, nid, label))
 
     def on_node_group_port(self, eid, gid, member, socket, out, name, old_member, old_socket):
         cid = self.node_clip()

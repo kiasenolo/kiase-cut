@@ -797,6 +797,8 @@ def shown_title(node):
     """title(node) as the interface shows it: a group's name the user gave stays as written."""
     if node["type"] == GROUP:
         return node.get("label") or tr("群組")
+    if node.get("label") and node["type"] != FRAME:     # (a name the user gave the node in the editor: as written)
+        return node["label"]
     if node["type"] == FILTER or is_asset(node) or is_vecop(node):
         d = fx.for_node(node) if node["type"] == FILTER else node_def(node)
         said = fx.words(d, d.name)

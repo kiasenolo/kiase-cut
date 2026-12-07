@@ -22,7 +22,7 @@ import numpy as np
 
 import shiboken6
 
-from PySide6.QtCore import QLineF, QEvent, QPointF, QRectF, QSettings, QSizeF, Qt, QTimer, Signal
+from PySide6.QtCore import QLineF, QEvent, QObject, QPointF, QRectF, QSettings, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QCursor, QFont, QKeySequence, QLinearGradient, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboBox, QFrame, QPlainTextEdit, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QLineEdit, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel,
                                QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget, QWidgetAction)
@@ -931,12 +931,15 @@ class NodeItem(QGraphicsItem):
             return
         self.editor.field_clicked(self, d["row"], d["cell"], e.screenPos())
 
+    def title_rect(self):
+        return QRectF(4, 0, self.w - 8, HEAD)
+
     def mouseDoubleClickEvent(self, e):
-        if self.node["type"] == ng.GROUP:                    # the head: a new name; anywhere else: look inside
-            if e.pos().y() < HEAD:
-                self.editor.rename_group(self.nid)
-            else:
-                self.editor.enter(self.nid)
+        if e.button() == Qt.LeftButton and e.pos().y() < HEAD and self.node["type"] not in ("groupin", "groupout"):
+            self.editor.rename_node(self.nid)                # the head: a new name (a group too); anywhere else: as before
+            return
+        if self.node["type"] == ng.GROUP:                    # (look inside)
+            self.editor.enter(self.nid)
             return
         if self.field_at(e.pos()) is None:
             super().mouseDoubleClickEvent(e)
@@ -1074,8 +1077,14 @@ class FrameItem(QGraphicsItem):
         super().mouseReleaseEvent(e)
         self.carry = None
 
+    def title_rect(self):
+        return QRectF(4, 0, self.w - 8, self.BAR)
+
     def mouseDoubleClickEvent(self, e):
-        self.editor.frame_menu(self, e.screenPos())
+        if e.pos().y() < self.BAR:
+            self.editor.rename_node(self.nid)
+        else:
+            self.editor.frame_menu(self, e.screenPos())
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.ItemPositionHasChanged and self.scene() is not None:
@@ -1465,6 +1474,11 @@ class GraphView(QGraphicsView):
             hit = self.socket_at(pos)
             if hit and hit[0] == "out" and hit[2] not in ("", GHOST) and self.editor.node_of(hit[1])["type"] in (ng.PARAMS, ng.INPUT):
                 self.editor.parameter_menu(hit[1], hit[2], e.globalPosition().toPoint())
+                return
+            on = next((it for it in self.scene().items(pos) if isinstance(it, NodeItem) and it.nid in self.items_by_id
+                       and it.node["type"] not in ("groupin", "groupout")), None)
+            if on is not None:                           # (a node: its own menu; the empty canvas: the nodes to add)
+                self.editor.node_menu(on.nid, e.globalPosition().toPoint())
                 return
             self.editor.add_menu(pos, e.globalPosition().toPoint())
             return
@@ -2094,6 +2108,8 @@ class GraphView(QGraphicsView):
             return mods in (Qt.NoModifier, Qt.AltModifier, Qt.ControlModifier)
         if key == Qt.Key_G:
             return mods in (Qt.NoModifier, Qt.ControlModifier, Qt.ControlModifier | Qt.AltModifier)
+        if key == Qt.Key_F2:
+            return mods == Qt.NoModifier
         if key in (Qt.Key_Tab, Qt.Key_N):
             return mods == Qt.NoModifier
         if key in (Qt.Key_A, Qt.Key_D):
@@ -2142,6 +2158,8 @@ class GraphView(QGraphicsView):
             self.editor.group_selected()
         elif key == Qt.Key_G and mods == Qt.ControlModifier | Qt.AltModifier:
             self.editor.ungroup_selected()
+        elif key == Qt.Key_F2 and mods == Qt.NoModifier:
+            self.editor.rename_selected()
         elif key == Qt.Key_Tab and mods == Qt.NoModifier:
             self.editor.tab()
         elif key == Qt.Key_N and mods == Qt.NoModifier:
@@ -2176,6 +2194,21 @@ def drop_proxy(proxy):
 
 
 CLIPBOARD = {"pack": None}                      # nodes copied (Ctrl+C), for any node effect to paste
+
+
+class _RenameKeys(QObject):
+    """Esc on a name box puts the name back; leaving the box keeps what was typed."""
+    def __init__(self, edit, end):
+        super().__init__(edit)
+        self.end = end
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Escape:
+            self.end(False)
+            return True
+        if ev.type() == QEvent.FocusOut:
+            self.end(True)
+        return False
 
 
 class WordsEdit(QPlainTextEdit):
@@ -2397,6 +2430,7 @@ class NodeEditor(QWidget):
     thumbsToggled = Signal(bool)                            # the 縮圖 button: the preview sends every node's picture
     groupRequested = Signal(str, list)                      # effect id, node ids: box them up (Ctrl+G)
     ungroupRequested = Signal(str, str)                     # effect id, group id: take it apart
+    nodeRenamed = Signal(str, str, str)                     # effect id, node id, its new name ("": its own name again)
     groupRenamed = Signal(str, str, str)                    # effect id, group id, the new name
     groupPortRequested = Signal(str, str, str, str, object, str, str, str)   # effect id, group, member, socket, member output (None: an input), socket name ("": new), old member, old socket
     groupUnplugRequested = Signal(str, str, str, str, object)  # effect id, group, member, socket, group output name (None: an input)
@@ -2885,6 +2919,7 @@ class NodeEditor(QWidget):
         return json.dumps(out)
 
     def rebuild(self, fit=False):
+        self.finish_rename(False)
         v = self.view
         keep = {i for i, it in v.items_by_id.items() if it.isSelected()}
         sc = v.scene()
@@ -3468,6 +3503,107 @@ class NodeEditor(QWidget):
         got = self.ask_text(tr("群組名稱"), node.get("label", "")) if node else None
         if got and got != node.get("label"):
             self.groupRenamed.emit(self.eid, gid, got)
+
+    # -- naming nodes ---------------------------------------------------------------------------------
+    def rename_selected(self):
+        """F2: the selected node's name (the one when exactly one is selected)."""
+        sel = self.selected()
+        if len(sel) == 1:
+            self.rename_node(sel[0])
+
+    def rename_node(self, nid):
+        """A line edit over the head of node nid: Enter keeps the name, Esc (or leaving it) puts it back."""
+        item = self.view.items_by_id.get(nid)
+        node = self.graph["nodes"].get(nid)
+        if item is None or node is None or not self.eid or node["type"] == ng.REROUTE:
+            return
+        self.finish_rename(False)
+        view = self.view
+        box = view.mapFromScene(item.mapToScene(item.title_rect())).boundingRect()
+        edit = QLineEdit(item.title, view.viewport())
+        edit.setGeometry(box.adjusted(0, 0, 0, 4))
+        edit.setFont(QFont(edit.font().family(), max(6, int(edit.font().pointSizeF() * min(1.6, max(0.8, view.transform().m11()))))))
+        edit.setObjectName("nodeRename")
+        done = []
+
+        def end(keep):
+            if done:
+                return
+            done.append(1)
+            if self.rename_box is not None and self.rename_box[0] is edit:
+                self.rename_box = None
+            text = edit.text().strip()
+            edit.hide()
+            edit.setParent(None)
+            edit.deleteLater()
+            view.setFocus()
+            if keep and text != item.title:
+                self.nodeRenamed.emit(self.eid, nid, text)
+        self.rename_box = (edit, end)
+        edit.returnPressed.connect(lambda: end(True))
+        edit.installEventFilter(_RenameKeys(edit, end))
+        edit.show()
+        edit.setFocus()
+        edit.selectAll()
+
+    rename_box = None
+
+    def finish_rename(self, keep):
+        """Close the name box being typed in (keep: its text is the name)."""
+        box, self.rename_box = self.rename_box, None
+        if box is not None and shiboken6.isValid(box[0]):
+            box[1](keep)
+
+    # -- the menu of a node ---------------------------------------------------------------------------
+    def node_menu_actions(self, ids):
+        """[(text, callback)] the menu of nodes ids offers (None: a line between). A later feature (設為獨立 ...)
+        adds its entry here."""
+        nodes = self.graph["nodes"]
+        kinds = {nodes[i]["type"] for i in ids}
+        one = ids[0] if len(ids) == 1 else None
+        acts = []
+        if one is not None:
+            acts.append((tr("重新命名…") + "\tF2", lambda: self.rename_node(one)))
+        if kinds == {ng.GROUP} and one is not None:
+            acts.append((tr("進入群組") + "\tTab", lambda: self.enter(one)))
+        acts.append((tr("移動") + "\tG", self.grab_selected))
+        if kinds - {ng.OUTPUT, ng.GROUP}:
+            acts.append((tr("建立副本") + "\tShift+D", self.duplicate_selected))
+            acts.append((tr("複製") + "\tCtrl+C", self.copy_selected))
+        filters = [i for i in ids if nodes[i]["type"] == ng.FILTER]
+        if filters:
+            off = all(nodes[i].get("mute") for i in filters)
+            acts.append(((tr("取消停用") if off else tr("停用")) + "\tM", self.mute_selected))
+        acts.append(None)
+        if kinds - {ng.OUTPUT, ng.FRAME}:
+            acts.append((tr("建立群組") + "\tCtrl+G", self.group_selected))
+        if ng.GROUP in kinds:
+            acts.append((tr("解散群組") + "\tCtrl+Alt+G", self.ungroup_selected))
+        if kinds - {ng.FRAME}:
+            acts.append((tr("加入框架") + "\tCtrl+J", self.frame_selected))
+        acts.append(None)
+        if kinds - {ng.OUTPUT}:
+            acts.append((tr("刪除") + "\tX", self.remove_selected))
+            acts.append((tr("刪除並保留連線") + "\tCtrl+X", self.dissolve_selected))
+        return acts
+
+    def node_menu(self, nid, global_pos):
+        """Right click on node nid: the menu for it, or for the selection when it is part of it."""
+        if not self.eid or nid not in self.graph["nodes"]:
+            return
+        if nid not in self.selected():
+            self.select(nid)
+        ids = [i for i in self.selected() if i in self.graph["nodes"]]
+        menu = QMenu(self)
+        for a in self.node_menu_actions(ids):
+            if a is None:
+                if menu.actions() and not menu.actions()[-1].isSeparator():
+                    menu.addSeparator()
+            else:
+                menu.addAction(a[0], a[1])
+        if menu.actions() and menu.actions()[-1].isSeparator():
+            menu.removeAction(menu.actions()[-1])
+        self.popup(menu, global_pos)
 
     def set_show_thumbs(self, on):
         self.show_thumbs = bool(on)

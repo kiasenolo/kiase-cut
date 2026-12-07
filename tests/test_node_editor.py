@@ -1857,6 +1857,117 @@ class NodeEditorTests(unittest.TestCase):
         ed.show_clip(clip_with())
         self.assertIs(ed.view.items_by_id["input"], item)
 
+    def two_nodes(self):
+        def add(e):
+            g = e["graph"]
+            a = ng.add_node(g, {"type": "filter", "ref": "builtin:nodes/math"}, 100, 0)
+            b = ng.add_node(g, {"type": "filter", "ref": "builtin:nodes/math"}, 400, 0)
+            ng.connect(g, "input", a, "src")
+            ng.connect(g, a, "output", "src")
+            e["params"].update(ng.default_params(g))
+        return self.make(add)
+
+    def right_click(self, ed, scene_pt):
+        v = ed.view
+        QTest.mouseClick(v.viewport(), Qt.RightButton, Qt.NoModifier, v.mapFromScene(scene_pt))
+
+    def test_right_click_on_a_node_opens_its_menu_and_on_the_canvas_the_add_menu(self):
+        ed = self.two_nodes()
+        menus, adds = [], []
+        ed.popup = lambda menu, pos: menus.append(menu)
+        ed.add_menu = lambda *a, **k: adds.append(a)
+        item = ed.view.items_by_id["math1"]
+        self.right_click(ed, item.mapToScene(QPointF(item.w / 2, 10)))
+        self.assertEqual(len(menus), 1)
+        self.assertEqual(adds, [])
+        texts = [a.text().partition("\t")[0] for a in menus[0].actions() if a.text()]
+        for want in ("重新命名…", "建立副本", "建立群組", "加入框架", "刪除", "停用"):
+            self.assertIn(want, texts)
+        self.assertEqual(ed.selected(), ["math1"])                  # (the node under the pointer is selected)
+        self.right_click(ed, QPointF(1500, 1500))
+        self.assertEqual(len(menus), 1)
+        self.assertEqual(len(adds), 1)
+
+    def test_the_node_menu_acts_on_the_selection_and_runs_the_editors_actions(self):
+        ed = self.two_nodes()
+        got = []
+        ed.duplicateRequested.connect(lambda *a: got.append(("dup",) + a))
+        ed.removeRequested.connect(lambda *a: got.append(("rm",) + a))
+        ed.groupRequested.connect(lambda *a: got.append(("grp",) + a))
+        ed.muteRequested.connect(lambda *a: got.append(("mute",) + a))
+        for i in ed.view.items_by_id.values():
+            i.setSelected(i.nid in ("math1", "math2"))
+        menus = []
+        ed.popup = lambda menu, pos: menus.append(menu)
+        ed.node_menu("math2", QPoint(0, 0))                          # (part of the selection: it stays)
+        self.assertEqual(set(ed.selected()), {"math1", "math2"})
+        by = {a.text().partition("\t")[0]: a for a in menus[0].actions() if a.text()}
+        self.assertNotIn("重新命名…", by)
+        for name in ("建立副本", "刪除", "建立群組", "停用"):
+            by[name].trigger()
+        self.assertEqual([g[0] for g in got], ["dup", "rm", "grp", "mute"])
+        self.assertEqual(set(got[0][2]), {"math1", "math2"})
+        self.assertEqual(got[3][3:], (True,))
+
+    def test_a_group_has_its_own_entries_in_the_menu(self):
+        ed, m = self.grouped()
+        acts = [a for a in ed.node_menu_actions([m["g"]]) if a]
+        texts = [a[0].partition("\t")[0] for a in acts]
+        self.assertIn("解散群組", texts)
+        self.assertIn("進入群組", texts)
+        self.assertNotIn("停用", texts)
+
+    def rename_box(self, ed):
+        return ed.view.viewport().findChild(QLineEdit, "nodeRename")
+
+    def test_double_click_on_a_head_renames_it_in_place(self):
+        ed = self.two_nodes()
+        names = []
+        ed.nodeRenamed.connect(lambda *a: names.append(a))
+        item = ed.view.items_by_id["math1"]
+        v = ed.view
+        QTest.mouseDClick(v.viewport(), Qt.LeftButton, Qt.NoModifier, v.mapFromScene(item.mapToScene(QPointF(item.w / 2, 10))))
+        box = self.rename_box(ed)
+        self.assertIsNotNone(box)
+        self.assertEqual(box.text(), item.title)
+        box.setText("  我的數學 ")
+        QTest.keyClick(box, Qt.Key_Return)
+        APP.processEvents()
+        self.assertEqual(names, [(ed.eid, "math1", "我的數學")])
+        self.assertIsNone(self.rename_box(ed))
+
+    def test_escape_keeps_the_old_name_and_f2_starts_a_rename(self):
+        ed = self.two_nodes()
+        names = []
+        ed.nodeRenamed.connect(lambda *a: names.append(a))
+        ed.select("math1")
+        QTest.keyClick(ed.view, Qt.Key_F2)
+        box = self.rename_box(ed)
+        self.assertIsNotNone(box)
+        box.setText("x")
+        QTest.keyClick(box, Qt.Key_Escape)
+        APP.processEvents()
+        self.assertEqual(names, [])
+        self.assertIsNone(self.rename_box(ed))
+
+    def test_double_click_on_the_body_of_a_group_still_enters_it(self):
+        ed, m = self.grouped()
+        item = ed.view.items_by_id[m["g"]]
+        v = ed.view
+        QTest.mouseDClick(v.viewport(), Qt.LeftButton, Qt.NoModifier, v.mapFromScene(item.mapToScene(QPointF(item.w / 2, 70))))
+        self.assertEqual(ed.level, m["g"])
+
+    def test_a_given_name_is_the_nodes_title_and_survives_copies(self):
+        from kiasecut import edit
+        ed = self.two_nodes()
+        g = ed.graph
+        g["nodes"]["math1"]["label"] = "我的數學"
+        self.assertEqual(ng.shown_title(g["nodes"]["math1"]), "我的數學")
+        made = ng.duplicate(g, ["math1"])
+        self.assertEqual(g["nodes"][made["math1"]]["label"], "我的數學")
+        pasted = ng.paste(g, ng.pack(g, ["math1"]), 0, 0)
+        self.assertEqual(g["nodes"][pasted["math1"]]["label"], "我的數學")
+
 
 if __name__ == "__main__":
     unittest.main()

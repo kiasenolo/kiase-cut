@@ -1093,6 +1093,7 @@ TEXTS = {
     "調整文字框高度": "Adjust text box height",
     "新增繞線點": "Add reroute",
     "複製節點": "Duplicate nodes",
+    "undo|節點改名": "Rename node",
     "刪除節點（保留連線）": "Delete node (keep wires)",
     "中斷連線": "Disconnect",
     "移動節點": "Move nodes",

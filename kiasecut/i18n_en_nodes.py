@@ -662,6 +662,12 @@ TEXTS = {
     "選取第一個使用它的片段": "Select the first clip using it",
     "重新命名": "Rename",
     "建立副本": "Duplicate",
+    "停用": "Disable",
+    "取消停用": "Enable",
+    "加入框架": "Add frame",
+    "刪除並保留連線": "Delete, keep links",
+    "進入群組": "Enter group",
+    "這個節點不能改名": "This node cannot be renamed",
     "存到 Library": "Save to Library",
     "刪除（使用它的片段保留成各自的副本）": "Delete (clips using it keep copies of their own)",
 

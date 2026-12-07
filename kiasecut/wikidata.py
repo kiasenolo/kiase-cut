@@ -555,6 +555,8 @@ GUIDES = {
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>操作</th><th>結果</th></tr>
 <tr><td>右鍵（空白處）</td><td>新增節點選單，有搜尋欄；也可以按 Shift+A</td></tr>
+<tr><td>右鍵（節點上）</td><td>節點選單：重新命名、建立副本、停用、群組、加入框架、刪除…（節點已在選取裡就對整個選取動作）</td></tr>
+<tr><td>雙擊節點的標題</td><td>就地改名（Enter 確定、Esc 取消）；雙擊群組的其他地方進入群組</td></tr>
 <tr><td>從輸出點拖到輸入點</td><td>連線；也可以從輸入點拖向輸出點</td></tr>
 <tr><td>拖已經連著的輸入點</td><td>把線「拿起來」，換接到別的輸入</td></tr>
 <tr><td>把線拉出來放在空白處</td><td>跳出新增節點選單，新節點直接接上去</td></tr>
@@ -579,6 +581,7 @@ GUIDES = {
 <tr><td>M</td><td>靜音（只對濾鏡節點）：這個節點不運算，主要輸入的圖原樣通過</td></tr>
 <tr><td>Ctrl+J</td><td>把選取的節點框起來，做成框架／註解</td></tr>
 <tr><td>Ctrl+G、Ctrl+Alt+G</td><td>群組、解散群組</td></tr>
+<tr><td>F2</td><td>幫選取的節點（框架也行）改名；名字存在節點上，複製、貼上、存檔都會帶著；清空就回到原本的名字</td></tr>
 <tr><td>Tab</td><td>進入、離開群組</td></tr>
 <tr><td>N</td><td>開關右邊的參數面板</td></tr>
 <tr><td>Home</td><td>把所有節點放進畫面</td></tr>

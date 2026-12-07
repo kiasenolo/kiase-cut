@@ -2932,6 +2932,22 @@ def rename_graph_group(proj, clip_id, effect_id, gid, label):
     node["label"] = label.strip() or tr("群組", "name")
 
 
+def rename_graph_node(proj, clip_id, effect_id, nid, label):
+    """The name a node is shown under in the editor (the head); empty: the node's own name again. A group's and a
+    frame's empty name is their default one."""
+    _, c = find(proj, clip_id)
+    node = _graph(c, effect_id)[1]["nodes"].get(nid)
+    if node is None or node["type"] in (nodegraph.REROUTE,):
+        raise EditError(tr("這個節點不能改名"))
+    label = (label or "").strip()
+    if node["type"] == nodegraph.GROUP:
+        node["label"] = label or tr("群組", "name")
+    elif label or node["type"] == nodegraph.FRAME:
+        node["label"] = label
+    else:
+        node.pop("label", None)
+
+
 def add_graph_node_feeding(proj, clip_id, effect_id, node, x, y, dst, socket):
     """A node added where a link dragged out of input `socket` of node dst was let go: its output goes into that input. A
     constant (数值, 顏色...) starts at the value the input held; a 參數輸入 node makes the input's value a parameter of the

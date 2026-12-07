@@ -291,6 +291,8 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Action</th><th>Result</th></tr>
 <tr><td>Right-click (empty space)</td><td>The add node menu, with a search field; Shift+A works too</td></tr>
+<tr><td>Right-click (on a node)</td><td>The node menu: rename, duplicate, disable, group, add frame, delete… (a node already in the selection acts on the whole selection)</td></tr>
+<tr><td>Double-click a node's title</td><td>Renames it in place (Enter keeps, Esc cancels); double-click elsewhere on a group to enter it</td></tr>
 <tr><td>Drag from an output dot to an input dot</td><td>Wires them; you can also drag from the input to the output</td></tr>
 <tr><td>Drag a connected input dot</td><td>"Picks up" the wire to connect it to another input</td></tr>
 <tr><td>Pull a wire into empty space</td><td>The add node menu appears, and the new node is wired up</td></tr>
@@ -315,6 +317,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <tr><td>M</td><td>Mute (filter nodes only): the node is not computed, and the picture on its main input passes through</td></tr>
 <tr><td>Ctrl+J</td><td>Put a frame / note around the selected nodes</td></tr>
 <tr><td>Ctrl+G, Ctrl+Alt+G</td><td>Group, ungroup</td></tr>
+<tr><td>F2</td><td>Rename the selected node (a frame too); the name is kept on the node and goes with copies, pastes and saves; empty brings back its own name</td></tr>
 <tr><td>Tab</td><td>Enter or leave a group</td></tr>
 <tr><td>N</td><td>Show or hide the parameter panel on the right</td></tr>
 <tr><td>Home</td><td>Fit all nodes in view</td></tr>

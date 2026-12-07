@@ -121,9 +121,12 @@ class VfxPanels(unittest.TestCase):
         panel.set_vfx_nodes([("vn1", "光暈")])
         panel._fill_menu()
         sub = next(a for a in panel.add_btn.menu().actions() if a.text().startswith("節點效果")).menu()
-        self.assertEqual([a.text() for a in sub.actions() if a.text()], ["光暈", "新增…"])
-        sub.actions()[0].trigger()
+        self.assertEqual([a.text() for a in sub.actions() if a.text()], ["新增 VFX Node", "光暈"])
+        self.assertTrue(sub.actions()[1].isSeparator())               # (a new one first, then the project's)
+        sub.actions()[2].trigger()
         self.assertEqual(got[-1], (["c1"], "vn1"))
+        sub.actions()[0].trigger()
+        self.assertEqual(got[-1], (["c1"], ""))
 
 
 if __name__ == "__main__":

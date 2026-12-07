@@ -235,10 +235,10 @@ class EffectsPanel(QWidget):
         box = searchbox.install(menu, self._add, tr("搜尋濾鏡…"))
         if self.vfx_nodes:                                      # (the project's VFX Nodes: a use of one, or a new one)
             mine = menu.addMenu(tr("節點效果（VFX Node）"))
+            mine.addAction(tr("新增 VFX Node"), lambda: self._add_vfx(""))
+            mine.addSeparator()
             for vid, name in self.vfx_nodes:
                 mine.addAction(name, lambda _=False, vid=vid: self._add_vfx(vid))
-            mine.addSeparator()
-            mine.addAction(tr("新增…"), lambda: self._add_vfx(""))
         else:
             menu.addAction(tr("節點效果（用節點編輯器組合）"), lambda: self._add_vfx("")).setToolTip(fx.words(fx.GRAPH_DEF, fx.GRAPH_DEF.description))
         menu.addSeparator()

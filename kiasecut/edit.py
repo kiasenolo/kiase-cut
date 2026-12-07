@@ -4264,7 +4264,24 @@ def set_keys(proj, clip_id, group, key, keys):
         next_dt = clean[i + 1][0] - k[0] if i + 1 < len(clean) else 0
         k[2] = min(0.0, max(-prev_dt, k[2]))
         k[4] = max(0.0, min(next_dt, k[4]))
-    h[key] = {"keys": clean}
+    old = h.get(key)
+    h[key] = {**{n: v for n, v in old.items() if n != "keys"}, "keys": clean} if isinstance(old, dict) else {"keys": clean}
+    return c
+
+
+def set_extrap(proj, clip_id, group, key, mode):
+    """A parameter with keyframes going on after the last one and before the first: mode "loop", "pingpong", "linear",
+    or None (it holds)."""
+    _, c = find(proj, clip_id)
+    if not _valid_key(c, group, key):
+        raise EditError(f"unknown {group} field {key}")
+    p = _holder(c, group).get(key)
+    if not curves.is_animated(p):
+        raise EditError("the parameter has no keyframes")
+    if mode in curves.EXTRAPS:
+        p["extrap"] = mode
+    else:
+        p.pop("extrap", None)
     return c
 
 
@@ -5277,6 +5294,37 @@ def set_prop_expr(proj, clip_id, prop, text):
         (c.get("expr") or {}).pop(prop, None)
         if not c.get("expr"):
             c.pop("expr", None)
+    return c
+
+
+BAKE_SAMPLES = 4000                      # at most this many readings of an expression when it is baked
+
+
+def bake_prop_expr(proj, clip_id, prop, fps):
+    """The expression, 映射 or LFO a number prop follows, written down as keyframes (read once a frame - coarser on a long clip -
+    and kept as the fewest straight pieces within half a percent, curves.simplify), and taken off the prop. The names the
+    rack gives an expression are not known here: it reads its own number where it asks for one."""
+    from . import propexpr
+    _, c = find(proj, clip_id)
+    text = (c.get("expr") or {}).get(prop)
+    if text is None:
+        raise EditError(tr("這個數字沒有表達式"))
+    group, key = prop.split(".", 1)
+    if group == "params":
+        raise EditError(tr("元件的參數還不能烘焙"))
+    factor = components.number_info(c, prop)[2] or 1
+    dur = int(c["duration_us"])
+    step = max(curves.US / fps, dur / BAKE_SAMPLES)
+    times = [int(round(i * step)) for i in range(int(dur // step) + 1)]
+    if times[-1] != dur:
+        times.append(dur)
+    samples = []
+    for t in times:
+        v = components.number_at(propexpr.at(c, t), prop, t) / factor
+        samples.append((t, v))
+    keys = [[t, v, 0.0, 0.0, 0.0, 0.0] for t, v in curves.simplify(samples)]
+    set_prop_expr(proj, clip_id, prop, "")
+    set_keys(proj, clip_id, group, key, keys)
     return c
 
 

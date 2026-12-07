@@ -1259,6 +1259,7 @@ class GraphView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
         self.setBackgroundBrush(QColor(CANVAS))
+        theme.on_change(self._theme_changed)
         self.setFocusPolicy(Qt.StrongFocus)
         self.gl = self._gl_viewport() if GL_VIEW else False
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)       # (the bars take no room: the view's own stay hidden and keep the ranges,
@@ -1703,6 +1704,10 @@ class GraphView(QGraphicsView):
         for x in chosen:
             if id(x) not in carried:
                 x.setPos(x.pos() + d)
+
+    def _theme_changed(self):
+        self.setBackgroundBrush(QColor(CANVAS))
+        self.viewport().update()
 
     def drawBackground(self, painter, rect):
         """The grid the nodes snap to: fine lines every GRID, stronger every five, fading out as the view zooms away."""

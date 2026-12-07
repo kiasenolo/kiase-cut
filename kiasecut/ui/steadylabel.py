@@ -11,6 +11,8 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QLabel
 
+from .. import theme
+
 _DIGIT = re.compile(r"\d")
 _NO_LIMIT = 16777215                     # (QWIDGETSIZE_MAX)
 
@@ -19,7 +21,7 @@ class SteadyLabel(QLabel):
     def __init__(self, text="", back=None, parent=None):
         super().__init__(parent)
         self._shape = None
-        self._back = QColor(back) if back else None
+        self._back = back or None                   # (a colour, or the name of a theme role: it follows the theme)
         self.setText(text)
         self._fills()
 
@@ -56,6 +58,6 @@ class SteadyLabel(QLabel):
     def paintEvent(self, e):
         if self._back is not None:
             p = QPainter(self)
-            p.fillRect(self.rect(), self._back)
+            p.fillRect(self.rect(), theme.q(self._back) if self._back in theme.DEFAULT else QColor(self._back))
             p.end()
         super().paintEvent(e)

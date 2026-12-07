@@ -177,9 +177,27 @@ def _set_module(module):
         setattr(mod, name, q(role) if kind == "q" else _theme[role])
 
 
+_listeners = []
+
+
+def on_change(method):
+    """Call the bound method when a theme is put in use (for what keeps a colour in a Qt object: a view's background)."""
+    import weakref
+    _listeners.append(weakref.WeakMethod(method))
+
+
 def refresh():
     for module in BINDINGS:
         _set_module(module)
+    for ref in list(_listeners):
+        fn = ref()
+        if fn is None:
+            _listeners.remove(ref)
+        else:
+            try:
+                fn()
+            except RuntimeError:                  # (a Qt object already deleted)
+                _listeners.remove(ref)
 
 
 # --- the style sheet and palette ---

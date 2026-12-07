@@ -1115,7 +1115,7 @@ class Timeline(QWidget):
                 if n % label == 0:
                     code = beat_code(tb["offset_us"] + n * part_s * US + 1, tb).split(".")
                     keep = 1 if label % bar == 0 else len(code) - 1 if label % div == 0 and div > 1 else len(code)
-                    p.setPen(QColor("#ffffff" if n % bar == 0 else "#8a8a90"))
+                    p.setPen(theme.q("text") if n % bar == 0 else QColor("#8a8a90"))
                     p.drawText(int(x) + 3, RULER_H - 9, ".".join(code[:keep]))
             n += tick
 
@@ -1186,7 +1186,7 @@ class Timeline(QWidget):
             p.fillRect(0, y, w, h - 1, row_color(track))       # the track colour: its row, and clip_color
             if self.paint_span[0] < self.header_w:      # (a moving playhead repaints only near it)
                 picked = track["id"] in self.selected_tracks
-                p.fillRect(0, y, self.header_w, h - 1, QColor("#3a3a42" if picked else "#242427"))   # as in Resolve
+                p.fillRect(0, y, self.header_w, h - 1, theme.q("tl_header_sel" if picked else "tl_header"))   # as in Resolve
                 p.fillRect(self.header_w - 1, y, 1, h - 1, QColor("#000000"))
                 if track.get("color"):
                     p.fillRect(0, y, 3, h - 1, QColor(track["color"]))
@@ -1215,7 +1215,7 @@ class Timeline(QWidget):
                     p.drawRoundedRect(r, 3, 3)
                     p.setPen(QColor("#111114"))
                     p.drawText(r, Qt.AlignCenter, tr("參考", "timeline"))
-                p.setPen(QColor("#ffffff"))
+                p.setPen(theme.q("text"))
                 name = p.fontMetrics().elidedText(track.get("name") or track["kind"], Qt.ElideRight, int(name_w))
                 gain = track.get("gain", 1.0)
                 if abs(gain - 1.0) > 1e-6:
@@ -1328,7 +1328,7 @@ class Timeline(QWidget):
         x = self._x(self.pos / self.fps)
         if x >= self.header_w:
             grab = self.hover_playhead or (self.drag and self.drag["mode"] == "seek")
-            p.setPen(QPen(QColor("#ff6b6d" if grab else "#ff4d4f"), 3 if grab else 2))
+            p.setPen(QPen(QColor("#ff6b6d") if grab else theme.q("danger"), 3 if grab else 2))
             p.drawLine(int(x), 0, int(x), self.height())
 
     def _paint_markers(self, p, w):
@@ -1787,7 +1787,7 @@ class Timeline(QWidget):
         if d and d["mode"] in ("vol", "volkey") and d["clip"] is c and d["moved"]:
             g = d["shown"]
             text = "-∞ dB" if g <= 1e-5 else f"{20 * math.log10(g):+.1f} dB"
-            p.setPen(QColor("#ffffff"))
+            p.setPen(theme.q("text"))
             p.drawText(QRectF(d["x"] + 8, band[0] - 2, 90, 14), Qt.AlignLeft | Qt.AlignVCenter, text)
         p.restore()
 

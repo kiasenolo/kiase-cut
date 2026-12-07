@@ -1293,17 +1293,18 @@ class SoundNodeEditor(QWidget):
         self.view.drag = None
 
         def pick(kind):
+            feed_, on_link_ = feed, on_link                 # (assigned below: not the outer names)
             x, y = scene_pos.x(), scene_pos.y() - HEAD / 2
             if into is not None:                            # (it feeds that input: it goes left of the point)
                 x -= WIDE if kind in OWN_PICTURE or (soundfx.EFFECTS.get(kind) or {}).get("visual") else WIDTH
-            after = self.after_selected() if auto and feed is None and into is None and on_link is None else None
+            after = self.after_selected() if auto and feed_ is None and into is None and on_link_ is None else None
             if after:                                       # (the button: after the node selected, wired in)
                 node = self.graph()["nodes"][after[0]]
                 x, y = node["x"] + self.view.nodes[after[0]].w + 2 * GRID, node["y"]
-                feed, on_link = (None, after[2]) if after[2] else (after[1], None)
+                feed_, on_link_ = (None, after[2]) if after[2] else (after[1], None)
             key = ("snode-add", id(menu), kind)
             made = self.edit("新增節點", soundedit.add_node, kind, round(x / GRID) * GRID, round(y / GRID) * GRID,
-                             feed, into, on_link, merge=key)
+                             feed_, into, on_link_, merge=key)
             if made:
                 self.view.set_selected({made})
                 spot = self.free_spot(made)

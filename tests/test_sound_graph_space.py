@@ -132,6 +132,25 @@ class AddTests(unittest.TestCase):
         self.assertNotIn("sound_probe", self.win.snapshot())
         self.assertIsNone(page.probe)
 
+    def test_the_add_button_makes_a_node(self):
+        from unittest import mock
+        from kiasecut.ui import sound_node_editor as m
+        ed = self.ed
+        before = set(ed.graph()["nodes"])
+        orig = m.Menu
+
+        def menu(parent=None):
+            mn = orig(parent)
+
+            def run(*_a):
+                sub = next(a.menu() for a in mn.actions() if a.menu())
+                sub.actions()[0].trigger()
+            mn.exec = run
+            return mn
+        with mock.patch.object(m, "Menu", menu):
+            ed.add_from_button()
+        self.assertEqual(len(set(ed.graph()["nodes"]) - before), 1)
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view

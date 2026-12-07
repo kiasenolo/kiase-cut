@@ -813,6 +813,43 @@ def set_text(proj, clip_id, **fields):
     return c
 
 
+def keep_aligned_edge(level, clip_id, old_text, t):
+    """Words of text clip clip_id were just changed (its text was old_text): move x / y so the edge its 對齊 holds stays
+    where it was on the canvas - left keeps the left edge (the words grow rightwards), right the right one, centre grows both
+    ways about the middle; justify counts as left. Done in the clip's own axes (turned and scaled as drawn), from the box
+    textlayout.box_size gives before and after, so 中心點 / 錨點 (kept in widths of that box) go with it and are not changed.
+    Nothing moves for a fixed width (文字框), words on a path, or x / y with keys or an expression (typing never rewrites them).
+    t: clip time for 對齊, scale and rotation."""
+    from . import textlayout, textvars
+    c = find(level, clip_id)[1]
+    tx, tf = c["text"], c.get("transform") or {}
+    if c.get("type") != "text" or tx.get("path_pts") or textlayout.boxed(tx):
+        return
+    align = curves.value(tx.get("align") or "center", t)
+    if align == "center" or any(curves.is_animated(tf.get(k)) or f"transform.{k}" in (c.get("expr") or {}) for k in ("x", "y")):
+        return
+    side = 1 if align == "right" else -1                 # (which edge: +1 right, -1 left)
+    W, H = level.get("width", 1920), level.get("height", 1080)
+    sx = curves.value(tf.get("scale", 1.0), t)
+    sy = curves.value(tf.get("scale_y", tf.get("scale", 1.0)), t)
+    b = math.radians(curves.value(tf.get("rotation", 0.0), t))
+
+    def edge(text):
+        spec = textvars.spec_at(text, t, textlayout.ANIM_FIELDS + tuple(textlayout.DECOR))
+        w = textlayout.box_size(spec, H)[0]
+        view = dict(c, text=text)
+        cx, cy = project.centre_px(project.placed_tf(view, t, W, H), t, W, H)
+        qx = side * w / 2 * sx * (-1 if tf.get("flip_h") else 1)
+        return cx + qx * math.cos(b), cy + qx * math.sin(b)
+
+    (ax, ay), (bx, by) = edge(old_text), edge(tx)
+    if abs(ax - bx) < 1e-9 and abs(ay - by) < 1e-9:
+        return
+    tf = c.setdefault("transform", tf)
+    tf["x"] = tf.get("x", 0.0) + (ax - bx) / (W / 2)
+    tf["y"] = tf.get("y", 0.0) - (ay - by) / (H / 2)
+
+
 def subtitle_line(content):
     """A text clip's words as one line of the 字幕 tab: its own line breaks become \\n."""
     return content.replace("\n", "\\n")

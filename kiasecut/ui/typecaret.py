@@ -82,7 +82,7 @@ class Caret(QObject):
         return text, {"caret": caret, "anchor": anchor, "compose": compose, "on": self.on}
 
 
-def apply(view, clip_id, source, words, editing):
+def apply(view, clip_id, source, words, editing, t=0.0):
     """Write words being typed into view (a private copy of the project): into text clip clip_id, or - source (effect id,
     node id) - into a text node of its effect. False when there is no such clip, or its words have keyframes."""
     try:
@@ -95,6 +95,9 @@ def apply(view, clip_id, source, words, editing):
         return False
     if curves.is_animated(spec.get("content")):
         return False
+    old = dict(spec)
     spec["content"], spec["editing"] = words, editing
+    if source is None:                          # (the words grow away from the side 對齊 holds, as the stored edit will)
+        edit.keep_aligned_edge(view, clip_id, old, t)
     view["typing"] = True
     return True

@@ -321,6 +321,7 @@ class TextOnPreviewTests(unittest.TestCase):
         self.finish_typing()
         c = edit.find(self.p, self.t["id"])[1]
         c["text"].update(content="mmmmmmmm\nii", align=align)
+        c["solid"] = {"on": True}                                # (a 立體 text keeps its box to be seen: the others type in the picture)
         self.pv.set_scene(self.p, 0, c["id"])
         self.pv.edit_text(self.pv.selected_box())
         self.addCleanup(self.finish_typing)

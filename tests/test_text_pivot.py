@@ -371,3 +371,57 @@ class Edits(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TypingKeepsTheAlignedEdge(unittest.TestCase):
+    """Typing more words (edit.keep_aligned_edge, as the preview's typing and the panel's 內容 call it) keeps the edge the text's
+    對齊 holds where it is on the canvas: left grows rightwards, right leftwards, centre both ways - in the clip's own axes
+    when turned or scaled, with any 錨點, and without changing the 錨點."""
+
+    def typed(self, align, more="ooooo", tf=None, **fields):
+        p, cid = text_project("Hello", align=align, **fields)
+        c = edit.find(p, cid)[1]
+        c["transform"].update(tf or {})
+        r = render.Renderer()
+        before = ink(r.render(p, 0, W, H, alpha=True))
+        old = dict(c["text"])
+        edit.set_text(p, cid, content=c["text"]["content"] + more)
+        edit.keep_aligned_edge(p, cid, old, 0.0)
+        return before, ink(r.render(p, 0, W, H, alpha=True)), c
+
+    def test_left_right_centre(self):
+        b, a, _ = self.typed("left")
+        self.assertAlmostEqual(a[0], b[0], delta=2)
+        self.assertGreater(a[1], b[1] + 50)
+        b, a, _ = self.typed("right")
+        self.assertAlmostEqual(a[1], b[1], delta=2)
+        self.assertLess(a[0], b[0] - 50)
+        b, a, c = self.typed("center")
+        self.assertAlmostEqual(a[0] + a[1], b[0] + b[1], delta=2)
+        self.assertEqual(c["transform"].get("x", 0.0), 0.0)
+
+    def test_with_an_anchor_and_a_pivot(self):
+        for align in ("left", "right"):
+            b, a, c = self.typed(align, tf={"pivot_rel": True, "anchor_x": 0.5, "anchor_y": -0.25, "pivot_x": 0.3})
+            edge = 0 if align == "left" else 1
+            self.assertAlmostEqual(a[edge], b[edge], delta=2, msg=align)
+            self.assertEqual((c["transform"]["anchor_x"], c["transform"]["pivot_x"]), (0.5, 0.3))
+
+    def test_scaled(self):
+        for align in ("left", "right"):
+            b, a, _ = self.typed(align, tf={"scale": 2.0, "scale_y": 2.0})
+            edge = 0 if align == "left" else 1
+            self.assertAlmostEqual(a[edge], b[edge], delta=3, msg=align)
+
+    def test_turned_a_quarter(self):
+        """Turned 90° clockwise the left edge of the words is at the top: the words grow downwards, and the ink's top stays."""
+        b, a, _ = self.typed("left", tf={"rotation": 90.0})
+        self.assertAlmostEqual(a[2], b[2], delta=3)
+        self.assertGreater(a[3], b[3] + 50)
+        self.assertAlmostEqual(a[0] + a[1], b[0] + b[1], delta=3)
+
+    def test_nothing_moves_for_a_fixed_width_or_keys(self):
+        b, a, c = self.typed("left", box_w=900.0)
+        self.assertEqual(c["transform"].get("x", 0.0), 0.0)
+        b, a, c = self.typed("left", tf={"x": {"keys": [[0, 0.1, "linear"], [1000000, 0.2, "linear"]]}})
+        self.assertEqual(c["transform"]["x"]["keys"][0][1], 0.1)

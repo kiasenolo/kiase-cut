@@ -3513,8 +3513,15 @@ class MainWindow(QMainWindow):
         return self.apply_each(label, lambda lvl, cid, *a: fn(lvl, cid, *a, times[cid]), ids, *args)
 
     def on_text_edited(self, ids, fields):
-        self.apply_each("修改文字", lambda lvl, cid: edit.set_text(lvl, cid, **fields), ids,
-                        merge=("text", tuple(ids), tuple(sorted(fields))))
+        times = self.clip_times(ids) if "content" in fields else {}
+
+        def each(lvl, cid):
+            old = dict(edit.find(lvl, cid)[1]["text"])
+            edit.set_text(lvl, cid, **fields)
+            if "content" in fields:                       # (the words grow away from the side 對齊 holds)
+                edit.keep_aligned_edge(lvl, cid, old, times[cid])
+
+        self.apply_each("修改文字", each, ids, merge=("text", tuple(ids), tuple(sorted(fields))))
 
     def clip_time(self, cid, starts=None):
         """Playhead time relative to the start of clip cid (a group's clip: counted from where
@@ -6173,7 +6180,7 @@ class MainWindow(QMainWindow):
             sel = self.timeline.selected
             v["thumbs"] = [e["id"] for e in (sel or {}).get("effects") or [] if e.get("filter") == fx.GRAPH]
         if typing and (words := self.typed_words()) is not None:
-            typecaret.apply(v, *words)                  # (words being typed: as they are now, with the caret and the selection)
+            typecaret.apply(v, *words, self.clip_time(words[0]))                  # (words being typed: as they are now, with the caret and the selection)
         return v
 
     def typed_words(self):

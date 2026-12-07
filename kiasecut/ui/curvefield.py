@@ -22,6 +22,13 @@ class UnitCanvas(CurveCanvas):
 
     keys_clipboard = False
 
+    def nudge(self, frames, steps):                           # (the arrow keys of the editor: not on a field's curve)
+        pass
+
+    @staticmethod
+    def _nudge_of(e):
+        return None
+
     def x_label(self, t):
         return f"{t:.3g}"
 

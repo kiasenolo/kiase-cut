@@ -184,6 +184,41 @@ class CopyPasteTests(unittest.TestCase):
         self.assertEqual(len(self.cv.curves[0]["keys"]), 3)
 
 
+class NudgeTests(unittest.TestCase):
+    def setUp(self):
+        self.cv = CurveCanvas()
+        self.cv.resize(800, 500)
+        k = [[0, 1.0, 0, 0, 0, 0], [S, 3.0, 0, 0, 0, 0], [2 * S, 9.0, 0, 0, 0, 0]]
+        self.cv.set_curves([{"label": "a", "factor": 1.0, "static": 0.0, "keys": k}], 2 * S, 30.0, 0)
+        self.got = []
+        self.cv.keysCommitted.connect(self.got.append)
+
+    def test_arrows_move_whole_frames_and_value_steps(self):
+        self.cv.sel = {(0, 1)}
+        QTest.keyClick(self.cv, Qt.Key_Right)
+        self.assertEqual(self.cv.curves[0]["keys"][1][0], S + round(S / 30))
+        QTest.keyClick(self.cv, Qt.Key_Left, Qt.ShiftModifier)
+        self.assertEqual(self.cv.curves[0]["keys"][1][0], S + round(S / 30) - round(10 * S / 30))
+        v = self.cv.curves[0]["keys"][1][1]
+        lo, hi = self.cv.vrange
+        QTest.keyClick(self.cv, Qt.Key_Up)
+        self.assertAlmostEqual(self.cv.curves[0]["keys"][1][1] - v, self.cv.vv(0, self.cv.pv(0, v) + (hi - lo) / 100) - v)
+        self.assertEqual(len(self.got), 3)
+
+    def test_keys_stop_at_the_clip_and_the_neighbours(self):
+        self.cv.sel = {(0, 0)}
+        QTest.keyClick(self.cv, Qt.Key_Left)
+        self.assertEqual(self.cv.curves[0]["keys"][0][0], 0)
+
+    def test_no_selection_no_change(self):
+        QTest.keyClick(self.cv, Qt.Key_Right)
+        self.assertFalse(self.got)
+
+    def test_paints_the_playhead_dot(self):
+        self.cv.t = S // 2
+        self.cv.grab()
+
+
 class EditorTests(unittest.TestCase):
     def test_buttons(self):
         ed = CurveEditor()

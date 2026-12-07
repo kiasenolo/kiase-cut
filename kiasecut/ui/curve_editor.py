@@ -41,6 +41,8 @@ from .inspector import PARAMS, PLACE_ROWS, SpinBox
 from .toolbarscroll import ToolbarScroll
 from .wrapdrag import WrapDrag
 
+NUDGES = (("curve.left", -1, 0), ("curve.right", 1, 0), ("curve.left10", -10, 0), ("curve.right10", 10, 0),
+          ("curve.up", 0, 1), ("curve.down", 0, -1), ("curve.up10", 0, 10), ("curve.down10", 0, -10))   # (command, frames, steps of a hundredth of the shown values)
 US = 1_000_000
 CLIPBOARD = []                    # [(label, [keys, times from the first copied key])] of 複製關鍵幀, kept from clip to clip
 PICK_PX = 8
@@ -525,6 +527,15 @@ class CurveCanvas(QWidget):
         for ci, c in enumerate(self.curves):
             if only is not None and ci != only:
                 continue
+            if c["keys"] and not c["color"] and 0 <= self.t <= self.duration:        # where the playhead meets the curve
+                try:
+                    pt = QPointF(self.x(self.t), self.y(self.pv(ci, float(self.value_at(ci, self.t))), ci))
+                except (TypeError, ValueError):
+                    pt = None
+                if pt is not None:
+                    p.setPen(QPen(theme.q("danger"), 1.5))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawEllipse(pt, 3.5, 3.5)
             for i in range(len(c["keys"])):
                 pt = self.key_point(ci, i)
                 on = (ci, i) in self.sel
@@ -909,6 +920,9 @@ class CurveCanvas(QWidget):
             if e.modifiers() & Qt.ControlModifier and (e.key() == Qt.Key_A or e.key() == Qt.Key_D and self.sel):
                 e.accept()
                 return True
+            if self.sel and self._nudge_of(e):
+                e.accept()
+                return True
             if self.keys_clipboard and (self.sel and shortcuts.matches("curve.copy", e.key(), e.modifiers())
                                         or CLIPBOARD and self.curves and shortcuts.matches("curve.paste", e.key(), e.modifiers())):
                 e.accept()
@@ -919,8 +933,32 @@ class CurveCanvas(QWidget):
     def _is_delete(e):
         return e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_X) and not e.modifiers() & ~Qt.ShiftModifier
 
+    @staticmethod
+    def _nudge_of(e):
+        for cid, df, dv in NUDGES:
+            if shortcuts.matches(cid, e.key(), e.modifiers()):
+                return df, dv
+        return None
+
+    def nudge(self, frames, steps):
+        """The selected keys moved by whole frames and by steps of a hundredth of the values shown (one undo step)."""
+        if not self.sel:
+            return
+        lo, hi = self.vrange
+        d = {"orig": {ci: copy.deepcopy(self.curves[ci]["keys"]) for ci, _ in self.sel}}
+        blo, bhi = self._bounds()
+        dt = min(max(frames * US / self.fps, blo), bhi)
+        self._move_keys(d, dt, steps * (hi - lo) / 100)
+        self._paths = None
+        self.keysCommitted.emit(self._changes(d["orig"].keys()))
+        self.update()
+
     def keyPressEvent(self, e):
-        if self.keys_clipboard and shortcuts.matches("curve.copy", e.key(), e.modifiers()):
+        n = self._nudge_of(e) if self.sel else None
+        if n:
+            self.nudge(*n)
+            e.accept()
+        elif self.keys_clipboard and shortcuts.matches("curve.copy", e.key(), e.modifiers()):
             self.copy_keys()
             e.accept()
         elif self.keys_clipboard and shortcuts.matches("curve.paste", e.key(), e.modifiers()):

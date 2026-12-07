@@ -300,6 +300,8 @@ class Renderer:
             return vector.waved(layers, num("amplitude", 10.0), num("wavelength", 60.0), num("phase", 0.0))
         if op == "noise":
             return vector.noised(layers, num("amount", 10.0), num("size", 80.0), num("seed", 0), num("phase", 0.0))
+        if op == "vertices":
+            return vector.vertices(layers, num("size", 12.0), bool(val("handles", False)))
         if op == "connect":
             return vector.connected(layers, bool(val("closed", False)), num("width", 4.0))
         return layers

@@ -113,6 +113,7 @@ TEXTS = {
     "路徑：取每條輪廓的一段（從幾 % 到幾 %），變成一條線。": "Path: takes a stretch of every outline (from some % to some %) as a line.",
     "路徑：沿著輪廓平均取幾個點，每個點畫成一個圓點。": "Path: takes a number of points spaced evenly along every outline, each drawn as a dot.",
     "路徑：在「沿路徑取點」的每個點上放一份形狀，可以跟著路徑的方向轉。": "Path: puts a copy of a shape on every point of Points along path, turned to the way the path goes.",
+    "路徑：取路徑自己的點（線和曲線的起點、終點），每個點畫成一個圓點。": "Path: takes the path's own points (where its lines and curves start and end), each drawn as a dot.",
     "路徑：改一個矢量的填色、外框色、外框寬和轉角。": "Path: changes the fill, outline colour, outline width and corner of a vector.",
     "路徑：把輪廓往外放大或往內縮小一個距離。": "Path: grows every outline outwards or shrinks it inwards by a distance.",
     "路徑：把輪廓的外框變成一個有填色的形狀。": "Path: turns the outline's stroke into a filled shape.",

@@ -148,6 +148,16 @@ class MoreGeometryTests(unittest.TestCase):
         self.assertNotEqual((a.top(), a.bottom()), (c.top(), c.bottom()))
         self.assertLessEqual(max(abs(a.top()), abs(a.bottom())), 8.0 + 1e-6)
 
+    def test_vertices_are_the_corners(self):
+        out = vector.vertices([square(100)], 6)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(sorted((round(x), round(y)) for x, y, *_ in out[0].points), [(0, 0), (0, 100), (100, 0), (100, 100)])
+        c = QPainterPath()
+        c.moveTo(0, 0)
+        c.cubicTo(10, 50, 60, 50, 100, 0)
+        self.assertEqual(len(vector.vertices([vector.Layer(c)], 6)[0].points), 2)       # (the handles are not points)
+        self.assertEqual(len(vector.connected(vector.vertices([square(100)], 6), True, 2.0)), 1)
+
     def test_connect_joins_the_points(self):
         pts = vector.dotted([square(100)], 4, 0, 100, 6)
         out = vector.connected(pts, True, 3.0)
@@ -265,7 +275,7 @@ class MoreNodeTests(unittest.TestCase):
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
 

@@ -676,6 +676,67 @@ def dotted(layers, count, start, end, size):
     return out
 
 
+def _anchors(path):
+    """[([(x, y) anchors], [(x, y) handles], closed)] the own points of every subpath of a QPainterPath: where its lines and curves
+    start and end (a closed one without its start repeated at the end), and the handles of its curves."""
+    subs, cur = [], None
+    i, n = 0, path.elementCount()
+    while i < n:
+        e = path.elementAt(i)
+        if e.type == QPainterPath.MoveToElement:
+            if cur:
+                subs.append(cur)
+            cur = [[(e.x, e.y)], [], False]
+        elif cur is not None and e.type == QPainterPath.LineToElement:
+            cur[0].append((e.x, e.y))
+        elif cur is not None and e.type == QPainterPath.CurveToElement and i + 2 < n:
+            e2, e3 = path.elementAt(i + 1), path.elementAt(i + 2)
+            cur[1] += [(e.x, e.y), (e2.x, e2.y)]
+            cur[0].append((e3.x, e3.y))
+            i += 2
+        i += 1
+    if cur:
+        subs.append(cur)
+    out = []
+    for pts, handles, _ in subs:
+        closed = len(pts) > 2 and abs(pts[0][0] - pts[-1][0]) < 0.05 and abs(pts[0][1] - pts[-1][1]) < 0.05
+        if closed:
+            pts = pts[:-1]
+        out.append((pts, handles, closed))
+    return out
+
+
+def vertices(layers, size=12.0, handles=False):
+    """路徑的點: the points a path is made of (where its lines and curves start and end; `handles`: the handles of its curves as well),
+    each drawn as a dot `size` px across in the outline's colour. The dots know where they are and which way the path goes there, so
+    放實例到點上 and 取點連線 can take them."""
+    out = []
+    for lay in layers:
+        path = QPainterPath()
+        path.setFillRule(Qt.WindingFill)
+        marks = []
+        for pts, hands, closed in _anchors(lay.path):
+            n = len(pts)
+            for i, (x, y) in enumerate(pts):
+                a = pts[i - 1] if i > 0 or closed else None
+                b = pts[(i + 1) % n] if i < n - 1 or closed else None
+                if a and b:
+                    deg = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+                elif b or a:
+                    p0, p1 = (a, (x, y)) if a else ((x, y), b)
+                    deg = math.degrees(math.atan2(p1[1] - p0[1], p1[0] - p0[0]))
+                else:
+                    deg = 0.0
+                path.addEllipse(QPointF(x, y), size / 2, size / 2)
+                marks.append((float(x), float(y), deg, i / max(n - 1, 1)))
+            if handles:
+                for x, y in hands:
+                    path.addEllipse(QPointF(x, y), size / 3, size / 3)
+        if not path.isEmpty():
+            out.append(Layer(path, _ink(lay), None, 0.0, points=marks))
+    return out
+
+
 def instanced(point_layers, shapes, follow=True, scale=100.0, rotate=0.0):
     """放實例到點上: a copy of `shapes` (centred on the middle of their outlines) at every point the layers of `point_layers` know
     (沿路徑取點): turned to the way the outline goes there when `follow`, `rotate` degrees more, `scale` percent as big."""

@@ -64,6 +64,7 @@ def _layout():
 
 CELLS = _layout()
 UNITS_W, UNITS_H = 18.5, 6.4
+MAX_UNIT = 46.0                  # (px of one key: the picture does not grow past this)
 
 
 @lru_cache(maxsize=None)
@@ -108,6 +109,7 @@ class KeyboardView(QWidget):
         self.drop_cell = None
         self._press = None
         self.setMinimumHeight(150)
+        self.setMaximumHeight(int(MAX_UNIT * UNITS_H) + 4)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.NoFocus)
@@ -120,7 +122,7 @@ class KeyboardView(QWidget):
         return True
 
     def heightForWidth(self, w):
-        return max(150, int((w - 4) * UNITS_H / UNITS_W) + 4)
+        return max(150, int(min((w - 4) / UNITS_W, MAX_UNIT) * UNITS_H) + 4)
 
     # --- what is shown ----------------------------------------------------------------------------
     def set_data(self, scope, full):
@@ -186,7 +188,7 @@ class KeyboardView(QWidget):
 
     # --- geometry ---------------------------------------------------------------------------------
     def unit(self):
-        return max(8.0, min((self.width() - 4) / UNITS_W, (self.height() - 4) / UNITS_H))
+        return max(8.0, min((self.width() - 4) / UNITS_W, (self.height() - 4) / UNITS_H, MAX_UNIT))
 
     def rect_of(self, cell):
         u = self.unit()

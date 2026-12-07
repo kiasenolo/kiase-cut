@@ -22,6 +22,7 @@ APP = QApplication.instance() or QApplication([])
 HOME = tempfile.mkdtemp()
 MainWindow.app_root = lambda self: HOME
 MainWindow.default_library_root = lambda self: os.path.join(HOME, "Library")
+MainWindow.show_project_manager = lambda self, *a, **k: None       # (a modal dialog would wait for a click)
 
 
 def run_for(seconds):
@@ -58,6 +59,61 @@ class SpaceTests(unittest.TestCase):
         page.close_graph()
         run_for(0.2)
         self.assertEqual(page.vsplit.sizes(), before)
+
+
+class AddTests(unittest.TestCase):
+    def setUp(self):
+        win = self.win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1400, 1000)
+        win.show()
+        win.set_project(make())
+        win.set_audio_page(True)
+        run_for(0.3)
+        self.page = win.audio_page
+        self.page.select(("track", "t0"))
+        self.page.add_effect("graph", ("track", "t0"))
+        run_for(0.3)
+        self.ed = self.page.nodes
+
+    def boxes(self):
+        return [(i.pos().x(), i.pos().y(), i.w, i.h) for k, i in self.ed.view.nodes.items()]
+
+    def touching(self):
+        b = self.boxes()
+        from PySide6.QtCore import QRectF
+        r = [QRectF(*x) for x in b]
+        return any(r[i].intersects(r[j]) for i in range(len(r)) for j in range(i + 1, len(r)))
+
+    def test_a_node_made_on_another_goes_aside(self):
+        from kiasecut import soundedit
+        ed = self.ed
+        a = ed.edit("x", soundedit.add_node, "eq", 300.0, 40.0)
+        run_for(0.1)
+        item = ed.view.nodes[a]
+        spot = ed.free_spot(a)
+        self.assertIsNone(spot)                     # (nothing in the way)
+        ed.edit("x", soundedit.add_node, "gain", item.pos().x() + 10, item.pos().y() + 10)
+        run_for(0.1)
+        made = max((k for k in ed.view.nodes if k[0] == "n"), key=lambda k: int(k[1:]))
+        spot = ed.free_spot(made)
+        self.assertIsNotNone(spot)
+        ed.edit("x", soundedit.move_nodes, {made: spot})
+        run_for(0.1)
+        self.assertFalse(self.touching())
+
+    def test_the_button_puts_the_node_after_the_selected_one(self):
+        ed = self.ed
+        ed.view.set_selected({"in"})
+        feed = ed.after_selected()
+        self.assertEqual(feed[0], "in")
+        self.assertEqual(feed[2], ["in", 0, "out", 0])          # (into the wire leaving it)
+        ed.view.set_selected({"out"})
+        self.assertIsNone(ed.after_selected())                  # (nothing leaves 輸出)
+        ed.view.set_selected(())
+        self.assertIsNone(ed.after_selected())
 
 
 if __name__ == "__main__":

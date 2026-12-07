@@ -1224,9 +1224,44 @@ class SoundNodeEditor(QWidget):
 
     def add_from_button(self):
         centre = self.view.mapToScene(self.view.viewport().rect().center())
-        self.add_menu(QCursor.pos(), centre)
+        self.add_menu(QCursor.pos(), centre, auto=True)
 
-    def add_menu(self, global_pos, scene_pos, feed=None, into=None, on_link=None):
+    def after_selected(self):
+        """(node id, feed, link) for a new node put after the one node selected: its sound output goes
+        on into it - into the first wire leaving it, or alone when there is none."""
+        graph = self.graph()
+        ids = [i for i in self.selected if i in graph["nodes"] and graph["nodes"][i]["type"] != "frame"]
+        if len(ids) != 1:
+            return None
+        outs = soundnodes.outputs(graph["nodes"][ids[0]])
+        if not outs or outs[0][1] == "num":
+            return None
+        onward = [l for l in graph["links"] if l[0] == ids[0] and l[1] == 0 and not soundnodes.is_param(l[3])]
+        return (ids[0], (ids[0], 0), list(onward[0]) if onward else None)
+
+    def free_spot(self, nid, gap=GRID):
+        """Where node nid (made, drawn) touches no other node, near where it is; None: there is fine."""
+        item = self.view.nodes.get(nid)
+        if item is None:
+            return None
+        others = [QRectF(i.pos().x(), i.pos().y(), i.w, i.h).adjusted(-gap, -gap, gap, gap)
+                  for k, i in self.view.nodes.items() if k != nid and i.kind != "frame"]
+        x, y = item.pos().x(), item.pos().y()
+        start = (x, y)
+        for _ in range(60):
+            mine = QRectF(x, y, item.w, item.h)
+            hit = next((r for r in others if r.intersects(mine)), None)
+            if hit is None:
+                break
+            x = hit.right() + gap                           # (to the right of what is in the way)
+            if _ % 6 == 5:                                  # (a crowded row: down a line instead)
+                x, y = start[0], hit.bottom() + gap
+        else:
+            return None
+        x, y = round(x / GRID) * GRID, round(y / GRID) * GRID
+        return None if (x, y) == start else (x, y)
+
+    def add_menu(self, global_pos, scene_pos, feed=None, into=None, on_link=None, auto=False):
         menu = Menu(self)
         self.view.drag = None
 
@@ -1234,10 +1269,19 @@ class SoundNodeEditor(QWidget):
             x, y = scene_pos.x(), scene_pos.y() - HEAD / 2
             if into is not None:                            # (it feeds that input: it goes left of the point)
                 x -= WIDE if kind in OWN_PICTURE or (soundfx.EFFECTS.get(kind) or {}).get("visual") else WIDTH
+            after = self.after_selected() if auto and feed is None and into is None and on_link is None else None
+            if after:                                       # (the button: after the node selected, wired in)
+                node = self.graph()["nodes"][after[0]]
+                x, y = node["x"] + self.view.nodes[after[0]].w + 2 * GRID, node["y"]
+                feed, on_link = (None, after[2]) if after[2] else (after[1], None)
+            key = ("snode-add", id(menu), kind)
             made = self.edit("新增節點", soundedit.add_node, kind, round(x / GRID) * GRID, round(y / GRID) * GRID,
-                             feed, into, on_link)
+                             feed, into, on_link, merge=key)
             if made:
                 self.view.set_selected({made})
+                spot = self.free_spot(made)
+                if spot is not None:
+                    self.edit("新增節點", soundedit.move_nodes, {made: spot}, merge=key)
         box = SearchBox(menu, pick, tr("搜尋節點…"))
         groups = [(N_("基本"), BASICS)] + soundfx.CATEGORIES + [(N_("數值"), list(soundnumbers.TYPES))]
         number_wire = into is not None and soundnodes.is_param(into[1]) or \

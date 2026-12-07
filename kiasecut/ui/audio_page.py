@@ -918,7 +918,7 @@ class Strip(QFrame):
                 self.target, "啟用聲音效果" if v else "停用聲音效果", soundedit.set_enabled, eid, v))
             rl.addWidget(check)
             mime = lambda eid=eid: self.slot_mime(eid)
-            b = SlotButton(effect_title(e), mime)
+            b = SlotButton(soundfx.short_title(e), mime)         # (a short English name: the slot is narrow)
             b.setToolTip(effect_title(e))
             b.setFocusPolicy(Qt.NoFocus)
             picked = page.target == self.target and page.nodes.eid == eid and not page.nodes.isHidden()

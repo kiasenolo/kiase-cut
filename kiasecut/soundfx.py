@@ -218,6 +218,21 @@ def new_effect(kind, effect_id):
     return {"id": effect_id, "effect": kind, "params": {p["name"]: p["default"] for p in EFFECTS[kind]["params"]}}
 
 
+SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip",
+         "reverb": "Reverb", "delay": "Delay", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
+         "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
+         "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",
+         GRAPH: "Nodes"}
+
+
+def short_title(e):
+    """A short name for where there is little room (a mixer strip's slot): English, or what the user named a graph."""
+    if e.get("effect") == GRAPH and e.get("name"):
+        return e["name"]
+    return SHORT.get(e.get("effect")) or title(e)
+
+
 def title(e):
     if e.get("effect") == GRAPH:
         return e.get("name") or GRAPH_TITLE

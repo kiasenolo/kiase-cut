@@ -136,6 +136,8 @@ def _draw(p, name):
     elif name == "text":
         p.drawRect(QRectF(5, 5, 14, 3))
         p.drawRect(QRectF(10.5, 5, 3, 14))
+    elif name.startswith("shape:"):                        # a built-in shape (assets.py), as its own outline
+        _draw_shape(p, name[6:])
     elif name == "select":                                 # the arrow of the selection tool
         p.setBrush(pen.color())
         _poly(p, [(7, 4), (7, 19), (11, 15), (14, 21), (16.5, 20), (13.5, 14), (19, 14)])
@@ -266,6 +268,40 @@ def icon(name, size=24, on=INK):
             ic.addPixmap(pm, mode, state)
     _cache[key] = ic
     return ic
+
+
+def _draw_shape(p, key):
+    """The 內建素材 shape `key` small, on the 24 grid: its outline filled, or only outlined when the shape is a frame."""
+    from .. import assets, vector
+    pen = p.pen()
+    a = assets.get("shape." + key)
+    if a is None or a.family == "grid":
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(pen.color(), 1.4))
+        p.drawRect(QRectF(4, 4, 16, 16))
+        for i in (9.3, 14.7):
+            p.drawLine(QPointF(i, 4), QPointF(i, 20))
+            p.drawLine(QPointF(4, i), QPointF(20, i))
+        return
+    q = assets.at(assets.make(a, "#ffffff", "#000000", 1080, 1080), 0)
+    w, h = (200.0, 200.0) if key not in ("line", "arrow", "parallelogram") else (200.0, 200.0 if key != "line" else 24.0)
+    path = vector.parse_d(assets.outline_d(q, w, h))
+    box = path.boundingRect()
+    if box.isEmpty():
+        return
+    k = 16 / max(box.width(), box.height())
+    p.save()
+    p.translate(12, 12)
+    p.scale(k, k)
+    p.translate(-box.center())
+    if q.get("fill", True) and not q.get("stroke_on"):
+        p.setBrush(pen.color())
+        p.setPen(Qt.NoPen)
+    else:
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(pen.color(), 1.6 / k))
+    p.drawPath(path)
+    p.restore()
 
 
 def _diamond(p, state):

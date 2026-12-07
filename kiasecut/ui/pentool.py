@@ -263,6 +263,7 @@ class PenMixin:
         """Start drawing a new path (mask_for: a clip id - the path becomes that clip's 路徑 mask; only in mask mode)."""
         if not self.interactive or not self.view or self.pen is not None or self.drag is not None or (self.mask_mode and not mask_for):
             return False
+        self.shape_end()
         self.pen = {"paths": [{"nodes": [], "closed": False}], "cur": 0, "edit": None, "box": None, "sel": set(), "drag": None,
                     "hover": None, "mask_for": mask_for}
         self.setCursor(Qt.CrossCursor)

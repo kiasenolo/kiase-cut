@@ -484,6 +484,7 @@ class MainWindow(QMainWindow):
         self.preview.maskPathDrawn.connect(lambda cid, paths: self.apply("畫遮罩路徑", lambda lvl: edit.set_mask_path(lvl, cid, paths)))
         self.preview.contextRequested.connect(self.preview_menu)
         self.preview.penToggled.connect(self.on_pen_toggled)
+        self.preview.shapeDrawn.connect(self.on_shape_drawn)
         self.preview.movesLive.connect(self.live_moves)
         self.preview.dupLive.connect(self.live_dup)
         self.preview.grabCancelled.connect(lambda: self.cancel_live("preview"))
@@ -4148,6 +4149,29 @@ class MainWindow(QMainWindow):
                     self.pen_btn.setChecked(False)
         elif self.preview.pen is not None:
             self.preview._pen_finish() if self.preview.pen["edit"] is None else self.preview.pen_end()
+
+    def on_shape_drawn(self, key, rect):
+        """A shape dragged out on the picture (形狀工具): a new shape clip of that size, where it was drawn, at the playhead."""
+        if not self.ensure_project():
+            return
+        made = self.new_asset(assets.ident(key, *self.assets.colors))
+        if made is None:
+            return
+        params = dict(made[0], w=max(1, round(rect.width())), h=max(1, round(rect.height())))
+        path = self.store_asset(params)
+        if not path:
+            return
+        level = self.container()
+        W, H = level.get("width") or self.proj["width"], level.get("height") or self.proj["height"]
+        start = self.edge_us()
+
+        def fn(lvl):
+            c = library.place_item(lvl, assets.item(params, path), None, start)
+            c["asset"] = params
+            tf = c.setdefault("transform", {})
+            tf["x"], tf["y"] = round((rect.center().x() - W / 2) / (W / 2), 5), round((H / 2 - rect.center().y()) / (H / 2), 5)
+            return c
+        self.apply("加入內建素材", fn, select=lambda c: c["id"])
 
     def on_pen_toggled(self, on):
         """The pen tool started or ended: its points are drawn with the preview's guides, so starting it turns them on."""

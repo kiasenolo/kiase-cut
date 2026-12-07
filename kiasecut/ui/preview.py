@@ -780,6 +780,8 @@ class Preview(PenMixin, _Surface):
     textureFailed = Signal(str)                 # the GpuFrame could not be drawn: the player sends pictures from now on
     contextRequested = Signal(object, object)   # (global QPoint, id of the clip under the right click or None): the right-click menu is the window's
     penToggled = Signal(bool)                   # the pen tool started or ended
+    shapeToolToggled = Signal(bool)             # the shape tool started or ended
+    shapeDrawn = Signal(str, object)            # a shape was dragged out: its preset key (assets), a QRectF in canvas px (a click: a default-sized one)
     penFinished = Signal(list)                  # a new path was drawn: its parts [{"nodes": [[x, y, in dx, in dy, out dx, out dy]], "closed"}] (canvas px)
     maskPathDrawn = Signal(str, list)           # clip id, the parts of a new 路徑 mask drawn on it, across the clip (0 - 1, y down)
     guidesCommitted = Signal(dict)              # {"x": [canvas px], "y": [canvas px]}: the reference lines after one was made, moved or taken away
@@ -806,6 +808,7 @@ class Preview(PenMixin, _Surface):
         self.selected_ids = set()               # the whole selection (with selected_id, the primary)
         self.interactive = interactive
         self.locked = False                              # 預覽鎖定: the picture is not renewed, and says so
+        self.shape_tool = None                           # 形狀工具: {"key", "a", "b"} (canvas px) while a shape is chosen / being dragged out
         self.pen = None                                  # 鋼筆工具 (pentool.py): its state while it draws or edits a path
         self.show_rulers = False                         # 標尺: along the top and left edge, reference lines are dragged out of them
         self.show_grid = False                           # 格線 (grid_size canvas px apart)
@@ -1327,6 +1330,8 @@ class Preview(PenMixin, _Surface):
         k, mods = e.key(), e.modifiers()
         pad = bool(mods & Qt.KeypadModifier)
         ctrl, shift = bool(mods & Qt.ControlModifier), bool(mods & Qt.ShiftModifier)
+        if self.shape_tool is not None and k == Qt.Key_Escape and not mods:
+            return self.shape_end
         if self.pen is not None and (act := self.pen_key(e)) is not None:
             return act
         hit = lambda cid: shortcuts.matches(cid, k, mods)             # noqa: E731  (the keys are the registry's: 快速鍵)
@@ -2111,6 +2116,8 @@ class Preview(PenMixin, _Surface):
             self.paint_pen(p, k)
             if getattr(self, "update_penbar", None):
                 self.update_penbar()
+        if self.shape_tool is not None:
+            self.paint_shape_tool(p, k)
         box = self._live_box()
         mbox = self.mask_box(box)
         if self.pen is not None:                         # (the pen tool shows its own points: no frame round the clip)
@@ -2529,6 +2536,82 @@ class Preview(PenMixin, _Surface):
     def _near(self, a, b, k):
         return math.hypot(a.x() - b.x(), a.y() - b.y()) <= PICK_PX * touch.scale() * k
 
+    # -- 形狀工具: drag a shape out on the picture (as the design programs do) ---------------------------------------------------
+    SHAPE_CLICK = 160.0                       # (a click without a drag: a shape this big, canvas px, centred there)
+
+    def shape_begin(self, key):
+        """Choose shape `key` (assets.py) to draw: the next drag on the picture makes it."""
+        if self.pen is not None:
+            self.pen_end()
+        self.shape_tool = {"key": key, "a": None, "b": None}
+        self.setCursor(Qt.CrossCursor)
+        self.shapeToolToggled.emit(True)
+        self.update()
+
+    def shape_end(self):
+        if self.shape_tool is None:
+            return
+        self.shape_tool = None
+        self.unsetCursor()
+        self.shapeToolToggled.emit(False)
+        self.update()
+
+    def shape_rect(self, mods=None):
+        """The rectangle being dragged out (canvas px): Shift keeps it square, Alt (Option) draws it from the centre."""
+        t = self.shape_tool
+        a, b = t["a"], t["b"]
+        if a is None or b is None:
+            return None
+        mods = Qt.KeyboardModifier(0) if mods is None else mods
+        dx, dy = b.x() - a.x(), b.y() - a.y()
+        if mods & Qt.ShiftModifier:
+            m = max(abs(dx), abs(dy))
+            dx, dy = (m if dx >= 0 else -m), (m if dy >= 0 else -m)
+        if mods & Qt.AltModifier:
+            return QRectF(a.x() - abs(dx), a.y() - abs(dy), abs(dx) * 2, abs(dy) * 2)
+        return QRectF(a, QPointF(a.x() + dx, a.y() + dy)).normalized()
+
+    def shape_press(self, e):
+        if e.button() == Qt.RightButton:
+            self.shape_end()
+        elif e.button() == Qt.LeftButton:
+            self.shape_tool["a"] = self.shape_tool["b"] = QPointF(*self._to_canvas(e.position()))
+            self.shape_tool["mods"] = e.modifiers()
+            self.update()
+
+    def shape_move(self, e):
+        t = self.shape_tool
+        if t["a"] is not None:
+            t["b"], t["mods"] = QPointF(*self._to_canvas(e.position())), e.modifiers()
+            self.update()
+
+    def shape_release(self, e):
+        t = self.shape_tool
+        if e.button() != Qt.LeftButton or t["a"] is None:
+            return
+        t["b"] = QPointF(*self._to_canvas(e.position()))
+        r = self.shape_rect(e.modifiers())
+        k = self.SHAPE_CLICK
+        if r.width() < 4 and r.height() < 4:
+            r = QRectF(t["a"].x() - k / 2, t["a"].y() - k / 2, k, k)
+        key = t["key"]
+        self.shape_end()
+        self.shapeDrawn.emit(key, r)
+
+    def paint_shape_tool(self, p, k):
+        t = self.shape_tool
+        r = self.shape_rect(t.get("mods")) if t["a"] is not None else None
+        if r is None:
+            return
+        p.setBrush(QColor(255, 255, 255, 40))
+        p.setPen(QPen(QColor("#ffffff"), 1.5 * k, Qt.DashLine))
+        p.drawRect(r)
+        f = p.font()
+        f.setPixelSize(max(1, round(11 * k)))
+        p.setFont(f)
+        p.setPen(QColor("#ffffff"))
+        p.drawText(QPointF(r.right() + 6 * k, r.bottom() + 14 * k), f"{r.width():.0f} × {r.height():.0f}")
+
     def mousePressEvent(self, e):
         if self._type_press(e):
             return
@@ -2544,6 +2627,9 @@ class Preview(PenMixin, _Surface):
             self.drag = {"kind": "zoomdrag" if zoom else "pan", "pos": e.position(), "pan": QPointF(self.pan),
                          "zoom": self.zoom, "moved": False}
             self.setCursor(Qt.SizeVerCursor if zoom else Qt.ClosedHandCursor)
+            return
+        if self.shape_tool is not None:
+            self.shape_press(e)
             return
         if self.pen is not None:
             self.pen_press(e)
@@ -3068,6 +3154,9 @@ class Preview(PenMixin, _Surface):
             return
         d = self.drag
         if d is None:
+            if self.shape_tool is not None:
+                self.shape_move(e)
+                return
             if self.pen is not None:
                 self.pen_move(e)
                 return
@@ -3198,6 +3287,9 @@ class Preview(PenMixin, _Surface):
         if self.view3d_on and self.view3d.mouse_release(e):
             return
         if self.drag and self.drag.get("modal"):
+            return
+        if self.shape_tool is not None and self.drag is None:
+            self.shape_release(e)
             return
         if self.pen is not None and self.drag is None:
             self.pen_release(e)

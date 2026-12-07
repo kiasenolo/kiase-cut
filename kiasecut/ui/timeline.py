@@ -106,7 +106,7 @@ from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEdit, QPlainTextEdit, QScrollBar, QTextEdit, QToolTip, QWidget
 
-from .. import build, components, curves, edit, project, waveform
+from .. import build, components, curves, edit, project, shortcuts, waveform
 from ..i18n import tr
 from . import appevents, inertia, touch, viewglide, wheel
 from .params import param_menu
@@ -1850,7 +1850,7 @@ class Timeline(QWidget):
                 self._grab_end(k != Qt.Key_Escape)
             e.accept()
             return True
-        if k != Qt.Key_G or mods != Qt.NoModifier or (target := self._grab_target()) is None:
+        if not shortcuts.matches("timeline.grab", k, mods) or (target := self._grab_target()) is None:
             return False
         if act:
             self._grab_begin(*target)

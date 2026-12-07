@@ -242,7 +242,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_defaults_are_todays_keys(self):
         old = sorted(shortcuts.norm(k) for _, ks, _c in self.old for k in ks)
-        new = sorted(k for c in shortcuts.COMMANDS for k in c.keys)
+        new = sorted(k for c in shortcuts.COMMANDS if c.scope == "main" for k in c.keys)
         self.assertEqual(old, new)
 
     def test_window_binds_todays_keys_and_contexts(self):

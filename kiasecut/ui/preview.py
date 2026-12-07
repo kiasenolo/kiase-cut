@@ -120,7 +120,7 @@ from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QGuiApplication, QImag
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QFrame, QInputDialog, QLineEdit,
                                QPlainTextEdit, QTextEdit, QWidget)
 
-from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, mesh3d, nodegraph, project, render, sharedgl, textlayout, textvars
+from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, mesh3d, nodegraph, project, render, shortcuts, sharedgl, textlayout, textvars
 from ..i18n import N_, tr
 from . import appevents, icons, motion, randomdialog, touch, typecaret, viewglide, wheel
 from .pentool import PenMixin
@@ -1100,14 +1100,14 @@ class Preview(PenMixin, _Surface):
             return None
         return box if box.clip["type"] in edit.MASKABLE else None
 
-    def _path_mask_key(self, k):
-        """In mask mode: P draws a 路徑 mask on the selected clip (or edits the one it has), Enter edits it; else None."""
+    def _path_mask_key(self, k, pen):
+        """In mask mode: P (pen) draws a 路徑 mask on the selected clip (or edits the one it has), Enter edits it; else None."""
         box = self._path_mask_box()
         if box is None or self.pen is not None or self.drag is not None:
             return None
         m = box.clip.get("mask") or {}
         has = curves.value(m.get("kind"), box.t) == masks.PATH
-        if k == Qt.Key_P:
+        if pen:
             return (lambda: self.pen_edit_mask(box)) if has else (lambda: self.pen_begin(mask_for=box.clip["id"]))
         if k in (Qt.Key_Return, Qt.Key_Enter) and has:
             return lambda: self.pen_edit_mask(box)
@@ -1326,13 +1326,15 @@ class Preview(PenMixin, _Surface):
         ctrl, shift = bool(mods & Qt.ControlModifier), bool(mods & Qt.ShiftModifier)
         if self.pen is not None and (act := self.pen_key(e)) is not None:
             return act
-        if k in (Qt.Key_P, Qt.Key_Return, Qt.Key_Enter) and not mods and self.mask_mode and (act := self._path_mask_key(k)):
+        hit = lambda cid: shortcuts.matches(cid, k, mods)             # noqa: E731  (the keys are the registry's: 快速鍵)
+        pen = hit("preview.pen")
+        if (pen or (k in (Qt.Key_Return, Qt.Key_Enter) and not mods)) and self.mask_mode and (act := self._path_mask_key(k, pen)):
             return act
-        if k == Qt.Key_P and not mods and self.interactive and self.pen is None and self.drag is None:
+        if pen and self.interactive and self.pen is None and self.drag is None:
             return self.pen_begin
         if k in (Qt.Key_Return, Qt.Key_Enter) and not mods and self.pen_can_edit():
             return self.pen_edit
-        if k == Qt.Key_Home and not ctrl:
+        if hit("preview.fit") and not ctrl:
             return self.view_fit
         if pad and k in (Qt.Key_Period, Qt.Key_Comma):
             return self.view_selected
@@ -1342,15 +1344,16 @@ class Preview(PenMixin, _Surface):
             return lambda: self.view_ratio(n if ctrl else 1 / n)
         if pad and k in (Qt.Key_Plus, Qt.Key_Minus):
             return lambda: self.zoom_to(self.zoom * (ZOOM_STEP if k == Qt.Key_Plus else 1 / ZOOM_STEP))
-        grab = {Qt.Key_G: "move", Qt.Key_R: "rotate", Qt.Key_S: "gscale"}.get(k)
-        if grab and not pad and not ctrl and not shift and not mods & Qt.AltModifier and self._can_grab(grab):
+        grab = next((g for cid, g in (("preview.grab_move", "move"), ("preview.grab_rotate", "rotate"),
+                                      ("preview.grab_scale", "gscale")) if hit(cid)), None)
+        if grab and not pad and self._can_grab(grab):
             return lambda: self._grab_begin(grab)
-        if k == Qt.Key_B and shift and not ctrl:
+        if hit("preview.box_zoom"):
             return self._arm_box_zoom
-        if k == Qt.Key_R and shift and not ctrl and not pad and mods & Qt.AltModifier and self._can_nudge():
+        if hit("preview.randomize") and not pad and self._can_nudge():
             return self.randomize
-        if k in (Qt.Key_H, Qt.Key_V) and shift and not ctrl and not pad and not mods & Qt.AltModifier and self._can_nudge():
-            return lambda: self.flip("flip_h" if k == Qt.Key_H else "flip_v")
+        if (hit("preview.flip_h") or hit("preview.flip_v")) and not pad and self._can_nudge():
+            return lambda: self.flip("flip_h" if hit("preview.flip_h") else "flip_v")
         step = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0), Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}.get(k)
         if step and not pad and not ctrl and not mods & Qt.AltModifier and self._can_nudge():
             n = 10 if shift else 1
@@ -3842,15 +3845,16 @@ class FullscreenPreview(QWidget):
         self.bar.setGeometry(0, self.height() - FullscreenControls.HEIGHT, self.width(), FullscreenControls.HEIGHT)
 
     def keyPressEvent(self, e):
-        k = e.key()
-        if k in (Qt.Key_Escape, Qt.Key_F):
+        k, mods = e.key(), e.modifiers()
+        hit = lambda cid: shortcuts.matches(cid, k, mods)             # noqa: E731  (the main window's keys: 快速鍵)
+        if k == Qt.Key_Escape or hit("play.fullscreen"):
             self.close()
-        elif k == Qt.Key_Space:
+        elif hit("play.toggle"):
             self.togglePlay.emit()
-        elif k in (Qt.Key_Left, Qt.Key_Right):
-            self.step.emit(-1 if k == Qt.Key_Left else 1)
-        elif k in (Qt.Key_Home, Qt.Key_End):
-            self.seekRequested.emit(0 if k == Qt.Key_Home else self.bar.length - 1)
+        elif hit("play.back") or hit("play.forward"):
+            self.step.emit(-1 if hit("play.back") else 1)
+        elif hit("play.start") or hit("play.end"):
+            self.seekRequested.emit(0 if hit("play.start") else self.bar.length - 1)
         self._show_bar()
 
     def closeEvent(self, e):

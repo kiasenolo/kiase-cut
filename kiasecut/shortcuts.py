@@ -3,9 +3,9 @@
 A command has a stable id ("edit.split"), its label (the text of the menu item, as written: the
 menus find their command by it), a group (what the editor sorts them under), its default keys and
 a scope: "main" (the window: menus and bare keys), "preview", "timeline" or "node" (the keys that
-widget handles itself). Two commands of the same scope using one key clash; a "main" key also
-clashes with the preview's and the timeline's (they sit in the same window), not with the node
-editor's (its panel takes keys before the window does).
+widget handles itself). Two commands of the same scope using one key clash. A widget's key beats
+the window's while the pointer is over it (that is how G, R, S, Home and the like are shared with
+menu items), so a key may be a window command's and a widget's at once.
 
 The keys in use are the default set with the active set's changes on top: `keys(id)` is what
 the menus, the bare-key actions and the widgets ask. `bind(id, action)` keeps a QAction in step
@@ -140,6 +140,39 @@ _ROWS = (
     ("help.wiki", N_("離線維基"), HELP, ("F1",)),
 )
 
+_WIDGET_ROWS = (
+    # the keys a widget handles itself (scope: which one); (id, label, group, default keys, scope)
+    ("preview.pen", N_("鋼筆（畫路徑）"), PREVIEW, ("P",), "preview"),
+    ("preview.fit", N_("畫面適合視窗"), PREVIEW, ("Home",), "preview"),
+    ("preview.grab_move", N_("移動（抓取）"), PREVIEW, ("G",), "preview"),
+    ("preview.grab_rotate", N_("旋轉（抓取）"), PREVIEW, ("R",), "preview"),
+    ("preview.grab_scale", N_("縮放（抓取）"), PREVIEW, ("S",), "preview"),
+    ("preview.box_zoom", N_("框選放大"), PREVIEW, ("Shift+B",), "preview"),
+    ("preview.randomize", N_("隨機化…"), PREVIEW, ("Alt+Shift+R",), "preview"),
+    ("preview.flip_h", N_("水平翻轉"), PREVIEW, ("Shift+H",), "preview"),
+    ("preview.flip_v", N_("垂直翻轉"), PREVIEW, ("Shift+V",), "preview"),
+    ("timeline.grab", N_("移動選取的片段（抓取）"), TIMELINE, ("G",), "timeline"),
+    ("node.select_all", N_("全選節點"), NODE, ("A",), "node"),
+    ("node.deselect", N_("取消選取節點"), NODE, ("Ctrl+D",), "node"),
+    ("node.dissolve", N_("溶解節點（連線接起來）"), NODE, ("Ctrl+X",), "node"),
+    ("node.delete", N_("刪除節點"), NODE, ("X", "Delete"), "node"),
+    ("node.mute", N_("靜音／啟用節點"), NODE, ("M",), "node"),
+    ("node.duplicate", N_("建立節點副本"), NODE, ("Shift+D",), "node"),
+    ("node.copy", N_("複製節點"), NODE, ("Ctrl+C",), "node"),
+    ("node.paste", N_("貼上節點"), NODE, ("Ctrl+V",), "node"),
+    ("node.grab", N_("移動節點（抓取）"), NODE, ("G",), "node"),
+    ("node.group", N_("建立節點群組"), NODE, ("Ctrl+G",), "node"),
+    ("node.ungroup", N_("解散節點群組"), NODE, ("Ctrl+Alt+G",), "node"),
+    ("node.rename", N_("重新命名節點"), NODE, ("F2",), "node"),
+    ("node.tab", N_("進入／離開群組"), NODE, ("Tab",), "node"),
+    ("node.panel", N_("參數面板（開／關）"), NODE, ("N",), "node"),
+    ("node.frame", N_("框起選取的節點"), NODE, ("Ctrl+J",), "node"),
+    ("node.fit", N_("節點適合視窗"), NODE, ("Home",), "node"),
+    ("node.backdrop_out", N_("縮小背景圖"), NODE, ("V",), "node"),
+    ("node.backdrop_in", N_("放大背景圖"), NODE, ("Alt+V",), "node"),
+    ("node.add_menu", N_("新增節點選單"), NODE, ("Shift+A",), "node"),
+)
+
 COMMANDS = []
 BY_ID = {}
 _BY_LABEL = {}
@@ -164,6 +197,8 @@ def add_command(cid, label, group, keys, scope="main"):
 
 for _row in _ROWS:
     add_command(*_row)
+for _row in _WIDGET_ROWS:
+    add_command(_row[0], _row[1], _row[2], _row[3], _row[4])
 
 
 def id_of(label):
@@ -268,7 +303,7 @@ def clashes(cid, key, in_map=None):
 
 
 def _overlap(a, b):
-    return a == b or ("main" in (a, b) and "node" not in (a, b))
+    return a == b
 
 
 def text(cid):

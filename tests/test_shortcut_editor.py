@@ -6,12 +6,14 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from unittest import mock  # noqa: E402
 
 import shiboken6  # noqa: E402
-from PySide6.QtCore import QSettings, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QSettings, Qt  # noqa: E402
+from PySide6.QtGui import QKeyEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -235,6 +237,52 @@ class SetTests(Base):
         s.setValue("shortcut_set", "user:Gone")
         self.assertEqual(keysets.load_active(self.sets_dir(), s), keysets.BUILTIN)
         self.assertEqual(shortcuts.changes(), {})
+
+
+class WidgetKeys(Base):
+    """The widgets' own keys are the registry's: rebound, the old key stops and the new one does it."""
+
+    def test_node_view_takes_the_keys_of_its_commands(self):
+        from kiasecut.ui.node_editor import GraphView
+        self.assertTrue(GraphView.claims(Qt.Key_M, Qt.NoModifier))
+        self.assertTrue(GraphView.claims(Qt.Key_Backspace, Qt.NoModifier))
+        self.assertTrue(GraphView.claims(Qt.Key_Escape, Qt.NoModifier))
+        shortcuts.set_changes({"node.mute": ("Ctrl+Alt+M",)})
+        self.assertFalse(GraphView.claims(Qt.Key_M, Qt.NoModifier))
+        self.assertTrue(GraphView.claims(Qt.Key_M, Qt.ControlModifier | Qt.AltModifier))
+
+    def test_node_view_runs_the_command_of_the_key(self):
+        from kiasecut.ui.node_editor import GraphView
+        view = mock.MagicMock()
+        view.carrying = False
+        view.scene().focusItem.return_value = None
+        press = lambda k, m=Qt.NoModifier: GraphView.keyPressEvent(view, QKeyEvent(QEvent.KeyPress, k, m))   # noqa: E731
+        press(Qt.Key_M)
+        self.assertEqual(view.editor.mute_selected.call_count, 1)
+        shortcuts.set_changes({"node.mute": ("F9",)})
+        with self.assertRaises(TypeError):                   # (no command: it goes on to the base class, which a mock is not)
+            press(Qt.Key_M)
+        self.assertEqual(view.editor.mute_selected.call_count, 1)
+        press(Qt.Key_F9)
+        self.assertEqual(view.editor.mute_selected.call_count, 2)
+        press(Qt.Key_X)
+        self.assertEqual(view.editor.remove_selected.call_count, 1)
+
+    def test_timeline_grab_key(self):
+        from kiasecut.ui.timeline import Timeline
+        from test_edit import proj
+        tl = Timeline()
+        tl.resize(1200, 300)
+        tl.set_project(proj())
+        tl._grab_target = lambda: ("clip", 0)                # (the pointer is not over an offscreen widget)
+        began = []
+        tl._grab_begin = lambda *a: began.append(a)
+        press = lambda k: tl._grab_filter(tl, QKeyEvent(QEvent.KeyPress, k, Qt.NoModifier))   # noqa: E731
+        shortcuts.set_changes({"timeline.grab": ("J",)})
+        self.assertFalse(press(Qt.Key_G))
+        self.assertEqual(began, [])
+        self.assertTrue(press(Qt.Key_J))
+        self.assertEqual(began, [("clip", 0)])
 
 
 if __name__ == "__main__":

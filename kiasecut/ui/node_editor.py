@@ -27,7 +27,7 @@ from PySide6.QtGui import QAction, QBrush, QColor, QCursor, QFont, QKeySequence,
 from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboBox, QFrame, QPlainTextEdit, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QLineEdit, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel,
                                QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QTabBar, QVBoxLayout, QWidget, QWidgetAction)
 
-from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, soundmeter, vfxtree
+from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, shortcuts, soundmeter, vfxtree
 from ..i18n import N_, tr
 from . import appevents, icons, inplace, motion, touch, viewglide
 from .groupmenu import GroupMenu
@@ -118,6 +118,9 @@ def number_text(p, v):
     if p.type == "int":
         return str(int(round(float(v))))
     return f"{float(v):.3f}".rstrip("0").rstrip(".") if abs(float(v)) < 1000 else f"{float(v):.1f}"
+
+
+NODE_KEYS = tuple(c.id for c in shortcuts.COMMANDS if c.scope == "node")      # the keys of the view (快速鍵)
 
 
 class _ScreenMove:
@@ -2109,25 +2112,12 @@ class GraphView(QGraphicsView):
 
     @staticmethod
     def claims(key, mods):
+        """The keys the view takes before a menu shortcut of the window can: the node commands' (快速鍵), Esc, and
+        Backspace (which the window would take for 刪除)."""
         mods &= ~Qt.KeypadModifier
-        if key in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_Home, Qt.Key_M, Qt.Key_X):
-            return mods in (Qt.NoModifier, Qt.ControlModifier) if key == Qt.Key_X else mods == Qt.NoModifier
-        if key in (Qt.Key_J, Qt.Key_C):
-            return mods == Qt.ControlModifier
-        if key == Qt.Key_Escape:
+        if key in (Qt.Key_Escape, Qt.Key_Backspace):
             return mods == Qt.NoModifier
-        if key == Qt.Key_V:
-            return mods in (Qt.NoModifier, Qt.AltModifier, Qt.ControlModifier)
-        if key == Qt.Key_G:
-            return mods in (Qt.NoModifier, Qt.ControlModifier, Qt.ControlModifier | Qt.AltModifier)
-        if key == Qt.Key_F2:
-            return mods == Qt.NoModifier
-        if key in (Qt.Key_Tab, Qt.Key_N):
-            return mods == Qt.NoModifier
-        if key in (Qt.Key_A, Qt.Key_D):
-            return mods == Qt.ShiftModifier or (key == Qt.Key_A and mods == Qt.NoModifier) \
-                or (key == Qt.Key_D and mods == Qt.ControlModifier)
-        return False
+        return any(shortcuts.matches(cid, key, mods) for cid in NODE_KEYS)
 
     def keyPressEvent(self, e):
         key, mods = e.key(), e.modifiers()
@@ -2145,50 +2135,34 @@ class GraphView(QGraphicsView):
                 else:
                     self.editor.leave()
             return
-        if key == Qt.Key_A and mods == Qt.NoModifier:
-            for it in self.items_by_id.values():
-                it.setSelected(True)
-            self.editor.selection_changed()
-        elif key == Qt.Key_D and mods == Qt.ControlModifier:           # (as the timeline's: nothing selected)
-            self.scene().clearSelection()
-            self.editor.selection_changed()
-        elif key == Qt.Key_X and mods & Qt.ControlModifier:
-            self.editor.dissolve_selected()
-        elif key in (Qt.Key_X, Qt.Key_Delete):
-            self.editor.remove_selected()
-        elif key == Qt.Key_M:
-            self.editor.mute_selected()
-        elif key == Qt.Key_D and mods & Qt.ShiftModifier:
-            self.editor.duplicate_selected()
-        elif key == Qt.Key_C and mods == Qt.ControlModifier:
-            self.editor.copy_selected()
-        elif key == Qt.Key_V and mods == Qt.ControlModifier:
-            self.editor.paste_here()
-        elif key == Qt.Key_G and mods == Qt.NoModifier:
-            self.editor.grab_selected()
-        elif key == Qt.Key_G and mods == Qt.ControlModifier:
-            self.editor.group_selected()
-        elif key == Qt.Key_G and mods == Qt.ControlModifier | Qt.AltModifier:
-            self.editor.ungroup_selected()
-        elif key == Qt.Key_F2 and mods == Qt.NoModifier:
-            self.editor.rename_selected()
-        elif key == Qt.Key_Tab and mods == Qt.NoModifier:
-            self.editor.tab()
-        elif key == Qt.Key_N and mods == Qt.NoModifier:
-            self.editor.set_panel(not self.editor.panel_btn.isChecked())
-        elif key == Qt.Key_J and mods == Qt.ControlModifier:
-            self.editor.frame_selected()
-        elif key == Qt.Key_Home:
-            self.fit()
-        elif key == Qt.Key_V and mods == Qt.NoModifier:
-            self.zoom_backdrop(1 / 1.2)
-        elif key == Qt.Key_V and mods == Qt.AltModifier:
-            self.zoom_backdrop(1.2)
-        elif key == Qt.Key_A and mods & Qt.ShiftModifier:
-            pos = self.mapFromGlobal(self.cursor().pos())
-            self.editor.add_menu(self.mapToScene(pos), self.cursor().pos())
-        else:
-            super().keyPressEvent(e)
+        ed = self.editor
+        for cid, fn in (("node.select_all", self._select_all), ("node.deselect", self._deselect),
+                        ("node.dissolve", ed.dissolve_selected), ("node.delete", ed.remove_selected),
+                        ("node.mute", ed.mute_selected), ("node.duplicate", ed.duplicate_selected),
+                        ("node.copy", ed.copy_selected), ("node.paste", ed.paste_here), ("node.grab", ed.grab_selected),
+                        ("node.group", ed.group_selected), ("node.ungroup", ed.ungroup_selected),
+                        ("node.rename", ed.rename_selected), ("node.tab", ed.tab),
+                        ("node.panel", lambda: ed.set_panel(not ed.panel_btn.isChecked())),
+                        ("node.frame", ed.frame_selected), ("node.fit", self.fit),
+                        ("node.backdrop_out", lambda: self.zoom_backdrop(1 / 1.2)),
+                        ("node.backdrop_in", lambda: self.zoom_backdrop(1.2)), ("node.add_menu", self._add_menu_here)):
+            if shortcuts.matches(cid, key, mods):
+                fn()
+                return
+        super().keyPressEvent(e)
+
+    def _select_all(self):
+        for it in self.items_by_id.values():
+            it.setSelected(True)
+        self.editor.selection_changed()
+
+    def _deselect(self):                                   # (as the timeline's: nothing selected)
+        self.scene().clearSelection()
+        self.editor.selection_changed()
+
+    def _add_menu_here(self):
+        pos = self.mapFromGlobal(self.cursor().pos())
+        self.editor.add_menu(self.mapToScene(pos), self.cursor().pos())
 
     def fit(self):
         r = self.scene().itemsBoundingRect()

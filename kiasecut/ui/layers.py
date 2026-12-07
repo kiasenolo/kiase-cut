@@ -43,6 +43,7 @@ from .timeline import FX_MIME, MEDIA_MIME, group_menu
 from . import inplace
 from .dupkey import DuplicateKey
 from .menukeys import Menu
+from .flowlayout import FlowLayout
 from . import pentool
 
 ROLE = Qt.UserRole
@@ -384,17 +385,17 @@ class LayerPanel(QWidget):
         self.list.menuRequested.connect(self._menu)
         DuplicateKey(self.list, lambda: self.list.selectedItems() and self.actionRequested.emit("copy"))
         lay.addWidget(self.list, 1)
-        bar = QHBoxLayout()
-        bar.setSpacing(3)
+        bar_box = QWidget()                          # (the buttons wrap in a narrow panel)
+        bar = FlowLayout(bar_box)
 
         def button(text, tip, action):
-            b = QPushButton(text)
+            b = QPushButton(text, bar_box)
             b.setToolTip(tip)
             b.clicked.connect(lambda: self.actionRequested.emit(action))
             bar.addWidget(b)
             return b
         button(tr("文字", "layers"), tr("在最上面加一個文字圖層"), "text")
-        shapes = QPushButton(tr("形狀 ▾"))
+        shapes = QPushButton(tr("形狀 ▾"), bar_box)
         shapes.setToolTip(tr("在最上面加一個形狀（顏色用「內建素材」分頁的兩個顏色）"))
         menu = QMenu(shapes)
         for a in assets.ASSETS:
@@ -402,14 +403,12 @@ class LayerPanel(QWidget):
                 menu.addAction(tr(a.name, "asset"), lambda k=a.key: self.shapeRequested.emit(k))
         shapes.setMenu(menu)
         bar.addWidget(shapes)
-        bar.addSpacing(8)
         button(tr("上移"), tr("選取的圖層往上一層"), "up")
         button(tr("下移"), tr("選取的圖層往下一層"), "down")
         button(tr("群組", "layers"), tr("把選取的圖層放進一個群組（Ctrl+G）"), "group")
         button(tr("複製", "layers"), tr("複製選取的圖層"), "copy")
         button(tr("刪除"), tr("刪除選取的圖層"), "delete")
-        bar.addStretch(1)
-        lay.addLayout(bar)
+        lay.addWidget(bar_box)
         self.params_box = ParamList()               # a component's parameters (to the right)
         self.params_box.layout().setContentsMargins(0, 0, 0, 0)      # its title level with 圖層
         self.params_box.selectionPicked.connect(self.selectionPicked)
@@ -422,6 +421,12 @@ class LayerPanel(QWidget):
         self.split.addWidget(self.params_box)
         self.split.setStretchFactor(0, 3)
         self.split.setStretchFactor(1, 2)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        want = Qt.Horizontal if e.size().width() >= 640 else Qt.Vertical        # (a narrow panel: the parameters go under the layers)
+        if self.split.orientation() != want:
+            self.split.setOrientation(want)
 
     def rename_current(self):
         """F2: rename the one selected layer; False otherwise."""

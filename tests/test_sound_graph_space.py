@@ -31,6 +31,42 @@ def run_for(seconds):
     loop.exec()
 
 
+class RetouchPageTests(unittest.TestCase):
+    def test_the_page_shows_the_design_layout_and_gives_it_back(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1500, 950)
+        win.show()
+        win.set_project(make())
+        run_for(0.3)
+        before = win.layout_key
+        self.assertNotIn("builtin:design", win.layout_keys())         # (the 剪輯 page's layouts leave it to the 修圖 page)
+        win.page_tabs.setCurrentIndex(2)
+        run_for(0.3)
+        self.assertTrue(win.retouch_open)
+        self.assertEqual(win.layout_key, "builtin:design")
+        self.assertFalse(win.layout_tabs.isVisible())
+        self.assertFalse(win.panels.docks["tools"].user_closed)
+        self.assertGreater(win.panels.docks["preview"].width(), 600)  # (the picture is the biggest thing in it)
+        self.assertEqual(win.settings().value("layout"), before)      # (the next start opens the 剪輯 page's layout)
+        win.page_tabs.setCurrentIndex(1)                              # 聲音 from 修圖: one page at a time
+        run_for(0.3)
+        self.assertFalse(win.retouch_open)
+        self.assertTrue(win.audio_page_open())
+        win.page_tabs.setCurrentIndex(2)
+        run_for(0.3)
+        self.assertTrue(win.retouch_open)
+        self.assertFalse(win.audio_page_open())
+        win.page_tabs.setCurrentIndex(0)
+        run_for(0.3)
+        self.assertFalse(win.retouch_open)
+        self.assertEqual(win.layout_key, before)
+        self.assertTrue(win.layout_tabs.isVisible())
+        self.assertTrue(win.panels.docks["tools"].user_closed)
+
+
 class SpaceTests(unittest.TestCase):
     def test_open_enlarge_close(self):
         win = MainWindow()

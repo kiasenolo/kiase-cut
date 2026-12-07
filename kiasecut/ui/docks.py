@@ -65,10 +65,11 @@ class Spec:
 
 def _arrange_main(ident):
     if ident == "design":                     # as the retouching programs have it: tools, the picture big in the middle, layers and
-        closed = ("curves", "beats", "subtitles")                # properties along the right, the nodes below the picture
+        closed = ("curves", "beats", "subtitles", "timeline")    # properties along the right, the nodes below the picture (a picture has no
+        #                                                           timeline: it would hold the column as wide as itself; 視窗 opens it)
         side = Group([k for k in SIDE if k not in closed], "inspector")
         browsers = Split(V, [Group(["assets", "library", "vfx"], "assets"), Group(["compounds"])], [560, 370])
-        right = Split(V, [side, Group(["layers", "timeline"], "layers")], [430, 500])
+        right = Split(V, [side, Group(["layers"])], [430, 500])
         middle = Split(V, [Group(["preview"]), Group(["nodes", "keysheet"], "nodes")], [650, 280])
         root = Split(H, [Group(["tools"]), browsers, middle, right], [60, 280, 920, 380])
     else:                                     # 一般剪片: the panels around the preview, the timeline below

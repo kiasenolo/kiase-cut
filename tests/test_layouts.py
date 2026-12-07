@@ -90,9 +90,9 @@ class PanelTests(unittest.TestCase):
 
     def test_design_layout_closes_some(self):
         self.pn.arrange("design")
-        self.assertEqual(sorted(self.pn.closed()), ["beats", "curves", "subtitles"])
+        self.assertEqual(sorted(self.pn.closed()), ["beats", "curves", "subtitles", "timeline"])
         self.assertEqual(self.group("tools").panels, ["tools"])              # (the tool bar is the 製圖 layout's own)
-        self.assertEqual(self.group("layers").panels, ["layers", "timeline"])
+        self.assertEqual(self.group("layers").panels, ["layers"])
         self.assertFalse(self.pn["curves"].isVisible())
         self.assertTrue(self.pn["compounds"].isVisible())
         self.assertIsNone(self.group("curves"))

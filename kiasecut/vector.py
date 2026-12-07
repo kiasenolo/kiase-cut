@@ -26,21 +26,30 @@ class Layer:
     """One outline with its paint. fill / stroke: (r, g, b, a) in 0..1, a QBrush (a gradient or a picture, in the outline's own
     coordinates: it is turned and moved with it) or None; width px; join "miter" | "round" | "bevel";
     align "center" | "inside" | "outside" (which side of the outline the stroke is on); dash: dashes.Dash or None (solid)."""
-    __slots__ = ("path", "fill", "stroke", "width", "join", "align", "dash")
+    __slots__ = ("path", "fill", "stroke", "width", "join", "align", "dash", "points")
 
-    def __init__(self, path, fill=(1.0, 1.0, 1.0, 1.0), stroke=None, width=0.0, join="miter", align="center", dash=None):
+    def __init__(self, path, fill=(1.0, 1.0, 1.0, 1.0), stroke=None, width=0.0, join="miter", align="center", dash=None, points=None):
         self.path, self.fill, self.stroke, self.width, self.join, self.align = path, fill, stroke, width, join, align
         self.dash = dash
+        self.points = points            # [(x, y, direction °, 0 - 1 along its outline)] a layer of 沿路徑取點 knows where its points are
 
     def mapped(self, tf):
         """The layer moved / turned / scaled by QTransform tf (the stroke's width follows a scale)."""
         k = math.sqrt(abs(tf.determinant()))
         moved = lambda c: _brush_moved(c, tf)
         return Layer(tf.map(self.path), moved(self.fill), moved(self.stroke), self.width * k, self.join, self.align,
-                     self.dash and self.dash.scaled(k))
+                     self.dash and self.dash.scaled(k), self.points and [_point_mapped(tf, *pt) for pt in self.points])
 
     def styled(self, path):
         return Layer(path, self.fill, self.stroke, self.width, self.join, self.align, self.dash)
+
+
+def _point_mapped(tf, x, y, deg, f):
+    """A point of Layer.points (its direction too) under QTransform tf."""
+    a = math.radians(deg)
+    q = tf.map(QPointF(x, y))
+    return (q.x(), q.y(), math.degrees(math.atan2(tf.m12() * math.cos(a) + tf.m22() * math.sin(a),
+                                                  tf.m11() * math.cos(a) + tf.m21() * math.sin(a))), f)
 
 
 def _brush_moved(c, tf):
@@ -589,6 +598,14 @@ class _Walk:
         u = 0.0 if seg <= 0 else (d - self.cum[i]) / seg
         return self.p[i] + (self.p[i + 1] - self.p[i]) * u
 
+    def direction(self, d):
+        """Which way the outline goes at distance d from its start, in degrees (0: right, 90: down - canvas y goes down)."""
+        import numpy as np
+        d = min(max(d, 0.0), self.length)
+        i = int(np.clip(np.searchsorted(self.cum, d, side="right") - 1, 0, len(self.p) - 2))
+        v = self.p[i + 1] - self.p[i]
+        return math.degrees(math.atan2(v[1], v[0]))
+
     def stretch(self, a, b):
         """The points of the outline from distance a to b (a <= b, both inside it)."""
         mid = [self.p[i] for i in range(len(self.p)) if a < self.cum[i] < b]
@@ -641,6 +658,7 @@ def dotted(layers, count, start, end, size):
     for lay in layers:
         path = QPainterPath()
         path.setFillRule(Qt.WindingFill)
+        marks = []
         for pts, closed in _lines(lay.path):
             walk = _Walk(pts, closed)
             if walk.length <= 0:
@@ -649,10 +667,27 @@ def dotted(layers, count, start, end, size):
             around = closed and b - a >= walk.length - 1e-6
             step = (b - a) / count if around else (b - a) / (count - 1) if count > 1 else 0.0
             for i in range(count):
-                c = walk.at(a + (i * step if count > 1 or around else (b - a) / 2))
+                d = a + (i * step if count > 1 or around else (b - a) / 2)
+                c = walk.at(d)
                 path.addEllipse(QPointF(*c), size / 2, size / 2)
+                marks.append((float(c[0]), float(c[1]), walk.direction(min(d, walk.length - 1e-6)), d / walk.length))
         if not path.isEmpty():
-            out.append(Layer(path, _ink(lay), None, 0.0))
+            out.append(Layer(path, _ink(lay), None, 0.0, points=marks))
+    return out
+
+
+def instanced(point_layers, shapes, follow=True, scale=100.0, rotate=0.0):
+    """放實例到點上: a copy of `shapes` (centred on the middle of their outlines) at every point the layers of `point_layers` know
+    (沿路徑取點): turned to the way the outline goes there when `follow`, `rotate` degrees more, `scale` percent as big."""
+    marks = [pt for lay in point_layers for pt in (lay.points or [])]
+    if not marks or not shapes:
+        return []
+    c = region(shapes).boundingRect().center()
+    k = scale / 100.0
+    out = []
+    for x, y, deg, _f in marks:
+        tf = QTransform().translate(x, y).rotate((deg if follow else 0.0) + rotate).scale(k, k).translate(-c.x(), -c.y())
+        out += [lay.mapped(tf) for lay in shapes]
     return out
 
 

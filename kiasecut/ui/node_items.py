@@ -201,7 +201,7 @@ class NodeItem(QGraphicsItem):
                     add("image", N_("（拉一條線進來新增選項）"), GHOST_ITEM)
             elif ng.is_vecop(node):                                    # (a vector node: the outlines it takes, then the empty one to drag a link into)
                 for i, (sock, label) in enumerate(s for s in ng.sockets(node) if not s[0].startswith(ng.PARAM)):
-                    add("image", label, sock, shown=tr("矢量 {n}").format(n=i + 1))
+                    add("image", label, sock, shown=tr(label) if node.get("op") in ng.DUAL_OPS and i < 2 else tr("矢量 {n}").format(n=i + 1))
                 if ng.is_dynamic(node):
                     add("image", N_("（拉一條線進來新增輸入）"), GHOST_ITEM)
             else:                                                      # (pictures to paint its fill and its outline with, then where it sits)

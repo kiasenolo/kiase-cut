@@ -5,7 +5,7 @@ import math
 import re
 
 from .. import assets, curves, dashes, dynamic, fuse, fx, gpusync, sysmem
-from ..i18n import tr
+from ..i18n import N_, tr
 
 US = 1_000_000
 INPUT, OUTPUT, SOURCE, FILTER, PARAMS, REROUTE, FRAME, GROUP = "input", "output", "source", "filter", "params", "reroute", "frame", "group"
@@ -82,7 +82,7 @@ def param_key(nid, name):
 
 # -- nodes with items of their own (Menu Switch): node["items"] = [{"sock", "name"}], see dynamic.py ------------------------
 def is_dynamic(node):
-    return (is_vecop(node) and node.get("op") not in SINGLE_OPS) or (node["type"] == FILTER and bool(fx.get(node["ref"]).dynamic))
+    return (is_vecop(node) and node.get("op") not in SINGLE_OPS + DUAL_OPS) or (node["type"] == FILTER and bool(fx.get(node["ref"]).dynamic))
 
 
 def _items(node):
@@ -138,8 +138,8 @@ def add_item(graph, params, nid, name=None):
     """A new option at the end of node nid's items; returns its socket."""
     node = graph["nodes"][nid]
     if is_vecop(node):
-        if node.get("op") in SINGLE_OPS:
-            raise GraphError(tr("這個節點只有一個輸入"))
+        if node.get("op") in SINGLE_OPS + DUAL_OPS:
+            raise GraphError(tr("這個節點的輸入是固定的"))
         items = vecop_items(node)
         node["items"] = items
         node["next_item"] = max(node.get("next_item", 0), len(items), *(int(it["sock"][1:]) for it in items)) + 1
@@ -298,8 +298,9 @@ def asset_def(node):
 # a shape, a text, an SVG file or another vector node (vector.py; the picture of the node is its outlines drawn) ---------------------------
 VECTOR = "vector"
 VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), ("move", "移動"), ("scale", "縮放"), ("trim", "修剪路徑"),
-          ("points", "沿路徑取點"))
-SINGLE_OPS = ("rotate", "move", "scale", "trim", "points")                    # the vector nodes that change one vector (the others take many)
+          ("points", "沿路徑取點"), ("instance", "放實例到點上"))
+SINGLE_OPS = ("rotate", "move", "scale", "trim", "points")
+DUAL_OPS = ("instance",)                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心")
 BOOLEAN_OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
 _vecop_defs = {}
@@ -332,6 +333,8 @@ def vecop_def(node):
                            fx.Param("width", "float", 0.0, 0.0, 1000.0, "線寬 px（0：照原本的）")],
                   "points": [fx.Param("count", "int", 10, 1, 2000, "點數"), fx.Param("start", "float", 0.0, 0.0, 100.0, "開始 %"),
                              fx.Param("end", "float", 100.0, 0.0, 100.0, "結束 %"), fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
+                  "instance": [fx.Param("follow", "bool", True, label="跟著切線轉"), fx.Param("scale", "float", 100.0, 0.01, 10000.0, "縮放 %"),
+                               fx.Param("rotate", "float", 0.0, -3600.0, 3600.0, "再轉 °")],
                   "scale": [fx.Param("factor", "vec2", [1.0, 1.0], 0.001, 1000.0, "縮放"),
                             fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))]}.get(op, [])
         hit = _vecop_defs[op] = fx.FilterDef("vector:" + op, dict(VECOPS).get(op, "相加"), "", params, "路徑", "")
@@ -340,7 +343,7 @@ def vecop_def(node):
 
 def vecop_of(node, nid, params, t, bound=None):
     """The operation of vector node nid at clip time t: "add", "union", "subtract", "intersect" or "xor"."""
-    if node.get("op", "add") in SINGLE_OPS:
+    if node.get("op", "add") in SINGLE_OPS + DUAL_OPS:
         return node["op"]
     if node.get("op", "add") != "boolean":
         return "add"
@@ -739,7 +742,8 @@ def sockets(node):
         return ([(sock, label) for _p, sock, label in ASSET_PAINTS] +
                 [(PARAM + q.name, q.label) for q in asset_def(node).params + place_params() if has_socket(q)])
     if is_vecop(node):                                   # (its outlines, then the operation)
-        return ([(sock, f"矢量 {i + 1}") for i, sock in enumerate(vecop_sockets(node))] +
+        return ([(sock, f"矢量 {i + 1}" if node.get("op") not in DUAL_OPS else (N_("取到的點"), N_("形狀"))[i] if i < 2 else f"矢量 {i + 1}")
+                 for i, sock in enumerate(vecop_sockets(node))] +
                 [(PARAM + q.name, q.label) for q in vecop_def(node).params if has_socket(q)])
     if is_soundpic(node):                                # (the sound it draws, then every value)
         return [(SOUND_SOCKET, "聲音")] + [(PARAM + q.name, q.label) for q in soundpic_def(node).params + soundpic_place_params(node) if has_socket(q)]

@@ -43,7 +43,8 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           node("縮放（矢量）", type=ng.SOURCE, kind="vector", op="scale"),
           SEP,
           node("修剪路徑（取一段）", type=ng.SOURCE, kind="vector", op="trim"),
-          node("沿路徑取點", type=ng.SOURCE, kind="vector", op="points")]
+          node("沿路徑取點", type=ng.SOURCE, kind="vector", op="points"),
+          node("放實例到點上", type=ng.SOURCE, kind="vector", op="instance")]
 
 OUTPUT = [node("預覽（編輯器的預覽看這裡）", type=ng.VIEWER)]
 

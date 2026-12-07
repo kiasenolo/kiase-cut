@@ -112,6 +112,7 @@ TEXTS = {
     "矢量：移動一個矢量。": "Vector: moves a vector.",
     "路徑：取每條輪廓的一段（從幾 % 到幾 %），變成一條線。": "Path: takes a stretch of every outline (from some % to some %) as a line.",
     "路徑：沿著輪廓平均取幾個點，每個點畫成一個圓點。": "Path: takes a number of points spaced evenly along every outline, each drawn as a dot.",
+    "路徑：在「沿路徑取點」的每個點上放一份形狀，可以跟著路徑的方向轉。": "Path: puts a copy of a shape on every point of Points along path, turned to the way the path goes.",
     "矢量：縮放一個矢量。": "Vector: scales a vector.",
     "示範": "Demo",
     "節點插槽上的點，顏色是資料類型。每條連線帶的其實都是一張圖片，數字、顏色、遮罩都是圖片的不同解讀；字串、字體、矢量輪廓和聲音不是圖片，只接特定的節點。": "The color of a dot on a node's socket is its data type. What each wire carries is really a picture, and numbers, colors and masks are different readings of it; strings, fonts, vector outlines and sound are not pictures and only go into particular nodes.",

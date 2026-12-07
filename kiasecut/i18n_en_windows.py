@@ -324,7 +324,7 @@ TEXTS = {
     "找不到模型檔：{v}": "The model file was not found: {v}",
     "模型檔壞了：{v}（{exc}）": "The model file is damaged: {v} ({exc})",
     "只能有一個輸出節點": "There can only be one output node",
-    "這個節點只有一個輸入": "This node has only one input",
+    "這個節點的輸入是固定的": "This node's inputs are fixed",
     "這個節點沒有選項": "This node has no options",
     "矢量節點的輸入不用命名": "A vector node's inputs are not named",
     "找不到這個選項": "This option was not found",

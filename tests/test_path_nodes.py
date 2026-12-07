@@ -90,6 +90,52 @@ class GeometryTests(unittest.TestCase):
         self.assertTrue(path.contains(QPointF(40, 0)))
 
 
+class InstanceTests(unittest.TestCase):
+    def test_points_know_where_they_are_and_which_way_the_outline_goes(self):
+        pts = vector.dotted([line(0, 100)], 3, 0, 100, 4)[0].points
+        self.assertEqual([(round(x), round(y), round(d)) for x, y, d, _f in pts], [(0, 0, 0), (50, 0, 0), (100, 0, 0)])
+        self.assertEqual([round(f, 2) for *_a, f in pts], [0.0, 0.5, 1.0])
+        down = QPainterPath()
+        down.moveTo(0, 0)
+        down.lineTo(0, 100)
+        pts = vector.dotted([vector.Layer(down, None, (1.0, 1.0, 1.0, 1.0), 2.0)], 2, 0, 100, 4)[0].points
+        self.assertEqual(round(pts[0][2]), 90)                                  # (down the canvas)
+
+    def test_points_follow_a_move_and_a_turn(self):
+        lay = vector.dotted([line(0, 100)], 2, 0, 100, 4)
+        moved = vector.moved(lay, 10, 20)[0].points
+        self.assertEqual([(round(x), round(y)) for x, y, *_ in moved], [(10, 20), (110, 20)])
+        turned = vector.rotated(lay, 90, about_frame=True)[0].points
+        self.assertEqual([(round(x), round(y), round(d)) for x, y, d, _f in turned], [(0, 0, 90), (0, 100, 90)])
+
+    def test_a_copy_of_the_shape_on_every_point(self):
+        pts = vector.dotted([line(0, 100)], 3, 0, 100, 4)
+        sq = square(10)
+        out = vector.instanced(pts, [sq], follow=False)
+        self.assertEqual(len(out), 3)
+        centres = sorted(round(o.path.boundingRect().center().x()) for o in out)
+        self.assertEqual(centres, [0, 50, 100])                               # (the shape's own centre on each point)
+        self.assertEqual(vector.instanced([square()], [sq]), [])              # (outlines that are not points: nothing)
+
+    def test_the_copies_turn_to_the_way_the_line_goes_and_take_scale_and_turn(self):
+        down = QPainterPath()
+        down.moveTo(0, 0)
+        down.lineTo(0, 100)
+        pts = vector.dotted([vector.Layer(down, None, (1.0, 1.0, 1.0, 1.0), 2.0)], 2, 0, 100, 4)
+        bar = QPainterPath()
+        bar.addRect(QRectF(-20, -2, 40, 4))                                    # (a bar pointing right)
+        follow = vector.instanced(pts, [vector.Layer(bar)], follow=True)
+        box = follow[0].path.boundingRect()
+        self.assertAlmostEqual(box.width(), 4.0, delta=0.1)                    # (now pointing down: tall)
+        self.assertAlmostEqual(box.height(), 40.0, delta=0.1)
+        still = vector.instanced(pts, [vector.Layer(bar)], follow=False)[0].path.boundingRect()
+        self.assertAlmostEqual(still.width(), 40.0, delta=0.1)
+        big = vector.instanced(pts, [vector.Layer(bar)], follow=False, scale=200)[0].path.boundingRect()
+        self.assertAlmostEqual(big.width(), 80.0, delta=0.1)
+        extra = vector.instanced(pts, [vector.Layer(bar)], follow=False, rotate=90)[0].path.boundingRect()
+        self.assertAlmostEqual(extra.height(), 40.0, delta=0.1)
+
+
 class NodeTests(unittest.TestCase):
     def graph(self, op, **params):
         p = proj()
@@ -119,6 +165,27 @@ class NodeTests(unittest.TestCase):
         self.assertEqual((out[0].width, out[0].fill), (12.0, None))
         whole = self.layers(*self.graph("trim"))
         self.assertGreater(whole[0].path.length(), out[0].path.length() * 1.8)
+
+    def test_instance_node_puts_the_shape_on_the_points(self):
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.GRAPH)
+        add = lambda node: edit.add_graph_node(p, "c1", eff["id"], node)
+        points = add({"type": "source", "kind": "vector", "op": "points"})
+        inst = add({"type": "source", "kind": "vector", "op": "instance"})
+        ring = add({"type": "source", "kind": "shape", "asset": {"key": "shape.circle", "colors": ("#ffffff", "#000000")}})
+        star = add({"type": "source", "kind": "shape", "asset": {"key": "shape.star", "colors": ("#ffffff", "#000000")}})
+        eff["sources"][star].update(w=0.05, h=0.05)
+        edit.connect_graph(p, "c1", eff["id"], ring, points, "v1")
+        edit.connect_graph(p, "c1", eff["id"], points, inst, "v1")
+        edit.connect_graph(p, "c1", eff["id"], star, inst, "v2")
+        eff["params"][ng.param_key(points, "count")] = 8
+        eff["params"][ng.param_key(inst, "follow")] = False
+        out = self.layers(eff, inst)
+        self.assertEqual(len(out), 8)
+        self.assertEqual([s for s, _ in ng.sockets(eff["graph"]["nodes"][inst]) if s.startswith("v")], ["v1", "v2"])
+        with self.assertRaises(edit.EditError):
+            edit.node_item(p, "c1", eff["id"], inst, "add")
+        self.assertEqual(self.layers(eff, points)[0].path.elementCount(), 8 * 13)     # (the points node alone still gives its dots)
 
     def test_points_node_takes_its_numbers(self):
         eff, node = self.graph("points", count=6, size=10.0)

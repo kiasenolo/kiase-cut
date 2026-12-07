@@ -37,9 +37,9 @@ class ShapeButton(QPushButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 190))
+        p.setBrush(QColor(255, 255, 255))
         r = self.rect()
-        p.drawPolygon(QPolygonF([QPointF(r.right() - 8, r.bottom() - 3), QPointF(r.right() - 3, r.bottom() - 3), QPointF(r.right() - 3, r.bottom() - 8)]))
+        p.drawPolygon(QPolygonF([QPointF(r.right() - 10, r.bottom() - 2), QPointF(r.right() - 2, r.bottom() - 2), QPointF(r.right() - 2, r.bottom() - 10)]))
 
 
 class ToolStrip(QWidget):

@@ -203,3 +203,32 @@ class LibraryCompoundTests(unittest.TestCase):
     def test_a_fit_compound_inside_is_saved_with_it(self):
         self.p["compounds"][self.kid]["tracks"][0]["clips"][0]["compound_id"] = "tl1"      # (what a timeline was: a compound)
         self.assertIn("tl1", userlib.compound_deps(self.p, self.kid))
+
+
+class ShapesAndPages(unittest.TestCase):
+    def test_shape_file_round_trip(self):
+        from kiasecut import assets
+        params, _ = assets.path_params([{"nodes": [[0, 0, 0, 0, 0, 0], [10, 0, 0, 0, 0, 0], [5, 8, 0, 0, 0, 0]], "closed": True}])
+        with tempfile.TemporaryDirectory() as d:
+            path = userlib.save_shape(d, "tri", params)
+            self.assertTrue(path.endswith(userlib.SHAPE_EXT))
+            self.assertEqual(userlib.load_shape(path)["paths"], params["paths"])
+            with open(d + "/bad.kcpath", "w") as fh:
+                fh.write("{}")
+            with self.assertRaises(ValueError):
+                userlib.load_shape(d + "/bad.kcpath")
+
+    def test_single_category_page_shows_its_panel(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from kiasecut.ui.browsers import MinePage
+        from kiasecut.ui.userlib_panel import UserLibraryPanel
+        app = QApplication.instance() or QApplication([])
+        ul = UserLibraryPanel()
+        page = MinePage([("compounds", ("c", ul.panels["compounds"]))], lambda: None)
+        page.resize(300, 400)
+        page.show()
+        app.processEvents()
+        self.assertTrue(ul.panels["compounds"].isVisible())
+        page.set_root("/a/very/long/path/" * 10)
+        self.assertEqual(page.head.toolTip(), "/a/very/long/path/" * 10)

@@ -4,8 +4,9 @@ with the row of buttons at the top. A kind that has nothing from one of the thre
 last is remembered per panel. The pages themselves are the panels there were before (library.LibraryPanel, assets_panel,
 vfx_panel, vfxnodes, compounds and the Library's category trees); `mine_page` puts the Library's path and its 設定… above
 the user's own ones, with tabs when a kind has several of the Library's categories (videos, images, sounds)."""
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QTabWidget, QVBoxLayout,
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 from ..i18n import N_, tr
 
@@ -67,6 +68,28 @@ class SourceBrowser(QWidget):
         self.sourceChanged.emit(source)
 
 
+class ElidedLabel(QLabel):
+    """A one-line label that shortens its text with … in the middle when it does not fit; the whole text is its tooltip."""
+
+    def __init__(self, parent=None):
+        super().__init__("", parent)
+        self._full = ""
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def set_full(self, text, tip=None):
+        self._full = text
+        self.setToolTip(tip if tip is not None else text)
+        self.update()
+
+    def minimumSizeHint(self):
+        return QSize(20, super().minimumSizeHint().height())
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setPen(self.palette().color(self.foregroundRole()))
+        p.drawText(self.rect(), Qt.AlignLeft | Qt.AlignVCenter, self.fontMetrics().elidedText(self._full, Qt.ElideMiddle, self.width()))
+
+
 class MinePage(QWidget):
     """The user's own things of a kind: the Library's path and 設定… above them; tabs when there are several categories."""
 
@@ -76,9 +99,8 @@ class MinePage(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
         head.setContentsMargins(6, 2, 4, 0)
-        self.head = QLabel("")
+        self.head = ElidedLabel()
         self.head.setStyleSheet("color: #9a9aa0;")
-        self.head.setWordWrap(True)
         gear = QPushButton(tr("設定…"))
         gear.setToolTip(tr("Library 的位置和其他設定"))
         gear.clicked.connect(settings_cb)
@@ -88,7 +110,9 @@ class MinePage(QWidget):
         self.panels = dict(panels)                     # {category key: (title, panel)}
         if len(self.panels) == 1:
             self.tabs = None
-            lay.addWidget(next(iter(self.panels.values()))[1], 1)
+            only = next(iter(self.panels.values()))[1]
+            lay.addWidget(only, 1)
+            only.show()                                # (it came from a tab of the old Library panel, which hid it)
         else:
             self.tabs = QTabWidget()
             self.tabs.tabBar().setUsesScrollButtons(False)
@@ -98,8 +122,7 @@ class MinePage(QWidget):
             lay.addWidget(self.tabs, 1)
 
     def set_root(self, root):
-        self.head.setText(tr("Library：{root}").format(root=root))
-        self.head.setToolTip(root)
+        self.head.set_full(tr("Library：{root}").format(root=root), root)
 
     def show_category(self, key):
         if self.tabs is not None and key in self.panels:
@@ -108,4 +131,4 @@ class MinePage(QWidget):
 
 # where each of the Library's categories is shown: (browser key, its order there)
 CATEGORY_BROWSER = {"videos": "library", "images": "library", "sounds": "library", "textstyles": "assets",
-                    "filters": "vfx", "presets": "vfx", "compounds": "compounds"}
+                    "filters": "vfx", "presets": "vfx", "compounds": "compounds", "shapes": "assets"}

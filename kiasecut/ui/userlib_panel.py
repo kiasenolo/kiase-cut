@@ -5,10 +5,11 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBo
 
 from .. import userlib
 from ..i18n import N_, tr
+from .browsers import ElidedLabel
 from .library import LibraryPanel
 
 IMPORT_LABELS = {"videos": N_("加入影片"), "images": N_("加入圖片"), "sounds": N_("加入音效"), "filters": N_("加入檔案"),
-                 "textstyles": N_("加入檔案"), "compounds": N_("加入檔案"), "presets": N_("加入檔案")}
+                 "textstyles": N_("加入檔案"), "compounds": N_("加入檔案"), "presets": N_("加入檔案"), "shapes": N_("加入檔案")}
 
 
 class UserLibraryPanel(QWidget):
@@ -17,6 +18,7 @@ class UserLibraryPanel(QWidget):
     saveStyleRequested = Signal(object)         # folder id or None
     savePresetRequested = Signal(object)        # folder id or None: the selected clip's effects as a 效果預設
     saveCompoundRequested = Signal(object)      # folder id or None
+    saveShapeRequested = Signal(object)         # folder id or None: the selected path clip
     docRequested = Signal()
     checkRequested = Signal()
 
@@ -26,9 +28,8 @@ class UserLibraryPanel(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
         head.setContentsMargins(6, 4, 4, 0)
-        self.head = QLabel("")
+        self.head = ElidedLabel()
         self.head.setStyleSheet("color: #9a9aa0;")
-        self.head.setWordWrap(True)
         gear = QPushButton(tr("設定…"))
         gear.setToolTip(tr("Library 的位置和其他設定"))
         gear.clicked.connect(self.settingsRequested)
@@ -68,6 +69,11 @@ class UserLibraryPanel(QWidget):
                      "拖到時間軸上，或在「複合片段」分頁按右鍵 > 存到 Library"))
         b.clicked.connect(lambda: self.saveCompoundRequested.emit(k.current_folder()))
         k.bar2.addWidget(b)
+        sh = self.panels["shapes"]
+        b = QPushButton(tr("存選取的路徑"))
+        b.setToolTip(tr("把時間軸上選取的路徑片段（鋼筆畫的曲線或線）存進 Library，在任何專案都能用"))
+        b.clicked.connect(lambda: self.saveShapeRequested.emit(sh.current_folder()))
+        sh.bar2.addWidget(b)
         f = self.panels["presets"]
         b = QPushButton(tr("存選取片段的效果"))
         b.setToolTip(tr("把時間軸上選取的片段身上所有的效果（設定、關鍵幀、範圍都一起）存成一個預設；\n"
@@ -78,8 +84,7 @@ class UserLibraryPanel(QWidget):
         self.setMinimumWidth(260)
 
     def set_root(self, root):
-        self.head.setText(tr("Library：{root}").format(root=root))
-        self.head.setToolTip(root)
+        self.head.set_full(tr("Library：{root}").format(root=root), root)
 
     def show_category(self, key):
         self.tabs.setCurrentWidget(self.panels[key])

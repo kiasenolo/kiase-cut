@@ -417,6 +417,7 @@ class MainWindow(QMainWindow):
         self.compounds.exportRequested.connect(self.export_compound_stills)
         self.ulpanel = UserLibraryPanel()
         self.ulpanel.settingsRequested.connect(self.open_settings)
+        self.ulpanel.saveShapeRequested.connect(self.save_selected_shape)
         self.ulpanel.newFilterRequested.connect(self.new_filter_file)
         self.ulpanel.saveStyleRequested.connect(self.save_text_style)
         self.ulpanel.saveCompoundRequested.connect(self.save_selected_compound)
@@ -445,7 +446,7 @@ class MainWindow(QMainWindow):
 
         def mine(keys):
             return MinePage([(k, (cats[k], ul[k])) for k in keys], self.open_settings)
-        self.mine_pages = {"library": mine(("videos", "images", "sounds")), "assets": mine(("textstyles",)),
+        self.mine_pages = {"library": mine(("videos", "images", "sounds")), "assets": mine(("textstyles", "shapes")),
                            "vfx": mine(("filters", "presets")), "compounds": mine(("compounds",))}
         store = (lambda k, d: self.settings().value(k, d), lambda k, v: self.settings().setValue(k, v))
         self.browsers = {
@@ -5603,6 +5604,8 @@ class MainWindow(QMainWindow):
                 self.place_library_compound(it["path"], track_id, start_us)
             elif key == "presets":
                 self.use_effect_preset(it["path"], track_id, start_us)
+            elif key == "shapes":
+                self.place_library_shape(it["path"], track_id, start_us)
             else:
                 self.apply_root("加入素材", lambda root: library.place_item(
                     self.container(root), it, track_id or None, start_us), select=lambda c: c["id"])
@@ -5620,7 +5623,7 @@ class MainWindow(QMainWindow):
         for iid in item_ids:
             if iid.startswith("mu"):                         # the user's Library: media only
                 key, it = self.ulib.find(iid)
-                if it is not None and key not in ("filters", "textstyles", "compounds", "presets"):
+                if it is not None and key not in ("filters", "textstyles", "compounds", "presets", "shapes"):
                     items.append(it)
             else:
                 it = next((i for i in library.lib(self.proj)["items"] if i["id"] == iid), None)
@@ -7710,7 +7713,7 @@ class MainWindow(QMainWindow):
         "images": N_("圖片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.svg)"),
         "sounds": N_("音效 (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma)"),
         "filters": N_("GLSL 濾鏡 (*.glsl)"), "textstyles": N_("文字樣式 (*.json)"), "compounds": N_("複合片段 (*.kccomp)"),
-        "presets": N_("效果預設 (*.kcfx)")}
+        "presets": N_("效果預設 (*.kcfx)"), "shapes": N_("向量圖形 (*.kcpath)")}
 
     def ul_import(self, key, folder):
         files, _ = QFileDialog.getOpenFileNames(self, tr("加入 Library"), "", self.IMPORT_FILTERS[key] + ";;All files (*)")
@@ -7789,6 +7792,8 @@ class MainWindow(QMainWindow):
             menu.addAction(tr("套用到選取的片段"), lambda: self.use_effect_preset(it["path"], "", None, clip_ids=True))
             menu.addAction(tr("放成濾鏡片段（播放頭位置）"), lambda: self.use_effect_preset(it["path"], "", self.edge_us(),
                                                                                   clip_ids=False))
+        elif key == "shapes":
+            menu.addAction(tr("放到播放頭"), lambda: self.place_library_shape(it["path"], "", self.edge_us()))
         elif key == "textstyles":
             menu.addAction(tr("套用到選取的文字"), lambda: self.apply_text_style(it["path"], new_if_none=False))
             menu.addAction(tr("用這個樣式新增文字"), lambda: self.apply_text_style(it["path"], force_new=True))
@@ -8781,6 +8786,47 @@ class MainWindow(QMainWindow):
         self.request_ul_sync(0)
         self.show_library_category("textstyles")
         self.statusBar().showMessage(tr("已存到 Library > 文字樣式：{v}").format(v=name.strip()), 4000)
+
+    def save_selected_shape(self, folder):
+        """The Library's 存選取的路徑: the selected path clip's drawing, as a 向量圖形."""
+        clip = next((c for c in self.timeline.selected_clips_primary_first()
+                     if (c.get("asset") or {}).get("family") == "path"), None)
+        if clip is None or not self.ulib:
+            self.statusBar().showMessage(tr("先在時間軸選一個路徑片段（用鋼筆工具畫的曲線或線）"), 5000)
+            return
+        name, ok = QInputDialog.getText(self, tr("存成向量圖形"), tr("名稱"), text=clip.get("name") or tr("我的路徑"))
+        if not ok or not name.strip():
+            return
+        base = library.folder_dir(self.ulib.proj("shapes"), self.ulib.mirror("shapes"), folder)
+        try:
+            userlib.save_shape(base, name.strip(), clip["asset"])
+        except OSError as exc:
+            QMessageBox.warning(self, tr("向量圖形"), str(exc))
+            return
+        self.ul_epoch += 1
+        self.request_ul_sync(0)
+        self.show_library_category("shapes")
+        self.statusBar().showMessage(tr("已存到 Library > 向量圖形：{v}").format(v=name.strip()), 4000)
+
+    def place_library_shape(self, path, track_id="", start_us=None):
+        """A 向量圖形 of the Library as a new 路徑 clip, in the middle of the canvas."""
+        try:
+            params = userlib.load_shape(path)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, tr("向量圖形"), tr("讀不到向量圖形：{exc}").format(exc=exc))
+            return
+        if not self.ensure_project():
+            return
+        file = self.store_asset(params)
+        if not file:
+            return
+        start = self.edge_us() if start_us is None else round(start_us)
+
+        def fn(lvl):
+            c = library.place_item(lvl, assets.item(params, file), track_id or None, start)
+            c["asset"] = params
+            return c
+        self.apply("加入路徑", fn, select=lambda c: c["id"])
 
     # -- layouts (佈局) -----------------------------------------------------------------------------
     def layout_dir(self):

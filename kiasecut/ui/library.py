@@ -19,7 +19,7 @@ from .viewmode import TreeView
 MIME = "application/x-kiasecut-media"
 ROLE_ID = Qt.UserRole
 KIND_NAMES = {"image": N_("圖片"), "video": N_("影片"), "audio": N_("音訊"), "filter": N_("濾鏡"), "textstyle": N_("文字樣式"),
-              "compound": N_("複合片段")}
+              "compound": N_("複合片段"), "shape": N_("向量圖形")}
 
 
 THUMB = (80, 48)
@@ -327,6 +327,8 @@ class LibraryPanel(QWidget):
             return self.icons.setdefault("#textstyle", glyph_icon("Aa", "#7c5574"))
         if it["kind"] == "compound":
             return self.icons.setdefault("#compound", glyph_icon("⧉", "#4a6a9a"))
+        if it["kind"] == "shape":
+            return self.icons.setdefault("#shape", glyph_icon("✎", "#2f7f8f"))
         if it["kind"] == "preset":
             return self.icons.setdefault("#preset", glyph_icon("fx+", "#3f7a5a"))
         if it["kind"] == "image":

@@ -6,6 +6,7 @@
         textstyles/                    saved text looks (.json)
         compounds/                     saved compounds (.kccomp): transitions, titles, …
             .media/                    files they use that were not in the Library (hidden)
+        shapes/                        saved pen paths and lines (.kcpath): the 基礎物件 of the Library
         presets/                       效果預設: chains of effects made up already (.kcfx), a few to start
 
 Inside a category the user can make folders as they like. A file inside the Library is not
@@ -23,13 +24,16 @@ from .i18n import N_, tr
 
 APP_FOLDER = "KiaseCut"
 CATEGORIES = (("videos", "影片"), ("images", "圖片"), ("sounds", "音效"), ("filters", "濾鏡"),
-              ("textstyles", "文字樣式"), ("compounds", "複合片段"), ("presets", "效果預設"))
+              ("textstyles", "文字樣式"), ("compounds", "複合片段"), ("presets", "效果預設"),
+              ("shapes", "向量圖形"))
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".flv", ".wmv", ".ts", ".mts"}
 SOUND_EXT = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma"}
 EXTS = {"videos": VIDEO_EXT, "images": library.IMAGE_EXT, "sounds": SOUND_EXT,
-        "filters": {".glsl"}, "textstyles": {".json"}, "compounds": {".kccomp"}, "presets": {".kcfx"}}
+        "filters": {".glsl"}, "textstyles": {".json"}, "compounds": {".kccomp"}, "presets": {".kcfx"},
+        "shapes": {".kcpath"}}
 COMPOUND_EXT = ".kccomp"
 PRESET_EXT = ".kcfx"
+SHAPE_EXT = ".kcpath"
 STARTER_PRESETS = (                 # (name, [(filter, its params)]): put in a new Library's presets/
     (N_("復古錄影帶"), [("builtin:vhs", {}), ("builtin:grain", {}), ("builtin:vignette", {})]),
     (N_("電影感"), [("builtin:split_tone", {}), ("builtin:grain", {"amount": 0.15}), ("builtin:letterbox", {})]),
@@ -120,6 +124,8 @@ class Prober:
             info = {"kind": "compound"}
         elif ext == PRESET_EXT:
             info = {"kind": "preset"}
+        elif ext == SHAPE_EXT:
+            info = {"kind": "shape"}
         else:
             info = library.probe(path)
         self.cache[path] = {"key": key, "info": info}
@@ -221,6 +227,32 @@ def load_style(path):
         raise ValueError(tr("不是文字樣式檔"))
     project.legacy_text_padding(d["text"])
     return d
+
+
+# -- vector shapes (向量圖形): a pen path or line clip's drawing, in shapes/ --------------------------
+SHAPE_FORMAT = "kiasecut-shape"
+
+
+def save_shape(folder, name, params):
+    """A path clip's asset parameters (assets.path_params) as a file; its path."""
+    import copy
+    name = workspace.safe_name(name, "向量圖形")
+    dst = os.path.join(folder, library.unique_name(folder, name + SHAPE_EXT))
+    os.makedirs(folder, exist_ok=True)
+    with open(dst, "w", encoding="utf-8") as fh:
+        json.dump({"format": SHAPE_FORMAT, "asset": copy.deepcopy(params)}, fh, ensure_ascii=False, indent=1)
+    return dst
+
+
+def load_shape(path):
+    """The asset parameters in a shape file."""
+    with open(path, encoding="utf-8") as fh:
+        d = json.load(fh)
+    a = d.get("asset") if isinstance(d, dict) else None
+    if not isinstance(d, dict) or d.get("format") != SHAPE_FORMAT or not isinstance(a, dict) or a.get("family") != "path" \
+            or not a.get("paths"):
+        raise ValueError(tr("不是向量圖形檔"))
+    return a
 
 
 # -- sound presets (聲音效果預設): whole chains, in presets/.sound -----------------------------------

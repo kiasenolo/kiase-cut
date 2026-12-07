@@ -67,6 +67,38 @@ class RetouchPageTests(unittest.TestCase):
         self.assertTrue(win.panels.docks["tools"].user_closed)
 
 
+    def test_a_project_saved_on_the_page_keeps_both_layouts(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1500, 950)
+        win.show()
+        win.set_project(make())
+        run_for(0.3)
+        edit_key = win.layout_key
+        win.page_tabs.setCurrentIndex(2)
+        run_for(0.3)
+        ws = win.workspace_state()
+        self.assertEqual(ws["page"], "retouch")
+        self.assertEqual(ws["layout"], edit_key)                      # (the 剪輯 page's layout: not the 修圖 page's panels over it)
+        self.assertIn("tools", ws["panels"]["closed"])
+        self.assertNotIn("tools", ws["retouch"]["closed"])
+        win.page_tabs.setCurrentIndex(0)
+        run_for(0.3)
+        ws2 = win.workspace_state()
+        self.assertNotIn("page", ws2)
+        self.assertIn("tools", ws2["panels"]["closed"])
+        self.assertNotIn("tools", ws2["retouch"]["closed"])           # (the 修圖 page's, kept for the next time)
+        win.restore_workspace(ws)                                     # (opening it again: back on the 修圖 page, the 剪輯 page as it was)
+        run_for(0.3)
+        self.assertTrue(win.retouch_open)
+        win.page_tabs.setCurrentIndex(0)
+        run_for(0.3)
+        self.assertEqual(win.layout_key, edit_key)
+        self.assertTrue(win.panels.docks["tools"].user_closed)
+
+
 class SpaceTests(unittest.TestCase):
     def test_open_enlarge_close(self):
         win = MainWindow()

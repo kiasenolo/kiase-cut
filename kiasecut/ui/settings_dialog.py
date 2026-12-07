@@ -4,14 +4,16 @@ go unless set apart), where the Library lives, the default place for new project
 often, how many are kept, where), where project caches go, GPU acceleration, a check that the
 filter engine works on this computer, and the questions answered for good (不再詢問, ask.py)."""
 import os
+import sys
+import threading
 
-from PySide6.QtCore import QSettings, Qt, QUrl
+from PySide6.QtCore import QSettings, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from .. import formats, fx, gpu, gpuinfo, i18n, library, workspace
+from .. import formats, fx, gpu, gpuinfo, gpuselect, i18n, library, workspace
 from ..i18n import N_, tr
 from . import ask, inertia
 
@@ -307,6 +309,21 @@ def _system(dlg):
     form.addRow(tr("正在使用"), dlg.gpu_used)
     form.addRow("", dlg.gpu_warning)
     dlg._refresh_gpu_used()
+    row = QHBoxLayout()
+    dlg.adapter = QComboBox()
+    dlg.adapter.addItem(tr("自動"), "")
+    dlg.adapter.setToolTip(tr("重新開啟後生效"))
+    dlg.adapter_saved = str(_store().value(gpuselect.SETTING, "") or "")
+    dlg.adapters = None
+    dlg.adapter_note = _note()
+    row.addWidget(dlg.adapter, 1)
+    if sys.platform == "win32":
+        dlg.adapter_apply = QPushButton(tr("套用到 Windows"))
+        dlg.adapter_apply.clicked.connect(dlg._apply_windows_gpu)
+        row.addWidget(dlg.adapter_apply)
+    form.addRow(tr("顯卡"), row)
+    form.addRow("", dlg.adapter_note)
+    dlg._load_adapters()
     dlg.node_gl, node_gl_row = _check(tr("節點編輯器用 GPU 繪圖（重新開啟後生效）"))
     dlg.node_gl.setChecked(init["node_gl"])
     form.addRow(tr("節點編輯器"), node_gl_row)
@@ -353,6 +370,8 @@ def _system(dlg):
 
 
 class SettingsDialog(QDialog):
+    adapters_ready = Signal(list)
+
     def __init__(self, parent, library_dir, default_library, project_dir, autosave_min, use_gpu=True,
                  autosave_limit=30, autosave_dir="", cache_mode=workspace.CACHE_DEFAULT, cache_custom="",
                  default_cache="", root_dir="", autosave_custom="", ui_scale=100, node_gl=True, preview_gl=True, preview_direct=True, menu_anim=True, preview_proxy=True,
@@ -497,6 +516,47 @@ class SettingsDialog(QDialog):
         gpu.enabled = was                         # (applied on 確定)
         self._refresh_gpu_used()
 
+    def _load_adapters(self):
+        reason = gpuselect.unsupported_reason()
+        if reason:
+            self.adapter.setEnabled(False)
+            self.adapter_note.setText(tr(reason))
+            return
+        self.adapter.setEnabled(False)
+        self.adapter_note.setText(tr("正在讀取顯卡…"))
+        self.adapters_ready.connect(self._adapters_found)
+        def ask():
+            found = gpuselect.list_adapters()
+            try:
+                self.adapters_ready.emit(found)
+            except RuntimeError:                     # (the dialog is gone)
+                pass
+        threading.Thread(target=ask, daemon=True).start()
+
+    def _adapters_found(self, adapters):
+        self.adapters = adapters
+        reason = gpuselect.unsupported_reason(adapters) if adapters else tr("找不到顯卡的清單")
+        for a in adapters:
+            self.adapter.addItem(a["name"], a["id"])
+        i = self.adapter.findData(self.adapter_saved)
+        self.adapter.setCurrentIndex(max(0, i))
+        if reason or not adapters:
+            self.adapter.setEnabled(False)
+            self.adapter_note.setText(tr(reason))
+            return
+        self.adapter.setEnabled(True)
+        self.adapter_note.setText(tr("選了之後，按確定再重新開啟程式才生效。") if sys.platform != "win32" else
+                                  tr("Windows 為每個程式各自記著用哪張顯卡：選好後按「套用到 Windows」，再重新開啟程式。"))
+
+    def _apply_windows_gpu(self):
+        level = gpuselect.windows_level(self.adapter.currentData(), self.adapters or [])
+        try:
+            gpuselect.set_windows_preference(level)
+        except OSError as exc:
+            QMessageBox.warning(self, tr("顯卡"), str(exc))
+            return
+        QMessageBox.information(self, tr("顯卡"), tr("已寫入 Windows 的設定，重新開啟 KiaseCut 後生效。"))
+
     def _refresh_gpu_used(self):
         rows, warning = gpuinfo.report(gpuinfo.seen(), formats.encoders(), self.gpu.isChecked())
         self.gpu_used.setText("\n".join(f"{k}：{v}" for k, v in rows))
@@ -524,6 +584,8 @@ class SettingsDialog(QDialog):
             return
         for key, box in self.question_boxes.items():
             ask.remember(key, box.currentData())
+        if self.adapter.isEnabled():
+            _store().setValue(gpuselect.SETTING, self.adapter.currentData() or "")
         self.shortcut_editor.commit()
         self.theme_editor.commit()
         self.accept()

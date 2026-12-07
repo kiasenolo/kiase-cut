@@ -42,6 +42,10 @@ class Closing(unittest.TestCase):
         c = library.place_item(p, assets.item(params, path), None, 0)
         c["asset"] = params
         workspace.save(p, self.file, backup=False)
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("KIASECUT_NO_MANAGER_ON_CLOSE", None)          # (these tests are about that)
         self.win = MainWindow()
         self.addCleanup(self.close_window)
         self.assertTrue(self.win.open_path(self.file))

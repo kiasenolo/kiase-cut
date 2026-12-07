@@ -15,6 +15,9 @@ if not os.environ.get("KIASECUT_TEST_REAL_HOME"):
     # a window draws the wiki's demo pictures into that home's cache in a process of its own (wikibuild): one test's window
     # left it half way through the folder when test_wiki read it, and every window started one more
     os.environ["KIASECUT_NO_WIKI_DEMOS"] = "1"
+    # closing a window that has a project opens the project manager (a modal dialog): a test that closes its window would leave that
+    # dialog to the next test's event loop, which waits for it for ever. test_close_project switches this off for the tests of it
+    os.environ["KIASECUT_NO_MANAGER_ON_CLOSE"] = "1"
     if os.name == "nt":
         # Windows keeps settings in the registry, which no folder above moves (nor does QSettings.setPath, for the native format):
         # the tests read the user's own settings there and wrote theirs into them. QSettings(organisation, program) is an .ini

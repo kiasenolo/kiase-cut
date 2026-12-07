@@ -50,7 +50,7 @@ from .curve_editor import CurveEditor, param_rows as curve_param_rows
 from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
 from . import node_editor, searchbox
-from .. import proxies, sharedgl, vfxtree
+from .. import gpuselect, proxies, sharedgl, vfxtree
 from . import inputstate, pentool, splash, statusbar, systempaste
 from .. import pathfollow
 from .. import textvars, vector
@@ -9191,7 +9191,8 @@ class MainWindow(QMainWindow):
                 return
             e.ignore()
             self.hide()
-            QTimer.singleShot(0, self.show_project_manager)
+            if not os.environ.get("KIASECUT_NO_MANAGER_ON_CLOSE"):       # (the tests: a window closed in one test must not open a dialog nobody answers in the next)
+                QTimer.singleShot(0, self.show_project_manager)
             return
         if not self.maybe_save():
             e.ignore()
@@ -9245,6 +9246,7 @@ def run(argv):
     if sys.platform == "android":
         QApplication.setAttribute(Qt.AA_DontUseNativeMenuBar)       # the menus in the window, not behind the system's "..."
     direct = False
+    gpuselect.apply_saved(str(QSettings(*MainWindow.SETTINGS).value(gpuselect.SETTING, "") or ""))     # 顯卡 (設定): before any GL context
     proxies.enabled = str(QSettings(*MainWindow.SETTINGS).value("preview_proxy", True)).lower() not in ("false", "0")     # 預覽代理檔 (設定)
     menuanim.enabled = str(QSettings(*MainWindow.SETTINGS).value("menu_anim", True)).lower() not in ("false", "0")     # 選單動畫 (設定)
     if sys.platform != "android":                               # 預覽直接用 GPU 貼圖 (sharedgl.py): Qt's GL contexts share one group

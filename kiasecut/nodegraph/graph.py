@@ -529,7 +529,7 @@ def word_param(socket):
     node's source's, not node parameters)."""
     if socket == TEXT_SOCKET:
         return fx.Param(TEXT_SOCKET, "string", TEXT_CONTENT, label="文字")
-    from .project import DEFAULT_FONT
+    from ..project import DEFAULT_FONT
     return fx.Param(FONT_SOCKET, "font", DEFAULT_FONT, label="字體")
 
 
@@ -1013,7 +1013,7 @@ def node_def(node):
 def programs_needed(proj):
     """{(filter key, baked values): the filter's name} of the shaders the node effects of project proj run (every clip's, compounds
     included), as the graphs' settings choose them: what opening the project compiles (the progress bar counts it against fx.compiled)."""
-    from . import project                     # (project imports this module)
+    from .. import project                     # (project imports this module)
     out = {}
     for c in project.all_clips(proj):
         for e in c.get("effects") or ():
@@ -1526,7 +1526,7 @@ MANUAL_TYPES = {"float": ("浮點", 0.0, 0.0, 1.0), "int": ("整數", 0, 0, 10),
 
 def manual_default(kind):
     if kind == "font":
-        from .project import DEFAULT_FONT
+        from ..project import DEFAULT_FONT
         return DEFAULT_FONT
     if kind == "string":
         return tr("文字", "name")

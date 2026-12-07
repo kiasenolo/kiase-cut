@@ -595,9 +595,24 @@ class DropOverlay(QWidget):
         return {"center": r, "left": QRect(r.left(), r.top(), r.width() // 2, r.height()), "right": QRect(r.center().x(), r.top(), r.width() // 2 + 1, r.height()),
                 "top": QRect(r.left(), r.top(), r.width(), r.height() // 2), "bottom": QRect(r.left(), r.center().y(), r.width(), r.height() // 2 + 1)}[zone]
 
+    SIDE_NAMES = {"top": "up", "bottom": "down", "left": "left", "right": "right"}
+
+    def picture(self, zone):
+        """The button's drawing: icon/drop-cross/ (full: into the tabs; edge-<side>: beside a group; win-edge-<side>: at the window's edge)."""
+        if zone not in self._pictures:
+            if zone == "center":
+                name = "full"
+            elif zone.startswith("edge-"):
+                name = "win-edge-" + self.SIDE_NAMES[zone[5:]]
+            else:
+                name = "edge-" + self.SIDE_NAMES[zone]
+            self._pictures[zone] = icons.picture("drop-cross-" + name, self.SIZE, self.SIZE)
+        return self._pictures[zone]
+
+    _pictures = {}
+
     def paintEvent(self, _e):
         p = QPainter(self)
-        accent = QGuiApplication.palette().highlight().color()
         lit = self.lit()
         if lit is not None:
             p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))               # (the look of a selection box: a dashed white edge, a faint white fill)
@@ -611,18 +626,7 @@ class DropOverlay(QWidget):
             p.setPen(QPen(QColor(255, 255, 255, 255 if on else 0x88), 1))        # (the button is drawn here, not by its icon: #ffffff25 / #ffffff50 under a white edge)
             p.setBrush(QColor(255, 255, 255, 0x50 if on else 0x25))
             p.drawRect(r.adjusted(0, 0, -1, -1))
-            icon = r.adjusted(7, 8, -7, -8)
-            p.setPen(QPen(QColor(110, 110, 130), 1))
-            p.setBrush(QColor(255, 255, 255))
-            p.drawRect(icon)
-            side = zone.replace("edge-", "")
-            half = {"left": QRect(icon.left(), icon.top(), icon.width() // 2, icon.height()),
-                    "right": QRect(icon.center().x(), icon.top(), icon.width() // 2, icon.height()),
-                    "top": QRect(icon.left(), icon.top(), icon.width(), icon.height() // 2),
-                    "bottom": QRect(icon.left(), icon.center().y(), icon.width(), icon.height() // 2)}.get(side, icon)
-            p.setBrush(accent)
-            p.setPen(Qt.NoPen)
-            p.drawRect(half.adjusted(1, 1, 0, 0))
+            p.drawPixmap(r.topLeft(), self.picture(zone))
 
 
 class Panels(QObject):

@@ -9,7 +9,7 @@ time it is opened. A file is written only when it differs. The map is `plan()`:
   icon/{arrow-*,check,partial}.svg        -> kiasecut/look/<name>.svg          (the board's black square dropped)
   icon/project-manager/folder_card*.svg   -> kiasecut/look/glyphs/folder-card*.svg
   icon/media-library-kinds/<kind>.svg     -> kiasecut/look/glyphs/kind-<kind>.svg   (shap: shape)
-  icon/drop-guides/<name>.svg             -> kiasecut/look/glyphs/drop-<name>.svg
+  icon/drop-cross/<name>.svg              -> kiasecut/look/glyphs/drop-cross-<name>.svg
 
 --check writes nothing and exits 1 when something would change.
 """
@@ -47,8 +47,8 @@ def plan(root=ROOT):
     for name in _svgs(os.path.join(icon, "media-library-kinds")):
         out.append((os.path.join(icon, "media-library-kinds", name + ".svg"),
                     os.path.join(glyphs, "kind-" + KIND_RENAMES.get(name, name) + ".svg"), False))
-    for name in _svgs(os.path.join(icon, "drop-guides")):
-        out.append((os.path.join(icon, "drop-guides", name + ".svg"), os.path.join(glyphs, "drop-" + name + ".svg"), False))
+    for name in _svgs(os.path.join(icon, "drop-cross")):
+        out.append((os.path.join(icon, "drop-cross", name + ".svg"), os.path.join(glyphs, "drop-cross-" + name + ".svg"), False))
     return out
 
 

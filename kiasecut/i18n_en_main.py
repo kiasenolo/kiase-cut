@@ -238,4 +238,16 @@ TEXTS = {
     "我的路徑": "My path",
     "把時間軸上選取的路徑片段（鋼筆畫的曲線或線）存進 Library，在任何專案都能用": "Save the path clip selected on the timeline (a curve or line drawn with the pen) to the Library, for any project",
     "讀不到向量圖形：{exc}": "Cannot read the shape: {exc}",
+
+    # -- keyboard shortcuts (shortcuts.py) -----------------------------------------------------------
+    "視窗": "Window",
+    "檢視": "View",
+    "播放／暫停": "Play / pause",
+    "後退一格": "Back one frame",
+    "前進一格": "Forward one frame",
+    "跳到開頭": "Go to start",
+    "跳到結尾": "Go to end",
+    "倒退／減速": "Slower / reverse",
+    "暫停": "Pause",
+    "加速": "Faster",
 }

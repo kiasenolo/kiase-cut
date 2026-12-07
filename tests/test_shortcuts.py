@@ -14,7 +14,12 @@ from PySide6.QtGui import QKeyEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLineEdit, QSpinBox  # noqa: E402
 
-from kiasecut import edit  # noqa: E402
+import json  # noqa: E402
+
+from PySide6.QtGui import QAction, QKeySequence  # noqa: E402
+
+from kiasecut import edit, shortcuts  # noqa: E402
+from kiasecut.i18n import tr  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 from kiasecut.ui.timeline import Timeline  # noqa: E402
 from test_edit import S, clip, proj  # noqa: E402
@@ -206,6 +211,88 @@ class NewShortcutTests(unittest.TestCase):
         self.assertIn(("seek", 30), seen)
         self.assertIn(("marks",), seen)
         self.assertIn(True, seen)
+
+
+FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "shortcut_defaults.json")
+
+
+def written(keys):
+    return sorted(shortcuts.norm(k) for k in keys)
+
+
+class RegistryTests(unittest.TestCase):
+    """The keys before the registry existed (fixtures/shortcut_defaults.json: every key of every menu item and bare-key
+    action of a window made then, with its Qt context) are still the default set."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(FIXTURE, encoding="utf-8") as fh:
+            cls.old = json.load(fh)
+        cls.win = MainWindow()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.win.close()
+
+    def setUp(self):
+        shortcuts.set_changes({})
+
+    def tearDown(self):
+        shortcuts.set_changes({})
+
+    def test_defaults_are_todays_keys(self):
+        old = sorted(shortcuts.norm(k) for _, ks, _c in self.old for k in ks)
+        new = sorted(k for c in shortcuts.COMMANDS for k in c.keys)
+        self.assertEqual(old, new)
+
+    def test_window_binds_todays_keys_and_contexts(self):
+        def seen(actions):
+            return sorted((k.toString(QKeySequence.PortableText), a.shortcutContext().name)
+                          for a in actions for k in a.shortcuts())
+        menus = []
+
+        def walk(menu):
+            for a in menu.actions():
+                if a.menu():
+                    walk(a.menu())
+                else:
+                    menus.append(a)
+        walk(self.win.menuBar())
+        for a in self.win.menuBar().actions():
+            if a.menu():
+                walk(a.menu())
+        actions = {id(a): a for a in menus + self.win.actions()}.values()
+        old = sorted((shortcuts.norm(k), c) for _, ks, c in self.old for k in ks)
+        self.assertEqual(seen(actions), old)
+
+    def test_ids_are_unique_and_every_keyed_menu_item_is_registered(self):
+        self.assertEqual(len({c.id for c in shortcuts.COMMANDS}), len(shortcuts.COMMANDS))
+        for a in self.win.findChildren(QAction):
+            if a.shortcuts() and a.text():
+                self.assertTrue(any(c.keys for c in shortcuts.COMMANDS if tr(c.label) == a.text().replace("&", "")), a.text())
+
+    def test_changing_a_key_reaches_the_menu_and_the_bare_actions(self):
+        def keys_of(label):
+            return {k.toString(QKeySequence.PortableText) for a in self.win.findChildren(QAction)
+                    if a.text().replace("&", "") == label for k in a.shortcuts()}
+        shortcuts.set_changes({"edit.split": ("Ctrl+Alt+B",), "play.toggle": ("Shift+Space",)})
+        self.assertEqual(keys_of(tr("分割")), {"Ctrl+Alt+B"})
+        bare = {k.toString(QKeySequence.PortableText) for a in self.win.actions() for k in a.shortcuts()}
+        self.assertIn("Shift+Space", bare)
+        self.assertNotIn("Space", bare)
+        shortcuts.set_changes({})
+        self.assertEqual(keys_of(tr("分割")), {"Ctrl+B"})
+
+    def test_matches_and_clashes(self):
+        self.assertTrue(shortcuts.matches("edit.split", Qt.Key_B, Qt.ControlModifier))
+        self.assertFalse(shortcuts.matches("edit.split", Qt.Key_B, Qt.NoModifier))
+        self.assertTrue(shortcuts.matches("edit.delete", Qt.Key_Delete, Qt.KeypadModifier))
+        self.assertEqual(shortcuts.clashes("edit.copy", "Ctrl+B"), ["edit.split"])
+        self.assertEqual(shortcuts.clashes("edit.copy", "Ctrl+C"), [])      # (its own)
+
+    def test_changes_equal_to_default_are_dropped(self):
+        shortcuts.set_changes({"edit.split": ("Ctrl+B",), "nonsense": ("A",), "edit.copy": ("garbage key",)})
+        self.assertEqual(shortcuts.changes(), {"edit.copy": ()})
 
 
 if __name__ == "__main__":

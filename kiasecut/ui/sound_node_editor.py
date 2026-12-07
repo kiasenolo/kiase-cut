@@ -29,6 +29,7 @@ from . import inplace
 from .curvefield import CurveField
 from .menukeys import Menu
 from .node_items import Link
+from . import node_style
 from .node_style import GLIDE_SCALE, GRID, HEAD, HIT_R, LINK_W, ROW, SNAP_R, SOCKET_R, ZOOM_MAX, ZOOM_MIN
 from .searchbox import SearchBox
 from .sound_visuals import Dynamics, Response, Spectrum
@@ -275,29 +276,29 @@ class NodeItem(QGraphicsItem):
             p.setBrush(QColor(SOCKET["stereo"]))
             p.drawEllipse(QPointF(12, 12), 7, 7)
             return
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(26, 26, 26, 150 if muted else 245))
-        p.drawRoundedRect(QRectF(0, 0, self.w, self.h), 4, 4)
+        body = QPainterPath()                               # (as the VFX node's: square, the body's grey, the head in the node's colour)
+        body.addRect(QRectF(0, 0, self.w, self.h))
+        p.fillPath(body, QColor(node_style.NODE_BODY))
         head = QPainterPath()
-        head.addRoundedRect(QRectF(0, 0, self.w, HEAD + 4), 4, 4)
-        p.save()
-        p.setClipRect(QRectF(0, 0, self.w, HEAD))
+        head.addRect(QRectF(0, 0, self.w, HEAD))
         colour = QColor(head_color(self.node))
-        if muted:
-            colour.setAlpha(90)
-        p.fillPath(head, colour)
-        p.restore()
+        p.fillPath(head.intersected(body), colour.darker(160) if muted else colour)
+        p.setPen(QPen(QColor(node_style.SELECT) if self.selected_look else QColor("#000000"), 2 if self.selected_look else 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(body)
         if self.editor.probed(self.nid):                   # (heard alone: the chain goes on with this node's sound)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#ffd24a"))
             p.drawEllipse(QPointF(self.w - 10, HEAD / 2), 4.5, 4.5)
-        p.setPen(QColor("#ffffff" if not muted else "#8e8e94"))
+        p.setPen(QColor("#ffffff") if not muted else QColor(255, 255, 255, 110))
         f = p.font()
         f.setPixelSize(12)
+        f.setBold(True)
         p.setFont(f)
         p.drawText(QRectF(8, 0, self.w - 16, HEAD), Qt.AlignVCenter | Qt.AlignLeft,
                    title_text(self.node) + (tr("（停用）") if muted else ""))
         f.setPixelSize(11)
+        f.setBold(False)
         p.setFont(f)
         p.setPen(QColor("#dddddd"))
         for i, ((label, _), at) in enumerate(zip(soundnodes.outputs(self.node), self.out_at)):
@@ -322,9 +323,6 @@ class NodeItem(QGraphicsItem):
             p.drawText(inner, Qt.AlignVCenter | Qt.AlignLeft, row.mark + label)
             p.setPen(QColor("#ffffff"))
             p.drawText(inner, Qt.AlignVCenter | Qt.AlignRight, row.text)
-        p.setPen(outline)
-        p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(QRectF(0, 0, self.w, self.h), 4, 4)
         p.setPen(QPen(QColor(0, 0, 0, 160), 1))
         for row in self.rows:
             if row.dot is not None:
@@ -359,10 +357,10 @@ class FrameItem(QGraphicsItem):
     def paint(self, p, _option, _widget=None):
         c = QColor(self.node.get("color", "#6c696f"))
         fill = QColor(c)
-        fill.setAlpha(46)
+        fill.setAlpha(70)
         p.setBrush(fill)
-        p.setPen(QPen(QColor("#ffffff") if self.selected_look else c, 1.5))
-        p.drawRoundedRect(QRectF(0, 0, self.w, self.h), 6, 6)
+        p.setPen(QPen(QColor(node_style.SELECT) if self.selected_look else c.lighter(130), 2 if self.selected_look else 1))
+        p.drawRect(QRectF(0, 0, self.w, self.h))
         f = p.font()
         f.setPixelSize(14)
         p.setFont(f)

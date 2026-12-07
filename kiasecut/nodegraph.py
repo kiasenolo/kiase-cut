@@ -226,7 +226,7 @@ def move_item(graph, params, nid, sock, delta):
 
 def default_params(graph):
     """{"<node>.<param>": default} of every filter node of the graph, and of the effect's own parameters."""
-    out = {expose_key(x["name"]): copy.deepcopy(x["default"]) for x in exposed(graph)}
+    out = {expose_key(x["name"]): exposed_default(x) for x in exposed(graph)}
     for nid, n in graph["nodes"].items():
         if n["type"] == FILTER:
             out.update({param_key(nid, k): v for k, v in fx.default_params(fx.for_node(n)).items()})
@@ -709,6 +709,13 @@ def exposed(graph):
     return graph.get("exposed") or []
 
 
+def exposed_default(x):
+    """The default of exposed parameter x: a menu's is one of its choices, the first when none was stored or it is gone."""
+    if x["type"] == "menu" and x.get("items"):
+        return x["default"] if x.get("default") in x["items"] else x["items"][0]
+    return copy.deepcopy(x["default"])
+
+
 def gives_params(node, out=""):
     """Whether the link leaving `node` at output `out` is an effect parameter: from a 參數輸入, or from the named rows of the 輸入
     (Blender's Group Input: the picture and the parameters on one node)."""
@@ -1057,7 +1064,7 @@ def virtual_def(e):
         return hit
     params, panels = [], []
     for x in own:                                              # the effect's own parameters first
-        params.append(fx.Param(expose_key(x["name"]), x["type"], copy.deepcopy(x["default"]), x["lo"], x["hi"], x["label"],
+        params.append(fx.Param(expose_key(x["name"]), x["type"], exposed_default(x), x["lo"], x["hi"], x["label"],
                                x.get("items") or ()))
     for nid, mute, d in rows:
         name = f"{d.name}（{nid}）"
@@ -1459,6 +1466,9 @@ def expose(graph, params, src, dst, socket, sources=None):
         value = copy.deepcopy(curves.value(v, 0) if curves.is_animated(v) else v)
     else:
         value = copy.deepcopy(params.pop(key, p.default))
+    if p.type == "menu" and p.items:                    # (a choice of the menu: the first when the value is none of them)
+        p.default = p.items[fx.menu_index(p, p.default)]
+        value = p.items[fx.menu_index(p, value if value in p.items else p.default)]
     graph.setdefault("exposed", []).append({"name": name, "label": label, "type": p.type, "default": copy.deepcopy(p.default),
                                             "lo": p.lo, "hi": p.hi, "items": list(p.items)})
     params[expose_key(name)] = value

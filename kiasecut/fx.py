@@ -674,7 +674,7 @@ def menu_index(p, v):
         return p.items.index(v)
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return min(max(int(round(v)), 0), len(p.items) - 1)
-    return p.items.index(p.default)
+    return p.items.index(p.default) if p.default in p.items else 0          # (no usable default: the first choice)
 
 
 GRADIENT_N = 32                  # most colour stops a gradient parameter has (Blender's colour ramp has as many)

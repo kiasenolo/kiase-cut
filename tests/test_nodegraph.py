@@ -839,6 +839,35 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class MenuDefaultTests(unittest.TestCase):
+    def test_a_menu_without_a_usable_value_or_default_is_its_first_choice(self):
+        p = fx.Param("m", "menu", "B", 0, 2, None, ["A", "B", "C"])
+        self.assertEqual([fx.menu_index(p, v) for v in (None, "", "zzz")], [1, 1, 1])      # (a declared default stays the default)
+        for default in ("", None, "gone"):
+            q = fx.Param("m", "menu", default, 0, 2, None, ["A", "B", "C"])
+            self.assertEqual([fx.menu_index(q, v) for v in (None, "zzz", "C")], [0, 0, 2])
+
+    def test_a_new_node_starts_on_its_menus_first_choice(self):
+        g = ng.new_graph()
+        m = ng.add_node(g, {"type": "filter", "ref": "builtin:nodes/mix"}, 0, 0)
+        params = ng.default_params(g)
+        q = next(q for q in fx.for_node(g["nodes"][m]).params if q.type == "menu" and q.name == "data_type")
+        self.assertEqual(params[ng.param_key(m, q.name)], q.items[0])
+
+    def test_an_exposed_menu_starts_on_its_first_choice_and_loads_so(self):
+        g = ng.new_graph()
+        m = ng.add_node(g, {"type": "filter", "ref": "builtin:nodes/mix"}, 0, 0)
+        src = ng.add_node(g, {"type": ng.PARAMS}, 0, 0)
+        params = {}
+        name = ng.expose(g, params, src, m, ng.PARAM + "blend")
+        items = g["exposed"][0]["items"]
+        self.assertEqual(params[ng.expose_key(name)], items[0])
+        g["exposed"][0]["default"] = ""                                 # (a graph saved with none, or a choice that is gone)
+        self.assertEqual(ng.default_params(g)[ng.expose_key(name)], items[0])
+        g["exposed"][0].pop("default")
+        self.assertEqual(ng.default_params(g)[ng.expose_key(name)], items[0])
+
+
 class GroupTests(unittest.TestCase):
     def build(self):
         g = ng.new_graph()

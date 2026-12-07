@@ -25,12 +25,12 @@ import datetime
 import os
 
 from PySide6.QtCore import QFile, QSettings, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListView, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSizePolicy, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import theme
+from .. import shortcuts, theme
 from .. import thumbnail, workspace
 from ..i18n import N_, tr
 from . import ask, inplace
@@ -151,9 +151,10 @@ class Cards(QListWidget):
 
 
 class ProjectManager(QDialog):
-    def __init__(self, parent, location, recent=(), current=None, close_current=None):
+    def __init__(self, parent, location, recent=(), current=None, close_current=None, open_settings=None):
         """current: the project open in the editor (it is not deleted, moved or renamed here). close_current: given while
-        the editor has a project open, closes it; returns whether it did (關閉目前專案)."""
+        the editor has a project open, closes it; returns whether it did (關閉目前專案). open_settings: given a parent
+        window, opens the settings over it (設定…, and its key)."""
         super().__init__(parent)
         self.setWindowTitle(tr("專案管理器"))
         self.resize(900, 620)
@@ -237,7 +238,15 @@ class ProjectManager(QDialog):
         self.open_btn.clicked.connect(lambda: self.list.currentItem() and self._activated(self.list.currentItem()))
         close = QPushButton(tr("關閉"))
         close.clicked.connect(self.reject)
-        for b in (new, folder, browse, self.close_btn):
+        self.settings_btn = QPushButton(tr("設定…"))
+        self.settings_btn.setVisible(open_settings is not None)
+        if open_settings is not None:
+            act = QAction(self.settings_btn)                # (the key of 設定… works here too)
+            act.triggered.connect(lambda: open_settings(self))
+            self.addAction(act)
+            shortcuts.bind("file.settings", act)
+            self.settings_btn.clicked.connect(act.trigger)
+        for b in (new, folder, browse, self.close_btn, self.settings_btn):
             bottom.addWidget(b)
         bottom.addStretch(1)
         bottom.addWidget(self.open_btn)

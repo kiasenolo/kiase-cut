@@ -304,3 +304,18 @@ class FolderTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SettingsButtonTests(Base):
+    def test_button_and_key_open_the_settings_over_the_manager(self):
+        pm = ProjectManager(None, self.home)
+        self.assertTrue(pm.settings_btn.isHidden())              # (nothing to open them with)
+        seen = []
+        pm = ProjectManager(None, self.home, open_settings=seen.append)
+        self.assertFalse(pm.settings_btn.isHidden())
+        pm.settings_btn.click()
+        self.assertEqual(seen, [pm])
+        act = [a for a in pm.actions() if a.shortcuts()][0]
+        self.assertEqual(act.shortcut().toString(), "Ctrl+,")
+        act.trigger()
+        self.assertEqual(seen, [pm, pm])

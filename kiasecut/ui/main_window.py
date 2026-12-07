@@ -2190,7 +2190,8 @@ class MainWindow(QMainWindow):
         """Every project with its thumbnail; open one, or start / find another."""
         while True:
             dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path,
-                                 close_current=self.close_project_from_manager if self.proj else None)
+                                 close_current=self.close_project_from_manager if self.proj else None,
+                                 open_settings=self.open_settings)
             dlg.show()
             splash.finish(dlg)
             accepted = dlg.exec() == QDialog.Accepted
@@ -7690,8 +7691,9 @@ class MainWindow(QMainWindow):
     def snap_default(self):
         return str(self.settings().value("snap_default", True)).lower() not in ("false", "0")
 
-    def open_settings(self):
-        dlg = SettingsDialog(self, self.ulib.root if self.ulib else self.library_root(), self.default_library_root(),
+    def open_settings(self, over=None):
+        """The settings; over: the window to open them over (the project manager), else this one."""
+        dlg = SettingsDialog(over if isinstance(over, QWidget) else self, self.ulib.root if self.ulib else self.library_root(), self.default_library_root(),
                              self.default_location(), self.autosave_min(), gpu.enabled, self.autosave_limit(),
                              self.autosave_dir or self.autosave_folder(),
                              self.cache_mode(), self.cache_custom(), self.default_cache_base(),

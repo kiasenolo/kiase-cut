@@ -302,6 +302,20 @@ class SheetTests(unittest.TestCase):
         self.ks._apply_bezier()
         self.assertNotEqual(self.ks.hint.text(), "")
 
+    def test_the_colours_follow_the_theme(self):
+        from kiasecut import theme
+        from PySide6.QtGui import QColor
+        self.sh.set_only_animated(False)
+        before = self.sh.viewport().grab().toImage()
+        was = theme.current()
+        try:
+            theme.use({"panel": "#204060", "accent": "#ff00ff"})
+            after = self.sh.viewport().grab().toImage()
+            self.assertEqual(QColor(after.pixel(NAME_W + 5, 300)).name(), "#204060")
+            self.assertNotEqual(QColor(before.pixel(NAME_W + 5, 300)).name(), "#204060")
+        finally:
+            theme.use(was if isinstance(was, dict) else {})
+
     def test_paints_and_scrolls(self):
         self.sh.set_only_animated(False)
         self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())

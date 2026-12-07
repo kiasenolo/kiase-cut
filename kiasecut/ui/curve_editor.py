@@ -437,18 +437,18 @@ class CurveCanvas(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#0d0d0d"))
+        p.fillRect(self.rect(), theme.q("window"))
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
         p.setFont(QFont("Segoe UI", 8))
         area = QRectF(self.L, self.T, w - self.L - self.R, h - self.T - self.B)
-        p.fillRect(area, QColor("#1f1f24"))
+        p.fillRect(area, theme.q("panel"))
         # outside the clip
         for a, b in ((self.t0, 0), (self.duration, self.t1)):
             if b > a:
                 xa, xb = max(self.x(a), self.L), min(self.x(b), w - self.R)
                 if xb > xa:
-                    p.fillRect(QRectF(xa, self.T, xb - xa, area.height()), QColor("#141417"))
+                    p.fillRect(QRectF(xa, self.T, xb - xa, area.height()), theme.q("ne_canvas"))
         # value grid
         lo, hi = self.vrange
         if self.lanes:
@@ -467,9 +467,9 @@ class CurveCanvas(QWidget):
         for v, label in grid:
             yy = self.y(v)
             if self.T <= yy <= h - self.B:
-                p.setPen(QColor("#2c2c33"))
+                p.setPen(theme.q("border"))
                 p.drawLine(QPointF(self.L, yy), QPointF(w - self.R, yy))
-                p.setPen(QColor("#8a8a90"))
+                p.setPen(theme.q("text_muted"))
                 p.drawText(QRectF(0, yy - 8, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, label)
         # time ruler
         span = (self.t1 - self.t0) / US
@@ -478,9 +478,9 @@ class CurveCanvas(QWidget):
         t = math.ceil(self.t0 / US / ts) * ts
         while t * US <= self.t1:
             xx = self.x(t * US)
-            p.setPen(QColor("#2c2c33"))
+            p.setPen(theme.q("border"))
             p.drawLine(QPointF(xx, self.T), QPointF(xx, h - self.B))
-            p.setPen(QColor("#8a8a90"))
+            p.setPen(theme.q("text_muted"))
             p.drawText(QPointF(xx + 2, h - 6), self.x_label(t))
             t += ts
         p.save()
@@ -498,7 +498,7 @@ class CurveCanvas(QWidget):
         else:
             self._paint_curves(p, None)
         if self.band is not None:
-            p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
+            p.setPen(QPen(theme.q("tl_guide"), 1, Qt.DashLine))
             p.setBrush(QColor(255, 255, 255, 35))
             p.drawRect(self.band)
         # playhead
@@ -507,10 +507,10 @@ class CurveCanvas(QWidget):
             p.drawLine(QPointF(self.x(self.t), self.T), QPointF(self.x(self.t), h - self.B))
         p.restore()
         if not self.curves:
-            p.setPen(QColor("#9a9aa0"))
+            p.setPen(theme.q("text_muted"))
             p.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, tr("在上方勾選要顯示的參數"))
         elif not any(c["keys"] for c in self.curves):
-            p.setPen(QColor("#9a9aa0"))
+            p.setPen(theme.q("text_muted"))
             p.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, tr("沒有關鍵幀：在曲線區雙擊，或按「在播放頭新增」"))
 
     def _paint_curves(self, p, only):
@@ -528,9 +528,9 @@ class CurveCanvas(QWidget):
                 continue
             kp = self.key_point(ci, i)
             for _side, hp in self._handle_points(ci, i):
-                p.setPen(QPen(theme.q("warning"), 1))
+                p.setPen(QPen(theme.q("accent"), 1))
                 p.drawLine(kp, hp)
-                p.setBrush(theme.q("warning"))
+                p.setBrush(theme.q("accent"))
                 p.drawEllipse(hp, 4.5, 4.5)
         r = 6
         for ci, c in enumerate(self.curves):
@@ -548,12 +548,12 @@ class CurveCanvas(QWidget):
             for i in range(len(c["keys"])):
                 pt = self.key_point(ci, i)
                 on = (ci, i) in self.sel
-                p.setPen(QPen(QColor("#ffffff") if on else QColor(c["pen"]), 1.5))
-                p.setBrush(theme.q("warning") if on else QColor("#26262b"))
+                p.setPen(QPen(theme.q("text") if on else QColor(c["pen"]), 1.5))
+                p.setBrush(theme.q("accent") if on else theme.q("raised"))
                 p.drawPolygon(QPolygonF([pt + QPointF(0, -r), pt + QPointF(r, 0), pt + QPointF(0, r), pt + QPointF(-r, 0)]))
                 if i in self.linked.get(ci, ()):            # changes with other clips' keys (批量)
                     q = r + 4
-                    p.setPen(QPen(QColor("#5ad6ff"), 1.5))
+                    p.setPen(QPen(theme.q("info"), 1.5))
                     p.setBrush(Qt.NoBrush)
                     p.drawPolygon(QPolygonF([pt + QPointF(0, -q), pt + QPointF(q, 0), pt + QPointF(0, q),
                                              pt + QPointF(-q, 0)]))
@@ -568,19 +568,19 @@ class CurveCanvas(QWidget):
                 continue
             p.save()
             p.setClipRect(area)
-            p.fillRect(QRectF(self.L, top, area.width(), vh), QColor("#1f1f24"))
+            p.fillRect(QRectF(self.L, top, area.width(), vh), theme.q("panel"))
             lo, hi = self.ranges[ci] if ci < len(self.ranges) else (0.0, 1.0)
             for frac in (0.0, 1.0):
                 yy = self.y(frac, ci)
-                p.setPen(QColor("#33333a"))
+                p.setPen(theme.q("border"))
                 p.drawLine(QPointF(self.L, yy), QPointF(w - self.R, yy))
                 if not c["color"] and top - 4 <= yy <= top + vh + 4:
-                    p.setPen(QColor("#8a8a90"))
+                    p.setPen(theme.q("text_muted"))
                     p.drawText(QRectF(0, yy - 8, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter,
                                f"{(lo + frac * (hi - lo)) * c['factor']:.4g}")
             p.setPen(QColor(c["pen"]))
             p.drawText(QRectF(self.L + 6, top + 2, area.width() - 12, 16), Qt.AlignLeft | Qt.AlignVCenter, c["label"])
-            p.setPen(QPen(QColor("#4a4a52"), 1))
+            p.setPen(QPen(theme.q("frame"), 1))
             p.drawLine(QPointF(self.L, top + bh - 0.5), QPointF(w - self.R, top + bh - 0.5))
             p.restore()
 
@@ -593,21 +593,21 @@ class CurveCanvas(QWidget):
                 continue
             p.save()
             p.setClipRect(area.intersected(QRectF(self.L, top, area.width(), sh)))
-            p.fillRect(QRectF(self.L, top, area.width(), sh), QColor("#18181c"))
+            p.fillRect(QRectF(self.L, top, area.width(), sh), theme.q("panel_alt"))
             if sp is not None:
                 path, lo, hi, zero = sp
-                p.setPen(QColor("#4a4a52"))
+                p.setPen(theme.q("frame"))
                 p.drawLine(QPointF(self.L, zero), QPointF(w - self.R, zero))
                 p.setPen(QPen(QColor(self.curves[ci]["pen"]), 1.5))
                 p.drawPath(path)
-                p.setPen(QColor("#8a8a90"))
+                p.setPen(theme.q("text_muted"))
                 p.drawText(QRectF(0, top, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{hi:.3g}")
                 p.drawText(QRectF(0, top + sh - 16, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{lo:.3g}")
             for hci, _i, _side, kx, hp in self._speed_points():
                 if hci == ci:
-                    p.setPen(QPen(theme.q("warning"), 1))
+                    p.setPen(QPen(theme.q("accent"), 1))
                     p.drawLine(QPointF(kx, hp.y()), hp)
-                    p.setBrush(theme.q("warning"))
+                    p.setBrush(theme.q("accent"))
                     p.drawEllipse(hp, 4.5, 4.5)
             p.restore()
 
@@ -1146,7 +1146,7 @@ class CurveEditor(QWidget):
         self.typing = False                 # a value is being typed (set, not moved, on 批量's keys)
         self.batch = QCheckBox(tr("一起修改"))
         self.batch.setChecked(True)
-        self.batch.setStyleSheet("QCheckBox { color: #5ad6ff; }")
+        self.batch.setStyleSheet(theme.sheet("QCheckBox { color: @info; }"))
         self.batch.toggled.connect(lambda _on: self._show_links())
         self.batch.hide()
         top.addWidget(self.batch)
@@ -1222,7 +1222,7 @@ class CurveEditor(QWidget):
         lay.addWidget(ToolbarScroll(acts))
         self.hint = QLabel("")
         self.hint.setWordWrap(True)
-        self.hint.setStyleSheet("color: #9a9aa0;")
+        self.hint.setStyleSheet(theme.sheet("color: @text_muted;"))
         lay.addWidget(self.hint)
         self.clip = None
         self.fps = 60.0
@@ -1292,7 +1292,7 @@ class CurveEditor(QWidget):
                 it.setForeground(QColor(CURVE_COLORS[slot % len(CURVE_COLORS)]))
                 slot += 1
             else:
-                it.setForeground(QColor("#ffffff"))
+                it.setForeground(theme.q("text"))
         self.params.blockSignals(False)
 
     def _ticked(self, it):
@@ -1468,7 +1468,7 @@ class CurveEditor(QWidget):
         w = size - 2 * m
         path = QPainterPath(QPointF(m, m + w))
         path.cubicTo(m + spec[0] * w, m + (1 - spec[1]) * w, m + spec[2] * w, m + (1 - spec[3]) * w, m + w, m)
-        p.setPen(QPen(QColor("#9a9aa0"), 1))
+        p.setPen(QPen(theme.q("text_muted"), 1))
         p.drawRect(QRectF(m, m, w, w))
         p.setPen(QPen(QColor("#2fd6c8"), 2))
         p.drawPath(path)

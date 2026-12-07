@@ -239,7 +239,7 @@ class SheetCanvas(QAbstractScrollArea):
     def paintEvent(self, _):
         p = QPainter(self.viewport())
         w, h = self.viewport().width(), self.viewport().height()
-        p.fillRect(self.viewport().rect(), QColor("#1b1b1f"))
+        p.fillRect(self.viewport().rect(), theme.q("panel"))
         p.setRenderHint(QPainter.Antialiasing)
         p.setFont(QFont("Segoe UI", 9))
         area = QRectF(NAME_W, RULER_H, w - NAME_W, h - RULER_H)
@@ -248,7 +248,7 @@ class SheetCanvas(QAbstractScrollArea):
             if b > a:
                 xa, xb = max(self.x(a), NAME_W), min(self.x(b), w)
                 if xb > xa:
-                    p.fillRect(QRectF(xa, RULER_H, xb - xa, h - RULER_H), QColor("#141417"))
+                    p.fillRect(QRectF(xa, RULER_H, xb - xa, h - RULER_H), theme.q("window"))
         p.save()
         p.setClipRect(QRectF(0, RULER_H, w, h - RULER_H))
         for n, it in enumerate(self.items):
@@ -259,28 +259,28 @@ class SheetCanvas(QAbstractScrollArea):
                 self._paint_graph(p, n, y, w)
                 continue
             if it[0] == "head":
-                p.fillRect(QRectF(0, y, w, ROW_H), QColor("#26262c"))
-                p.setPen(QColor("#d8d8dc"))
+                p.fillRect(QRectF(0, y, w, ROW_H), theme.q("tl_header"))
+                p.setPen(theme.q("text"))
                 p.drawText(QRectF(10, y, NAME_W - 14, ROW_H), Qt.AlignLeft | Qt.AlignVCenter,
                            ("▸ " if it[1] in self.collapsed else "▾ ") + it[2])
                 continue
             ri = it[1]
             r = self.rows[ri]
             on = (r["g"], r["k"]) in self.pick
-            p.fillRect(QRectF(0, y, w, ROW_H), QColor("#2c2c34") if on else (QColor("#202025") if n % 2 else QColor("#1b1b1f")))
-            p.setPen(QColor("#2a2a30"))
+            p.fillRect(QRectF(0, y, w, ROW_H), theme.q("tl_header_sel") if on else (theme.q("panel_alt") if n % 2 else theme.q("panel")))
+            p.setPen(theme.q("border"))
             p.drawLine(QPointF(0, y + ROW_H - 0.5), QPointF(w, y + ROW_H - 0.5))
             col = QColor(CURVE_COLORS[ri % len(CURVE_COLORS)])
             p.setPen(Qt.NoPen)
             p.setBrush(col)
             p.drawEllipse(QPointF(16, y + ROW_H / 2), 4.5, 4.5)
-            p.setPen(QColor("#e6e6e9") if r["keys"] else QColor("#9a9aa0"))
+            p.setPen(theme.q("text") if r["keys"] else theme.q("text_muted"))
             names = self._buttons(n)
             p.drawText(QRectF(28, y, names["graph"].left() - 32, ROW_H), Qt.AlignLeft | Qt.AlignVCenter,
                        p.fontMetrics().elidedText(r["label"], Qt.ElideRight, int(names["graph"].left() - 34)))
             for name, text in (("graph", "∿"), ("prev", "◀"), ("key", "◆"), ("next", "▶"), ("reset", "↺")):
                 lit = name == "key" and self._key_here(r) is not None or name == "graph" and (r["g"], r["k"]) in self.expanded
-                p.setPen(theme.q("warning") if lit else QColor("#b8b8be"))
+                p.setPen(theme.q("accent") if lit else theme.q("text_muted"))
                 p.drawText(names[name], Qt.AlignCenter, text)
         # keys
         p.setClipRect(QRectF(NAME_W, RULER_H, w - NAME_W, h - RULER_H))
@@ -298,17 +298,17 @@ class SheetCanvas(QAbstractScrollArea):
                 if pt.x() < NAME_W - rr or pt.x() > w + rr:
                     continue
                 on = (ri, i) in self.sel
-                p.setPen(QPen(QColor("#ffffff") if on else QColor("#9a9aa0"), 1.5))
-                p.setBrush(theme.q("warning") if on else QColor("#3a3a42"))
+                p.setPen(QPen(theme.q("text") if on else theme.q("text_muted"), 1.5))
+                p.setBrush(theme.q("accent") if on else theme.q("tl_header_sel"))
                 p.drawPolygon(QPolygonF([pt + QPointF(0, -rr), pt + QPointF(rr, 0), pt + QPointF(0, rr), pt + QPointF(-rr, 0)]))
                 if i in self.linked.get((r["g"], r["k"]), ()):              # changes with other clips' keys (批量)
                     q = rr + 4
-                    p.setPen(QPen(QColor("#5ad6ff"), 1.5))
+                    p.setPen(QPen(theme.q("info"), 1.5))
                     p.setBrush(Qt.NoBrush)
                     p.drawPolygon(QPolygonF([pt + QPointF(0, -q), pt + QPointF(q, 0), pt + QPointF(0, q), pt + QPointF(-q, 0)]))
         if self.drag is not None and self.drag["kind"] == "scale":
             d = self.drag
-            p.setPen(QPen(QColor("#5ad6ff"), 1, Qt.DashLine))
+            p.setPen(QPen(theme.q("marker"), 1, Qt.DashLine))
             p.drawLine(QPointF(self.x(d["pivot"]), RULER_H), QPointF(self.x(d["pivot"]), h))
             p.setBrush(Qt.NoBrush)
             for (ri, i), t in (d["times"] or d["orig"]).items():
@@ -316,37 +316,37 @@ class SheetCanvas(QAbstractScrollArea):
                 if kp is None:
                     continue
                 pt = QPointF(self.x(t), kp.y())
-                p.setPen(QPen(theme.q("warning"), 1.5))
+                p.setPen(QPen(theme.q("accent"), 1.5))
                 p.drawPolygon(QPolygonF([pt + QPointF(0, -rr), pt + QPointF(rr, 0), pt + QPointF(0, rr), pt + QPointF(-rr, 0)]))
         if self.guide is not None:
-            p.setPen(QPen(QColor("#5ad6ff"), 1, Qt.DashLine))
+            p.setPen(QPen(theme.q("marker"), 1, Qt.DashLine))
             p.drawLine(QPointF(self.x(self.guide), RULER_H), QPointF(self.x(self.guide), h))
         if self.band is not None:
-            p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
+            p.setPen(QPen(theme.q("tl_guide"), 1, Qt.DashLine))
             p.setBrush(QColor(255, 255, 255, 35))
             p.drawRect(self.band)
         p.restore()
         # ruler and playhead
-        p.fillRect(QRectF(0, 0, w, RULER_H), QColor("#26262c"))
+        p.fillRect(QRectF(0, 0, w, RULER_H), theme.q("tl_ruler"))
         span = (self.t1 - self.t0) / US
         ts = next((s for s in (1 / 60, 1 / 30, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 300) if span / s <= 8), 600)
         t = math.ceil(self.t0 / US / ts) * ts
         while t * US <= self.t1:
             xx = self.x(t * US)
             if xx >= NAME_W:
-                p.setPen(QColor("#2c2c33"))
+                p.setPen(theme.q("border"))
                 p.drawLine(QPointF(xx, RULER_H), QPointF(xx, h))
-                p.setPen(QColor("#8a8a90"))
+                p.setPen(theme.q("text_muted"))
                 p.drawText(QPointF(xx + 3, RULER_H - 8), f"{t:.3g}s")
             t += ts
-        p.fillRect(QRectF(0, 0, NAME_W, RULER_H), QColor("#26262c"))
+        p.fillRect(QRectF(0, 0, NAME_W, RULER_H), theme.q("tl_ruler"))
         if self.t0 <= self.t <= self.t1:
             xx = self.x(self.t)
             if xx >= NAME_W:
                 p.setPen(QPen(theme.q("danger"), 1.5))
                 p.drawLine(QPointF(xx, 0), QPointF(xx, h))
         if not self.items:
-            p.setPen(QColor("#9a9aa0"))
+            p.setPen(theme.q("text_muted"))
             p.drawText(QRectF(0, RULER_H, w, h - RULER_H), Qt.AlignCenter | Qt.TextWordWrap,
                        tr("選取一個片段") if self.clip is None else tr("沒有關鍵幀"))
 
@@ -355,10 +355,10 @@ class SheetCanvas(QAbstractScrollArea):
         ri = self.items[n][1]
         r = self.rows[ri]
         lo, hi = self.gr[ri]
-        p.fillRect(QRectF(0, y, w, self.graph_h), QColor("#16161a"))
-        p.setPen(QColor("#2a2a30"))
+        p.fillRect(QRectF(0, y, w, self.graph_h), theme.q("ne_canvas"))
+        p.setPen(theme.q("border"))
         p.drawLine(QPointF(0, y + self.graph_h - 0.5), QPointF(w, y + self.graph_h - 0.5))
-        p.setPen(QColor("#8a8a90"))
+        p.setPen(theme.q("text_muted"))
         for v, al in ((hi, Qt.AlignTop), (lo, Qt.AlignBottom)):
             p.drawText(QRectF(0, y + 4, NAME_W - 8, self.graph_h - 8), Qt.AlignRight | al, f"{v * r['factor']:.4g}")
         p.save()
@@ -380,15 +380,15 @@ class SheetCanvas(QAbstractScrollArea):
             if (ri, i) in self.sel:
                 for _side, dt, dv in self._ghandles(ri, i):
                     hp = QPointF(self.x(r["keys"][i][0] + dt), self.gy(ri, n, r["keys"][i][1] + dv))
-                    p.setPen(QPen(theme.q("warning"), 1))
+                    p.setPen(QPen(theme.q("accent"), 1))
                     p.drawLine(kp, hp)
-                    p.setBrush(theme.q("warning"))
+                    p.setBrush(theme.q("accent"))
                     p.drawEllipse(hp, 4.5, 4.5)
         for i in range(len(r["keys"])):
             kp = QPointF(self.x(r["keys"][i][0]), self.gy(ri, n, r["keys"][i][1]))
             on = (ri, i) in self.sel
-            p.setPen(QPen(QColor("#ffffff") if on else col, 1.5))
-            p.setBrush(theme.q("warning") if on else QColor("#26262b"))
+            p.setPen(QPen(theme.q("text") if on else col, 1.5))
+            p.setBrush(theme.q("accent") if on else theme.q("raised"))
             p.drawPolygon(QPolygonF([kp + QPointF(0, -rr), kp + QPointF(rr, 0), kp + QPointF(0, rr), kp + QPointF(-rr, 0)]))
         p.restore()
 
@@ -1032,7 +1032,7 @@ class KeySheet(QWidget):
         top.addWidget(self.only)
         top.addWidget(self.magnet)
         self.batch = QCheckBox()
-        self.batch.setStyleSheet("QCheckBox { color: #5ad6ff; }")
+        self.batch.setStyleSheet(theme.sheet("QCheckBox { color: @info; }"))
         self.batch.hide()
         top.addWidget(self.batch)
         top.addStretch()
@@ -1073,7 +1073,7 @@ class KeySheet(QWidget):
         prow.addWidget(mine)
         bb.addWidget(ToolbarScroll(prow))
         self.hint = QLabel("")
-        self.hint.setStyleSheet("color: #9a9aa0;")
+        self.hint.setStyleSheet(theme.sheet("color: @text_muted;"))
         bb.addWidget(self.hint)
         outer.addWidget(self.bezier_bar)
         self.sheet = SheetCanvas()

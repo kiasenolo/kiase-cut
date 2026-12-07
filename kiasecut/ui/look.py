@@ -77,6 +77,7 @@ QLabel#crumb { color: @text; font-weight: 600; }
 QWidget#bar { background: @bar; border-top: 1px solid @line; border-bottom: 1px solid @line; }
 QTabWidget::pane { border: none; border-top: 1px solid @line; }
 QWidget#docktitle { background: @chrome; border-bottom: 1px solid @line; }
+QFrame#floatpane { background: @chrome; border: 1px solid @handle; }
 QMainWindow::separator { background: @line; width: @SASHpx; height: @SASHpx; }
 QMainWindow::separator:hover { background: @handle; }
 QTabBar#layouts { background: transparent; }

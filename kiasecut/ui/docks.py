@@ -15,19 +15,21 @@ effect's 編輯位置 / 編輯遮罩 in the 效果 panel works while it is the o
 (set_usable): one the selection has no use for says so (its NOTES) instead of going away.
 A panel closed on purpose (its X, or the 視窗 menu) stays closed.
 """
+import json
 import sys
 
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QMouseEvent, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QDockWidget, QHBoxLayout, QLabel, QMainWindow, QPushButton,
-                               QStackedWidget, QTabBar, QTabWidget, QWidget)
+from PySide6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
+                               QStackedWidget, QTabBar, QTabWidget, QVBoxLayout, QWidget)
 
 from ..i18n import N_, tr
 from . import appevents, escapekey, icons
 from .menukeys import Menu
 
 STATE_VERSION = 1
+PANES = b"\x00KCPANES\x00"                # (in a stored layout: after Qt's state of the window, the floating panes)
 LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
 SIDE = ("inspector", "effects", "mask", "beats", "subtitles", "curves", "rack")
 WITH_TIMELINE = ("nodes", "keysheet")                  # side panels that sit with the timeline: they want room
@@ -115,7 +117,8 @@ class TabButtons(QWidget):
     def place(self):
         bar = self.bar
         last = bar.tabRect(bar.count() - 1) if bar.count() else None
-        room = last is not None and last.right() + 6 < bar.width() - self.width()
+        front = self.grip.front(bar)
+        room = last is not None and last.right() + 6 < bar.width() - self.width() and front is not None and front.pane is None
         self.setVisible(bool(room))
         self.move(bar.width() - self.width(), max(0, (bar.height() - self.height()) // 2))
         self.raise_()
@@ -134,6 +137,8 @@ class DropOverlay(QWidget):
         self.setAttribute(Qt.WA_NoSystemBackground)
         self.setGeometry(win.rect())
         self.rects = {}
+        self.pane_rects = {}
+        self.panes = []
         self.target = None                    # the panel under the pointer
         self.docks = []                       # the panels that can be dropped on
         self.bound = QRect()                  # all of them together
@@ -143,9 +148,10 @@ class DropOverlay(QWidget):
     def rect_of(self, dock):
         return self.rects[dock]
 
-    def setup(self, docks):
+    def setup(self, docks, panes=()):
         self.setGeometry(self.parentWidget().rect())
         self.docks = list(docks)
+        self.panes = list(panes)
         self.refresh()
         self.target = self.hover = None
 
@@ -161,6 +167,10 @@ class DropOverlay(QWidget):
         self.bound = QRect()
         for r in self.rects.values():
             self.bound = self.bound.united(r)
+        self.pane_rects = {}                  # (the floating panes, topmost last: what is dropped on one joins its tabs)
+        for pn in self.panes:
+            if pn.isVisible():
+                self.pane_rects[pn] = pn.geometry()
 
     def cross(self, r):
         """(zone, rect) of the five buttons centred in r."""
@@ -182,6 +192,9 @@ class DropOverlay(QWidget):
     def dock_at(self, p):
         return next((d for d, r in self.rects.items() if r.contains(p)), None)
 
+    def pane_at(self, p):
+        return next((pn for pn, r in reversed(list(self.pane_rects.items())) if r.contains(p)), None)
+
     def edge_dock(self, side):
         """The panel at the middle of that edge of the window."""
         b = self.bound
@@ -192,16 +205,24 @@ class DropOverlay(QWidget):
     def update_pointer(self, p):
         """The pointer (in the window) moved to p: the target panel and the button it is on."""
         self.refresh()
-        self.target = self.dock_at(p)
+        self.target = self.pane_at(p) or self.dock_at(p)
         self.hover = None
         for side, r in self.edges().items():
-            if r.contains(p):
+            if r.contains(p) and self.pane_at(p) is None:
                 self.hover = ("edge-" + side, self.edge_dock(side))
         if self.target is not None and self.hover is None:
-            for zone, r in self.cross(self.rect_of(self.target)).items():
+            for zone, r in self.cross_of(self.target).items():
                 if r.contains(p):
                     self.hover = (zone, self.target)
         self.update()
+
+    def rect_any(self, target):
+        return self.pane_rects[target] if target in self.pane_rects else self.rects[target]
+
+    def cross_of(self, target):
+        """The buttons of the panel or floating pane under the pointer (a pane only takes tabs)."""
+        c = self.cross(self.rect_any(target))
+        return {"center": c["center"]} if target in self.pane_rects else c
 
     def lit(self):
         """The rectangle the hovered button stands for."""
@@ -212,7 +233,7 @@ class DropOverlay(QWidget):
             b, side = self.bound, zone[5:]
             return {"left": QRect(b.left(), b.top(), b.width() // 4, b.height()), "right": QRect(b.right() - b.width() // 4, b.top(), b.width() // 4 + 1, b.height()),
                     "top": QRect(b.left(), b.top(), b.width(), b.height() // 4), "bottom": QRect(b.left(), b.bottom() - b.height() // 4, b.width(), b.height() // 4 + 1)}[side]
-        r = self.rect_of(d)
+        r = self.rect_any(d)
         return {"center": r, "left": QRect(r.left(), r.top(), r.width() // 2, r.height()), "right": QRect(r.center().x(), r.top(), r.width() // 2 + 1, r.height()),
                 "top": QRect(r.left(), r.top(), r.width(), r.height() // 2), "bottom": QRect(r.left(), r.center().y(), r.width(), r.height() // 2 + 1)}[zone]
 
@@ -228,7 +249,7 @@ class DropOverlay(QWidget):
             p.drawRect(lit.adjusted(1, 1, -1, -1))
         buttons = [("edge-" + s, r) for s, r in self.edges().items()]
         if self.target is not None:
-            buttons += list(self.cross(self.rect_of(self.target)).items())
+            buttons += list(self.cross_of(self.target).items())
         for zone, r in buttons:
             on = self.hover is not None and self.hover[0] == zone and (zone.startswith("edge-") or self.hover[1] is self.target)
             p.setPen(QPen(QColor(120, 120, 120), 1))
@@ -254,6 +275,159 @@ class Blank(QWidget):
 
     def sizeHint(self):
         return QSize(0, 1)
+
+
+class PaneTitle(QWidget):
+    """The title bar of a floating pane: its name, 放回 (dock back), close; dragged, it moves the pane."""
+
+    def __init__(self, pane):
+        super().__init__(pane)
+        self.pane = pane
+        self.setObjectName("docktitle")
+        self.setAttribute(Qt.WA_StyledBackground)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 1, 2, 1)
+        lay.setSpacing(0)
+        self.label = QLabel()
+        self.label.setObjectName("title")
+        lay.addWidget(self.label)
+        lay.addStretch()
+        self.buttons = {}
+        for name, tip, fn in (("float", N_("浮動視窗 / 放回主視窗（也可以雙擊標題）"), pane.dock_back), ("close", N_("關閉（視窗選單可以再打開）"), pane.close_front)):
+            b = self.buttons[name] = QPushButton()
+            b.setObjectName("tool")
+            b.setIcon(icons.icon(name))
+            b.setIconSize(QSize(12, 12))
+            b.setFixedSize(18, 18)
+            b.setToolTip(tr(tip))
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(fn)
+            lay.addWidget(b)
+        self.press = None
+        self.custom = False
+
+    def sizeHint(self):
+        return QSize(80, 20)
+
+    def minimumSizeHint(self):
+        return QSize(40, 20)
+
+    def mousePressEvent(self, e):
+        self.press = e.position().toPoint() if e.button() == Qt.LeftButton else None
+        self.pane.raise_()
+
+    def mouseMoveEvent(self, e):
+        if self.custom:
+            self.pane.panels.drag_event(self, e)
+        elif self.press is not None and e.buttons() & Qt.LeftButton \
+                and (e.position().toPoint() - self.press).manhattanLength() > QApplication.startDragDistance():
+            self.custom = self.pane.panels.begin_pane_drag(self.pane, self, e)
+
+    def mouseReleaseEvent(self, e):
+        if self.custom:
+            self.custom = False
+            self.pane.panels.drag_event(self, e)
+        self.press = None
+
+    def mouseDoubleClickEvent(self, e):
+        self.pane.dock_back()
+
+
+class FloatPane(QFrame):
+    """A group of panels floating over the main window: its own title bar and a window of docks inside (so they take tabs by
+    themselves). Not a window of the system: under Wayland those cannot be placed, dragged onto each other or told apart by the
+    pointer. It is dragged by its title bar or its tab bar's empty part, resized by its edges, and what is dropped on it joins its tabs."""
+    EDGE = 5
+    MIN = QSize(180, 120)
+
+    def __init__(self, panels):
+        super().__init__(panels.win)
+        self.panels = panels
+        self.setObjectName("floatpane")
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setMouseTracking(True)
+        self.grab_edge = None                 # (edges, start pointer, start geometry) of a resize
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(self.EDGE, self.EDGE, self.EDGE, self.EDGE)
+        lay.setSpacing(0)
+        self.title = PaneTitle(self)
+        lay.addWidget(self.title)
+        self.main = QMainWindow()
+        self.main.setWindowFlags(Qt.Widget)
+        self.main.setDockOptions(QMainWindow.AllowTabbedDocks | QMainWindow.AllowNestedDocks)
+        self.main.setTabPosition(Qt.AllDockWidgetAreas, QTabWidget.North)
+        lay.addWidget(self.main, 1)
+
+    def docks(self):
+        return [d for d in self.panels.docks.values() if d.pane is self]
+
+    def front(self):
+        ds = self.docks()
+        area = self.main.rect()
+        on = [d for d in ds if d.isVisible() and area.intersects(QRect(d.mapTo(self.main, QPoint(0, 0)), d.size())) and d.width() > 20]
+        return next(iter(on), next((d for d in ds if not d.isHidden()), None))
+
+    def refresh(self):
+        f = self.front()
+        self.title.label.setText(f.windowTitle() if f is not None else "")
+        self.setVisible(any(not d.isHidden() for d in self.docks()))
+
+    def dock_back(self):
+        self.panels.dock_back(self.docks())
+
+    def close_front(self):
+        f = self.front()
+        if f is not None:
+            f.close()
+
+    # resizing by the edges
+    def edges_at(self, p):
+        e, r = self.EDGE + 1, self.rect()
+        return (("l" if p.x() < e else "r" if p.x() > r.width() - e else "") + ("t" if p.y() < e else "b" if p.y() > r.height() - e else ""))
+
+    def mouseMoveEvent(self, e):
+        p = e.position().toPoint()
+        if self.grab_edge is None:
+            ed = self.edges_at(p)
+            self.setCursor({"l": Qt.SizeHorCursor, "r": Qt.SizeHorCursor, "t": Qt.SizeVerCursor, "b": Qt.SizeVerCursor, "lt": Qt.SizeFDiagCursor,
+                            "rb": Qt.SizeFDiagCursor, "rt": Qt.SizeBDiagCursor, "lb": Qt.SizeBDiagCursor}.get(ed, Qt.ArrowCursor))
+            return
+        ed, start, geo = self.grab_edge
+        d = self.mapToParent(p) - start
+        g = QRect(geo)
+        if "l" in ed:
+            g.setLeft(min(geo.left() + d.x(), geo.right() - self.MIN.width()))
+        if "r" in ed:
+            g.setRight(max(geo.right() + d.x(), geo.left() + self.MIN.width()))
+        if "t" in ed:
+            g.setTop(min(geo.top() + d.y(), geo.bottom() - self.MIN.height()))
+        if "b" in ed:
+            g.setBottom(max(geo.bottom() + d.y(), geo.top() + self.MIN.height()))
+        self.setGeometry(g)
+
+    def mousePressEvent(self, e):
+        self.raise_()
+        ed = self.edges_at(e.position().toPoint())
+        if e.button() == Qt.LeftButton and ed:
+            self.grab_edge = (ed, self.mapToParent(e.position().toPoint()), self.geometry())
+
+    def mouseReleaseEvent(self, e):
+        if self.grab_edge is not None:
+            self.grab_edge = None
+            self.panels._later()
+
+
+class PaneKeeper(QObject):
+    """Keeps the floating panes inside the window as it is resized."""
+
+    def __init__(self, panels):
+        super().__init__(panels)
+        self.panels = panels
+
+    def eventFilter(self, obj, e):
+        if e.type() == QEvent.Resize:
+            self.panels.keep_panes()
+        return False
 
 
 class GroupGrip(QObject):
@@ -306,9 +480,11 @@ class GroupGrip(QObject):
                 if (pos - at).manhattanLength() > QApplication.startDragDistance():
                     self.press = None
                     front = self.front(bar)
-                    if front is not None:
-                        group = [front] + [o for o in self.panels.win.tabifiedDockWidgets(front) if not o.user_closed]
-                        self.start(bar, group, e)
+                    if front is not None and front.pane is not None:
+                        if self.panels.begin_pane_drag(front.pane, bar, e):
+                            self.active = bar
+                    elif front is not None:
+                        self.start(bar, self.panels.group_of(front), e)
                 return True
             if not bar.rect().adjusted(-4, -4, 4, 4).contains(pos):     # (out of its bar: no longer a tab moved there)
                 self.press = None
@@ -341,6 +517,8 @@ class Dock(QDockWidget):
         self.user_closed = False             # closed on purpose: set_usable leaves it closed
         self.auto_hidden = False             # out of its tabs only because the selection cannot use it
         self.press = None                     # where its title bar was pressed
+        self.pane = None                      # the FloatPane it is in (floating), or None
+        self.float_to = self.dock_back = None
         self.custom = False                   # being dragged inside the window (Panels.begin_drag)
         self.start_drag = self.drag_event = None
         self.stack = QStackedWidget()
@@ -354,8 +532,16 @@ class Dock(QDockWidget):
         self.blank = Blank(self)              # no title bar while in tabs: the tab is its handle
         self.blank.hide()
         self.setTitleBarWidget(self.title)
-        self.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable
-                         | QDockWidget.DockWidgetFloatable)
+        self.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable)     # (floating is the panes': Panels.float_docks)
+
+    def isFloating(self):
+        return self.pane is not None
+
+    def setFloating(self, on):
+        if on and self.pane is None and self.float_to is not None:
+            self.float_to(self)
+        elif not on and self.pane is not None and self.dock_back is not None:
+            self.dock_back(self)
 
     def event(self, e):
         t = e.type()
@@ -371,7 +557,7 @@ class Dock(QDockWidget):
         elif t == QEvent.MouseMove and self.press is not None and e.buttons() & Qt.LeftButton:
             if (e.position().toPoint() - self.press).manhattanLength() > QApplication.startDragDistance():
                 self.press = None
-                if not self.isFloating() and self.start_drag is not None:       # (a panel in the window: dragged inside it)
+                if self.start_drag is not None:       # (dragged inside the window, as a ghost, or from a pane out of it)
                     self.custom = self.start_drag(self, e)
                     if self.custom:
                         return True
@@ -453,7 +639,8 @@ class Panels(QObject):
         self.slot = QDockWidget(win)          # (place(): takes a panel's place for a moment)
         self.slot.setObjectName("dock_slot")
         self.slot.hide()
-        self.drag = None                      # (group, overlay, ghost, source) while panels are dragged
+        self.panes = []                       # the FloatPanes (floating panels)
+        self.drag = None                      # (group, overlay, ghost, source, pane, offset) while panels are dragged
         self.drag_timer = QTimer(self, interval=150)
         self.drag_timer.timeout.connect(self._drag_alive)
         for key in ORDER:
@@ -463,12 +650,16 @@ class Panels(QObject):
             d.topLevelChanged.connect(lambda _f: self._later())
             d.closedByUser.connect(lambda _k: self._later())
             d.dragging.connect(self.gather)
-            d.start_drag = lambda dock, e: self.begin_drag([dock] + [o for o in self.win.tabifiedDockWidgets(dock) if not o.user_closed], dock, e)
+            d.start_drag = lambda dock, e: self.begin_drag(self.group_of(dock), dock, e)
             d.drag_event = self.drag_event
+            d.float_to = lambda dock: self.float_docks([dock])
+            d.dock_back = lambda dock: self.dock_back(dock.pane.docks() if dock.pane is not None else [dock])
             d.menu_requested.connect(self.show_menu)
             self.docks[key] = d
             win.addDockWidget(Qt.TopDockWidgetArea, d)
         # (the pointer coming into a panel: not on Android, where a finger is no pointer - a touch drag is mouse events sent by touch.py)
+        self.keeper = PaneKeeper(self)
+        win.installEventFilter(self.keeper)
         appevents.watch(self, (QEvent.MouseButtonPress,) if sys.platform == "android" else (QEvent.MouseButtonPress, QEvent.Enter), self.eventFilter)
         appevents.watch(self, (QEvent.MouseButtonPress, QEvent.MouseMove), stale_grab)
 
@@ -512,14 +703,25 @@ class Panels(QObject):
         return False
 
     # -- showing ----------------------------------------------------------------------------------
+    def owner(self, d):
+        """The main window or the window of docks inside the floating pane that d is in."""
+        return d.pane.main if d.pane is not None else self.win
+
+    def group_of(self, dock):
+        """The panel and the others in its tabs."""
+        return [dock] + [o for o in self.owner(dock).tabifiedDockWidgets(dock) if not o.user_closed]
+
     def tabbed(self, d):
-        return not d.isFloating() and any(o.isVisible() or o.auto_hidden for o in self.win.tabifiedDockWidgets(d)
-                                          if o is not d and not o.user_closed)
+        return any(o.isVisible() or o.auto_hidden for o in self.owner(d).tabifiedDockWidgets(d)
+                   if o is not d and not o.user_closed)
 
     def show(self, key, raise_=True):
         """Open the panel (closed or not) and bring it to the front."""
         d = self.docks[key]
         d.user_closed = d.auto_hidden = False
+        if d.pane is not None:
+            d.pane.show()
+            d.pane.raise_()
         d.show()
         if raise_:
             d.raise_()
@@ -529,60 +731,199 @@ class Panels(QObject):
     def close(self, key):
         self.docks[key].close()
 
-    def begin_drag(self, group, src, e):
+    def begin_drag(self, group, src, e, pane=None):
         """Panels (the first is the front one) are dragged by the mouse from widget src: a ghost of the front one follows the
-        pointer over the window, with the drop targets up; the drop is place(). False when it cannot start."""
+        pointer over the window (a floating pane itself moves), with the drop targets up; the drop is drop_done(). False when it cannot start."""
         if self.drag is not None or self._maximized is not None or not group:
             return False
         front = group[0]
         ov = DropOverlay(self.win)
-        ov.setup([d for d in self.docks.values() if d not in group])
-        ghost = QLabel(self.win)
-        ghost.setAttribute(Qt.WA_TransparentForMouseEvents)
-        pix = front.grab().scaledToWidth(min(260, max(80, front.width())), Qt.SmoothTransformation)
-        ghost.setPixmap(pix)
-        ghost.setFixedSize(pix.size())
-        ghost.setWindowOpacity(0.6)
-        ghost.setStyleSheet("border: 1px solid #888; background: #222;")
+        ov.setup([d for d in self.docks.values() if d not in group and d.pane is None],
+                 [pn for pn in self.panes if pn is not pane and pn not in {d.pane for d in group}])
+        ghost = None
+        if pane is None:
+            ghost = QLabel(self.win)
+            ghost.setAttribute(Qt.WA_TransparentForMouseEvents)
+            pix = front.grab().scaledToWidth(min(260, max(80, front.width())), Qt.SmoothTransformation)
+            ghost.setPixmap(pix)
+            ghost.setFixedSize(pix.size())
+            ghost.setStyleSheet("border: 1px solid #888; background: #222;")
+            ghost.show()
+            ghost.raise_()
+        p0 = src.mapTo(self.win, e.position().toPoint())
         ov.show()
         ov.raise_()
-        ghost.show()
-        ghost.raise_()
-        self.drag = (group, ov, ghost, src)
+        self.drag = (group, ov, ghost, src, pane, pane.pos() - p0 if pane is not None else QPoint())
         self.drag_event(src, e)
         self.drag_timer.start()
         return True
 
+    def begin_pane_drag(self, pane, src, e):
+        return self.begin_drag(pane.docks(), src, e, pane)
+
     def drag_event(self, src, e):
         if self.drag is None:
             return
-        group, ov, ghost, _src = self.drag
+        group, ov, ghost, _src, pane, off = self.drag
         p = src.mapTo(self.win, e.position().toPoint())
         ov.update_pointer(p)
-        ghost.move(p - QPoint(ghost.width() // 2, 10))
-        ghost.raise_()
+        if pane is not None:
+            pane.move(p + off)
+            self.keep_panes()
+            pane.raise_()
+            ov.raise_()
+        else:
+            ghost.move(p - QPoint(ghost.width() // 2, 10))
+            ghost.raise_()
         if e.type() == QEvent.MouseButtonRelease:
             hover = ov.hover
             self.end_drag()
             if hover is not None and hover[1] is not None:
                 zone, target = hover
-                self.place(group, target, zone.replace("edge-", ""))
-            elif not self.win.rect().contains(p):
-                self.pop_out(group)
+                if isinstance(target, FloatPane):
+                    self.place_in_pane(group, target)
+                else:
+                    self.place(group, target, zone.replace("edge-", ""))
+            elif pane is None:
+                self.float_docks(group, at=p)           # over no target: they float there
 
     def end_drag(self, *_a):
         if self.drag is None:
             return
-        _group, ov, ghost, _src = self.drag
+        _group, ov, ghost, _src, _pane, _off = self.drag
         self.drag = None
         self.drag_timer.stop()
         for w in (ov, ghost):
-            w.hide()
-            w.deleteLater()
+            if w is not None:
+                w.hide()
+                w.deleteLater()
 
     def _drag_alive(self):
         if self.drag is not None and QApplication.mouseButtons() == Qt.NoButton:
             self.end_drag()                   # (the release went elsewhere)
+
+    # -- floating panes --------------------------------------------------------------------------
+    def detach(self, d):
+        """d out of the window it is in (the main one or a pane's, which goes when it has none left)."""
+        pane = d.pane
+        self.owner(d).removeDockWidget(d)
+        d.pane = None
+        if pane is not None and not pane.docks():
+            self.drop_pane(pane)
+
+    def drop_pane(self, pane):
+        if pane in self.panes:
+            self.panes.remove(pane)
+        pane.hide()
+        pane.setParent(None)
+        pane.deleteLater()
+
+    def float_docks(self, group, at=None, rect=None):
+        """The panels of group (the front one first) float together in a new pane: centred at `at` (a point of the window), or in rect."""
+        front = group[0]
+        shown = {d: not d.isHidden() for d in group}
+        size = front.size() if front.isVisible() and front.width() > 80 else QSize(400, 320)
+        self.restoring = True
+        try:
+            for d in group:
+                self.detach(d)
+            pane = FloatPane(self)
+            self.panes.append(pane)
+            for i, d in enumerate(group):
+                d.pane = pane
+                if i == 0:
+                    pane.main.addDockWidget(Qt.TopDockWidgetArea, d)
+                else:
+                    pane.main.tabifyDockWidget(group[0], d)
+            if rect is None:
+                w, h = max(size.width(), 260), max(size.height() + 40, 200)
+                c = at if at is not None else self.win.rect().center()
+                rect = QRect(c.x() - w // 2, c.y() - 10, w, h)
+            pane.setGeometry(rect)
+            pane.show()
+            for d, on in shown.items():
+                d.setVisible(on or d is front)
+            pane.raise_()
+            front.raise_()
+        finally:
+            self.restoring = False
+        self.keep_panes()
+        self.refresh_titles()
+        self._later()
+
+    def dock_back(self, group):
+        """The panels of a pane (or one panel) back in the window, in the tabs of the panel of their kind that is there."""
+        group = [d for d in group if d.pane is not None]
+        if not group:
+            return
+        front = group[0]
+        fam = LEFT if front.key in LEFT else SIDE if front.key in SIDE else WITH_TIMELINE + ("timeline",) if front.key in WITH_TIMELINE + ("timeline",) else ()
+        anchor = next((self.docks[k] for k in fam if self.docks[k].pane is None and self.docks[k] not in group), None)
+        shown = {d: not d.isHidden() for d in group}
+        self.restoring = True
+        try:
+            for d in group:
+                self.detach(d)
+            for i, d in enumerate(group):
+                if anchor is not None:
+                    self.win.tabifyDockWidget(anchor, d)
+                elif i == 0:
+                    self.win.addDockWidget(Qt.TopDockWidgetArea, d)
+                else:
+                    self.win.tabifyDockWidget(group[0], d)
+            for d, on in shown.items():
+                d.setVisible(on or d is front)
+            front.raise_()
+        finally:
+            self.restoring = False
+        self.refresh_titles()
+        self._later()
+
+    def clear_panes(self):
+        """Every pane dissolved, its panels as plain docks of the window (before a layout is put)."""
+        for pane in list(self.panes):
+            for d in pane.docks():
+                self.detach(d)
+                self.win.addDockWidget(Qt.TopDockWidgetArea, d)
+
+    def keep_panes(self):
+        r = self.win.rect()
+        for pane in self.panes:
+            g = pane.geometry()
+            w, h = min(g.width(), r.width()), min(g.height(), r.height())
+            x, y = max(0, min(g.x(), r.width() - w)), max(0, min(g.y(), r.height() - h))
+            if (x, y, w, h) != g.getRect():
+                pane.setGeometry(x, y, w, h)
+
+    def refresh_panes(self):
+        for pane in self.panes:
+            pane.refresh()
+
+    def place_in_pane(self, group, pane):
+        """The panels join the tabs of the floating pane."""
+        group = [d for d in group if d.pane is not pane]
+        base = pane.front() or next(iter(pane.docks()), None)
+        if not group or base is None:
+            return
+        front = group[0]
+        shown = {d: not d.isHidden() for d in group}
+        self.restoring = True
+        try:
+            for d in group:
+                self.detach(d)
+                pane.main.tabifyDockWidget(base, d)
+                d.pane = pane
+            for d, on in shown.items():
+                d.setVisible(on or d is front)
+            pane.show()
+            pane.raise_()
+            front.raise_()
+        finally:
+            self.restoring = False
+        self.active = front.key if front.key in USED else self.active
+        self.refresh_titles()
+        self._later()
+        self.activeChanged.emit(self.active)
 
     def place(self, group, target, zone):
         """The panels of group (the front one first) go to the place zone (top left center right bottom) of the panel target: into its
@@ -606,9 +947,7 @@ class Panels(QObject):
         self.restoring = True
         try:
             for d in group:
-                if d.isFloating():
-                    d.setFloating(False)
-                w.removeDockWidget(d)
+                self.detach(d)
             if zone == "center":
                 for d in group:
                     w.tabifyDockWidget(target, d)
@@ -651,14 +990,6 @@ class Panels(QObject):
         self._later()
         self.activeChanged.emit(self.active)
 
-    def pop_out(self, group):
-        """Dropped outside the window: the front panel floats (Qt can hold several together in a window of theirs only when the
-        mouse drags them there, which under Wayland it does not; the others stay in their tabs)."""
-        group[0].setFloating(True)
-        group[0].show()
-        self.refresh_titles()
-        self._later()
-
     def dock_under(self, pos=None):
         """The panel at the pointer (or the one holding the keyboard focus), or None."""
         w = QApplication.widgetAt(pos or QCursor.pos())
@@ -682,11 +1013,11 @@ class Panels(QObject):
         m = Menu(self.win)
         full = self._maximized is not None
         a = m.addAction(tr("放回主視窗") if dock.isFloating() else tr("浮動面板"), lambda: dock.setFloating(not dock.isFloating()))
-        a.setEnabled(not full and not dock.in_floating_tabs())
+        a.setEnabled(not full)
         m.addAction(tr("還原面板大小") if full else tr("最大化面板"), lambda: self.toggle_maximized(dock))
         m.addSeparator()
         m.addAction(tr("關閉面板"), dock.close).setEnabled(not full)
-        mates = [o for o in self.win.tabifiedDockWidgets(dock) if o.isVisible()] if not dock.isFloating() else []
+        mates = [o for o in self.owner(dock).tabifiedDockWidgets(dock) if o.isVisible()]
         if mates:
             a = m.addAction(tr("關閉其他分頁"), lambda: [o.close() for o in mates])
             a.setEnabled(not full)
@@ -719,6 +1050,7 @@ class Panels(QObject):
                     other.hide()
         finally:
             self.restoring = False
+        self.refresh_panes()
         self.refresh_titles()
         self.maximizedChanged.emit(key, True)
 
@@ -736,6 +1068,7 @@ class Panels(QObject):
                 panel.setVisible(snapshot["visible"][name])
         finally:
             self.restoring = False
+        self.refresh_panes()
         self.refresh_titles()
         self.changed.emit()
         self.maximizedChanged.emit(key, False)
@@ -800,16 +1133,13 @@ class Panels(QObject):
         self.changed.emit()
 
     def refresh_titles(self):
-        """Title bars only on panels that are not in tabs (the tabs carry the names there), and
-        on those in tabs floated together (the window's frame)."""
+        """Title bars only on panels that are not in tabs (the tabs carry the names there) and not in a floating pane."""
         if QApplication.mouseButtons() != Qt.NoButton:        # not in the middle of a drag
             self.title_timer.start(150)
             return
         for d in self.docks.values():
-            group = d.in_floating_tabs()
-            d.show_titlebar(group or not self.tabbed(d))
-            d.title.buttons["float"].setVisible(not group)
-            d.title.setToolTip(tr("拖這裡移動整組（拖進主視窗：整組放回去）") if group else "")
+            d.show_titlebar(d.pane is None and not self.tabbed(d))       # (a floating pane has its own title bar)
+        self.refresh_panes()
         for bar in self.win.findChildren(QTabBar):          # (Qt makes them as panels go into tabs)
             if bar.metaObject().className() == "QMainWindowTabBar":
                 bar.installEventFilter(self.grip)          # (again on the same one: still once)
@@ -823,15 +1153,24 @@ class Panels(QObject):
         return [k for k, d in self.docks.items() if d.user_closed]
 
     def state(self):
-        return bytes(self.win.saveState(STATE_VERSION))
+        """The layout as bytes: Qt's state of the window, then (floating panes are not in it) the panes as JSON after PANES."""
+        base = bytes(self.win.saveState(STATE_VERSION))
+        panes = []
+        for pane in self.panes:
+            front = pane.front() or next(iter(pane.docks()), None)
+            if front is None:
+                continue
+            keys = [front.key] + [o.key for o in pane.main.tabifiedDockWidgets(front)]
+            panes.append({"docks": keys, "geom": list(pane.geometry().getRect())})
+        return base + PANES + json.dumps(panes).encode() if panes else base
 
     def arrange(self, ident):
         """Put the panels as the built-in layout ident (layouts.BUILTIN) has them."""
         self.restoring = True
         try:
+            self.clear_panes()
             w, D = self.win, self.docks
             for d in D.values():
-                d.setFloating(False)
                 w.removeDockWidget(d)
                 d.user_closed = d.auto_hidden = False
             closed = ()
@@ -884,8 +1223,10 @@ class Panels(QObject):
     def restore(self, state, closed):
         """A saved layout (state(), closed()); False when the state could not be used (the
         panels stay as they were)."""
+        state, _, extra = bytes(state).partition(PANES)
         self.restoring = True
         try:
+            self.clear_panes()
             ok = self.win.restoreState(state, STATE_VERSION)
             if ok:
                 for k in USED:                          # a panel the layout was saved without goes in the 屬性 tabs (or the timeline's), last
@@ -901,6 +1242,16 @@ class Panels(QObject):
                         d.show()
                     elif d.user_closed and not d.isHidden():
                         d.hide()
+                try:
+                    floating = json.loads(extra) if extra else []
+                except ValueError:
+                    floating = []
+                for e in floating:
+                    group = [self.docks[k] for k in e.get("docks", []) if k in self.docks]
+                    if group:
+                        self.float_docks(group, rect=QRect(*e["geom"]))
+                        for d in group:
+                            d.setVisible(not d.user_closed)
         finally:
             self.restoring = False
         self.active = "inspector"

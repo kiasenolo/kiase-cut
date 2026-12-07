@@ -599,6 +599,7 @@ class MainWindow(QMainWindow):
         ks.bakeRequested.connect(self.on_bake_expr)
         ks.extrapChanged.connect(lambda cid, g, k, mode: self.on_extrap(cid, g, k, mode, ks))
         ks.editor.saved_curves = cv.saved_curves
+        ks.use_store(lambda k, d: self.settings().value(k, d), lambda k, v: self.settings().setValue(k, v))
         curve_scroll = QScrollArea()                # (as the mask panel's: a low window, a tablet's, still has room for the status bar)
         curve_scroll.setWidget(cv)
         curve_scroll.setWidgetResizable(True)

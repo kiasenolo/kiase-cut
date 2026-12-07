@@ -316,6 +316,29 @@ class SheetTests(unittest.TestCase):
         finally:
             theme.use(was if isinstance(was, dict) else {})
 
+    def test_the_panel_remembers_its_options(self):
+        mem = {}
+        self.ks.use_store(lambda k, d: mem.get(k, d), mem.__setitem__)
+        self.ks.only.setChecked(False)
+        self.ks.magnet.setChecked(False)
+        self.ks.editor.rows_btn.setChecked(True)
+        self.ks.editor.speed_btn.setChecked(True)
+        self.sh.graph_h = 222
+        self.sh.graphResized.emit(222)
+        other = KeySheet()
+        other.use_store(lambda k, d: mem.get(k, d), mem.__setitem__)
+        self.assertFalse(other.only.isChecked())
+        self.assertFalse(other.sheet.snap_on)
+        self.assertTrue(other.editor.canvas.lanes)
+        self.assertTrue(other.editor.canvas.speed)
+        self.assertEqual(other.sheet.graph_h, 222)
+        mem["keysheet_snap"] = "false"                              # (QSettings gives strings back)
+        mem["keysheet_graph_h"] = "bad"
+        third = KeySheet()
+        third.use_store(lambda k, d: mem.get(k, d), mem.__setitem__)
+        self.assertFalse(third.magnet.isChecked())
+        self.assertEqual(third.sheet.graph_h, keysheet.GRAPH_H)
+
     def test_paints_and_scrolls(self):
         self.sh.set_only_animated(False)
         self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())

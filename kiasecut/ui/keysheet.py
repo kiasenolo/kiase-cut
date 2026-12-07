@@ -53,6 +53,7 @@ class SheetCanvas(QAbstractScrollArea):
     keyJump = Signal(int)
     extrapChanged = Signal(str, str, str, object)      # clip id, group, key, "loop" / "pingpong" / "linear" / None
     bakeRequested = Signal(str, str, str)              # clip id, group, key: its expression / LFO as keyframes
+    graphResized = Signal(int)              # the height of the graphs, when a drag of their edge is let go
     picked = Signal()                       # the picked rows changed
     openCurve = Signal()                    # double-click on a name
 
@@ -668,6 +669,9 @@ class SheetCanvas(QAbstractScrollArea):
         self.guide = None
         if d is None:
             return
+        if d["kind"] == "gsize":
+            self.graphResized.emit(self.graph_h)
+            return
         if d["kind"] == "band":
             self.band = None
             if not d["moved"]:
@@ -1118,6 +1122,12 @@ class KeySheet(QWidget):
             src.addAtPlayhead.connect(self.addAtPlayhead)
             src.keyJump.connect(self.keyJump)
         self.sheet.extrapChanged.connect(self.extrapChanged)
+        self.store = None                              # (get(key, default), set(key, value)) of what the panel remembers: use_store()
+        self.only.toggled.connect(lambda on: self._remember("keysheet_only", on))
+        self.magnet.toggled.connect(lambda on: self._remember("keysheet_snap", on))
+        self.editor.rows_btn.toggled.connect(lambda on: self._remember("curves_rows", on))
+        self.editor.speed_btn.toggled.connect(lambda on: self._remember("curves_speed", on))
+        self.sheet.graphResized.connect(lambda h: self._remember("keysheet_graph_h", h))
         self.sheet.bakeRequested.connect(self.bakeRequested)
         self.sheet.openCurve.connect(lambda: self.set_mode(True))
         self.batch.setChecked(True)                    # (one 一起修改 for both views: the curve editor's)
@@ -1125,6 +1135,28 @@ class KeySheet(QWidget):
         self.editor.batch.toggled.connect(self.batch.setChecked)
         self.batch.toggled.connect(lambda _on: self._links_shown())
         self.clip = None
+
+    def _remember(self, key, value):
+        if self.store is not None:
+            self.store[1](key, value)
+
+    def use_store(self, get, put):
+        """What the panel keeps between runs: 只看有關鍵幀的, 吸附, the height of the graphs, 分行 and 速度 of the curve view."""
+        def flag(key, default):
+            return str(get(key, default)).lower() not in ("false", "0")
+
+        self.store = None                              # (not while it is set)
+        self.only.setChecked(flag("keysheet_only", True))
+        self.magnet.setChecked(flag("keysheet_snap", True))
+        try:
+            h = int(float(get("keysheet_graph_h", self.sheet.graph_h)))
+        except (TypeError, ValueError):
+            h = self.sheet.graph_h
+        self.sheet.graph_h = min(max(h, 70), 900)
+        self.sheet._layout()
+        self.editor.rows_btn.setChecked(flag("curves_rows", False))
+        self.editor.speed_btn.setChecked(flag("curves_speed", False))
+        self.store = (get, put)
 
     def _fit(self):
         if self.stack.currentWidget() is self.sheet:

@@ -22,7 +22,7 @@ import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
-                               QStackedWidget, QTabBar, QTabWidget, QVBoxLayout, QWidget)
+                               QSizePolicy, QStackedWidget, QTabBar, QTabWidget, QVBoxLayout, QWidget)
 
 from ..i18n import N_, tr
 from . import appevents, escapekey, icons
@@ -579,7 +579,9 @@ class Dock(QDockWidget):
         note.setAlignment(Qt.AlignCenter)
         note.setObjectName("viewer")
         self.stack.addWidget(note)
-        self.setWidget(self.stack)
+        self.stack.setMinimumHeight(60)
+        self.stack.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)     # (a panel's contents do not hold its height up: 關鍵幀 asked for
+        self.setWidget(self.stack)                                              # 636 px, which kept the whole timeline group from being made lower)
         self.title = DockTitle(self)
         self.blank = Blank(self)              # no title bar while in tabs: the tab is its handle
         self.blank.hide()

@@ -335,6 +335,12 @@ class PanelTests(unittest.TestCase):
         self.pn.end_drag()
         QTest.mouseRelease(pv.title, Qt.LeftButton, Qt.NoModifier, QPoint(60, 20))
 
+    def test_a_panel_with_tall_contents_does_not_hold_its_group_up(self):
+        tall = QLabel("tall")
+        tall.setMinimumHeight(640)                                       # (the 關鍵幀 panel wanted 636 px, and no timeline group could be made lower)
+        self.pn["keysheet"].stack.addWidget(tall)
+        self.assertLess(self.pn["keysheet"].minimumSizeHint().height(), 200)
+
     def test_a_node_panel_put_back_does_not_cover_the_timeline(self):
         tl = self.pn["timeline"]
         self.assertGreater(tl.x(), -100)

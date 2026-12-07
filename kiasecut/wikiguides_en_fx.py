@@ -192,6 +192,27 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <p>A new node effect only has Input wired straight to Output and changes nothing. Add nodes in between and the picture starts to change.</p>
 <p>Next page: [[guide:first|Your first node effect]].</p>"""),
 
+    "guide:pathfx": ("Path effects: changing the outline", """<h1>Path effects: changing the outline</h1>
+<p>A <b>path effect</b> is a node effect that holds path nodes only: it changes the <b>outline</b> of the clip, not the pixels of its picture. Shape, pen path, text and SVG picture clips have one; pictures and videos have no outline, so they do not show it.</p>
+<h3>How to use it</h3>
+<ol>
+<li>Select a shape (or text, SVG) clip and open the Effects panel. It has two buttons: Visual (the usual filters) and Path (path effects).</li>
+<li>Switch to Path, press Add effect ▸ Path effect, then Open node editor.</li>
+<li>In the editor the Input gives the clip's own outline and what goes into the Output replaces it. Put path nodes in between (Wave, Round, Iterate, Loop…) and the shape changes.</li>
+</ol>
+<h3>How it differs from a VFX Node</h3>
+<ul>
+<li>The path nodes in a VFX node graph still work as before: they draw new outlines there, which then go on as a picture.</li>
+<li>A path effect changes the clip's own outline; the clip stays a shape (visual effects and masks still apply).</li>
+<li>Each outline keeps its own colours; the clip's fill and stroke are used only where an outline has none.</li>
+</ul>
+<h3>More</h3>
+<ul>
+<li>With a Move points node selected, every point of the outline has a handle to drag in the preview.</li>
+<li>Right-click a node ▸ Convert to path clip turns what it makes now into real path clips.</li>
+<li>The Add menu lists path, math, vector, level and reroute nodes only; colour, filter and the like are not here.</li>
+</ul>
+"""),
     "guide:first": ("Your first node effect", """<h1>Your first node effect</h1>
 <p>Follow along once and you will have it. First put a picture or video clip on the timeline.</p>
 <h3>1. Add a node effect</h3>

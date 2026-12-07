@@ -686,11 +686,32 @@ SECTIONS = {
     "sec:fx": ("效果", "在片段上加調色、模糊、扭曲這類處理，讓它隨時間變化，還可以自己寫新的。這一區不需要先懂節點。",
                ["guide:effects", "guide:keyframes", "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("節點", "用節點把效果一塊塊接出來。從「節點是什麼」開始，照順序看；後面是查詢用的資料類型、連線規則和每個節點的說明。",
-                  ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "types", "rules", "guide:blender", "nodes"]),
+                  ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
 }
 SECTION_OF = {pid: sec for sec, (_, _, pages) in SECTIONS.items() for pid in pages}
 
 GUIDES.update({
+    "guide:pathfx": ("路徑效果：改輪廓", """<h1>路徑效果：改輪廓</h1>
+<p><b>路徑效果</b>是只放路徑節點的節點效果：它改的是片段的<b>輪廓</b>，不是畫面的像素。形狀、鋼筆路徑、文字和 SVG 圖片片段才有；圖片和影片沒有輪廓，所以不會出現它。</p>
+<h3>怎麼用</h3>
+<ol>
+<li>選一個形狀（或文字、SVG）片段，開「效果」面板。上面有「視覺」「路徑」兩個分類鈕：視覺是平常的濾鏡，路徑是路徑效果。</li>
+<li>切到「路徑」，按「新增效果」▸「路徑效果」，再按「開啟節點編輯器」。</li>
+<li>編輯器裡「輸入」給的是片段自己的輪廓，「輸出」接的輪廓取代原本的。中間接路徑節點（波浪、圓角、疊代、迴圈…）就會改形狀。</li>
+</ol>
+<h3>和 VFX Node 的差別</h3>
+<ul>
+<li>VFX 節點圖裡的路徑節點照舊可以用：它們在那裡畫出新的輪廓，再當成圖片處理。</li>
+<li>路徑效果直接改片段本身的輪廓，片段還是一個形狀（可以再套視覺效果、遮罩）。</li>
+<li>每個輪廓保有自己的顏色；沒有顏色的才用片段的填色和線條。</li>
+</ul>
+<h3>其他</h3>
+<ul>
+<li>選著「移動點」節點時，預覽上輪廓的每個點有把手可以拖。</li>
+<li>節點上按右鍵「轉成路徑片段」，把它現在的結果變成真的路徑片段。</li>
+<li>加節點選單只列路徑、數學、向量、電平、繞線點；色彩、濾鏡等不在這裡。</li>
+</ul>
+"""),
     "guide:project": ("專案與素材", """<h1>專案與素材</h1>
 <h3>專案管理器</h3>
 <p>啟動時沒有指定專案，會先看到<b>專案管理器</b>：每個專案是一張卡片，最近存的排最前面。選單「檔案」▸ 專案管理器（Ctrl+Shift+O）也能打開。</p>

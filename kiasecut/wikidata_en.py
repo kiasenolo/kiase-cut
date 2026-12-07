@@ -229,5 +229,5 @@ SECTIONS = {
     "sec:fx": ("Effects", "Add grading, blur, distortion and the like to clips, make them change over time, and even write new ones. You need nothing about nodes for this section.",
                ["guide:effects", "guide:keyframes", "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("Nodes", "Build effects piece by piece with nodes. Start with \"What are nodes\" and read in order; after that come the data types, the wiring rules and a description of every node, to look things up.",
-                  ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "types", "rules", "guide:blender", "nodes"]),
+                  ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
 }

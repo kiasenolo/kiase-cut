@@ -51,4 +51,7 @@ if [ "$(cat "$APPS/kiasecut.desktop" 2>/dev/null)" != "$ENTRY" ]; then
     mkdir -p "$APPS" && printf '%s\n' "$ENTRY" > "$APPS/kiasecut.desktop"
 fi
 
+# development: an icon exported into icon/ (Lunacy) is copied to where the program reads it (tools/sync_icons.py)
+[ -f tools/sync_icons.py ] && .venv/bin/python tools/sync_icons.py
+
 exec .venv/bin/python -m kiasecut "$@"

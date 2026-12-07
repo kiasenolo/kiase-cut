@@ -94,6 +94,8 @@ class GraphView(QGraphicsView):
         self.backdrop_panning = None
         self.gizmo_source = None                  # callable -> (clip id, effect, box) whose handles (gizmos.py) the backdrop shows, or None
         self.gizmo_drag = None
+        self.source_source = None                 # callable -> (preview, box) whose 編輯位置 frame the backdrop shows (and edits through the preview), or None
+        self.source_drag = None
         self.glide = viewglide.ViewGlide(self, self._glide_pan, scale=GLIDE_SCALE)    # (it goes on a little after the button is let go)
         self.snap = True                         # 吸附: dragged nodes land on the grid (Ctrl while dragging: the other way)
         self.grabbed = None                      # the id of the node the left button went down on
@@ -251,6 +253,9 @@ class GraphView(QGraphicsView):
                     self.editor.view_node(nid)
                     return
         if e.button() == Qt.LeftButton and self._gizmo_press(e):
+            e.accept()
+            return
+        if e.button() == Qt.LeftButton and self._source_press(e):
             e.accept()
             return
         if e.button() == Qt.LeftButton:
@@ -429,6 +434,10 @@ class GraphView(QGraphicsView):
         return hit
 
     def mouseMoveEvent(self, e):
+        if self.source_drag is not None:
+            self._source_forward(e, QEvent.MouseMove)
+            e.accept()
+            return
         if self.gizmo_drag is not None:
             self._gizmo_move(e)
             e.accept()
@@ -528,6 +537,16 @@ class GraphView(QGraphicsView):
     def drawForeground(self, painter, rect):
         """The handles of the selected node (編輯控制點) over the preview picture behind the nodes."""
         super().drawForeground(painter, rect)
+        src = self._source_frame()
+        if src is not None:                              # (a shape, picture... node: the frame of its object, as the preview shows it)
+            preview, box = src
+            to_view = self._canvas_to_view(box)
+            painter.save()
+            painter.resetTransform()
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setTransform(to_view)
+            preview._paint_mask(painter, box, 1.0 / to_view.m11())
+            painter.restore()
         g = self._gizmo_frame()
         if g is None:
             return
@@ -601,6 +620,36 @@ class GraphView(QGraphicsView):
     def _gizmo_keys(d):
         return {f"{d['nid']}.{k}": v for k, v in d["vals"].items()} if d["nid"] else dict(d["vals"])
 
+    def _source_frame(self):
+        """(preview, box) of the frame of a source node's object over the backdrop, or None: it is there only while the picture is."""
+        if self.source_source is None or self.backdrop_size() is None:
+            return None
+        return self.source_source()
+
+    def _source_press(self, ev):
+        """A press on the frame of the selected source node (shape, picture...) over the backdrop: the preview's own editing takes it,
+        as if the press were made there. Its handles always; its body only where no node is over it."""
+        got = self._source_frame()
+        if got is None:
+            return False
+        preview, box = got
+        canvas = self._canvas_to_view(box).inverted()[0].map(ev.position())
+        hit = preview.source_hit(box, canvas, 1.0 / max(self._canvas_to_view(box).m11(), 1e-6))
+        if hit is None or (hit == "inside" and (self.itemAt(ev.position().toPoint()) is not None or self.socket_at(self.mapToScene(ev.position().toPoint())))):
+            return False
+        self.source_drag = (preview, box)
+        self._source_forward(ev, QEvent.MouseButtonPress)
+        return True
+
+    def _source_forward(self, ev, kind):
+        preview, box = self.source_drag if self.source_drag is not None else self._source_frame()
+        canvas = self._canvas_to_view(box).inverted()[0].map(ev.position())
+        pos = preview.canvas_to_widget(canvas.x(), canvas.y())
+        fake = QMouseEvent(kind, pos, preview.mapToGlobal(pos.toPoint()), ev.button(), ev.buttons(), ev.modifiers())
+        {QEvent.MouseButtonPress: preview.mousePressEvent, QEvent.MouseMove: preview.mouseMoveEvent,
+         QEvent.MouseButtonRelease: preview.mouseReleaseEvent}[kind](fake)
+        self.viewport().update()
+
     def _gizmo_end(self):
         d, self.gizmo_drag = self.gizmo_drag, None
         if d["moved"]:
@@ -661,6 +710,12 @@ class GraphView(QGraphicsView):
             self.over = over
 
     def mouseReleaseEvent(self, e):
+        if self.source_drag is not None and e.button() == Qt.LeftButton:
+            self._source_forward(e, QEvent.MouseButtonRelease)
+            self.source_drag = None
+            self.viewport().update()
+            e.accept()
+            return
         if self.gizmo_drag is not None and e.button() == Qt.LeftButton:
             self._gizmo_end()
             e.accept()

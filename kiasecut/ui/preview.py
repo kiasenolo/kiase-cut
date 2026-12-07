@@ -2470,6 +2470,25 @@ class Preview(PenMixin, _Surface):
         e = self.gizmo_effect(box)
         return None if e is None else (box.clip["id"], e, box, self.gizmo_node)
 
+    def source_frame(self):
+        """The box whose 編輯位置 frame (a node's object, in mask mode) the node editor's backdrop shows too, or None."""
+        box = self.selected_box()
+        mbox = self.mask_box(box)
+        if box is None or self.multi() or not self.mask_mode or not self.mask_group.startswith("fxsrc:") or not self.masking(mbox):
+            return None
+        return mbox
+
+    def source_hit(self, box, m, k):
+        """What canvas point m (k canvas px to a screen px) picks of that frame: "handle", "inside" (its body), or None."""
+        g = MaskGeo(box, self.mask_of(box.clip))
+        if any(self._near(pt, m, k) for _n, pt in g.handles(k)) or self._near(g.anchor_pt(), m, k):
+            return "handle"
+        return "inside" if g.contains(m) or self._near(g.centre(), m, k) else None
+
+    def canvas_to_widget(self, x, y):
+        r = self._rect()
+        return QPointF(r.x() + x / self.W * r.width(), r.y() + y / self.H * r.height())
+
     def _paint_mask(self, p, box, k):
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(QColor(255, 255, 255, 90), 1 * k, Qt.DashLine))

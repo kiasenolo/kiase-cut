@@ -1130,6 +1130,7 @@ class MainWindow(QMainWindow):
         nd.fullscreenRequested.connect(lambda: self.panels.toggle_fullscreen("nodes"))
         nd.view.backdropWidth.connect(lambda w: self.set_render_width("nodes", w))
         nd.view.gizmo_source = lambda: self.preview.gizmo_frame()       # (編輯控制點 on the backdrop too)
+        nd.view.source_source = lambda: (self.preview, b) if (b := self.preview.source_frame()) is not None else None     # (the frame of a shape / picture node, edited through the preview)
         nd.view.gizmoLive.connect(self.live_params)
         nd.view.gizmoCommitted.connect(self.on_preview_params)
         self.panels.maximizedChanged.connect(

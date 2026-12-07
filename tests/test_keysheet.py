@@ -208,6 +208,50 @@ class SheetTests(unittest.TestCase):
         self.assertAlmostEqual(k[4], 2 * S / 3)
         self.assertAlmostEqual(k[5] / k[4], 40.0 / (3 * S))
 
+    def open_graph(self):
+        ri, n, _ = self.row_pos("x")
+        QTest.mouseClick(self.sh.viewport(), Qt.LeftButton, Qt.NoModifier, self.sh._buttons(n)["graph"].center().toPoint())
+        return ri, self.sh._gitem(ri)
+
+    def test_the_graph_button_opens_a_graph_under_the_row(self):
+        ri, gn = self.open_graph()
+        self.assertIsNotNone(gn)
+        self.assertEqual(self.sh.items[gn - 1], ("row", ri))
+        self.assertEqual(self.sh.hts[gn], keysheet.GRAPH_H)
+        self.sh.grab()
+        self.open_graph()                                         # again: closed
+        self.assertIsNone(self.sh._gitem(ri))
+
+    def test_dragging_a_key_in_the_graph_moves_its_time_and_value(self):
+        ri, gn = self.open_graph()
+        kx, ky = self.sh.x(S), self.sh.gy(ri, gn, 10.0)
+        vp = self.sh.viewport()
+        a, b = at(self.sh, kx, ky), at(self.sh, kx + 30, ky - 20)
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+        QTest.mouseMove(vp, b)
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+        keys = [g for g in self.got if g[2]][-1][1][0][2]
+        self.assertGreater(keys[1][0], S)
+        self.assertGreater(keys[1][1], 10.0)
+        self.assertEqual(keys[0][1], 0.0)
+
+    def test_a_handle_in_the_graph_makes_the_segment_ease(self):
+        ri, gn = self.open_graph()
+        self.sh.sel = {(ri, 0)}
+        side, dt, dv = self.sh._ghandles(ri, 0)[0]
+        self.assertEqual(side, "r")
+        self.assertAlmostEqual(dt, S / 3)                         # (the straight line's third, until dragged)
+        hx, hy = self.sh.x(dt), self.sh.gy(ri, gn, dv)
+        vp = self.sh.viewport()
+        a = at(self.sh, hx, hy)
+        b = at(self.sh, hx + 20, hy - 30)
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+        QTest.mouseMove(vp, b)
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+        k = [g for g in self.got if g[2]][-1][1][0][2][0]
+        self.assertGreater(k[4], S / 3)
+        self.assertGreater(k[5], 10.0 / 3)
+
     def test_paints_and_scrolls(self):
         self.sh.set_only_animated(False)
         self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())

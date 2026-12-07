@@ -993,16 +993,17 @@ class SmallPreview(QWidget):
 
 # -- the page -----------------------------------------------------------------------------------------
 def _arrange_audio(_ident):
-    """The 聲音 page's panels: the timeline and, beside it, the picture over the chain; the mixer and the spectrum below. The node
-    graph is opened (beside the chain, below it) when a graph is."""
-    top = Split(H, [Group(["timeline"]), Split(V, [Group(["picture"]), Group(["chain"])], [190, 520])], [900, 420])
-    return Split(V, [top, Split(H, [Group(["mixer"]), Group(["spectrum"])], [1100, 260])], [460, 400]), ("nodes",)
+    """The 聲音 page's panels, all open: the timeline (with the transport) and, beside it, the spectrum and the picture in tabs; the
+    mixer (with the node graph in its tabs) and the chain below."""
+    top = Split(H, [Group(["timeline"]), Group(["spectrum", "picture"], "picture")], [900, 420])
+    bottom = Split(H, [Group(["mixer", "nodes"], "mixer"), Group(["chain"])], [1000, 320])
+    return Split(V, [top, bottom], [460, 400]), ()
 
 
 AUDIO = Spec(("timeline", "picture", "chain", "nodes", "mixer", "spectrum"),
              {"timeline": N_("時間線"), "picture": N_("預覽"), "chain": N_("效果"), "nodes": N_("節點圖"),
               "mixer": N_("混音台"), "spectrum": N_("頻譜")},
-             {"nodes": N_("沒有開著的節點圖")}, (), (), _arrange_audio, beside={"nodes": ("chain", "bottom")})
+             {"nodes": N_("沒有開著的節點圖")}, (), (), _arrange_audio, beside={"nodes": ("mixer", "center")})
 
 
 class AudioPage(QWidget):
@@ -1044,17 +1045,12 @@ class AudioPage(QWidget):
             if name == "play":
                 self.play_btn = b
         row.addStretch()
-        self.preview_btn = QPushButton(tr("預覽畫面"))
-        self.preview_btn.setCheckable(True)
-        self.preview_btn.setFocusPolicy(Qt.NoFocus)
-        self.preview_btn.setChecked(str(win.settings().value("audio/preview", "true")).lower() not in ("false", "0"))
-        self.preview_btn.toggled.connect(self.show_preview)
-        row.addWidget(self.preview_btn)
-        lay.addWidget(bar)
 
         slot = QWidget()
-        self.timeline_slot = QVBoxLayout(slot)          # (the editor's timeline, while the page is open)
+        self.timeline_slot = QVBoxLayout(slot)          # (the transport, and the editor's timeline while the page is open)
         self.timeline_slot.setContentsMargins(0, 0, 0, 0)
+        self.timeline_slot.setSpacing(0)
+        self.timeline_slot.addWidget(bar)
         self.picture = SmallPreview()
         self.picture.shape_changed.connect(win.sync_picture_size)
         self.chain = ChainPanel(self)
@@ -1094,9 +1090,8 @@ class AudioPage(QWidget):
                 self.panels.restore(*layouts.unpack(json.loads(saved)))
             except (ValueError, TypeError):
                 pass
-        if not self.preview_btn.isChecked():
-            self.panels.close("picture")
-        self.panels.close("nodes")                      # (open while a graph is)
+        self._pic_shown = self.panels.layout.group_of("picture") is not None
+        self.panels.set_usable("nodes", False)          # (its note until a graph is opened)
         self.panels.changed.connect(self._panels_moved)
         self.setStyleSheet(theme.sheet("QWidget#audiopage { background: @chrome; }"))
 
@@ -1362,7 +1357,8 @@ class AudioPage(QWidget):
         self.nodes.target, self.nodes.eid = self.target, effect_id
         if not self.graph_shown:
             self.graph_shown = True
-            self.panels.show("nodes")                       # (a closed one opens below the chain, or where it was)
+            self.panels.set_usable("nodes", True)
+        self.panels.show("nodes")                           # (to the front of its tabs; a closed one opens in the mixer's tabs)
         self.nodes.eid = None
         self.nodes.open(self.target, effect_id)
         self._graph_buttons()
@@ -1393,7 +1389,9 @@ class AudioPage(QWidget):
         self.nodes.keep_view()
         self.nodes.eid = self.nodes.target = None
         self.graph_shown = False
-        self.panels.close("nodes")
+        if self.detached:
+            self.panels.dock_back(self.panels.layout.group_of("nodes"))        # (its window goes: the panel is a tab of the mixer's again)
+        self.panels.set_usable("nodes", False)
 
     @property
     def enlarged(self):
@@ -1432,11 +1430,9 @@ class AudioPage(QWidget):
         """A panel was moved, shown, closed or floated: what is saved, the buttons that say so, the picture's size."""
         self._graph_buttons()
         shown = self.panels.layout.group_of("picture") is not None
-        if shown != self.preview_btn.isChecked() and not self.panels.restoring:
-            self.preview_btn.blockSignals(True)
-            self.preview_btn.setChecked(shown)
-            self.preview_btn.blockSignals(False)
-            self.win.settings().setValue("audio/preview", "true" if shown else "false")
+        if shown and not self._pic_shown and not self.panels.restoring and self.win.proj:
+            self.win.seek(self.win.pos)                     # (the picture comes back with a frame)
+        self._pic_shown = shown
         if self.graph_shown and self.panels.layout.group_of("nodes") is None and self.panels._maximized is None \
                 and not self.panels.restoring:
             self.close_graph()                              # (its panel closed by its X: the graph is shut)
@@ -1652,15 +1648,6 @@ class AudioPage(QWidget):
     def set_playing(self, playing):
         self.tick.set_live(playing)
         self.play_btn.setIcon(icons.icon("pause" if playing else "play"))
-
-    def show_preview(self, on):
-        if on:
-            self.panels.show("picture")
-        else:
-            self.panels.close("picture")
-        self.win.settings().setValue("audio/preview", "true" if on else "false")
-        if on and self.win.proj:
-            self.win.seek(self.win.pos)
 
     def wants_picture(self):
         return self.isVisible() and self.picture.isVisible()

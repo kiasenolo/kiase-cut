@@ -45,7 +45,8 @@ class SpaceTests(unittest.TestCase):
         page = win.audio_page
         page.select(("track", "t0"))
         self.assertFalse(page.graph_shown)
-        self.assertIsNone(page.panels.layout.group_of("nodes"))        # (no graph: no panel for it)
+        self.assertIsNotNone(page.panels.layout.group_of("nodes"))     # (its panel is open: a tab of the mixer's, with its note)
+        self.assertFalse(page.nodes.isVisible())
         page.add_effect("graph", ("track", "t0"))
         run_for(0.4)
         self.assertTrue(page.graph_shown)
@@ -60,8 +61,7 @@ class SpaceTests(unittest.TestCase):
         self.assertFalse(page.enlarged)
         page.close_graph()
         run_for(0.2)
-        self.assertIsNone(page.panels.layout.group_of("nodes"))
-        self.assertFalse(page.nodes.isVisible())
+        self.assertFalse(page.nodes.isVisible())              # (the panel stays, showing its note)
 
 
 class AddTests(unittest.TestCase):

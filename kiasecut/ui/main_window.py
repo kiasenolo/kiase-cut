@@ -1362,7 +1362,7 @@ class MainWindow(QMainWindow):
         add(m, N_("下一個佈局"), lambda: self.step_layout(1))
         add(m, N_("上一個佈局"), lambda: self.step_layout(-1))
         add(m, N_("關閉目前分頁"), lambda: self.close_timeline(self.current_tab()) if self.proj else None)
-        add(m, N_("最大化／還原面板"), lambda: self.panels.toggle_maximized())
+        add(m, N_("最大化／還原面板"), lambda: self.page_panels().toggle_maximized())
         m.addSeparator()
         self.panel_menu = m
         self.panel_actions = []
@@ -9245,8 +9245,17 @@ class MainWindow(QMainWindow):
         i = keys.index(self.layout_key) if self.layout_key in keys else 0
         self.use_layout(keys[(i + d) % len(keys)])
 
+    def page_panels(self):
+        """The panels of the page that is open (the 聲音 page has its own)."""
+        return self.audio_page.panels if self.audio_page_open() else self.panels
+
     def reset_layout(self, key):
         """Layout key back as it is made (built in) or as its file has it (the user's)."""
+        if self.audio_page_open():
+            self.audio_page.panels.restore_fullscreen()
+            self.audio_page.panels.arrange("audio")
+            self.audio_page.panels.set_usable("nodes", self.audio_page.graph_shown)
+            return
         self.settings().remove("layout_live/" + key)
         if key == self.layout_key:
             self.use_layout(key, keep=False, fresh=True)
@@ -9382,15 +9391,15 @@ class MainWindow(QMainWindow):
 
     def _fill_panel_actions(self):
         """The 視窗 menu's panels: checked while open (not closed on purpose)."""
-        from .docks import ORDER, TITLES
+        panels = self.page_panels()                      # (the page's own: the 聲音 page has its panels)
         for a in self.panel_actions:
             self.panel_menu.removeAction(a)
         self.panel_actions = []
-        for key in ORDER:
-            a = self.panel_menu.addAction(tr(TITLES[key]))
+        for key in panels.spec.order:
+            a = self.panel_menu.addAction(tr(panels.spec.titles[key]))
             a.setCheckable(True)
-            a.setChecked(not self.panels[key].user_closed)
-            a.toggled.connect(lambda on, k=key: self.panels.show(k) if on else self.panels.close(k))
+            a.setChecked(not panels[key].user_closed)
+            a.toggled.connect(lambda on, k=key, ps=panels: ps.show(k) if on else ps.close(k))
             self.panel_actions.append(a)
 
     def closeEvent(self, e):

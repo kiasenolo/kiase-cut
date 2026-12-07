@@ -59,6 +59,7 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           node("錐形線（粗細漸變）", type=ng.SOURCE, kind="vector", op="taper"),
           node("漸變描邊（顏色漸變）", type=ng.SOURCE, kind="vector", op="gradline"),
           node("沿路徑變形（把形狀彎到路徑上）", type=ng.SOURCE, kind="vector", op="bend"),
+          node("疊代（自己套自己，分形）", type=ng.SOURCE, kind="vector", op="iterate"),
           node("多重輪廓（一圈一圈）", type=ng.SOURCE, kind="vector", op="ripple"),
           node("圓角", type=ng.SOURCE, kind="vector", op="round"),
           node("反向", type=ng.SOURCE, kind="vector", op="reverse"),

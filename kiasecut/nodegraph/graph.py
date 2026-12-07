@@ -302,9 +302,9 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"),
-          ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"))
+          ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure")
+              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure", "iterate")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
 DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
@@ -315,6 +315,21 @@ JOINS = ("尖角", "圓角", "斜角")
 MIRROR_AXES = ("左右", "上下", "上下左右")
 BOOLEAN_OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
 _vecop_defs = {}
+
+
+def _iterate_params():
+    """疊代's parameters: how many maps and rounds, then a scale, a turn and a place for each map (a map shows while there are that many)."""
+    out = [fx.Param("count", "int", 3, 1, 4, "份數（幾種複製）"), fx.Param("depth", "int", 3, 0, 10, "次數"),
+           fx.Param("keep", "bool", False, label="每一次都留著")]
+    defaults = [(50.0, 0.0, -25.0, 25.0), (50.0, 0.0, 25.0, 25.0), (50.0, 0.0, 0.0, -25.0), (50.0, 0.0, 0.0, 0.0)]
+    for j, (sc, deg, x, y) in enumerate(defaults, 1):
+        q = [fx.Param(f"scale{j}", "float", sc, 0.0, 1000.0, f"縮放 {j} %"), fx.Param(f"turn{j}", "float", deg, -3600.0, 3600.0, f"轉 {j} °"),
+             fx.Param(f"x{j}", "float", x, -1000.0, 1000.0, f"位置 {j} X %（形狀寬）"), fx.Param(f"y{j}", "float", y, -1000.0, 1000.0, f"位置 {j} Y %（形狀高）")]
+        if j > 1:
+            for p in q:
+                p.show = [("count", False, [str(n) for n in range(j, 5)])]
+        out += q
+    return out
 
 
 def _hidden(p):
@@ -395,6 +410,7 @@ def vecop_def(node):
                   "ripple": [fx.Param("count", "int", 5, 1, 200, "圈數"), fx.Param("step", "float", 20.0, -10000.0, 10000.0, "每圈距離 px（負的：往內）"),
                              fx.Param("width", "float", 3.0, 0.1, 1000.0, "線寬 px"), fx.Param("join", "menu", JOINS[1], label="轉角", items=list(JOINS))],
                   "measure": [fx.Param("what", "menu", MEASURE_WHATS[0], label="量什麼", items=list(MEASURE_WHATS))],
+                  "iterate": _iterate_params(),
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),

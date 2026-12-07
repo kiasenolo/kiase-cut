@@ -113,6 +113,7 @@ TEXTS = {
     "路徑：取每條輪廓的一段（從幾 % 到幾 %），變成一條線。": "Path: takes a stretch of every outline (from some % to some %) as a line.",
     "路徑：沿著輪廓平均取幾個點，每個點畫成一個圓點。": "Path: takes a number of points spaced evenly along every outline, each drawn as a dot.",
     "路徑：在「沿路徑取點」的每個點上放一份形狀，可以跟著路徑的方向轉。": "Path: puts a copy of a shape on every point of Points along path, turned to the way the path goes.",
+    "路徑：把形狀一次次複製成好幾份縮小的自己（複製再複製），做出分形。": "Path: copies a shape into several smaller selves, round after round, to make fractals.",
     "路徑：量輪廓的長度、面積、寬高、中心、點數，輸出一個數值。": "Path: measures the outlines' length, area, size, centre or number of points, and gives a number.",
     "路徑：在輪廓的面積裡隨機撒點，每個點畫成一個圓點。": "Path: scatters random points inside an outline, each drawn as a dot.",
     "路徑：在輪廓上鋪一張網格，取網格的點。": "Path: lays a grid over an outline and takes the grid's points.",

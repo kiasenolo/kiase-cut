@@ -1346,6 +1346,35 @@ def moved_points(layers, dx=0.0, dy=0.0, amount=0.0, size=80.0, seed=0, phase=0.
         out.append(lay.styled(path))
     return out
 
+MAX_COPIES = 4000                                     # (the most outlines 疊代 makes: it cuts the depth to stay under this)
+
+
+def iterated(layers, maps, depth, keep=False):
+    """疊代: the layers put through `depth` rounds of copying: every round replaces the set by one copy of it for every map in `maps`
+    ([(scale %, turn °, x % of the shapes' width, y % of their height)], all about the middle of the layers as they are at the start),
+    so the copies hold copies (a fractal: three maps of 50 % make a Sierpinski triangle). `keep`: every round stays in the result,
+    not only the last. The depth is cut so that no more than MAX_COPIES outlines come out."""
+    if not layers or not maps:
+        return list(layers)
+    box = region(layers).boundingRect()
+    c = box.center()
+    forms = []
+    for sc, deg, px, py in maps:
+        k = max(sc, 0.0) / 100.0
+        forms.append(QTransform().translate(c.x() + px / 100.0 * box.width(), c.y() + py / 100.0 * box.height())
+                     .rotate(deg).scale(k, k).translate(-c.x(), -c.y()))
+    depth = max(0, int(round(depth)))
+    size = len(layers)
+    while depth > 0 and size * len(forms) ** depth > MAX_COPIES:
+        depth -= 1
+    now, out = list(layers), list(layers) if keep else []
+    for _ in range(depth):
+        now = [lay.mapped(tf) for tf in forms for lay in now]
+        if keep:
+            out += now
+    return out if keep else now
+
+
 def rotated(layers, degrees, about_frame=False):
     """The layers turned clockwise by `degrees` about the middle of the frame, or of their own outlines."""
     if not layers or not degrees:

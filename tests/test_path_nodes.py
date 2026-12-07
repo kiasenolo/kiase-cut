@@ -263,6 +263,22 @@ class MoreGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(vector.measure([vector.Layer(ring)], "area"), 7500.0, delta=1.0)
         self.assertEqual(vector.measure([], "length"), 0.0)
 
+    def test_iterate_copies_the_copies(self):
+        tri = QPainterPath()
+        tri.moveTo(50, 0)
+        tri.lineTo(100, 100)
+        tri.lineTo(0, 100)
+        tri.closeSubpath()
+        maps = [(50, 0, -25, 25), (50, 0, 25, 25), (50, 0, 0, -25)]
+        self.assertEqual(len(vector.iterated([vector.Layer(tri)], maps, 3)), 27)
+        self.assertEqual(len(vector.iterated([vector.Layer(tri)], maps, 3, keep=True)), 1 + 3 + 9 + 27)
+        self.assertEqual(len(vector.iterated([vector.Layer(tri)], maps, 0)), 1)
+        b = vector.region(vector.iterated([vector.Layer(tri)], maps, 4)).boundingRect()          # (the same triangle, made of little ones)
+        self.assertAlmostEqual(b.width(), 100.0, delta=2.0)
+        self.assertLessEqual(len(vector.iterated([square()], maps * 1, 30)), vector.MAX_COPIES)
+        spiral = vector.iterated([square(10)], [(90, 20, 0, 0)], 5, keep=True)
+        self.assertEqual(len(spiral), 6)
+
     def test_connect_joins_the_points(self):
         pts = vector.dotted([square(100)], 4, 0, 100, 6)
         out = vector.connected(pts, True, 3.0)

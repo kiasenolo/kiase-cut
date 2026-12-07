@@ -317,6 +317,9 @@ class Renderer:
             return vector.gridded(layers, num("dx", 60.0), num("dy", 60.0), num("size", 12.0), num("angle", 0.0), bool(val("inside", True)))
         if op == "ripple":
             return vector.ripples(layers, num("count", 5), num("step", 20.0), num("width", 3.0), join())
+        if op == "iterate":
+            maps = [(num(f"scale{j}", 50.0), num(f"turn{j}", 0.0), num(f"x{j}", 0.0), num(f"y{j}", 0.0)) for j in range(1, int(num("count", 3)) + 1)]
+            return vector.iterated(layers, maps, num("depth", 3), bool(val("keep", False)))
         if op == "connect":
             return vector.connected(layers, bool(val("closed", False)), num("width", 4.0), num("smooth", 0.0), bool(val("fill", False)))
         if op == "movepoints":

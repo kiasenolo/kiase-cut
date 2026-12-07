@@ -252,6 +252,56 @@ class SheetTests(unittest.TestCase):
         self.assertGreater(k[4], S / 3)
         self.assertGreater(k[5], 10.0 / 3)
 
+    def test_dragging_a_handle_moves_the_handles_of_all_selected_keys(self):
+        ri, gn = self.open_graph()
+        self.sh.sel = {(ri, 0), (ri, 1)}
+        side, dt, dv = self.sh._ghandles(ri, 0)[0]
+        hx, hy = self.sh.x(dt), self.sh.gy(ri, gn, dv)
+        vp = self.sh.viewport()
+        a, b = at(self.sh, hx, hy), at(self.sh, hx + 20, hy - 30)
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+        QTest.mouseMove(vp, b)
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+        keys = [g for g in self.got if g[2]][-1][1][0][2]
+        self.assertGreater(keys[0][4], S / 3)
+        self.assertGreater(keys[1][4], 0)                          # (the second key's right handle went along)
+        self.assertGreater(keys[1][5], 0)
+
+    def test_the_graph_height_is_dragged_by_its_lower_edge_and_the_values_zoom(self):
+        ri, gn = self.open_graph()
+        y = self.sh.line_y(gn) + self.sh.hts[gn] - 2
+        vp = self.sh.viewport()
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, at(self.sh, 100, y))
+        QTest.mouseMove(vp, at(self.sh, 100, y + 80))
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, at(self.sh, 100, y + 80))
+        self.assertEqual(self.sh.graph_h, keysheet.GRAPH_H + 80)
+        self.assertEqual(self.sh.hts[gn], keysheet.GRAPH_H + 80)
+        self.assertFalse(self.got)
+        lo, hi = self.sh.gr[ri]
+        self.sh.gzoom[ri] = (lo + 1, hi - 1)
+        self.sh._layout()
+        self.assertEqual(self.sh.gr[ri], (lo + 1, hi - 1))
+        self.sh.fit()
+        self.assertEqual(self.sh.gr[ri], (lo, hi))
+
+    def test_the_bezier_input_shapes_the_segments_after_the_selected_keys(self):
+        ri, n, _ = self.row_pos("x")
+        self.sh.sel = {(ri, 0), (ri, 1)}
+        self.ks.bezier.setText("0.42, 0, 0.58, 1")
+        self.ks._apply_bezier()
+        keys = self.got[-1][1][0][2]
+        self.assertAlmostEqual(keys[0][4], 0.42 * S)
+        self.assertAlmostEqual(keys[1][4], 0.42 * 2 * S)
+        self.assertAlmostEqual(keys[2][2], -0.42 * 2 * S)
+        self.sh.sel = {(ri, 2)}                                    # the last key: nothing after it
+        self.got.clear()
+        self.ks.set_bezier((0.1, 0.1, 0.9, 0.9))
+        self.assertFalse(self.got)
+        self.assertNotEqual(self.ks.hint.text(), "")
+        self.ks.bezier.setText("1, 2")
+        self.ks._apply_bezier()
+        self.assertNotEqual(self.ks.hint.text(), "")
+
     def test_paints_and_scrolls(self):
         self.sh.set_only_animated(False)
         self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())

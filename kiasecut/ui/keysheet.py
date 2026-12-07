@@ -17,13 +17,13 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QMenu, QPushButton, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
+                               QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import curves, shortcuts, theme
 from ..i18n import tr
 from . import wheel
-from .curve_editor import CURVE_COLORS, CurveEditor, holder, param_rows
+from .curve_editor import CURVE_COLORS, EASE_SIDES, EASES, PRESETS, CurveEditor, holder, param_rows
 from .toolbarscroll import ToolbarScroll
 
 US = 1_000_000
@@ -65,6 +65,8 @@ class SheetCanvas(QAbstractScrollArea):
         self.expanded = set()     # {(g, k)} rows opened as a graph
         self.offs, self.hts = [], []
         self.gr = {}              # {row index: (lo, hi)} values its graph shows
+        self.gzoom = {}           # {row index: (lo, hi)} the range its graph was zoomed to (Alt+wheel), else it fits the curve
+        self.graph_h = GRAPH_H    # height of the graphs: drag the lower edge of one
         self.collapsed = set()
         self.only_animated = True
         self.sel = set()          # {(row index, key index)}
@@ -115,6 +117,9 @@ class SheetCanvas(QAbstractScrollArea):
     def fit(self):
         pad = self.duration * 0.02
         self.t0, self.t1 = -pad, self.duration + pad
+        if self.gzoom:
+            self.gzoom = {}
+            self._layout()
 
     def _layout(self):
         """The visible lines: a heading per group and its rows (those with keys only, if so asked)."""
@@ -130,7 +135,7 @@ class SheetCanvas(QAbstractScrollArea):
                 self.items.append(("row", n))
                 if (r["g"], r["k"]) in self.expanded and self._graphable(r):
                     self.items.append(("graph", n))
-        self.hts = [GRAPH_H if it[0] == "graph" else ROW_H for it in self.items]
+        self.hts = [self.graph_h if it[0] == "graph" else ROW_H for it in self.items]
         self.offs = [sum(self.hts[:i]) for i in range(len(self.items))]
         self.gr = {it[1]: self._range(it[1]) for it in self.items if it[0] == "graph"}
         view = max(0, self.viewport().height() - RULER_H)
@@ -147,6 +152,8 @@ class SheetCanvas(QAbstractScrollArea):
 
     def _range(self, ri):
         """(lo, hi) the values of row ri's graph run through, with room for its handles."""
+        if ri in self.gzoom:
+            return self.gzoom[ri]
         r = self.rows[ri]
         vals = [curves.value({"keys": r["keys"]}, self.duration * i / 60) for i in range(61)]
         vals += [k[1] + k[5] for k in r["keys"]] + [k[1] + k[3] for k in r["keys"]] + [k[1] for k in r["keys"]]
@@ -160,11 +167,11 @@ class SheetCanvas(QAbstractScrollArea):
     def gy(self, ri, n, v):
         lo, hi = self.gr[ri]
         top = self.line_y(n) + 6
-        return top + (hi - v) / (hi - lo) * (GRAPH_H - 12)
+        return top + (hi - v) / (hi - lo) * (self.graph_h - 12)
 
     def gv(self, ri, n, y, rng=None):
         lo, hi = rng or self.gr[ri]
-        return hi - (y - self.line_y(n) - 6) / (GRAPH_H - 12) * (hi - lo)
+        return hi - (y - self.line_y(n) - 6) / (self.graph_h - 12) * (hi - lo)
 
     def _gitem(self, ri):
         return next((n for n, it in enumerate(self.items) if it == ("graph", ri)), None)
@@ -348,14 +355,14 @@ class SheetCanvas(QAbstractScrollArea):
         ri = self.items[n][1]
         r = self.rows[ri]
         lo, hi = self.gr[ri]
-        p.fillRect(QRectF(0, y, w, GRAPH_H), QColor("#16161a"))
+        p.fillRect(QRectF(0, y, w, self.graph_h), QColor("#16161a"))
         p.setPen(QColor("#2a2a30"))
-        p.drawLine(QPointF(0, y + GRAPH_H - 0.5), QPointF(w, y + GRAPH_H - 0.5))
+        p.drawLine(QPointF(0, y + self.graph_h - 0.5), QPointF(w, y + self.graph_h - 0.5))
         p.setPen(QColor("#8a8a90"))
         for v, al in ((hi, Qt.AlignTop), (lo, Qt.AlignBottom)):
-            p.drawText(QRectF(0, y + 4, NAME_W - 8, GRAPH_H - 8), Qt.AlignRight | al, f"{v * r['factor']:.4g}")
+            p.drawText(QRectF(0, y + 4, NAME_W - 8, self.graph_h - 8), Qt.AlignRight | al, f"{v * r['factor']:.4g}")
         p.save()
-        p.setClipRect(QRectF(NAME_W, max(y, RULER_H), w - NAME_W, GRAPH_H))
+        p.setClipRect(QRectF(NAME_W, max(y, RULER_H), w - NAME_W, self.graph_h))
         col = QColor(CURVE_COLORS[ri % len(CURVE_COLORS)])
         path = QPainterPath()
         a, b = max(0.0, self.t0), min(float(self.duration), self.t1)
@@ -454,6 +461,11 @@ class SheetCanvas(QAbstractScrollArea):
         self.sel = set(sel)
         self.viewport().update()
 
+    def _on_edge(self, pos):
+        """Whether pos is on the lower edge of a graph (where its height is dragged)."""
+        n = self.line_at(pos.y())
+        return n is not None and self.items[n][0] == "graph" and pos.y() >= self.line_y(n) + self.hts[n] - 5
+
     def _line_button(self, pos):
         n = self.line_at(pos.y())
         if n is None or pos.x() >= NAME_W:
@@ -497,6 +509,9 @@ class SheetCanvas(QAbstractScrollArea):
             return
         if e.button() != Qt.LeftButton or self.clip is None:
             return
+        if self._on_edge(pos):
+            self.drag = {"kind": "gsize", "y": pos.y(), "h": self.graph_h}
+            return
         if pos.y() < RULER_H:
             if pos.x() >= NAME_W:
                 self.drag = {"kind": "seek"}
@@ -524,8 +539,16 @@ class SheetCanvas(QAbstractScrollArea):
         gh = self._ghit(pos)
         if gh is not None and gh[0] == "handle":
             _k, ri, i, side = gh
-            self.drag = {"kind": "ghandle", "ref": (ri, i), "side": side, "moved": False,
-                         "n": self._gitem(ri), "range": self.gr[ri]}
+            if (ri, i) not in self.sel:
+                self._set_sel({(ri, i)})
+            horig = {}                                             # (the same side's handle of every selected key)
+            for rj, j in self.sel:
+                for sd, dt, dv in self._ghandles(rj, j):
+                    if sd == side:
+                        horig[rj, j] = (dt, dv)
+            self.drag = {"kind": "ghandle", "ref": (ri, i), "side": side, "moved": False, "horig": horig,
+                         "n": self._gitem(ri), "range": self.gr[ri], "ranges": {rj: self.gr.get(rj) or self._range(rj) for rj, _ in horig},
+                         "orig": {rj: copy.deepcopy(self.rows[rj]["keys"]) for rj, _ in horig}}
             return
         ref = (gh[1], gh[2]) if gh is not None else self._hit(pos)
         if ref is not None:
@@ -546,10 +569,16 @@ class SheetCanvas(QAbstractScrollArea):
         d = self.drag
         pos = e.position()
         if d is None:
-            self.setCursor(Qt.SizeAllCursor if pos.x() >= NAME_W and (self._hit(pos) or self._ghit(pos)) else Qt.ArrowCursor)
+            self.setCursor(Qt.SizeVerCursor if self._on_edge(pos) else
+                           Qt.SizeAllCursor if pos.x() >= NAME_W and (self._hit(pos) or self._ghit(pos)) else Qt.ArrowCursor)
             return
         if d["kind"] == "scale":
             self._scale_to(pos.x())
+            return
+        if d["kind"] == "gsize":
+            self.graph_h = int(min(max(d["h"] + pos.y() - d["y"], 70), 900))
+            self._layout()
+            self.viewport().update()
             return
         if d["kind"] == "pan":
             dt = (pos.x() - d["pos"].x()) / self.area_w() * (d["t1"] - d["t0"])
@@ -567,19 +596,26 @@ class SheetCanvas(QAbstractScrollArea):
             self._set_sel(d["base"] | hit)
         elif d["kind"] == "ghandle":
             ri, i = d["ref"]
-            keys = self.rows[ri]["keys"]
-            k = keys[i]
+            k = self.rows[ri]["keys"][i]
             t = min(max(self.t_of(pos.x()), 0), self.duration)
             v = self.gv(ri, d["n"], pos.y(), d["range"])
-            if d["side"] == "r":
-                k[4] = min(max(t - k[0], 0), keys[i + 1][0] - k[0])
-                k[5] = v - k[1]
-            else:
-                k[2] = max(min(t - k[0], 0), -(k[0] - keys[i - 1][0]))
-                k[3] = v - k[1]
+            o_dt, o_dv = d["horig"][ri, i]
+            ddt, ddv = (t - k[0]) - o_dt, (v - k[1]) - o_dv             # how far the pressed handle has gone ...
+            px = ddv / (d["range"][1] - d["range"][0]) * (self.graph_h - 12)
+            for (rj, j), (hdt, hdv) in d["horig"].items():                # ... and every selected key's goes as far
+                keys = self.rows[rj]["keys"]
+                kk = keys[j]
+                lo, hi = d["ranges"][rj]
+                new_dv = hdv + px / (self.graph_h - 12) * (hi - lo)
+                if d["side"] == "r":
+                    kk[4] = min(max(hdt + ddt, 0), keys[j + 1][0] - kk[0])
+                    kk[5] = new_dv
+                else:
+                    kk[2] = max(min(hdt + ddt, 0), -(kk[0] - keys[j - 1][0]))
+                    kk[3] = new_dv
             d["moved"] = True
             self.viewport().update()
-            self._emit({ri: copy.deepcopy(keys)}, False)
+            self._emit({rj: copy.deepcopy(self.rows[rj]["keys"]) for rj in d["orig"]}, False)
         elif d["kind"] == "keys":
             if not d["moved"] and (pos - d["pos"]).manhattanLength() < 3:
                 return
@@ -595,7 +631,7 @@ class SheetCanvas(QAbstractScrollArea):
             dv = 0.0
             if d.get("gri") is not None:
                 lo, hi = d["range"]
-                dv = -(pos.y() - d["pos"].y()) / (GRAPH_H - 12) * (hi - lo)
+                dv = -(pos.y() - d["pos"].y()) / (self.graph_h - 12) * (hi - lo)
             for ri, i in self.sel:
                 self.rows[ri]["keys"][i][0] = int(round(d["orig"][ri][i][0] + dt))
                 if ri == d.get("gri"):
@@ -636,7 +672,7 @@ class SheetCanvas(QAbstractScrollArea):
             self.viewport().update()
         elif d["kind"] == "ghandle":
             if d["moved"]:
-                self._emit({d["ref"][0]: copy.deepcopy(self.rows[d["ref"][0]]["keys"])}, True)
+                self._emit({rj: copy.deepcopy(self.rows[rj]["keys"]) for rj in d["orig"]}, True)
         elif d["kind"] == "keys" and d["moved"]:
             self._emit({ri: copy.deepcopy(self.rows[ri]["keys"]) for ri in d["orig"]}, True)
         elif d["kind"] == "keys" and not (e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
@@ -674,7 +710,19 @@ class SheetCanvas(QAbstractScrollArea):
     def wheelEvent(self, e):
         pos = e.position()
         mods = e.modifiers()
-        if mods & Qt.ControlModifier:
+        n = self.line_at(pos.y())
+        if mods & Qt.AltModifier and n is not None and self.items[n][0] == "graph":     # the values of that graph: zoom, Shift: move
+            ri = self.items[n][1]
+            lo, hi = self.gr[ri]
+            if mods & Qt.ShiftModifier:
+                dv = wheel.notch(e) * (hi - lo) / 10
+                self.gzoom[ri] = (lo + dv, hi + dv)
+            else:
+                a = self.gv(ri, n, pos.y())
+                f = 0.8 ** wheel.notch(e)
+                self.gzoom[ri] = (a - (a - lo) * f, a + (hi - a) * f)
+            self._layout()
+        elif mods & Qt.ControlModifier:
             f = 0.8 ** wheel.notch(e)
             a = self.t_of(pos.x())
             span = min(max((self.t1 - self.t0) * f, 4 * US / self.fps), max(self.duration, US) * 20)
@@ -865,6 +913,22 @@ class SheetCanvas(QAbstractScrollArea):
                 self.rows[ri]["keys"] = ks
             self._emit(out, True)
 
+    def apply_bezier(self, spec):
+        """The segment after every selected key shaped like the CSS cubic-bezier spec (x1, y1, x2, y2); False if no selected
+        key has a key after it."""
+        rows = {}
+        for ri, i in sorted(self.sel):
+            keys = rows.setdefault(ri, copy.deepcopy(self.rows[ri]["keys"]))
+            if i + 1 < len(keys):
+                curves.apply_bezier(keys[i], keys[i + 1], *spec)
+        rows = {ri: ks for ri, ks in rows.items() if ks != self.rows[ri]["keys"]}
+        if not rows:
+            return False
+        for ri, ks in rows.items():
+            self.rows[ri]["keys"] = ks
+        self._emit(rows, True)
+        return True
+
     def simplify(self):
         """In every row the span from its first to its last selected key is read frame by frame and kept as the fewest
         straight pieces that stay within half a percent of the range it moves through (curves.simplify): the keys
@@ -977,6 +1041,41 @@ class KeySheet(QWidget):
         outer.addWidget(ToolbarScroll(top))
         self.stack = QStackedWidget()
         outer.addWidget(self.stack, 1)
+        self.bezier_bar = QWidget()                 # (the curve editor has its own)
+        bb = QVBoxLayout(self.bezier_bar)
+        bb.setContentsMargins(0, 0, 0, 0)
+        bb.setSpacing(3)
+        brow = QHBoxLayout()
+        self.bezier = QLineEdit()
+        self.bezier.setPlaceholderText(tr("cubic-bezier，例：0.42, 0, 0.58, 1"))
+        self.bezier.returnPressed.connect(self._apply_bezier)
+        apply = QPushButton(tr("套用"))
+        apply.clicked.connect(self._apply_bezier)
+        brow.addWidget(QLabel(tr("曲線", "curve")))
+        brow.addWidget(self.bezier, 1)
+        brow.addWidget(apply)
+        bb.addLayout(brow)
+        prow = QHBoxLayout()
+        for name, spec in PRESETS:
+            b = QPushButton(tr(name))
+            b.clicked.connect(lambda _=False, sp=spec: self.set_bezier(sp))
+            prow.addWidget(b)
+        eases = QPushButton(tr("緩動"))
+        eases.setMenu(QMenu(eases))
+        for name, trio in EASES:
+            sub = eases.menu().addMenu(name)
+            for side, n in EASE_SIDES:
+                sub.addAction(CurveEditor.ease_icon(trio[n]), tr(side), lambda sp=trio[n]: self.set_bezier(sp))
+        mine = QPushButton(tr("我的曲線"))
+        mine.setMenu(QMenu(mine))
+        mine.menu().aboutToShow.connect(lambda: self.editor._fill_mine_into(mine.menu(), self.set_bezier))
+        prow.addWidget(eases)
+        prow.addWidget(mine)
+        bb.addWidget(ToolbarScroll(prow))
+        self.hint = QLabel("")
+        self.hint.setStyleSheet("color: #9a9aa0;")
+        bb.addWidget(self.hint)
+        outer.addWidget(self.bezier_bar)
         self.sheet = SheetCanvas()
         self.editor = CurveEditor()
         self.stack.addWidget(self.sheet)
@@ -1006,7 +1105,20 @@ class KeySheet(QWidget):
     def curve_mode(self):
         return self.stack.currentWidget() is self.editor
 
+    def set_bezier(self, spec):
+        if self.sheet.apply_bezier(spec):
+            self.hint.setText("")
+        else:
+            self.hint.setText(tr("先選一個後面還有關鍵幀的關鍵幀"))
+
+    def _apply_bezier(self):
+        try:
+            self.set_bezier(curves.parse_bezier(self.bezier.text()))
+        except ValueError as exc:
+            self.hint.setText(str(exc))
+
     def set_mode(self, curve):
+        self.bezier_bar.setVisible(not curve)
         self.sheet_btn.setChecked(not curve)
         self.curve_btn.setChecked(curve)
         if curve:

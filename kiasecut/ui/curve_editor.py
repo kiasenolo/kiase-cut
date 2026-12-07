@@ -1483,9 +1483,13 @@ class CurveEditor(QWidget):
                 sub.addAction(self.ease_icon(trio[n]), tr(side), lambda s=trio[n]: self._set_bezier(s))
 
     def _fill_mine(self, menu):
+        self._fill_mine_into(menu, self._set_bezier)
+
+    def _fill_mine_into(self, menu, apply):
+        """The curves saved in 工具 > cubic-bezier 編輯器 as menu items that call apply(spec)."""
         menu.clear()
         for c in self.saved_curves():
-            menu.addAction(c["name"], lambda v=c["value"]: self._set_bezier(tuple(v)))
+            menu.addAction(c["name"], lambda v=c["value"]: apply(tuple(v)))
         if menu.isEmpty():
             menu.addAction(tr("（還沒有：在 工具 > cubic-bezier 編輯器 存）")).setEnabled(False)
 

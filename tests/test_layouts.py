@@ -111,6 +111,31 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.pn.layout.group_of("tools").panels, ["tools"])
         self.assertTrue(self.pn["tools"].isVisible())
 
+    def test_tool_bar_stands_or_lies_by_where_it_is(self):
+        seen = []
+        lbl = self.pn["tools"].widget()
+        lbl.set_lying = seen.append
+        self.pn.arrange("design")
+        QApplication.processEvents()
+        gw = self.gw("tools")
+        self.assertEqual(seen[-1], False)                                     # (a column beside the picture: standing, as thin as it goes)
+        self.assertLessEqual(gw.maximumWidth(), 52)
+        self.assertGreater(gw.maximumHeight(), 1000)
+        self.assertTrue(gw.title.grip)
+        self.pn.layout.put(["tools"], self.group("preview"), "top")            # above the picture: lying
+        self.pn.rebuild()
+        QApplication.processEvents()
+        gw = self.gw("tools")
+        self.assertEqual(seen[-1], True)
+        self.assertLessEqual(gw.maximumHeight(), 52)
+        self.assertGreater(gw.maximumWidth(), 1000)
+        self.assertLessEqual(self.pn["tools"].height(), 52)
+        self.pn.layout.put(["tools"], self.group("inspector"), "center")      # in the tabs of others: as any panel
+        self.pn.rebuild()
+        QApplication.processEvents()
+        self.assertFalse(self.gw("inspector").title.grip)
+        self.assertGreater(self.gw("inspector").maximumHeight(), 1000)
+
     def test_unusable_side_panel_keeps_its_tab_and_says_so(self):
         self.pn.set_usable("mask", False)
         self.assertIn("mask", self.group("inspector").panels)

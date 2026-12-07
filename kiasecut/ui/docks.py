@@ -20,7 +20,7 @@ import sys
 import shiboken6
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QDrag, QGuiApplication, QMouseEvent, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QTabBar,
+from PySide6.QtWidgets import (QApplication, QBoxLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QTabBar,
                                QVBoxLayout, QWidget)
 
 from ..i18n import N_, tr
@@ -42,13 +42,16 @@ NOTES = {"compounds": N_("這個專案沒有複合片段"), "layers": N_("開啟
          "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段"), "keysheet": N_("選取一個片段")}
 FAMILIES = (LEFT, SIDE, WITH_TIMELINE + ("layers", "timeline"))
 SASH = 6
+GRIP = 12                                    # (a tool bar's grip)
+BAR_MAX = 52                                 # (and how thick a tool bar can be)
 
 
 class Spec:
     """Which panels a set of them (Panels) has, what they are called, which ones the one in use can be, which tabs a closed one
     comes back into, and how the built-in arrangement puts them. The main window's is MAIN, the 聲音 page's is in audio_page.py."""
 
-    def __init__(self, order, titles, notes=None, used=(), families=(), arrange=None, beside=None, active=None, optional=()):
+    def __init__(self, order, titles, notes=None, used=(), families=(), arrange=None, beside=None, active=None, optional=(), bars=()):
+        self.bars = tuple(bars)                 # tool bars: a group of one of them is a strip along the picture, lying or standing by where it is
         self.optional = tuple(optional)         # panels a layout saved without them leaves closed (they were never in it)
         self.order, self.titles, self.notes = tuple(order), titles, notes or {}
         self.used, self.families, self.beside = tuple(used), tuple(families), beside or {}
@@ -95,7 +98,7 @@ def family(key):
 
 
 MAIN = Spec(ORDER, TITLES, NOTES, USED, FAMILIES, _arrange_main, beside={"tools": ("preview", "left")}, active="inspector",
-            optional=TOOLS)
+            optional=TOOLS, bars=TOOLS)
 
 
 class Dock(QWidget):
@@ -118,7 +121,7 @@ class Dock(QWidget):
         note.setObjectName("viewer")
         self.stack.addWidget(note)
         lay.addWidget(self.stack)
-        self.setMinimumHeight(60)
+        self.setMinimumHeight(20 if key in spec.bars else 60)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)   # (its contents do not hold its height up: 關鍵幀 asked for 636 px)
 
     def widget(self):
@@ -169,6 +172,32 @@ class TitleBar(QWidget):
             lay.addWidget(b)
         self.press = None
         self.custom = False
+        self.grip = False
+
+    def set_grip(self, on, wide):
+        """A tool bar's group has no title: a narrow grip to drag it by (and to right-click), across the top of a standing strip (wide) or
+        down the left of a lying one."""
+        self.grip = on
+        self.label.setVisible(not on)
+        for b in self.buttons.values():
+            b.setVisible(not on)
+        big = 16777215
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(big, big)
+        if on:
+            self.setFixedHeight(GRIP) if wide else self.setFixedWidth(GRIP)
+        self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.grip:
+            p = QPainter(self)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 70))
+            wide = self.height() <= self.width()
+            for i in (-1, 0, 1):
+                c = self.rect().center()
+                p.drawEllipse(c + (QPoint(i * 6, 0) if wide else QPoint(0, i * 6)), 1, 1)
 
     def sizeHint(self):
         return QSize(80, 22)
@@ -249,6 +278,27 @@ class GroupWidget(QWidget):
         bar.blockSignals(False)
         bar.setVisible(len(want) > 1)
         self.select(self.group.current, quiet=True)
+
+    def fit_bar(self):
+        """A group of one tool bar (Spec.bars) is a strip: standing in a column (beside others), lying in a row (above or below others),
+        never thicker than BAR_MAX; it asks the bar to stand or lie. Anywhere else (tabbed, floating, alone) it is as other groups are."""
+        keys = self.group.panels
+        bar = len(keys) == 1 and keys[0] in self.panels.spec.bars and self.window_ is None
+        parent = self.panels.layout.parent_of(self.group) if bar else None
+        orient = parent.orient if isinstance(parent, Split) else None
+        lying = orient == V
+        big = 16777215
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(big, big)
+        lay = self.layout()
+        lay.setDirection(QBoxLayout.LeftToRight if lying else QBoxLayout.TopToBottom)
+        self.title.set_grip(bar, not lying)
+        if bar and orient is not None:
+            self.setMaximumHeight(BAR_MAX) if lying else self.setMaximumWidth(BAR_MAX)
+        if keys:
+            w = self.panels.docks[keys[0]].widget()
+            if hasattr(w, "set_lying"):
+                w.set_lying(lying)
 
     def keys(self):
         return [self.bar.tabData(i) for i in range(self.bar.count())]
@@ -769,6 +819,7 @@ class Panels(QObject):
             # all its children, so a panel is moved once, into its place, not with its group on the way)
             for gw in self.groupw.values():
                 gw.sync()
+                gw.fit_bar()
             # the panels not in a group wait out of the way (before the widgets that held them go)
             for k, d in self.docks.items():
                 g = self.layout.group_of(k)

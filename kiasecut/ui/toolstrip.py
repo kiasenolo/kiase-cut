@@ -2,7 +2,7 @@
 鋼筆, 文字, 形狀, 編輯遮罩, and the preview's 外框 / 畫布外 switches. The buttons are the window's own tools (the pen is the pen button of
 the preview, shown in both places and kept alike), so a key or a click anywhere does the same."""
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QFrame, QMenu, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QFrame, QMenu, QPushButton, QWidget
 
 from .. import assets
 from ..i18n import tr
@@ -14,8 +14,8 @@ class ToolStrip(QWidget):
         super().__init__()
         self.win = win
         self.setObjectName("toolstrip")
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(4, 6, 4, 6)
+        lay = self.lay = QBoxLayout(QBoxLayout.TopToBottom, self)
+        lay.setContentsMargins(4, 4, 4, 4)
         lay.setSpacing(4)
         self.buttons = {}
 
@@ -43,9 +43,9 @@ class ToolStrip(QWidget):
                 menu.addAction(tr(a.name, "asset"), lambda k=a.key: win.layers.shapeRequested.emit(k))
         shape.setMenu(menu)
         add("mask", "mask", tr("編輯遮罩（Shift+M）：在預覽上改選取片段的遮罩"), win.toggle_mask_edit)
-        rule = QFrame()
-        rule.setFrameShape(QFrame.HLine)
-        lay.addWidget(rule)
+        self.rule = QFrame()
+        lay.addWidget(self.rule)
+        self.set_lying(False)
         add("guides", "guides", win.guides_btn.toolTip(), self.guides, True)
         add("outside", "outside", win.overflow_btn.toolTip(), self.outside, True)
         lay.addStretch(1)
@@ -53,6 +53,12 @@ class ToolStrip(QWidget):
         win.guides_btn.toggled.connect(self.sync)
         win.overflow_btn.toggled.connect(self.sync)
         self.sync()
+
+    def set_lying(self, lying):
+        """Lie along the picture's top or bottom (docks.GroupWidget.fit_bar says so), or stand beside it: the buttons in a row or a column."""
+        self.lying = lying
+        self.lay.setDirection(QBoxLayout.LeftToRight if lying else QBoxLayout.TopToBottom)
+        self.rule.setFrameShape(QFrame.VLine if lying else QFrame.HLine)
 
     def sync(self, *_):
         """The buttons that mirror the window's own show what it shows."""

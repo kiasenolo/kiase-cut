@@ -298,10 +298,17 @@ def asset_def(node):
 # a shape, a text, an SVG file or another vector node (vector.py; the picture of the node is its outlines drawn) ---------------------------
 VECTOR = "vector"
 VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), ("move", "移動"), ("scale", "縮放"), ("trim", "修剪路徑"),
-          ("points", "沿路徑取點"), ("instance", "放實例到點上"))
-SINGLE_OPS = ("rotate", "move", "scale", "trim", "points")
+          ("points", "沿路徑取點"), ("instance", "放實例到點上"),
+          ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
+          ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"))
+SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
+              "wave", "noise", "connect")
+MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance",)                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心")
+KEEP_JOIN = "照原本的"
+JOINS = ("尖角", "圓角", "斜角")
+MIRROR_AXES = ("左右", "上下", "上下左右")
 BOOLEAN_OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
 _vecop_defs = {}
 
@@ -335,6 +342,26 @@ def vecop_def(node):
                              fx.Param("end", "float", 100.0, 0.0, 100.0, "結束 %"), fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
                   "instance": [fx.Param("follow", "bool", True, label="跟著切線轉"), fx.Param("scale", "float", 100.0, 0.01, 10000.0, "縮放 %"),
                                fx.Param("rotate", "float", 0.0, -3600.0, 3600.0, "再轉 °")],
+                  "appearance": [fx.Param("fill_on", "bool", False, label="改填色"), fx.Param("fill", "color", [1.0, 1.0, 1.0, 1.0], label="填色"),
+                                 fx.Param("stroke_on", "bool", False, label="改外框"), fx.Param("stroke", "color", [1.0, 1.0, 1.0, 1.0], label="外框色"),
+                                 fx.Param("width", "float", -1.0, -1.0, 1000.0, "外框寬 px（-1：照原本的）"),
+                                 fx.Param("join", "menu", KEEP_JOIN, label="轉角", items=[KEEP_JOIN] + list(JOINS))],
+                  "offset": [fx.Param("distance", "float", 10.0, -10000.0, 10000.0, "距離 px（負的：縮小）"),
+                             fx.Param("join", "menu", JOINS[1], label="轉角", items=list(JOINS))],
+                  "outline": [fx.Param("width", "float", 0.0, 0.0, 1000.0, "線寬 px（0：照原本的）"),
+                              fx.Param("join", "menu", JOINS[1], label="轉角", items=list(JOINS))],
+                  "round": [fx.Param("radius", "float", 20.0, 0.0, 10000.0, "半徑 px")],
+                  "mirror": [fx.Param("axis", "menu", MIRROR_AXES[0], label="方向", items=list(MIRROR_AXES)),
+                             fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT)),
+                             fx.Param("keep", "bool", True, label="留著原本的")],
+                  "array": [fx.Param("count", "int", 5, 1, 1000, "份數"), fx.Param("offset", "vec2", [60.0, 0.0], -10000.0, 10000.0, "每份位移（px）"),
+                            fx.Param("angle", "float", 0.0, -3600.0, 3600.0, "每份轉 °"),
+                            fx.Param("scale", "float", 100.0, 0.01, 10000.0, "每份縮放 %")],
+                  "wave": [fx.Param("amplitude", "float", 10.0, -1000.0, 1000.0, "高度 px"), fx.Param("wavelength", "float", 60.0, 1.0, 10000.0, "波長 px"),
+                           fx.Param("phase", "float", 0.0, -36000.0, 36000.0, "相位 °")],
+                  "noise": [fx.Param("amount", "float", 10.0, -1000.0, 1000.0, "強度 px"), fx.Param("size", "float", 80.0, 1.0, 10000.0, "雜訊大小 px"),
+                            fx.Param("seed", "int", 0, 0, 100000, "種子"), fx.Param("phase", "float", 0.0, -10000.0, 10000.0, "移動")],
+                  "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px")],
                   "scale": [fx.Param("factor", "vec2", [1.0, 1.0], 0.001, 1000.0, "縮放"),
                             fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))]}.get(op, [])
         hit = _vecop_defs[op] = fx.FilterDef("vector:" + op, dict(VECOPS).get(op, "相加"), "", params, "路徑", "")

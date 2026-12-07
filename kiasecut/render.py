@@ -271,6 +271,39 @@ class Renderer:
         v = lambda k: curves.value(src.get(k, 1.0), t)
         return nodegraph.centred(src, v("w") * disp[0], v("h") * disp[1], disp, t)
 
+    @staticmethod
+    def path_effect(op, bound_value, e, bound, nid, t, layers):
+        """What path node `op` (nodegraph.MORE_OPS) makes of layers."""
+        val = lambda name, d: curves.value(bound_value(e["params"], bound, nid, name, d), t)
+        num = lambda name, d: float(val(name, d))
+        join = lambda: dict(zip(nodegraph.JOINS, ("miter", "round", "bevel"))).get(val("join", nodegraph.JOINS[1]), "round")
+        if op == "appearance":
+            col = lambda on, name: (tuple(float(c) for c in val(name, [1, 1, 1, 1])) if val(on, False) else None)
+            w = num("width", -1.0)
+            return vector.appearance(layers, col("fill_on", "fill"), col("stroke_on", "stroke"), None if w < 0 else w,
+                                     join() if val("join", nodegraph.KEEP_JOIN) in nodegraph.JOINS else None)
+        if op == "offset":
+            return vector.offset_path(layers, num("distance", 10.0), join())
+        if op == "outline":
+            return vector.outlined(layers, num("width", 0.0), join())
+        if op == "round":
+            return vector.rounded(layers, num("radius", 20.0))
+        if op == "reverse":
+            return vector.reversed_path(layers)
+        if op == "mirror":
+            axis = dict(zip(nodegraph.MIRROR_AXES, ("x", "y", "xy"))).get(val("axis", nodegraph.MIRROR_AXES[0]), "x")
+            return vector.mirrored(layers, axis, val("about", nodegraph.ROTATE_ABOUT[0]) == nodegraph.ROTATE_ABOUT[1], bool(val("keep", True)))
+        if op == "array":
+            off = val("offset", [60.0, 0.0])
+            return vector.arrayed(layers, num("count", 5), float(off[0]), float(off[1]), num("angle", 0.0), num("scale", 100.0))
+        if op == "wave":
+            return vector.waved(layers, num("amplitude", 10.0), num("wavelength", 60.0), num("phase", 0.0))
+        if op == "noise":
+            return vector.noised(layers, num("amount", 10.0), num("size", 80.0), num("seed", 0), num("phase", 0.0))
+        if op == "connect":
+            return vector.connected(layers, bool(val("closed", False)), num("width", 4.0))
+        return layers
+
     def vector_layers(self, e, graph, nid, t, disp, fps, seen=()):
         """The outlines (vector.Layer, canvas px centred on the clip's frame) node nid of effect e's graph gives at clip time t:
         a built-in shape's, a text's, an SVG picture's, or what a vector node makes of the nodes linked into it."""
@@ -296,6 +329,8 @@ class Renderer:
                 socks = nodegraph.vecop_sockets(node)
                 pts, shape = (self.vector_layers(e, graph, links[s], t, disp, fps, seen) if s in links else [] for s in socks[:2])
                 return vector.instanced(pts, shape, bool(val("follow", True)), float(val("scale", 100.0)), float(val("rotate", 0.0)))
+            if op in nodegraph.MORE_OPS:
+                return self.path_effect(op, nodegraph.bound_value, e, bound, nid, t, vector.add(groups))
             if op in ("trim", "points"):
                 val = lambda name, d: float(curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t))
                 if op == "trim":

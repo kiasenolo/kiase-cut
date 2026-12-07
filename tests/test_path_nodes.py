@@ -90,6 +90,72 @@ class GeometryTests(unittest.TestCase):
         self.assertTrue(path.contains(QPointF(40, 0)))
 
 
+class MoreGeometryTests(unittest.TestCase):
+    def test_appearance_changes_only_what_is_asked(self):
+        out = vector.appearance([square()], fill=(1.0, 0.0, 0.0, 1.0))
+        self.assertEqual((out[0].fill, out[0].stroke), ((1.0, 0.0, 0.0, 1.0), None))
+        out = vector.appearance([square()], fill=False, stroke=(0.0, 0.0, 1.0, 1.0))
+        self.assertEqual((out[0].fill, out[0].stroke, out[0].width), (None, (0.0, 0.0, 1.0, 1.0), 4.0))
+
+    def test_offset_grows_and_shrinks(self):
+        b = vector.offset_path([square(100)], 10)[0].path.boundingRect()
+        self.assertEqual((round(b.left()), round(b.right())), (-10, 110))
+        b = vector.offset_path([square(100)], -10)[0].path.boundingRect()
+        self.assertEqual((round(b.left()), round(b.right())), (10, 90))
+
+    def test_outline_makes_a_ring_of_the_stroke(self):
+        lay = vector.Layer(square(100).path, None, (1.0, 0.0, 0.0, 1.0), 10.0)
+        out = vector.outlined([lay], 0)[0]
+        self.assertEqual((out.fill, out.stroke), ((1.0, 0.0, 0.0, 1.0), None))
+        self.assertFalse(out.path.contains(QPointF(50, 50)))
+        self.assertTrue(out.path.contains(QPointF(1, 50)))
+
+    def test_rounded_corners_leave_the_corner_empty(self):
+        out = vector.rounded([square(100)], 20)[0]
+        self.assertFalse(out.path.contains(QPointF(1, 1)))
+        self.assertTrue(out.path.contains(QPointF(50, 50)))
+        self.assertEqual(out.path.boundingRect().width(), 100.0)
+
+    def test_reverse_swaps_the_ends(self):
+        out = vector.reversed_path([line(0, 200)])[0]
+        self.assertEqual((out.path.elementAt(0).x, out.path.elementAt(1).x), (200.0, 0.0))
+
+    def test_mirror_adds_the_flipped_one(self):
+        out = vector.mirrored([vector.Layer(line(10, 50).path, None, (1, 0, 0, 1), 2.0)], "x", True, True)
+        self.assertEqual(len(out), 2)
+        self.assertEqual(xs(out[1]), (-50.0, -10.0))
+        self.assertEqual(len(vector.mirrored([square()], "xy", False, True)), 4)
+        self.assertEqual(len(vector.mirrored([square()], "xy", False, False)), 1)
+
+    def test_array_steps(self):
+        out = vector.arrayed([square(10)], 4, 30, 0)
+        self.assertEqual(len(out), 4)
+        self.assertEqual(xs(out[3]), (90.0, 100.0))
+        self.assertEqual(len(vector.arrayed([], 4, 30, 0)), 0)
+
+    def test_wave_moves_the_line_sideways_by_at_most_the_height(self):
+        out = vector.waved([line(0, 240)], 10, 60)[0]
+        b = out.path.boundingRect()
+        self.assertAlmostEqual(b.top(), -10.0, delta=0.6)
+        self.assertAlmostEqual(b.bottom(), 10.0, delta=0.6)
+        self.assertEqual(len(vector.waved([line(0, 240)], 0, 60)), 1)
+
+    def test_noise_is_repeatable_and_bounded(self):
+        a = vector.noised([line(0, 240)], 8, 50, seed=3)[0].path.boundingRect()
+        b = vector.noised([line(0, 240)], 8, 50, seed=3)[0].path.boundingRect()
+        c = vector.noised([line(0, 240)], 8, 50, seed=4)[0].path.boundingRect()
+        self.assertEqual((a.top(), a.bottom()), (b.top(), b.bottom()))
+        self.assertNotEqual((a.top(), a.bottom()), (c.top(), c.bottom()))
+        self.assertLessEqual(max(abs(a.top()), abs(a.bottom())), 8.0 + 1e-6)
+
+    def test_connect_joins_the_points(self):
+        pts = vector.dotted([square(100)], 4, 0, 100, 6)
+        out = vector.connected(pts, True, 3.0)
+        self.assertEqual(len(out), 1)
+        self.assertEqual((out[0].fill, out[0].width), (None, 3.0))
+        self.assertEqual(vector.connected([square()], False, 3.0), [])
+
+
 class InstanceTests(unittest.TestCase):
     def test_points_know_where_they_are_and_which_way_the_outline_goes(self):
         pts = vector.dotted([line(0, 100)], 3, 0, 100, 4)[0].points
@@ -192,6 +258,31 @@ class NodeTests(unittest.TestCase):
         out = self.layers(eff, node)
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0].path.elementCount(), 6 * 13)
+
+
+class MoreNodeTests(unittest.TestCase):
+    graph = NodeTests.graph
+    layers = NodeTests.layers
+
+    def test_every_new_node_gives_layers(self):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise"):
+            eff, node = self.graph(op)
+            self.assertTrue(self.layers(eff, node), op)
+
+    def test_connect_node_needs_points(self):
+        eff, node = self.graph("connect")
+        self.assertEqual(self.layers(eff, node), [])
+
+    def test_array_node_takes_its_numbers(self):
+        eff, node = self.graph("array", **{})
+        eff["params"][ng.param_key(node, "count")] = 3
+        self.assertEqual(len(self.layers(eff, node)), 3)
+
+    def test_appearance_node_colours(self):
+        eff, node = self.graph("appearance")
+        eff["params"][ng.param_key(node, "fill_on")] = True
+        eff["params"][ng.param_key(node, "fill")] = [1.0, 0.0, 0.0, 1.0]
+        self.assertEqual(self.layers(eff, node)[0].fill, (1.0, 0.0, 0.0, 1.0))
 
 
 if __name__ == "__main__":

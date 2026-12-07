@@ -12,7 +12,7 @@ import threading
 import xml.etree.ElementTree as ET
 
 from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt
-from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QImage, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen,
                            QRadialGradient, QRawFont, QTransform)
 
 from . import assets, dashes, svgimage, textures  # noqa: E402
@@ -688,6 +688,244 @@ def instanced(point_layers, shapes, follow=True, scale=100.0, rotate=0.0):
     for x, y, deg, _f in marks:
         tf = QTransform().translate(x, y).rotate((deg if follow else 0.0) + rotate).scale(k, k).translate(-c.x(), -c.y())
         out += [lay.mapped(tf) for lay in shapes]
+    return out
+
+
+# -- more path nodes: look, offset, rounding, direction, copies, waves --------------------------------------------------------------------
+def _path_of(lines, rule=Qt.OddEvenFill):
+    """A QPainterPath of [(points, closed)] as (N x 2) arrays."""
+    path = QPainterPath()
+    path.setFillRule(rule)
+    for pts, closed in lines:
+        path.moveTo(QPointF(*pts[0]))
+        for q in pts[1:]:
+            path.lineTo(QPointF(*q))
+        if closed:
+            path.closeSubpath()
+    return path
+
+
+def appearance(layers, fill=None, stroke=None, width=None, join=None):
+    """設定外觀: the layers with a new fill / stroke colour ((r, g, b, a), or False to take it off, None to leave it), stroke width
+    (None: leave) and join."""
+    out = []
+    for lay in layers:
+        f = lay.fill if fill is None else (fill or None)
+        s = lay.stroke if stroke is None else (stroke or None)
+        w = lay.width if width is None else width
+        if s and w <= 0:
+            w = 4.0
+        out.append(Layer(lay.path, f, s, w, join or lay.join, lay.align, lay.dash, lay.points))
+    return out
+
+
+_JOINS = {"miter": Qt.MiterJoin, "round": Qt.RoundJoin, "bevel": Qt.BevelJoin}
+
+
+def offset_path(layers, distance, join="round"):
+    """路徑偏移: every outline grown by `distance` px (negative: shrunk). The paint stays."""
+    out = []
+    for lay in layers:
+        if abs(distance) < 1e-6:
+            out.append(lay)
+            continue
+        st = QPainterPathStroker()
+        st.setWidth(abs(distance) * 2)
+        st.setJoinStyle(_JOINS.get(join, Qt.RoundJoin))
+        st.setMiterLimit(4.0)
+        ring = st.createStroke(lay.path)
+        base = QPainterPath(lay.path)
+        base.setFillRule(Qt.WindingFill)
+        ring.setFillRule(Qt.WindingFill)
+        out.append(lay.styled(base.united(ring) if distance > 0 else base.subtracted(ring)))
+    return out
+
+
+def outlined(layers, width, join="round"):
+    """轉成輪廓: the stroke of every outline (`width` px, 0: the layer's own stroke width) made into a filled shape, in the stroke's colour."""
+    out = []
+    for lay in layers:
+        w = width if width > 0 else (lay.width if lay.stroke and lay.width > 0 else 4.0)
+        st = QPainterPathStroker()
+        st.setWidth(w)
+        st.setJoinStyle(_JOINS.get(join if width > 0 or not lay.stroke else lay.join, Qt.RoundJoin))
+        st.setCapStyle(Qt.FlatCap)
+        out.append(Layer(st.createStroke(lay.path), _ink(lay), None, 0.0))
+    return out
+
+
+def rounded(layers, radius):
+    """圓角: the corners of every outline rounded off by `radius` px (no more than half of the shorter side next to it); nearly straight
+    places (a curve that was cut into short pieces) stay as they are."""
+    import numpy as np
+    out = []
+    for lay in layers:
+        path = QPainterPath()
+        path.setFillRule(lay.path.fillRule())
+        for pts, closed in _lines(lay.path):
+            n = len(pts)
+            if radius <= 0 or n < 3:
+                path.addPath(_path_of([(pts, closed)]))
+                continue
+            first = True
+            for i in range(n):
+                if not closed and i in (0, n - 1):
+                    q = QPointF(*pts[i])
+                    path.moveTo(q) if first else path.lineTo(q)
+                    first = False
+                    continue
+                a, v, b = pts[i - 1], pts[i], pts[(i + 1) % n]
+                da, db = a - v, b - v
+                la, lb = float(np.hypot(*da)), float(np.hypot(*db))
+                cos = float(np.dot(da, db) / (la * lb)) if la > 0 and lb > 0 else -1.0
+                if cos < -0.9962:                          # (turns less than 5 degrees)
+                    q = QPointF(*v)
+                    path.moveTo(q) if first else path.lineTo(q)
+                    first = False
+                    continue
+                r = min(radius, la / 2, lb / 2)
+                p1, p2 = v + da / la * r, v + db / lb * r
+                path.moveTo(QPointF(*p1)) if first else path.lineTo(QPointF(*p1))
+                first = False
+                path.quadTo(QPointF(*v), QPointF(*p2))
+            if closed:
+                path.closeSubpath()
+        out.append(lay.styled(path))
+    return out
+
+
+def reversed_path(layers):
+    """反向: every outline run the other way round (the way 修剪路徑, 沿路徑取點 and a dashed stroke go along it)."""
+    return [Layer(lay.path.toReversed(), lay.fill, lay.stroke, lay.width, lay.join, lay.align, lay.dash, None) for lay in layers]
+
+
+def mirrored(layers, axis="x", about_frame=False, keep=True):
+    """鏡像: the layers flipped left-right (axis "x"), top-bottom ("y") or both ("xy": four of them with `keep`), about their middle or the
+    frame's. With `keep` the original stays and the flipped one is added."""
+    if not layers:
+        return []
+    c = QPointF(0, 0) if about_frame else region(layers).boundingRect().center()
+    flips = {"x": [(-1, 1)], "y": [(1, -1)], "xy": [(-1, 1), (1, -1), (-1, -1)]}.get(axis, [(-1, 1)])
+    out = list(layers) if keep else []
+    if not keep and axis == "xy":
+        flips = [(-1, -1)]
+    for kx, ky in flips:
+        tf = QTransform().translate(c.x(), c.y()).scale(kx, ky).translate(-c.x(), -c.y())
+        out += [lay.mapped(tf) for lay in layers]
+    return out
+
+
+def arrayed(layers, count, dx, dy, degrees=0.0, scale=100.0):
+    """陣列: `count` copies, each one moved by dx, dy, turned by `degrees` and `scale` percent as big as the one before (about the
+    middle of the layers; the first is the original)."""
+    if not layers:
+        return []
+    count = max(1, int(round(count)))
+    c = region(layers).boundingRect().center()
+    out = []
+    for i in range(count):
+        k = (scale / 100.0) ** i
+        tf = QTransform().translate(c.x() + dx * i, c.y() + dy * i).rotate(degrees * i).scale(k, k).translate(-c.x(), -c.y())
+        out += [lay.mapped(tf) for lay in layers] if i else list(layers)
+    return out
+
+
+def _resampled(pts, closed, step):
+    """The outline as points `step` px apart or less (its corners kept)."""
+    import numpy as np
+    walk = _Walk(pts, closed)
+    out = []
+    for i in range(len(walk.p) - 1):
+        seg = walk.cum[i + 1] - walk.cum[i]
+        n = max(1, int(math.ceil(seg / step)))
+        for j in range(n):
+            out.append(walk.p[i] + (walk.p[i + 1] - walk.p[i]) * (j / n))
+    if not closed:
+        out.append(walk.p[-1])
+    return np.array(out, float).reshape(-1, 2), walk
+
+
+def _displaced(layers, fn, step):
+    """The layers with every point of their outlines moved by fn(points, distance along it, length, normals) -> (N x 2) offsets."""
+    import numpy as np
+    out = []
+    for lay in layers:
+        rule = lay.path.fillRule()
+        lines = []
+        for pts, closed in _lines(lay.path):
+            res, walk = _resampled(pts, closed, step)
+            if len(res) < 2 or walk.length <= 0:
+                lines.append((pts, closed))
+                continue
+            d = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(res, axis=0).T))))
+            tan = np.gradient(res, axis=0)
+            if closed:
+                tan = np.roll(res, -1, axis=0) - np.roll(res, 1, axis=0)
+            nrm = np.stack([tan[:, 1], -tan[:, 0]], axis=1)
+            nrm /= np.maximum(np.hypot(nrm[:, 0], nrm[:, 1]), 1e-9)[:, None]
+            lines.append((res + fn(res, d, walk.length, nrm), closed))
+        out.append(lay.styled(_path_of(lines, rule)))
+    return out
+
+
+def waved(layers, amplitude, wavelength, phase=0.0):
+    """波浪: every outline pushed sideways along a sine wave: `amplitude` px high, `wavelength` px long (a closed outline gets a whole
+    number of them), `phase` degrees along."""
+    if not amplitude or wavelength <= 0:
+        return list(layers)
+
+    def fn(res, d, length, nrm):
+        import numpy as np
+        w = wavelength
+        n = max(1, round(length / w))
+        w = length / n if length / w >= 0.5 else wavelength
+        return nrm * (amplitude * np.sin(d / w * 2 * math.pi + math.radians(phase)))[:, None]
+    return _displaced(layers, fn, max(1.0, min(wavelength / 12.0, 6.0)))
+
+
+def _noise2(x, y, seed):
+    """Smooth value noise in -1 .. 1 at (x, y) (arrays)."""
+    import numpy as np
+    xi, yi = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+    fx, fy = x - xi, y - yi
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+
+    def h(a, b):
+        n = (a * 374761393 + b * 668265263 + int(seed) * 2147483647) & 0xFFFFFFFF
+        n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+        return ((n ^ (n >> 16)) & 0xFFFF) / 32767.5 - 1.0
+    top = h(xi, yi) * (1 - fx) + h(xi + 1, yi) * fx
+    bot = h(xi, yi + 1) * (1 - fx) + h(xi + 1, yi + 1) * fx
+    return top * (1 - fy) + bot * fy
+
+
+def noised(layers, amount, size, seed=0, phase=0.0):
+    """雜訊位移: every point of the outlines moved by smooth noise: up to `amount` px, with bumps `size` px across; `seed` another
+    pattern, `phase` slides it (turn it with time to make it boil)."""
+    if not amount or size <= 0:
+        return list(layers)
+
+    def fn(res, d, length, nrm):
+        import numpy as np
+        x, y = res[:, 0] / size, res[:, 1] / size
+        return np.stack([_noise2(x + phase, y, seed), _noise2(x, y + phase, seed + 101)], axis=1) * amount
+    return _displaced(layers, fn, max(1.0, min(size / 6.0, 8.0)))
+
+
+def connected(point_layers, closed=False, width=4.0):
+    """取點連線: a line through the points of 沿路徑取點, one after another (`closed`: back to the first), `width` px wide, in
+    the points' colour."""
+    out = []
+    for lay in point_layers:
+        marks = lay.points or []
+        if len(marks) < 2:
+            continue
+        path = QPainterPath(QPointF(marks[0][0], marks[0][1]))
+        for x, y, *_ in marks[1:]:
+            path.lineTo(QPointF(x, y))
+        if closed:
+            path.closeSubpath()
+        out.append(Layer(path, None, _ink(lay), max(width, 0.1), "round", "center"))
     return out
 
 

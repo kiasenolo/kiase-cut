@@ -44,7 +44,19 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           SEP,
           node("修剪路徑（取一段）", type=ng.SOURCE, kind="vector", op="trim"),
           node("沿路徑取點", type=ng.SOURCE, kind="vector", op="points"),
-          node("放實例到點上", type=ng.SOURCE, kind="vector", op="instance")]
+          node("放實例到點上", type=ng.SOURCE, kind="vector", op="instance"),
+          node("取點連線", type=ng.SOURCE, kind="vector", op="connect"),
+          SEP,
+          node("設定外觀（填色、外框）", type=ng.SOURCE, kind="vector", op="appearance"),
+          node("路徑偏移（放大、縮小）", type=ng.SOURCE, kind="vector", op="offset"),
+          node("轉成輪廓（外框變形狀）", type=ng.SOURCE, kind="vector", op="outline"),
+          node("圓角", type=ng.SOURCE, kind="vector", op="round"),
+          node("反向", type=ng.SOURCE, kind="vector", op="reverse"),
+          SEP,
+          node("鏡像", type=ng.SOURCE, kind="vector", op="mirror"),
+          node("陣列", type=ng.SOURCE, kind="vector", op="array"),
+          node("波浪", type=ng.SOURCE, kind="vector", op="wave"),
+          node("雜訊位移", type=ng.SOURCE, kind="vector", op="noise")]
 
 OUTPUT = [node("預覽（編輯器的預覽看這裡）", type=ng.VIEWER)]
 

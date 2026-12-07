@@ -301,9 +301,10 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("points", "沿路徑取點"), ("instance", "放實例到點上"),
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
-          ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"))
+          ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"),
+          ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline")
+              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
 DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
@@ -341,7 +342,8 @@ def vecop_def(node):
                            fx.Param("offset", "float", 0.0, -10000.0, 10000.0, "位移 %（封閉的路徑繞一圈）"),
                            fx.Param("width", "float", 0.0, 0.0, 1000.0, "線寬 px（0：照原本的）")],
                   "points": [fx.Param("count", "int", 10, 1, 2000, "點數"), fx.Param("start", "float", 0.0, 0.0, 100.0, "開始 %"),
-                             fx.Param("end", "float", 100.0, 0.0, 100.0, "結束 %"), fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
+                             fx.Param("end", "float", 100.0, 0.0, 100.0, "結束 %"), fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px"),
+                             fx.Param("spacing", "float", 0.0, 0.0, 10000.0, "間距 px（0：用點數）")],
                   "instance": [fx.Param("follow", "bool", True, label="跟著切線轉"), fx.Param("scale", "float", 100.0, 0.01, 10000.0, "縮放 %"),
                                fx.Param("rotate", "float", 0.0, -3600.0, 3600.0, "再轉 °")],
                   "appearance": [fx.Param("fill_on", "bool", False, label="改填色"), fx.Param("fill", "color", [1.0, 1.0, 1.0, 1.0], label="填色"),
@@ -373,6 +375,13 @@ def vecop_def(node):
                                fx.Param("width", "float", 12.0, 0.1, 1000.0, "線寬 px"), fx.Param("steps", "int", 40, 1, 400, "分段數")],
                   "bend": [fx.Param("stretch", "bool", True, label="拉伸到路徑長度"), fx.Param("offset", "float", 0.0, -10000.0, 10000.0, "沿著位移 %"),
                            fx.Param("shift", "float", 0.0, -10000.0, 10000.0, "垂直位移 px")],
+                  "scatter": [fx.Param("count", "int", 30, 1, 5000, "點數"), fx.Param("seed", "int", 0, 0, 100000, "種子"),
+                              fx.Param("gap", "float", 0.0, 0.0, 10000.0, "最小間距 px"), fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
+                  "grid": [fx.Param("dx", "float", 60.0, 0.5, 10000.0, "水平間距 px"), fx.Param("dy", "float", 60.0, 0.5, 10000.0, "垂直間距 px"),
+                           fx.Param("angle", "float", 0.0, -3600.0, 3600.0, "網格轉 °"), fx.Param("inside", "bool", True, label="只取輪廓裡面的"),
+                           fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
+                  "ripple": [fx.Param("count", "int", 5, 1, 200, "圈數"), fx.Param("step", "float", 20.0, -10000.0, 10000.0, "每圈距離 px（負的：往內）"),
+                             fx.Param("width", "float", 3.0, 0.1, 1000.0, "線寬 px"), fx.Param("join", "menu", JOINS[1], label="轉角", items=list(JOINS))],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),

@@ -650,11 +650,12 @@ def trimmed(layers, start, end, offset=0.0, width=0.0):
     return out
 
 
-def dotted(layers, count, start, end, size):
+def dotted(layers, count, start, end, size, spacing=0.0):
     """沿路徑取點: `count` points spaced evenly along every outline between `start` and `end` percent of it (a closed one all the way
-    round has no point at its end on top of the first), each drawn as a dot `size` px across, in the outline's colour."""
+    round has no point at its end on top of the first), each drawn as a dot `size` px across, in the outline's colour. `spacing` > 0: a point every `spacing` px instead
+    (`count` is not used)."""
     out = []
-    count = max(1, int(round(count)))
+    count0 = max(1, int(round(count)))
     for lay in layers:
         path = QPainterPath()
         path.setFillRule(Qt.WindingFill)
@@ -665,7 +666,8 @@ def dotted(layers, count, start, end, size):
                 continue
             a, b = min(max(start, 0.0), 100.0) / 100.0 * walk.length, min(max(end, 0.0), 100.0) / 100.0 * walk.length
             around = closed and b - a >= walk.length - 1e-6
-            step = (b - a) / count if around else (b - a) / (count - 1) if count > 1 else 0.0
+            count = count0 if spacing <= 0 else max(1, int(round((b - a) / spacing)) if around else int((b - a) / spacing + 1e-6) + 1)
+            step = spacing if spacing > 0 and not around and count > 1 else (b - a) / count if around else (b - a) / (count - 1) if count > 1 else 0.0
             for i in range(count):
                 d = a + (i * step if count > 1 or around else (b - a) / 2)
                 c = walk.at(d)
@@ -673,6 +675,82 @@ def dotted(layers, count, start, end, size):
                 marks.append((float(c[0]), float(c[1]), walk.direction(min(d, walk.length - 1e-6)), d / walk.length))
         if not path.isEmpty():
             out.append(Layer(path, _ink(lay), None, 0.0, points=marks))
+    return out
+
+
+def scattered(layers, count, seed=0, size=12.0, gap=0.0):
+    """面積內取點: `count` points at random places inside the outlines (the same ones for the same `seed`), at least `gap` px from each
+    other (fewer come out when there is no room), each drawn as a dot `size` px across; they point along the x axis."""
+    import random
+    out = []
+    count = max(0, int(round(count)))
+    for lay in layers:
+        box = lay.path.boundingRect()
+        if box.width() <= 0 or box.height() <= 0 or not count:
+            continue
+        rnd = random.Random(int(seed))
+        marks, tries = [], 0
+        while len(marks) < count and tries < count * 60:
+            tries += 1
+            x, y = box.left() + rnd.random() * box.width(), box.top() + rnd.random() * box.height()
+            if lay.path.contains(QPointF(x, y)) and all((x - a) ** 2 + (y - b) ** 2 >= gap * gap for a, b, *_ in marks):
+                marks.append((x, y, 0.0, len(marks) / max(count - 1, 1)))
+        if marks:
+            path = QPainterPath()
+            path.setFillRule(Qt.WindingFill)
+            for x, y, *_ in marks:
+                path.addEllipse(QPointF(x, y), size / 2, size / 2)
+            out.append(Layer(path, _ink(lay), None, 0.0, points=marks))
+    return out
+
+
+def gridded(layers, dx, dy, size=12.0, degrees=0.0, inside=True):
+    """網格取點: points on a grid `dx` x `dy` px over every outline (`degrees`: the grid turned; `inside`: only those inside the
+    outline), each drawn as a dot `size` px across. A grid of more than 20000 points is spread out to that many."""
+    import numpy as np
+    out = []
+    dx, dy = max(dx, 0.5), max(dy, 0.5)
+    for lay in layers:
+        box = lay.path.boundingRect()
+        if box.width() <= 0 or box.height() <= 0:
+            continue
+        r = math.hypot(box.width(), box.height()) / 2 if degrees else None
+        w, h = (2 * r, 2 * r) if r else (box.width(), box.height())
+        kx, ky = dx, dy
+        n = (w / kx + 1) * (h / ky + 1)
+        if n > 20000:
+            f = math.sqrt(n / 20000.0)
+            kx, ky = kx * f, ky * f
+        c = box.center()
+        nx, ny = int(w / 2 / kx), int(h / 2 / ky)
+        tf = QTransform().translate(c.x(), c.y()).rotate(degrees)
+        marks = []
+        for j in range(-ny, ny + 1):
+            for i in range(-nx, nx + 1):
+                q = tf.map(QPointF(i * kx, j * ky))
+                if inside and not lay.path.contains(q):
+                    continue
+                if not inside and not box.adjusted(-1e-6, -1e-6, 1e-6, 1e-6).contains(q) and not r:
+                    continue
+                marks.append((q.x(), q.y(), degrees, len(marks)))
+        if marks:
+            path = QPainterPath()
+            path.setFillRule(Qt.WindingFill)
+            for x, y, *_ in marks:
+                path.addEllipse(QPointF(x, y), size / 2, size / 2)
+            out.append(Layer(path, _ink(lay), None, 0.0, points=[(x, y, d, i / max(len(marks) - 1, 1)) for i, (x, y, d, _f) in enumerate(marks)]))
+    return out
+
+
+def ripples(layers, count, step, width=3.0, join="round"):
+    """多重輪廓: `count` outlines of every outline, each `step` px further out than the one before (negative: in), drawn as lines
+    `width` px wide in the outline's colour (the first is the outline itself)."""
+    out = []
+    for lay in layers:
+        for i in range(max(1, int(round(count)))):
+            shown = offset_path([lay], step * i, join)[0].path
+            if not shown.isEmpty():
+                out.append(Layer(shown, None, _ink(lay), width, join if join in _JOINS else "round", "center"))
     return out
 
 

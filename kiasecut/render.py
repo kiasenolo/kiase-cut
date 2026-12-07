@@ -310,6 +310,12 @@ class Renderer:
         if op == "gradline":
             c = lambda name, d: tuple(float(x) for x in val(name, d))
             return vector.gradient_line(layers, c("color1", [1.0, 0.5, 0.0, 1.0]), c("color2", [0.0, 0.5, 1.0, 1.0]), num("width", 12.0), num("steps", 40))
+        if op == "scatter":
+            return vector.scattered(layers, num("count", 30), num("seed", 0), num("size", 12.0), num("gap", 0.0))
+        if op == "grid":
+            return vector.gridded(layers, num("dx", 60.0), num("dy", 60.0), num("size", 12.0), num("angle", 0.0), bool(val("inside", True)))
+        if op == "ripple":
+            return vector.ripples(layers, num("count", 5), num("step", 20.0), num("width", 3.0), join())
         if op == "connect":
             return vector.connected(layers, bool(val("closed", False)), num("width", 4.0), num("smooth", 0.0), bool(val("fill", False)))
         if op == "movepoints":
@@ -354,7 +360,7 @@ class Renderer:
                 val = lambda name, d: float(curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t))
                 if op == "trim":
                     return vector.trimmed(vector.add(groups), val("start", 0.0), val("end", 100.0), val("offset", 0.0), val("width", 0.0))
-                return vector.dotted(vector.add(groups), val("count", 10), val("start", 0.0), val("end", 100.0), val("size", 12.0))
+                return vector.dotted(vector.add(groups), val("count", 10), val("start", 0.0), val("end", 100.0), val("size", 12.0), val("spacing", 0.0))
             if op == "rotate":
                 angle = curves.value(nodegraph.bound_value(e["params"], bound, nid, "angle", 0.0), t)
                 about = curves.value(nodegraph.bound_value(e["params"], bound, nid, "about", nodegraph.ROTATE_ABOUT[0]), t)

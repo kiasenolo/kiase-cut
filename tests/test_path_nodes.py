@@ -221,6 +221,36 @@ class MoreGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(out.width(), 10.0, delta=1.0)
         self.assertEqual(vector.bent([bar], []), [])
 
+    def test_scatter_stays_inside_and_repeats(self):
+        a = vector.scattered([square(100)], 25, seed=1, size=4)[0]
+        b = vector.scattered([square(100)], 25, seed=1, size=4)[0]
+        self.assertEqual(len(a.points), 25)
+        self.assertEqual(a.points, b.points)
+        self.assertTrue(all(0 <= x <= 100 and 0 <= y <= 100 for x, y, *_ in a.points))
+        self.assertNotEqual(a.points, vector.scattered([square(100)], 25, seed=2)[0].points)
+        far = vector.scattered([square(100)], 50, seed=1, gap=40)[0].points
+        self.assertLess(len(far), 50)
+        self.assertTrue(all(((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** .5 >= 40 - 1e-6 for i, p in enumerate(far) for q in far[:i]))
+
+    def test_grid_points(self):
+        g = vector.gridded([square(100)], 50, 50, inside=False)[0]
+        self.assertEqual(len(g.points), 9)
+        self.assertLess(len(vector.gridded([square(100)], 50, 50, degrees=45, inside=True)[0].points), 20)
+        self.assertLessEqual(len(vector.gridded([square(100000)], 1, 1)[0].points), 25000)
+
+    def test_ripples_step_outwards_and_inwards(self):
+        out = vector.ripples([square(100)], 3, 10, 2)
+        self.assertEqual(len(out), 3)
+        self.assertAlmostEqual(out[2].path.boundingRect().left(), -20.0, delta=0.5)
+        inward = vector.ripples([square(100)], 3, -10, 2)
+        self.assertAlmostEqual(inward[2].path.boundingRect().left(), 20.0, delta=0.5)
+
+    def test_points_by_spacing(self):
+        out = vector.dotted([line(0, 200)], 0, 0, 100, 4, spacing=50)[0].points
+        self.assertEqual([round(p[0]) for p in out], [0, 50, 100, 150, 200])
+        ring = vector.dotted([square(100)], 0, 0, 100, 4, spacing=100)[0].points
+        self.assertEqual(len(ring), 4)
+
     def test_connect_joins_the_points(self):
         pts = vector.dotted([square(100)], 4, 0, 100, 6)
         out = vector.connected(pts, True, 3.0)
@@ -338,7 +368,7 @@ class MoreNodeTests(unittest.TestCase):
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
 

@@ -180,7 +180,7 @@ USAGE = {
     "special:source|text|": ("Text: size, color, letter spacing, alignment, outline and so on. A string node can go into the Text socket and a font node into Font; it can also go into vector nodes as a vector outline.",
                              ["String → ＊ (Text); font → ＊ (Font) → Alpha Over (Foreground)", "＊ → Boolean (vector): cut holes with text"]),
     "special:source|image|svg": ("Reads an SVG picture and gives its vector outline, for vector nodes; it can also be used as a picture.", ["＊ → Boolean (vector, union)"]),
-    "special:source|vector|add": ("Stacks several vectors (shapes, text, SVG, other vector nodes) into one. Add inputs yourself by dragging a wire to the empty socket at the bottom.", ["Shape → ＊; text → ＊ → Alpha Over (Foreground)"]),
+    "special:source|vector|add": ("Stacks several vectors (shapes, text, SVG, other vector nodes) into one. Add inputs yourself by dragging a wire to the empty socket at the bottom. Right-click any vector node and choose Convert to path clip: what it draws at the playhead becomes real path clips (one for every outline, with its colours) that the pen tool can edit; the node graph stays as it is.", ["Shape → ＊; text → ＊ → Alpha Over (Foreground)"]),
     "special:source|vector|boolean": ("Boolean operations on outlines: union, subtract, intersect, exclude. Use one shape to cut a hole in another.", ["Shape (large circle) → ＊ (input 1); shape (small circle) → ＊ (input 2, subtract): a ring"]),
     "special:source|vector|rotate": ("Rotates a vector, about its own center or the middle of the frame. The angle is a parameter and can take time.", ["Shape → ＊ → Viewer"]),
     "special:source|vector|move": ("Moves a vector.", ["Shape → ＊ → Viewer"]),

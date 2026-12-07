@@ -89,6 +89,7 @@ class NodeEditor(QWidget):
     exposedEdited = Signal(str, str, dict)                  # effect id, parameter name, what changed (label / type / lo / hi / default)
     exposedMoved = Signal(str, str, int)                    # effect id, parameter name, -1 up / 1 down
     disconnectRequested = Signal(str, str, str)             # effect id, to node, socket
+    bakeRequested = Signal(str, str)                        # effect id, vector node id: make what it draws a 路徑 clip
     itemRequested = Signal(str, str, str, str, str, str, str)   # effect id, node, action (add / rename / remove / up / down), option socket, name, node to link into the new option, its output
     moveRequested = Signal(str, dict)                       # effect id, {node id: (x, y)}
     muteRequested = Signal(str, list, bool)                 # effect id, node ids, on
@@ -1387,6 +1388,8 @@ class NodeEditor(QWidget):
         shared = [i for i in ids if nodes[i].get("type") == ng.GROUP and nodes[i].get("vfx") and self.vfx_users.get(nodes[i]["vfx"], 0) > 1]
         if shared:                                          # (Blender's Make Single User: this node gets a copy of the VFX Node)
             acts.append((tr("設為獨立（不再共用）"), lambda: [self.singleUserRequested.emit(self.eid, i) for i in shared]))
+        if one is not None and ng.is_vecop(nodes[one]) and not ng.is_measure(nodes[one]):
+            acts.append((tr("轉成路徑片段（固定在目前這格）"), lambda: self.bakeRequested.emit(self.eid, one)))
         acts.append((tr("移動") + "\tG", self.grab_selected))
         if kinds - {ng.OUTPUT, ng.GROUP}:
             acts.append((tr("建立副本") + "\tShift+D", self.duplicate_selected))

@@ -211,6 +211,25 @@ def qpath_of_paths(paths):
     return out
 
 
+def hex_of(c):
+    """"#rrggbbaa" of a vector layer's fill or stroke (an (r, g, b, a) tuple in 0 - 1, a brush's colour, or None: white)."""
+    if c is None:
+        return "#ffffffff"
+    if not isinstance(c, (tuple, list)):
+        q = c.color()
+        c = (q.redF(), q.greenF(), q.blueF(), q.alphaF())
+    return "#" + "".join("%02x" % max(0, min(255, round(float(x) * 255))) for x in c)
+
+
+def look_of(lay):
+    """The path clip parameters (assets.path_params's) that give a path the paint of vector.Layer lay."""
+    out = {"color": hex_of(lay.fill), "fill": lay.fill is not None, "stroke_on": lay.stroke is not None and lay.width > 0}
+    if out["stroke_on"]:
+        out.update(stroke=max(1, round(lay.width)), stroke_color=hex_of(lay.stroke), join=lay.join if lay.join in ("miter", "round", "bevel") else "round",
+                   stroke_align=lay.align if lay.align in ("center", "inside", "outside") else "center")
+    return out
+
+
 def paths_of_qpath(qp):
     """[{"nodes", "closed"}] of QPainterPath qp: its curves keep their handles, a subpath that comes back to its start is closed."""
     subs, cur = [], None

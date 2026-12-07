@@ -263,6 +263,7 @@ class Renderer:
         return self.asset(q, sw, sh), placed
 
     # -- vector nodes (vector.py) -------------------------------------------------------------------
+    bake = baked = None                       # (bake_vector)
     OUTLINE_FAMILIES = ("rect", "line", "ellipse", "star", "polygon", "arrow", "parallelogram", "heart", "path")
 
     @staticmethod
@@ -1250,10 +1251,23 @@ class Renderer:
         return (nodegraph.thumb_tap(self.thumbs.setdefault(e["id"], {}), memo=self.thumb_memo.setdefault(e["id"], {}))
                 if e["id"] in self.want_thumbs else None)
 
+    def bake_vector(self, view, frame, W, H, eid, nid):
+        """[(vector.Layer, QPainterPath in canvas px)] what vector node nid of node effect eid draws in frame `frame` of view, drawn at
+        W x H (the canvas): found while the frame is drawn, so that it is placed as the effect places it."""
+        self.bake, self.baked = (eid, nid), None
+        try:
+            self.render(view, frame, W, H)
+        finally:
+            self.bake = None
+        got, self.baked = self.baked, None
+        return [(lay, wt.map(lay.path)) for lay, wt in got or ()]
+
     def graph_effect(self, eng, e, arr, t, duration, fps, disp, wt, unit, start=0):
         """Node graph effect e over arr (H x W x 4, premultiplied) on the CPU renderer's engine: the
         result as such an array, or None when it cannot run."""
         h, w = arr.shape[:2]
+        if self.bake and self.bake[0] == e.get("id") and e["graph"]["nodes"].get(self.bake[1]):     # (bake_vector: what that node draws, where it is)
+            self.baked = (self.baked or []) + [(lay, QTransform(wt)) for lay in self.vector_layers(e, e["graph"], self.bake[1], t, disp, fps)]
         sources = e.get("sources") or {}
         pool = nodegraph.Pool(eng)
         texs = []

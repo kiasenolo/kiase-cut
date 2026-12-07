@@ -620,6 +620,7 @@ class MainWindow(QMainWindow):
         nd.relinkRequested.connect(self.on_node_relink)
         nd.exposeRequested.connect(self.on_node_expose)
         nd.itemRequested.connect(self.on_node_item)
+        nd.bakeRequested.connect(self.bake_vector_node)
         nd.addExposedRequested.connect(self.on_node_add_exposed)
         nd.removeExposedRequested.connect(self.on_node_remove_exposed)
         nd.exposedEdited.connect(self.on_node_exposed_edited)
@@ -4209,11 +4210,13 @@ class MainWindow(QMainWindow):
         """A path drawn with the pen tool: a new 路徑 clip at the playhead, as big as the path, where it was drawn."""
         self.add_path_clip(paths, "鋼筆路徑")
 
-    def add_path_clip(self, paths, label, color="#ffffff", remove=(), keep=None, blend=None):
+    def add_path_clip(self, paths, label, color="#ffffff", remove=(), keep=None, blend=None, look=None):
         """A new 路徑 clip of paths (canvas px) at the playhead, where they are (remove: clips taken away in the same undo step)."""
         if not self.ensure_project():
             return
         params, (cx, cy) = assets.path_params(paths, color)
+        if look:                                         # (a vector layer's own paint)
+            params = assets.normalize(dict(params, **look))
         path = self.store_asset(params)
         if not path:
             return
@@ -8739,6 +8742,43 @@ class MainWindow(QMainWindow):
         if cid:
             label = {"add": tr("新增選項"), "rename": tr("重新命名選項"), "remove": tr("刪除選項")}.get(action, tr("移動選項"))
             self.apply(label, lambda lvl: edit.node_item(lvl, cid, eid, nid, action, sock, name, src, out))
+
+    def bake_vector_node(self, eid, nid):
+        """轉成路徑片段: what vector node nid of node effect eid draws at the playhead becomes 路徑 clips (one for every outline it
+        has, with its colours): the node graph stays as it is, the clips are real paths to edit."""
+        cid = self.node_clip()
+        level = self.container()
+        clip = next((c for c in project.walk_clips(level["tracks"]) if c["id"] == cid), None) if cid else None
+        if clip is None or not any(e.get("id") == eid for e in clip.get("effects") or ()):
+            return
+        W, H = level.get("width") or self.proj["width"], level.get("height") or self.proj["height"]
+        t = min(max(self.edge_us() - clip["start_us"], 0), max(clip["duration_us"] - 1, 0))
+        view = {"width": W, "height": H, "fps": self.proj["fps"], "duration_us": clip["start_us"] + clip["duration_us"],
+                "tracks": [{"id": "_", "kind": "video", "clips": [dict(clip, start_us=0)]}], "compounds": self.proj.get("compounds", {})}
+
+        def job():
+            if getattr(self, "_thumb_renderer", None) is None:
+                self._thumb_renderer = render.Renderer(self._thumb_video)
+            try:
+                return self._thumb_renderer.bake_vector(view, t / US * self.proj["fps"], W, H, eid, nid)
+            finally:
+                self._thumb_renderer.errors.clear()
+        if getattr(self, "_thumb_pool", None) is None:
+            from concurrent.futures.thread import ThreadPoolExecutor
+            self._thumb_pool = ThreadPoolExecutor(1, "layer thumbnails")
+        try:
+            with gpu.ui_lock:
+                got = self._thumb_pool.submit(job).result()
+        except Exception:
+            got = []
+        done = 0
+        for lay, qpath in got:
+            paths = pentool.paths_of_qpath(qpath)
+            if paths:
+                self.add_path_clip(paths, tr("轉成路徑"), pentool.hex_of(lay.fill or lay.stroke), look=pentool.look_of(lay))
+                done += 1
+        if not done:
+            self.statusBar().showMessage(tr("轉成路徑片段：這個節點現在沒有東西"), 4000)
 
     def on_node_add_exposed(self, eid, kind):
         cid = self.node_clip()

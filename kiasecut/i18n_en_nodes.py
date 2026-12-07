@@ -533,6 +533,8 @@ TEXTS = {
     "修剪路徑（取一段）": "Trim path (take a stretch)",
     "沿路徑取點": "Points along path",
     "放實例到點上": "Instance on points",
+    "轉成路徑片段（固定在目前這格）": "Convert to path clip (fixed at this frame)",
+    "轉成路徑片段：這個節點現在沒有東西": "Convert to path clip: this node draws nothing now",
     "路徑量測（長度、面積…變成數值）": "Measure path (length, area… as a number)",
     "路徑量測": "Measure path",
     "量什麼": "Measure",

@@ -228,7 +228,7 @@ def map_clip_paths(c, comps, fn):
         if isinstance(mk, dict) and mk.get(k):
             mk[k] = fn(mk[k], "mask")
     for e in c.get("effects") or []:                     # filter files (the built-in ones are not paths)
-        if e.get("filter") and not e["filter"].startswith("builtin:") and e["filter"] != GRAPH_FILTER:
+        if e.get("filter") and not e["filter"].startswith("builtin:") and e["filter"] not in (GRAPH_FILTER, PATH_FILTER):
             e["filter"] = fn(e["filter"], "filter")
         _map_sources(e.get("sources"), lambda s: fn(s, "source"))       # its colours' pictures and videos
     own = c.get("params") or {}                          # a component clip's own pictures

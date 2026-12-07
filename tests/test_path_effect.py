@@ -56,6 +56,13 @@ class PathEffectTests(unittest.TestCase):
         self.assertTrue(ng.is_path_graph(e["graph"]))
         self.assertIn(project.PATH_FILTER, project.PLACE_FILTERS)
 
+    def test_it_is_not_a_missing_file(self):
+        from kiasecut import relink
+        view, _ = build(self.scene)
+        pr = project.new()
+        pr["tracks"] = view["tracks"]
+        self.assertEqual(relink.missing(pr), set())
+
     def test_input_straight_to_output_changes_nothing(self):
         view, _ = build(self.scene)
         plain, _ = build(self.scene)

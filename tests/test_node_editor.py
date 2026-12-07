@@ -812,6 +812,20 @@ class NodeEditorTests(unittest.TestCase):
         QApplication.processEvents()                                    # (the edit comes a turn after the key: the box is not rebuilt away while it handles it)
         self.assertEqual(got[-1], ("e1", "math1.value", 0.9))
 
+    def test_the_number_box_is_for_digits_and_not_for_an_input_method(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 150)
+            e["params"].update(ng.default_params(e["graph"]))
+        ed = self.make(build)
+        it = ed.view.items_by_id["math1"]
+        row = next(r for r in it.rows if r["kind"] == "param" and r["p"].name == "value")
+        ed.field_clicked(it, row, 0, QPointF(0, 0))
+        box = ed.edit_proxy.widget()
+        self.assertTrue(box.inputMethodHints() & Qt.ImhFormattedNumbersOnly)         # (a 注音 / 拼音 input method must not take the digits)
+        self.assertFalse(box.testAttribute(Qt.WA_InputMethodEnabled))
+        QTest.keyClicks(box, "12.5")
+        self.assertEqual(box.text(), "12.5")
+
     def test_number_field_scrubs_up_and_down(self):
         def build(e):
             ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 150)

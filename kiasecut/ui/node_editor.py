@@ -1014,6 +1014,10 @@ class NodeEditor(QWidget):
         n = 3 if q.type == "vec3" else 2 if q.type == "vec2" else 1
         box = item.field_rect(row, cell, n)
         le = QLineEdit(number_text(q, self.field_number(item.nid, row, cell)))
+        # numbers only, and no input method: with a 注音 / 拼音 one on, the digit keys were taken as letters (the box showed nothing typed);
+        # a spin box says the same to the system by itself, a plain line edit over the graph does not
+        le.setInputMethodHints(Qt.ImhFormattedNumbersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
+        le.setAttribute(Qt.WA_InputMethodEnabled, False)
         proxy = self.view.scene().addWidget(le)
         proxy.setZValue(10)
         proxy.setPos(item.mapToScene(box.topLeft()))

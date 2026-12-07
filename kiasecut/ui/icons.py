@@ -137,7 +137,12 @@ def _draw(p, name):
         p.drawRect(QRectF(5, 5, 14, 3))
         p.drawRect(QRectF(10.5, 5, 3, 14))
     elif name.startswith("shape:"):                        # a built-in shape (assets.py), as its own outline
-        _draw_shape(p, name[6:])
+        more = name.endswith("+")                          # (+: with a corner that says there is more to choose from: a tool's)
+        _draw_shape(p, name[6:].rstrip("+"), 14 if more else 16, 10.5 if more else 12)
+        if more:
+            p.setPen(Qt.NoPen)
+            p.setBrush(pen.color())
+            _poly(p, [(22.5, 22.5), (22.5, 16), (16, 22.5)])
     elif name == "select":                                 # the arrow of the selection tool
         p.setBrush(pen.color())
         _poly(p, [(7, 4), (7, 19), (11, 15), (14, 21), (16.5, 20), (13.5, 14), (19, 14)])
@@ -270,7 +275,7 @@ def icon(name, size=24, on=INK):
     return ic
 
 
-def _draw_shape(p, key):
+def _draw_shape(p, key, size=16, centre=12):
     """The 內建素材 shape `key` small, on the 24 grid: its outline filled, or only outlined when the shape is a frame."""
     from .. import assets, vector
     pen = p.pen()
@@ -278,10 +283,11 @@ def _draw_shape(p, key):
     if a is None or a.family == "grid":
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(pen.color(), 1.4))
-        p.drawRect(QRectF(4, 4, 16, 16))
-        for i in (9.3, 14.7):
-            p.drawLine(QPointF(i, 4), QPointF(i, 20))
-            p.drawLine(QPointF(4, i), QPointF(20, i))
+        o = centre - size / 2
+        p.drawRect(QRectF(o, o, size, size))
+        for i in (o + size / 3, o + size * 2 / 3):
+            p.drawLine(QPointF(i, o), QPointF(i, o + size))
+            p.drawLine(QPointF(o, i), QPointF(o + size, i))
         return
     q = assets.at(assets.make(a, "#ffffff", "#000000", 1080, 1080), 0)
     w, h = (200.0, 200.0) if key not in ("line", "arrow", "parallelogram") else (200.0, 200.0 if key != "line" else 24.0)
@@ -289,9 +295,9 @@ def _draw_shape(p, key):
     box = path.boundingRect()
     if box.isEmpty():
         return
-    k = 16 / max(box.width(), box.height())
+    k = size / max(box.width(), box.height())
     p.save()
-    p.translate(12, 12)
+    p.translate(centre, centre)
     p.scale(k, k)
     p.translate(-box.center())
     if q.get("fill", True) and not q.get("stroke_on"):

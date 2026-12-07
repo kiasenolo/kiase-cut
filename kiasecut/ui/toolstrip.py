@@ -1,8 +1,7 @@
 """工具 (the tool bar of the 製圖 layout): a narrow column of tool buttons beside the picture, as the retouching programs have - 選取,
 鋼筆, 文字, 形狀, 編輯遮罩, and the preview's 外框 / 畫布外 switches. The buttons are the window's own tools (the pen is the pen button of
 the preview, shown in both places and kept alike), so a key or a click anywhere does the same."""
-from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPolygonF
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import QBoxLayout, QFrame, QMenu, QPushButton, QWidget
 
 from .. import assets
@@ -11,8 +10,8 @@ from . import icons
 
 
 class ShapeButton(QPushButton):
-    """The shape tool's button: just the chosen shape's icon, with a small corner that says there is more (a press dragged down, or the right
-    button, opens the choice of shapes)."""
+    """The shape tool's button: just the chosen shape's icon, which has a small corner that says there is more (a press dragged down, or the
+    right button, opens the choice of shapes)."""
     menuRequested = Signal()
     DRAG_PX = 8
 
@@ -31,15 +30,6 @@ class ShapeButton(QPushButton):
     def mouseReleaseEvent(self, e):
         self._press = None
         super().mouseReleaseEvent(e)
-
-    def paintEvent(self, e):
-        super().paintEvent(e)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255))
-        r = self.rect()
-        p.drawPolygon(QPolygonF([QPointF(r.right() - 10, r.bottom() - 2), QPointF(r.right() - 2, r.bottom() - 2), QPointF(r.right() - 2, r.bottom() - 10)]))
 
 
 class ToolStrip(QWidget):
@@ -117,7 +107,7 @@ class ToolStrip(QWidget):
         """The shape tool's button shows the chosen shape."""
         a = assets.get("shape." + self.shape_key)
         b = self.buttons["shape"]
-        b.setIcon(icons.icon("shape:" + self.shape_key))
+        b.setIcon(icons.icon("shape:" + self.shape_key + "+"))
         b.setToolTip(tr("形狀工具：按一下，再在預覽上拖曳畫出「{name}」（Shift 正方形、Alt 從中心畫；只按不拖是預設大小）；右鍵或按住往下拖選別的形狀").format(
             name=tr(a.name, "asset")))
 

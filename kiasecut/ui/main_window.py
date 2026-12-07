@@ -9057,8 +9057,9 @@ class MainWindow(QMainWindow):
         if cid and nid:
             c = edit.find(self.container(), cid)[1]
             e = next((x for x in c.get("effects") or [] if x["id"] == eid), None)
-            if e is not None and nid in (e.get("sources") or {}):
-                want = (eid, nid)
+            if e is not None and nid in (e.get("sources") or {}) and not (
+                    nodegraph.is_path_graph(e.get("graph")) and e["graph"]["nodes"].get(nid, {}).get("kind") == nodegraph.VECTOR):
+                want = (eid, nid)                              # (a 路徑效果's path nodes work on the clip's outline: nothing to place)
             if e is not None and gizmos.node_effect(e, nid, c) is not None:
                 self.node_gizmo = (eid, nid)
             else:

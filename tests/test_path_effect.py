@@ -217,5 +217,31 @@ class PathEffectUiTests(unittest.TestCase):
         self.assertNotIn("色彩", top)
 
 
+class NoPlaceBoxTests(unittest.TestCase):
+    def test_a_path_node_has_no_box_to_place(self):
+        import test_bake_vector as B
+        from kiasecut.ui.main_window import MainWindow
+        view, eff = build(Scene(tempfile.mkdtemp()), "reverse")
+        node = next(n for n, d in eff["graph"]["nodes"].items() if d.get("op") == "reverse")
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1500, 950)
+        win.show()
+        pr = project.new()
+        pr["width"], pr["height"] = 1920, 1080
+        pr["tracks"] = view["tracks"]
+        pr["compounds"] = view["compounds"]
+        win.set_project(project.link(pr))
+        B.run_for(0.3)
+        clip = next(c for c in project.walk_clips(win.container()["tracks"]) if c["id"] == "top")
+        win.timeline.select(clip)
+        win.open_node_editor(clip["effects"][0]["id"])
+        B.run_for(0.2)
+        win.on_node_selected(clip["effects"][0]["id"], node)
+        self.assertIsNone(win.node_source)
+
+
 if __name__ == "__main__":
     unittest.main()

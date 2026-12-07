@@ -235,6 +235,17 @@ class EaseTests(unittest.TestCase):
         self.assertAlmostEqual(k[0][4], 0.45 * S)
         self.assertAlmostEqual(k[1][2], -0.45 * S)
 
+    def test_the_easing_pictures_take_the_accent_colour(self):
+        from kiasecut import theme
+        from kiasecut.ui.curve_editor import EASES
+        theme.use({"accent": "#ff00ff"})
+        try:
+            img = CurveEditor.ease_icon(EASES[0][1][0], 36).pixmap(36, 36).toImage()
+            seen = {img.pixelColor(x, y).name() for x in range(36) for y in range(36) if img.pixelColor(x, y).alpha() == 255}
+            self.assertIn("#ff00ff", seen)
+        finally:
+            theme.use({})
+
     def test_every_easing_has_three_sides_and_an_icon(self):
         from kiasecut.ui.curve_editor import EASES
         ed = CurveEditor()

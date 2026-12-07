@@ -1062,10 +1062,7 @@ class KeySheet(QWidget):
             prow.addWidget(b)
         eases = QPushButton(tr("緩動"))
         eases.setMenu(QMenu(eases))
-        for name, trio in EASES:
-            sub = eases.menu().addMenu(name)
-            for side, n in EASE_SIDES:
-                sub.addAction(CurveEditor.ease_icon(trio[n]), tr(side), lambda sp=trio[n]: self.set_bezier(sp))
+        eases.menu().aboutToShow.connect(lambda: self._fill_eases(eases.menu()))
         mine = QPushButton(tr("我的曲線"))
         mine.setMenu(QMenu(mine))
         mine.menu().aboutToShow.connect(lambda: self.editor._fill_mine_into(mine.menu(), self.set_bezier))
@@ -1104,6 +1101,13 @@ class KeySheet(QWidget):
     @property
     def curve_mode(self):
         return self.stack.currentWidget() is self.editor
+
+    def _fill_eases(self, menu):
+        menu.clear()
+        for name, trio in EASES:
+            sub = menu.addMenu(name)
+            for side, n in EASE_SIDES:
+                sub.addAction(CurveEditor.ease_icon(trio[n]), tr(side), lambda sp=trio[n]: self.set_bezier(sp))
 
     def set_bezier(self, spec):
         if self.sheet.apply_bezier(spec):

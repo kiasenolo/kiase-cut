@@ -598,7 +598,7 @@ class CurveCanvas(QWidget):
                 path, lo, hi, zero = sp
                 p.setPen(theme.q("frame"))
                 p.drawLine(QPointF(self.L, zero), QPointF(w - self.R, zero))
-                p.setPen(QPen(QColor(self.curves[ci]["pen"]), 1.5))
+                p.setPen(QPen(theme.q("accent"), 1.5))
                 p.drawPath(path)
                 p.setPen(theme.q("text_muted"))
                 p.drawText(QRectF(0, top, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{hi:.3g}")
@@ -1200,7 +1200,7 @@ class CurveEditor(QWidget):
         grid.addWidget(mine, 0, len(PRESETS))
         eases = QPushButton(tr("緩動"))
         eases.setMenu(QMenu(eases))
-        self._fill_eases(eases.menu())
+        eases.menu().aboutToShow.connect(lambda: self._fill_eases(eases.menu()))      # (the pictures take the theme's colour of the day)
         grid.addWidget(eases, 0, len(PRESETS) + 1)
         form.addRow("", ToolbarScroll(grid))
         lay.addLayout(form)
@@ -1470,13 +1470,14 @@ class CurveEditor(QWidget):
         path.cubicTo(m + spec[0] * w, m + (1 - spec[1]) * w, m + spec[2] * w, m + (1 - spec[3]) * w, m + w, m)
         p.setPen(QPen(theme.q("text_muted"), 1))
         p.drawRect(QRectF(m, m, w, w))
-        p.setPen(QPen(QColor("#2fd6c8"), 2))
+        p.setPen(QPen(theme.q("accent"), 2))
         p.drawPath(path)
         p.end()
         return QIcon(pm)
 
     def _fill_eases(self, menu):
         """緩動: the easings of easings.net (Sine to Back) as in, out and in-out, each with a picture of its curve."""
+        menu.clear()
         for name, trio in EASES:
             sub = menu.addMenu(name)
             for side, n in EASE_SIDES:

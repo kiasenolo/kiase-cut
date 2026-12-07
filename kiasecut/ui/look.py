@@ -62,10 +62,11 @@ QComboBox:editable { padding-left: 7px; }
 QComboBox::drop-down { width: 20px; border: none; subcontrol-origin: padding; subcontrol-position: top right; }
 QComboBox::down-arrow { image: url(@ARROW-down.svg); width: 14px; height: 14px; }
 QComboBox QAbstractItemView { background: @raised; border: none; outline: none; }
+QAbstractItemView { outline: none; }
 QTreeWidget, QListWidget { background: @panel; border: none; alternate-background-color: @panel_alt; }
-QTreeWidget::item, QListWidget::item { padding: 2px; }
-QTreeWidget::item:hover, QListWidget::item:hover { background: rgba(@text_rgb, 13); }
-QTreeWidget::item:selected, QListWidget::item:selected { background: rgba(@text_rgb, 38); color: @text; }
+QAbstractItemView::item { padding: 2px; border: none; }
+QAbstractItemView::item:hover { background: rgba(@text_rgb, 13); }
+QAbstractItemView::item:selected, QAbstractItemView::item:selected:active, QAbstractItemView::item:selected:!active { background: rgba(@text_rgb, 38); color: @text; border: none; }
 QTreeView::branch:has-children:closed { image: url(@ARROW-right.svg); }
 QTreeView::branch:has-children:open { image: url(@ARROW-down.svg); }
 QHeaderView { background: @bar; border: none; }
@@ -114,7 +115,7 @@ QToolTip { background: @raised; color: @text; border: none; padding: 4px 6px; }
 QProgressDialog QLabel { background: transparent; }
 QDialog#settings { background: @window; }
 QDialog#settings QListWidget#settingsCategories { background: @raised; border: 1px solid @frame; }
-QDialog#settings QListWidget#settingsCategories::item { padding: 6px 4px; }
+QDialog#settings QListWidget#settingsCategories::item { padding: 6px 4px; border: none; }
 QDialog#settings QStackedWidget#settingsStack, QDialog#settings QStackedWidget#settingsStack > QScrollArea { background: @panel; border: 1px solid @frame; }
 QDialog#settings QStackedWidget#settingsStack QTreeWidget, QDialog#settings QStackedWidget#settingsStack QListWidget { background: @bar; border: 1px solid @frame; }
 QDialog#settings QStackedWidget#settingsStack QHeaderView, QDialog#settings QStackedWidget#settingsStack QHeaderView::section { background: @raised; }

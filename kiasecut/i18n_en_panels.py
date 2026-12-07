@@ -826,6 +826,8 @@ TEXTS = {
     "每條曲線拉到同樣高度；取消則共用一個數值軸": "Stretch every curve to the same height; off, they share one value axis",
     "只看有關鍵幀的": "Animated only",
     "分行": "Rows",
+    "curve|吸附": "Snap",
+    "拖動時貼齊播放頭、其他關鍵幀和片段兩端（按住 Alt 暫時不貼）": "While dragging, stick to the playhead, other keyframes and the ends of the clip (hold Alt to not stick for now)",
     "沒有關鍵幀": "No keyframes",
     "緩動": "Easing",
     "自動貝茲": "Auto Bezier",

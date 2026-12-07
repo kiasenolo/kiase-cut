@@ -115,6 +115,51 @@ class SheetTests(unittest.TestCase):
         self.ks.set_mode(False)
         self.assertFalse(self.ks.curve_mode)
 
+    def drag(self, ri, i, dx):
+        kp = self.sh.key_pos(ri, i)
+        vp = self.sh.viewport()
+        a = at(self.sh, kp.x(), kp.y())
+        b = at(self.sh, kp.x() + dx, kp.y())
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+        QTest.mouseMove(vp, b)
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+
+    def test_a_dragged_key_sticks_to_the_playhead(self):
+        self.ks.set_clip(clip(), int(1.4 * S), 30.0)             # (not on a frame: only the snap can land here)
+        ri, n, kp = self.row_pos("x", 1)
+        dx = self.sh.x(1.4 * S) - kp.x() + 3                     # (3 px past it)
+        self.drag(ri, 1, dx)
+        keys = [g for g in self.got if g[2]][-1][1][0][2]
+        self.assertEqual(keys[1][0], int(1.4 * S))
+
+    def test_no_snap_when_switched_off(self):
+        self.ks.set_clip(clip(), int(1.4 * S), 30.0)
+        self.ks.magnet.setChecked(False)
+        ri, n, kp = self.row_pos("x", 1)
+        self.drag(ri, 1, self.sh.x(1.4 * S) - kp.x() + 3)
+        keys = [g for g in self.got if g[2]][-1][1][0][2]
+        self.assertNotEqual(keys[1][0], int(1.4 * S))
+
+    def test_aligning_to_the_playhead_and_reversing(self):
+        self.ks.set_clip(clip(), 2 * S, 30.0)
+        ri, n, _ = self.row_pos("x")
+        self.sh.sel = {(ri, 1), (ri, 2)}
+        self.sh.align_playhead()
+        keys = self.got[-1][1][0][2]
+        self.assertEqual([k[0] for k in keys], [0, 2 * S, 4 * S])        # (1 s -> 2 s, 3 s -> 4 s: both move by one second)
+        self.got.clear()
+        self.ks.set_clip(clip(), 0, 30.0)
+        self.sh.sel = {(ri, 0), (ri, 1), (ri, 2)}
+        self.sh.reverse()
+        self.assertEqual([k[1] for k in self.got[-1][1][0][2]], [40.0, 10.0, 0.0])
+
+    def test_a_move_that_would_collide_is_refused(self):
+        ri, n, _ = self.row_pos("x")
+        self.ks.set_clip(clip(), 3 * S, 30.0)
+        self.sh.sel = {(ri, 1)}
+        self.sh.align_playhead()                                 # (onto the key at 3 s)
+        self.assertFalse(self.got)
+
     def test_paints_and_scrolls(self):
         self.sh.set_only_animated(False)
         self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())

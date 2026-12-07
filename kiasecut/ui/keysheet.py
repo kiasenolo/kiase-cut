@@ -16,10 +16,10 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QPushButton, QStackedWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QMenu, QPushButton, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
-from .. import curves, theme
+from .. import curves, shortcuts, theme
 from ..i18n import tr
 from . import wheel
 from .curve_editor import CURVE_COLORS, CurveEditor, holder, param_rows
@@ -31,6 +31,7 @@ ROW_H = 26
 RULER_H = 24
 BTN = 20                                  # the ◀ ◆ ▶ ↺ buttons of a row
 PICK = 8
+SNAP_PX = 7                              # how near (px) a dragged key must come to the playhead or another key to stick to it
 GROUPS = {"transform": "變形", "asset": "素材", "text": "文字", "mask": "遮罩", "clip": "片段"}
 
 
@@ -66,6 +67,8 @@ class SheetCanvas(QAbstractScrollArea):
         self.t0, self.t1 = -1.0, 1.0
         self.drag = None
         self.band = None
+        self.snap_on = True       # 吸附: dragged keys stick to the playhead, other keys and the clip's ends (Alt: not now)
+        self.guide = None         # the time a dragged key has stuck to
         self.linked = {}          # {(g, k): {key index: other clips with an alike key}} (批量)
 
     # -- state ------------------------------------------------------------------------------------
@@ -238,6 +241,9 @@ class SheetCanvas(QAbstractScrollArea):
                     p.setPen(QPen(QColor("#5ad6ff"), 1.5))
                     p.setBrush(Qt.NoBrush)
                     p.drawPolygon(QPolygonF([pt + QPointF(0, -q), pt + QPointF(q, 0), pt + QPointF(0, q), pt + QPointF(-q, 0)]))
+        if self.guide is not None:
+            p.setPen(QPen(QColor("#5ad6ff"), 1, Qt.DashLine))
+            p.drawLine(QPointF(self.x(self.guide), RULER_H), QPointF(self.x(self.guide), h))
         if self.band is not None:
             p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
             p.setBrush(QColor(255, 255, 255, 35))
@@ -416,7 +422,11 @@ class SheetCanvas(QAbstractScrollArea):
                 return
             d["moved"] = True
             frame = US / self.fps
-            dt = round((self.t_of(pos.x()) - self.t_of(d["pos"].x())) / frame) * frame
+            raw = self.t_of(pos.x()) - self.t_of(d["pos"].x())
+            dt = round(raw / frame) * frame
+            self.guide = None
+            if self.snap_on and not e.modifiers() & Qt.AltModifier:
+                dt = self._snapped(d, raw, dt)
             lo, hi = d["bounds"]
             dt = min(max(dt, lo), hi)
             for ri, i in self.sel:
@@ -424,8 +434,26 @@ class SheetCanvas(QAbstractScrollArea):
             self.viewport().update()
             self._emit({ri: copy.deepcopy(self.rows[ri]["keys"]) for ri in d["orig"]}, False)
 
+    def _snapped(self, d, raw, dt):
+        """dt, or the move that brings a dragged key onto the playhead, another key or an end of the clip when one is near."""
+        goals = [self.t, 0, self.duration] + [k[0] for ri, r in enumerate(self.rows) for i, k in enumerate(r["keys"])
+                                              if (ri, i) not in d["sel"]]
+        tol = SNAP_PX / self.area_w() * (self.t1 - self.t0)
+        best = None
+        for ri, i in d["sel"]:
+            o = d["orig"][ri][i][0]
+            for g in goals:
+                gap = g - (o + raw)
+                if abs(gap) <= tol and (best is None or abs(gap) < abs(best[0])):
+                    best = (gap, g)
+        if best is None:
+            return dt
+        self.guide = best[1]
+        return raw + best[0]
+
     def mouseReleaseEvent(self, e):
         d, self.drag = self.drag, None
+        self.guide = None
         if d is None:
             return
         if d["kind"] == "band":
@@ -515,6 +543,108 @@ class SheetCanvas(QAbstractScrollArea):
                 return True
         return super().event(e)
 
+    # -- aligning ---------------------------------------------------------------------------------
+    def contextMenuEvent(self, e):
+        pos = e.pos()
+        if pos.x() < NAME_W or pos.y() < RULER_H:
+            return
+        ref = self._hit(QPointF(pos))
+        if ref is None:
+            return
+        if ref not in self.sel:
+            self._set_sel({ref})
+        menu = QMenu(self)
+        for cid, fn in (("keysheet.align_playhead", self.align_playhead), ("keysheet.align_first", self.align_first),
+                        ("keysheet.distribute", self.distribute), ("keysheet.reverse", self.reverse)):
+            menu.addAction(tr(shortcuts.BY_ID[cid].label)).triggered.connect(lambda _=False, f=fn: f())
+        menu.exec(e.globalPos())
+
+    def _set_times(self, times):
+        """times: {(row, key index): new time (us)} for selected keys. Rows are put in time order again; a result that
+        puts two keys less than half a frame apart, or a key outside the clip, is refused."""
+        if not times:
+            return False
+        gap = US / self.fps / 2
+        rows = {}
+        for ri in {ri for ri, _ in times}:
+            r = self.rows[ri]
+            keys = [copy.deepcopy(k) for k in r["keys"]]
+            for (rj, i), t in times.items():
+                if rj == ri:
+                    keys[i][0] = int(round(t))
+            if min(k[0] for k in keys) < 0 or max(k[0] for k in keys) > self.duration:
+                return False
+            order = sorted(range(len(keys)), key=lambda i: (keys[i][0], (ri, i) not in times))
+            keys = [keys[i] for i in order]
+            if any(b[0] - a[0] < gap for a, b in zip(keys, keys[1:])):
+                return False
+            for n, k in enumerate(keys):                   # (a handle does not reach past its neighbour)
+                if n + 1 < len(keys):
+                    k[4] = min(k[4], keys[n + 1][0] - k[0])
+                if n:
+                    k[2] = max(k[2], -(k[0] - keys[n - 1][0]))
+            rows[ri] = keys
+            self.sel = {s for s in self.sel if s[0] != ri} | {(ri, order.index(i)) for (rj, i) in times if rj == ri}
+        for ri, keys in rows.items():
+            self.rows[ri]["keys"] = keys
+        self._emit(rows, True)
+        return True
+
+    def _per_row(self):
+        out = {}
+        for ri, i in sorted(self.sel):
+            out.setdefault(ri, []).append(i)
+        return out
+
+    def align_playhead(self):
+        """Every selected row's keys move together so its first selected key is at the playhead."""
+        t = int(self.snap_t(self.t))
+        times = {}
+        for ri, idx in self._per_row().items():
+            first = self.rows[ri]["keys"][idx[0]][0]
+            times.update({(ri, i): self.rows[ri]["keys"][i][0] + t - first for i in idx})
+        self._set_times(times)
+
+    def align_first(self):
+        """The same, to the earliest selected key of all."""
+        per = self._per_row()
+        if not per:
+            return
+        t = min(self.rows[ri]["keys"][idx[0]][0] for ri, idx in per.items())
+        times = {}
+        for ri, idx in per.items():
+            first = self.rows[ri]["keys"][idx[0]][0]
+            times.update({(ri, i): self.rows[ri]["keys"][i][0] + t - first for i in idx})
+        self._set_times(times)
+
+    def distribute(self):
+        """In every row the selected keys spread evenly between its first and last of them (to whole frames)."""
+        frame = US / self.fps
+        times = {}
+        for ri, idx in self._per_row().items():
+            if len(idx) < 3:
+                continue
+            a, b = self.rows[ri]["keys"][idx[0]][0], self.rows[ri]["keys"][idx[-1]][0]
+            for n, i in enumerate(idx):
+                times[(ri, i)] = round((a + (b - a) * n / (len(idx) - 1)) / frame) * frame
+        self._set_times(times)
+
+    def reverse(self):
+        """In every row the selected keys' values turn round in time (the first takes the last one's, ...); their handles go flat."""
+        out = {}
+        for ri, idx in self._per_row().items():
+            if len(idx) < 2:
+                continue
+            ks = copy.deepcopy(self.rows[ri]["keys"])
+            for i, v in zip(idx, reversed([ks[i][1] for i in idx])):
+                ks[i][1] = v
+                ks[i][2:6] = [0.0, 0.0, 0.0, 0.0]
+            out[ri] = ks
+        if out:
+            for ri, ks in out.items():
+                self.rows[ri]["keys"] = ks
+            self._emit(out, True)
+
     def delete_selected(self):
         if not self.sel:
             return
@@ -548,8 +678,13 @@ class KeySheet(QWidget):
         self.curve_btn.clicked.connect(lambda: self.set_mode(True))
         self.only = QCheckBox(tr("只看有關鍵幀的"))
         self.only.setChecked(True)
+        self.magnet = QCheckBox(tr("吸附", "curve"))
+        self.magnet.setChecked(True)
+        self.magnet.setToolTip(tr("拖動時貼齊播放頭、其他關鍵幀和片段兩端（按住 Alt 暫時不貼）"))
+        self.magnet.toggled.connect(lambda on: setattr(self.sheet, "snap_on", on))
         top.addSpacing(10)
         top.addWidget(self.only)
+        top.addWidget(self.magnet)
         self.batch = QCheckBox()
         self.batch.setStyleSheet("QCheckBox { color: #5ad6ff; }")
         self.batch.hide()

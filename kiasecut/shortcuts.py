@@ -2,7 +2,7 @@
 
 A command has a stable id ("edit.split"), its label (the text of the menu item, as written: the
 menus find their command by it), a group (what the editor sorts them under), its default keys and
-a scope: "main" (the window: menus and bare keys), "preview", "timeline", "node" or "curve" (the keys that
+a scope: "main" (the window: menus and bare keys), "preview", "timeline", "node", "curve" or "keysheet" (the keys that
 widget handles itself). Two commands of the same scope using one key clash. A widget's key beats
 the window's while the pointer is over it (that is how G, R, S, Home and the like are shared with
 menu items), so a key may be a window command's and a widget's at once.
@@ -25,7 +25,7 @@ Command = namedtuple("Command", "id label group keys scope")
 
 FILE, EDIT, FILTER, TOOLS, WINDOW, VIEW, PLAY, HELP = (N_("檔案"), N_("編輯"), N_("濾鏡"), N_("工具"), N_("視窗"),
                                                        N_("檢視"), N_("播放"), N_("說明"))
-PREVIEW, TIMELINE, NODE, CURVE = N_("預覽"), N_("時間線"), N_("節點編輯器"), N_("曲線編輯器")
+PREVIEW, TIMELINE, NODE, CURVE, KEYSHEET = N_("預覽"), N_("時間線"), N_("節點編輯器"), N_("曲線編輯器"), N_("關鍵幀面板")
 
 _ROWS = (
     # (id, label as written in the menu, group, default keys)
@@ -164,6 +164,10 @@ _WIDGET_ROWS = (
     ("curve.down", N_("關鍵幀數值減一格"), CURVE, ("Down",), "curve"),
     ("curve.up10", N_("關鍵幀數值加十格"), CURVE, ("Shift+Up",), "curve"),
     ("curve.down10", N_("關鍵幀數值減十格"), CURVE, ("Shift+Down",), "curve"),
+    ("keysheet.align_playhead", N_("選取的關鍵幀對齊播放頭"), KEYSHEET, (), "keysheet"),
+    ("keysheet.align_first", N_("選取的關鍵幀對齊最早的一個"), KEYSHEET, (), "keysheet"),
+    ("keysheet.distribute", N_("選取的關鍵幀平均分佈"), KEYSHEET, (), "keysheet"),
+    ("keysheet.reverse", N_("選取的關鍵幀時間反轉"), KEYSHEET, (), "keysheet"),
     ("node.select_all", N_("全選節點"), NODE, ("A",), "node"),
     ("node.deselect", N_("取消選取節點"), NODE, ("Ctrl+D",), "node"),
     ("node.dissolve", N_("溶解節點（連線接起來）"), NODE, ("Ctrl+X",), "node"),

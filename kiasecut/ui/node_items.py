@@ -1,0 +1,1101 @@
+"""Node editor: the boxes, reroutes, frames and links drawn on the graph (split from node_editor.py)."""
+import shiboken6
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtWidgets import QStyle, QStyleOptionButton, QGraphicsItem, QGraphicsProxyWidget, QGraphicsPathItem
+
+from .. import fx, nodegraph as ng, soundmeter
+from .. import theme
+from ..i18n import N_, tr
+from . import motion, touch
+from .wrapdrag import WrapDrag
+from .node_style import GRIP, DASH, EDGE, FAR, FIELD_BG, FIELD_HOT, FIELD_LINE, GHOST, GHOST_IN, GHOST_ITEM, GRID, HEAD, INK, LABEL, LABEL_W, LINK_BORDER, LINK_COLOR, LINK_W, MAX_LINES, MIN_WIDTH, NODE_BODY, NODE_HEAD, PAD, PLOT_H, RAMP_INTERP, ROW, SELECT, SOCKET_COLORS, SOCKET_R, THUMB_H, WIDTH, head_colour, number_text, type_color
+
+theme.bind(__name__, DASH="handle", FIELD_BG="ne_field", FIELD_HOT="handle", FIELD_LINE="groove", INK="text", LABEL="text", LINK_COLOR="ne_link", NODE_BODY="ne_body", NODE_HEAD="ne_head", SELECT="text")
+
+
+class _ScreenMove:
+    """A node's mouse event as wrapdrag.py reads one (where the pointer is on the screen)."""
+
+    def __init__(self, e):
+        self.e = e
+
+    def globalPosition(self):
+        return QPointF(self.e.screenPos())
+
+
+SOUND_NODES = (ng.SOUND_SOURCE, ng.SOUND_LEVEL)
+SOUND_FIELDS = {"sndlevel": "level", "sndchannel": "channel"}     # (the rows of a 聲音來源 node)
+LEVEL_WIDTH, SPECTRUM_H = 300.0, 130.0                             # (電平 → 數值: wide enough to drag its box in)
+
+
+def meter_params(*names):
+    """The number boxes of a 電平 → 數值 node (soundmeter.py's keys), as parameters its fields can drag."""
+    labels = {"attack": N_("啟音（秒）"), "release": N_("釋音（秒）"), "lo_hz": N_("低頻（Hz）"), "hi_hz": N_("高頻（Hz）"),
+              "floor_db": N_("0 的音量（dB）"), "top_db": N_("1 的音量（dB）")}
+    return [fx.Param(k, "float", soundmeter.DEFAULTS[k], *soundmeter.RANGES[k], labels[k]) for k in names]
+
+
+MEDIA_LABELS = {"image": N_("圖片"), "video": N_("影片"), "compound": N_("複合片段"), "track": N_("軌道")}
+
+
+class NodeItem(QGraphicsItem):
+    """One node: head, an output row, a row for every picture it takes and a row for every parameter with
+    its field in it (a number, a tick, a menu, a colour...) - or just its socket's name when a link feeds it.
+    Rows: {"y", "kind": out / image / param / panel / shape / shapecolor, "socket", "label", "p"}."""
+
+    def __init__(self, nid, node, editor):
+        super().__init__()
+        self.nid, self.node, self.editor = nid, node, editor
+        self.has_out = node["type"] != "groupout" and ng.has_output(node)
+        self.rows = []
+        self.linked = {l["socket"] for l in editor.graph["links"] if l["to"] == nid}
+        if node["type"] == ng.FILTER:                       # (a number input is fed through its parameter too)
+            d = ng.node_def(node)
+            self.linked |= {n for n, p in d.input_param.items() if ng.PARAM + p in self.linked}
+        self.drag = None                                    # a field being dragged: {...}
+        self._hover = None                                  # where the mouse is over the node (a field under it has the lighter outline)
+        self.hops = {}                                      # (row y, cell) -> motion.Hop: a number that hops as it is dragged
+        self.w = max(MIN_WIDTH, float(node.get("width", LEVEL_WIDTH if node["type"] == ng.SOUND_LEVEL else WIDTH)))
+        self.sizing = None                                  # while widened: (scene x at the press, width then)
+        self.grip = None                                    # while a words box is dragged taller: {scene y at the press, its lines then}
+        self.setAcceptHoverEvents(True)
+        self._layout()
+        self.inline = []                                    # [(parameter, CurveField)] the curves edited inside the node
+        self._inline_curves()
+        self.spectrum = None                                # (電平 → 數值: the spectrum its box is dragged on)
+        self._inline_spectrum()
+        if node["type"] in ("groupin", "groupout"):          # (drawn from the group, not nodes of the graph)
+            self.setFlags(QGraphicsItem.ItemSendsGeometryChanges)
+        else:
+            self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
+        self.setPos(node.get("x", 0.0), node.get("y", 0.0))
+        self.setZValue(1)
+        self.title = ng.shown_title(node)
+
+    def say(self, text):
+        """A word of the node's own definition (a label, a choice, a panel) as the node shows it."""
+        if self.node["type"] == ng.FILTER or ng.is_drawn(self.node):
+            return fx.words(ng.node_def(self.node), text)
+        return tr(text) if text else text
+
+    def say_output(self, name, label):
+        """An output's label as shown: a Menu Switch's outputs named after its options stay as the user wrote them."""
+        if ng.is_dynamic(self.node) and name.startswith("sel_"):
+            return label
+        return self.say(label)
+
+    def say_choice(self, q, choice):
+        """A choice of menu q as shown (a Menu Switch's own 選單 lists the user's names)."""
+        if ng.is_dynamic(self.node) and q.name == "choice":
+            return choice
+        if ng.is_menu_constant(self.node) and q.name == "choice" and ng.menu_items(self.editor.graph, self.nid):      # (options borrowed from the first menu it is linked into: said as that node says them)
+            graph = self.editor.graph
+            link = next((l for l in graph["links"] if l["from"] == self.nid and l["socket"].startswith(ng.PARAM)
+                         and (graph["nodes"].get(l["to"]) or {}).get("type") == ng.FILTER), None)
+            if link is not None:
+                return fx.words(ng.node_def(graph["nodes"][link["to"]]), choice)
+        return self.say(choice)
+
+    def lines(self):
+        """How many lines tall a words box of the node (a string's, a text's) is drawn (dragged by its corner, as Blender's resizable boxes)."""
+        if self.grip:                                      # (being dragged: the node itself changes when it is let go)
+            return self.grip["now"]
+        try:
+            return max(1, min(MAX_LINES, int(self.node.get("lines") or 1)))
+        except (TypeError, ValueError):
+            return 1
+
+    def relayout(self):
+        """The rows again (a box was dragged taller or shorter)."""
+        self.prepareGeometryChange()
+        self.rows.clear()
+        self._layout()
+        self.update()
+        for view in self.scene().views() if self.scene() else ():
+            view.reroute(self.nid)
+
+    def grip_row(self, pos):
+        """The words row whose corner grip is under pos (item coordinates), or None."""
+        for r in self.rows:
+            if r["kind"] in ("string", "text") and self.has_field(r):
+                box = self.field_rect(r)
+                if QRectF(box.right() - GRIP, box.bottom() - GRIP, GRIP, GRIP).contains(pos):
+                    return r
+        return None
+
+    def _layout(self):
+        node, rows = self.node, self.rows
+        y = HEAD + PAD
+
+        def add(kind, label, socket=None, p=None, panel=None, h=ROW, shown=None):
+            """shown: what the row reads (label translated, unless said: a name the user gave, or a node's own words
+            through self.say). label stays as written: a panel is remembered open by it."""
+            nonlocal y
+            rows.append({"y": y, "kind": kind, "socket": socket, "label": label, "p": p, "panel": panel, "h": h,
+                         "shown": (tr(label) if label else label) if shown is None else shown})
+            y += h
+            if kind == "param" and p is not None and p.type in ("curve", "gradient") and socket not in self.linked:     # (its picture, under the label - gone while an effect parameter gives it)
+                rows.append({"y": y, "kind": "plot", "socket": None, "label": "", "shown": "", "p": p, "panel": None, "h": PLOT_H[p.type]})
+                y += PLOT_H[p.type]
+        if node["type"] in (ng.PARAMS, ng.INPUT):
+            if node["type"] == ng.INPUT:                       # (Blender's Group Input: the picture, then the parameters)
+                add("out", N_("圖像"), p="")
+            for x in ng.exposed(self.editor.graph):
+                add("expose", x["label"], p=x, shown=x["label"])
+            add("ghost", N_("（拉出一條線來新增參數）"))
+        elif node["type"] == "groupin":
+            for i in node["items"]:
+                add("out", i["label"], p=i["name"], shown=i["label"])
+            add("ghost", N_("（拉出一條線來新增輸入）"))
+        elif node["type"] == "groupout":
+            for i in node["items"]:
+                add("image", i["label"], i["name"], shown=i["label"])
+            add("image", N_("（拉一條線進來新增輸出）"), GHOST_IN)
+        elif node["type"] == ng.GROUP:
+            for name, label in ng.sockets(node):
+                add("image", label, name, shown=label)
+            for name, label in ng.outputs(node):
+                add("out", label, p=name, shown=label)
+        elif self.has_out:
+            for name, label in self.shown_outputs():
+                add("out", label, p=name, shown=self.say_output(name, label))
+        if node["type"] == ng.OUTPUT:
+            add("image", N_("結果"), "src")
+        elif node["type"] == ng.VIEWER:
+            add("image", N_("圖像"), "src")
+        elif node["type"] == ng.SOUND_SOURCE:                            # (its output above, what it hears here)
+            if ng.SOUND_PICK not in self.linked:                         # (an effect parameter's: each clip chooses in the 效果 panel)
+                add("sndlevel", N_("時間線"))
+            add("sndchannel", N_("來源"), ng.SOUND_PICK)
+        elif node["type"] == ng.SOUND_LEVEL:
+            add("image", N_("聲音"), ng.SOUND_SOCKET)
+            add("spectrum", "", h=SPECTRUM_H)
+            for p in meter_params("attack", "release"):
+                add("param", p.label, p=p)
+            opened = self.editor.panel_opened(self.nid, N_("框的數值"), False)
+            add("panel", N_("框的數值"), panel=opened)
+            if opened:
+                for p in meter_params("lo_hz", "hi_hz", "floor_db", "top_db"):
+                    add("param", p.label, p=p)
+        elif node["type"] == ng.FILTER or ng.is_drawn(node):         # (a built-in shape, a text, a vector or a sound picture node: its fields)
+            d = ng.node_def(node)
+            socket = lambda p: ng.PARAM + p.name if ng.has_socket(p) else None
+            named = self.editor.node_values(self.nid).named
+            shown = lambda name: fx.shown(d, name, named)            # (@show: only the rows the settings use)
+            if node["type"] == ng.FILTER:
+                pair = next((q for q in d.params if q.name == d.input_param.get("src")), None)
+                if shown("src"):
+                    named_by_user = ng.is_dynamic(node)
+                    first = d.src_label if named_by_user else self.say(d.src_label)
+                    add("param", d.src_label, "src", pair, shown=first) if pair is not None else add("image", d.src_label, "src", shown=first)
+                for name, label in d.inputs:
+                    if shown(name):
+                        pair = next((q for q in d.params if q.name == d.input_param.get(name)), None)
+                        said = label if ng.is_dynamic(node) else self.say(label)      # (a Menu Switch's options are the user's names)
+                        if pair is not None:                       # (a number input: its box on the row, gone while a link feeds it)
+                            add("param", label, name, pair, shown=said)
+                        else:
+                            add("image", label, name, shown=said)
+                if ng.is_dynamic(node):                            # (Blender's empty socket: a link let go on it makes an option)
+                    add("image", N_("（拉一條線進來新增選項）"), GHOST_ITEM)
+            elif ng.is_vecop(node):                                    # (a vector node: the outlines it takes, then the empty one to drag a link into)
+                for i, (sock, label) in enumerate(s for s in ng.sockets(node) if not s[0].startswith(ng.PARAM)):
+                    add("image", label, sock, shown=tr("矢量 {n}").format(n=i + 1))
+                if ng.is_dynamic(node):
+                    add("image", N_("（拉一條線進來新增輸入）"), GHOST_ITEM)
+            else:                                                      # (pictures to paint its fill and its outline with, then where it sits)
+                if ng.is_soundpic(node):                               # (波形 / 頻譜: the sound it draws first)
+                    add("image", N_("聲音"), ng.SOUND_SOCKET)
+                elif ng.is_text(node):                                   # (a text: its words - or a string node's - and font first)
+                    add("text", N_("文字"), ng.TEXT_SOCKET, h=ROW * self.lines() if ng.TEXT_SOCKET not in self.linked else ROW)
+                    add("font", N_("字體"), ng.FONT_SOCKET)
+                else:
+                    for _part, sock, label in ng.ASSET_PAINTS:
+                        add("image", label, sock)
+                places = ng.node_place_params(node)                    # (頻譜資料: none)
+                opened = bool(places) and self.editor.panel_opened(self.nid, N_("位置"), True)
+                if places:
+                    add("panel", N_("位置"), panel=opened, shown=tr("位置", "node"))
+                if opened:
+                    for p in places:
+                        add("param", p.label, socket(p), p, shown=self.say(p.label))
+            paired = set(d.input_param.values())
+            for p in (q for q in d.params if q.panel is None and shown(q.name) and q.name not in paired):
+                add("param", p.label, socket(p), ng.menu_constant_param(self.editor.graph, self.nid, p), shown=self.say(p.label))
+            for name, closed in d.panels:
+                opened = self.editor.panel_opened(self.nid, name, not closed)
+                add("panel", name, panel=opened, shown=self.say(name))
+                if opened:
+                    for p in (q for q in d.params if q.panel == name and shown(q.name) and q.name not in paired):
+                        add("param", p.label, socket(p), p, shown=self.say(p.label))
+        elif node["type"] == ng.STRING:                                  # (Blender's String constant: its output above, the words here)
+            add("string", "", h=ROW * self.lines())                      # (its box as many lines tall as it was dragged to)
+        elif node["type"] == ng.FONT:                                    # (Blender's Font constant: its output above, the font here)
+            add("fontvalue", "")
+        elif node["type"] == ng.SOURCE and node.get("kind") == "shape":
+            add("shape", N_("形狀"))
+            add("shapecolor", N_("顏色"))
+        elif node["type"] == ng.SOURCE and node.get("kind") in MEDIA_LABELS:     # (which picture / video / compound / track: in the node)
+            add("media", MEDIA_LABELS[node["kind"]])
+            if node["kind"] == "compound":                                     # (a static one drawn afresh at the time it is read: the effects inside that read the time move)
+                add("live", N_("讀取時間"))
+        if self.editor.show_thumbs and node["type"] not in (ng.OUTPUT, ng.VIEWER, ng.PARAMS, ng.GROUP, "groupin", "groupout") + SOUND_NODES:
+            for name, _label in self.shown_outputs():
+                add("thumb", "", p=name, h=THUMB_H)
+        self.h = y + PAD
+
+    def _inline_curves(self):
+        """A curve or gradient parameter is edited in place: the keyframe editor's plot and its buttons, the ramp's bar and
+        its stop's fields, over the row of its picture."""
+        from .curvefield import CurveField
+        from .gradientbar import GradientEditor
+        for r in self.rows:
+            if r["kind"] != "plot" or r["p"] is None:
+                continue
+            q = r["p"]
+            if q.type == "gradient":
+                self._inline_gradient(r, q, GradientEditor(compact=True))
+                continue
+            w = CurveField(compact=True)
+            box = self.field_rect(r)
+            proxy = QGraphicsProxyWidget(self)
+            proxy.setWidget(w)
+            proxy.setGeometry(box)
+            w.set_value(self.editor.node_values(self.nid).get(q.name))
+            w.live.connect(lambda keys, q=q: self.editor.curve_live(self.nid, q, keys))
+            w.finished.connect(lambda keys, q=q: self.editor.curve_done(self.nid, q, keys))
+            self.inline.append((q, w))
+
+    def _inline_gradient(self, r, q, w):
+        box = self.field_rect(r)
+        proxy = QGraphicsProxyWidget(self)
+        proxy.setWidget(w)
+        proxy.setGeometry(box.adjusted(-4, 0, 4, 0))
+        w.set_stops(fx.gradient_stops(self.editor.node_values(self.nid).get(q.name)))
+        w.bar.sampler = self.ramp_sampler                  # (the bar shows the node's own interpolation)
+        w.bar.changed.connect(lambda stops, q=q: self.editor.curve_live(self.nid, q, stops))      # (a drag: the node and the preview follow)
+        w.bar.committed.connect(lambda stops, q=q: self.editor.curve_done(self.nid, q, stops))
+        self.inline.append((q, w))
+
+    def _inline_spectrum(self):
+        r = next((r for r in self.rows if r["kind"] == "spectrum"), None)
+        if r is None:
+            return
+        from .sounddialog import BoxSpectrum
+        w = BoxSpectrum()
+        w.setMinimumSize(0, 0)
+        proxy = QGraphicsProxyWidget(self)
+        proxy.setWidget(w)
+        proxy.setGeometry(QRectF(10, r["y"] + 2, self.w - 20, r["h"] - 4))
+        w.changed.connect(lambda box: self.editor.meter_live(self.nid, box))
+        w.done.connect(lambda box: self.editor.meter_done(self.nid, box))
+        self.spectrum = proxy
+        self.refresh_spectrum()
+
+    def refresh_spectrum(self):
+        """The node's box, and the sound it measures at the playhead."""
+        if self.spectrum is not None:
+            self.editor.fill_spectrum(self.nid, self.spectrum.widget())
+
+    def refresh_inline(self):
+        """The curves again from the parameters (an undo, a keyframe, another view of the same node changed them)."""
+        self.refresh_spectrum()
+        if not self.inline:
+            return
+        vals = self.editor.node_values(self.nid)
+        for q, w in self.inline:
+            if q.type == "gradient":
+                w.set_stops(fx.gradient_stops(vals.get(q.name)))
+                w.bar.update()
+            else:
+                w.set_value(vals.get(q.name))
+
+    def shown_outputs(self):
+        """[(name, label)] of the outputs the node shows (@show on an @output: Blender's sockets that depend on the settings)."""
+        outs = ng.outputs(self.node)
+        if self.node["type"] != ng.FILTER or not ng.node_def(self.node).input_show:
+            return outs
+        d = ng.node_def(self.node)
+        named = self.editor.node_values(self.nid).named
+        return [(name, label) for name, label in outs if fx.shown(d, name, named)]
+
+    def row_of(self, socket):
+        r = next((r for r in self.rows if r["socket"] == socket), None)
+        if r is None and socket.startswith(ng.PARAM):             # (a number input's box: a link of its parameter ends on the row of the input)
+            r = next((r for r in self.rows if r["kind"] == "param" and r["p"] is not None and r["socket"]
+                      and not r["socket"].startswith(ng.PARAM) and ng.PARAM + r["p"].name == socket), None)
+        return r
+
+    def input_pos(self, socket):
+        r = self.row_of(socket)
+        return self.mapToScene(QPointF(0, r["y"] + ROW / 2 if r else HEAD))
+
+    def output_pos(self, out=""):
+        if self.node["type"] in (ng.PARAMS, ng.INPUT):
+            r = next((r for r in self.rows if (r["kind"] in ("expose", "ghost") and (r["p"]["name"] if r["p"] else GHOST) == out)
+                      or (r["kind"] == "out" and out == "")), None)
+        else:
+            r = next((r for r in self.rows if (r["kind"] == "out" and (r["p"] or "") == out) or (r["kind"] == "ghost" and out == GHOST)), None)
+        return self.mapToScene(QPointF(self.w, (r["y"] if r else HEAD + PAD) + ROW / 2))
+
+    def outputs(self):
+        """[(output name, scene point)]: one for a picture, one for each parameter (and the empty one) of a 參數輸入."""
+        if self.node["type"] in (ng.PARAMS, ng.INPUT):
+            return [(name, self.output_pos(name)) for name in
+                    (("" if r["kind"] == "out" else r["p"]["name"] if r["p"] else GHOST) for r in self.rows if r["kind"] in ("expose", "ghost", "out"))]
+        return [((r["p"] or "") if r["kind"] == "out" else GHOST, self.output_pos((r["p"] or "") if r["kind"] == "out" else GHOST))
+                for r in self.rows if r["kind"] in ("out", "ghost")]
+
+    def out_colour(self, out=""):
+        """The colour of the output `out`: Blender's socket types - a picture, a string, a font, or what a parameter holds."""
+        t = self.node["type"]
+        if t in ng.WORDS:
+            return SOCKET_COLORS["string" if t == ng.STRING else "font"]
+        if t in SOUND_NODES:
+            return SOCKET_COLORS["sound" if t == ng.SOUND_SOURCE else "float"]
+        if t in (ng.PARAMS, ng.INPUT):
+            r = next((r for r in self.rows if r["kind"] == "expose" and r["p"] and r["p"]["name"] == out), None)
+            if r is not None:
+                return type_color(r["p"]["type"])
+        if t == ng.FILTER:
+            return type_color(fx.for_node(self.node).socket_type("out", out))
+        if ng.is_asset(self.node) or ng.is_text(self.node) or ng.is_vecop(self.node) or (t == ng.SOURCE and self.node.get("kind") == "image"):
+            return SOCKET_COLORS["outline"]
+        return SOCKET_COLORS["image"]
+
+    def in_colour(self, sock):
+        """The colour of input `sock`."""
+        if self.node["type"] in SOUND_NODES or (sock == ng.SOUND_SOCKET and ng.is_soundpic(self.node)):
+            return SOCKET_COLORS["sound"]
+        if ng.is_vecop(self.node) and (sock == GHOST_ITEM or sock in ng.vecop_sockets(self.node)):
+            return SOCKET_COLORS["outline"]
+        r = self.row_of(sock)
+        if not r:
+            return SOCKET_COLORS["image"]
+        if self.node["type"] == ng.FILTER and (("in", sock) in fx.for_node(self.node).socket_types):
+            return type_color(fx.for_node(self.node).socket_type("in", sock))
+        kind = r["kind"]
+        if kind == "text":
+            return SOCKET_COLORS["string"]
+        if kind == "font":
+            return SOCKET_COLORS["font"]
+        if kind == "param" and r["p"] is not None:
+            return type_color(r["p"].type)
+        return SOCKET_COLORS["image"]
+
+    def sockets(self):
+        """[(socket name, scene point)] of the sockets a link can end at."""
+        return [(r["socket"], self.input_pos(r["socket"])) for r in self.rows
+                if r["socket"] and r["kind"] in ("image", "param", "text", "font", "sndchannel")]
+
+    def itemChange(self, change, value):
+        if change == QGraphicsItem.ItemPositionHasChanged and self.scene() is not None:
+            for view in self.scene().views():
+                view.reroute(self.nid)
+        return super().itemChange(change, value)
+
+    def boundingRect(self):
+        return QRectF(-SOCKET_R - 1, -1, self.w + SOCKET_R * 2 + 2, self.h + 2)
+
+    # -- fields ---------------------------------------------------------------------------------------
+    def field_rect(self, r, cell=0, cells=1):
+        if r["kind"] == "plot":
+            return QRectF(10, r["y"] + 2, self.w - 20, r["h"] - 4)
+        if r["kind"] in ("string", "fontvalue"):                   # (the whole row: it has no label)
+            return QRectF(10, r["y"] + 3, self.w - 20, r["h"] - 6)
+        x0 = self.w * LABEL_W
+        w = (self.w - 10 - x0) / cells
+        return QRectF(x0 + cell * w + (2 if cell else 0), r["y"] + 3, w - (2 if cells > 1 and cell < cells - 1 else 0),
+                      (r["h"] if r["kind"] == "text" else ROW) - 6)
+
+    def has_field(self, r):
+        if r["kind"] == "param":
+            return not (r["socket"] and r["socket"] in self.linked) and r["p"].type not in ("curve", "gradient")
+        if r["kind"] in ("text", "font", "sndchannel"):
+            return r["socket"] not in self.linked                 # (a string / font node's value replaces the box)
+        return r["kind"] in ("shape", "shapecolor", "plot", "string", "fontvalue", "media", "live", "sndlevel")
+
+    def field_at(self, pos):
+        """(row, cell) of the field under pos (item coordinates), or the panel header row, else None."""
+        for r in self.rows:
+            if not (r["y"] <= pos.y() < r["y"] + r["h"]):
+                continue
+            if r["kind"] == "panel":
+                return r, 0
+            if not self.has_field(r):
+                return None
+            n = 3 if r["kind"] == "param" and r["p"].type == "vec3" else 2 if r["kind"] == "param" and r["p"].type == "vec2" else 1
+            for i in range(n):
+                if self.field_rect(r, i, n).contains(pos):
+                    return r, i
+        return None
+
+    def paint(self, p, option, widget=None):
+        lod = option.levelOfDetailFromTransform(p.worldTransform())
+        if lod < FAR:                                       # (zoomed far out: a box in the node's colour, its rows are too small to read)
+            col = head_colour(self.node)
+            p.fillRect(QRectF(0, 0, self.w, self.h), QColor(NODE_BODY))
+            p.fillRect(QRectF(0, 0, self.w, min(self.h, HEAD * 2 if lod < FAR / 2 else HEAD)), col.darker(160) if self.node.get("mute") else col)
+            if self.isSelected():
+                p.setPen(QPen(QColor(SELECT), 2 / max(lod, 0.05)))
+                p.setBrush(Qt.NoBrush)
+                p.drawRect(QRectF(0, 0, self.w, self.h))
+            return
+        text = QColor(LABEL)
+        field_bg = QColor(FIELD_BG)
+        p.setRenderHint(QPainter.Antialiasing)
+        body = QPainterPath()
+        body.addRect(QRectF(0, 0, self.w, self.h))
+        p.fillPath(body, QColor(NODE_BODY))
+        head = QPainterPath()
+        head.addRect(QRectF(0, 0, self.w, HEAD))
+        muted = bool(self.node.get("mute"))
+        col = head_colour(self.node)
+        p.fillPath(head.intersected(body), col.darker(160) if muted else col)       # (the head is filled with the node's colour)
+        p.setPen(QPen(QColor(SELECT) if self.isSelected() else QColor("#000000"), 2 if self.isSelected() else 1))
+        p.drawPath(body)
+        f = QFont(p.font())
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(QColor("white") if not muted else QColor(255, 255, 255, 110))
+        p.drawText(QRectF(8, 0, self.w - 16, HEAD), Qt.AlignVCenter | Qt.AlignLeft,
+                   self.title + (tr("（停用）") if muted else ""))
+        users = self.editor.vfx_users.get(self.node.get("vfx"), 0) if self.node["type"] == ng.GROUP else 0
+        if users > 1:                                       # (how many nodes share the VFX Node: Blender's user count)
+            f.setBold(False)
+            p.setFont(f)
+            badge = QRectF(self.w - 26, 3, 20, HEAD - 6)
+            p.setPen(QPen(QColor(255, 255, 255, 160), 1))
+            p.setBrush(QColor(0, 0, 0, 70))
+            p.drawRoundedRect(badge, 4, 4)
+            p.setPen(QColor("white"))
+            p.drawText(badge, Qt.AlignCenter, str(users))
+            f.setBold(True)
+            p.setFont(f)
+        viewed = ng.viewed(self.editor.graph)
+        if viewed and viewed[0] == self.nid:                # the node a 預覽 node shows (Ctrl + Shift + click)
+            p.setPen(QColor("#ffe27a"))
+            tag = tr("◉ 預覽") + (tr("：{name}").format(name=self.say_output(viewed[1], dict(ng.outputs(self.node)).get(viewed[1], "")))
+                                  if len(ng.outputs(self.node)) > 1 else "")
+            p.drawText(QRectF(8, 0, self.w - 16, HEAD), Qt.AlignVCenter | Qt.AlignRight, tag)
+        f.setBold(False)
+        p.setFont(f)
+        vals = self.editor.node_values(self.nid)
+        for r in self.rows:
+            y, kind = r["y"], r["kind"]
+            row = QRectF(10, y, self.w - 20, ROW)
+            p.setPen(text)
+            if kind == "spectrum":                              # (its own widget)
+                continue
+            if kind == "out":
+                label = r["shown"]
+                if self.node["type"] == ng.SOUND_LEVEL:           # (the number at the playhead)
+                    label += tr("　{v:.2f}").format(v=self.editor.meter_number(self.nid))
+                p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, label)
+                self._socket(p, QPointF(self.w, y + ROW / 2), self.out_colour(r["p"] or ""), self.out_shape(r["p"] or ""))
+                continue
+            if kind in ("expose", "ghost"):
+                ghost = kind == "ghost"
+                p.setPen(QColor(text.red(), text.green(), text.blue(), 120 if ghost else 255))
+                p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, r["shown"])
+                at = QPointF(self.w, y + ROW / 2)
+                if ghost:
+                    p.setPen(QPen(QColor(DASH), 1, Qt.DashLine))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawEllipse(at, SOCKET_R, SOCKET_R)
+                else:
+                    self._socket(p, at, type_color(r["p"]["type"]), "single")
+                continue
+            if kind == "panel":
+                p.setPen(QColor(LABEL))
+                p.drawText(row, Qt.AlignVCenter | Qt.AlignLeft, ("▾ " if r["panel"] else "▸ ") + r["shown"])
+                continue
+            if kind == "thumb":
+                self._thumb(p, QRectF(10, y + 2, self.w - 20, r["h"] - 4), self.editor.thumb_image(self.nid, r["p"]))
+                continue
+            ghost = r["socket"] == GHOST_ITEM
+            dim = ghost or (kind == "param" and not vals.enabled(r["p"]))
+            p.setPen(QColor(text.red(), text.green(), text.blue(), 110 if dim else 255))
+            linked = r["socket"] and r["socket"] in self.linked
+            p.drawText(QRectF(10, y, self.w * LABEL_W - 6, ROW) if self.has_field(r) else row, Qt.AlignVCenter | Qt.AlignLeft,
+                       fm_elide(p, r["shown"], self.w * LABEL_W - 8 if self.has_field(r) else self.w - 20))
+            if ghost:
+                p.setPen(QPen(QColor(DASH), 1, Qt.DashLine))
+                p.setBrush(Qt.NoBrush)
+                p.drawEllipse(QPointF(0, y + ROW / 2), SOCKET_R, SOCKET_R)
+            elif r["socket"]:
+                self._socket(p, QPointF(0, y + ROW / 2), self.in_colour(r["socket"]), self.in_shape(r["socket"]))
+            if not self.has_field(r):
+                continue
+            self._field(p, r, vals, field_bg, text, dim)
+
+    def _field(self, p, r, vals, bg, text, dim):
+        text = QColor(INK)                                   # (what a field shows)
+        kind = r["kind"]
+        if kind == "shape":
+            box = self.field_rect(r)
+            self._box(p, box, bg)
+            p.setPen(text)
+            p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                       tr(dict(ng.SHAPES).get(vals.shape, vals.shape)))
+            p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
+            return
+        if kind == "live":
+            box = QRectF(self.w - 10 - ROW + 4, r["y"] + 4, ROW - 8, ROW - 8)
+            hot = self._hover is not None and box.contains(self._hover)
+            opt = QStyleOptionButton()
+            opt.rect = box.toAlignedRect()
+            on = bool((self.editor.sources.get(self.nid) or {}).get("static_live"))
+            opt.state = QStyle.State_Enabled | (QStyle.State_On if on else QStyle.State_Off) | (QStyle.State_MouseOver if hot else QStyle.State_None)
+            motion.paint_indicator(p, opt, None, False)
+            return
+        if kind in SOUND_FIELDS:
+            box = self.field_rect(r)
+            self._box(p, box, bg)
+            name = self.editor.sound_name(self.nid, SOUND_FIELDS[kind])
+            p.setPen(text if name else QColor(text.red(), text.green(), text.blue(), 130))
+            p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                       p.fontMetrics().elidedText(name or tr("選擇…"), Qt.ElideRight, int(box.width() - 20)))
+            p.setPen(text)
+            p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
+            return
+        if kind == "media":
+            box = self.field_rect(r)
+            self._box(p, box, bg)
+            name = self.editor.media_name(self.node["kind"], self.editor.sources.get(self.nid) or {})
+            p.setPen(text if name else QColor(text.red(), text.green(), text.blue(), 130))
+            p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                       p.fontMetrics().elidedText(name or tr("選擇…"), Qt.ElideRight, int(box.width() - 20)))
+            p.setPen(text)
+            p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
+            return
+        if kind == "shapecolor":
+            box = self.field_rect(r)
+            self._box(p, box, QColor.fromRgbF(*(list(vals.color) + [1.0] * 4)[:3]))
+            return
+        if kind in ("text", "font", "string", "fontvalue"):   # (the words, one line of them; the font's name)
+            box = self.field_rect(r)
+            self._box(p, box, bg)
+            if kind in ("string", "text"):                           # (the corner that drags it taller)
+                p.setPen(QPen(QColor(255, 255, 255, 170), 1.2))
+                for k in (4, 8):
+                    p.drawLine(QPointF(box.right() - k - 1, box.bottom() - 2), QPointF(box.right() - 2, box.bottom() - k - 1))
+            p.setPen(text)
+            src = self.editor.sources.get(self.nid) or {}
+            if kind in ("string", "text") and r["h"] > ROW:         # (all the lines, one under the other)
+                lines = str(self.node.get("value", "") if kind == "string" else src.get("content", ng.TEXT_CONTENT)).split("\n")[:MAX_LINES]
+                for i, line in enumerate(lines):
+                    p.drawText(QRectF(box.left() + 6, r["y"] + 3 + i * ROW, box.width() - 12, ROW - 6), Qt.AlignVCenter | Qt.AlignLeft,
+                               p.fontMetrics().elidedText(line, Qt.ElideRight, int(box.width() - 12)))
+                return
+            shown = (src.get("content", ng.TEXT_CONTENT) or "").replace("\n", " ⏎ ") if kind == "text" else \
+                self.editor.font_name(src.get("font_path")) if kind == "font" else self.editor.font_name(self.node.get("value")) if kind == "fontvalue" else \
+                str(self.node.get("value", "")).replace("\n", " ⏎ ")
+            p.drawText(box.adjusted(6, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                       p.fontMetrics().elidedText(shown, Qt.ElideRight, int(box.width() - 12)))
+            return
+        q = r["p"]
+        v = vals.get(q.name)
+        if kind == "plot":                                  # (a curve or a gradient is its own widget)
+            return
+        if q.type in ("float", "int"):
+            box = self.field_rect(r)
+            self._box(p, box, bg)
+            p.setPen(text if not dim else QColor(text.red(), text.green(), text.blue(), 110))
+            self._number_text(p, box, self.hopped(box, r), number_text(q, v))
+        elif q.type in ("vec2", "vec3"):
+            n = 3 if q.type == "vec3" else 2
+            for i in range(n):
+                box = self.field_rect(r, i, n)
+                self._box(p, box, bg)
+                p.setPen(text)
+                self._number_text(p, box, self.hopped(box, r, i), number_text(q, (list(v) + [0.0] * 3)[i]))
+        elif q.type == "bool":
+            box = QRectF(self.w - 10 - ROW + 4, r["y"] + 4, ROW - 8, ROW - 8)
+            hot = self._hover is not None and box.contains(self._hover)
+            opt = QStyleOptionButton()                       # (the app's own check box: the same painter, so it looks like the others)
+            opt.rect = box.toAlignedRect()
+            opt.state = QStyle.State_Enabled | (QStyle.State_On if v else QStyle.State_Off) | (QStyle.State_MouseOver if hot else QStyle.State_None)
+            motion.paint_indicator(p, opt, None, False)
+        elif q.type == "menu":
+            box = self.field_rect(r)
+            self._box(p, box, bg)
+            p.setPen(text)
+            p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft, self.say_choice(q, q.items[fx.menu_index(q, v)]) if q.items else "")
+            p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
+        elif q.type == "color":
+            box = self.field_rect(r)
+            c = (list(v) + [1.0] * 4)[:4]
+            self._box(p, box, QColor.fromRgbF(max(0, min(1, c[0])), max(0, min(1, c[1])), max(0, min(1, c[2])), 1.0))
+
+    @staticmethod
+    def _thumb(p, box, img):
+        p.setPen(QPen(QColor(FIELD_LINE), 1))
+        p.setBrush(QColor(FIELD_BG))
+        p.drawRect(box)
+        if img is None:
+            return
+        k = min((box.width() - 2) / img.width(), (box.height() - 2) / img.height())
+        w, h = img.width() * k, img.height() * k
+        at = QRectF(box.center().x() - w / 2, box.center().y() - h / 2, w, h)
+        n = 6
+        for i in range(int(w // n) + 1):                    # (the checkerboard that shows transparency)
+            for j in range(int(h // n) + 1):
+                p.fillRect(QRectF(at.left() + i * n, at.top() + j * n, n, n).intersected(at),
+                           QColor("#9a9a9a") if (i + j) % 2 else QColor("#6a6a6a"))
+        p.drawImage(at, img)
+
+    def ramp_sampler(self, stops, x):
+        """The colour at x of stops as the node's interpolation makes it; None while it is the plain linear one."""
+        opts = self.ramp_options(self.editor.node_values(self.nid))
+        return None if opts == (2, 0, 0) else fx.gradient_color(stops, x, *opts)
+
+    def ramp_options(self, vals):
+        """(interp, mode, hue) the node's own choices make its gradient picture go by (a Color Ramp's), as the shader's numbers."""
+        d = vals.d
+        if d is None or not all(any(q.name == n and q.type == "menu" for q in d.params) for n in ("interp", "mode", "hue")):
+            return (2, 0, 0)
+        idx = lambda n: next((max(0, q.items.index(vals.named[n])) if vals.named.get(n) in q.items else 0) for q in d.params if q.name == n)
+        return (RAMP_INTERP[idx("interp")] if idx("interp") < len(RAMP_INTERP) else 2, idx("mode"), idx("hue"))
+
+    def _box(self, p, box, colour):
+        """A field's box: flat, 1 px outline that is lighter under the mouse."""
+        hot = self._hover is not None and box.contains(self._hover)
+        p.setPen(QPen(QColor(FIELD_HOT if hot else FIELD_LINE), 1))
+        p.setBrush(colour)
+        p.drawRect(box.adjusted(0.5, 0.5, -0.5, -0.5))
+
+    def out_shape(self, out=""):
+        """"single" (a circle: one value) or "field" (a diamond: a value for every pixel) - ng.output_shape."""
+        return ng.output_shape(self.editor.graph, self.nid, out)
+
+    def in_shape(self, sock):
+        """"single", "field" or "either" (a diamond with a dot: one value or a picture) - ng.input_shape."""
+        return ng.input_shape(self.editor.graph, self.nid, sock)
+
+    @staticmethod
+    def _socket(p, at, colour, shape="single"):
+        """Blender's socket shapes: a circle holds one value, a diamond a value for every pixel (a field), a diamond with a
+        dot either."""
+        p.setPen(QPen(QColor(0, 0, 0, 160), 1))
+        p.setBrush(QColor(colour))
+        if shape == "single":
+            p.drawEllipse(at, SOCKET_R, SOCKET_R)
+            return
+        r = SOCKET_R * 1.3
+        p.drawPolygon(QPolygonF([at + QPointF(0, -r), at + QPointF(r, 0), at + QPointF(0, r), at + QPointF(-r, 0)]))
+        if shape == "either":
+            p.setBrush(QColor(0, 0, 0, 200))
+            p.drawEllipse(at, SOCKET_R * 0.32, SOCKET_R * 0.32)
+
+    # -- mouse: a field takes the press (the rest of the node moves it) ------------------------------------
+    def edge_at(self, pos):
+        return self.has_edge() and pos.x() >= self.w - EDGE * touch.scale()
+
+    def has_edge(self):
+        return bool(self.flags() & QGraphicsItem.ItemIsMovable)
+
+    def hoverMoveEvent(self, e):
+        self.setCursor(Qt.SizeHorCursor if self.edge_at(e.pos()) else Qt.SizeVerCursor if self.grip_row(e.pos()) else Qt.ArrowCursor)
+        was, self._hover = self.field_at(self._hover) if self._hover is not None else None, e.pos()
+        if self.field_at(e.pos()) != was:                    # (repaint only when the field under the mouse changed)
+            self.update()
+        super().hoverMoveEvent(e)
+
+    def hoverLeaveEvent(self, e):
+        had, self._hover = self._hover, None
+        if had is not None and self.field_at(had) is not None:
+            self.update()
+        super().hoverLeaveEvent(e)
+
+    def mousePressEvent(self, e):
+        row = self.grip_row(e.pos()) if e.button() == Qt.LeftButton else None
+        if row is not None:                                # (the corner of a words box: drag it taller or shorter, a line at a time)
+            if not self.isSelected():
+                self.scene().clearSelection()
+                self.setSelected(True)
+            self.grip = {"y0": e.scenePos().y(), "lines": self.lines(), "now": self.lines()}
+            e.accept()
+            return
+        if e.button() == Qt.LeftButton and self.edge_at(e.pos()):
+            if not self.isSelected():
+                self.scene().clearSelection()
+                self.setSelected(True)
+            self.sizing = (e.scenePos().x(), self.w)
+            e.accept()
+            return
+        hit = self.field_at(e.pos()) if e.button() == Qt.LeftButton else None
+        if hit is None:
+            super().mousePressEvent(e)
+            return
+        if not self.isSelected():
+            self.scene().clearSelection()
+            self.setSelected(True)
+        r, cell = hit
+        self.drag = {"row": r, "cell": cell, "x0": e.pos().x(), "y0": e.pos().y(), "axis": None, "moved": False,
+                     "v0": self.editor.field_number(self.nid, r, cell), "wrap": None}
+        views = self.scene().views()
+        if views:                                          # (endless, wrapdrag.py: the pointer jumps across the window's edge and the drag goes on)
+            vp = views[0].viewport()
+            wrap = WrapDrag(vp)
+            wrap.start()
+            self.drag["wrap"] = wrap
+            self.drag["at"] = QPointF(vp.mapFromGlobal(e.screenPos()))
+            self.drag["k"] = views[0].transform().m11() or 1.0
+        e.accept()
+
+    def mouseMoveEvent(self, e):
+        if self.grip:
+            n = max(1, min(MAX_LINES, round(self.grip["lines"] + (e.scenePos().y() - self.grip["y0"]) / ROW)))
+            if n != self.lines():
+                self.grip["now"] = n
+                self.relayout()
+            return
+        if self.sizing:
+            at, w0 = self.sizing
+            self.prepareGeometryChange()
+            w = w0 + e.scenePos().x() - at
+            for view in self.scene().views():            # (the right edge lands on the grid, as a dragged node does)
+                if view.snapping(e.modifiers()):
+                    w = round((self.pos().x() + w) / GRID) * GRID - self.pos().x()
+            self.w = max(MIN_WIDTH, round(w))
+            self.update()
+            for view in self.scene().views():
+                view.reroute(self.nid)
+            return
+        d = self.drag
+        if d is None:
+            super().mouseMoveEvent(e)
+            return
+        r = d["row"]
+        q = r["p"] if r["kind"] == "param" else None
+        if q is None or q.type not in ("float", "int", "vec2", "vec3") or d["v0"] is None:
+            return
+        wrap = d["wrap"]
+        if wrap is not None:                               # (where the drag is counting every jump, as scene px)
+            now = wrap.pos(_ScreenMove(e))
+            dx, dy = (now.x() - d["at"].x()) / d["k"], (d["at"].y() - now.y()) / d["k"]
+        else:
+            dx, dy = e.pos().x() - d["x0"], d["y0"] - e.pos().y()
+        if d["axis"] is None:                              # (the way it first moves: up / down as the number boxes of the panels, or sideways)
+            if max(abs(dx), abs(dy)) < 3:
+                return
+            d["axis"] = "y" if abs(dy) >= abs(dx) else "x"
+            if wrap is not None:
+                wrap.axes = d["axis"]
+        d["moved"] = True
+        from .effects_panel import step_for
+        k = 0.1 if e.modifiers() & Qt.ShiftModifier else 10 if e.modifiers() & Qt.ControlModifier else 1
+        if d["axis"] == "y":                               # a step per 2 px, up is more
+            value = d["v0"] + round(dy / 2) * step_for(q) * k
+        else:
+            value = d["v0"] + dx * step_for(q) / 2 * k
+        before = self.editor.field_number(self.nid, r, d["cell"])
+        self.editor.set_number(self.nid, r, d["cell"], value, final=False)
+        after = self.editor.field_number(self.nid, r, d["cell"])
+        if before is not None and after is not None and after != before:
+            self.hop(r, d["cell"]).kick(1 if after > before else -1)
+
+    def _number_text(self, p, box, at, text):
+        """text centred in at, which may be box lifted or lowered by a hop: it does not show outside box."""
+        p.save()
+        p.setClipRect(box)
+        p.drawText(at, Qt.AlignCenter, text)
+        p.restore()
+
+    def hop(self, r, cell):
+        key = (r["y"], cell)
+        if key not in self.hops:
+            self.hops[key] = motion.Hop(apply=lambda off: shiboken6.isValid(self) and self.update())       # (a node that was rebuilt away while its number was still hopping)
+        return self.hops[key]
+
+    def hopped(self, box, r, cell=0):
+        """box moved by the hop of the number in it (up is positive)."""
+        h = self.hops.get((r["y"], cell))
+        return box.translated(0, -h.off) if h is not None and h.off else box
+
+    def mouseReleaseEvent(self, e):
+        grip, self.grip = self.grip, None
+        if grip:
+            if grip["now"] != grip["lines"]:
+                self.editor.linesEdited.emit(self.editor.eid, self.nid, grip["now"])
+            return
+        size, self.sizing = self.sizing, None
+        if size:
+            if self.w != size[1]:
+                self.editor.widthEdited.emit(self.editor.eid, self.nid, self.w)
+            return
+        d, self.drag = self.drag, None
+        if d is None:
+            super().mouseReleaseEvent(e)
+            return
+        if d["wrap"] is not None:
+            d["wrap"].stop(d["at"])                        # (the pointer back on the field, as in Blender)
+        if d["moved"]:
+            self.editor.commit_scrub()
+            return
+        self.editor.field_clicked(self, d["row"], d["cell"], e.screenPos())
+
+    def title_rect(self):
+        return QRectF(4, 0, self.w - 8, HEAD)
+
+    def mouseDoubleClickEvent(self, e):
+        if e.button() == Qt.LeftButton and e.pos().y() < HEAD and self.node["type"] not in ("groupin", "groupout"):
+            self.editor.rename_node(self.nid)                # the head: a new name (a group too); anywhere else: as before
+            return
+        if self.node["type"] == ng.GROUP:                    # (look inside)
+            self.editor.enter(self.nid)
+            return
+        if self.field_at(e.pos()) is None:
+            super().mouseDoubleClickEvent(e)
+
+
+class RerouteItem(QGraphicsItem):
+    """A bend in a link: a small knob taking a picture in and passing it on."""
+    W, H = 30.0, 24.0
+
+    def __init__(self, nid, node, editor):
+        super().__init__()
+        self.nid, self.node, self.editor = nid, node, editor
+        self.has_out, self.rows, self.linked, self.drag = True, [], set(), None
+        self.title = ""
+        self.colour = SOCKET_COLORS["image"]               # (of what feeds it: set by the view as it draws the links)
+        self.sock_shape = "field"                          # (and its shape; not "shape": that is QGraphicsItem.shape(), which Qt calls)
+        self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
+        self.setPos(node.get("x", 0.0), node.get("y", 0.0))
+        self.setZValue(1)
+
+    def boundingRect(self):
+        return QRectF(-SOCKET_R - 1, -1, self.W + SOCKET_R * 2 + 2, self.H + 2)
+
+    def itemChange(self, change, value):
+        if change == QGraphicsItem.ItemPositionHasChanged and self.scene() is not None:
+            for view in self.scene().views():
+                view.reroute(self.nid)
+        return super().itemChange(change, value)
+
+    def row_of(self, socket):
+        return {} if socket == "src" else None
+
+    def out_colour(self, out=""):
+        return self.colour
+
+    def in_colour(self, sock="src"):
+        return self.colour
+
+    def out_shape(self, out=""):
+        return self.sock_shape
+
+    def in_shape(self, sock="src"):
+        return self.sock_shape
+
+    def input_pos(self, socket="src"):
+        return self.mapToScene(QPointF(0, self.H / 2))
+
+    def output_pos(self, out=""):
+        return self.mapToScene(QPointF(self.W, self.H / 2))
+
+    def outputs(self):
+        return [("", self.output_pos())]
+
+    def sockets(self):
+        return [("src", self.input_pos())]
+
+    def paint(self, p, option, widget=None):
+        p.setRenderHint(QPainter.Antialiasing)
+        body = QPainterPath()
+        body.addRoundedRect(QRectF(0, 0, self.W, self.H), self.H / 2, self.H / 2)
+        p.fillPath(body, QColor(NODE_HEAD))
+        p.setPen(QPen(QColor(SELECT) if self.isSelected() else QColor("#000000"), 2 if self.isSelected() else 1))
+        p.drawPath(body)
+        NodeItem._socket(p, QPointF(0, self.H / 2), self.colour, self.sock_shape)
+        NodeItem._socket(p, QPointF(self.W, self.H / 2), self.colour, self.sock_shape)
+
+
+class FrameItem(QGraphicsItem):
+    """A frame (框架 / 註解): a coloured box behind the nodes with a label and a note; dragging it takes the nodes
+    inside along, the corner grip sizes it, double click edits it."""
+    GRIP, BAR = 16.0, 24.0
+
+    def __init__(self, nid, node, editor):
+        super().__init__()
+        self.nid, self.node, self.editor = nid, node, editor
+        self.has_out, self.rows, self.linked, self.drag = False, [], set(), None
+        self.w, self.h = float(node.get("w", 320.0)), float(node.get("h", 200.0))
+        self.title = node.get("label", "")
+        self.carry = None                                   # while dragged: the items inside it and where it was
+        self.size = None                                    # while sized: (scene point, w, h) at the press
+        self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
+        self.setPos(node.get("x", 0.0), node.get("y", 0.0))
+        self.setZValue(-1)
+
+    def boundingRect(self):
+        return QRectF(-1, -1, self.w + 2, self.h + 2)
+
+    def row_of(self, socket):
+        return None
+
+    def outputs(self):
+        return []
+
+    def sockets(self):
+        return []
+
+    def grip_at(self, pos):
+        return pos.x() > self.w - self.GRIP and pos.y() > self.h - self.GRIP
+
+    def inside(self):
+        """The other items whose middle is in the box."""
+        me = self.sceneBoundingRect()
+        return [it for it in self.scene().items() if it is not self and isinstance(it, (NodeItem, RerouteItem))
+                and me.contains(it.sceneBoundingRect().center())]
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and self.grip_at(e.pos()):
+            self.size = (e.scenePos(), self.w, self.h)
+            e.accept()
+            return
+        if e.button() == Qt.LeftButton:
+            self.carry = (self.pos(), [it for it in self.inside() if not it.isSelected()])
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self.size:
+            at, w0, h0 = self.size
+            d = e.scenePos() - at
+            w, h = w0 + d.x(), h0 + d.y()
+            for view in self.scene().views():            # (the far corner lands on the grid)
+                if view.snapping(e.modifiers()):
+                    w = round((self.pos().x() + w) / GRID) * GRID - self.pos().x()
+                    h = round((self.pos().y() + h) / GRID) * GRID - self.pos().y()
+            self.prepareGeometryChange()
+            self.w, self.h = max(60.0, w), max(40.0, h)
+            self.update()
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        size, self.size = self.size, None
+        if size:
+            self.editor.frameEdited.emit(self.editor.eid, self.nid, {"w": self.w, "h": self.h})
+            return
+        super().mouseReleaseEvent(e)
+        self.carry = None
+
+    def title_rect(self):
+        return QRectF(4, 0, self.w - 8, self.BAR)
+
+    def mouseDoubleClickEvent(self, e):
+        if e.pos().y() < self.BAR:
+            self.editor.rename_node(self.nid)
+        else:
+            self.editor.frame_menu(self, e.screenPos())
+
+    def itemChange(self, change, value):
+        if change == QGraphicsItem.ItemPositionHasChanged and self.scene() is not None:
+            if self.carry:
+                at, items = self.carry
+                d = self.pos() - at
+                self.carry = (self.pos(), items)
+                for it in items:
+                    it.setPos(it.pos() + d)
+            for view in self.scene().views():
+                view.reroute(self.nid)
+        return super().itemChange(change, value)
+
+    def paint(self, p, option, widget=None):
+        p.setRenderHint(QPainter.Antialiasing)
+        col = QColor(ng.FRAME_COLORS.get(self.node.get("color"), ng.FRAME_COLORS["gray"]))
+        box = QRectF(0, 0, self.w, self.h)
+        fill = QColor(col)
+        fill.setAlpha(70)
+        p.setBrush(fill)
+        p.setPen(QPen(QColor(SELECT) if self.isSelected() else col.lighter(130), 2 if self.isSelected() else 1))
+        p.drawRect(box)
+        p.setPen(QColor("white"))
+        f = QFont(p.font())
+        f.setBold(True)
+        p.setFont(f)
+        p.drawText(QRectF(8, 0, self.w - 16, self.BAR), Qt.AlignVCenter | Qt.AlignLeft, self.title)
+        f.setBold(False)
+        p.setFont(f)
+        p.setPen(QColor(255, 255, 255, 200))
+        p.drawText(QRectF(8, self.BAR, self.w - 16, self.h - self.BAR - 8), Qt.AlignTop | Qt.AlignLeft | Qt.TextWordWrap,
+                   self.node.get("text", ""))
+        tri = QPainterPath()
+        tri.moveTo(self.w - 2, self.h - self.GRIP + 4)
+        tri.lineTo(self.w - 2, self.h - 2)
+        tri.lineTo(self.w - self.GRIP + 4, self.h - 2)
+        p.fillPath(tri, col.lighter(160))
+
+
+def fm_elide(p, text, width):
+    return p.fontMetrics().elidedText(text, Qt.ElideRight, int(width))
+
+
+def draw_border(p, path, width):
+    """The edge of a link: the path drawn wider and dark under the link (always unbroken: a dashed link shows dashes on it)."""
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QPen(QColor(0, 0, 0, 210), width + 2 * LINK_BORDER, Qt.SolidLine, Qt.RoundCap))
+    p.setBrush(Qt.NoBrush)
+    p.drawPath(path)
+
+
+class Link(QGraphicsPathItem):
+    """A link, in the colours of the sockets it joins (Blender's coloured links): from the output's colour to the input's,
+    a gradient when they differ."""
+
+    def __init__(self, width=LINK_W):
+        super().__init__()
+        self.setZValue(0)
+        self.width, self.cols, self.lit, self.dash = width, None, False, False
+        self.ends = (QPointF(), QPointF())
+        self.normal()
+
+    def style(self, a, b):
+        """The colours (hex) at its output end and at its input end."""
+        self.cols = (a, b)
+        self.normal()
+
+    def dashed(self, on):
+        """Whether it is drawn dashed (a picture going into a socket that holds one value)."""
+        if on != self.dash:
+            self.dash = on
+            if not self.lit:
+                self.normal()
+
+    def normal(self):
+        """Its own look (not lit as the link a node is over)."""
+        self.lit = False
+        style = Qt.DashLine if self.dash else Qt.SolidLine
+        if self.cols is None:
+            pen = QPen(QColor(LINK_COLOR), self.width)
+        else:
+            a, b = self.ends
+            g = QLinearGradient(a, b)
+            g.setColorAt(0, QColor(self.cols[0]))
+            g.setColorAt(1, QColor(self.cols[1]))
+            pen = QPen(QBrush(g), self.width)
+        pen.setStyle(style)
+        self.setPen(pen)
+
+    def light(self, width):
+        self.lit = True
+        self.setPen(QPen(QColor("#ffffff"), width))
+
+    def boundingRect(self):
+        return super().boundingRect().adjusted(-LINK_BORDER, -LINK_BORDER, LINK_BORDER, LINK_BORDER)
+
+    def paint(self, p, option, widget=None):
+        draw_border(p, self.path(), self.pen().widthF())
+        super().paint(p, option, widget)
+
+    def route(self, a, b):
+        path = QPainterPath(a)
+        dx = max(40.0, abs(b.x() - a.x()) * 0.5)
+        path.cubicTo(a + QPointF(dx, 0), b - QPointF(dx, 0), b)
+        self.setPath(path)
+        self.ends = (a, b)
+        if self.cols is not None and not self.lit:
+            self.normal()

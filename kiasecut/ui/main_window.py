@@ -51,7 +51,7 @@ from .curve_editor import CurveEditor, param_rows as curve_param_rows
 from .keysheet import KeySheet
 from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
-from . import node_editor, searchbox
+from . import node_editor, node_style, searchbox
 from .. import gpuselect, proxies, sharedgl, vfxtree
 from . import inputstate, pentool, splash, statusbar, systempaste
 from .. import pathfollow
@@ -1214,7 +1214,7 @@ class MainWindow(QMainWindow):
         self.clock.timeout.connect(self._tick)
         self.clock.start()
         gpu.enabled = str(self.settings().value("gpu", True)).lower() not in ("false", "0")
-        node_editor.GL_VIEW = node_editor.GL_VIEW and str(self.settings().value("node_gl", True)).lower() not in ("false", "0")   # (the node editor's GPU drawing)
+        node_style.GL_VIEW = node_style.GL_VIEW and str(self.settings().value("node_gl", True)).lower() not in ("false", "0")   # (the node editor's GPU drawing)
         inertia.load(self.settings())
         self.cache_base = self.cache_base_of(self.cache_mode(), self.cache_custom())
         self.autosave_timer = QTimer(self, interval=self.autosave_min() * 60 * 1000)

@@ -87,6 +87,16 @@ def mods_of(key):
     return frozenset(n for n, f in _FLAGS.items() if flags & f)
 
 
+def zone_of(cell):
+    """Which block of the keyboard a key is in: 0 function row, 1 main block, 2 insert/home block, 3 arrows."""
+    _l, _b, _m, x, y, _w = cell
+    if y < 1:
+        return 0
+    if x < 15:
+        return 1
+    return 2 if y < 4 else 3
+
+
 def short(label):
     """The command's name, cut to what fits a key: no bracketed remark, no ellipsis."""
     return label.split("（")[0].split("(")[0].rstrip("…. ")
@@ -213,30 +223,41 @@ class KeyboardView(QWidget):
         small.setPixelSize(max(6, int(u * 0.3)))
         tiny.setPixelSize(max(5, int(u * 0.2)))
         mods = set(self.mods())
+        gap = max(3.0, u * 0.09)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#1d1d21"))                               # (a plate under each block: tells them apart)
+        for zone in range(4):
+            box = None
+            for cell in CELLS:
+                if zone_of(cell) == zone:
+                    box = self.rect_of(cell) if box is None else box.united(self.rect_of(cell))
+            p.drawRect(box.adjusted(-gap, -gap, gap, gap))
         for cell in CELLS:
             label, base, mod, _x, _y, _w = cell
             r = self.rect_of(cell)
             ids = self.cell_commands(cell)
             if mod:
                 on = mod in mods
-                fill = QColor("#5a78c8") if on else QColor("#34343a")
+                fill = QColor("#5a78c8") if on else QColor("#38383f")
             elif ids:
                 fill = self.color(ids[0])
+            elif base and len(base) == 1:                          # (letters, digits, signs: lighter than the rest)
+                fill = QColor("#45464e")
             else:
-                fill = QColor("#2a2a2f") if base else QColor("#242428")
+                fill = QColor("#2c2c32") if base else QColor("#26262b")
             if cell is self.drop_cell:
                 fill = fill.lighter(150)
             elif cell is self.hover and (base or mod):
                 fill = fill.lighter(125)
             p.setBrush(fill)
-            p.setPen(QPen(QColor("#4a4a52"), 1))
+            p.setPen(QPen(QColor("#5a5a64"), 1))
             p.drawRect(r)
             if self.selected and self.selected in ids:
                 p.setBrush(Qt.NoBrush)
                 p.setPen(QPen(QColor("#ffffff"), 2))
                 p.drawRect(r.adjusted(1, 1, -1, -1))
             p.setFont(small)
-            p.setPen(QColor("#f2f2f4") if (ids or mod in mods and mod) else QColor("#8a8a92"))
+            p.setPen(QColor("#f2f2f4") if (ids or mod in mods and mod) else QColor("#b0b0ba"))
             p.drawText(r.adjusted(3, 1, -2, 0), Qt.AlignTop | Qt.AlignLeft, label)
             if ids:
                 p.setFont(tiny)

@@ -25,7 +25,8 @@ from . import sound_follow
 from . import inplace
 from .curvefield import CurveField
 from .menukeys import Menu
-from .node_editor import GRID, HEAD, HIT_R, LINK_W, ROW, SNAP_R, SOCKET_R, ZOOM_MAX, ZOOM_MIN, Link
+from .node_items import Link
+from .node_style import GRID, HEAD, HIT_R, LINK_W, ROW, SNAP_R, SOCKET_R, ZOOM_MAX, ZOOM_MIN
 from .searchbox import SearchBox
 from .sound_visuals import Dynamics, Response, Spectrum
 from .sounddialog import BoxSpectrum

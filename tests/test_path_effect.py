@@ -208,6 +208,10 @@ class PathEffectUiTests(unittest.TestCase):
         ed.add_menu(QPointF(0, 0), QPoint(0, 0))
         labels = [r["shown"] for it in ed.view.scene().items() if hasattr(it, "rows") for r in it.rows]
         self.assertIn("路徑輪廓", labels)
+        from kiasecut.ui.node_style import SOCKET_COLORS
+        items = {it.nid: it for it in ed.view.scene().items() if hasattr(it, "rows") and hasattr(it, "nid")}
+        self.assertEqual(items["input"].out_colour(""), SOCKET_COLORS["outline"])
+        self.assertEqual(items["output"].in_colour("src"), SOCKET_COLORS["outline"])
         top = [a.text() for a in menus[0].actions() if a.menu()]
         self.assertIn("路徑", top)
         self.assertNotIn("色彩", top)

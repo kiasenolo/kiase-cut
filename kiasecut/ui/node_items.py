@@ -358,6 +358,8 @@ class NodeItem(QGraphicsItem):
             r = next((r for r in self.rows if r["kind"] == "expose" and r["p"] and r["p"]["name"] == out), None)
             if r is not None:
                 return type_color(r["p"]["type"])
+            if t == ng.INPUT and ng.is_path_graph(self.editor.graph):      # (a 路徑效果's: the outline of the clip)
+                return SOCKET_COLORS["outline"]
         if t == ng.FILTER:
             return type_color(fx.for_node(self.node).socket_type("out", out))
         if ng.is_number_node(self.node):
@@ -370,6 +372,8 @@ class NodeItem(QGraphicsItem):
         """The colour of input `sock`."""
         if self.node["type"] in SOUND_NODES or (sock == ng.SOUND_SOCKET and ng.is_soundpic(self.node)):
             return SOCKET_COLORS["sound"]
+        if self.node["type"] == ng.OUTPUT and ng.is_path_graph(self.editor.graph):
+            return SOCKET_COLORS["outline"]
         if ng.is_vecop(self.node) and (sock == GHOST_ITEM or sock in ng.vecop_sockets(self.node)):
             return SOCKET_COLORS["outline"]
         r = self.row_of(sock)

@@ -608,9 +608,9 @@ class DropOverlay(QWidget):
             buttons += [(z, r) for z, r in self.cross(self.rects[self.target]).items() if z == "center" or not self.center_only]
         for zone, r in buttons:
             on = self.hover is not None and self.hover[0] == zone and (zone.startswith("edge-") or self.hover[1] is self.target)
-            p.setPen(QPen(QColor(120, 120, 120), 1))
-            p.setBrush(QColor(235, 235, 235, 240) if on else QColor(205, 205, 205, 225))
-            p.drawRoundedRect(r, 3, 3)
+            p.setPen(QPen(QColor(255, 255, 255, 255 if on else 0x88), 1))        # (the button is drawn here, not by its icon: #ffffff25 / #ffffff50 under a white edge)
+            p.setBrush(QColor(255, 255, 255, 0x50 if on else 0x25))
+            p.drawRect(r.adjusted(0, 0, -1, -1))
             icon = r.adjusted(7, 8, -7, -8)
             p.setPen(QPen(QColor(110, 110, 130), 1))
             p.setBrush(QColor(255, 255, 255))

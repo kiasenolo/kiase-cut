@@ -93,7 +93,7 @@ Here is what each part does, to give you the whole picture first; the details ar
 <p>After scrolling or zooming with the wheel, or letting go of a middle-drag, the view does not stop dead but <b>glides a little further</b> (a touchpad already follows your fingers, so nothing is added there). How long it glides can be changed in File ▸ Settings (Ctrl+,), under "Glide settings".</p>
 <ul>
 <li>The value is a percentage: <b>100%</b> is the default (one wheel notch settles in about 0.2 s); <b>0%</b> is no glide and everything arrives at once; larger glides longer (up to 400%).</li>
-<li>"Global" sets one value for everything; "Separate" lets you set each on its own: general scrolling (panels, lists), timeline scrolling, timeline zoom, preview zoom, node editor zoom and releasing a middle-drag.</li>
+<li>"Global" sets one value for everything; "Separate" lets you set each on its own: general scrolling (panels, lists), timeline scrolling, timeline zoom (the Keyframes panel's time follows these two as well), preview zoom, node editor zoom and releasing a middle-drag.</li>
 <li>If zooming or scrolling feels floaty, turn it down; for Blender's crisp notch-by-notch feel, set 0%.</li>
 </ul>
 <h3>What Ctrl, Shift and Alt do</h3>

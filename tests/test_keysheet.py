@@ -44,6 +44,57 @@ class SheetTests(unittest.TestCase):
         n = next(n for n, it in enumerate(self.sh.items) if it == ("row", ri))
         return ri, n, kp
 
+    def wheel(self, delta, mods=Qt.NoModifier, x=NAME_W + 200):
+        from PySide6.QtGui import QWheelEvent
+        at_ = QPointF(x, RULER_H + 10)
+        vp = self.sh.viewport()
+        ev = QWheelEvent(at_, vp.mapToGlobal(at_.toPoint()), QPoint(0, 0), QPoint(0, delta), Qt.NoButton, mods, Qt.NoScrollPhase, False)
+        QApplication.sendEvent(vp, ev)
+
+    def settle(self, seconds=1.0):
+        from PySide6.QtCore import QEventLoop, QTimer
+        loop = QEventLoop()
+        QTimer.singleShot(int(seconds * 1000), loop.quit)
+        loop.exec()
+
+    def test_the_wheel_zoom_and_scroll_follow_the_inertia_setting(self):
+        from kiasecut.ui import inertia
+        saved = dict(inertia.state)
+        self.addCleanup(inertia.state.update, saved)
+        self.ks.show()
+        for amount in (0, 100):
+            inertia.state.update(separate=False, all=amount)
+            self.sh.fit()
+            span = self.sh.t1 - self.sh.t0
+            self.wheel(120, Qt.ControlModifier)                                     # (zoom in a notch)
+            if amount:
+                self.assertAlmostEqual(self.sh.t1 - self.sh.t0, span, delta=span * 0.01)     # (glides: not there at once)
+                self.settle()
+            self.assertAlmostEqual(self.sh.t1 - self.sh.t0, span * 0.8, delta=span * 0.002)
+            t0 = self.sh.t0
+            self.wheel(-120, Qt.ShiftModifier)                                      # (later in time a tenth of the view)
+            if amount:
+                self.settle()
+            self.assertAlmostEqual(self.sh.t0 - t0, span * 0.8 / 10, delta=span * 0.002)
+
+    def test_the_view_goes_on_after_a_middle_drag(self):
+        from kiasecut.ui import inertia
+        saved = dict(inertia.state)
+        self.addCleanup(inertia.state.update, saved)
+        inertia.state.update(separate=False, all=100)
+        self.ks.show()
+        self.sh.fit()
+        vp = self.sh.viewport()
+        y = RULER_H + 40
+        QTest.mousePress(vp, Qt.MiddleButton, Qt.NoModifier, QPoint(NAME_W + 400, y))
+        for i in range(1, 8):
+            QTest.mouseMove(vp, QPoint(NAME_W + 400 - 30 * i, y))
+            QTest.qWait(10)
+        QTest.mouseRelease(vp, Qt.MiddleButton, Qt.NoModifier, QPoint(NAME_W + 190, y))
+        left = self.sh.t0
+        self.settle(0.6)
+        self.assertGreater(self.sh.t0, left)                                         # (it kept going the way it was dragged)
+
     def test_only_the_animated_rows_show_by_default(self):
         rows = [it for it in self.sh.items if it[0] == "row"]
         self.assertEqual(len(rows), 1)

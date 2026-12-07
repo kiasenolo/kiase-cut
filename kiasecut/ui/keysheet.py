@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QLab
 
 from .. import curves, shortcuts, theme
 from ..i18n import tr
-from . import wheel
+from . import viewglide, wheel, zoomglide
 from .curve_editor import CURVE_COLORS, EASE_SIDES, EASES, PRESETS, CurveEditor, holder, param_rows
 from .toolbarscroll import ToolbarScroll
 
@@ -77,6 +77,12 @@ class SheetCanvas(QAbstractScrollArea):
         self.pick = set()         # {(g, k)} rows picked by a click on the name
         self.t0, self.t1 = -1.0, 1.0
         self.drag = None
+        # 慣性 (inertia.py), as the timeline: the wheel's zoom and scrolling glide, and the view goes on after a middle-button drag
+        self.glide = viewglide.ViewGlide(self, self._glide_pan)
+        self.zoom_glide = zoomglide.ZoomGlide(self, self._zoom_by, "timeline_zoom")
+        self.time_glide = zoomglide.ZoomGlide(self, self._scroll_time, "timeline_scroll")
+        self.row_glide = zoomglide.ZoomGlide(self, self._scroll_rows, "scroll")
+        self._row_rest = 0.0      # (the fraction of a pixel the rows' glide has not moved the bar by yet)
         self.band = None
         self.snap_on = True       # 吸附: dragged keys stick to the playhead, other keys and the clip's ends (Alt: not now)
         self.guide = None         # the time a dragged key has stuck to
@@ -119,7 +125,47 @@ class SheetCanvas(QAbstractScrollArea):
         self.t = t
         self.viewport().update()
 
+    def stop_glides(self):
+        """Something else takes the view over: no glide goes on moving it."""
+        self.glide.stop()
+        for g in (self.zoom_glide, self.time_glide, self.row_glide):
+            g.left = 0.0
+            g.timer.stop()
+        self._row_rest = 0.0
+
+    def _glide_pan(self, dx, _dy):
+        """The view goes on after a middle-button drag by the pixels the pointer would have moved it (time only, as the drag)."""
+        dt = dx / self.area_w() * (self.t1 - self.t0)
+        self.t0, self.t1 = self.t0 - dt, self.t1 - dt
+        self.viewport().update()
+
+    def _zoom_by(self, notches, x):
+        """Zoom time by (a fraction of) wheel notches around x."""
+        f = 0.8 ** notches
+        a = self.t_of(x)
+        span = min(max((self.t1 - self.t0) * f, 4 * US / self.fps), max(self.duration, US) * 20)
+        k = (a - self.t0) / max(self.t1 - self.t0, 1)
+        self.t0, self.t1 = a - span * k, a - span * k + span
+        self.viewport().update()
+
+    def _scroll_time(self, px, _anchor=None):
+        """Move the time by px pixels (positive: to earlier, as the wheel up / left)."""
+        dt = -px / self.area_w() * (self.t1 - self.t0)
+        self.t0, self.t1 = self.t0 + dt, self.t1 + dt
+        self.viewport().update()
+
+    def _scroll_rows(self, px, _anchor=None):
+        """Scroll the rows by px pixels (positive: up)."""
+        bar = self.verticalScrollBar()
+        self._row_rest += px
+        whole = int(self._row_rest)
+        self._row_rest -= whole
+        if whole:
+            bar.setValue(bar.value() - whole)
+        self.viewport().update()
+
     def fit(self):
+        self.stop_glides()
         pad = self.duration * 0.02
         self.t0, self.t1 = -pad, self.duration + pad
         if self.gzoom:
@@ -507,6 +553,7 @@ class SheetCanvas(QAbstractScrollArea):
     def mousePressEvent(self, e):
         pos = e.position()
         self.setFocus()
+        self.glide.stop()
         if self.drag is not None and self.drag["kind"] == "scale":
             self._end_scale(e.button() == Qt.LeftButton)
             return
@@ -589,6 +636,7 @@ class SheetCanvas(QAbstractScrollArea):
         if d["kind"] == "pan":
             dt = (pos.x() - d["pos"].x()) / self.area_w() * (d["t1"] - d["t0"])
             self.t0, self.t1 = d["t0"] - dt, d["t1"] - dt
+            self.glide.sample(pos.x(), pos.y())
             self.viewport().update()
         elif d["kind"] == "seek":
             self.seekRequested.emit(min(max(self.t_of(pos.x()), 0), self.duration))
@@ -672,6 +720,9 @@ class SheetCanvas(QAbstractScrollArea):
         if d["kind"] == "gsize":
             self.graphResized.emit(self.graph_h)
             return
+        if d["kind"] == "pan":
+            self.glide.release()
+            return
         if d["kind"] == "band":
             self.band = None
             if not d["moved"]:
@@ -719,6 +770,7 @@ class SheetCanvas(QAbstractScrollArea):
     def wheelEvent(self, e):
         pos = e.position()
         mods = e.modifiers()
+        pad = wheel.touchpad(e)
         n = self.line_at(pos.y())
         if mods & Qt.AltModifier and n is not None and self.items[n][0] == "graph":     # the values of that graph: zoom, Shift: move
             ri = self.items[n][1]
@@ -732,23 +784,23 @@ class SheetCanvas(QAbstractScrollArea):
                 self.gzoom[ri] = (a - (a - lo) * f, a + (hi - a) * f)
             self._layout()
         elif mods & Qt.ControlModifier:
-            f = 0.8 ** wheel.notch(e)
-            a = self.t_of(pos.x())
-            span = min(max((self.t1 - self.t0) * f, 4 * US / self.fps), max(self.duration, US) * 20)
-            k = (a - self.t0) / max(self.t1 - self.t0, 1)
-            self.t0, self.t1 = a - span * k, a - span * k + span
+            self.glide.stop()
+            if pad:                                          # (a touchpad is smooth already: at once)
+                self._zoom_by(wheel.notch(e), pos.x())
+            else:
+                self.zoom_glide.add(wheel.notch(e), pos.x())
         elif mods & Qt.ShiftModifier:
+            self.glide.stop()
             dx, dy = wheel.pixels(e, self.area_w() / 10, self.area_w() / 10)
             dx = dy if abs(dy) >= abs(dx) else dx
-            dt = -dx / self.area_w() * (self.t1 - self.t0)
-            self.t0, self.t1 = self.t0 + dt, self.t1 + dt
+            (self._scroll_time if pad else self.time_glide.add)(dx, None)
         else:
+            self.glide.stop()
             dx, dy = wheel.pixels(e, 0, ROW_H)
-            bar = self.verticalScrollBar()
-            bar.setValue(int(bar.value() - dy))
+            if dy:
+                (self._scroll_rows if pad else self.row_glide.add)(dy, None)
             if dx:
-                dt = -dx / self.area_w() * (self.t1 - self.t0)
-                self.t0, self.t1 = self.t0 + dt, self.t1 + dt
+                (self._scroll_time if pad else self.time_glide.add)(dx, None)
         self.viewport().update()
         e.accept()
 

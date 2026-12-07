@@ -81,6 +81,9 @@ class ElidedLabel(QLabel):
         self.setToolTip(tip if tip is not None else text)
         self.update()
 
+    def text(self):
+        return self._full
+
     def minimumSizeHint(self):
         return QSize(20, super().minimumSizeHint().height())
 

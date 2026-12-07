@@ -228,6 +228,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <ul>
 <li>"Save as preset" saves the whole node effect into the Library's effect presets, so other projects can use it too.</li>
 <li>Within a project a node effect is a "VFX Node": many clips share one node graph, so a change in one place changes them all, while each clip keeps its own parameter values. To give this clip its own copy, press "Make local".</li>
+<li>The node editor has tabs along the top, like the timeline's: one per node graph you have opened (a VFX Node, or a clip's own node effect). The × only hides the tab; the graph stays. The + lists "New VFX Node" first, then the project's VFX Nodes. Switching tabs selects a clip that uses the graph (it must be on the timeline or compound that is open), and each tab remembers its own position, zoom and selection.</li>
 </ul>
 <p>For everything the node editor can do, see "[[guide:editor|Using the node editor]]".</p>"""),
 

@@ -181,6 +181,63 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class NodeEditorTabsInTheWindow(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        import tempfile
+        import time
+        from unittest import mock
+        from kiasecut import assets, library, workspace
+        from kiasecut.ui.main_window import MainWindow
+        self.tmp = library.norm(tempfile.mkdtemp(prefix="vfxtabs-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.makedirs(self.tmp + "/one")
+        self.file = self.tmp + "/one/one.kiasecut.json"
+        p = project.new(640, 360, 30)
+        workspace.ensure_info(p, self.file)
+        params = assets.make(assets.get("solid.2"), "#808080", "#000000", 640, 360)
+        path = assets.store(workspace.media_dir(self.tmp + "/one"), params)
+        for at in (0, 3_000_000):
+            c = library.place_item(p, assets.item(params, path), None, at)
+            c["asset"] = params
+        workspace.save(p, self.file, backup=False)
+        self.win = MainWindow()
+        self.addCleanup(self.close_window)
+        self.assertTrue(self.win.open_path(self.file))
+        end = time.monotonic() + 0.4
+        while time.monotonic() < end:
+            APP.processEvents()
+
+    def close_window(self):
+        self.win.dirty = False
+        if self.win.proj is not None:
+            self.win.close_project()
+        self.win.close()
+
+    def test_tabs_switch_clips(self):
+        from unittest import mock
+        w = self.win
+        a, b = [c["id"] for c in project.walk_clips(w.proj["tracks"])][:2]
+        w.timeline.set_selection({a}, a)
+        with mock.patch("kiasecut.ui.main_window.QInputDialog.getText", return_value=("光", True)):
+            w.add_vfx_to([a], "")
+        vid = next(iter(w.proj["vfx_nodes"]))
+        w.add_vfx_to([b], vid)
+        e_a = edit.find(w.proj, a)[1]["effects"][-1]
+        w.timeline.select(edit.find(w.proj, a)[1])
+        w.open_node_editor(e_a["id"])
+        self.assertEqual(w.nodes.tabs, ["vfx:" + vid])
+        self.assertEqual(w.nodes.tab_bar.tabText(0), "光")
+        # a clip's own node effect gets a second tab; clicking the first goes back to a clip that uses the VFX Node
+        own = edit.add_effect(w.proj, b, fx.GRAPH)
+        w.timeline.select(edit.find(w.proj, b)[1])
+        w.open_node_editor(own["id"])
+        self.assertEqual(w.nodes.tab_bar.count(), 2)
+        w.nodes.tab_bar.setCurrentIndex(0)
+        self.assertEqual(w.nodes.tab_key, "vfx:" + vid)
+        self.assertEqual([c["id"] for c in w.timeline.selected_clips_primary_first()][0] in (a, b), True)
+
+
 class NodeEditorSelectionTests(unittest.TestCase):
     def test_the_node_editor_follows_a_selection_that_shares_one_vfx_node(self):
         from kiasecut.ui.main_window import MainWindow

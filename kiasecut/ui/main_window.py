@@ -592,6 +592,8 @@ class MainWindow(QMainWindow):
         self.nodes = NodeEditor()                       # 節點 (nodegraph.py)
         nd = self.nodes
         nd.addRequested.connect(self.on_node_add)
+        nd.tabRequested.connect(self.node_tab_requested)
+        nd.tabAddRequested.connect(self.node_tab_menu)
         nd.removeRequested.connect(self.on_node_remove)
         nd.connectRequested.connect(self.on_node_connect)
         nd.relinkRequested.connect(self.on_node_relink)
@@ -2174,6 +2176,7 @@ class MainWindow(QMainWindow):
         self._session(autosave=None)
         self._autosaved = self.new_location = self.pending_seek = None
         self.path_ids, self.open_tls, self.tl_views = [], None, {}
+        self.nodes.reset_tabs()
         self.blank_tab = None
         self.level_zoom, self._level_key, self.timebases, self.tb_key = {}, None, {}, None
         self._thumb_renderer = None
@@ -2627,6 +2630,7 @@ class MainWindow(QMainWindow):
         self._session(autosave=None)
         self.path_ids = []
         self.open_tls = None
+        self.nodes.reset_tabs()
         self.blank_tab = None
         self.tl_views = {}
         self.level_zoom, self._level_key = {}, (self.proj["active_timeline"], ())
@@ -3797,9 +3801,24 @@ class MainWindow(QMainWindow):
         self.vfxnodes.set_project(p, project.vfx_uses(p) if p else {})
         self.effects.set_vfx_nodes(nodes)
         self.nodes.vfx_names = dict(nodes)
+        self._update_node_tabs(p, dict(nodes))
         panels = getattr(self, "panels", None)
         if panels is not None:
             panels.set_usable("compounds", bool(p))      # (always there while a project is open: 時間線 are listed in it too)
+
+    def _update_node_tabs(self, p, vfx_names):
+        """Tell the node editor which of its tabs' graphs exist (a VFX Node some clip uses, a clip's own node effect) and what
+        they are called now."""
+        wanted = set(self.nodes.tabs)
+        names = {}
+        if p and wanted:
+            for c in project.all_clips(p):
+                for e in c.get("effects") or ():
+                    if e.get("filter") == fx.GRAPH:
+                        k = node_editor.tab_key(c, e)
+                        if k in wanted and k not in names:
+                            names[k] = node_editor.tab_label(c, e, vfx_names)
+        self.nodes.set_tab_names(names)
 
     def on_easing(self, ids, easing, groups):
         """Apply a curve preset to every parameter (of these groups) with a keyframe at the playhead."""
@@ -8218,6 +8237,48 @@ class MainWindow(QMainWindow):
             kept = self._nodes_kept(sel)
             return kept["id"] if kept else None
         return sel[0]["id"] if self._nodes_shared(sel) else None
+
+    def node_tab_requested(self, key):
+        """A tab of the node editor: select a clip that has that graph (on the open timeline or compound) and show it."""
+        found = None
+        if self.proj:
+            for c in project.walk_clips(self.container()["tracks"]):
+                found = next(((c, e) for e in c.get("effects") or () if e.get("filter") == fx.GRAPH and node_editor.tab_key(c, e) == key), None)
+                if found:
+                    break
+        if found is None:
+            self.statusBar().showMessage(tr("它用在別的時間線或複合片段裡：先打開那裡"), 5000)
+            self.nodes.restore_tab()
+            self.nodes._tabs_sig = None
+            self.nodes.refresh_tabs()
+            return
+        c, e = found
+        self.timeline.select(c)
+        self.open_node_editor(e["id"])
+
+    def node_tab_menu(self):
+        """The + of the node editor's tabs: 新增 VFX Node (on the selected clips) first, then the project's VFX Nodes."""
+        if not self.proj:
+            return
+        menu = Menu(self)
+        menu.addAction(tr("新增 VFX Node"), self.new_vfx_in_editor)
+        menu.addSeparator()
+        for vid, m in (self.proj.get("vfx_nodes") or {}).items():
+            menu.addAction(m["name"], lambda _=False, vid=vid: self.select_vfx_use(vid))
+        menu.exec(self.nodes.tab_add.mapToGlobal(self.nodes.tab_add.rect().bottomLeft()))
+
+    def new_vfx_in_editor(self):
+        ids = self.selected_visual_ids()
+        if not ids:
+            self.statusBar().showMessage(tr("先在時間軸選一個畫面片段（圖片、影片、文字、複合片段）"), 4000)
+            return
+        self.add_vfx_to(ids, "")
+        try:
+            es = [e for e in edit.find(self.container(), ids[0])[1].get("effects") or [] if e.get("filter") == fx.GRAPH]
+        except (KeyError, StopIteration, edit.EditError):
+            return
+        if es:
+            self.open_node_editor(es[-1]["id"])
 
     def open_node_editor(self, eid):
         self.panels.show("nodes")

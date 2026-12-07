@@ -17,7 +17,7 @@ QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QDropEvent, QImage  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLineEdit  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QTabBar  # noqa: E402
 
 from kiasecut import assets, fx, nodegraph as ng  # noqa: E402
 from kiasecut.ui.node_editor import NodeEditor  # noqa: E402
@@ -1967,6 +1967,95 @@ class NodeEditorTests(unittest.TestCase):
         self.assertEqual(g["nodes"][made["math1"]]["label"], "我的數學")
         pasted = ng.paste(g, ng.pack(g, ["math1"]), 0, 0)
         self.assertEqual(g["nodes"][pasted["math1"]]["label"], "我的數學")
+
+
+class TabTests(unittest.TestCase):
+    """The node editor's tabs: one per graph opened, as the timeline's."""
+
+    def setUp(self):
+        from kiasecut import edit
+        from tests.test_edit import proj
+        self.p = proj()
+        self.edit = edit
+        self.e1 = edit.add_effect(self.p, "c1", fx.GRAPH)
+        self.e2 = edit.add_effect(self.p, "c2", fx.GRAPH)
+        self.ed = NodeEditor()
+        self.ed.resize(900, 500)
+        self.ed.show()
+        self.asked = []
+        self.ed.tabRequested.connect(self.asked.append)
+
+    def clip(self, cid):
+        return self.edit.find(self.p, cid)[1]
+
+    def test_every_graph_shown_gets_a_tab_and_each_keeps_its_own_view(self):
+        ed = self.ed
+        ed.show_clip(self.clip("c1"), self.e1["id"])
+        self.assertEqual(ed.tab_bar.count(), 1)
+        self.assertFalse(ed.tab_bar.tabButton(0, QTabBar.RightSide).isVisibleTo(ed.tab_bar.parent()))     # (one tab: no X)
+        ed.view.resetTransform()
+        ed.view.scale(2.0, 2.0)
+        ed.view.centerOn(300, 200)
+        ed.show_clip(self.clip("c2"), self.e2["id"])
+        self.assertEqual(ed.tab_bar.count(), 2)
+        self.assertEqual(ed.tab_bar.currentIndex(), 1)
+        ed.view.resetTransform()
+        ed.view.scale(0.5, 0.5)
+        ed.show_clip(self.clip("c1"), self.e1["id"])                # (the first tab's graph again: its view comes back)
+        self.assertEqual(ed.tab_bar.count(), 2)
+        self.assertEqual(ed.tab_bar.currentIndex(), 0)
+        self.assertAlmostEqual(ed.view.transform().m11(), 2.0, places=3)
+        c = ed.view.mapToScene(ed.view.viewport().rect().center())
+        self.assertAlmostEqual(c.x(), 300, delta=2)
+
+    def test_a_click_asks_for_that_graph_and_closing_hides_only_the_tab(self):
+        ed = self.ed
+        ed.show_clip(self.clip("c1"), self.e1["id"])
+        ed.show_clip(self.clip("c2"), self.e2["id"])
+        k1 = ed.tab_bar.tabData(0)
+        ed.tab_bar.setCurrentIndex(0)
+        self.assertEqual(self.asked, [k1])
+        self.asked.clear()
+        ed.close_tab(k1)                                              # (not the shown one: just hidden)
+        self.assertEqual(ed.tab_bar.count(), 1)
+        self.assertEqual(self.asked, [])
+        ed.show_clip(self.clip("c1"), self.e1["id"])                  # (shown again: its tab is back)
+        self.assertEqual(ed.tab_bar.count(), 2)
+        k2 = next(k for k in ed.tabs if k != ed.tab_key)
+        ed.close_tab(ed.tab_key)                                      # (the shown one: the other is asked for)
+        self.assertEqual(self.asked, [k2])
+        ed.show_clip(self.clip("c2"), self.e2["id"])
+        self.assertEqual(ed.tab_bar.count(), 1)
+        ed.close_tab(ed.tab_key)                                      # (the last one stays)
+        self.assertEqual(ed.tab_bar.count(), 1)
+        self.assertEqual(len(self.p["tracks"][0]["clips"]), 2)
+
+    def test_a_graph_that_is_gone_loses_its_tab_and_a_shared_one_is_one_tab(self):
+        edit = self.edit
+        vid = edit.vfx_from_effect(self.p, "c1", self.e1["id"], "光")
+        use = edit.add_vfx_effect(self.p, "c2", vid)
+        ed = self.ed
+        ed.vfx_names = {vid: "光"}
+        ed.show_clip(self.clip("c1"), self.e1["id"])
+        ed.show_clip(self.clip("c2"), use["id"])
+        self.assertEqual(ed.tab_bar.count(), 1)                       # (the same VFX Node on two clips: one tab)
+        self.assertEqual(ed.tab_bar.tabText(0), "光")
+        ed.set_tab_names({})
+        self.assertEqual(ed.tabs, [])
+        names = {"vfx:" + vid: "新名"}
+        ed.set_tab_names(names)
+        self.assertEqual(ed.tab_bar.tabText(0), "新名")
+
+    def test_tabs_are_saved_with_the_view(self):
+        ed = self.ed
+        ed.show_clip(self.clip("c1"), self.e1["id"])
+        ed.show_clip(self.clip("c2"), self.e2["id"])
+        saved = json.loads(json.dumps(ed.view_state()))
+        self.assertEqual(len(saved["tabs"]), 2)
+        ed.reset_tabs()
+        ed.set_tab_names({k: "x" for k in saved["tabs"]})
+        ed.set_view_state(saved)
+        self.assertEqual(ed.tabs, saved["tabs"])
 
 
 if __name__ == "__main__":

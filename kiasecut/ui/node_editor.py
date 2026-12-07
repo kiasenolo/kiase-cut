@@ -22,14 +22,14 @@ import numpy as np
 
 import shiboken6
 
-from PySide6.QtCore import QLineF, QEvent, QObject, QPointF, QRectF, QSettings, QSizeF, Qt, QTimer, Signal
+from PySide6.QtCore import QLineF, QEvent, QObject, QPointF, QRectF, QSettings, QSize, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QCursor, QFont, QKeySequence, QLinearGradient, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboBox, QFrame, QPlainTextEdit, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QLineEdit, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel,
-                               QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget, QWidgetAction)
+                               QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QTabBar, QVBoxLayout, QWidget, QWidgetAction)
 
 from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, soundmeter
 from ..i18n import N_, tr
-from . import appevents, motion, touch, viewglide
+from . import appevents, icons, inplace, motion, touch, viewglide
 from .groupmenu import GroupMenu
 from .searchbox import SearchBox
 from .toolbarscroll import ToolbarScroll
@@ -2414,6 +2414,20 @@ class ParamPanel(QWidget):
         return sp
 
 
+def tab_key(clip, e):
+    """What a node editor tab is called: a VFX Node ("vfx:<id>": the same graph whichever clip shows it), else the clip's own
+    node effect ("fx:<clip id>:<effect id>")."""
+    return "vfx:" + e["vfx"] if e.get("vfx") else f"fx:{clip['id']}:{e['id']}"
+
+
+def tab_label(clip, e, vfx_names):
+    if e.get("vfx"):
+        return vfx_names.get(e["vfx"]) or "VFX Node"
+    es = [x for x in clip.get("effects") or [] if x.get("filter") == fx.GRAPH]
+    n = next((i for i, x in enumerate(es) if x["id"] == e["id"]), 0) + 1
+    return tr("{clip}：節點效果 {n}").format(clip=clip.get("name") or tr("片段"), n=n)
+
+
 class NodeEditor(QWidget):
     fullscreenRequested = Signal()                       # toggle this node editor's dock to fullscreen
     addRequested = Signal(str, dict, float, float)          # effect id, node ({"type", "ref" / "kind"}), x, y
@@ -2452,6 +2466,8 @@ class NodeEditor(QWidget):
     nodeSelected = Signal(str, str)                         # effect id, the one node selected ("" none)
     effectChosen = Signal(str)                              # effect id: another node effect of the clip
     saveRequested = Signal(str)                             # effect id: keep it as a 效果預設 (a custom effect)
+    tabRequested = Signal(str)                              # tab key: show that graph (the main window selects a clip that has it)
+    tabAddRequested = Signal()                              # the + beside the tabs
     unshareRequested = Signal(str)                          # effect id: this clip's use of a VFX Node becomes a copy of its own
     paramEdited = Signal(str, str, object)                  # effect id, "<node>.<parameter>", value
     paramLive = Signal(str, str, str, object)               # effect id, group ("fx:<id>" / "fxsrc:<id>:<node>"), key, value: still being changed
@@ -2579,6 +2595,31 @@ class NodeEditor(QWidget):
         tidy.clicked.connect(lambda: self.tidy_menu(tidy.mapToGlobal(tidy.rect().bottomLeft())))
         bar.addWidget(tidy)
         bar.addStretch()
+        self.tabs = []                                      # the graphs with a tab (keys, see tab_key), in order
+        self.tab_key = None                                 # the key of the graph shown
+        self.tab_names = {}                                 # key -> its label, of every graph that exists (set_tab_names)
+        self.tab_views = {}                                 # key -> how it was looked at when another tab took over (_tab_view)
+        self._tabs_sig = None
+        self._tabs_updating = False
+        self.tab_bar = QTabBar()
+        self.tab_bar.setObjectName("timelines")             # (looks as the timeline's)
+        self.tab_bar.setExpanding(False)
+        self.tab_bar.setDrawBase(False)
+        self.tab_bar.setTabsClosable(False)                 # our own X buttons (refresh_tabs)
+        self.tab_bar.currentChanged.connect(self._tab_clicked)
+        self.tab_bar.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tab_bar.customContextMenuRequested.connect(self._tab_menu)
+        self.tab_add = QPushButton()
+        self.tab_add.setObjectName("tool")
+        self.tab_add.setIcon(icons.icon("plus"))
+        self.tab_add.setToolTip(tr("新增分頁"))
+        self.tab_add.clicked.connect(self.tabAddRequested)
+        tabs_row = QHBoxLayout()
+        tabs_row.setContentsMargins(0, 0, 0, 0)
+        tabs_row.addWidget(self.tab_bar)
+        tabs_row.addWidget(self.tab_add)
+        tabs_row.addStretch(1)
+        lay.addLayout(tabs_row)
         lay.addWidget(ToolbarScroll(bar))                  # (narrower than its buttons: scrolled sideways, not a wider window)
         self.note = QLabel(tr("選取有節點效果的片段（效果面板 → 新增效果 → 節點效果）"))
         self.note.setAlignment(Qt.AlignCenter)
@@ -2804,6 +2845,11 @@ class NodeEditor(QWidget):
             c = v.mapToScene(v.viewport().rect().center())
             out.update(effect=self.eid, level=self.level, zoom=round(v.transform().m11(), 4),
                        cx=round(c.x(), 1), cy=round(c.y(), 1))
+        if len(self.tabs) > 1 or self.tab_views:
+            views = dict(self.tab_views)
+            if self.tab_key is not None and self.eid is not None:
+                views[self.tab_key] = self._tab_view()
+            out.update(tabs=list(self.tabs), tab_views={k: d for k, d in views.items() if k in self.tabs})
         return out
 
     def set_view_state(self, d):
@@ -2815,6 +2861,13 @@ class NodeEditor(QWidget):
         if isinstance(w, (int, float)) and self.panel.isVisible():
             total = max(self.split.width(), 1000)
             self.split.setSizes([max(100, total - int(w)), int(w)])
+        tabs = d.get("tabs")
+        if isinstance(tabs, list):
+            self.tabs = [k for k in tabs if isinstance(k, str) and k in self.tab_names]
+            self.tab_views = {k: v for k, v in (d.get("tab_views") or {}).items() if k in self.tabs and isinstance(v, dict)} \
+                if isinstance(d.get("tab_views"), dict) else {}
+            self._tabs_sig = None
+            self.refresh_tabs()
         if self.eid is None or d.get("effect") not in {eid for eid, _ in self.effects}:
             return
         if d["effect"] != self.eid:
@@ -2864,6 +2917,16 @@ class NodeEditor(QWidget):
         self.note.hide()
         self.view.show()
         self.panel.setVisible(self.panel_btn.isChecked())
+        key = tab_key(clip, e)
+        arriving = key != self.tab_key                      # (another tab's graph: its own view and selection come back)
+        if arriving:
+            self._leave_tab()
+            self.tab_key = key
+            self.view.scene().clearSelection()
+        self.tab_names[key] = tab_label(clip, e, self.vfx_names)
+        if key not in self.tabs:
+            self.tabs.append(key)
+        self.refresh_tabs()
         first = self.eid != e["id"]
         if first:
             self.level = ""
@@ -2888,6 +2951,108 @@ class NodeEditor(QWidget):
                 if getattr(it, "inline", None) or getattr(it, "spectrum", None) is not None:
                     it.refresh_inline()
             self.view.viewport().update()                   # (the values only)
+        if arriving and key in self.tab_views:
+            self._put_view(self.tab_views[key])
+
+    # -- the tabs: one per graph opened for editing (a VFX Node, or a clip's own node effect), as the timeline's -----
+    def _tab_view(self):
+        """How the graph shown is looked at: the group looked into, zoom, centre and the selected nodes."""
+        v = self.view
+        c = v.mapToScene(v.viewport().rect().center())
+        return {"level": self.level, "zoom": round(v.transform().m11(), 4), "cx": round(c.x(), 1), "cy": round(c.y(), 1),
+                "sel": sorted(self.selected())}
+
+    def _leave_tab(self):
+        if self.tab_key is not None and self.eid is not None:
+            self.tab_views[self.tab_key] = self._tab_view()
+
+    def _put_view(self, d):
+        """Look at the graph as _tab_view() left it (what is gone is left out)."""
+        level = d.get("level") or ""
+        if level != self.level and (self.graph["nodes"].get(level) or {}).get("type") == ng.GROUP or (level == "" and self.level):
+            self.level = level
+            self.rebuild(False)
+        try:
+            zoom, cx, cy = float(d["zoom"]), float(d["cx"]), float(d["cy"])
+        except (KeyError, TypeError, ValueError):
+            return
+        v = self.view
+        v.resetTransform()
+        v.scale(min(8.0, max(ZOOM_MIN, zoom)), min(8.0, max(ZOOM_MIN, zoom)))
+        v.centerOn(cx, cy)
+        sel = set(d.get("sel") or ())
+        for i, it in v.items_by_id.items():
+            it.setSelected(i in sel)
+        self.selection_changed()
+
+    def set_tab_names(self, names):
+        """The graphs that exist, {tab key: label} (the main window knows the project): a tab of one that is gone is dropped."""
+        self.tab_names = dict(names)
+        self.restore_tab()
+
+    def reset_tabs(self):
+        """Another project: no tabs."""
+        self.tabs, self.tab_key, self.tab_names, self.tab_views = [], None, {}, {}
+        self.refresh_tabs()
+
+    def refresh_tabs(self):
+        """One tab per graph opened - each with an X (closing hides the tab, the graph stays); the graph shown always has one."""
+        self.tabs = [k for k in self.tabs if k in self.tab_names]
+        sig = (tuple((k, self.tab_names[k]) for k in self.tabs), self.tab_key)
+        if sig == self._tabs_sig:
+            return
+        self._tabs_sig = sig
+        self._tabs_updating = True
+        while self.tab_bar.count():
+            self.tab_bar.removeTab(0)
+        many = len(self.tabs) > 1
+        for k in self.tabs:
+            i = self.tab_bar.addTab(self.tab_names[k])
+            self.tab_bar.setTabData(i, k)
+            close = QPushButton()
+            close.setObjectName("tool")
+            close.setIcon(icons.icon("close"))
+            close.setIconSize(QSize(12, 12))
+            close.setFixedSize(18, 18)
+            close.setToolTip(tr("關閉這個分頁（節點圖保留）"))
+            close.clicked.connect(lambda _=False, k=k: self.close_tab(k))
+            self.tab_bar.setTabButton(i, QTabBar.RightSide, close)
+            close.setVisible(many)                          # (setTabButton shows it)
+            if k == self.tab_key:
+                self.tab_bar.setCurrentIndex(i)
+        self._tabs_updating = False
+
+    def restore_tab(self):
+        """The graph shown has a tab (a tab was closed, but no other graph could be shown instead)."""
+        if self.tab_key in self.tab_names and self.tab_key not in self.tabs:
+            self.tabs.append(self.tab_key)
+        self.refresh_tabs()
+
+    def close_tab(self, key):
+        """Hide a tab; when it was the one shown, the one after it (else before) takes over."""
+        if len(self.tabs) < 2 or key not in self.tabs:
+            return
+        i = self.tabs.index(key)
+        self.tabs.remove(key)
+        self.tab_views.pop(key, None)
+        after = self.tabs[min(i, len(self.tabs) - 1)]
+        self._tabs_sig = None
+        self.refresh_tabs()
+        if key == self.tab_key:
+            self.tabRequested.emit(after)
+
+    def _tab_clicked(self, i):
+        if not self._tabs_updating and i >= 0 and self.tab_bar.tabData(i) != self.tab_key:
+            self.tabRequested.emit(self.tab_bar.tabData(i))
+
+    def _tab_menu(self, pos):
+        i = self.tab_bar.tabAt(pos)
+        if i < 0:
+            return
+        key = self.tab_bar.tabData(i)
+        menu = QMenu(self)
+        menu.addAction(tr("關閉分頁"), lambda: self.close_tab(key)).setEnabled(len(self.tabs) > 1)
+        menu.exec(self.tab_bar.mapToGlobal(pos))
 
     def curve_live(self, nid, q, keys):
         """A key of a curve in a node is being dragged: the node's picture and the preview follow at once."""

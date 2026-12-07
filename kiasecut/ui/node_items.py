@@ -201,7 +201,7 @@ class NodeItem(QGraphicsItem):
                     add("image", N_("（拉一條線進來新增選項）"), GHOST_ITEM)
             elif ng.is_vecop(node):                                    # (a vector node: the outlines it takes, then the empty one to drag a link into)
                 for i, (sock, label) in enumerate(s for s in ng.sockets(node) if not s[0].startswith(ng.PARAM)):
-                    add("image", label, sock, shown=tr(label) if node.get("op") in ng.DUAL_OPS and i < 2 else tr("矢量 {n}").format(n=i + 1))
+                    add("image", label, sock, shown=tr(label) if node.get("op") in ng.DUAL_OPS and i < 2 or node.get("op") in ng.SINGLE_LABELS else tr("矢量 {n}").format(n=i + 1))
                 if ng.is_dynamic(node):
                     add("image", N_("（拉一條線進來新增輸入）"), GHOST_ITEM)
             else:                                                      # (pictures to paint its fill and its outline with, then where it sits)
@@ -360,7 +360,7 @@ class NodeItem(QGraphicsItem):
                 return type_color(r["p"]["type"])
         if t == ng.FILTER:
             return type_color(fx.for_node(self.node).socket_type("out", out))
-        if ng.is_measure(self.node):
+        if ng.is_number_node(self.node):
             return SOCKET_COLORS["float"]
         if ng.is_asset(self.node) or ng.is_text(self.node) or ng.is_vecop(self.node) or (t == ng.SOURCE and self.node.get("kind") == "image"):
             return SOCKET_COLORS["outline"]

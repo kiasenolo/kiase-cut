@@ -264,6 +264,7 @@ class Renderer:
 
     # -- vector nodes (vector.py) -------------------------------------------------------------------
     bake = baked = None                       # (bake_vector)
+    loop_over, loop_index = {}, 0             # (a loop: the outlines the 迴圈起點 gives while its body is worked out, and which round it is)
     OUTLINE_FAMILIES = ("rect", "line", "ellipse", "star", "polygon", "arrow", "parallelogram", "heart", "path")
 
     @staticmethod
@@ -336,6 +337,8 @@ class Renderer:
         if node is None:
             return None
         bound = nodegraph.binds(e["graph"])
+        if node.get("op") == "iteration" and nodegraph.is_vecop(node):
+            return float(self.loop_index)
         if nodegraph.is_measure(node):
             what = curves.value(nodegraph.bound_value(e["params"], bound, nid, "what", nodegraph.MEASURE_WHATS[0]), t)
             return vector.measure(self.vector_layers(e, graph, nid, t, disp, fps), what)
@@ -373,18 +376,73 @@ class Renderer:
         """nodegraph.evaluate's `heard` for node effect e: what a 電平 → 數值 node reads (soundmeter.hearing) and what a 路徑量測 node measures."""
         hear = soundmeter.hearing(e, start + t)
         nodes = e["graph"]["nodes"]
-        if not any(nodegraph.is_measure(n) for n in nodes.values()):
+        if not any(nodegraph.is_number_node(n) for n in nodes.values()):
             return hear
 
         def read(nid):
             n = nodes.get(nid)
-            if n is not None and nodegraph.is_measure(n):
+            if n is not None and nodegraph.is_number_node(n):
                 return self.number_of(e, e["graph"], nid, t, disp, fps)
             try:
                 return hear(nid) if hear else 0.0
             except Exception:
                 return 0.0
         return read
+
+    @staticmethod
+    def loop_start(graph, end):
+        """The 迴圈起點 node that goes with 迴圈終點 `end`: the first one found going back up its inputs that no other 迴圈終點 on the way
+        has taken (loops inside loops pair up as brackets do). None when there is none."""
+        into = {}
+        for l in graph["links"]:
+            into.setdefault(l["to"], []).append(l["from"])
+        nodes = graph["nodes"]
+
+        def find(nid, depth, seen):
+            if nid in seen or nid not in nodes:
+                return None
+            op = nodes[nid].get("op") if nodegraph.is_vecop(nodes[nid]) else None
+            if op == "loop_in":
+                if depth == 0:
+                    return nid
+                depth -= 1
+            elif op == "loop_out":
+                depth += 1
+            for up in into.get(nid, ()):
+                got = find(up, depth, seen + (nid,))
+                if got:
+                    return got
+            return None
+        for up in into.get(end, ()):
+            got = find(up, 0, (end,))
+            if got:
+                return got
+        return None
+
+    def run_loop(self, e, graph, nid, links, t, disp, fps, seen):
+        """迴圈終點 nid: what its input makes of what the 迴圈起點 before it gives, `count` rounds one after another (every round's result
+        goes in again); `keep`: the outlines of every round together, not just the last."""
+        node = graph["nodes"][nid]
+        start = self.loop_start(graph, nid)
+        count = max(0, min(200, int(round(float(self.pvalue(e, graph, nid, t, disp, fps, "count", 5))))))
+        keep = bool(self.pvalue(e, graph, nid, t, disp, fps, "keep", False))
+        body = links.get("v1")
+        if start is None or body is None:
+            return self.vector_layers(e, graph, body, t, disp, fps, seen) if body else []
+        now = self.vector_layers(e, graph, start, t, disp, fps, ())
+        out = list(now) if keep else None
+        saved = self.loop_over, self.loop_index
+        try:
+            for i in range(count):
+                self.loop_over, self.loop_index = {**saved[0], start: now}, i
+                now = self.vector_layers(e, graph, body, t, disp, fps, seen)
+                if keep:
+                    out += now
+                if len(now) > vector.MAX_COPIES or (out is not None and len(out) > vector.MAX_COPIES):
+                    break
+        finally:
+            self.loop_over, self.loop_index = saved
+        return out if keep else now
 
     def vector_layers(self, e, graph, nid, t, disp, fps, seen=()):
         """The outlines (vector.Layer, canvas px centred on the clip's frame) node nid of effect e's graph gives at clip time t:
@@ -397,6 +455,10 @@ class Renderer:
         bound = nodegraph.binds(e["graph"])
         if nodegraph.is_vecop(node):
             links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
+            if node.get("op") == "loop_in" and nid in self.loop_over:                      # (inside a loop: what the last round made)
+                return list(self.loop_over[nid])
+            if node.get("op") == "loop_out":
+                return self.run_loop(e, graph, nid, links, t, disp, fps, seen)
             groups = [self.vector_layers(e, graph, links[sock], t, disp, fps, seen) for sock in nodegraph.vecop_sockets(node) if sock in links]
             op = nodegraph.vecop_of(node, nid, e["params"], t, bound)
             if op == "move":

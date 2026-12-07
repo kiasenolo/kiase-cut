@@ -302,11 +302,13 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"),
-          ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"))
+          ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"),
+          ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure", "iterate")
+              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
+SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果")}
 DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心")
 MEASURE_WHATS = ("長度", "面積", "寬", "高", "中心 X", "中心 Y", "點數", "輪廓數")
@@ -342,6 +344,15 @@ def is_vecop(node):
     return node.get("type") == SOURCE and node.get("kind") == VECTOR
 
 
+NUMBER_OPS = ("measure", "iteration")              # the vector nodes that give a number, not an outline
+NO_INPUT_OPS = ("iteration",)
+
+
+def is_number_node(node):
+    """Whether node is a vector node that gives a number (路徑量測, 迴圈次數)."""
+    return is_vecop(node) and node.get("op") in NUMBER_OPS
+
+
 def is_measure(node):
     """Whether node is a 路徑量測: a vector node that gives a number (of the outlines linked into it), not an outline."""
     return is_vecop(node) and node.get("op") == "measure"
@@ -349,6 +360,8 @@ def is_measure(node):
 
 def vecop_items(node):
     """[{"sock"}] the inputs of a vector node (two to start with)."""
+    if node.get("op") in NO_INPUT_OPS:
+        return []
     return node.get("items") or ([{"sock": "v1"}] if node.get("op") in SINGLE_OPS else [{"sock": "v1"}, {"sock": "v2"}])
 
 
@@ -411,6 +424,7 @@ def vecop_def(node):
                              fx.Param("width", "float", 3.0, 0.1, 1000.0, "線寬 px"), fx.Param("join", "menu", JOINS[1], label="轉角", items=list(JOINS))],
                   "measure": [fx.Param("what", "menu", MEASURE_WHATS[0], label="量什麼", items=list(MEASURE_WHATS))],
                   "iterate": _iterate_params(),
+                  "loop_out": [fx.Param("count", "int", 5, 0, 200, "次數"), fx.Param("keep", "bool", False, label="每一次都留著")],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),
@@ -438,7 +452,7 @@ def gives_vector(node, source=None):
     """Whether the node's outline can go into a vector node: a built-in shape, a text, a vector node, or an SVG picture
     (source: its entry of the effect's sources, which says the file)."""
     if is_vecop(node):
-        return node.get("op") != "measure"                 # (a 路徑量測 gives a number, not an outline)
+        return node.get("op") not in NUMBER_OPS              # (a 路徑量測 gives a number, not an outline)
     if is_asset(node) or is_text(node):
         return True
     if node.get("type") == SOURCE and node.get("kind") == "image":
@@ -827,7 +841,7 @@ def sockets(node):
         return ([(sock, label) for _p, sock, label in ASSET_PAINTS] +
                 [(PARAM + q.name, q.label) for q in asset_def(node).params + place_params() if has_socket(q)])
     if is_vecop(node):                                   # (its outlines, then the operation)
-        return ([(sock, f"矢量 {i + 1}" if node.get("op") not in DUAL_OPS else DUAL_LABELS[node["op"]][i] if i < 2 else f"矢量 {i + 1}")
+        return ([(sock, SINGLE_LABELS[node["op"]] if node.get("op") in SINGLE_LABELS else f"矢量 {i + 1}" if node.get("op") not in DUAL_OPS else DUAL_LABELS[node["op"]][i] if i < 2 else f"矢量 {i + 1}")
                  for i, sock in enumerate(vecop_sockets(node))] +
                 [(PARAM + q.name, q.label) for q in vecop_def(node).params if has_socket(q)])
     if is_soundpic(node):                                # (the sound it draws, then every value)
@@ -852,7 +866,7 @@ def outputs(node):
         return [(o["name"], o["label"]) for o in node.get("outputs") or []]
     if node["type"] in WORDS:
         return [("", "字串" if node["type"] == STRING else "字體")]
-    if is_measure(node):
+    if is_number_node(node):
         return [("", "數值")]
     if node["type"] in (SOUND_SOURCE, SOUND_LEVEL):
         return [("", "聲音" if node["type"] == SOUND_SOURCE else "數值")]
@@ -1343,7 +1357,7 @@ def output_shape(graph, nid, out=""):
     if node is None:
         return "field"
     t = node["type"]
-    if t in WORDS or t in (PARAMS, SOUND_SOURCE, SOUND_LEVEL) or is_measure(node):
+    if t in WORDS or t in (PARAMS, SOUND_SOURCE, SOUND_LEVEL) or is_number_node(node):
         return "single"
     if t == FILTER and node.get("ref", "").rpartition("/")[2] in SINGLE_NODES and node.get("ref", "").startswith("builtin:nodes/"):
         return "single"
@@ -1556,9 +1570,9 @@ def _measured(graph, params, heard, given):
     """graph with every 電平 → 數值 node and every 路徑量測 node made a 數值 node holding heard(its id) - the number at the moment
     being drawn, put into params while the evaluation runs (given: what _evaluate_given puts back) - and every sound link gone (a
     波形 or 頻譜 node's picture is a source's: the renderer draws it; the outlines into a 路徑量測 are measured by the renderer)."""
-    levels = {i for i, n in graph["nodes"].items() if n["type"] == SOUND_LEVEL or is_measure(n)}
+    levels = {i for i, n in graph["nodes"].items() if n["type"] == SOUND_LEVEL or is_number_node(n)}
     deaf = {i for i, n in graph["nodes"].items() if hears(n)}
-    if not deaf and not any(is_measure(graph["nodes"][i]) for i in levels):
+    if not deaf and not any(is_number_node(graph["nodes"][i]) for i in levels):
         return graph
     for nid in levels:
         key = param_key(nid, "value")

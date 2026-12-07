@@ -248,7 +248,25 @@ class DropOverlay(QWidget):
             for zone, r in self.cross_of(self.target).items():
                 if r.contains(p):
                     self.hover = (zone, self.target)
+        if self.hover is None and self.target is not None and self.target in self.rects:
+            self.hover = self.band_at(p)
         self.update()
+
+    BAND = 20
+
+    def band_at(self, p):
+        """The strip along an edge of the window or of the panel under the pointer (Premiere's drop zones): dropped there it goes
+        to that side. The middle of a panel off the buttons is no zone (the panels float where they are dropped)."""
+        b = self.bound
+        near = {"left": p.x() - b.left(), "right": b.right() - p.x(), "top": p.y() - b.top(), "bottom": b.bottom() - p.y()}
+        side = min(near, key=near.get)
+        if near[side] < self.BAND:
+            return ("edge-" + side, self.edge_dock(side))
+        r = self.rects[self.target]
+        bw, bh = max(30, r.width() // 5), max(30, r.height() // 5)
+        near = {"left": (p.x() - r.left()) / bw, "right": (r.right() - p.x()) / bw, "top": (p.y() - r.top()) / bh, "bottom": (r.bottom() - p.y()) / bh}
+        side = min(near, key=near.get)
+        return (side, self.target) if near[side] < 1 else None
 
     def rect_any(self, target):
         return self.pane_rects[target] if target in self.pane_rects else self.rects[target]

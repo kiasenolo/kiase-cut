@@ -271,7 +271,7 @@ class PanelTests(unittest.TestCase):
 
     def test_a_panel_dropped_over_no_target_floats_in_a_pane_and_comes_back(self):
         d = self.pn["preview"]
-        self._drag(d.title, QPoint(40, 8), QPoint(200, 300), QPoint(10, 880))        # (no button there)
+        self._drag(d.title, QPoint(40, 8), QPoint(100, 330), QPoint(154, 400))        # (in the middle of the library, off its buttons)
         self.assertTrue(d.isFloating())
         pane = d.pane
         self.assertTrue(pane.isVisible() and self.win.rect().contains(pane.geometry()))
@@ -288,7 +288,7 @@ class PanelTests(unittest.TestCase):
         QApplication.processEvents()
         bar = next(b for b in self.win.findChildren(QTabBar) if b.metaObject().className() == "QMainWindowTabBar"
                    and "屬性" in [b.tabText(i) for i in range(b.count())])
-        self._drag(bar, QPoint(bar.width() - 3, bar.height() // 2), QPoint(300, 400), QPoint(10, 880))
+        self._drag(bar, QPoint(bar.width() - 3, bar.height() // 2), QPoint(100, 330), QPoint(154, 400))
         pane = ins.pane
         self.assertIsNotNone(pane)
         self.assertEqual({d.key for d in pane.docks()}, set(SIDE))                    # (all of them, in one window)
@@ -319,6 +319,21 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.pn.panes, [])
         self.assertFalse(ins.isFloating() or pv.isFloating())
         self.assertLess(ins.x(), lib.x())
+
+    def test_dropping_in_a_strip_along_a_panel_edge_or_the_window_edge_docks_there(self):
+        lib, pv = self.pn["library"], self.pn["preview"]
+        QTest.mousePress(pv.title, Qt.LeftButton, Qt.NoModifier, QPoint(40, 8))
+        QTest.mouseMove(pv.title, QPoint(60, 20))
+        ov = self.pn.drag[1]
+        r = ov.rect_of(self.pn["inspector"])
+        ov.update_pointer(QPoint(r.left() + r.width() // 2, r.bottom() - 6))
+        self.assertEqual(ov.hover[0], "bottom")                          # (the strip along its lower edge)
+        ov.update_pointer(QPoint(r.center().x() - 60, r.center().y() - 60))
+        self.assertIsNone(ov.hover)                                      # (the middle, off the buttons: floats)
+        ov.update_pointer(QPoint(5, ov.rect_of(lib).center().y()))
+        self.assertEqual(ov.hover[0], "edge-left")
+        self.pn.end_drag()
+        QTest.mouseRelease(pv.title, Qt.LeftButton, Qt.NoModifier, QPoint(60, 20))
 
     def test_a_node_panel_put_back_does_not_cover_the_timeline(self):
         tl = self.pn["timeline"]

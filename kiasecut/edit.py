@@ -2782,6 +2782,8 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
     inside = node.get("group")                           # (added while looking inside a group: it is a member)
+    if node["type"] == nodegraph.GROUP and node.get("vfx"):          # (a use of a VFX Node)
+        return add_vfx_group(proj, clip_id, effect_id, node["vfx"], x, y, inside)
     if node["type"] == nodegraph.FILTER:
         d = fx.get(node["ref"])
         values = node.get("set") or {}                   # (a menu choice the node starts with: the search's 數學 ▸ 向下取整)
@@ -3345,23 +3347,8 @@ def duplicate_graph_nodes(proj, clip_id, effect_id, ids, dx=40.0, dy=40.0):
             e["params"][new + k[len(old):]] = copy.deepcopy(e["params"][k])
         if old in (e.get("sources") or {}):
             e["sources"][new] = copy.deepcopy(e["sources"][old])
-    _fill_instances(proj, e, made, {old: _instance_values(proj, e, old) for old in made})
+    _fill_instances(proj, e, made, {old: vfxtree.instance_values(proj, e, old) for old in made})
     return list(made.values())
-
-
-def _instance_values(proj, e, gid):
-    """What instance gid (a group node of a VFX Node) has as its own: the values of its interface parameters, by tree-local key."""
-    node = e["graph"]["nodes"].get(gid)
-    if node is None or not vfxtree.is_bound(node):
-        return None
-    keys = vfxtree.iface_expanded(proj, node["vfx"])
-    loc = vfxtree._deep_locals(e["graph"], gid)
-    vals = {}
-    for k, v in e["params"].items():
-        n, _, rest = k.partition(".")
-        if n in loc and f"{loc[n]}.{rest}" in keys:
-            vals[f"{loc[n]}.{rest}"] = copy.deepcopy(v)
-    return vals
 
 
 def _fill_instances(proj, e, made, values):
@@ -3419,21 +3406,7 @@ def pack_graph_nodes(proj, clip_id, effect_id, ids):
 
 
 def _pack_with_trees(proj, e, g, ids):
-    data = nodegraph.pack(g, ids, e["params"], e.get("sources"))
-    todo = [n["vfx"] for n in data["nodes"].values() if vfxtree.is_bound(n)]
-    if todo:
-        data["trees"], data["values"] = {}, {}
-        while todo:
-            vid = todo.pop()
-            rec = vfxtree.tree_of(proj, vid)
-            if rec is not None and vid not in data["trees"]:
-                data["trees"][vid] = copy.deepcopy(rec)
-                todo += [n["vfx"] for n in rec["graph"]["nodes"].values() if vfxtree.is_bound(n)]
-        for i in data["nodes"]:
-            vals = _instance_values(proj, e, i)
-            if vals:
-                data["values"][i] = vals
-    return data
+    return vfxtree.pack(proj, e, ids)
 
 
 def add_vfx_group(proj, clip_id, effect_id, vid, x=0.0, y=0.0, group=None):

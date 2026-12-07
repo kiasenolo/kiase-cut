@@ -526,3 +526,40 @@ def users(proj):
                     v = e["graph"]["nodes"][i]["vfx"]
                     out[v] = out.get(v, 0) + 1
     return out
+
+
+# -- copying -------------------------------------------------------------------------------------------------------------
+def instance_values(proj, e, gid):
+    """What instance gid (a group node of a VFX Node) has as its own: the values of its interface parameters, by tree-local key."""
+    node = e["graph"]["nodes"].get(gid)
+    if node is None or not is_bound(node):
+        return None
+    keys = iface_expanded(proj, node["vfx"])
+    loc = _deep_locals(e["graph"], gid)
+    vals = {}
+    for k, v in e["params"].items():
+        n, _, rest = k.partition(".")
+        if n in loc and f"{loc[n]}.{rest}" in keys:
+            vals[f"{loc[n]}.{rest}"] = copy.deepcopy(v)
+    return vals
+
+
+def pack(proj, e, ids):
+    """nodegraph.pack of ids of effect e's graph, with the trees the group nodes among them point at (all they hold too) and the
+    values of their own the instances have."""
+    g = e["graph"]
+    data = ng.pack(g, ids, e["params"], e.get("sources"))
+    todo = [n["vfx"] for n in data["nodes"].values() if is_bound(n)]
+    if todo:
+        data["trees"], data["values"] = {}, {}
+        while todo:
+            vid = todo.pop()
+            rec = tree_of(proj, vid)
+            if rec is not None and vid not in data["trees"]:
+                data["trees"][vid] = copy.deepcopy(rec)
+                todo += [n["vfx"] for n in rec["graph"]["nodes"].values() if is_bound(n)]
+        for i in data["nodes"]:
+            vals = instance_values(proj, e, i)
+            if vals:
+                data["values"][i] = vals
+    return data

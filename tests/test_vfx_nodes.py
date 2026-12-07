@@ -246,6 +246,39 @@ class NodeEditorTabsInTheWindow(unittest.TestCase):
         w.history.undo()
         self.assertEqual(w.proj["vfx_nodes"][vid]["name"], "光")
 
+    def test_a_group_is_a_vfx_node_in_the_list_and_copying_it_shares_it(self):
+        from kiasecut import vfxtree
+        w = self.win
+        a = [c["id"] for c in project.walk_clips(w.proj["tracks"])][0]
+        w.timeline.select(edit.find(w.proj, a)[1])
+        e = edit.add_effect(w.proj, a, fx.GRAPH)
+        w.open_node_editor(e["id"])
+        eid = e["id"]
+        math = edit.add_graph_node(w.proj, a, eid, {"type": "filter", "ref": "builtin:nodes/math"}, 100, 0)
+        w.on_node_group(eid, [math])
+        e = edit.find(w.proj, a)[1]["effects"][-1]
+        gid = next(i for i, n in e["graph"]["nodes"].items() if n["type"] == "group")
+        vid = e["graph"]["nodes"][gid]["vfx"]
+        self.assertEqual(w.vfxnodes.list.topLevelItem(0).text(0).split("×")[-1], "1")
+        w.nodes.select(gid)
+        w.nodes.copy_selected()
+        w.nodes.paste_here()
+        APP.processEvents()
+        e = edit.find(w.proj, a)[1]["effects"][-1]
+        self.assertEqual(vfxtree.users(w.proj), {vid: 2})
+        self.assertEqual(w.nodes.vfx_users, {vid: 2})
+        self.assertTrue(w.vfxnodes.list.topLevelItem(0).text(0).endswith("×2"))
+        other = next(i for i, n in e["graph"]["nodes"].items() if n["type"] == "group" and i != gid)
+        w.nodes.singleUserRequested.emit(eid, other)
+        e = edit.find(w.proj, a)[1]["effects"][-1]
+        self.assertEqual(len(w.proj["vfx_nodes"]), 2)
+        self.assertNotEqual(e["graph"]["nodes"][other]["vfx"], vid)
+        self.assertEqual(vfxtree.users(w.proj), {vid: 1, e["graph"]["nodes"][other]["vfx"]: 1})
+        w.history.undo()
+        self.assertEqual(vfxtree.users(w.proj), {vid: 2})
+        w.select_vfx_use(vid)                                                       # (the list's double click: into the group)
+        self.assertEqual(w.nodes.level, gid)
+
 
 class NodeEditorSelectionTests(unittest.TestCase):
     def test_the_node_editor_follows_a_selection_that_shares_one_vfx_node(self):

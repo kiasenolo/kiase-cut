@@ -50,7 +50,7 @@ from .curve_editor import CurveEditor, param_rows as curve_param_rows
 from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
 from . import node_editor, searchbox
-from .. import proxies, sharedgl
+from .. import proxies, sharedgl, vfxtree
 from . import inputstate, pentool, splash, statusbar, systempaste
 from .. import pathfollow
 from .. import textvars, vector
@@ -653,6 +653,8 @@ class MainWindow(QMainWindow):
         ef.vfxSaveRequested.connect(self.save_effect_as_vfx)
         ef.addRequested.connect(lambda ids, ref: self.add_effects_to(ids, [ref]))
         ef.vfxRequested.connect(self.add_vfx_to)
+        nd.singleUserRequested.connect(lambda eid, gid: self.node_clip() and self.apply(
+            "設為獨立", lambda lvl: edit.single_user_group(lvl, self.node_clip(), eid, gid)))
         nd.unshareRequested.connect(lambda eid: self.node_clip() and self.apply(
             "取消共用", lambda lvl: edit.unshare_vfx(lvl, self.node_clip(), eid)))
         ef.browseRequested.connect(self.browse_effect)
@@ -3799,9 +3801,14 @@ class MainWindow(QMainWindow):
         the panels that name VFX Nodes know them."""
         p = self.proj
         nodes = [(vid, m["name"]) for vid, m in (p.get("vfx_nodes") or {}).items()] if p else []
-        self.vfxnodes.set_project(p, project.vfx_uses(p) if p else {})
+        uses = project.vfx_uses(p) if p else {}
+        for vid, n in (vfxtree.users(p) if p else {}).items():            # (a VFX Node of the group kind is used by group nodes)
+            uses[vid] = list(uses.get(vid, ())) + [None] * n
+        self.vfxnodes.set_project(p, uses)
         self.effects.set_vfx_nodes(nodes)
         self.nodes.vfx_names = dict(nodes)
+        self.nodes.vfx_users = vfxtree.users(p) if p else {}
+        self.nodes.vfx_trees = (p.get("vfx_nodes") or {}) if p else {}
         self._update_node_tabs(p, dict(nodes))
         panels = getattr(self, "panels", None)
         if panels is not None:
@@ -8102,6 +8109,8 @@ class MainWindow(QMainWindow):
 
     def select_vfx_use(self, vid):
         """Select the first clip that uses VFX Node vid, and open the node editor on it."""
+        if vfxtree.is_tree(self.proj["vfx_nodes"].get(vid)):
+            return self._select_group_use(vid)
         use = next(iter(project.vfx_uses(self.proj).get(vid) or ()), None)
         if use is None:
             self.statusBar().showMessage(tr("還沒有片段在用這個 VFX Node：先套用到一個片段"), 4000)
@@ -8113,6 +8122,27 @@ class MainWindow(QMainWindow):
             return
         self.timeline.select(c)
         self.open_node_editor(e["id"])
+
+    def _select_group_use(self, vid):
+        """A VFX Node of the group kind: select a clip with a group node of it, open the node editor there and go inside."""
+        level = self.container()
+        here = {k["id"] for k in project.walk_clips(level["tracks"])}
+        elsewhere = False
+        for c in project.all_clips(self.proj):
+            for e in c.get("effects") or ():
+                if e.get("graph") and not e.get("vfx"):
+                    gid = next((i for i in vfxtree._tops(e["graph"]) if e["graph"]["nodes"][i]["vfx"] == vid), None)
+                    if gid is None:
+                        continue
+                    if c["id"] not in here:
+                        elsewhere = True
+                        continue
+                    self.timeline.select(c)
+                    self.open_node_editor(e["id"])
+                    self.nodes.enter(gid)
+                    return
+        self.statusBar().showMessage(tr("它用在別的時間線或複合片段裡：先打開那裡") if elsewhere
+                                     else tr("還沒有片段在用這個 VFX Node：先套用到一個片段"), 5000)
 
     def rename_vfx(self, vid):
         m = (self.proj.get("vfx_nodes") or {}).get(vid)

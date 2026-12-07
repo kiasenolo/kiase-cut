@@ -27,7 +27,7 @@ from PySide6.QtGui import QAction, QBrush, QColor, QCursor, QFont, QKeySequence,
 from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboBox, QFrame, QPlainTextEdit, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QLineEdit, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel,
                                QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QSplitter, QTabBar, QVBoxLayout, QWidget, QWidgetAction)
 
-from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, soundmeter
+from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, soundmeter, vfxtree
 from ..i18n import N_, tr
 from . import appevents, icons, inplace, motion, touch, viewglide
 from .groupmenu import GroupMenu
@@ -567,6 +567,18 @@ class NodeItem(QGraphicsItem):
         p.setPen(QColor("white") if not muted else QColor(255, 255, 255, 110))
         p.drawText(QRectF(8, 0, self.w - 16, HEAD), Qt.AlignVCenter | Qt.AlignLeft,
                    self.title + (tr("（停用）") if muted else ""))
+        users = self.editor.vfx_users.get(self.node.get("vfx"), 0) if self.node["type"] == ng.GROUP else 0
+        if users > 1:                                       # (how many nodes share the VFX Node: Blender's user count)
+            f.setBold(False)
+            p.setFont(f)
+            badge = QRectF(self.w - 26, 3, 20, HEAD - 6)
+            p.setPen(QPen(QColor(255, 255, 255, 160), 1))
+            p.setBrush(QColor(0, 0, 0, 70))
+            p.drawRoundedRect(badge, 4, 4)
+            p.setPen(QColor("white"))
+            p.drawText(badge, Qt.AlignCenter, str(users))
+            f.setBold(True)
+            p.setFont(f)
         viewed = ng.viewed(self.editor.graph)
         if viewed and viewed[0] == self.nid:                # the node a 預覽 node shows (Ctrl + Shift + click)
             p.setPen(QColor("#ffe27a"))
@@ -2469,6 +2481,7 @@ class NodeEditor(QWidget):
     tabRequested = Signal(str)                              # tab key: show that graph (the main window selects a clip that has it)
     tabAddRequested = Signal()                              # the + beside the tabs
     tabRenameRequested = Signal(str)                        # tab key of a VFX Node: rename it
+    singleUserRequested = Signal(str, str)                  # effect id, group node id: 設為獨立 - the group node gets a copy of its VFX Node
     unshareRequested = Signal(str)                          # effect id: this clip's use of a VFX Node becomes a copy of its own
     paramEdited = Signal(str, str, object)                  # effect id, "<node>.<parameter>", value
     paramLive = Signal(str, str, str, object)               # effect id, group ("fx:<id>" / "fxsrc:<id>:<node>"), key, value: still being changed
@@ -2489,6 +2502,8 @@ class NodeEditor(QWidget):
         self.graph = {"nodes": {}, "links": []}
         self.effects = []                                   # [(effect id, name)]
         self.vfx_names = {}                                 # VFX Node id -> its name
+        self.vfx_users = {}                                 # VFX Node id -> how many group nodes use it (vfxtree.users)
+        self.vfx_trees = {}                                 # the project's VFX Nodes (what copying a group node takes along)
         self.user_filters = []
         self._sig = None
         self._showers_of, self._showers = None, []          # (the nodes with @show rows: shown_sig)
@@ -3745,6 +3760,9 @@ class NodeEditor(QWidget):
             acts.append((tr("重新命名…") + "\tF2", lambda: self.rename_node(one)))
         if kinds == {ng.GROUP} and one is not None:
             acts.append((tr("進入群組") + "\tTab", lambda: self.enter(one)))
+        shared = [i for i in ids if nodes[i].get("type") == ng.GROUP and nodes[i].get("vfx") and self.vfx_users.get(nodes[i]["vfx"], 0) > 1]
+        if shared:                                          # (Blender's Make Single User: this node gets a copy of the VFX Node)
+            acts.append((tr("設為獨立（不再共用）"), lambda: [self.singleUserRequested.emit(self.eid, i) for i in shared]))
         acts.append((tr("移動") + "\tG", self.grab_selected))
         if kinds - {ng.OUTPUT, ng.GROUP}:
             acts.append((tr("建立副本") + "\tShift+D", self.duplicate_selected))
@@ -3819,7 +3837,7 @@ class NodeEditor(QWidget):
 
     def copy_selected(self):
         ids = self.selected()
-        pack = ng.pack(self.graph, ids, self.params, self.sources)
+        pack = vfxtree.pack({"vfx_nodes": self.vfx_trees}, {"graph": self.graph, "params": self.params, "sources": self.sources}, ids)
         if pack["nodes"]:
             CLIPBOARD["pack"] = pack
 
@@ -4048,6 +4066,14 @@ class NodeEditor(QWidget):
                 said = ng.short_name(fx.words(fx.get(ref), fx.get(ref).name))
                 sub.addAction(said, lambda _=False, n=node: ask(n))
                 entries.add(tr("KiaseCut 效果") + " ▸ " + tr(cat, "filter"), said, node, also=("KiaseCut 效果 ▸ " + cat, name))
+        groups_of = [(m["name"], vid) for vid, m in self.vfx_trees.items() if vfxtree.is_tree(m)]
+        if groups_of:                                     # (the project's VFX Nodes of the group kind: one more user of one)
+            vmenu = menu.addMenu(tr("VFX Node"))
+            groups.append(vmenu.menuAction())
+            for name, vid in sorted(groups_of):
+                node = {"type": ng.GROUP, "vfx": vid}
+                vmenu.addAction(name, lambda _=False, n=node: ask(n))
+                entries.add(tr("VFX Node"), name, node, also=("VFX Node", name))
         if self.user_filters:
             mine = menu.addMenu(tr("我的濾鏡（Library）"))
             groups.append(mine.menuAction())

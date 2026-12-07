@@ -1917,6 +1917,47 @@ class NodeEditorTests(unittest.TestCase):
         self.assertIn("進入群組", texts)
         self.assertNotIn("停用", texts)
 
+    def test_a_group_node_of_a_vfx_node_shows_its_users_and_can_become_single_user(self):
+        from kiasecut import vfxtree
+        ed, m = self.grouped()
+        proj = {"vfx_nodes": {}, "compounds": {}, "tracks": []}
+        owner = ed.clip["effects"][0]
+        vid = vfxtree.bind(proj, owner, owner["params"], m["g"])
+        ed.vfx_trees, ed.vfx_users = proj["vfx_nodes"], {vid: 1}
+        texts = lambda: [a[0].partition("\t")[0] for a in ed.node_menu_actions([m["g"]]) if a]
+        self.assertNotIn("設為獨立（不再共用）", texts())                      # (one user: nothing to part)
+        ed.vfx_users = {vid: 2}
+        self.assertIn("設為獨立（不再共用）", texts())
+        asked = []
+        ed.singleUserRequested.connect(lambda *a: asked.append(a))
+        next(a for a in ed.node_menu_actions([m["g"]]) if a and a[0].startswith("設為獨立"))[1]()
+        self.assertEqual(asked, [(ed.eid, m["g"])])
+        ed.rebuild()
+        item = ed.view.items_by_id[m["g"]]
+        img = QImage(int(item.w), 40, QImage.Format_ARGB32)
+        img.fill(QColor("#303030"))
+        from PySide6.QtGui import QPainter
+        p = QPainter(img)
+        item.paint(p, __import__("PySide6.QtWidgets", fromlist=["QStyleOptionGraphicsItem"]).QStyleOptionGraphicsItem())
+        p.end()
+        right = [img.pixelColor(x, y) for x in range(int(item.w) - 26, int(item.w) - 6) for y in range(4, 16)]
+        self.assertTrue(any(c.red() > 200 and c.green() > 200 for c in right))        # (the number's white text)
+
+    def test_copying_a_group_node_takes_its_vfx_node_along(self):
+        from kiasecut import vfxtree
+        ed, m = self.grouped()
+        proj = {"vfx_nodes": {}, "compounds": {}, "tracks": []}
+        owner = ed.clip["effects"][0]
+        vid = vfxtree.bind(proj, owner, owner["params"], m["g"])
+        ed.vfx_trees = proj["vfx_nodes"]
+        ed.select(m["g"])
+        ed.copy_selected()
+        from kiasecut.ui.node_editor import CLIPBOARD
+        pack = CLIPBOARD["pack"]
+        self.assertEqual(list(pack["nodes"]), [m["g"]])
+        self.assertEqual(pack["nodes"][m["g"]]["vfx"], vid)
+        self.assertEqual(list(pack["trees"]), [vid])
+
     def rename_box(self, ed):
         return ed.view.viewport().findChild(QLineEdit, "nodeRename")
 

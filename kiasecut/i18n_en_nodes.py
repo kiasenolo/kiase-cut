@@ -779,4 +779,5 @@ TEXTS = {
     "刪除（X）": "Delete (X)",
     "VFX Node 不能放進自己裡面": "A VFX Node cannot contain itself",
     "這不是 VFX Node 群組": "This is not a VFX Node group",
+    "VFX Node": "VFX Node",
 }

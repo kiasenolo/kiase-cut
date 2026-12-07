@@ -47,7 +47,6 @@ class RetouchPageTests(unittest.TestCase):
         run_for(0.3)
         self.assertTrue(win.retouch_open)
         self.assertEqual(win.layout_key, "builtin:design")
-        self.assertFalse(win.layout_tabs.isVisible())
         self.assertFalse(win.panels.docks["tools"].user_closed)
         self.assertGreater(win.panels.docks["preview"].width(), 600)  # (the picture is the biggest thing in it)
         self.assertEqual(win.settings().value("layout"), before)      # (the next start opens the 剪輯 page's layout)
@@ -63,7 +62,6 @@ class RetouchPageTests(unittest.TestCase):
         run_for(0.3)
         self.assertFalse(win.retouch_open)
         self.assertEqual(win.layout_key, before)
-        self.assertTrue(win.layout_tabs.isVisible())
         self.assertTrue(win.panels.docks["tools"].user_closed)
 
 

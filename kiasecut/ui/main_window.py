@@ -1373,7 +1373,9 @@ class MainWindow(QMainWindow):
         self.panel_menu = m
         self.panel_actions = []
         m.aboutToShow.connect(self._fill_panel_actions)
-        # the layouts as tabs at the right of the menu bar, as Blender's workspaces
+        # the layouts' tabs (and the ＋ that saves one): no longer shown at the right of the menu bar - the 剪輯 page has one built-in layout
+        # now (製圖 is a page of its own), and 視窗 has 另存為新佈局, 重設目前佈局 and 下一個 / 上一個佈局; the bar is kept hidden for the code
+        # that fills it (the user's layouts, their menu)
         corner = QWidget()
         row = QHBoxLayout(corner)
         row.setContentsMargins(0, 0, 6, 0)
@@ -1415,7 +1417,7 @@ class MainWindow(QMainWindow):
         plus.setIconSize(QSize(14, 14))
         row.addWidget(plus)
         self.layout_corner = corner                      # (PySide would delete it with this function's locals)
-        self.menuBar().setCornerWidget(corner, Qt.TopRightCorner)     # (the window's own bar is not native: _global_menu keeps a second one for the desktop's)
+        corner.hide()
         m = keyed(self.menuBar().addMenu(tr("檢視(&V)")))
         self.view_actions = {}
 

@@ -1448,6 +1448,7 @@ class MainWindow(QMainWindow):
             self.addAction(a)
         appevents.watch(self, (QEvent.ShortcutOverride,), self.eventFilter)
         appevents.watch(self, (QEvent.ShortcutOverride,), self._global_undo_keys, first=True)
+        appevents.watch(self, (QEvent.ShortcutOverride,), self._clip_keys_guard)
         appevents.watch(self, (QEvent.Enter,), self._hover_focus)
         appevents.watch(self, (QEvent.MouseButtonPress,), self._click_out_of_field)
         appevents.watch(self, (QEvent.KeyPress,), self._esc_out_of_field)
@@ -1569,6 +1570,39 @@ class MainWindow(QMainWindow):
         else:
             return False
         return not own           # (taken, not accepted: the key goes on to the shortcut)
+
+    CLIP_REMOVING = ("edit.delete", "edit.ripple_delete", "edit.cut")
+
+    def clip_keys_here(self):
+        """Whether the keys that remove clips (刪除, 波紋刪除, 剪下) belong to the timeline now: the focus is on the timeline,
+        the preview (not while words are typed on it), the layer panel, or on nothing that has keys of its own. A node editor,
+        a curve, a field, a library list... keep them for themselves."""
+        w = QApplication.focusWidget()
+        if w is None:
+            return True
+        if self.preview.text_box is not None and (w is self.preview or self.preview.isAncestorOf(w)):
+            return False
+        for ok in (self.timeline, self.preview, self.layers):
+            if w is ok or ok.isAncestorOf(w):
+                return not isinstance(w, (QLineEdit, QAbstractSpinBox, QPlainTextEdit, QTextEdit, QComboBox))
+        o = w
+        while o is not None and o is not self:           # (a panel of a dock keeps its keys; the window's own widgets do not)
+            if isinstance(o, QDockWidget):
+                return False
+            o = o.parentWidget()
+        return not isinstance(w, (QLineEdit, QAbstractSpinBox, QPlainTextEdit, QTextEdit, QComboBox))
+
+    def _clip_keys_guard(self, obj, e):
+        """The window's delete / cut shortcuts do not fire from another editor: its widget gets the key as it is."""
+        w = QApplication.focusWidget()
+        if e.type() != QEvent.ShortcutOverride or QApplication.activeModalWidget() is not None \
+                or w is None or w.window() is not self:  # (not another window's keys: a floating panel, another editor window)
+            return False
+        if not any(shortcuts.matches(cid, e.key(), e.modifiers()) for cid in self.CLIP_REMOVING):
+            return False
+        if not self.clip_keys_here():
+            e.accept()                                   # (the focus widget takes it as a key press, the action does not fire)
+        return False
 
     def eventFilter(self, obj, e):
         # ↑ / ↓ (剪輯點) stay with a focused widget that steps with them: a number field, a

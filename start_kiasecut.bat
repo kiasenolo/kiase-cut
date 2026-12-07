@@ -11,6 +11,8 @@ if errorlevel 1 (
   call :install
   if errorlevel 1 exit /b 1
 )
+rem development: an icon exported into icon\ (Lunacy) is copied to where the program reads it (tools\sync_icons.py)
+if exist tools\sync_icons.py python tools\sync_icons.py
 python -m kiasecut
 pause
 exit /b 0

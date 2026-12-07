@@ -17,6 +17,18 @@ PRESETS = ((N_("1920 × 1080 橫式"), 1920, 1080), (N_("3840 × 2160 橫式（4
 FPS = (24, 25, 30, 50, 60)
 
 
+def default_format():
+    """(width, height, fps) a new project starts with: 設定 > 新專案 (1920 × 1080, 60 fps until changed)."""
+    from PySide6.QtCore import QSettings
+    s = QSettings("KiaseCut", "KiaseCut")
+    try:
+        w, h = max(16, int(s.value("new_width", 1920))), max(16, int(s.value("new_height", 1080)))
+        fps = int(s.value("new_fps", 60))
+    except (TypeError, ValueError):
+        w, h, fps = 1920, 1080, 60
+    return w, h, (fps if fps in FPS else 60)
+
+
 class RatioPreview(QWidget):
     """The shape of the canvas: a box with the chosen proportions, its size and ratio written in it."""
 
@@ -156,7 +168,15 @@ class NewProjectDialog(QDialog):
             self.preset.currentIndexChanged.connect(lambda _i: self.custom.setVisible(self.preset.currentData() is None))
             for f in FPS:
                 self.fps.addItem(f"{f} fps", f)
-            self.fps.setCurrentIndex(FPS.index(60))
+            dw, dh, dfps = default_format()
+            self.fps.setCurrentIndex(FPS.index(dfps))
+            at = next((i for i, (_l, w, h) in enumerate(PRESETS) if (w, h) == (dw, dh)), None)
+            if at is None:
+                self.preset.setCurrentIndex(self.preset.count() - 1)
+                self.cw.setValue(dw)
+                self.ch.setValue(dh)
+            else:
+                self.preset.setCurrentIndex(at)
             form.addRow(tr("影格率"), self.fps)
         self.where = QLabel()
         self.where.setWordWrap(True)

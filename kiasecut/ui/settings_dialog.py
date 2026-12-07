@@ -118,15 +118,6 @@ def _general(dlg):
     dlg.inertia_mode.currentIndexChanged.connect(dlg._inertia_changed)
     dlg._inertia_changed()
 
-    row = QHBoxLayout()
-    reset_all = QPushButton(tr("重置所有的「不再詢問」"))
-    reset_all.clicked.connect(dlg._reset_questions)
-    each = QPushButton(tr("選擇哪些要問…"))
-    each.clicked.connect(lambda: QuestionsDialog(dlg).exec())
-    row.addWidget(reset_all)
-    row.addWidget(each)
-    row.addStretch(1)
-    form.addRow(tr("詢問"), row)
     return form
 
 
@@ -205,6 +196,75 @@ def _folders(dlg):
     return form
 
 
+@page("project", N_("專案與匯出"))
+def _project(dlg):
+    from .project_dialogs import FPS, PRESETS
+    init = dlg.init
+    form = _form()
+    dlg.new_preset = QComboBox()
+    for label, w, h in PRESETS:
+        dlg.new_preset.addItem(tr(label), (w, h))
+    dlg.new_preset.addItem(tr("自訂…"), None)
+    form.addRow(tr("新專案的解析度"), dlg.new_preset)
+    dlg.new_custom = QWidget()
+    row = QHBoxLayout(dlg.new_custom)
+    row.setContentsMargins(0, 0, 0, 0)
+    dlg.new_width, dlg.new_height = QSpinBox(), QSpinBox()
+    for box, v in ((dlg.new_width, init["new_size"][0]), (dlg.new_height, init["new_size"][1])):
+        box.setRange(16, 16384)
+        box.setSingleStep(2)
+        box.setValue(v)
+    row.addWidget(dlg.new_width)
+    row.addWidget(QLabel("×"))
+    row.addWidget(dlg.new_height)
+    row.addWidget(QLabel(tr("像素")))
+    row.addStretch(1)
+    form.addRow(tr("自訂大小"), dlg.new_custom)
+    dlg.new_custom_label = form.labelForField(dlg.new_custom)
+    at = next((i for i, (_l, w, h) in enumerate(PRESETS) if (w, h) == tuple(init["new_size"])), len(PRESETS))
+    dlg.new_preset.setCurrentIndex(at)
+    dlg.new_preset.currentIndexChanged.connect(dlg._new_size_changed)
+    dlg._new_size_changed()
+    dlg.new_fps = QComboBox()
+    for f in FPS:
+        dlg.new_fps.addItem(f"{f} fps", f)
+    dlg.new_fps.setCurrentIndex(max(0, dlg.new_fps.findData(init["new_fps"])))
+    form.addRow(tr("新專案的影格率"), dlg.new_fps)
+
+    dlg.export_dir = QLineEdit(init["export_dir"])
+    dlg.export_dir.setPlaceholderText(tr("專案資料夾裡的 Exports"))
+    row, _ = _path_row(dlg, dlg.export_dir, tr("選擇匯出的預設資料夾"))
+    form.addRow(tr("匯出預設位置"), row)
+    return form
+
+
+@page("edit", N_("編輯"))
+def _edit(dlg):
+    form = _form()
+    dlg.snap_default, row = _check(tr("開啟程式時，自動吸附是開的"))
+    dlg.snap_default.setChecked(dlg.init["snap_on"])
+    form.addRow("", row)
+    return form
+
+
+@page("questions", N_("詢問"))
+def _questions(dlg):
+    form = _form()
+    form.addRow("", _note(tr("未儲存的修改、永久刪除這類問題一定會問。")))
+    dlg.question_boxes = {}
+    for key, name in ask.QUESTIONS.items():
+        box = QComboBox()
+        for value, text in ask.ANSWERS:
+            box.addItem(tr(text), value)
+        box.setCurrentIndex(max(0, box.findData(ask.remembered(key))))
+        dlg.question_boxes[key] = box
+        form.addRow(tr(name), box)
+    reset_all = QPushButton(tr("重置所有的「不再詢問」"))
+    reset_all.clicked.connect(dlg._reset_questions)
+    form.addRow("", reset_all)
+    return form
+
+
 @page("system", N_("系統"))
 def _system(dlg):
     init = dlg.init
@@ -267,7 +327,7 @@ class SettingsDialog(QDialog):
                  autosave_limit=30, autosave_dir="", cache_mode=workspace.CACHE_DEFAULT, cache_custom="",
                  default_cache="", root_dir="", autosave_custom="", ui_scale=100, node_gl=True, preview_gl=True, preview_direct=True, menu_anim=True, preview_proxy=True,
                  ram_cache=True, ram_idle=True, ram_share=25,
-                 language=i18n.SOURCE):
+                 language=i18n.SOURCE, new_size=(1920, 1080), new_fps=60, export_dir="", snap_on=True):
         super().__init__(parent)
         self.setWindowTitle(tr("設定"))
         self.setMinimumSize(420, 320)
@@ -359,7 +419,14 @@ class SettingsDialog(QDialog):
 
     def _reset_questions(self):
         ask.reset()
+        for box in self.question_boxes.values():
+            box.setCurrentIndex(max(0, box.findData("")))
         QMessageBox.information(self, tr("詢問"), tr("之後每個問題都會再問一次。"))
+
+    def _new_size_changed(self, *_):
+        custom = self.new_preset.currentData() is None
+        self.new_custom.setVisible(custom)
+        self.new_custom_label.setVisible(custom)
 
     def _browse(self, edit, title):
         d = QFileDialog.getExistingDirectory(self, title, edit.text() or "")
@@ -414,6 +481,8 @@ class SettingsDialog(QDialog):
         if self.cache_mode.currentData() == workspace.CACHE_CUSTOM and os.path.exists(cache) and not os.path.isdir(cache):
             QMessageBox.warning(self, tr("緩存位置"), tr("這個位置是一個檔案，請選擇資料夾。"))
             return
+        for key, box in self.question_boxes.items():
+            ask.remember(key, box.currentData())
         self.accept()
 
     def _ram_changed(self, *_):
@@ -436,7 +505,11 @@ class SettingsDialog(QDialog):
                             **{key: box.value() for key, box in self.inertia_each.items()}},
                 "gpu": self.gpu.isChecked(), "node_gl": self.node_gl.isChecked(), "preview_gl": self.preview_gl.isChecked(), "preview_direct": self.preview_direct.isChecked(), "menu_anim": self.menu_anim.isChecked(), "preview_proxy": self.preview_proxy.isChecked(),
                 "ram_cache": self.ram_cache.isChecked(), "ram_idle": self.ram_idle.isChecked(), "ram_share": self.ram_share.value(), "cache_mode": self.cache_mode.currentData(),
-                "cache_custom": library.norm(self.cache_custom.text().strip()) if self.cache_custom.text().strip() else ""}
+                "cache_custom": library.norm(self.cache_custom.text().strip()) if self.cache_custom.text().strip() else "",
+                "new_size": tuple(self.new_preset.currentData() or (self.new_width.value(), self.new_height.value())),
+                "new_fps": self.new_fps.currentData(),
+                "export_dir": library.norm(self.export_dir.text().strip()) if self.export_dir.text().strip() else "",
+                "snap_on": self.snap_default.isChecked()}
 
 
 class QuestionsDialog(QDialog):

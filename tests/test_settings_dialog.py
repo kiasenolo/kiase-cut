@@ -34,7 +34,7 @@ class Dialog(unittest.TestCase):
         dlg = SettingsDialog(None, d, d, d, 7, use_gpu=False, autosave_limit=12, autosave_dir=d, cache_mode="project",
                              root_dir=d, ui_scale=120, node_gl=False, preview_gl=True, preview_direct=False,
                              menu_anim=False, preview_proxy=False, ram_cache=True, ram_idle=False, ram_share=40,
-                             language="en")
+                             language="en", new_size=(1080, 1920), new_fps=30, export_dir=d, snap_on=False)
         self.addCleanup(shiboken6.delete, dlg)
         return dlg, library.norm(d)
 
@@ -46,7 +46,8 @@ class Dialog(unittest.TestCase):
                           "autosave_min": 7, "autosave_limit": 12, "ui_scale": 120, "language": "en", "gpu": False,
                           "node_gl": False, "preview_gl": True, "preview_direct": False, "menu_anim": False,
                           "preview_proxy": False, "ram_cache": True, "ram_idle": False, "ram_share": 40,
-                          "cache_mode": "project", "cache_custom": ""})
+                          "cache_mode": "project", "cache_custom": "", "new_size": (1080, 1920), "new_fps": 30,
+                          "export_dir": d, "snap_on": False})
         self.assertEqual(set(v["inertia"]), {"separate", "all", *dict(inertia.CHANNELS)})
 
     def test_every_category_opens(self):
@@ -66,6 +67,35 @@ class Dialog(unittest.TestCase):
         self.assertTrue(dlg.values()["copy_library"])
         dlg.copy.setChecked(False)
         self.assertFalse(dlg.values()["copy_library"])
+
+    def test_custom_size_and_the_new_project_dialog_follow_it(self):
+        dlg, _ = self.make()
+        dlg.new_preset.setCurrentIndex(dlg.new_preset.count() - 1)
+        self.assertFalse(dlg.new_custom.isHidden())
+        dlg.new_width.setValue(1000)
+        dlg.new_height.setValue(500)
+        self.assertEqual(dlg.values()["new_size"], (1000, 500))
+
+    def test_new_project_dialog_starts_from_the_defaults(self):
+        from kiasecut.ui import project_dialogs
+        for size, fps, custom in (((1080, 1920), 30, False), ((1000, 500), 24, True)):
+            with mock.patch.object(project_dialogs, "default_format", lambda: (*size, fps)):
+                dlg = project_dialogs.NewProjectDialog(None, tempfile.mkdtemp())
+            self.addCleanup(shiboken6.delete, dlg)
+            self.assertEqual(dlg.values()[2:], (*size, fps))
+            self.assertEqual(dlg.custom.isHidden(), not custom)
+
+    def test_questions_are_kept_on_ok_only(self):
+        from kiasecut.ui import ask
+        dlg, _ = self.make()
+        key = next(iter(ask.QUESTIONS))
+        with mock.patch.object(ask, "remember") as remember:
+            dlg.question_boxes[key].setCurrentIndex(1)
+            dlg.reject()
+            remember.assert_not_called()
+            dlg.accept = lambda: None
+            dlg._accept()
+            remember.assert_any_call(key, "yes")
 
     def test_remembers_the_category_and_size(self):
         dlg, _ = self.make()

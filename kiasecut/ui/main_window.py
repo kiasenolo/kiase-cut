@@ -61,7 +61,7 @@ from .library import LibraryPanel, dropped_paths
 from .layers import LayerPanel
 from .params import ParamList, clip_name
 from .player import PLAY_SCALES, RATES, Player
-from .project_dialogs import CompoundSizeDialog, NewProjectDialog, ProjectInfoDialog
+from .project_dialogs import CompoundSizeDialog, NewProjectDialog, ProjectInfoDialog, default_format
 from .project_manager import ProjectManager
 from .settings_dialog import SettingsDialog
 from .still_dialog import StillDialog
@@ -982,7 +982,8 @@ class MainWindow(QMainWindow):
         tools.addStretch()
         self.snap_btn = tool("magnet", tr("自動吸附（N）：移動、裁切時對齊播放頭和其他片段的邊緣"),
                              lambda: None, checkable=True)
-        self.snap_btn.setChecked(True)
+        self.snap_btn.setChecked(self.snap_default())
+        self.timeline.snapping = self.snap_btn.isChecked()
         self.snap_btn.toggled.connect(self.set_snapping)
         tools.addWidget(self.snap_btn)
         self.follow_btn = tool("follow", tr("跟隨播放頭：播放時時間線連續捲動，播放頭停在畫面左邊約三成處。\n播放中拖動或左右捲動時間線會自動關掉"),
@@ -7065,7 +7066,7 @@ class MainWindow(QMainWindow):
             return
         out_tracks = [t for t in level["tracks"] if project.present(t)]     # (參考 tracks are not exported)
         total = max(round(project.end_us(out_tracks or level["tracks"]) / US * self.fps), 1)
-        default = (os.path.join(workspace.exports_dir(self.root), workspace.project_name(self.path) + ".mp4")
+        default = (os.path.join(self.default_export_dir() or workspace.exports_dir(self.root), workspace.project_name(self.path) + ".mp4")
                    if self.root else os.path.join(os.path.expanduser("~"), "Videos", "KiaseCut.mp4"))
         if comp is not None or len(project.timelines(self.proj)) > 1:      # one file per compound
             default = default[:-4] + f" - {(comp or project.timeline(self.proj)).get('name') or '複合片段'}.mp4"
@@ -7264,7 +7265,7 @@ class MainWindow(QMainWindow):
         named after it, in a folder picked in the dialog."""
         if not self.proj or not items:
             return
-        folder = workspace.exports_dir(self.root) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
+        folder = (self.default_export_dir() or workspace.exports_dir(self.root)) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
         try:
             last = json.loads(self.settings().value("still_spec", "") or "{}")
         except (TypeError, ValueError):
@@ -7325,7 +7326,7 @@ class MainWindow(QMainWindow):
         view["fps"] = self.proj["fps"]
         name = workspace.project_name(self.path) if self.path else "KiaseCut"
         stamp = timecode(self.playhead_us(), self.fps).replace(":", "-")
-        folder = workspace.exports_dir(self.root) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
+        folder = (self.default_export_dir() or workspace.exports_dir(self.root)) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
         try:
             last = json.loads(self.settings().value("still_spec", "") or "{}")
         except (TypeError, ValueError):
@@ -7463,6 +7464,13 @@ class MainWindow(QMainWindow):
         v = self.ram_cache_settings()
         self.player.worker.set_cache(v["ram_cache"], v["ram_idle"], v["ram_share"] / 100)
 
+    def default_export_dir(self):
+        """設定 > 匯出預設位置 ("" = each project's Exports folder)."""
+        return str(self.settings().value("export_dir") or "")
+
+    def snap_default(self):
+        return str(self.settings().value("snap_default", True)).lower() not in ("false", "0")
+
     def open_settings(self):
         dlg = SettingsDialog(self, self.ulib.root if self.ulib else self.library_root(), self.default_library_root(),
                              self.default_location(), self.autosave_min(), gpu.enabled, self.autosave_limit(),
@@ -7473,7 +7481,9 @@ class MainWindow(QMainWindow):
                              preview_gl=str(self.settings().value("preview_gl", PREVIEW_GL_DEFAULT)).lower() not in ("false", "0"),
                              preview_direct=str(self.settings().value("preview_direct", True)).lower() not in ("false", "0"),
                              menu_anim=menuanim.enabled, preview_proxy=proxies.enabled,
-                             language=str(self.settings().value("language", i18n.SOURCE)), **self.ram_cache_settings())
+                             language=str(self.settings().value("language", i18n.SOURCE)), new_size=default_format()[:2],
+                             new_fps=default_format()[2], export_dir=self.default_export_dir(), snap_on=self.snap_default(),
+                             **self.ram_cache_settings())
         if dlg.exec() != QDialog.Accepted:
             return
         v = dlg.values()
@@ -7498,6 +7508,11 @@ class MainWindow(QMainWindow):
             s.setValue(k, v[k])
         self.apply_ram_cache()
         s.setValue("language", v["language"])
+        s.setValue("new_width", v["new_size"][0])
+        s.setValue("new_height", v["new_size"][1])
+        s.setValue("new_fps", v["new_fps"])
+        s.setValue("export_dir", v["export_dir"])
+        s.setValue("snap_default", v["snap_on"])
         scale_changed = v["ui_scale"] != ui_scale()
         s.setValue("ui_scale", v["ui_scale"])
         inertia.state.update(v["inertia"])

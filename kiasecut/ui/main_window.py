@@ -109,6 +109,7 @@ class Task(QObject):
 QUALITIES = (("1×", 1.0), ("1/2×", 0.5), ("1/4×", 0.25), (N_("自動"), None))       # 預覽畫質
 OVERFLOW = 0.5                 # 顯示畫布外: how much round the canvas is drawn too, as a fraction of the canvas on each side
 PLAYING_PROPS_MS = 100         # while playing, the selection's panels show its values this often
+COMPILE_GRACE = 1.5           # seconds after the shaders window opened from which a picture that compiled nothing closes it
 EXPORT_PICTURE_S = 0.25        # an export drawn here shows its picture at most this often (a scaled copy: ~1.5 ms each)
 OPEN_PREFIX = "cmp:"            # path_ids[0] = OPEN_PREFIX + compound id: that compound opened by itself
 BLANK_PREFIX = "new:"           # blank tab id ("new:1", ...) for picking a timeline or compound to open
@@ -2583,6 +2584,9 @@ class MainWindow(QMainWindow):
         self.compile_todo = set(todo)
         self.compile_done = 0
         self.compile_seen = 0                                 # (compiles since it opened: a picture of the project before shows nothing of them)
+        self.compile_busy = False                             # (a compile is going on now)
+        self.compile_since = time.monotonic()                 # (the last thing that happened to the compiles)
+        QTimer.singleShot(500, lambda dlg=dlg: self.compile_idle(dlg))
         dlg.show()
         QApplication.processEvents()                          # (painted before the project's own opening keeps the thread busy)
         QTimer.singleShot(180_000, self.close_compile_progress)       # (a driver that never answers does not keep the window)
@@ -2599,11 +2603,23 @@ class MainWindow(QMainWindow):
         if dlg is None:
             return
         self.compile_seen += finished
+        self.compile_busy = not finished
+        self.compile_since = time.monotonic()
         if finished:
             self.compile_done = min(dlg.maximum(), self.compile_done + 1)
             dlg.setValue(self.compile_done)
         else:
             dlg.setLabelText(tr("正在編譯節點的 shader…（{compile_done}／{v}）\n{name}").format(compile_done=self.compile_done, v=dlg.maximum(), name=name))
+
+    def compile_idle(self, dlg):
+        """The window waits for the picture that needs the shaders; the picture at the playhead may need none of the project's
+        (it is shown at once, and no compile comes after it): nothing compiling and nothing happened for COMPILE_GRACE closes it."""
+        if dlg is not self.compile_dialog:
+            return
+        if not self.compile_busy and time.monotonic() - self.compile_since > COMPILE_GRACE:
+            self.close_compile_progress()
+        else:
+            QTimer.singleShot(500, lambda: self.compile_idle(dlg))
 
     def close_compile_progress(self):
         dlg, self.compile_dialog = self.compile_dialog, None
@@ -6748,6 +6764,7 @@ class MainWindow(QMainWindow):
     def on_preview_failed(self, message):
         """The player's error, never modal. A method, not a lambda: a lambda ran on the player's thread and made the status bar's
         label there (Qt: "Cannot create children for a parent that is in a different thread")."""
+        self.close_compile_progress()                      # (no picture is coming to close it)
         self.statusBar().showMessage(tr("預覽錯誤：{message}").format(message=message), 10000)
 
     def texture_failed(self, why):

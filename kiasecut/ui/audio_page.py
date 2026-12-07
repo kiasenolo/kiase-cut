@@ -15,11 +15,11 @@ import os
 
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSizePolicy, QSlider, QSplitter,
-                               QVBoxLayout, QWidget)
+                               QToolButton, QVBoxLayout, QWidget)
 
 from .. import theme
 from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, userlib
@@ -29,6 +29,7 @@ from .mixer_routing import BAND, Cables, Knob
 from .sound_node_editor import SoundNodeEditor
 from .sound_visuals import BAND_COLORS, Dynamics, Response, Spectrum
 from .inspector import SpinBox
+from .effects_panel import Grip
 from .menukeys import Menu
 from .screentick import ScreenTimer
 from .meter import FADER_HI, FADER_LO, Bars, Fader, to_db
@@ -149,27 +150,34 @@ class EffectBox(QFrame):
         self.visual = None                      # what is drawn above the parameters
         self.setFrameShape(QFrame.StyledPanel)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 4, 6, 4)
-        lay.setSpacing(3)
         head = QHBoxLayout()
-        head.setSpacing(2)
-        self.on = QCheckBox()
+        grip = Grip(lambda: page.chain.drag_mime(self.eid))
+        grip.setToolTip(tr("拖曳：在清單裡調整順序"))
+        head.addWidget(grip)
+        fold = QToolButton()
+        fold.setAutoRaise(True)
+        fold.setArrowType(Qt.RightArrow if self.eid in page.folded else Qt.DownArrow)
+        fold.setToolTip(tr("摺疊／展開這個效果的屬性"))
+        fold.clicked.connect(lambda: page.fold(self.eid))
+        head.addWidget(fold)
+        self.on = QCheckBox(effect_title(effect))
         self.on.setFocusPolicy(Qt.NoFocus)
-        self.on.setToolTip(tr("啟用"))
+        self.on.setToolTip(tr("開／關這個效果"))
         self.on.clicked.connect(lambda on: page.edit("啟用聲音效果" if on else "停用聲音效果",
                                                      soundedit.set_enabled, self.eid, on))
-        head.addWidget(self.on)
-        self.title = QPushButton(("▾ " if self.eid not in page.folded else "▸ ") + effect_title(effect))
-        self.title.setStyleSheet("QPushButton { text-align: left; border: none; background: transparent; font-weight: 600; }")
-        self.title.setFocusPolicy(Qt.NoFocus)
-        self.title.clicked.connect(lambda: page.fold(self.eid))
-        head.addWidget(self.title, 1)
-        for text, tip, to, ok in (("↑", N_("往前移"), index - 1, index > 0), ("↓", N_("往後移"), index + 1, index < count - 1)):
-            b = small_button(text, tr(tip))
+        head.addWidget(self.on, 1)
+        for text, tip, to, ok in (("↑", N_("往前（先套用）"), index - 1, index > 0), ("↓", N_("往後"), index + 1, index < count - 1)):
+            b = QPushButton(text)
+            b.setFixedWidth(28)
+            b.setToolTip(tr(tip))
+            b.setFocusPolicy(Qt.NoFocus)
             b.setEnabled(ok)
             b.clicked.connect(lambda _c=False, to=to: page.edit("調整聲音效果順序", soundedit.move_effect, self.eid, to))
             head.addWidget(b)
-        x = small_button("✕", tr("移除"))
+        x = QPushButton("✕")
+        x.setFixedWidth(28)
+        x.setToolTip(tr("移除這個效果"))
+        x.setFocusPolicy(Qt.NoFocus)
         x.clicked.connect(lambda: page.edit("移除聲音效果", soundedit.remove_effect, self.eid))
         head.addWidget(x)
         lay.addLayout(head)
@@ -342,9 +350,16 @@ class EffectBox(QFrame):
 
 
 # -- the chain of what is selected ----------------------------------------------------------------
+SFX_MIME = "application/x-kiasecut-sfx"       # an effect of the chain dragged to another place in it: its id
+
+
 class ChainPanel(QWidget):
     def __init__(self, page):
         super().__init__()
+        self.setAcceptDrops(True)
+        self.drop_line = QFrame(self)
+        self.drop_line.setStyleSheet(theme.sheet("background: @accent;"))
+        self.drop_line.hide()
         self.page = page
         self.boxes = {}
         self.shape = None
@@ -417,6 +432,60 @@ class ChainPanel(QWidget):
         for e in entries:
             if e["id"] in self.boxes:
                 self.boxes[e["id"]].show_effect(e)
+
+    def drag_mime(self, eid):
+        md = QMimeData()
+        md.setData(SFX_MIME, eid.encode("utf-8"))
+        return md
+
+    def _drop_index(self, y):
+        """(place in the chain, the line's y in panel coordinates) for a drop at y."""
+        boxes = list(self.boxes.values())
+        for i, b in enumerate(boxes):
+            top = b.mapTo(self, QPoint(0, 0)).y()
+            if y < top + b.height() / 2:
+                return i, top - 3
+        if boxes:
+            last = boxes[-1]
+            return len(boxes), last.mapTo(self, QPoint(0, 0)).y() + last.height() + 1
+        return 0, 0
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasFormat(SFX_MIME):
+            e.acceptProposedAction()
+            self.dragMoveEvent(e)
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        if not e.mimeData().hasFormat(SFX_MIME):
+            e.ignore()
+            return
+        _i, y = self._drop_index(e.position().y())
+        self.drop_line.setGeometry(0, max(0, y), self.width(), 3)
+        self.drop_line.show()
+        self.drop_line.raise_()
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, _e):
+        self.drop_line.hide()
+
+    def dropEvent(self, e):
+        self.drop_line.hide()
+        if not e.mimeData().hasFormat(SFX_MIME):
+            e.ignore()
+            return
+        eid = bytes(e.mimeData().data(SFX_MIME)).decode("utf-8")
+        ids = list(self.boxes)
+        if eid not in ids:
+            e.ignore()
+            return
+        i, _y = self._drop_index(e.position().y())
+        e.acceptProposedAction()
+        was = ids.index(eid)
+        to = i - 1 if i > was else i                  # (the line is drawn before the box that is there now)
+        if to != was:
+            self.page.edit("調整聲音效果順序", soundedit.move_effect, eid, to)
 
     def drawn(self):
         """The boxes that draw their effect's sound: {effect id: widget}."""

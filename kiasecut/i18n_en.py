@@ -114,8 +114,7 @@ TEXTS = {
 
     # -- the chain panel (ui/audio_page.py, ui/sound_visuals.py) --------------------------------------------
     "{name}（用節點組合）": "{name} (built from nodes)",
-    "往前移": "Move earlier",
-    "往後移": "Move later",
+    "拖曳：在清單裡調整順序": "Drag to reorder in the list",
     "移除": "Remove",
     "編輯節點圖": "Edit node graph",
     "轉成節點圖": "To node graph",

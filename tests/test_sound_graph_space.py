@@ -151,6 +151,25 @@ class AddTests(unittest.TestCase):
             ed.add_from_button()
         self.assertEqual(len(set(ed.graph()["nodes"]) - before), 1)
 
+    def test_dropping_an_effect_in_the_chain_moves_it(self):
+        from kiasecut import soundedit
+        page = self.page
+        page.close_graph()
+        for kind in ("gain", "eq"):
+            page.add_effect(kind, ("track", "t0"))
+        run_for(0.2)
+        ids = list(page.chain.boxes)
+        self.assertGreaterEqual(len(ids), 2)
+        mime = page.chain.drag_mime(ids[0])
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QDropEvent
+        last = page.chain.boxes[ids[-1]]
+        y = last.mapTo(page.chain, last.rect().bottomLeft()).y() + 2
+        page.chain.dropEvent(QDropEvent(QPointF(20, y), Qt.CopyAction | Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier))
+        run_for(0.2)
+        now = [e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))]
+        self.assertEqual(now[-1], ids[0])
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view

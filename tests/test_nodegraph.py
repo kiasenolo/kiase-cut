@@ -1,4 +1,5 @@
 """Node graphs (nodegraph.py): the graph as data, and running it on the GPU."""
+import copy
 import math
 import os
 import sys
@@ -106,6 +107,70 @@ class DataTest(unittest.TestCase):
         self.assertTrue({"mix", "math", "vector_math", "map_range", "alpha_over"} <= set(names))
         for name in names:
             self.assertIsNone(fx.get("builtin:nodes/" + name).error, name)
+
+
+class CurveAndMenuConstantTests(unittest.TestCase):
+    """The 曲線 constant (into a curve socket) and the 選單 constant (its options are those of the first menu it is linked into)."""
+
+    def test_curve_constant_links_only_into_a_curve_socket(self):
+        g = ng.new_graph()
+        c = ng.add_node(g, {"type": ng.FILTER, "ref": ng.CURVE_REF})
+        f = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/float_curve"})
+        self.assertEqual(ng.output_shape(g, c), "single")
+        self.assertEqual(ng.CONSTANTS["curve"], ng.CURVE_REF)
+        ng.connect(g, c, f, ng.PARAM + "curve")
+        self.assertIn({"from": c, "to": f, "socket": "param:curve"}, g["links"])
+        with self.assertRaises(ng.GraphError):
+            ng.connect(g, c, f, ng.PARAM + "fac")                      # (a number socket)
+        with self.assertRaises(ng.GraphError):
+            ng.connect(g, c, f, "src")                                  # (a picture)
+        v = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/value"})
+        with self.assertRaises(ng.GraphError):
+            ng.connect(g, v, f, ng.PARAM + "curve")                     # (a picture into a curve)
+
+    def test_curve_constant_keeps_the_curve_the_socket_held(self):
+        keys = [[0.0, 0.2, 0.0, 0.0, 0.0, 0.0], [1.0, 0.7, 0.0, 0.0, 0.0, 0.0]]
+        self.assertEqual(ng.constant_params(ng.CURVE_REF, keys), {"curve": keys})
+        self.assertEqual(ng.constant_params(ng.CURVE_REF, [0, 0, 1, 1]), {"curve": [0, 0, 1, 1]})
+
+    def test_menu_is_undefined_until_linked_and_follows_the_first_link(self):
+        g = ng.new_graph()
+        m = ng.add_node(g, {"type": ng.FILTER, "ref": ng.MENU_REF})
+        mix = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"})
+        blend = next(q for q in fx.for_node(g["nodes"][mix]).params if q.name == "blend")
+        own = ng.param_of(g, m, ng.PARAM + "choice")
+        self.assertEqual(len(own.items), 8)                            # (undefined: the blank options)
+        self.assertEqual(ng.menu_items(g, m), [])
+        ng.connect(g, m, mix, ng.PARAM + "blend")
+        q = ng.param_of(g, m, ng.PARAM + "choice")
+        self.assertEqual(q.items, list(blend.items))
+        self.assertEqual(q.default, blend.items[0])                    # (first option, as every menu)
+        ng.disconnect(g, mix, ng.PARAM + "blend")                      # (the defining link gone: undefined again)
+        self.assertEqual(len(ng.param_of(g, m, ng.PARAM + "choice").items), 8)
+
+    def test_a_menu_refuses_a_second_menu_with_other_options(self):
+        g = ng.new_graph()
+        m = ng.add_node(g, {"type": ng.FILTER, "ref": ng.MENU_REF})
+        mix = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"})
+        mix2 = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"})
+        math = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        ng.connect(g, m, mix, ng.PARAM + "blend")
+        ng.connect(g, m, mix2, ng.PARAM + "blend")                     # (the same options: fine)
+        with self.assertRaises(ng.GraphError):
+            ng.connect(g, m, math, ng.PARAM + "op")
+        self.assertFalse(any(l["to"] == math for l in g["links"]))
+        ng.connect(g, m, math, ng.PARAM + "value")                     # (a number input just takes the option's number)
+        ng.connect(g, m, mix, ng.PARAM + "blend")                      # (replacing the defining link itself is fine)
+
+    def test_the_menu_keeps_its_choice_across_a_definition(self):
+        g = ng.new_graph()
+        m = ng.add_node(g, {"type": ng.FILTER, "ref": ng.MENU_REF})
+        mix = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"})
+        blend = next(q for q in fx.for_node(g["nodes"][mix]).params if q.name == "blend")
+        ng.connect(g, m, mix, ng.PARAM + "blend")
+        self.assertEqual(ng.constant_params(ng.MENU_REF, blend.items[2]), {"choice": blend.items[2]})
+        saved = copy.deepcopy(g)                                        # (save / load: the links alone define it)
+        self.assertEqual(ng.menu_items(saved, m), list(blend.items))
 
 
 class RunTest(unittest.TestCase):
@@ -675,6 +740,38 @@ class RunTest(unittest.TestCase):
         mid = [[0.0, 0.5, 0.0, 0.0, 0.0, 0.0], [1.0, 0.5, 0.0, 0.0, 0.0, 0.0]]                           # (every x gives 0.5 = 0 on the -1 - 1 side)
         out, _, _ = self.run_graph(g, self.solid([64, 128, 192, 255]), params={v + ".curve_y": mid})
         self.close(out, (64, 0, 192, 255), 2)
+
+    def test_curve_constant_feeds_a_curve_parameter(self):
+        g = ng.new_graph()
+        f = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/float_curve"})
+        c = ng.add_node(g, {"type": ng.FILTER, "ref": ng.CURVE_REF})
+        ng.connect(g, "input", f, "src")
+        ng.connect(g, f, "output", "src")
+        ng.connect(g, c, f, ng.PARAM + "curve")
+        flat = [[0.0, 0.5, 0.0, 0.0, 0.0, 0.0], [1.0, 0.5, 0.0, 0.0, 0.0, 0.0]]
+        out, errors, _ = self.run_graph(g, self.solid([51, 51, 51, 255]), params={c + ".curve": flat})
+        self.assertEqual(errors, [])
+        self.close(out, (128, 128, 128, 255), 2)                        # (the constant's curve, not the node's own straight line)
+
+    def test_menu_constant_picks_the_option_of_the_menu_it_feeds(self):
+        def graph(linked):
+            g = ng.new_graph()
+            mix = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"})
+            m = ng.add_node(g, {"type": ng.FILTER, "ref": ng.MENU_REF})
+            ng.connect(g, "input", mix, "src")
+            ng.connect(g, mix, "output", "src")
+            if linked:
+                ng.connect(g, m, mix, ng.PARAM + "blend")
+            return g, mix, m
+        base = self.solid([200, 100, 50, 255])
+        blend = next(q for q in fx.get("builtin:nodes/mix").params if q.name == "blend")
+        for i in (0, 2, 5):
+            g, mix, m = graph(True)
+            out, errors, _ = self.run_graph(g, base, params={**ng.default_params(g), m + ".choice": blend.items[i], mix + ".b": [0.5, 0.5, 0.5, 1.0]})
+            g2, mix2, _m = graph(False)
+            want, _, _ = self.run_graph(g2, base, params={**ng.default_params(g2), mix2 + ".blend": blend.items[i], mix2 + ".b": [0.5, 0.5, 0.5, 1.0]})
+            self.assertEqual(errors, [])
+            self.assertTrue((out == want).all(), (i, out[0, 0], want[0, 0]))
 
     def test_mask_outputs_and_rounded_square_mask(self):
         """Vignette's Mask output, Color Ramp's Alpha output and the Rounded Square Mask node (the last one checked against the node group of Blender 5.2)."""

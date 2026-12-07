@@ -23,7 +23,7 @@ def menu(label, items):
 
 
 INPUT = [
-    menu("常數", ["nodes/boolean", "nodes/rgb", node("字體", type=ng.FONT), "nodes/integer", "nodes/integer_vector", "nodes/menu", node("字串", type=ng.STRING), "nodes/value", "nodes/vector"]),
+    menu("常數", ["nodes/boolean", "nodes/rgb", node("字體", type=ng.FONT), "nodes/integer", "nodes/integer_vector", "nodes/menu", node("字串", type=ng.STRING), "nodes/value", "nodes/vector", "nodes/curve"]),
     SEP,
     node("輸入（片段的畫面）", type=ng.INPUT), node("參數輸入（效果自己的參數）", type=ng.PARAMS),
     node("圖片", type=ng.SOURCE, kind="image"), node("影片", type=ng.SOURCE, kind="video"),
@@ -164,6 +164,8 @@ ALIASES = {
     "nodes/integer": "int number constant 整數 數字 常數",
     "nodes/vector": "xyz constant 向量 常數",
     "nodes/rgb": "color constant 顏色 色彩 常數",
+    "nodes/curve": "bezier ease spline constant 曲線 常數 緩動",
+    "nodes/menu": "choice option enum constant 選單 選項 常數",
     "nodes/boolean": "bool true false switch 布林 真 假 開關",
     "blender_glare": "bloom glow fog glow streaks star simple star ghosts lens flare light 光暈 泛光 輝光 眩光 星芒 條紋 鬼影 光線",
     "blender_lens_distortion": "distortion fisheye barrel chromatic aberration dispersion 鏡頭 畸變 魚眼 色差 色散",

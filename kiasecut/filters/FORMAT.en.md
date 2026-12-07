@@ -82,7 +82,7 @@ Here are all the headers, grouped by use. The details are in the later sections.
 | `// @source label [parameter]` | What the socket of the main picture (`src()`) is called on the node; a number parameter may follow, to put its field on this row |
 | `// @input name ["label"] [parameter]` | One more picture to read (the node gets another input socket), read in the shader with `input_name(uv)`; may be written several times |
 | `// @output name ["label"]` | One more output (the node gets another output socket); `output_index` says which one is being drawn; may be written several times |
-| `// @socket in\|out socket kind ["label"]` | The socket carries a kind of value rather than a picture (`float`, `int`, `bool`, `vector`, `color`, `menu`), like Blender's sockets |
+| `// @socket in\|out socket kind ["label"]` | The socket carries a kind of value rather than a picture (`float`, `int`, `bool`, `vector`, `color`, `menu`, `curve`), like Blender's sockets |
 
 ### Several passes (section 6)
 
@@ -282,7 +282,7 @@ A node graph is itself an effect (Add effect ▸ Node effect), saved on the clip
 | `// @source label [parameter]` | What the socket of the main picture (`src()`) is called (the default is "Image"). Follow it with a number parameter's name and that parameter's field goes on this row, hidden once wired |
 | `// @input name ["label"] [parameter]` | One more picture (`input_name(uv)`, premultiplied alpha, fully transparent when not connected). A number parameter may follow here too, to put its field on the row. May be written several times |
 | `// @output name ["label"]` | One more output; when written, these replace the single "Image" output. Each connected output is drawn once, and in the shader `output_index` is its order (from 0), which decides the picture to output. Example: `nodes/separate_color.glsl` (Separate Color) |
-| `// @socket in\|out socket kind ["label"]` | The socket carries a kind of value rather than a picture: `image`, `float`, `int`, `bool`, `vector`, `color` or `menu`. A socket of `-` is the main one (`src` for `in`, the main output for `out`). This only affects the socket's color and shape and how it is wired; the value is still a picture |
+| `// @socket in\|out socket kind ["label"]` | The socket carries a kind of value rather than a picture: `image`, `float`, `int`, `bool`, `vector`, `color`, `menu` or `curve`. A socket of `-` is the main one (`src` for `in`, the main output for `out`). This only affects the socket's color and shape and how it is wired; the value is still a picture |
 
 ### Showing and computing only what is used
 

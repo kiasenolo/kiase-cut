@@ -495,6 +495,34 @@ class NodeEditorTests(unittest.TestCase):
         self.drag(ed, a, a)
         self.assertEqual(got, [])
 
+    def test_the_menu_constant_shows_the_options_of_the_menu_it_is_linked_into(self):
+        def build(e):
+            g = e["graph"]
+            m = ng.add_node(g, {"type": ng.FILTER, "ref": ng.MENU_REF}, 0, 150)
+            mix = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"}, 300, 150)
+            e["params"].update(ng.default_params(g))
+            self.blend = next(q for q in fx.for_node(g["nodes"][mix]).params if q.name == "blend")
+            ng.connect(g, m, mix, "param:blend")
+        ed = self.make(build)
+        row = next(r for r in ed.view.items_by_id["menu1"].rows if r["kind"] == "param")
+        self.assertEqual(row["p"].items, list(self.blend.items))
+        self.assertEqual(row["p"].default, self.blend.items[0])
+        ng.disconnect(ed.graph, "mix1", "param:blend")                         # (undefined again: the eight blank options)
+        self.assertEqual(len(ng.param_of(ed.graph, "menu1", "param:choice").items), 8)
+
+    def test_the_curve_constant_has_its_curve_plot_and_its_socket_goes_into_a_curve(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": ng.CURVE_REF}, 0, 150)
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/float_curve"}, 300, 150)
+            e["params"].update(ng.default_params(e["graph"]))
+        ed = self.make(build)
+        c = ed.view.items_by_id["curve1"]
+        self.assertTrue(any(r["kind"] == "plot" for r in c.rows))
+        got = []
+        ed.connectRequested.connect(lambda *a: got.append(a))
+        self.drag(ed, c.output_pos(), ed.view.items_by_id["float_curve1"].input_pos("param:curve"))
+        self.assertEqual([g[3] for g in got], ["param:curve"])
+
     def test_a_value_node_is_dragged_onto_where_a_text_sits_and_its_size(self):
         def build(e):
             ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/value"}, 0, 150)
@@ -1135,7 +1163,7 @@ class NodeEditorTests(unittest.TestCase):
                          ["輸入", "輸出", "矢量", "色彩", "創意", "濾鏡", "去背", "遮罩", "紋理", "變換", "工具", "KiaseCut 效果", "聲音", "佈局"])   # (矢量, 聲音: KiaseCut's own)
         self.assertEqual(list(top["矢量"]), ["形狀", "文字", "SVG 圖片", "相加（把多個矢量疊在一起）", "布林運算（聯集、差集、交集、排除）", "旋轉（矢量）", "移動（矢量）", "縮放（矢量）"])
         self.assertEqual(list(top["輸入"])[:2], ["常數", "輸入（片段的畫面）"])
-        self.assertEqual(list(top["輸入"]["常數"]), ["布林", "顏色", "字體", "整數", "整數向量", "選單", "字串", "數值", "向量"])
+        self.assertEqual(list(top["輸入"]["常數"]), ["布林", "顏色", "字體", "整數", "整數向量", "選單", "字串", "數值", "向量", "曲線"])   # (Blender's, then KiaseCut's own)
         self.assertEqual(list(top["色彩"])[0], "調整")
         self.assertEqual(list(top["濾鏡"])[:3], ["模糊", "擴張／侵蝕", "濾鏡"])
         self.assertEqual(list(top["工具"])[:3], ["數學", "向量", "正規化"])

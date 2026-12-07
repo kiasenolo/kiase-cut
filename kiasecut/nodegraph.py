@@ -1157,7 +1157,47 @@ def param_of(graph, nid, socket):
         return next((p for p in vecop_def(node).params if p.name == socket[len(PARAM):]), None)
     if node["type"] != FILTER:
         return None
-    return next((p for p in fx.for_node(node).params if p.name == socket[len(PARAM):]), None)
+    q = next((p for p in fx.for_node(node).params if p.name == socket[len(PARAM):]), None)
+    return menu_constant_param(graph, nid, q) if q is not None else None
+
+
+def is_menu_constant(node):
+    """Whether node is the 選單 constant (builtin:nodes/menu): its options are the ones of the first menu it is linked into."""
+    return node.get("type") == FILTER and node.get("ref") == MENU_REF
+
+
+def is_curve_constant(node):
+    return node.get("type") == FILTER and node.get("ref") == CURVE_REF
+
+
+def menu_items(graph, nid):
+    """The options of 選單 constant nid: those of the menu socket its first link goes into (the link made first stays the one
+    that defines it while it exists); [] while it is linked into no menu - the undefined state."""
+    for l in graph.get("links", ()):
+        node = graph["nodes"].get(l["to"])
+        if l["from"] != nid or node is None or not l["socket"].startswith(PARAM):
+            continue
+        if is_menu_constant(node):                          # (its own options are the blank ones: no recursion)
+            q = next((p for p in fx.for_node(node).params if p.name == l["socket"][len(PARAM):]), None)
+        else:
+            q = param_of(graph, l["to"], l["socket"])
+        if q is not None and q.type == "menu" and q.items:
+            return list(q.items)
+    return []
+
+
+def menu_constant_param(graph, nid, q):
+    """Parameter q of node nid; the choice of a 選單 constant defined by a link (menu_items) with those options instead of its
+    eight blank ones, the first the default."""
+    node = graph["nodes"].get(nid)
+    if q.type != "menu" or node is None or not is_menu_constant(node):
+        return q
+    items = menu_items(graph, nid)
+    if not items:
+        return q
+    q = copy.copy(q)
+    q.items, q.default = items, items[0]
+    return q
 
 
 def takes_picture(graph, nid, socket):
@@ -1178,7 +1218,8 @@ def takes_picture(graph, nid, socket):
     return p.type in fx.SOURCE_TYPES + CONTROL_TYPES + VECTOR_TYPES
 
 
-CONSTANTS = {"float": "builtin:nodes/value", "int": "builtin:nodes/integer", "bool": "builtin:nodes/boolean",
+MENU_REF, CURVE_REF = "builtin:nodes/menu", "builtin:nodes/curve"
+CONSTANTS = {"menu": MENU_REF, "curve": CURVE_REF, "float": "builtin:nodes/value", "int": "builtin:nodes/integer", "bool": "builtin:nodes/boolean",
              "color": "builtin:nodes/rgb", "vector": "builtin:nodes/vector"}       # (the constant node for a kind of socket)
 
 
@@ -1207,7 +1248,7 @@ def socket_kind(graph, nid, socket):
 
 
 # -- the shape of a socket (Blender's): a circle holds one value (0-D), a diamond a value for every pixel (a field) -------------
-SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector", "menu")      # builtin:nodes/<these> give one value
+SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector", "menu", "curve")      # builtin:nodes/<these> give one value
 
 
 def output_shape(graph, nid, out=""):
@@ -1282,6 +1323,10 @@ def constant_params(ref, value):
         return {"value": int(round(float(value)))}
     if name == "boolean" and (nums or isinstance(value, bool)):
         return {"value": bool(value)}
+    if name == "menu" and isinstance(value, str):
+        return {"choice": value}
+    if name == "curve" and isinstance(value, (list, tuple)):
+        return {"curve": copy.deepcopy(list(value))}
     if name == "rgb" and vec:
         return {"color": [float(x) for x in value[:3]] + [float(value[3]) if len(value) > 3 else 1.0]}
     if name == "vector" and vec:
@@ -1331,11 +1376,19 @@ def connect(graph, src, dst, socket, out=None):
             out = outputs(nodes[src])[0][0]
         if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not gives_vector(nodes[src]):
             raise GraphError(tr("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點"))
-        if p is not None and is_drawn(nodes[dst]) and \
+        if is_curve_constant(nodes[src]):                 # (a curve goes into a curve socket and nowhere else)
+            if p is None or p.type != "curve":
+                raise GraphError(tr("曲線只能接到曲線的插槽"))
+        elif p is not None and is_drawn(nodes[dst]) and \
                 p.type not in fx.SOURCE_TYPES + CONTROL_TYPES + (VECTOR_TYPES if is_vecop(nodes[dst]) else ()):
             raise GraphError(tr("這個參數只能接效果自己的參數（參數輸入節點）"))
-        if p is not None and p.type not in fx.SOURCE_TYPES + CONTROL_TYPES + VECTOR_TYPES:
+        elif p is not None and p.type not in fx.SOURCE_TYPES + CONTROL_TYPES + VECTOR_TYPES:
             raise GraphError(tr("這個參數只能接效果自己的參數（參數輸入節點）"))
+        if is_menu_constant(nodes[src]) and p is not None and p.type == "menu":     # (its options are the first menu's: another menu with other options is refused)
+            rest = {**graph, "links": [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]}
+            items = menu_items(rest, src)
+            if items and items != list(p.items):
+                raise GraphError(tr("這個選單的選項和它第一個接的選單不一樣"))
     if src == dst or reaches(graph, dst, src):
         raise GraphError(tr("節點不能連成迴圈"))
     link = {"from": src, "to": dst, "socket": socket}
@@ -2111,6 +2164,14 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
             todo += [f[0] for f in feeds_of.get(n, ())]
     for (to, sock), f in list(feed.items()):
         p = param_of(graph, to, sock) if sock.startswith(PARAM) else None
+        if p is not None and p.type == "curve" and is_curve_constant(nodes[f[0]]):     # (a curve constant: its curve is the parameter's, not a picture)
+            del feed[(to, sock)]
+            if to in reach:
+                key, src_key = param_key(to, p.name), param_key(f[0], "curve")
+                if _given is not None:
+                    _given.setdefault(key, params.get(key, _MISSING))
+                params[key] = copy.deepcopy(params.get(src_key, fx.for_node(nodes[f[0]]).params[0].default))
+            continue
         drawn = nodes[to]["type"] == SOURCE and is_drawn(nodes[to])      # (a shape / text node: its fields are read once)
         if p is not None and (p.type in CONTROL_TYPES + VECTOR_TYPES or (drawn and p.type in fx.SOURCE_TYPES)):
             del feed[(to, sock)]                              # (read once, a number: the picture itself is not drawn for it)
@@ -2163,7 +2224,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     def values(n, d):
         got = settings.get(n)
         if got is None:
-            got = settings[n] = {p.name: fx.uniform_value(p, ctrl[(n, p.name)] if (n, p.name) in ctrl else
+            got = settings[n] = {p.name: fx.uniform_value(menu_constant_param(graph, n, p), ctrl[(n, p.name)] if (n, p.name) in ctrl else
                                                           params.get(expose_key(bound[(n, PARAM + p.name)]))
                                                           if (n, PARAM + p.name) in bound else params.get(param_key(n, p.name)), t)
                                  for p in d.params}

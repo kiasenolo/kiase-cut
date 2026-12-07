@@ -200,7 +200,7 @@ DEMOS = {
 }
 
 
-CONSTANTS = ("boolean", "rgb", "integer", "integer_vector", "menu", "value", "vector", "image_info", "coordinate", "time", "blackbody")
+CONSTANTS = ("boolean", "rgb", "curve", "integer", "integer_vector", "menu", "value", "vector", "image_info", "coordinate", "time", "blackbody")
 
 
 def is_generator(ref, d):

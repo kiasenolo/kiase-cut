@@ -316,8 +316,8 @@ def _num(text):
 
 
 DATA_UNIT = 15                    # the texture unit of a filter's @data (its @input pictures are at 8 and up)
-SOCKET_TYPES = ("image", "float", "int", "bool", "vector", "color", "menu")       # what a socket can carry (@socket)
-SOCKET_LABELS = {"image": "圖像", "float": "數值", "int": "整數", "bool": "布林", "vector": "向量", "color": "顏色", "menu": "選單"}
+SOCKET_TYPES = ("image", "float", "int", "bool", "vector", "color", "menu", "curve")       # what a socket can carry (@socket)
+SOCKET_LABELS = {"image": "圖像", "float": "數值", "int": "整數", "bool": "布林", "vector": "向量", "color": "顏色", "menu": "選單", "curve": "曲線"}
 
 
 def parse(text, ref, fallback_name="濾鏡"):

@@ -195,6 +195,12 @@ class NodeItem(QGraphicsItem):
         """A choice of menu q as shown (a Menu Switch's own 選單 lists the user's names)."""
         if ng.is_dynamic(self.node) and q.name == "choice":
             return choice
+        if ng.is_menu_constant(self.node) and q.name == "choice" and ng.menu_items(self.editor.graph, self.nid):      # (options borrowed from the first menu it is linked into: said as that node says them)
+            graph = self.editor.graph
+            link = next((l for l in graph["links"] if l["from"] == self.nid and l["socket"].startswith(ng.PARAM)
+                         and (graph["nodes"].get(l["to"]) or {}).get("type") == ng.FILTER), None)
+            if link is not None:
+                return fx.words(ng.node_def(graph["nodes"][link["to"]]), choice)
         return self.say(choice)
 
     def lines(self):
@@ -322,7 +328,7 @@ class NodeItem(QGraphicsItem):
                         add("param", p.label, socket(p), p, shown=self.say(p.label))
             paired = set(d.input_param.values())
             for p in (q for q in d.params if q.panel is None and shown(q.name) and q.name not in paired):
-                add("param", p.label, socket(p), p, shown=self.say(p.label))
+                add("param", p.label, socket(p), ng.menu_constant_param(self.editor.graph, self.nid, p), shown=self.say(p.label))
             for name, closed in d.panels:
                 opened = self.editor.panel_opened(self.nid, name, not closed)
                 add("panel", name, panel=opened, shown=self.say(name))

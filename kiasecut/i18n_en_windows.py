@@ -317,6 +317,8 @@ TEXTS = {
     "「聲音來源」節點的插槽只能接「聲音來源」種類的效果參數（參數輸入節點）": "A \"sound source\" node's socket only takes an effect parameter of the \"sound source\" kind (parameter input node)",
     "字串只能接到文字節點的「文字」，字體只能接到「字體」": "A string only connects to a text node's \"Text\", and a font only to \"Font\"",
     "參數的種類和這個插槽不一樣": "The parameter's kind differs from this socket's",
+    "曲線只能接到曲線的插槽": "A curve connects only to curve sockets",
+    "這個選單的選項和它第一個接的選單不一樣": "This menu's options differ from those of the first menu it is connected to",
     "這個參數只能接效果自己的參數（參數輸入節點）": "This parameter only takes the effect's own parameters (parameter input node)",
     "節點不能連成迴圈": "Nodes cannot be connected in a loop",
     "聲音線只能從「聲音來源」接到分析節點的「聲音」（可以經過繞線點）": "A sound wire only goes from a \"sound source\" to an analysis node's \"Sound\" (it may pass through reroutes)",

@@ -313,7 +313,7 @@ The exception is what KIASENOLO drew by hand: the logo and the pictures for the 
 They are © 2026 KIASENOLO under CC BY 4.0 (`LICENSES/CC-BY-4.0.txt`): use, change and share them,
 also commercially, with credit to "KIASENOLO". `REUSE.toml` says it for each file.
 
-The start-up pictures in `images/boot-up/` are separately licensed under CC BY-NC 4.0
+The start-up pictures in `images/boot-up/` (and their scaled copies in `images/boot-up/small/`) are separately licensed under CC BY-NC 4.0
 (`LICENSES/CC-BY-NC-4.0.txt`): they may be shared and adapted for non-commercial purposes with
 attribution. Pictures 01, 03, 04, and 05 are © 2026 KIASENOLO; picture 02 was composed by
 KIASENOLO and includes artwork by [spidermonkey20000](https://www.instagram.com/spidermonkey20000),

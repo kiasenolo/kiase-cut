@@ -25,8 +25,8 @@ KiaseCut 本身是 GPL-3.0-or-later（見 `LICENSE`）。這份清單列出打�
 | GenRyu Font (源流明體; only its letters drawn into the start-up pictures, not shipped as a font file) | ButTaiwan, from Adobe's Source Han Serif | OFL-1.1 | `LICENSES/third-party/GenRyu-LICENSE.txt` |
 | GenSeki Font (源石明體; not used yet, listed in the README) | ButTaiwan, from Adobe's Source Han Serif | OFL-1.1 | `LICENSES/third-party/GenSeki-LICENSE.txt` |
 | KiaseCut's hand-drawn logo, icons, demo pictures | — | CC-BY-4.0, © 2026 KIASENOLO | `LICENSES/CC-BY-4.0.txt` |
-| Start-up pictures (`images/boot-up/01.png`, `03.png`–`05.png`) | KIASENOLO | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
-| Start-up picture (`images/boot-up/02.png`) | KIASENOLO (composition); spidermonkey20000 (artwork, used with permission) | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
+| Start-up pictures (`images/boot-up/01.png`, `03.png`–`05.png`, and their scaled copies in `images/boot-up/small/`) | KIASENOLO | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
+| Start-up picture (`images/boot-up/02.png` and its scaled copy in `images/boot-up/small/`) | KIASENOLO (composition); spidermonkey20000 (artwork, used with permission) | CC-BY-NC-4.0 | `LICENSES/CC-BY-NC-4.0.txt` |
 
 ### Hack Nerd Font's icons 字型裡的圖示
 

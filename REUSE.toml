@@ -13,11 +13,12 @@ SPDX-FileCopyrightText = "2026 KIASENOLO"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
-path = ["images/boot-up/01.png", "images/boot-up/03.png", "images/boot-up/04.png", "images/boot-up/05.png"]
+path = ["images/boot-up/01.png", "images/boot-up/03.png", "images/boot-up/04.png", "images/boot-up/05.png",
+        "images/boot-up/small/01.png", "images/boot-up/small/03.png", "images/boot-up/small/04.png", "images/boot-up/small/05.png"]
 SPDX-FileCopyrightText = "2026 KIASENOLO"
 SPDX-License-Identifier = "CC-BY-NC-4.0"
 
 [[annotations]]
-path = "images/boot-up/02.png"
+path = ["images/boot-up/02.png", "images/boot-up/small/02.png"]
 SPDX-FileCopyrightText = "2026 KIASENOLO (composition); spidermonkey20000 (artwork)"
 SPDX-License-Identifier = "CC-BY-NC-4.0"

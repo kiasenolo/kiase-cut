@@ -9,11 +9,12 @@ the command line) it does nothing."""
 import math
 import os
 import random
+import time
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QImageReader, QPainter, QPainterPath,
                            QPixmap, QTransform)
-from PySide6.QtWidgets import QApplication, QSplashScreen
+from PySide6.QtWidgets import QApplication, QWidget
 
 from .. import __version__, commitid
 
@@ -44,10 +45,22 @@ def pictures(folder=PICTURES):
     return [os.path.join(folder, n) for n in names if n.lower().endswith(KINDS)]
 
 
+SMALL_FOLDER = "small"                       # the same pictures at SMALL_W x SMALL_H: decoding them takes a tenth of the time
+SMALL_W, SMALL_H = 1886, 752
+
+
+def smaller(path, size):
+    """The scaled copy of path (images/boot-up/small/) when it is not smaller than size, else path."""
+    copy = os.path.join(os.path.dirname(path), SMALL_FOLDER, os.path.basename(path))
+    if size.width() <= SMALL_W and size.height() <= SMALL_H and os.path.isfile(copy):
+        return copy
+    return path
+
+
 def load_picture(paths, size):
-    """One of paths, picked at random, scaled to size; a null image when none can be read."""
+    """One of paths, picked at random, scaled to size; a null image when none can be read. Only the picked one is read."""
     for path in random.sample(paths, len(paths)):
-        reader = QImageReader(path)
+        reader = QImageReader(smaller(path, size))
         reader.setAutoTransform(True)
         image = reader.read()
         if not image.isNull():
@@ -61,7 +74,10 @@ def _family():
     return names[0] if names else "monospace"
 
 
-class Splash(QSplashScreen):
+class Splash(QWidget):
+    """A plain widget with the splash-screen window flag, not a QSplashScreen: QSplashScreen.show() holds the program
+    for a second before anything is on the screen (Qt 6.12, every platform plugin), a widget shows at once."""
+
     def __init__(self, ratio=1.0):
         ratio = max(1.0, ratio)
         pixels = QSize(round(SIZE.width() * ratio), round(SIZE.height() * ratio))
@@ -70,9 +86,14 @@ class Splash(QSplashScreen):
         if self.plain:
             image = QImage(pixels, QImage.Format_RGB32)
             image.fill(QColor("black"))
-        pixmap = QPixmap.fromImage(image)
-        pixmap.setDevicePixelRatio(ratio)
-        super().__init__(pixmap)
+        self.pixmap = QPixmap.fromImage(image)
+        self.pixmap.setDevicePixelRatio(ratio)
+        super().__init__(None, Qt.SplashScreen | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, False)
+        self.setFixedSize(SIZE)
+        screen = QApplication.primaryScreen()
+        if screen:
+            self.move(screen.geometry().center() - self.rect().center())
         self.family = _family()
         commit = commitid.commit_id()
         self.version = f"{__version__}-{commit}" if commit else __version__
@@ -80,6 +101,20 @@ class Splash(QSplashScreen):
 
     def mousePressEvent(self, event):            # (a click would put it away while the program is still starting)
         event.accept()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.drawPixmap(0, 0, self.pixmap)
+        self.drawContents(painter)
+        painter.end()
+
+    def finish(self, window):
+        """Close once window is up on the screen (as QSplashScreen.finish did, for up to a second)."""
+        handle = window.windowHandle()
+        deadline = time.monotonic() + 1.0
+        while handle is not None and not handle.isExposed() and time.monotonic() < deadline:
+            QApplication.processEvents()
+        self.close()
 
     def set_status(self, percent, text):
         self.status = f"{int(percent)}% {text}"

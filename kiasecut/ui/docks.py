@@ -176,16 +176,31 @@ class GroupWidget(QWidget):
         lay.addWidget(self.bar)
         self.stack = QStackedWidget()
         lay.addWidget(self.stack, 1)
-        for k in group.panels:
-            d = panels.docks[k]
-            self.bar.addTab(d.windowTitle())
-            self.bar.setTabData(self.bar.count() - 1, k)
-            self.stack.addWidget(d)
-        self.bar.setVisible(len(group.panels) > 1)
-        self.select(group.current, quiet=True)
         self.bar.currentChanged.connect(self._tab)
         self.bar.tabMoved.connect(self._moved)
-        self.update_title()
+
+    def sync(self):
+        """The tabs and the panels as the Group has them now (the panels already here stay where they are: moving a panel's widget
+        costs, the preview and the node editor most)."""
+        want, bar = list(self.group.panels), self.bar
+        bar.blockSignals(True)
+        for i in reversed(range(bar.count())):
+            if bar.tabData(i) not in want:
+                self.stack.removeWidget(self.panels.docks[bar.tabData(i)])
+                bar.removeTab(i)
+        for pos, k in enumerate(want):
+            have = self.keys()
+            if k in have:
+                if have.index(k) != pos:
+                    bar.moveTab(have.index(k), pos)
+            else:
+                d = self.panels.docks[k]
+                bar.insertTab(pos, d.windowTitle())
+                bar.setTabData(pos, k)
+                self.stack.addWidget(d)
+        bar.blockSignals(False)
+        bar.setVisible(len(want) > 1)
+        self.select(self.group.current, quiet=True)
 
     def keys(self):
         return [self.bar.tabData(i) for i in range(self.bar.count())]
@@ -487,6 +502,7 @@ class Panels(QObject):
         self.hints = {}                       # panel -> a panel it was beside when it was closed
         self.windows = {}                     # dockmodel.Float -> FloatWindow
         self.groupw = {}                      # dockmodel.Group -> GroupWidget
+        self.splitw = {}                      # dockmodel.Split -> QSplitter
         self.drag = None                      # (keys, overlay, ghost, source) while panels are dragged
         self.drag_timer = QTimer(self, interval=150)
         self.drag_timer.timeout.connect(self._drag_alive)
@@ -563,47 +579,72 @@ class Panels(QObject):
             walk(self.root_widget)
 
     def rebuild(self):
-        """Every widget made again from the tree (the panels themselves are kept)."""
+        """The widgets brought to what the tree says. What did not change stays as it is (a panel's widget is moved only when its group
+        changes: moving the preview or the node editor costs)."""
         self.sync_sizes()
         was = self.restoring
         self.restoring = True
         self.win.setUpdatesEnabled(False)
         try:
-            for d in self.docks.values():
-                d.setParent(self.holder)
-            old, self.root_widget = self.root_widget, None
-            self.groupw = {}
-            if self.layout.root is not None:
-                self.root_widget = self._build(self.layout.root)
-                self.container.layout().addWidget(self.root_widget)
-                self.root_widget.show()
-            if old is not None:
-                old.hide()
-                self.container.layout().removeWidget(old)
-                old.setParent(None)
-                old.deleteLater()
-            live = {id(f) for f in self.layout.floats}
-            for f, w in list(self.windows.items()):
-                if id(f) not in live:
-                    del self.windows[f]
-                    w.hide()
-                    w.setParent(None)
-                    w.deleteLater()
+            root = self._reconcile(self.layout.root) if self.layout.root is not None else None
+            if root is not self.root_widget:
+                lay = self.container.layout()
+                if root is not None:
+                    lay.addWidget(root)
+                    root.show()
+                old, self.root_widget = self.root_widget, root
+                if old is not None and old is not root:
+                    lay.removeWidget(old)
             for f in self.layout.floats:
                 w = self.windows.get(f)
                 new = w is None
                 if new:
                     w = self.windows[f] = FloatWindow(self, self.win)
                     w.float = f
-                gw = GroupWidget(self, f.group, w)
-                w.set_group(gw)
-                self.groupw[f.group] = gw
+                gw = self._reconcile(f.group, w)
+                if w.gw is not gw:
+                    w.set_group(gw)
                 if new:
                     g = f.geom or self._default_geom()
                     w.resize(max(g[2], FloatWindow.MIN.width()), max(g[3], FloatWindow.MIN.height()))
                     if not wayland():
                         w.move(g[0], g[1])
                 w.show()
+            # the panels into their groups, now that the groups are where they are to be (a widget put into a parent is styled again with
+            # all its children, so a panel is moved once, into its place, not with its group on the way)
+            for gw in self.groupw.values():
+                gw.sync()
+            # the panels not in a group wait out of the way (before the widgets that held them go)
+            for k, d in self.docks.items():
+                g = self.layout.group_of(k)
+                gw = self.groupw.get(g) if g is not None else None
+                if gw is None and d.parentWidget() is not self.holder:
+                    d.setParent(self.holder)
+            live = set(self.layout.all_groups())
+            for g in [g for g in self.groupw if g not in live]:
+                gw = self.groupw.pop(g)
+                gw.hide()
+                gw.setParent(None)
+                gw.deleteLater()
+            splits = set()
+
+            def walk(n):
+                if isinstance(n, Split):
+                    splits.add(n)
+                    for c in n.children:
+                        walk(c)
+            if self.layout.root is not None:
+                walk(self.layout.root)
+            for n in [n for n in self.splitw if n not in splits]:
+                sp = self.splitw.pop(n)
+                sp.hide()
+                sp.setParent(None)
+                sp.deleteLater()
+            for f in [f for f in self.windows if f not in self.layout.floats]:
+                w = self.windows.pop(f)
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         finally:
             self.win.setUpdatesEnabled(True)
             self.restoring = was
@@ -613,19 +654,27 @@ class Panels(QObject):
         c = self.win.mapToGlobal(self.win.rect().center())
         return [c.x() - 240, c.y() - 180, 480, 360]
 
-    def _build(self, node):
+    def _reconcile(self, node, window=None):
+        """The widget for a node, the one it had if it still can be."""
         if isinstance(node, Group):
-            gw = GroupWidget(self, node)
-            self.groupw[node] = gw
+            gw = self.groupw.get(node)
+            if gw is None:
+                gw = self.groupw[node] = GroupWidget(self, node, window)
+            else:
+                gw.window_ = window
             return gw
-        sp = QSplitter(Qt.Horizontal if node.orient == H else Qt.Vertical)
-        sp.node = node
-        sp.setHandleWidth(SASH)
-        sp.setChildrenCollapsible(False)
-        for c in node.children:
-            sp.addWidget(self._build(c))
-        sp.setSizes([max(1, round(s * 100000)) for s in node.sizes])
-        sp.splitterMoved.connect(lambda *_a: self._later())
+        sp = self.splitw.get(node)
+        if sp is None:
+            sp = self.splitw[node] = QSplitter(Qt.Horizontal if node.orient == H else Qt.Vertical)
+            sp.node = node
+            sp.setHandleWidth(SASH)
+            sp.setChildrenCollapsible(False)
+            sp.splitterMoved.connect(lambda *_a: self._later())
+        kids = [self._reconcile(c) for c in node.children]
+        for i, k in enumerate(kids):
+            if i >= sp.count() or sp.widget(i) is not k:
+                sp.insertWidget(i, k)
+        sp.setSizes([max(1, round(x * 100000)) for x in node.sizes])
         return sp
 
     def _later(self):
@@ -704,13 +753,10 @@ class Panels(QObject):
             return False
         ov = DropOverlay(self.win)
         ov.setup({g: w for g, w in self.groupw.items() if w.window_ is None})
-        front = self.docks[keys[0]]
-        ghost = QLabel(self.win)
+        ghost = QLabel(" · ".join(self.docks[k].windowTitle() for k in keys[:3]) + (" …" if len(keys) > 3 else ""), self.win)
         ghost.setAttribute(Qt.WA_TransparentForMouseEvents)
-        pix = front.grab().scaledToWidth(min(260, max(80, front.width())), Qt.SmoothTransformation)
-        ghost.setPixmap(pix)
-        ghost.setFixedSize(pix.size())
-        ghost.setStyleSheet("border: 1px solid #888; background: #222;")
+        ghost.setStyleSheet("border: 1px solid #888; background: #333; color: #eee; padding: 3px 10px;")
+        ghost.adjustSize()
         ov.show()
         ov.raise_()
         ghost.show()

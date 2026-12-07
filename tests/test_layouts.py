@@ -197,6 +197,18 @@ class PanelTests(unittest.TestCase):
         QTest.mouseRelease(widget, Qt.LeftButton, Qt.NoModifier, widget.mapFromGlobal(self.win.mapToGlobal(stops[-1])))
         QTest.qWait(20)
 
+    def test_panels_that_stay_in_their_group_are_not_moved(self):
+        shown = []
+        for k in ("preview", "timeline"):
+            self.pn[k].visibilityChanged.connect(lambda on, k=k: shown.append(k))
+        self.pn.close("beats")                                           # (a tab of the inspector's group)
+        self.pn.show("beats")
+        self.pn.float_dock(self.pn["nodes"])
+        self.pn.dock_back(self.group("nodes"))
+        self.pn.drop(["assets"], self.group("inspector"), "center")      # (a tab of the library's group into the inspector's)
+        QApplication.processEvents()
+        self.assertEqual(shown, [])
+
     def test_a_group_dragged_by_its_title_goes_where_its_button_says(self):
         for zone, check in (("center", lambda: self.group("preview") is self.group("inspector")),
                             ("left", lambda: self.pn.groupw[self.group("preview")].mapTo(self.win, QPoint(0, 0)).x()

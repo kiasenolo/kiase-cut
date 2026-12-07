@@ -17,7 +17,7 @@ def target(w):
     for _ in range(4):
         if w is None:
             return None
-        if isinstance(w, QScrollBar):
+        if isinstance(w, (QScrollBar, QAbstractScrollArea)):     # (a list or view - an open combo box's drop-down too: it scrolls itself)
             return None
         if isinstance(w, (QAbstractSpinBox, QCheckBox, QComboBox, QAbstractSlider)):
             return w

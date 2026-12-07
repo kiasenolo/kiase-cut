@@ -94,7 +94,8 @@ class Thumbs(QObject):
                     return
                 except Exception:
                     pics = None
-                self._made.emit(key, pics)
+                if not self._send(key, pics):
+                    return
                 continue
             img = None
             try:
@@ -108,7 +109,16 @@ class Thumbs(QObject):
                 return
             except Exception:
                 img = None
+            if not self._send(key, img):
+                return
+
+    def _send(self, key, img):
+        """Hand a picture to the UI thread; False when this object is gone (the window closed while the thread worked)."""
+        try:
             self._made.emit(key, img)
+        except RuntimeError:
+            return False
+        return True
 
     def _keep(self, key, img):
         if key[0] == "anim":

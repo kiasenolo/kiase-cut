@@ -82,6 +82,8 @@ class ExtrapolationTests(unittest.TestCase):
     def test_a_choice_or_one_key_only_holds(self):
         self.assertEqual(curves.value({"keys": [[0, "a", 0, 0, 0, 0], [S, "b", 0, 0, 0, 0]], "extrap": "linear"}, 3 * S), "b")
         self.assertEqual(curves.value({"keys": [[S, 4.0, 0, 0, 0, 0]], "extrap": "loop"}, 5 * S), 4.0)
+        for mode in ("loop", "pingpong", "linear"):                            # (two keys on one frame: was a ZeroDivisionError)
+            self.assertEqual(curves.value({"keys": [[S, 1.0, 0, 0, 0, 0], [S, 2.0, 0, 0, 0, 0]], "extrap": mode}, 5 * S), 2.0)
 
     def test_the_extrapolation_is_set_cleared_and_kept_by_edits(self):
         p = project.new()

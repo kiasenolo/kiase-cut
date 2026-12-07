@@ -202,6 +202,7 @@ def text_node(clip, group, t):
 
 class Box:
     """A clip's outline on the canvas at one time (canvas px, y down)."""
+    locked = followed = False           # (set by the preview's boxes(); a Box made elsewhere - moved(), a nested find - is neither)
 
     def __init__(self, c, W, H, t, shift=(0.0, 0.0)):
         tf = project.placed_tf(c, t, W, H)                  # (中心點 / 錨點 in half-canvas units)
@@ -299,7 +300,9 @@ class Box:
 
     def moved(self, c):
         """This box for c: its clip with the values being dragged."""
-        return Box(c, self.W, self.H, self.t, (self.ox, self.oy))
+        out = Box(c, self.W, self.H, self.t, (self.ox, self.oy))
+        out.locked, out.followed = self.locked, self.followed
+        return out
 
     def rot_handle(self, k):
         """Canvas point of the rotation handle (above the top edge; k = canvas px per screen px)."""
@@ -403,7 +406,9 @@ class GroupBox(Box):
 
     def moved(self, c):
         """(Its clips stay where they are in it: only the group's own transform changes.)"""
-        return GroupBox(c, self.W, self.H, self.t, self.kids, (self.ox, self.oy))
+        out = GroupBox(c, self.W, self.H, self.t, self.kids, (self.ox, self.oy))
+        out.locked, out.followed = self.locked, self.followed
+        return out
 
     def corners(self, dx=0.0, dy=0.0):
         l, r, t, b = self._box

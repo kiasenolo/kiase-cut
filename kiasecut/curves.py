@@ -66,6 +66,8 @@ def _extrapolate(keys, t, mode):
     numbers: it holds)."""
     first, last = keys[0][0], keys[-1][0]
     span = last - first
+    if span <= 0:                        # (keys all at one time - two keys stacked on a frame: nothing to repeat, it holds)
+        return t, None
     if mode == "loop":
         return first + (t - first) % span, None
     if mode == "pingpong":

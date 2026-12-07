@@ -4226,10 +4226,10 @@ class MainWindow(QMainWindow):
         if not self.ensure_project():
             return
         made = []
-        for paths, color, look in items:
+        for paths, color, paint in items:
             params, centre = assets.path_params(paths, color)
-            if look:                                     # (a vector layer's own paint)
-                params = assets.normalize(dict(params, **look))
+            if paint:                                    # (a vector layer's own paint)
+                params = assets.normalize(dict(params, **paint))
             path = self.store_asset(params)
             if path:
                 made.append((params, centre, path))
@@ -7958,8 +7958,7 @@ class MainWindow(QMainWindow):
             if was and self.proj:                  # clips that use Library files follow it
                 library.retarget(self.proj, was, new_, True)
                 self.paths_changed([(was, new_, True)], "變更 Library 位置")
-            new = new_
-            self.statusBar().showMessage(tr("Library 已改為 {new}").format(new=new), 5000)
+            self.statusBar().showMessage(tr("Library 已改為 {new}").format(new=new_), 5000)
 
         def failed(msg):
             if prog is not None:

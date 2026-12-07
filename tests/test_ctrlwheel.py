@@ -57,6 +57,12 @@ class CtrlWheelTests(unittest.TestCase):
         spin(self.dbl, 240)
         self.assertEqual(self.dbl.value(), 10)
 
+    def test_an_open_drop_down_list_is_not_a_value_widget(self):
+        self.combo.showPopup()
+        APP.processEvents()
+        self.assertIsNone(ctrlwheel.target(self.combo.view().viewport()))     # (it scrolls itself: was taken for the combo box)
+        self.combo.hidePopup()
+
     def test_without_ctrl_the_wheel_edits_nothing(self):
         spin(self.inspect, 120, Qt.NoModifier)
         self.assertEqual(self.inspect.value(), 0)

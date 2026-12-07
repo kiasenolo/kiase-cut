@@ -881,6 +881,8 @@ def inline_vfx(comps, p):
     own: a compound kept for another project cannot count on this project's nodes."""
     nodes = p.get("vfx_nodes") or {}
 
+    from . import vfxtree
+
     def visit(tracks):
         for t in tracks:
             for c in t["clips"]:
@@ -889,6 +891,7 @@ def inline_vfx(comps, p):
                     if m is not None:
                         e["graph"], e["sources"] = copy.deepcopy(m["graph"]), copy.deepcopy(m.get("sources") or {})
                     e.pop("vfx", None)
+                    vfxtree.restore(p, e)                 # (a group node comes with its members: the file holds the VFX Node it points at)
                 if is_group(c) and "tracks" in c and "compound_id" not in c:
                     visit(c["tracks"])
     for comp in comps.values():

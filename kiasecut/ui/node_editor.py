@@ -2481,6 +2481,7 @@ class NodeEditor(QWidget):
     tabRequested = Signal(str)                              # tab key: show that graph (the main window selects a clip that has it)
     tabAddRequested = Signal()                              # the + beside the tabs
     tabRenameRequested = Signal(str)                        # tab key of a VFX Node: rename it
+    renameVfxRequested = Signal(str)                        # VFX Node id: rename the data-block a group node points at (for every user)
     singleUserRequested = Signal(str, str)                  # effect id, group node id: 設為獨立 - the group node gets a copy of its VFX Node
     unshareRequested = Signal(str)                          # effect id: this clip's use of a VFX Node becomes a copy of its own
     paramEdited = Signal(str, str, object)                  # effect id, "<node>.<parameter>", value
@@ -3760,6 +3761,8 @@ class NodeEditor(QWidget):
             acts.append((tr("重新命名…") + "\tF2", lambda: self.rename_node(one)))
         if kinds == {ng.GROUP} and one is not None:
             acts.append((tr("進入群組") + "\tTab", lambda: self.enter(one)))
+        if one is not None and nodes[one].get("type") == ng.GROUP and nodes[one].get("vfx") in self.vfx_trees:
+            acts.append((tr("重新命名 VFX Node…"), lambda: self.renameVfxRequested.emit(nodes[one]["vfx"])))
         shared = [i for i in ids if nodes[i].get("type") == ng.GROUP and nodes[i].get("vfx") and self.vfx_users.get(nodes[i]["vfx"], 0) > 1]
         if shared:                                          # (Blender's Make Single User: this node gets a copy of the VFX Node)
             acts.append((tr("設為獨立（不再共用）"), lambda: [self.singleUserRequested.emit(self.eid, i) for i in shared]))

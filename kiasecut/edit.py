@@ -46,12 +46,15 @@ class History:
         starting "drag:" names one drag, whose edits share a step however long it takes."""
         before = self.snap()                           # shared compounds stored once
         TOUCHED.clear()
+        ROOTS.append(self.proj)
         try:
             result = fn(self.proj, *args, **kw)
             project.sync_vfx(self.proj, TOUCHED)
         except Exception:
             self._restore(before)              # never leave a half-applied edit behind
             raise
+        finally:
+            ROOTS.pop()
         now = time.monotonic()
         last = self.undo_stack[-1] if self.undo_stack else None
         held = isinstance(merge, str) and merge.startswith("drag:")
@@ -1070,6 +1073,15 @@ EASINGS = {                        # CSS-style cubic-bezier control x positions
     "ease_out": (0.0, 0.58),
     "ease_in_out": (0.42, 0.58),
 }
+
+
+ROOTS = []                        # the project an edit of History.do runs on (what edits get as `proj` may be the open compound)
+
+
+def _root(proj):
+    """The project itself, for what lives in it (the VFX Nodes): `proj` is the open compound's content when a compound is
+    being edited, but History.do knows the project."""
+    return ROOTS[-1] if ROOTS else proj
 
 
 TOUCHED = []                      # the effects an edit went through (History.do hands those that use a VFX Node to the node)
@@ -2896,7 +2908,7 @@ def group_graph_nodes(proj, clip_id, effect_id, ids, label=None):
         gid = nodegraph.make_group(g, ids, label)
     except nodegraph.GraphError as exc:
         raise EditError(str(exc)) from exc
-    vfxtree.bind(proj, e, e["params"], gid, label)               # (the group is a VFX Node: its members are the tree's)
+    vfxtree.bind(_root(proj), e, e["params"], gid, label)               # (the group is a VFX Node: its members are the tree's)
     return gid
 
 
@@ -3073,6 +3085,7 @@ def new_vfx_node(proj, name=None, graph=None, sources=None, params=None):
     nodes[vid] = {"id": vid, "name": (name or "").strip() or f"VFX Node {len(nodes) + 1}",
                   "graph": graph if graph is not None else nodegraph.new_graph(), "sources": sources if sources is not None else {}}
     nodes[vid]["params"] = copy.deepcopy(params) if params is not None else nodegraph.default_params(nodes[vid]["graph"])
+    vfxtree.adopt_effect(proj, nodes[vid])               # (group nodes of a preset meet this project's VFX Nodes)
     return vid
 
 
@@ -3163,7 +3176,14 @@ def rename_vfx_node(proj, vid, name):
     name = (name or "").strip()
     if not name:
         raise EditError(tr("名字不能是空的"))
-    _vfx(proj, vid)["name"] = name
+    m = _vfx(proj, vid)
+    was, m["name"] = m["name"], name
+    if vfxtree.is_tree(m):                               # (the group nodes that still carry its name follow it)
+        graphs = [owner["graph"] for owner, _ps in vfxtree._holders(proj)] + [r["graph"] for r in proj["vfx_nodes"].values() if vfxtree.is_tree(r)]
+        for g in graphs:
+            for n in g["nodes"].values():
+                if vfxtree.is_bound(n) and n["vfx"] == vid and n.get("label") == was:
+                    n["label"] = name
 
 
 def delete_vfx_node(proj, vid):
@@ -3347,7 +3367,7 @@ def duplicate_graph_nodes(proj, clip_id, effect_id, ids, dx=40.0, dy=40.0):
             e["params"][new + k[len(old):]] = copy.deepcopy(e["params"][k])
         if old in (e.get("sources") or {}):
             e["sources"][new] = copy.deepcopy(e["sources"][old])
-    _fill_instances(proj, e, made, {old: vfxtree.instance_values(proj, e, old) for old in made})
+    _fill_instances(_root(proj), e, made, {old: vfxtree.instance_values(_root(proj), e, old) for old in made})
     return list(made.values())
 
 
@@ -3369,7 +3389,7 @@ def paste_graph_nodes(proj, clip_id, effect_id, data, x=0.0, y=0.0, group=None):
         if n["type"] == nodegraph.FILTER:
             fx.get(n["ref"])
     here = group if (g["nodes"].get(group) or {}).get("type") == nodegraph.GROUP else None
-    data = _adopt_trees(proj, e, g, data, here)
+    data = _adopt_trees(_root(proj), e, g, data, here)
     made = nodegraph.paste(g, data, x, y, here)
     for old, new in made.items():
         for k, v in data["params"].items():
@@ -3377,7 +3397,7 @@ def paste_graph_nodes(proj, clip_id, effect_id, data, x=0.0, y=0.0, group=None):
                 e["params"][new + k[len(old):]] = copy.deepcopy(v)
         if old in data["sources"]:
             e.setdefault("sources", {})[new] = copy.deepcopy(data["sources"][old])
-    _fill_instances(proj, e, made, data.get("values") or {})
+    _fill_instances(_root(proj), e, made, data.get("values") or {})
     return list(made.values())
 
 
@@ -3402,7 +3422,7 @@ def pack_graph_nodes(proj, clip_id, effect_id, ids):
     too) and the values of their own the instances have: pasting makes them users of the same trees."""
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
-    return _pack_with_trees(proj, e, g, ids)
+    return _pack_with_trees(_root(proj), e, g, ids)
 
 
 def _pack_with_trees(proj, e, g, ids):
@@ -3411,16 +3431,17 @@ def _pack_with_trees(proj, e, g, ids):
 
 def add_vfx_group(proj, clip_id, effect_id, vid, x=0.0, y=0.0, group=None):
     """A group node that uses VFX Node vid (one more user of it), in a node effect. Returns its id."""
+    root = _root(proj)
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
-    rec = vfxtree.tree_of(proj, vid)
+    rec = vfxtree.tree_of(root, vid)
     if rec is None:
         raise EditError(tr("找不到這個 VFX Node"))
     level = group if (g["nodes"].get(group) or {}).get("type") == nodegraph.GROUP else None
-    _check_cycle(proj, g, level, vid)
+    _check_cycle(root, g, level, vid)
     node = {"type": nodegraph.GROUP, "label": rec["name"], "vfx": vid, "inputs": [], "outputs": [], **({"group": level} if level else {})}
     gid = nodegraph.add_node(g, node, x, y, base="group")
-    vfxtree.materialise(proj, e, [e["params"]], gid)
+    vfxtree.materialise(root, e, [e["params"]], gid)
     return gid
 
 
@@ -3432,16 +3453,17 @@ def group_users(proj, vid):
 def single_user_group(proj, clip_id, effect_id, gid):
     """設為獨立: this group node gets a copy of its VFX Node (a new id, name ".001"), the other users keep the original. Nested
     VFX Nodes stay shared, as in Blender. Returns the new id."""
+    root = _root(proj)
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
     node = g["nodes"].get(gid)
-    if node is None or not vfxtree.is_bound(node) or vfxtree.tree_of(proj, node["vfx"]) is None:
+    if node is None or not vfxtree.is_bound(node) or vfxtree.tree_of(root, node["vfx"]) is None:
         raise EditError(tr("這不是 VFX Node 群組"))
     old = node["vfx"]
-    new = vfxtree.copy_tree(proj, old)
+    new = vfxtree.copy_tree(root, old)
     node["vfx"] = new
-    if node.get("label") == proj["vfx_nodes"][old]["name"]:
-        node["label"] = proj["vfx_nodes"][new]["name"]
+    if node.get("label") == root["vfx_nodes"][old]["name"]:
+        node["label"] = root["vfx_nodes"][new]["name"]
     return new
 
 
@@ -3574,6 +3596,7 @@ def put_effect(proj, clip_id, what, index=None):
     e = fx.new_effect(what, new_effect_id()) if isinstance(what, str) else dict(copy.deepcopy(what), id=new_effect_id())
     es = c.setdefault("effects", [])
     es.insert(len(es) if index is None else max(0, min(index, len(es))), e)
+    vfxtree.adopt_effect(_root(proj), e)                        # (group nodes in it meet this project's VFX Nodes)
     return e
 
 

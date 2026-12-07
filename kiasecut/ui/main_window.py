@@ -653,6 +653,7 @@ class MainWindow(QMainWindow):
         ef.vfxSaveRequested.connect(self.save_effect_as_vfx)
         ef.addRequested.connect(lambda ids, ref: self.add_effects_to(ids, [ref]))
         ef.vfxRequested.connect(self.add_vfx_to)
+        nd.renameVfxRequested.connect(self.rename_vfx)
         nd.singleUserRequested.connect(lambda eid, gid: self.node_clip() and self.apply(
             "設為獨立", lambda lvl: edit.single_user_group(lvl, self.node_clip(), eid, gid)))
         nd.unshareRequested.connect(lambda eid: self.node_clip() and self.apply(

@@ -81,6 +81,34 @@ class Conversion(unittest.TestCase):
         self.assertEqual(q["vfx_nodes"], {})
 
 
+class OldProjectFixture(unittest.TestCase):
+    """A project as version 9 saved it - a per-effect group, a shared VFX Node, a preset - opens as version 10."""
+
+    def test_the_whole_old_project_converts(self):
+        import tempfile
+        from kiasecut import userlib
+        p = proj()
+        e1, g1, a1 = old_form(p, "c1")                                       # (a per-effect group)
+        e2, g2, a2 = old_form(p, "c2")
+        shared = edit.vfx_from_effect(p, "c2", e2["id"], "共用")                # (a shared VFX Node with a group inside)
+        use = edit.add_vfx_effect(p, "c1", shared)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "p")
+            old = userlib.save_preset(folder, "舊", [{**e1, "graph": copy.deepcopy(e1["graph"])}])   # (a preset with the old group)
+            q = project.normalize(json.loads(json.dumps(project.detached(p))))
+            self.assertEqual(q["version"], project.VERSION)
+            names = sorted(m["name"] for m in q["vfx_nodes"].values())
+            self.assertEqual(names, ["共用", "舊群組", "舊群組"])                      # (c1's group, and the shared node's)
+            e = edit.find(q, "c1")[1]["effects"][0]
+            self.assertIsNone(ng.check(e["graph"]))
+            self.assertEqual(sorted(vfxtree.users(q).values()), [1, 2])               # (the shared VFX Node has two uses)
+            r = proj()
+            put = edit.put_effect(r, "c1", userlib.load_preset(old)[0])
+            node = next(n for n in put["graph"]["nodes"].values() if n["type"] == "group")
+            self.assertTrue(r["vfx_nodes"][node["vfx"]]["group"])
+            self.assertEqual(r["vfx_nodes"][node["vfx"]]["name"], "舊群組")
+
+
 class Sharing(unittest.TestCase):
     def setUp(self):
         self.p = proj()
@@ -167,6 +195,14 @@ class Sharing(unittest.TestCase):
         self.assertEqual(vfxtree.users(self.p), {})
         self.assertIn(self.vid, self.p["vfx_nodes"])                                         # (the data-block stays in the list)
 
+    def test_renaming_the_vfx_node_renames_the_group_nodes_that_carry_its_name(self):
+        g2 = self.copy_group()
+        self.h.do("label", edit.rename_graph_node, "c1", self.eid, g2, "我的")           # (a node label of its own stays)
+        self.h.do("name", edit.rename_vfx_node, self.vid, "新名")
+        nodes = self.eff()["graph"]["nodes"]
+        self.assertEqual((nodes[self.gid]["label"], nodes[g2]["label"]), ("新名", "我的"))
+        self.assertEqual(self.p["vfx_nodes"][self.vid]["name"], "新名")
+
     def test_a_tree_cannot_hold_itself(self):
         self.h.do("in", edit.add_graph_node, "c1", self.eid, {**MATH, "group": self.gid}, 150, 0)
         with self.assertRaises(edit.EditError):
@@ -213,6 +249,71 @@ class Sharing(unittest.TestCase):
         third = edit.paste_graph_nodes(q, "c1", qe["id"], pack, 0, 0)
         self.assertNotEqual(qe["graph"]["nodes"][third[0]]["vfx"], self.vid)                # (another content: another tree)
         self.assertEqual(len(q["vfx_nodes"]), 2)
+
+
+class Library(unittest.TestCase):
+    """What the Library keeps (.kccomp, .kcfx) holds the trees its group nodes point at; loading merges them by content."""
+
+    def setUp(self):
+        import tempfile
+        from kiasecut import userlib
+        self.userlib = userlib
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = os.path.realpath(self.tmp.name)
+        userlib.ensure_layout(self.root)
+        self.p = proj()
+        self.h = edit.History(self.p)
+        self.e, self.gid, self.a = effect_with_group(self.p, self.h)
+        self.vid = self.e["graph"]["nodes"][self.gid]["vfx"]
+
+    def test_an_effect_preset_carries_the_group_and_loading_it_merges_by_content(self):
+        folder = self.userlib.category_dir(self.root, "presets")
+        path = self.userlib.save_preset(folder, "群組", [self.e], self.root)
+        q = proj()
+        e = self.userlib.load_preset(path)[0]
+        put = edit.put_effect(q, "c1", e)
+        node = next(n for n in put["graph"]["nodes"].values() if n["type"] == "group")
+        self.assertEqual(q["vfx_nodes"][node["vfx"]]["name"], "G")                      # (the project lacked it: made)
+        again = edit.put_effect(q, "c2", self.userlib.load_preset(path)[0])
+        self.assertEqual(len(q["vfx_nodes"]), 1)                                       # (the same tree: one data-block, two users)
+        self.assertEqual(vfxtree.users(q), {node["vfx"]: 2})
+        # a project that has an id with other content gets the preset's tree under a new id
+        r = proj()
+        r["vfx_nodes"]["vn1"] = {"id": "vn1", "name": "別的", "group": True, "graph": {"nodes": {}, "links": []},
+                                 "sources": {}, "params": {}, "inputs": [], "outputs": []}
+        put = edit.put_effect(r, "c1", self.userlib.load_preset(path)[0])
+        node = next(n for n in put["graph"]["nodes"].values() if n["type"] == "group")
+        self.assertNotEqual(node["vfx"], "vn1")
+        self.assertEqual(r["vfx_nodes"]["vn1"]["name"], "別的")
+        self.assertEqual(len(r["vfx_nodes"]), 2)
+
+    def test_a_compound_saved_to_the_library_keeps_its_groups(self):
+        from kiasecut import project as pj
+        kid = edit.make_compound(self.p, self.p, ["c1"])["compound_id"]
+        folder = self.userlib.category_dir(self.root, "compounds")
+        path = self.userlib.save_compound(self.root, folder, "含群組", self.p, kid)
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+        eff = [e for comp in raw["compounds"].values() for t in comp["tracks"] for c in t["clips"] for e in c.get("effects") or []]
+        graph = next(e["graph"] for e in eff if e.get("graph"))
+        self.assertTrue(any(i.endswith(self.a) for i in graph["nodes"]))              # (the file holds the members too)
+        q = proj()
+        k2 = edit.add_library_compound(q, self.userlib.load_compound(path))
+        self.assertEqual(list(q["vfx_nodes"]), [self.vid])
+        self.assertIsNone(ng.check(next(e["graph"] for c in pj.walk_clips(q["compounds"][k2]["tracks"]) for e in c.get("effects") or [] if e.get("graph"))))
+        again = json.loads(pj.dumps(q))                                                # (and it saves as pointers)
+        self.assertEqual(list(again["vfx_nodes"]), [self.vid])
+
+    def test_a_vfx_node_effect_preset_with_a_group_inside_becomes_a_vfx_node(self):
+        e = edit.add_effect(self.p, "c2", fx.GRAPH)
+        gid = self.e["graph"]["nodes"]
+        q = proj()
+        vid = edit.new_vfx_node(q, "外", copy.deepcopy(self.e["graph"]), {}, copy.deepcopy(self.e["params"]))
+        (tid,) = [k for k, m in q["vfx_nodes"].items() if m.get("group")]
+        self.assertEqual(vfxtree.users(q), {tid: 1})                                   # (the record's group points at a tree made of it)
+        self.assertEqual(q["vfx_nodes"][tid]["name"], "G")
+        self.assertNotEqual(tid, vid)
 
 
 if __name__ == "__main__":

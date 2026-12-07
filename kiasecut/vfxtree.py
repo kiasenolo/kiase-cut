@@ -185,8 +185,9 @@ def _shared_params(rec):
 
 
 def same(rec, ex):
+    mine = _shared_params(rec)
     return (rec["graph"] == ex["graph"] and (rec.get("sources") or {}) == ex["sources"] and rec.get("inputs") == ex["inputs"]
-            and rec.get("outputs") == ex["outputs"] and _shared_params(rec) == ex["params"])
+            and rec.get("outputs") == ex["outputs"] and all(mine[k] == v for k, v in ex["params"].items() if k in mine))
 
 
 def _write(rec, ex):
@@ -442,8 +443,10 @@ def adopt(proj, owner, paramsets, gid):
     if ex is None:
         node.pop("vfx", None)
     elif rec is None:
-        rec = trees(proj)[node["vfx"]] = {"id": node["vfx"], "name": node.get("label") or tr("群組", "name"), "group": True}
+        vid = new_id(proj, node["vfx"])                      # (the id when it is free: an effect-form VFX Node may have it)
+        rec = trees(proj)[vid] = {"id": vid, "name": node.get("label") or tr("群組", "name"), "group": True}
         _write(rec, ex)
+        node["vfx"] = vid
     elif not same(rec, ex):
         vid = new_id(proj)
         trees(proj)[vid] = {"id": vid, "name": unique_name(proj, rec["name"]), "group": True}
@@ -563,3 +566,30 @@ def pack(proj, e, ids):
             if vals:
                 data["values"][i] = vals
     return data
+
+
+def adopt_effect(proj, e):
+    """Effect e (from a preset, another project, a copy) meets this project's VFX Nodes: see adopt."""
+    graph = e.get("graph")
+    if not graph or e.get("vfx"):
+        return
+    paramsets = [e.setdefault("params", {})]
+    for gid in sorted([i for i, n in graph["nodes"].items() if n.get("type") == ng.GROUP and not n.get("vfx")], key=lambda i: -depth(graph, i)):
+        bind(proj, e, paramsets[0], gid)                      # (a preset saved before groups were VFX Nodes)
+    if not bound_ids(graph):
+        return
+    for gid in sorted(bound_ids(graph), key=lambda i: depth(graph, i)):
+        if gid in graph["nodes"] and is_bound(graph["nodes"][gid]):
+            adopt(proj, e, paramsets, gid)
+
+
+def restore(proj, e):
+    """Effect e as stored (without the members of its instances), complete again: to put in a file that must hold everything
+    (a compound of the Library)."""
+    graph = e.get("graph")
+    if not graph or e.get("vfx") or not bound_ids(graph):
+        return
+    for gid in sorted(bound_ids(graph), key=lambda i: depth(graph, i)):
+        node = graph["nodes"].get(gid)
+        if node is not None and is_bound(node) and not descendants(graph, gid):
+            materialise(proj, e, [e.setdefault("params", {})], gid, node.pop("ivals", None))

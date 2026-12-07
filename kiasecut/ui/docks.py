@@ -6,7 +6,9 @@ Dragging a group's title bar, a tab (taken out of its bar) or the empty part of 
 the window: a ghost follows the pointer and the drop targets light up (DropOverlay: a cross of buttons in the group under the
 pointer - its tabs, or beside it - and one at each edge of the window, as Kdenlive's; the strip along an edge of a group or of the
 window is a target too, as Premiere's). Let go on one and the panels go there; over none, they float in a window. A floating window
-is dragged by its title bar (the system moves it, so it goes to any screen) and resized by its edges; 放回 puts it back.
+is dragged by its title bar (the system moves it, so it goes to any screen) and resized by its edges; 放回 puts it back. A tab of a
+floating window, or the empty part of its tab bar (the whole group), is dragged with Qt's drag and drop (under Wayland only that tells
+the window the pointer comes to where it is): the drop targets are up in the main window and in the other floating windows (their tabs).
 
 Panels arranges them (the built-in layouts), keeps which side panel was used last (`active`: the one whose tab was switched to, that
 was clicked in or the pointer came into; an effect's 編輯位置 / 編輯遮罩 in the 效果 panel works while it is the one in use). Every
@@ -16,8 +18,8 @@ away. A panel closed on purpose (its X, or the 視窗 menu) stays closed.
 import sys
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QMouseEvent, QPainter, QPen
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QDrag, QGuiApplication, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QTabBar,
                                QVBoxLayout, QWidget)
 
@@ -39,6 +41,7 @@ NOTES = {"compounds": N_("這個專案沒有複合片段"),
          "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段"), "keysheet": N_("選取一個片段")}
 FAMILIES = (LEFT, SIDE, WITH_TIMELINE + ("timeline",))
 SASH = 6
+MIME = "application/x-kiasecut-panels"     # what Qt's drag of panels out of a floating window carries (their keys)
 
 
 def wayland():
@@ -268,8 +271,6 @@ class GroupWidget(QWidget):
                 self.dragging = False
             self.panels.drag_event(bar, e)
             return True
-        if self.window_ is not None:
-            return False                                     # (in a floating window the tabs only change their order)
         if t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
             pos = e.position().toPoint()
             i = bar.tabAt(pos)
@@ -281,13 +282,19 @@ class GroupWidget(QWidget):
             if key is None:
                 if (here - pos).manhattanLength() > QApplication.startDragDistance():
                     self.press = None
-                    self.dragging = self.panels.begin_drag(self.group.front_first(), bar, e)
+                    if self.window_ is not None:
+                        self.panels.drag_out(self.group.front_first(), bar)
+                    else:
+                        self.dragging = self.panels.begin_drag(self.group.front_first(), bar, e)
                 return True
             if not bar.rect().adjusted(-4, -4, 4, 4).contains(here):          # (out of its bar: no longer a tab moved there)
                 self.press = None
                 QApplication.sendEvent(bar, QMouseEvent(QEvent.MouseButtonRelease, e.position(), e.globalPosition(), Qt.LeftButton,
                                                         Qt.NoButton, e.modifiers()))
-                self.dragging = self.panels.begin_drag([key], bar, e)
+                if self.window_ is not None:
+                    self.panels.drag_out([key], bar)
+                else:
+                    self.dragging = self.panels.begin_drag([key], bar, e)
                 return True
         elif t == QEvent.MouseButtonRelease and self.press is not None:
             had = self.press[1]
@@ -388,7 +395,49 @@ class DropOverlay(QWidget):
         self.bound = QRect()                  # the whole of them
         self.target = None                    # the Group under the pointer
         self.hover = None                     # (zone, Group or ROOT): zone top left center right bottom, or "edge-" + side
+        self.panels = None                    # set while it takes Qt's drops (Panels.drag_out)
+        self.center_only = False              # over a floating window: only into its tabs
         self.hide()
+
+    def take_drops(self, panels, center_only):
+        self.panels, self.center_only = panels, center_only
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
+        self.setAcceptDrops(True)
+
+    def _ours(self, e):
+        return self.panels is not None and self.panels.dnd is not None and e.mimeData().hasFormat(MIME)
+
+    def dragEnterEvent(self, e):
+        if self._ours(e):
+            e.acceptProposedAction()
+            self.update_pointer(e.position().toPoint())
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        if not self._ours(e):
+            e.ignore()
+            return
+        self.update_pointer(e.position().toPoint())
+        if self.hover is not None:
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragLeaveEvent(self, _e):
+        self.target = self.hover = None
+        self.update()
+
+    def dropEvent(self, e):
+        if not self._ours(e):
+            e.ignore()
+            return
+        self.update_pointer(e.position().toPoint())
+        if self.hover is None:
+            e.ignore()
+            return
+        self.panels.dnd["to"] = self.hover
+        e.acceptProposedAction()
 
     def setup(self, widgets):
         """widgets: {Group: GroupWidget} of the window, as they are now."""
@@ -408,7 +457,7 @@ class DropOverlay(QWidget):
 
     def edges(self):
         b, s, m = self.bound, self.SIZE, 6
-        if b.isEmpty():
+        if b.isEmpty() or self.center_only:
             return {}
         return {"top": QRect(b.center().x() - s // 2, b.top() + m, s, s), "bottom": QRect(b.center().x() - s // 2, b.bottom() - s - m, s, s),
                 "left": QRect(b.left() + m, b.center().y() - s // 2, s, s), "right": QRect(b.right() - s - m, b.center().y() - s // 2, s, s)}
@@ -420,6 +469,11 @@ class DropOverlay(QWidget):
         old = (self.target, self.hover)
         self.target = self.group_at(p)
         self.hover = None
+        if self.center_only:
+            self.hover = ("center", self.target) if self.target is not None else None
+            if old != (self.target, self.hover):
+                self.update()
+            return
         for side, r in self.edges().items():
             if r.contains(p):
                 self.hover = ("edge-" + side, ROOT)
@@ -468,7 +522,7 @@ class DropOverlay(QWidget):
             p.drawRect(lit.adjusted(1, 1, -1, -1))
         buttons = [("edge-" + s, r) for s, r in self.edges().items()]
         if self.target is not None:
-            buttons += list(self.cross(self.rects[self.target]).items())
+            buttons += [(z, r) for z, r in self.cross(self.rects[self.target]).items() if z == "center" or not self.center_only]
         for zone, r in buttons:
             on = self.hover is not None and self.hover[0] == zone and (zone.startswith("edge-") or self.hover[1] is self.target)
             p.setPen(QPen(QColor(120, 120, 120), 1))
@@ -506,6 +560,7 @@ class Panels(QObject):
         self.groupw = {}                      # dockmodel.Group -> GroupWidget
         self.splitw = {}                      # dockmodel.Split -> QSplitter
         self.drag = None                      # (keys, overlay, ghost, source) while panels are dragged
+        self.dnd = None                       # {"keys", "overlays", "to"} while panels are dragged out of a floating window
         self.drag_timer = QTimer(self, interval=150)
         self.drag_timer.timeout.connect(self._drag_alive)
         self.holder = QWidget(win)            # (where the panels wait while the widgets are made again)
@@ -804,6 +859,68 @@ class Panels(QObject):
         for w in (ov, ghost):
             w.hide()
             w.deleteLater()
+
+    # -- dragging panels out of a floating window (Qt's drag and drop) -------------------------------------------
+    def tag(self, keys):
+        t = QLabel(" · ".join(self.docks[k].windowTitle() for k in keys[:3]) + (" …" if len(keys) > 3 else ""))
+        t.setStyleSheet("border: 1px solid #888; background: #333; color: #eee; padding: 3px 10px;")
+        t.adjustSize()
+        return t
+
+    def drag_out(self, keys, src):
+        """The panels `keys` dragged from src in a floating window: the drop targets go up in the main window and in the other floating
+        windows, and Qt's drag runs (it returns when the button is let go). Dropped on a target they go there; a tab dropped on none
+        floats in a window of its own (a whole group stays where it is)."""
+        if self.drag is not None or self.dnd is not None or self._maximized is not None or not keys:
+            return
+        self.targets_up(keys, src.window())
+        drag = QDrag(src)
+        mime = QMimeData()
+        mime.setData(MIME, ",".join(keys).encode())
+        drag.setMimeData(mime)
+        drag.setPixmap(self.tag(keys).grab())
+        drag.exec(Qt.MoveAction)
+        QTimer.singleShot(0, self.targets_down)           # (after the event that started it: the source may go away)
+
+    def targets_up(self, keys, source=None):
+        ovs = []
+        if self.root_widget is not None:
+            ov = DropOverlay(self.win)
+            ov.setup({g: w for g, w in self.groupw.items() if w.window_ is None})
+            ov.take_drops(self, False)
+            ovs.append(ov)
+        for fw in self.windows.values():
+            if fw is not source and fw.gw is not None:
+                ov = DropOverlay(fw)
+                ov.setup({fw.gw.group: fw.gw})
+                ov.take_drops(self, True)
+                ovs.append(ov)
+        for ov in ovs:
+            ov.show()
+            ov.raise_()
+        self.dnd = {"keys": list(keys), "overlays": ovs, "to": None}
+
+    def targets_down(self):
+        if self.dnd is None:
+            return
+        d, self.dnd = self.dnd, None
+        for ov in d["overlays"]:
+            if shiboken6.isValid(ov):
+                ov.hide()
+                ov.deleteLater()
+        keys = [k for k in d["keys"] if self.layout.group_of(k) is not None]
+        if not keys:
+            return
+        if d["to"] is not None:
+            zone, target = d["to"]
+            if target is ROOT or any(target is g for g in self.layout.all_groups()):
+                self.drop(keys, target, zone.replace("edge-", ""))
+            return
+        g = self.layout.group_of(keys[0])
+        if set(keys) != set(g.panels):
+            c = QCursor.pos()
+            self.layout.float_out(keys, [c.x() - 240, c.y() - 10, 480, 360])
+            self.rebuild()
 
     def _drag_alive(self):
         if self.drag is not None and QApplication.mouseButtons() == Qt.NoButton:

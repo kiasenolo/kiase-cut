@@ -298,6 +298,59 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(self.pn["effects"].isFloating())
         self.assertIn("effects", self.group("inspector").panels)
 
+    def _dnd(self, keys, source, overlay_of, at):
+        """Qt's drag of keys out of a floating window, dropped at `at` (in overlay_of's widget), as the system would send it."""
+        from PySide6.QtCore import QMimeData, QPointF
+        from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
+        from kiasecut.ui.docks import MIME
+        self.pn.targets_up(keys, source)
+        ov = next(o for o in self.pn.dnd["overlays"] if o.parentWidget() is overlay_of)
+        self.assertNotIn(source, [o.parentWidget() for o in self.pn.dnd["overlays"]])
+        mime = QMimeData()
+        mime.setData(MIME, ",".join(keys).encode())
+        QApplication.sendEvent(ov, QDragEnterEvent(QPointF(at), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier))
+        move = QDragMoveEvent(QPointF(at), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier)
+        QApplication.sendEvent(ov, move)
+        QApplication.sendEvent(ov, QDropEvent(QPointF(at), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier))
+        self.pn.targets_down()
+        QApplication.processEvents()
+        return move.isAccepted()
+
+    def test_a_floating_windows_tab_dragged_onto_the_main_window_docks_there(self):
+        self.pn.float_dock(self.pn["effects"])
+        QApplication.processEvents()
+        fw = self.pn.windows[self.pn.layout.float_of(self.group("effects"))]
+        r = self.pn.groupw[self.group("preview")]
+        at = r.mapTo(self.win, QPoint(r.width() // 2, r.height() // 2))       # (the middle of the preview: its tabs)
+        self.assertTrue(self._dnd(["effects"], fw, self.win, at))
+        self.assertIn("effects", self.group("preview").panels)
+        self.assertFalse(self.pn["effects"].isFloating())
+        self.assertEqual(self.pn.windows, {})
+        self.assertIsNone(self.pn.dnd)
+
+    def test_a_floating_group_dragged_onto_another_floating_window_joins_its_tabs(self):
+        self.pn.float_dock(self.pn["effects"])
+        self.pn.float_dock(self.pn["mask"])
+        QApplication.processEvents()
+        a = self.pn.windows[self.pn.layout.float_of(self.group("effects"))]
+        b = self.pn.windows[self.pn.layout.float_of(self.group("mask"))]
+        self.assertTrue(self._dnd(["mask"], b, a, QPoint(a.width() // 2, a.height() // 2)))
+        self.assertEqual(self.group("effects").panels, ["effects", "mask"])
+        self.assertEqual(len(self.pn.windows), 1)
+
+    def test_a_floating_windows_tab_dropped_on_no_target_floats_alone(self):
+        self.pn.float_group(self.group("inspector"))
+        QApplication.processEvents()
+        g = self.group("inspector")
+        fw = self.pn.windows[self.pn.layout.float_of(g)]
+        self.pn.targets_up(["mask"], fw)
+        self.pn.targets_down()                                           # (let go over nothing)
+        QApplication.processEvents()
+        self.assertNotIn("mask", g.panels)
+        self.assertEqual(self.group("mask").panels, ["mask"])
+        self.assertTrue(self.pn["mask"].isFloating())
+        self.assertEqual(len(self.pn.windows), 2)
+
     def test_a_node_panel_put_back_does_not_cover_the_timeline(self):
         self.pn.float_dock(self.pn["nodes"])
         self.pn.dock_back(self.group("nodes"))

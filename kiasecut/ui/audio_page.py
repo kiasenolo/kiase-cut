@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
                                QToolButton, QVBoxLayout, QWidget)
 
 from .. import theme
-from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, userlib
+from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, soundnumbers, userlib
 from ..i18n import N_, tr
 from . import icons, inplace, linkmark, look, sound_follow
 from .mixer_routing import BAND, Cables, Knob
@@ -145,6 +145,12 @@ class EffectBox(QFrame):
         super().__init__()
         self.page, self.eid, self.kind = page, effect["id"], effect["effect"]
         self.spec = soundfx.EFFECTS.get(self.kind)
+        self.pid = self.eid                     # what its parameters are edited under ("<effect>/<node>" for a graph's own)
+        if self.kind == soundfx.GRAPH:
+            node_id = soundedit.params_node(effect.get("graph") or {})
+            if node_id is not None:
+                self.pid = f"{self.eid}/{node_id}"
+                self.spec = {"params": page.visible_params(effect)}
         self.rows = {}                          # param name -> (spin, slider, key button)
         self.choices = {}                       # param name -> its check box or combo
         self.visual = None                      # what is drawn above the parameters
@@ -187,13 +193,14 @@ class EffectBox(QFrame):
                 b.setFocusPolicy(Qt.NoFocus)
                 b.clicked.connect(lambda: page.open_graph(self.eid))
                 lay.addWidget(b)
-            return
+            if self.spec is None or self.eid in page.folded:
+                return
         if self.spec is None:
             lay.addWidget(QLabel(tr("這個版本沒有這個效果")))
             return
         if self.eid in page.folded:
             return
-        visual = self.spec.get("visual")
+        visual = self.spec.get("visual") if self.kind != soundfx.GRAPH else None
         if visual in ("eq", "response"):
             self.visual = Response(self.kind, 210 if visual == "eq" else 130)
             self.visual.band = page.bands.get(self.eid, 1)
@@ -251,7 +258,7 @@ class EffectBox(QFrame):
                 grid.addWidget(box, r, 1, 1, 2)
                 self.choices[name] = box
                 continue
-            slider = ParamSlider(lambda name=name: page.edit("重設參數", soundedit.reset_param, self.eid, name))
+            slider = ParamSlider(lambda name=name: page.edit("重設參數", soundedit.reset_param, self.pid, name))
             slider.setRange(0, SLIDER_STEPS)
             slider.sliderMoved.connect(lambda v, p=p: self.dragged(p, slider_value(p, v)))
             slider.sliderReleased.connect(lambda p=p, s=slider: self.write(p, slider_value(p, s.value())))
@@ -278,14 +285,14 @@ class EffectBox(QFrame):
     def param_menu(self, p, at):
         menu = Menu(self)
         page = self.page
-        menu.addAction(tr("重設為預設值"), lambda: page.edit("重設參數", soundedit.reset_param, self.eid, p["name"]))
+        menu.addAction(tr("重設為預設值"), lambda: page.edit("重設參數", soundedit.reset_param, self.pid, p["name"]))
         if page.time() is not None:
             menu.addAction(tr("加上 / 移除關鍵幀"), lambda: self.toggle_key(p["name"]))
-        sound_follow.add_items(menu, page, page.target, self.eid, p, page.time())
+        sound_follow.add_items(menu, page, page.target, self.pid, p, page.time())
         menu.exec(at)
 
     def choose(self, name, value):
-        self.page.edit("調整聲音效果", soundedit.set_param, self.eid, name, value, self.page.time())
+        self.page.edit("調整聲音效果", soundedit.set_param, self.pid, name, value, self.page.time())
 
     def spec_of(self, name):
         return next(p for p in self.spec["params"] if p["name"] == name)
@@ -294,24 +301,28 @@ class EffectBox(QFrame):
         t = self.page.time()
         if t is None:
             return
-        self.page.edit("聲音參數關鍵幀", soundedit.toggle_key, self.eid, name, t)
+        self.page.edit("聲音參數關鍵幀", soundedit.toggle_key, self.pid, name, t)
 
     def dragged(self, p, v):
         spin = self.rows[p["name"]][0]
         spin.show_value(v)
-        self.page.live(soundedit.set_param, self.eid, p["name"], v, self.page.time())
+        self.page.live(soundedit.set_param, self.pid, p["name"], v, self.page.time())
 
     def write(self, p, v):
-        self.page.edit("調整聲音效果", soundedit.set_param, self.eid, p["name"], v, self.page.time(),
-                       merge=("sfx", self.eid, p["name"]))
+        self.page.edit("調整聲音效果", soundedit.set_param, self.pid, p["name"], v, self.page.time(),
+                       merge=("sfx", self.pid, p["name"]))
 
     def show_effect(self, effect):
         self.on.setChecked(effect.get("enabled", True))
         if self.spec is None or any(slider.isSliderDown() for _, slider, _ in self.rows.values()):
             return
+        graph = self.kind == soundfx.GRAPH
+        if graph:                               # (a graph's own parameters are its 參數輸入 node's numbers)
+            effect = effect["graph"]["nodes"][self.pid.partition("/")[2]]
         t = self.page.time()
         names = rack.values(self.page.win.view(), self.page.level_time()) if effect.get("expr") else None
-        values = soundfx.values(effect, t or 0, names) if self.spec["params"] else {}
+        values = soundnumbers.own_values(effect, t or 0, names) if graph else \
+            soundfx.values(effect, t or 0, names) if self.spec["params"] else {}
         if isinstance(self.visual, (Response, Dynamics)):
             self.visual.set_values(values)
         if getattr(self, "side", None) is not None:
@@ -414,7 +425,8 @@ class ChainPanel(QWidget):
         if why:
             self.warning.setText(tr("聲音效果函式庫無法使用，效果不會作用：{why}").format(why=why.splitlines()[0]))
         shape = (target, tuple((e["id"], e.get("effect"), e["id"] in page.folded,
-                                tuple(p["name"] for p in page.visible_params(e))) for e in entries))
+                                tuple((p["name"], p["label"], p["min"], p["max"]) for p in page.visible_params(e)))
+                     for e in entries))
         dragging = any(getattr(b.visual, "drag", None) is not None for b in self.boxes.values())
         if shape != self.shape and not dragging:   # (rebuilt only when it changes shape: a value being dragged keeps its widget)
             self.shape = shape
@@ -1356,7 +1368,11 @@ class AudioPage(QWidget):
 
     def visible_params(self, effect):
         """The parameters of an effect that have a row now: of an equaliser those of the band
-        picked (and the ones of no band), and only those that count with its settings."""
+        picked (and the ones of no band), and only those that count with its settings. A graph's are the ones
+        its 參數輸入 node gives."""
+        if effect.get("effect") == soundfx.GRAPH:
+            node = (effect.get("graph") or {}).get("nodes", {}).get(soundedit.params_node(effect.get("graph") or {}))
+            return soundnumbers.specs(node) if node else []
         spec = soundfx.EFFECTS.get(effect.get("effect"))
         if spec is None:
             return []

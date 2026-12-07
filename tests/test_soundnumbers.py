@@ -232,6 +232,17 @@ class SoundTests(Base):
             g["nodes"][n]["params"]["gain"] = 12.0                  # (the wire is over it)
         self.assertAlmostEqual(rms(self.run_graph(build)), REF / 2, delta=0.002)
 
+    def test_an_exposed_parameter_of_the_effect_sets_the_gain(self):
+        def build(g, _v):
+            n = soundnodes.add(g, soundnodes.new_node("gain"))
+            soundnodes.connect(g, "in", 0, n, 0)
+            soundnodes.connect(g, n, 0, "out", 0)
+            pid = soundnodes.add(g, soundnodes.new_node("params"))
+            g["nodes"][pid]["exposed"] = [{"name": "p1", "label": "音量", "lo": -60.0, "hi": 12.0, "default": 0.0}]
+            g["nodes"][pid]["params"]["p1"] = HALF
+            soundnodes.connect(g, pid, 0, n, "param:gain")
+        self.assertAlmostEqual(rms(self.run_graph(build)), REF / 2, delta=0.002)
+
     def test_held_to_the_limits_and_muted(self):
         def build(g, _v, mute=False):
             src = soundnodes.add(g, soundnodes.new_node("value"))

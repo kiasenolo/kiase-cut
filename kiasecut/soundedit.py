@@ -344,6 +344,8 @@ def _graph_edit(fn):
 def add_node(g, kind, x, y, feed=None, into=None, on_link=None):
     """A new node. feed: (from node, output) to wire into it; into: (to node, input) it
     feeds; on_link: a link to put it into."""
+    if kind == "params" and params_node(g) is not None:
+        raise ValueError(tr("一個節點圖只能有一個參數輸入"))
     nid = soundnodes.add(g, soundnodes.new_node(kind, x, y))
     node = g["nodes"][nid]
     if on_link:
@@ -357,6 +359,96 @@ def add_node(g, kind, x, y, feed=None, into=None, on_link=None):
     if into and soundnodes.outputs(node) and soundnodes.can_link(g, nid, 0, into[0], into[1]):
         soundnodes.connect(g, nid, 0, into[0], into[1])
     return nid
+
+
+def params_node(g, make=False):
+    """The graph's 參數輸入 node (there is one at most): its id, or None; make: one is made when there is none."""
+    nid = next((i for i, n in g["nodes"].items() if n["type"] == "params"), None)
+    if nid is None and make:
+        nid = soundnodes.add(g, soundnodes.new_node("params", -280.0, 160.0))
+    return nid
+
+
+def _new_param_name(node):
+    taken = {x["name"] for x in soundnumbers.exposed(node)}
+    n = 1
+    while f"p{n}" in taken:
+        n += 1
+    return f"p{n}"
+
+
+def _add_exposed(node, label, lo, hi, default, unit=""):
+    lo, hi = float(lo), float(hi)
+    if not lo < hi:
+        raise ValueError(tr("最大要比最小大"))
+    item = {"name": _new_param_name(node), "label": str(label).strip() or tr("參數"), "lo": lo, "hi": hi,
+            "default": float(min(hi, max(lo, default)))}
+    if unit:
+        item["unit"] = unit
+    node.setdefault("exposed", []).append(item)
+    return item
+
+
+@_graph_edit
+def add_exposed(g, label, lo, hi, default, unit=""):
+    """A new parameter the effect gives (on its 參數輸入 node, made when there is none): (node id, parameter name)."""
+    nid = params_node(g, make=True)
+    item = _add_exposed(g["nodes"][nid], label, lo, hi, default, unit)
+    return nid, item["name"]
+
+
+@_graph_edit
+def expose_param(g, nid, name):
+    """Give parameter `name` of node nid to the effect: a parameter on the 參數輸入 node, wired into it. The effect
+    gets it as it is now. Returns (the 參數輸入 node's id, its parameter's name)."""
+    node = g["nodes"].get(nid)
+    p = next((p for p in soundnodes.wire_specs(node) if p["name"] == name), None) if node else None
+    if p is None:
+        raise ValueError(tr("這個參數不能接數值"))
+    now = curves.value((node.get("params") or {}).get(name, p["default"]), 0.0)
+    pid = params_node(g, make=True)
+    if p.get("choices"):
+        raise ValueError(tr("選項型的參數還不能開給效果"))
+    label = tr(p["label"]) if node["type"] != "fx" else f"{tr(soundnodes.title(node))} {tr(p['label'])}"
+    item = _add_exposed(g["nodes"][pid], label, p["min"], p["max"], now, p.get("unit", ""))
+    g["nodes"][pid].setdefault("params", {})[item["name"]] = float(min(p["max"], max(p["min"], now)))
+    soundnodes.connect(g, pid, len(soundnumbers.exposed(g["nodes"][pid])) - 1, nid, soundnodes.PARAM + name)
+    return pid, item["name"]
+
+
+@_graph_edit
+def edit_exposed(g, pid, name, fields):
+    """Rename an exposed parameter or change its limits: fields {label, lo, hi, unit}."""
+    node = g["nodes"].get(pid)
+    item = next((x for x in soundnumbers.exposed(node or {}) if x["name"] == name), None) if node else None
+    if item is None:
+        raise ValueError(tr("沒有這個參數"))
+    new = dict(item, **fields)
+    if not new["lo"] < new["hi"]:
+        raise ValueError(tr("最大要比最小大"))
+    item.update(label=str(new["label"]).strip() or item["label"], lo=float(new["lo"]), hi=float(new["hi"]))
+    item["default"] = float(min(item["hi"], max(item["lo"], item["default"])))
+    if new.get("unit"):
+        item["unit"] = new["unit"]
+    else:
+        item.pop("unit", None)
+    held = (node.get("params") or {}).get(name)
+    if isinstance(held, (int, float)):
+        node["params"][name] = float(min(item["hi"], max(item["lo"], held)))
+
+
+@_graph_edit
+def remove_exposed(g, pid, name):
+    """Take an exposed parameter away, with what is wired from it (the outputs after it move up)."""
+    node = g["nodes"].get(pid)
+    items = soundnumbers.exposed(node or {}) if node else []
+    index = next((i for i, x in enumerate(items) if x["name"] == name), None)
+    if index is None:
+        raise ValueError(tr("沒有這個參數"))
+    del items[index]
+    (node.get("params") or {}).pop(name, None)
+    (node.get("expr") or {}).pop(name, None)
+    g["links"] = [[a, o - (a == pid and o > index), b, s] for a, o, b, s in g["links"] if not (a == pid and o == index)]
 
 
 connect_nodes = _graph_edit(soundnodes.connect)

@@ -73,6 +73,8 @@ def inputs(node):
 
 def outputs(node):
     t = node["type"]
+    if t == "params":
+        return [(x["label"], "num") for x in soundnumbers.exposed(node)]
     if t in soundnumbers.TYPES:
         return [(label, "num") for label in soundnumbers.OUTPUTS.get(t, ("數值",))]
     if t == "split":
@@ -117,6 +119,8 @@ def new_node(kind, x=0.0, y=0.0, **extra):
     """kind: a node type, or an effect of soundfx.EFFECTS."""
     if kind in soundfx.EFFECTS:
         node = {"type": "fx", "effect": kind, "params": soundfx.new_effect(kind, "")["params"]}
+    elif kind == "params":
+        node = {"type": kind, "params": {}, "exposed": []}
     elif kind in soundnumbers.TYPES:
         node = {"type": kind, "params": soundnumbers.new_params(kind)}
     elif kind in TITLES and kind not in FIXED:

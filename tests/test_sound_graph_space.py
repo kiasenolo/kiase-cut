@@ -201,6 +201,25 @@ class AddTests(unittest.TestCase):
         run_for(0.6)
         self.assertGreater(view.zoom(), before * 1.1)
 
+    def test_an_exposed_parameter_has_a_row_on_the_effects_panel(self):
+        from kiasecut import soundedit
+        ed, page = self.ed, self.page
+        gain = ed.edit("x", soundedit.add_node, "gain", 300.0, 40.0, None, None, ["in", 0, "out", 0])
+        self.assertEqual(next(iter(page.chain.boxes.values())).rows, {})
+        pid, name = ed.edit("開出參數", soundedit.expose_param, gain, "gain")
+        run_for(0.2)
+        box = next(iter(page.chain.boxes.values()))
+        self.assertIn(name, box.rows)
+        spin, slider, _key = box.rows[name]
+        box.write(box.spec_of(name), 6.0)                  # (typed on the effect's panel)
+        run_for(0.1)
+        g = soundedit.graph(page.level(), ("track", "t0"), ed.eid)
+        given = ed.numbers().into(gain, __import__("kiasecut.soundnodes", fromlist=["x"]).wire_specs(g["nodes"][gain]))
+        self.assertAlmostEqual(given["gain"], 6.0)
+        ed.edit("移除參數", soundedit.remove_exposed, pid, name)
+        run_for(0.2)
+        self.assertEqual(next(iter(page.chain.boxes.values())).rows, {})
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view

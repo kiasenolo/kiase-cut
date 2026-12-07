@@ -16,7 +16,8 @@ import math
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QCursor, QPainter, QPainterPath, QPainterPathStroker, QPen
 from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyWidget, QGraphicsScene, QGraphicsView,
-                               QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout, QWidget)
+                               QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from .. import theme
 from .. import curves, edit, fx, project, rack, soundedit, soundfx, soundnodes, soundnumbers
@@ -986,6 +987,37 @@ class GraphView(QGraphicsView):
             ed.page.enlarge_graph()
 
 
+class ParamDialog(QDialog):
+    """A parameter the effect gives (參數輸入): its name, smallest, biggest, start value and unit."""
+
+    def __init__(self, parent, item=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("效果的參數") if item else tr("新增參數"))
+        form = QFormLayout(self)
+        self.label = QLineEdit(item["label"] if item else tr("參數"))
+        self.lo, self.hi, self.start = (QDoubleSpinBox() for _ in range(3))
+        for box in (self.lo, self.hi, self.start):
+            box.setRange(-1e9, 1e9)
+            box.setDecimals(4)
+        self.lo.setValue(item["lo"] if item else 0.0)
+        self.hi.setValue(item["hi"] if item else 1.0)
+        self.start.setValue(item["default"] if item else 0.5)
+        self.unit = QLineEdit(item.get("unit", "") if item else "")
+        form.addRow(tr("名稱"), self.label)
+        form.addRow(tr("最小"), self.lo)
+        form.addRow(tr("最大"), self.hi)
+        if item is None:
+            form.addRow(tr("起始值"), self.start)
+        form.addRow(tr("單位"), self.unit)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def values(self):
+        return {"label": self.label.text(), "lo": self.lo.value(), "hi": self.hi.value(), "unit": self.unit.text().strip()}
+
+
 class SoundNodeEditor(QWidget):
     clipboard = None                        # copied nodes, shared by every editor
 
@@ -1218,9 +1250,33 @@ class SoundNodeEditor(QWidget):
         if ok:
             self.write_params(nid, {row.name: value})
 
+    def add_param(self):
+        """新增參數: a parameter the effect gives (on its 參數輸入 node, made when there is none)."""
+        dlg = ParamDialog(self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        v = dlg.values()
+        self.edit("新增參數", soundedit.add_exposed, v["label"], v["lo"], v["hi"], dlg.start.value(), v["unit"])
+
+    def edit_param(self, nid, name):
+        item = next((x for x in soundnumbers.exposed(self.graph()["nodes"][nid]) if x["name"] == name), None)
+        if item is None:
+            return
+        dlg = ParamDialog(self, item)
+        if dlg.exec() == QDialog.Accepted:
+            self.edit("編輯參數", soundedit.edit_exposed, nid, name, dlg.values())
+
     def row_menu(self, nid, row, at):
         menu = Menu(self)
         address = f"{self.eid}/{nid}"
+        node = self.graph()["nodes"][nid]
+        if node["type"] == "params":
+            menu.addAction(tr("編輯這個參數…"), lambda: self.edit_param(nid, row.name))
+            menu.addAction(tr("移除這個參數"), lambda: self.edit("移除參數", soundedit.remove_exposed, nid, row.name))
+            menu.addSeparator()
+        elif row.dot is not None and not row.wired and not row.spec.get("choices"):
+            menu.addAction(tr("開給效果（做成效果的參數）"), lambda: self.edit("開出參數", soundedit.expose_param, nid, row.name))
+            menu.addSeparator()
         if self.graph()["nodes"][nid]["type"] == "menuswitch" and row.name[:1] == "v":
             menu.addAction(tr("重新命名選項…"), lambda: self.rename_option(nid, row.name))
         if row.wired:
@@ -1393,6 +1449,8 @@ class SoundNodeEditor(QWidget):
         if one is not None and self.can_probe(one):
             heard = self.probed(one)
             menu.addAction(tr("取消試聽") if heard else tr("試聽這個節點（Ctrl+Shift+點）"), lambda: self.toggle_probe(one))
+        if one is not None and self.graph()["nodes"][one]["type"] == "params":
+            menu.addAction(tr("新增參數…"), self.add_param)
         menu.addSeparator()
         menu.addAction(tr("刪除但保留連線（Ctrl+X）"), lambda: self.delete_selected(True))
         menu.addAction(tr("刪除（X）"), self.delete_selected)

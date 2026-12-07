@@ -1,8 +1,11 @@
-"""Ctrl + the wheel over a value changes it, everywhere (the panels' wheel never edits otherwise: it scrolls what is under it):
-a number goes up / down by 0.01 a notch (a whole number by one), a check box is ticked by up and cleared by down, a menu goes to
-the previous / next choice. The node editor's own fields (drawn, not widgets) do the same through NodeEditor.ctrl_wheel."""
+"""Ctrl + the wheel over a value changes it, everywhere, and nothing else does (the wheel over a number box, a menu, a slider
+or a check box, Qt's own or ours, scrolls what is under it instead: the event goes on to the box's parent):
+a number goes up / down by 0.01 a notch (a whole number by one), a slider by its step, a check box is ticked by up and cleared by
+down, a menu goes to the previous / next choice. The node editor's own fields (drawn, not widgets) do the same through NodeEditor.ctrl_wheel."""
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QSpinBox
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
+                               QScrollBar, QSpinBox)
 
 from . import appevents, wheel
 
@@ -10,11 +13,13 @@ STEP = 0.01                                        # a notch of a decimal number
 
 
 def target(w):
-    """The value widget `w` is (or is part of): a number box, a check box or a combo box; else None."""
+    """The value widget `w` is (or is part of): a number box, a slider, a check box or a combo box; else None."""
     for _ in range(4):
         if w is None:
             return None
-        if isinstance(w, (QAbstractSpinBox, QCheckBox, QComboBox)):
+        if isinstance(w, QScrollBar):
+            return None
+        if isinstance(w, (QAbstractSpinBox, QCheckBox, QComboBox, QAbstractSlider)):
             return w
         w = w.parentWidget()
     return None
@@ -46,6 +51,8 @@ def change(w, steps):
             w.setCurrentIndex(i)
             w.activated.emit(i)
             w.textActivated.emit(w.itemText(i))
+    elif isinstance(w, QAbstractSlider):
+        w.setValue(w.value() + steps * max(1, w.singleStep()))
     elif isinstance(w, QAbstractSpinBox):
         step = step_of(w)
         lo, hi = w.minimum(), w.maximum()
@@ -61,11 +68,32 @@ def change(w, steps):
         w.setValue(type(v)(new))
 
 
+def _pass_on(w, obj, e):
+    """The wheel is not for the value widget w: the widget around it (a scroll area) gets it."""
+    parent = w.parentWidget()
+    up = parent
+    while up is not None:                                    # (the view of the nearest scroll area around it, else its parent)
+        area = up.parentWidget()
+        if isinstance(area, QAbstractScrollArea) and up is area.viewport():
+            parent = up
+            break
+        up = area
+    if parent is None:
+        return
+    pos = obj.mapTo(parent, e.position().toPoint()) if obj is not parent else e.position().toPoint()
+    again = QWheelEvent(pos, e.globalPosition(), e.pixelDelta(), e.angleDelta(), e.buttons(), e.modifiers(), e.phase(),
+                        e.inverted())
+    QApplication.sendEvent(parent, again)
+
+
 def _wheel(obj, e):
-    if not e.modifiers() & Qt.ControlModifier or e.modifiers() & (Qt.ShiftModifier | Qt.AltModifier):
-        return False
     w = target(obj if hasattr(obj, "parentWidget") else None)
-    if w is None or not w.isEnabled():
+    if w is None:
+        return False
+    if e.modifiers() != Qt.ControlModifier:                  # (Ctrl alone changes the value; any other wheel does not)
+        _pass_on(w, obj, e)
+        return True
+    if not w.isEnabled():
         return False
     steps = wheel.whole_notches(e, w)
     if steps:

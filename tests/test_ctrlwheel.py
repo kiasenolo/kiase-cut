@@ -84,3 +84,34 @@ class CtrlWheelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlainWheelTests(unittest.TestCase):
+    def test_plain_qt_boxes_do_not_change_and_the_scroll_area_gets_the_wheel(self):
+        from PySide6.QtWidgets import QScrollArea, QSlider
+        ctrlwheel.install()
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        num, dbl, combo, slider = QSpinBox(), QDoubleSpinBox(), QComboBox(), QSlider(Qt.Horizontal)
+        combo.addItems(["a", "b", "c"])
+        slider.setRange(0, 100)
+        lay.addWidget(num)
+        lay.addWidget(dbl)
+        lay.addWidget(combo)
+        lay.addWidget(slider)
+        lay.addSpacing(2000)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setWidget(body)
+        area.resize(300, 300)
+        area.show()
+        APP.processEvents()
+        for w in (num, dbl, combo, slider):
+            spin(w, -120, Qt.NoModifier)
+        self.assertGreater(area.verticalScrollBar().value(), 0)             # (it scrolled what was under them)
+        for w in (num, dbl, combo, slider):
+            spin(w, 120, Qt.AltModifier)
+        self.assertEqual((num.value(), dbl.value(), combo.currentIndex(), slider.value()), (0, 0, 0, 0))
+        spin(slider, 120)                                                    # (Ctrl: a step)
+        self.assertEqual(slider.value(), 1)
+        area.close()

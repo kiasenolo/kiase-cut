@@ -1302,6 +1302,8 @@ TEXTS = {
     "節點編輯器": "Node editor",
     "曲線編輯器": "Curve editor",
     "關鍵幀面板": "Keyframes panel",
+    "簡化選取的關鍵幀": "Simplify the selected keyframes",
+    "選取的關鍵幀自動平滑": "Smooth the selected keyframes automatically",
     "縮放選取的關鍵幀（以播放頭為中心）": "Scale the selected keyframes in time (around the playhead)",
     "選取的關鍵幀對齊播放頭": "Align the selected keyframes to the playhead",
     "選取的關鍵幀對齊最早的一個": "Align the selected keyframes to the earliest one",

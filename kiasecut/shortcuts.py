@@ -168,6 +168,8 @@ _WIDGET_ROWS = (
     ("keysheet.align_playhead", N_("選取的關鍵幀對齊播放頭"), KEYSHEET, (), "keysheet"),
     ("keysheet.align_first", N_("選取的關鍵幀對齊最早的一個"), KEYSHEET, (), "keysheet"),
     ("keysheet.distribute", N_("選取的關鍵幀平均分佈"), KEYSHEET, (), "keysheet"),
+    ("keysheet.simplify", N_("簡化選取的關鍵幀"), KEYSHEET, (), "keysheet"),
+    ("keysheet.smooth", N_("選取的關鍵幀自動平滑"), KEYSHEET, (), "keysheet"),
     ("keysheet.reverse", N_("選取的關鍵幀時間反轉"), KEYSHEET, (), "keysheet"),
     ("node.select_all", N_("全選節點"), NODE, ("A",), "node"),
     ("node.deselect", N_("取消選取節點"), NODE, ("Ctrl+D",), "node"),

@@ -188,6 +188,26 @@ class SheetTests(unittest.TestCase):
         self.assertEqual(self.sh.drag["times"], {})
         QTest.keyClick(self.sh, Qt.Key_Escape)
 
+    def test_simplify_drops_the_keys_a_straight_line_does_without(self):
+        c = clip()
+        c["transform"]["x"] = {"keys": [[0, 0.0, 0, 0, 0, 0], [S, 10.0, 0, 0, 0, 0], [2 * S, 20.0, 0, 0, 0, 0],
+                                        [3 * S, 30.0, 0, 0, 0, 0], [4 * S, 100.0, 0, 0, 0, 0]]}
+        self.ks.set_clip(c, 0, 30.0)
+        ri, n, _ = self.row_pos("x")
+        self.sh.sel = {(ri, 0), (ri, 1), (ri, 2), (ri, 3)}
+        self.sh.simplify()
+        keys = self.got[-1][1][0][2]
+        self.assertEqual([k[0] for k in keys], [0, 3 * S, 4 * S])
+        self.assertEqual(keys[1][1], 30.0)
+
+    def test_smooth_gives_the_middle_key_handles_along_its_neighbours(self):
+        ri, n, _ = self.row_pos("x")
+        self.sh.sel = {(ri, 1)}
+        self.sh.smooth()
+        k = self.got[-1][1][0][2][1]
+        self.assertAlmostEqual(k[4], 2 * S / 3)
+        self.assertAlmostEqual(k[5] / k[4], 40.0 / (3 * S))
+
     def test_paints_and_scrolls(self):
         self.sh.set_only_animated(False)
         self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())

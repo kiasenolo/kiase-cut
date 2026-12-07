@@ -585,7 +585,8 @@ class SheetCanvas(QAbstractScrollArea):
             self._set_sel({ref})
         menu = QMenu(self)
         for cid, fn in (("keysheet.align_playhead", self.align_playhead), ("keysheet.align_first", self.align_first),
-                        ("keysheet.distribute", self.distribute), ("keysheet.reverse", self.reverse)):
+                        ("keysheet.distribute", self.distribute), ("keysheet.reverse", self.reverse),
+                        ("keysheet.simplify", self.simplify), ("keysheet.smooth", self.smooth)):
             menu.addAction(tr(shortcuts.BY_ID[cid].label)).triggered.connect(lambda _=False, f=fn: f())
         menu.exec(e.globalPos())
 
@@ -705,6 +706,68 @@ class SheetCanvas(QAbstractScrollArea):
                 ks[i][1] = v
                 ks[i][2:6] = [0.0, 0.0, 0.0, 0.0]
             out[ri] = ks
+        if out:
+            for ri, ks in out.items():
+                self.rows[ri]["keys"] = ks
+            self._emit(out, True)
+
+    def simplify(self):
+        """In every row the span from its first to its last selected key is read frame by frame and kept as the fewest
+        straight pieces that stay within half a percent of the range it moves through (curves.simplify): the keys
+        between them go, the ends stay (a row with two selected keys at least: the keys between them are what is gone)."""
+        step = US / self.fps
+        out = {}
+        for ri, idx in self._per_row().items():
+            keys = self.rows[ri]["keys"]
+            a, b = keys[idx[0]][0], keys[idx[-1]][0]
+            if len(idx) < 2 or b - a < 2 * step:
+                continue
+            step_ = step * max(1, math.ceil((b - a) / step / 20000))             # (a long span is read more coarsely)
+            samples, t = [], a
+            while t < b:
+                samples.append((int(round(t)), curves.value({"keys": keys}, t)))
+                t += step_
+            samples.append((b, curves.value({"keys": keys}, b)))
+            new = [[t, copy.deepcopy(v), 0.0, 0.0, 0.0, 0.0] for t, v in curves.simplify(samples)]
+            head = [copy.deepcopy(k) for k in keys if k[0] < a]
+            rest = [copy.deepcopy(k) for k in keys if k[0] > b]
+            if head:
+                head[-1][4] = head[-1][5] = 0.0
+            if rest:
+                rest[0][2] = rest[0][3] = 0.0
+            merged = head + new + rest
+            if len(merged) < len(keys):
+                out[ri] = merged
+        if out:
+            self.sel = set()
+            for ri, ks in out.items():
+                self.rows[ri]["keys"] = ks
+            self._emit(out, True)
+
+    def smooth(self):
+        """The selected keys' handles run along the line through their neighbours (the ends of a row flat)."""
+        out = {}
+        for ri, idx in self._per_row().items():
+            r = self.rows[ri]
+            if r["color"]:
+                continue
+            keys = copy.deepcopy(r["keys"])
+            for i in idx:
+                k = keys[i]
+                if curves.discrete(k[1]) or isinstance(k[1], list):
+                    continue
+                prev = keys[i - 1] if i else None
+                nxt = keys[i + 1] if i + 1 < len(keys) else None
+                slope = (nxt[1] - prev[1]) / max(nxt[0] - prev[0], 1) if prev and nxt else 0.0
+                k[2:6] = [0.0, 0.0, 0.0, 0.0]
+                if prev:
+                    k[2] = (prev[0] - k[0]) / 3
+                    k[3] = slope * k[2]
+                if nxt:
+                    k[4] = (nxt[0] - k[0]) / 3
+                    k[5] = slope * k[4]
+            if keys != r["keys"]:
+                out[ri] = keys
         if out:
             for ri, ks in out.items():
                 self.rows[ri]["keys"] = ks

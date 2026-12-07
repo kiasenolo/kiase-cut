@@ -138,6 +138,52 @@ class SpeedHandleTests(unittest.TestCase):
         self.assertEqual(self.cv._sfix, {})
 
 
+class CopyPasteTests(unittest.TestCase):
+    def setUp(self):
+        from kiasecut.ui import curve_editor
+        curve_editor.CLIPBOARD[:] = []
+        self.cv = CurveCanvas()
+        self.cv.resize(800, 500)
+        k = [[0, 1.0, 0, 0, 0, 0], [S // 2, 3.0, 0, 0, 0, 0], [2 * S, 9.0, 0, 0, 0, 0]]
+        self.cv.set_curves([{"label": "a", "factor": 1.0, "static": 0.0, "keys": k},
+                            {"label": "b", "factor": 1.0, "static": 0.0, "keys": [[0, 5.0, 0, 0, 0, 0]]}],
+                           3 * S, 30.0, S)
+        self.got = []
+        self.cv.keysCommitted.connect(self.got.append)
+
+    def press(self, key):
+        QTest.keyClick(self.cv, key, Qt.ControlModifier)
+
+    def test_paste_at_the_playhead_onto_the_same_name(self):
+        self.cv.sel = {(0, 0), (0, 1)}
+        self.press(Qt.Key_C)
+        self.cv.t = int(2.5 * S)
+        self.cv.sel = set()
+        self.press(Qt.Key_V)
+        keys = self.cv.curves[0]["keys"]
+        self.assertEqual([(k[0], k[1]) for k in keys], [(0, 1.0), (S // 2, 3.0), (2 * S, 9.0), (int(2.5 * S), 1.0), (3 * S, 3.0)])
+        self.assertEqual(self.cv.sel, {(0, 3), (0, 4)})
+        self.assertEqual(len(self.got), 1)
+
+    def test_a_single_curve_goes_to_the_selected_one_and_replaces_equal_times(self):
+        self.cv.sel = {(0, 1)}
+        self.press(Qt.Key_C)
+        self.cv.sel = {(1, 0)}
+        self.cv.curves[0]["label"] = "z"                    # (no curve of that name now)
+        self.cv.t = 0
+        self.press(Qt.Key_V)
+        self.assertEqual([(k[0], k[1]) for k in self.cv.curves[1]["keys"]], [(0, 3.0)])
+
+    def test_nothing_past_the_clip_and_no_clipboard_no_change(self):
+        self.press(Qt.Key_V)
+        self.assertFalse(self.got)
+        self.cv.sel = {(0, 2)}
+        self.press(Qt.Key_C)
+        self.cv.t = 2 * S
+        self.press(Qt.Key_V)                                 # (same time: replaced by itself - still a change of nothing)
+        self.assertEqual(len(self.cv.curves[0]["keys"]), 3)
+
+
 class EditorTests(unittest.TestCase):
     def test_buttons(self):
         ed = CurveEditor()

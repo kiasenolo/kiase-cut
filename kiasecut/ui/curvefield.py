@@ -20,6 +20,8 @@ class UnitCanvas(CurveCanvas):
     """The keyframe canvas with a plain 0 - 1 ruler and no playhead. A key dragged along x goes on past the others (the
     keys are in the order of their x again, none is lost), where the keyframe editor keeps every key between its neighbours."""
 
+    keys_clipboard = False
+
     def x_label(self, t):
         return f"{t:.3g}"
 

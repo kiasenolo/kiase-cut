@@ -33,7 +33,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QSplitter,
                                QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget)
 
-from .. import theme
+from .. import shortcuts, theme
 from .. import assets, components, curves, edit, fx, soundfx, textvars
 from ..i18n import tr
 from . import touch, viewglide, wheel
@@ -42,6 +42,7 @@ from .toolbarscroll import ToolbarScroll
 from .wrapdrag import WrapDrag
 
 US = 1_000_000
+CLIPBOARD = []                    # [(label, [keys, times from the first copied key])] of 複製關鍵幀, kept from clip to clip
 PICK_PX = 8
 CHANNEL_COLORS = ("#ff5a5a", "#5ad65a", "#5a8cff")
 CURVE_COLORS = ("#2fd6c8", "#ff9f43", "#c38bff", "#7bd65a", "#ff6b9a", "#f4d35e", "#5aa9ff", "#e0e0e0")
@@ -116,6 +117,7 @@ class CurveCanvas(QWidget):
     selectionChanged = Signal()
 
     L, R, T, B = 52, 12, 10, 22
+    keys_clipboard = True            # 複製 / 貼上關鍵幀 (off for the unit curve of a field)
     wrapping = True                  # drags are endless (wrapdrag.py); off for a canvas shown inside a node (scaled by the view)
 
     def __init__(self, parent=None):
@@ -907,6 +909,10 @@ class CurveCanvas(QWidget):
             if e.modifiers() & Qt.ControlModifier and (e.key() == Qt.Key_A or e.key() == Qt.Key_D and self.sel):
                 e.accept()
                 return True
+            if self.keys_clipboard and (self.sel and shortcuts.matches("curve.copy", e.key(), e.modifiers())
+                                        or CLIPBOARD and self.curves and shortcuts.matches("curve.paste", e.key(), e.modifiers())):
+                e.accept()
+                return True
         return super().event(e)
 
     @staticmethod
@@ -914,7 +920,13 @@ class CurveCanvas(QWidget):
         return e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_X) and not e.modifiers() & ~Qt.ShiftModifier
 
     def keyPressEvent(self, e):
-        if self._is_delete(e):
+        if self.keys_clipboard and shortcuts.matches("curve.copy", e.key(), e.modifiers()):
+            self.copy_keys()
+            e.accept()
+        elif self.keys_clipboard and shortcuts.matches("curve.paste", e.key(), e.modifiers()):
+            self.paste_keys()
+            e.accept()
+        elif self._is_delete(e):
             self.delete_selected()
             e.accept()
         elif e.key() == Qt.Key_D and e.modifiers() & Qt.ControlModifier:
@@ -925,6 +937,65 @@ class CurveCanvas(QWidget):
             e.accept()
         else:
             super().keyPressEvent(e)
+
+    def copy_keys(self):
+        """The selected keys, kept with their times from the first one."""
+        if not self.sel:
+            return
+        first = min(self.curves[ci]["keys"][i][0] for ci, i in self.sel)
+        CLIPBOARD[:] = []
+        for ci in sorted({ci for ci, _ in self.sel}):
+            ks = [copy.deepcopy(self.curves[ci]["keys"][i]) for i in sorted(i for cj, i in self.sel if cj == ci)]
+            for k in ks:
+                k[0] -= first
+            CLIPBOARD.append((self.curves[ci]["label"], ks))
+
+    def paste_keys(self):
+        """The copied keys at the playhead: onto the curve of the same name, else (one curve copied) the curve of the
+        selected key or the first one, else the curves in order. Keys already at those times are replaced."""
+        if not CLIPBOARD or not self.curves:
+            return
+        t0 = int(self.snap_t(self.t))
+        names = {c["label"]: ci for ci, c in enumerate(self.curves)}
+        free = [ci for ci in range(len(self.curves)) if ci not in {names.get(lab) for lab, _ in CLIPBOARD}]
+        targets = []
+        for lab, ks in CLIPBOARD:
+            ci = names.get(lab)
+            if ci is None and free:
+                ci = min((ci for ci, _ in self.sel), default=free[0]) if len(CLIPBOARD) == 1 else free[0]
+                if ci in free:
+                    free.remove(ci)
+            if ci is not None:
+                targets.append((ci, ks))
+        changes, new_sel = {}, set()
+        for ci, ks in targets:
+            c = self.curves[ci]
+            old = c["keys"]
+            ref = old[0][1] if old else c["static"]
+            add = [copy.deepcopy(k) for k in ks if t0 + k[0] <= self.duration
+                   and isinstance(k[1], list) == isinstance(ref, list) and curves.discrete(k[1]) == curves.discrete(ref)]
+            for k in add:
+                k[0] += t0
+            if not add:
+                continue
+            times = {k[0] for k in add}
+            keys = sorted([copy.deepcopy(k) for k in old if k[0] not in times] + add, key=lambda k: k[0])
+            for n, k in enumerate(keys):                   # (a handle does not reach past its neighbour)
+                if n + 1 < len(keys):
+                    k[4] = min(k[4], keys[n + 1][0] - k[0])
+                if n:
+                    k[2] = max(k[2], -(k[0] - keys[n - 1][0]))
+            changes[ci] = keys
+            new_sel |= {(ci, n) for n, k in enumerate(keys) if k[0] in times}
+        if not changes:
+            return
+        for ci, keys in changes.items():
+            self.curves[ci]["keys"] = keys
+        self._paths = None
+        self.sel = new_sel
+        self.selectionChanged.emit()
+        self.keysCommitted.emit(self._changes(changes))
+        self.update()
 
     def contextMenuEvent(self, e):
         kind, ref, _ = self._hit(e.pos())

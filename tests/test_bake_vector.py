@@ -33,14 +33,15 @@ def run_for(seconds):
     loop.exec()
 
 
-def build(scene):
+def build(scene, op="round"):
     """A view whose only clip has a node effect: a rectangle (centre 0.3, 0.2 of the half frame; 0.4 x 0.3) through 圓角, to the output."""
     p = proj()
     eff = edit.add_effect(p, "c1", fx.GRAPH)
     a = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ff8800", "#0000ff")}})
     eff["sources"][a].update(cx=0.3, cy=0.2, w=0.4, h=0.3)
-    node = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "round"})
-    eff["params"][ng.param_key(node, "radius")] = 80.0
+    node = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": op})
+    if op == "round":
+        eff["params"][ng.param_key(node, "radius")] = 80.0
     edit.connect_graph(p, "c1", eff["id"], a, node, "v1")
     edit.connect_graph(p, "c1", eff["id"], node, "output", "src")
     view = scene.view()
@@ -107,6 +108,37 @@ class BakeTests(unittest.TestCase):
         self.assertTrue(new["asset"]["fill"])
         win.do_undo()
         self.assertEqual(len(list(project.walk_clips(win.container()["tracks"]))), n)
+
+    def test_a_drag_on_a_point_handle_is_one_edit_of_the_node(self):
+        view, eff, node = build(self.scene, "movepoints")
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1500, 950)
+        win.show()
+        p = project.new()
+        p["width"], p["height"] = 1920, 1080
+        p["tracks"] = view["tracks"]
+        p["compounds"] = view["compounds"]
+        win.set_project(project.link(p))
+        run_for(0.3)
+        win.timeline.selected_ids = {"top"}
+        win.node_clip = lambda: "top"
+        win.on_node_selected(eff["id"], node)
+        self.assertEqual(win.node_gizmo, (eff["id"], node))
+        clip = next(c for c in project.walk_clips(win.container()["tracks"]) if c["id"] == "top")
+        from kiasecut import gizmos
+        hs = gizmos.handles(gizmos.node_effect(clip["effects"][0], node), 0, 1920, 1080)
+        self.assertEqual(len(hs), 4)
+        vals = gizmos.dragged(hs[1], (hs[1]["local"][0] + 20.0, hs[1]["local"][1]), 1920, 1080, {})
+        win.on_preview_params("top", "fx:" + eff["id"], {f"{node}.{k}": v for k, v in vals.items()})
+        run_for(0.2)
+        clip = next(c for c in project.walk_clips(win.container()["tracks"]) if c["id"] == "top")
+        self.assertEqual(len(clip["effects"][0]["params"][ng.param_key(node, "edits")]), 1)
+        win.do_undo()
+        clip = next(c for c in project.walk_clips(win.container()["tracks"]) if c["id"] == "top")
+        self.assertEqual(clip["effects"][0]["params"][ng.param_key(node, "edits")], [])
 
 
 if __name__ == "__main__":

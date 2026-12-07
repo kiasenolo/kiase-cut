@@ -1288,13 +1288,15 @@ def connected(point_layers, closed=False, width=4.0, smooth=0.0, fill=False):
     return out
 
 
-def moved_points(layers, dx=0.0, dy=0.0, amount=0.0, size=80.0, seed=0, phase=0.0, sel=(0.0, 100.0)):
+def moved_points(layers, dx=0.0, dy=0.0, amount=0.0, size=80.0, seed=0, phase=0.0, sel=(0.0, 100.0), edits=None):
     """移動點: every point of a path (where its lines and curves start and end - the handles go with their point, so a curve keeps
     its shape) moved by dx, dy and by smooth noise (up to `amount` px, bumps `size` px across). `sel`: (from %, to %) of the points
-    of every outline (by their order) to move."""
+    of every outline (by their order) to move. `edits`: [[layer, outline, point, dx, dy], ...] the points the user dragged on the preview:
+    each moved by that much more (whatever `sel` says)."""
     import numpy as np
     out = []
-    for lay in layers:
+    hand = {(int(a), int(b), int(c)): (float(x), float(y)) for a, b, c, x, y in (edits or ())}
+    for li, lay in enumerate(layers):
         subs = _anchors(lay.path)
         counts = [len(pts) for pts, _h, _c in subs]
         path = QPainterPath()
@@ -1304,9 +1306,10 @@ def moved_points(layers, dx=0.0, dy=0.0, amount=0.0, size=80.0, seed=0, phase=0.
 
         def delta(x, y, idx, cnt):
             f = idx / max(cnt - 1, 1)
+            mx, my = hand.get((li, si, idx % max(cnt, 1)), (0.0, 0.0))
             if not (sel[0] / 100.0 - 1e-9 <= f <= sel[1] / 100.0 + 1e-9):
-                return 0.0, 0.0
-            mx, my = dx, dy
+                return mx, my
+            mx, my = mx + dx, my + dy
             if amount and size > 0:
                 a, b = np.array([x / size + phase]), np.array([y / size])
                 mx += float(_noise2(a, b, seed)[0]) * amount

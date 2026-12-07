@@ -187,12 +187,64 @@ def particle_handles(e, t, bw, bh):
     return out
 
 
+VECTOR_POINTS = "vector:movepoints"                 # (not a filter: a 移動點 node's handles, one on every point of the path it moves)
+MAX_POINT_HANDLES = 400
+_renderer = None
+
+
+def _points_renderer():
+    global _renderer
+    if _renderer is None:
+        from . import render
+        _renderer = render.Renderer()
+    return _renderer
+
+
+def points_handles(e, t, bw, bh):
+    """The handles of a 移動點 node (e: node_effect's stand-in): a round handle on every point of the path that goes into it, where the
+    node puts it now; dragging one writes how far it is from where the node's own offset and noise put it (the node's "edits")."""
+    from . import nodegraph, vector
+    nid = e["nid"]
+    eff = dict(e["effect"], params=dict(e["effect"]["params"], **{f"{nid}.{k}": v for k, v in e["params"].items()}))      # (with a drag's values)
+    graph = eff["graph"]
+    node = graph["nodes"][nid]
+    r = _points_renderer()
+    disp = (bw, bh)
+    links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
+    layers = vector.add([r.vector_layers(eff, graph, links[s], t, disp, 30) for s in nodegraph.vecop_sockets(node) if s in links])
+    if not layers:
+        return []
+    pv = lambda name, d: r.pvalue(eff, graph, nid, t, disp, 30, name, d)
+    off = pv("offset", [0.0, 0.0])
+    base = vector.moved_points(layers, float(off[0]), float(off[1]), float(pv("amount", 0.0)), float(pv("size", 80.0)), float(pv("seed", 0)),
+                               float(pv("phase", 0.0)), (float(pv("sel_from", 0.0)), float(pv("sel_to", 100.0))))
+    edits = [list(x) for x in (pv("edits", []) or [])]
+    out = []
+    for li, lay in enumerate(base):
+        for si, (pts, _hands, _closed) in enumerate(vector._anchors(lay.path)):
+            for idx, (bx, by) in enumerate(pts):
+                if len(out) >= MAX_POINT_HANDLES:
+                    return out
+                mine = next((x for x in edits if x[:3] == [li, si, idx]), None)
+                at = (bx + mine[3], by + mine[4]) if mine else (bx, by)
+
+                def apply(pt, st, snap, li=li, si=si, idx=idx, bx=bx, by=by):
+                    kept = [x for x in edits if x[:3] != [li, si, idx]]
+                    dx, dy = round(pt[0] - bx, 1), round(pt[1] - by, 1)
+                    return {"edits": kept + ([[li, si, idx, dx, dy]] if abs(dx) > 0.04 or abs(dy) > 0.04 else [])}
+                out.append(_custom(f"p{li}.{si}.{idx}", at, "round", "", apply))
+    return out
+
+
 def node_effect(e, nid):
     """Node nid of node effect e as an effect of its own (its parameters without the node's name), or None when it has no
     handles: not a filter node, or its place is set by a link or by a parameter of the effect."""
     from . import nodegraph
     g = e.get("graph") or {}
     node = (g.get("nodes") or {}).get(nid)
+    if node is not None and nodegraph.is_vecop(node) and node.get("op") == "movepoints":
+        own = {k[len(nid) + 1:]: v for k, v in e["params"].items() if k.startswith(nid + ".")}
+        return {"id": e["id"], "filter": VECTOR_POINTS, "params": own, "effect": e, "nid": nid}
     if node is None or node.get("type") != nodegraph.FILTER or not has_gizmo(node["ref"]):
         return None
     taken = {l["socket"][len(nodegraph.PARAM):] for l in g.get("links") or [] if l["to"] == nid and l["socket"].startswith(nodegraph.PARAM)}
@@ -271,6 +323,8 @@ def handles(e, t, bw, bh):
         return particle_handles(e, t, bw, bh)
     if e["filter"] == CAMERA:
         return camera_handles(e, t, bw, bh)
+    if e["filter"] == VECTOR_POINTS:
+        return points_handles(e, t, bw, bh)
     d = fx.def_of(e)
     out = []
     for item in spec_of(e["filter"]):

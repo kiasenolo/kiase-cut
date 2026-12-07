@@ -322,7 +322,7 @@ class Renderer:
         if op == "movepoints":
             off = val("offset", [0.0, 0.0])
             return vector.moved_points(layers, float(off[0]), float(off[1]), num("amount", 0.0), num("size", 80.0), num("seed", 0), num("phase", 0.0),
-                                       sel(False)[:2])
+                                       sel(False)[:2], val("edits", []))
         return layers
 
     def number_of(self, e, graph, nid, t, disp, fps):

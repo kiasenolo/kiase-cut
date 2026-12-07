@@ -317,6 +317,12 @@ BOOLEAN_OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersec
 _vecop_defs = {}
 
 
+def _hidden(p):
+    """Parameter p that a node keeps but never shows a row for (what a drag on the preview wrote)."""
+    p.show = [("edits", False, ["\x00"])]
+    return p
+
+
 def is_vecop(node):
     return node.get("type") == SOURCE and node.get("kind") == VECTOR
 
@@ -394,7 +400,8 @@ def vecop_def(node):
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),
                                  fx.Param("amount", "float", 0.0, -1000.0, 1000.0, "雜訊強度 px"), fx.Param("size", "float", 80.0, 1.0, 10000.0, "雜訊大小 px"),
                                  fx.Param("seed", "int", 0, 0, 100000, "種子"), fx.Param("phase", "float", 0.0, -10000.0, 10000.0, "移動"),
-                                 fx.Param("sel_from", "float", 0.0, 0.0, 100.0, "作用範圍 從 %"), fx.Param("sel_to", "float", 100.0, 0.0, 100.0, "作用範圍 到 %")],
+                                 fx.Param("sel_from", "float", 0.0, 0.0, 100.0, "作用範圍 從 %"), fx.Param("sel_to", "float", 100.0, 0.0, 100.0, "作用範圍 到 %"),
+                                 _hidden(fx.Param("edits", "float", [], -1e9, 1e9, "手動拖的點"))],
                   "scale": [fx.Param("factor", "vec2", [1.0, 1.0], 0.001, 1000.0, "縮放"),
                             fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))]}.get(op, [])
         hit = _vecop_defs[op] = fx.FilterDef("vector:" + op, dict(VECOPS).get(op, "相加"), "", params, "路徑", "")

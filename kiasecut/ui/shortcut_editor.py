@@ -203,6 +203,8 @@ class ShortcutEditor(QWidget):
         self.split.setChildrenCollapsible(False)
         self.split.addWidget(self.keyboard)
         self.split.addWidget(lower)
+        self.split.setCollapsible(0, False)
+        self.split.setCollapsible(1, False)
         self.split.setStretchFactor(0, 0)
         self.split.setStretchFactor(1, 1)
         lay.addWidget(self.split, 1)

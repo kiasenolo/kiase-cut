@@ -79,6 +79,8 @@ def window(base, proj=None, root=None, mode=workspace.CACHE_DEFAULT, custom=""):
     w.cache_mode = lambda: mode
     w.cache_custom = lambda: custom
     w.cache_dir = lambda: MW.cache_dir(w)
+    w.project_cache_dirs = lambda: MW.project_cache_dirs(w)
+    w.status = SimpleNamespace(folder_changed=lambda: None)
     return w
 
 

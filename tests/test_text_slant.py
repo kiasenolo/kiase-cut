@@ -32,11 +32,15 @@ def line_middles(s):
 
 class Slant(unittest.TestCase):
     def test_each_line_leans_where_it_is(self):
-        straight = line_middles(spec())
-        each = line_middles(spec(italic_deg=30.0))
+        words = "\n".join(["I", "IIII", "IIIIII", "IIII", "I"])     # (lines of different lengths)
+        straight = line_middles(spec(content=words))
+        each = line_middles(spec(content=words, italic_deg=30.0))
         self.assertEqual(len(each), 5)
-        for a, b in zip(straight, each):
-            self.assertAlmostEqual(a, b, delta=4.0)                 # (the default)
+        # (the picture is cut close round the text, so all the middles move together as it widens: each line keeps its own
+        # place against the others)
+        moved = [b - a for a, b in zip(straight, each)]
+        for m in moved:
+            self.assertAlmostEqual(m, moved[0], delta=2.0)          # (the default)
 
     def test_off_the_whole_text_leans_as_one(self):
         whole = line_middles(spec(italic_deg=30.0, italic_each=False))

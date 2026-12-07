@@ -857,7 +857,7 @@ class Inspector(QWidget):
             form.addRow(tr("標準化"), row)
             chan = ComboBox()
             for key, label in soundfx.CHANNEL_MODES:
-                chan.addItem(tr(label), key)
+                chan.addItem(tr(label, "channel"), key)
             chan.activated.connect(lambda i: self._emit_now(self.channelsChosen, chan.itemData(i)))
             self.widgets["channels"] = chan
             form.addRow(tr("聲道"), chan)

@@ -112,6 +112,7 @@ def table_texts():
     out.update({f"rack|{name}": "rack.KINDS" for name in rack.KINDS.values()})
     out.update({name: "a table" for name in [*components.KINDS.values(), *racklinks.TEXT_COLORS.values(), *(n for n, _k in EASINGS)]})
     from kiasecut import edit
+    out.update({f"channel|{name}": "soundfx.CHANNEL_MODES" for _k, name in soundfx.CHANNEL_MODES if CHINESE.search(name)})
     out.update({f"color|{name}": "edit.MARKER_COLORS" for name, _hex in edit.MARKER_COLORS})
     from kiasecut.ui.docks import SIDE, TITLES
     out.update({f"tab|{TITLES[key]}": "the panels' tabs (docks.py)" for key in SIDE})

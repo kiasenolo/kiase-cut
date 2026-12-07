@@ -183,9 +183,10 @@ class CacheTests(unittest.TestCase):
     def test_a_thumbnail_is_read_back_again_only_when_its_picture_changed(self):
         g, (a, b) = self.chain("gen", "read")
         memo, taps, reads = {}, [], []
-        real = ng.small_rgba8
-        ng.small_rgba8 = lambda tex, size=96: (reads.append(1), real(tex, size))[1]
-        self.addCleanup(setattr, ng, "small_rgba8", real)
+        evaluate = sys.modules["kiasecut.nodegraph.evaluate"]   # (thumb_tap looks it up in its own module; the package's `evaluate` is the function)
+        real = evaluate.small_rgba8
+        evaluate.small_rgba8 = lambda tex, size=96: (reads.append(1), real(tex, size))[1]
+        self.addCleanup(setattr, evaluate, "small_rgba8", real)
 
         def frame(params):
             store = {}

@@ -1044,9 +1044,12 @@ class GLRenderer(render.Renderer):
                 if q.get("family") == "empty" and not backdrop and not (self.editing and c["id"] in self.selected):
                     return                           # 空物體: nothing to see (see render.py)
                 pic = self.asset(q, tw, th)
+                rect = render.asset_rect(q, bw, bh)
+                got = self.pathfx_asset(c, q, bw, bh, tw, th, t, fps)
+                if got:
+                    pic, rect = got
                 tex, straight = gl.picture(pic, mipmap=True)
                 made_of = pic.cacheKey()
-                rect = render.asset_rect(q, bw, bh)
                 if backdrop:                             # where it is, not its colours' alpha
                     shape = gl.picture(self.asset(assets.cover(q), tw, th), mipmap=True)
             elif c.get("viz"):                       # drawn from the sound at t (viz.py)

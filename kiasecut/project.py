@@ -663,7 +663,8 @@ GRAPH_FILTER = "nodes:graph"       # a node effect (fx.GRAPH): not a file, whate
 FREEZE_FILTER = "builtin:freeze"        # 凍結: a clip's time held where its effects begin (its start)
 TIME_FILTERS = (TIME_FILTER, FREEZE_FILTER)
 MOTION_BLUR_FILTER = "builtin:transform_motion_blur"   # 動態模糊: the clip drawn over the shutter (shutter_times)
-PLACE_FILTERS = TIME_FILTERS + (MOTION_BLUR_FILTER,)   # effects the program does itself, not on the picture
+PATH_FILTER = "nodes:pathfx"            # 路徑效果 (fx.PATHFX): works on a shape's outline before it is drawn, not on the picture
+PLACE_FILTERS = TIME_FILTERS + (MOTION_BLUR_FILTER, PATH_FILTER)   # effects the program does itself, not on the picture
 
 
 def stepped(c, t):

@@ -2873,7 +2873,7 @@ def add_effect(proj, clip_id, ref):
 # -- node graph effects (nodegraph.py) ---------------------------------------------------------------
 def _graph(c, effect_id):
     e = _effect(c, effect_id)
-    if e.get("filter") != fx.GRAPH:
+    if e.get("filter") not in fx.GRAPHS:
         raise EditError(tr("這不是節點效果"))
     return e, e["graph"]
 
@@ -3116,7 +3116,8 @@ def node_item(proj, clip_id, effect_id, nid, action, sock="", name="", src="", o
         raise EditError(tr("找不到這個節點"))
     try:
         if action == "add":
-            if src and nodegraph.is_vecop(g["nodes"][nid]) and src in g["nodes"] and not nodegraph.gives_vector(g["nodes"][src], (e.get("sources") or {}).get(src)):
+            if src and nodegraph.is_vecop(g["nodes"][nid]) and src in g["nodes"] and not nodegraph.gives_vector(g["nodes"][src], (e.get("sources") or {}).get(src)) \
+                    and not (nodegraph.is_path_graph(g) and g["nodes"][src]["type"] == nodegraph.INPUT):
                 raise EditError(tr("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點"))
             sock = nodegraph.add_item(g, e["params"], nid, name or None)
             if src:
@@ -3912,7 +3913,7 @@ def set_effect_source(proj, clip_id, effect_id, param, kind):
     sits on the clip as a mask does (the whole clip until it is placed)."""
     _, c = find(proj, clip_id)
     e = _effect(c, effect_id)
-    if e["filter"] == fx.GRAPH:                          # a node graph's picture / video / compound / track node
+    if e["filter"] in fx.GRAPHS:                          # a node graph's picture / video / compound / track node
         if (e["graph"]["nodes"].get(param) or {}).get("type") != nodegraph.SOURCE:
             raise EditError(tr("這個節點不是來源節點"))
     elif not any(p.name == param and p.type in fx.SOURCE_TYPES for p in fx.get(e["filter"]).params):
@@ -3923,24 +3924,24 @@ def set_effect_source(proj, clip_id, effect_id, param, kind):
         if not sources:
             e.pop("sources")
         return e
-    if kind == "shape" and e["filter"] == fx.GRAPH:      # a shape node: drawn, not a file (nodegraph.shape_image)
+    if kind == "shape" and e["filter"] in fx.GRAPHS:      # a shape node: drawn, not a file (nodegraph.shape_image)
         old = sources.get(param) or {}
         sources[param] = {"kind": "shape", "shape": old.get("shape", "rectangle"), "color": old.get("color", [1.0, 1.0, 1.0, 1.0]),
                           **{k: old.get(k, d) for k, d in (("cx", 0.0), ("cy", 0.0), ("w", 0.5), ("h", 0.5), ("rotation", 0.0))},
                           **_kept_anchor(old)}
         return e
-    if kind == nodegraph.VECTOR and e["filter"] == fx.GRAPH:      # a vector node: its outlines drawn over the whole clip (nothing to place)
+    if kind == nodegraph.VECTOR and e["filter"] in fx.GRAPHS:      # a vector node: its outlines drawn over the whole clip (nothing to place)
         sources[param] = {"kind": nodegraph.VECTOR, "cx": 0.0, "cy": 0.0, "w": 1.0, "h": 1.0, "rotation": 0.0}
         return e
-    if kind == nodegraph.SPECTRUM_DATA and e["filter"] == fx.GRAPH:       # 頻譜資料: over the whole clip (nothing to place)
+    if kind == nodegraph.SPECTRUM_DATA and e["filter"] in fx.GRAPHS:       # 頻譜資料: over the whole clip (nothing to place)
         sources[param] = {"kind": kind, "cx": 0.0, "cy": 0.0, "w": 1.0, "h": 1.0, "rotation": 0.0}
         return e
-    if kind in nodegraph.SOUND_PICTURES and e["filter"] == fx.GRAPH:      # 波形 / 頻譜: drawn of a sound, placed as a shape is
+    if kind in nodegraph.SOUND_PICTURES and e["filter"] in fx.GRAPHS:      # 波形 / 頻譜: drawn of a sound, placed as a shape is
         old = sources.get(param) or {}
         sources[param] = {"kind": kind, **{k: old.get(k, d) for k, d in (("cx", 0.0), ("cy", 0.0), ("w", 1.0), ("h", 0.35), ("rotation", 0.0))},
                           **_kept_anchor(old)}
         return e
-    if kind == "text" and e["filter"] == fx.GRAPH:       # a text node: the words drawn by textlayout.py
+    if kind == "text" and e["filter"] in fx.GRAPHS:       # a text node: the words drawn by textlayout.py
         old = sources.get(param) or {}
         sources[param] = {"kind": "text", "content": old.get("content", tr(nodegraph.TEXT_CONTENT)),
                           "font_path": old.get("font_path", project.DEFAULT_FONT),

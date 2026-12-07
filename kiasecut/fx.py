@@ -558,6 +558,9 @@ def _file_def(path, ref, fallback):
 
 GRAPH = "nodes:graph"            # the filter of an effect that is a node graph (nodegraph.py; e["graph"])
 GRAPH_DEF = FilterDef(GRAPH, "節點效果", "", category="節點", description="用節點編輯器組出來的效果")
+PATHFX = "nodes:pathfx"          # the filter of a 路徑效果: a node graph of path nodes (e["graph"], graph["path"]) that changes the outline of a shape clip before it is drawn
+PATHFX_DEF = FilterDef(PATHFX, "路徑效果", "", category="節點", description="用路徑節點改形狀的輪廓")
+GRAPHS = (GRAPH, PATHFX)         # the effects that are node graphs of one kind or the other
 
 
 _paths = {}                       # ref -> (file path, name when the file has none)
@@ -570,6 +573,8 @@ def get(ref):
     """FilterDef of "builtin:name" or of a filter file's path."""
     if ref == GRAPH:
         return GRAPH_DEF
+    if ref == PATHFX:
+        return PATHFX_DEF
     got = _paths.get(ref)
     if got is None:
         if len(_paths) > 4096:
@@ -641,6 +646,9 @@ def new_effect(ref, effect_id):
         from . import nodegraph
         e["graph"] = nodegraph.new_graph()
         e["params"].update(nodegraph.default_params(e["graph"]))
+    elif ref == PATHFX:                          # (a graph of path nodes: nothing in it is a picture)
+        from . import nodegraph
+        e["graph"] = nodegraph.new_graph(path=True)
     return e
 
 
@@ -653,9 +661,9 @@ def words(d, text):
     """Text of filter d (its name, category, a panel, parameter or choice) as the interface shows
     it: translated for the built-in filters, a user's own file as written. A node effect's
     parameters are named by the user and its nodes; only its own name is translated."""
-    if not text or d.ref.endswith(".glsl") or (d.ref == GRAPH and text not in (GRAPH_DEF.name, GRAPH_DEF.category, GRAPH_DEF.description)):
+    if not text or d.ref.endswith(".glsl") or (d.ref in GRAPHS and text not in (d.name, d.category, d.description)):
         return text
-    if d.ref == GRAPH:
+    if d.ref in GRAPHS:
         return tr(text, "filter")
     if not d.ref.startswith(BUILTIN):                       # one nodegraph.py makes (a text node ...): "node|..." (its 中 is Middle)
         return tr(text, "node")

@@ -135,6 +135,8 @@ def _effect_still(e):
             elif t not in (ng.INPUT, ng.OUTPUT, ng.PARAMS, ng.REROUTE, ng.FRAME, ng.VIEWER, ng.FONT, ng.STRING, "groupin", "groupout"):
                 return False                         # (a kind of node not known here: counted as moving)
         return all(_source_still(src) for src in (e.get("sources") or {}).values())
+    if ref == project.PATH_FILTER:                # (路徑效果: its numbers may move the outline whatever the picture does)
+        return False
     if ref in project.PLACE_FILTERS:              # (降低幀數, 凍結, 動態模糊: only what moves changes under them)
         return True
     try:

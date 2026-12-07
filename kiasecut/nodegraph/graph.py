@@ -34,11 +34,19 @@ class GraphError(Exception):
 
 
 # -- the graph as data ----------------------------------------------------------------------------
-def new_graph():
-    """A graph of an Input going straight to an Output."""
-    return {"nodes": {"input": {"type": INPUT, "x": -240.0, "y": 0.0},
-                      "output": {"type": OUTPUT, "x": 240.0, "y": 0.0}},
-            "links": [{"from": "input", "to": "output", "socket": "src"}]}
+def new_graph(path=False):
+    """A graph of an Input going straight to an Output. path: a 路徑效果's (its Input is the outline of the clip, its nodes path nodes)."""
+    g = {"nodes": {"input": {"type": INPUT, "x": -240.0, "y": 0.0},
+                   "output": {"type": OUTPUT, "x": 240.0, "y": 0.0}},
+         "links": [{"from": "input", "to": "output", "socket": "src"}]}
+    if path:
+        g["path"] = True
+    return g
+
+
+def is_path_graph(graph):
+    """Whether graph is a 路徑效果's: its Input gives the outline of the clip, and what goes into its Output is outlines."""
+    return bool((graph or {}).get("path"))
 
 
 def new_effect(effect_id, graph=None):
@@ -1473,7 +1481,7 @@ def connect(graph, src, dst, socket, out=None):
     else:
         if out not in [o for o, _ in outputs(nodes[src])]:
             out = outputs(nodes[src])[0][0]
-        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not gives_vector(nodes[src]):
+        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not (gives_vector(nodes[src]) or is_path_graph(graph) and nodes[src]["type"] == INPUT):
             raise GraphError(tr("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點"))
         if is_curve_constant(nodes[src]):                 # (a curve goes into a curve socket and nowhere else)
             if p is None or p.type != "curve":

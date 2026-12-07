@@ -451,6 +451,8 @@ class Renderer:
         if node is None or nid in seen:
             return []
         seen += (nid,)
+        if node.get("type") == nodegraph.INPUT and nodegraph.is_path_graph(e["graph"]):      # (a 路徑效果: the outline of the clip)
+            return list(self.path_in or [])
         src = (e.get("sources") or {}).get(nid) or {}
         bound = nodegraph.binds(e["graph"])
         if nodegraph.is_vecop(node):
@@ -504,13 +506,7 @@ class Renderer:
             ratio = v("fit") if "fit" in src else 0.0
             sw, sh = nodegraph.fitted(sw, sh, ratio)
             local = placing(sw, sh)
-            path = vector.parse_d(assets.outline_d(q, sw, sh))
-            path.translate(-sw / 2, -sh / 2)
-            fill = vector.paint_of(q, "fill", sw, sh) if q.get("fill", True) else None
-            stroke = vector.paint_of(q, "stroke", sw, sh) if assets.stroked(q) else None
-            layer = vector.Layer(path, fill, stroke, float(q.get("stroke", 0.0)) if stroke else 0.0, q.get("join", "miter"),
-                                 q.get("stroke_align", "inside"), dashes.of(q))
-            return [layer.mapped(local)]
+            return [self.asset_outline(q, sw, sh).mapped(local)]
         if nodegraph.is_text(node):
             spec = textvars.spec_at(nodegraph.text_of(node, nid, e["params"], t, bound, src, e["graph"]), t, TEXT_FIELDS, fps)
             layers = vector.text_layers(spec, self.canvas_h)
@@ -526,6 +522,53 @@ class Renderer:
             fit = QTransform().scale(k, k).translate(-box.center().x(), -box.center().y())      # (the picture keeps its proportions in its frame)
             return [l.mapped(QTransform(fit.m11(), fit.m12(), fit.m21(), fit.m22(), fit.dx(), fit.dy()) * local) for l in layers]
         return []
+
+    def asset_outline(self, q, sw, sh):
+        """The outline (vector.Layer) of a built-in shape q (assets.at) at sw x sh canvas px, centred on 0."""
+        path = vector.parse_d(assets.outline_d(q, sw, sh))
+        path.translate(-sw / 2, -sh / 2)
+        fill = vector.paint_of(q, "fill", sw, sh) if q.get("fill", True) else None
+        stroke = vector.paint_of(q, "stroke", sw, sh) if assets.stroked(q) else None
+        return vector.Layer(path, fill, stroke, float(q.get("stroke", 0.0)) if stroke else 0.0, q.get("join", "miter"),
+                            q.get("stroke_align", "inside"), dashes.of(q))
+
+    PATHFX_PAD = 0.25                 # (the picture of a shape under a 路徑效果 is this much larger than its frame on every side: the outline may leave it)
+
+    def pathfx_asset(self, c, q, bw, bh, tw, th, t, fps=30.0):
+        """(picture, rect) of shape clip c (parameters q) with its 路徑效果s worked on its outline, or None when it has none
+        (or q is not an outline). The outline keeps each of its own colours; rect is where the picture goes (frame bw x bh, centred)."""
+        fxs = [e for e in c.get("effects") or [] if e.get("filter") == project.PATH_FILTER and e.get("enabled", True)]
+        if not fxs or q.get("family") not in self.OUTLINE_FAMILIES:
+            return None
+        layers = [self.asset_outline(q, bw, bh)]
+        for e in fxs:
+            layers = self.run_pathfx(e, layers, t, (bw, bh), fps)
+        pad = self.PATHFX_PAD
+        fw, fh = bw * (1 + 2 * pad), bh * (1 + 2 * pad)
+        k = min(max(tw / max(bw, 1e-9), 1e-3), MAX_VECTOR_PX / max(fw, fh, 1.0))
+        pw, ph = max(1, round(fw * k)), max(1, round(fh * k))
+        key = ("pathfx", vector.signature(layers), pw, ph)
+        im = self.images.get(key)
+        if im is None:
+            im = vector.render(layers, pw, ph, k)
+            self.keep_image(key, im)
+        return im, QRectF(-fw / 2, -fh / 2, fw, fh)
+
+    path_in = None                    # (a 路徑效果's graph being worked out: the outlines of the clip, what its Input gives)
+
+    def run_pathfx(self, e, layers, t, disp, fps=30.0):
+        """The outlines a 路徑效果 e makes of `layers`: what flows into its Output node."""
+        graph = nodegraph.flatten(e["graph"])
+        out = next((n for n, nd in graph["nodes"].items() if nd["type"] == nodegraph.OUTPUT), None)
+        link = next((l["from"] for l in graph["links"] if l["to"] == out), None) if out else None
+        if link is None:
+            return []
+        saved = self.path_in
+        self.path_in = layers
+        try:
+            return self.vector_layers(e, graph, link, t, disp, fps)
+        finally:
+            self.path_in = saved
 
     def vector_source(self, e, nid, src, t, disp, unit=1.0, fps=30.0):
         """(picture, the source to place it by) of a vector node of a node effect: its outlines drawn over the whole clip at `unit`
@@ -1117,6 +1160,9 @@ class Renderer:
                     return                           # 空物體: nothing to see (its effects too); the preview's box shows it while it is selected
                 pic = self.asset(q, tw, th)
                 rect = asset_rect(q, bw, bh)
+                got = self.pathfx_asset(c, q, bw, bh, tw, th, t, fps)
+                if got:
+                    pic, rect = got
                 if backdrop:
                     shape = self.asset(assets.cover(q), tw, th)
                     cover = lambda qq=p: qq.drawImage(rect, shape)

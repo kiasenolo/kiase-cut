@@ -1,0 +1,91 @@
+"""路徑效果: a node graph of path nodes that works on the outline of a shape clip (render.Renderer.pathfx_asset)."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from kiasecut import assets, edit, fx, nodegraph as ng, project, render  # noqa: E402
+from test_compound_mask import HAVE_GL, Scene  # noqa: E402
+from test_edit import proj  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+
+
+def build(scene, op=None):
+    """A view whose top clip is a rectangle shape with a 路徑效果: its Input through `op` (a path node) to its Output."""
+    p = proj()
+    eff = edit.add_effect(p, "c1", fx.PATHFX)
+    if op:
+        node = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": op})
+        edit.connect_graph(p, "c1", eff["id"], "input", node, "v1")
+        edit.connect_graph(p, "c1", eff["id"], node, "output", "src")
+        if op == "round":
+            eff["params"][ng.param_key(node, "radius")] = 200.0
+    view = scene.view()
+    top = view["tracks"][0]["clips"][0]
+    top["asset"] = assets.make(assets.get("shape.rect"), "#ff8800", "", 1920, 1080)
+    top["asset"].update(w=960, h=540)
+    top["media"] = {"path": "/none.svg", "width": 960, "height": 540}
+    top["effects"] = [eff]
+    return view, eff
+
+
+def count(img, test):
+    return sum(1 for y in range(img.height()) for x in range(img.width()) if test(img.pixelColor(x, y)))
+
+
+class PathEffectTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        cls.scene = Scene(cls.dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_new_effect_is_a_path_graph(self):
+        e = fx.new_effect(fx.PATHFX, "e1")
+        self.assertTrue(ng.is_path_graph(e["graph"]))
+        self.assertIn(project.PATH_FILTER, project.PLACE_FILTERS)
+
+    def test_input_straight_to_output_changes_nothing(self):
+        view, _ = build(self.scene)
+        plain, _ = build(self.scene)
+        plain["tracks"][0]["clips"][0]["effects"] = []
+        a = render.Renderer().render(view, 0, 480, 270)
+        b = render.Renderer().render(plain, 0, 480, 270)
+        orange = lambda c: c.red() > 200 and c.blue() < 80
+        self.assertGreater(count(a, orange), 100)
+        self.assertAlmostEqual(count(a, orange), count(b, orange), delta=count(b, orange) * 0.03)
+
+    def test_round_takes_the_corners_off(self):
+        view, _ = build(self.scene, "round")
+        plain, _ = build(self.scene)
+        a = render.Renderer().render(view, 0, 480, 270)
+        b = render.Renderer().render(plain, 0, 480, 270)
+        orange = lambda c: c.red() > 200 and 100 < c.green() < 200 and c.blue() < 80
+        self.assertLess(count(a, orange), count(b, orange) * 0.95)
+        self.assertGreater(count(a, orange), 100)
+
+    @unittest.skipUnless(HAVE_GL, "needs moderngl")
+    def test_gl_matches(self):
+        from kiasecut import glrender
+        view, _ = build(self.scene, "round")
+        r = glrender.GLRenderer() if hasattr(glrender, "GLRenderer") else None
+        if r is None:
+            self.skipTest("no GL renderer class")
+        a = r.render(view, 0, 480, 270)
+        b = render.Renderer().render(view, 0, 480, 270)
+        self.assertLess(abs(count(a, lambda c: c.red() > 200) - count(b, lambda c: c.red() > 200)), 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

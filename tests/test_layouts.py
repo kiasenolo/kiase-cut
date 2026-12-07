@@ -239,21 +239,40 @@ class PanelTests(unittest.TestCase):
         QTest.mouseMove(d, at)
         self.assertIsNotNone(ov.hover)
         QTest.mouseRelease(d, Qt.LeftButton, Qt.NoModifier, at)
-        QTest.qWait(150)
+        QTest.qWait(50)
         self.assertIsNone(self.pn.drag)                                  # (gone with the drop)
         return d
 
     def test_drop_targets_put_a_dragged_panel_where_the_button_says(self):
+        ins = self.pn["inspector"]
         d = self._drag_to_button("preview", "center", "inspector")
-        self.assertIn(self.pn["inspector"], self.win.tabifiedDockWidgets(d))
-        self.pn.arrange("edit")
-        d = self._drag_to_button("preview", "bottom", "inspector")
-        self.assertFalse(d.isFloating() or self.win.tabifiedDockWidgets(d))
-        self.assertGreater(d.y(), self.pn["inspector"].y())              # below it
+        self.assertIn(ins, self.win.tabifiedDockWidgets(d))
+        for zone in ("left", "right", "top", "bottom"):
+            self.pn.arrange("edit")
+            d = self._drag_to_button("preview", zone, "inspector")
+            self.assertFalse(d.isFloating() or self.win.tabifiedDockWidgets(d), zone)
+            self.assertIn(self.pn["effects"], self.win.tabifiedDockWidgets(ins), zone)      # (its tabs stayed with it)
+            before = {"left": d.x() < ins.x(), "right": d.x() > ins.x(), "top": d.y() < ins.y(), "bottom": d.y() > ins.y()}
+            self.assertTrue(before[zone], zone)
         self.pn.arrange("edit")
         d = self._drag_to_button("preview", "left", None)                # the window's left edge
         self.assertFalse(d.isFloating())
         self.assertEqual(d.x(), 0)
+
+    def test_a_panel_dropped_outside_the_window_floats_and_one_dropped_nowhere_stays(self):
+        d = self.pn["preview"]
+        QTest.mousePress(d.title, Qt.LeftButton, Qt.NoModifier, QPoint(40, 8))
+        QTest.mouseMove(d.title, QPoint(60, 20))
+        at = d.mapFromGlobal(self.win.mapToGlobal(QPoint(self.win.width() + 300, 300)))
+        QTest.mouseMove(d, at)
+        QTest.mouseRelease(d, Qt.LeftButton, Qt.NoModifier, at)
+        QTest.qWait(50)
+        self.assertTrue(d.isFloating())
+        self.pn.arrange("edit")
+        QTest.mousePress(d.title, Qt.LeftButton, Qt.NoModifier, QPoint(40, 8))
+        QTest.mouseMove(d.title, QPoint(60, 20))
+        QTest.mouseRelease(d, Qt.LeftButton, Qt.NoModifier, d.mapFromGlobal(d.mapToGlobal(QPoint(60, 20))))   # (over no button, in the window)
+        self.assertFalse(d.isFloating())
 
     def test_side_panel_in_use(self):
         got = []
@@ -292,41 +311,34 @@ class PanelTests(unittest.TestCase):
         self.assertLess(bar.tabAt(empty), 0)
         QTest.mousePress(bar, Qt.LeftButton, Qt.NoModifier, empty)
         QTest.mouseMove(bar, empty + QPoint(-30, 20))
-        self.assertIs(self.pn["effects"].parentWidget(), ins.parentWidget())     # dragged together
-        to = ins.mapFromGlobal(lib.mapToGlobal(QPoint(5, lib.height() // 2)))  # left of the library
-        QTest.mouseMove(ins, to)
-        QTest.mouseRelease(ins, Qt.LeftButton, Qt.NoModifier, to)
-        QTest.qWait(400)                                 # (the docking animation)
+        ov = self.pn.drag[1]                             # (dragged together, the targets up)
+        r = ov.cross(ov.rect_of(lib))["left"]            # left of the library
+        to = bar.mapFromGlobal(self.win.mapToGlobal(r.center()))
+        QTest.mouseMove(bar, to)
+        QTest.mouseRelease(bar, Qt.LeftButton, Qt.NoModifier, to)
+        QTest.qWait(50)
         self.assertLess(ins.x(), lib.x())
         self.assertFalse(ins.isFloating())
         self.assertEqual({d.key for d in self.win.tabifiedDockWidgets(ins)}, set(SIDE[1:]))
 
-    def test_tabs_floated_together_have_a_title_bar_to_bring_them_back(self):
-        ins, lib = self.pn["inspector"], self.pn["library"]
-        self.win.resizeDocks([self.pn["inspector"], self.pn["preview"]], [800, 500], Qt.Horizontal)   # (room past the last tab)
+    def test_tabs_dragged_out_of_the_window_float_the_front_one_and_it_can_come_back(self):
+        ins = self.pn["inspector"]
+        self.win.resizeDocks([ins, self.pn["preview"]], [800, 500], Qt.Horizontal)   # (room past the last tab)
         QApplication.processEvents()
         bar = next(b for b in self.win.findChildren(QTabBar) if b.metaObject().className() == "QMainWindowTabBar"
                    and "屬性" in [b.tabText(i) for i in range(b.count())])
         empty = QPoint(bar.width() - 3, bar.height() // 2)
         QTest.mousePress(bar, Qt.LeftButton, Qt.NoModifier, empty)
         QTest.mouseMove(bar, empty + QPoint(-30, 20))
-        out = ins.mapFromGlobal(self.win.mapToGlobal(QPoint(self.win.width() + 300, 300)))   # off the window
-        QTest.mouseMove(ins, out)
-        QTest.mouseRelease(ins, Qt.LeftButton, Qt.NoModifier, out)
+        out = bar.mapFromGlobal(self.win.mapToGlobal(QPoint(self.win.width() + 300, 300)))   # off the window
+        QTest.mouseMove(bar, out)
+        QTest.mouseRelease(bar, Qt.LeftButton, Qt.NoModifier, out)
         QTest.qWait(50)
-        self.assertTrue(ins.in_floating_tabs() and ins.parentWidget().isWindow())
-        self.assertIs(ins.titleBarWidget(), ins.title)   # the window's frame
-        self.assertFalse(ins.title.buttons["float"].isVisible())
-        QTest.mousePress(ins.title, Qt.LeftButton, Qt.NoModifier, QPoint(40, 8))
-        QTest.mouseMove(ins.title, QPoint(80, 30))
-        to = ins.mapFromGlobal(lib.mapToGlobal(QPoint(5, lib.height() // 2)))
-        QTest.mouseMove(ins, to)
-        QTest.mouseRelease(ins, Qt.LeftButton, Qt.NoModifier, to)
-        QTest.qWait(400)
-        self.assertFalse(ins.in_floating_tabs())         # back in the main window, all of them
-        self.assertLess(ins.x(), lib.x())
-        self.assertEqual({d.key for d in self.win.tabifiedDockWidgets(ins)}, set(SIDE[1:]))
-        self.assertIs(ins.titleBarWidget(), ins.blank)
+        self.assertTrue(ins.isFloating())
+        self.assertIs(ins.titleBarWidget(), ins.title)
+        ins.setFloating(False)                           # (its 放回 button)
+        QApplication.processEvents()
+        self.assertFalse(ins.isFloating())
 
 
 if __name__ == "__main__":

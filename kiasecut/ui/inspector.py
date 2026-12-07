@@ -894,9 +894,9 @@ class Inspector(QWidget):
             group.addButton(b)
             self.cat_tabs[k] = b
             rl.addWidget(b, 1)
-        row.setVisible(len(self.cats) > 1)
         self.cat_row = row
         lay.addWidget(row)
+        row.setVisible(len(self.cats) > 1)                # (after it has a parent: a lone widget shown is a window of its own)
         for k in self.cats:
             lay.addWidget(form.pages[k][0])
             form.pages[k][0].setVisible(k == self.cat or len(self.cats) <= 1)

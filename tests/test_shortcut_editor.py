@@ -287,3 +287,75 @@ class WidgetKeys(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeyboardPictureTests(Base):
+    def cell(self, kb, base, label=None):
+        from kiasecut.ui.keyboard_view import CELLS
+        return next(c for c in CELLS if c[1] == base and (label is None or c[0] == label))
+
+    def test_keys_show_the_commands_of_the_layer(self):
+        dlg, ed = self.make()
+        kb = ed.keyboard
+        self.assertEqual(kb.cell_commands(self.cell(kb, "Space")), ["play.toggle"])
+        self.assertEqual(kb.cell_commands(self.cell(kb, "B")), [])
+        kb.set_mods({"Ctrl"})
+        self.assertEqual(kb.cell_commands(self.cell(kb, "B")), ["edit.split"])
+        kb.set_held({"Shift"})
+        self.assertEqual(kb.mods(), ("Ctrl", "Shift"))
+        self.assertEqual(kb.cell_commands(self.cell(kb, "S")), ["file.save_as"])
+
+    def test_picking_a_command_shows_its_layer_and_clicking_a_key_picks_it(self):
+        dlg, ed = self.make()
+        ed.select("edit.split")
+        self.assertEqual(ed.keyboard.mods(), ("Ctrl",))
+        self.assertEqual(ed.current_id(), "edit.split")
+        ed.select("play.toggle")
+        self.assertEqual(ed.keyboard.mods(), ())
+        ed.keyboard.picked.emit("edit.copy")
+        self.assertEqual(ed.current_id(), "edit.copy")
+
+    def test_scope_picks_what_the_picture_and_list_show(self):
+        dlg, ed = self.make()
+        self.assertTrue(ed.items["node.grab"].isHidden())
+        ed.set_scope("node")
+        self.assertFalse(ed.items["node.grab"].isHidden())
+        self.assertTrue(ed.items["edit.split"].isHidden())
+        self.assertEqual(ed.keyboard.cell_commands(self.cell(ed.keyboard, "G")), ["node.grab"])
+        ed.select("edit.split")                                 # (a command of another place: go there)
+        self.assertEqual(ed.scope, "main")
+
+    def test_drop_on_a_key_gives_it_and_a_drag_between_keys_moves_it(self):
+        dlg, ed = self.make()
+        ed._dropped("edit.split", "Ctrl+Alt+K", "")
+        self.assertEqual(ed.keys_of("edit.split"), ("Ctrl+B", "Ctrl+Alt+K"))
+        ed._dropped("edit.split", "Ctrl+Alt+J", "Ctrl+Alt+K")
+        self.assertEqual(ed.keys_of("edit.split"), ("Ctrl+B", "Ctrl+Alt+J"))
+        self.assertEqual(ed.keyboard.parse_drop(ed.tree.mimeData([ed.items["edit.split"]])), ("edit.split", ""))
+
+    def test_undo_and_redo(self):
+        dlg, ed = self.make()
+        self.assertFalse(ed.undo_btn.isEnabled())
+        ed.assign("edit.split", "Ctrl+Alt+K")
+        self.assertEqual(ed.active, "user:Mine")
+        self.assertTrue(ed.undo_btn.isEnabled())
+        ed.assign("edit.copy", "Ctrl+Alt+J")
+        ed.undo()
+        self.assertEqual(ed.keys_of("edit.copy"), ("Ctrl+C",))
+        self.assertEqual(ed.keys_of("edit.split"), ("Ctrl+B", "Ctrl+Alt+K"))
+        ed.undo()                                               # (back before the set was made)
+        self.assertEqual(ed.active, keysets.BUILTIN)
+        self.assertEqual(ed.sets, {})
+        ed.redo()
+        ed.redo()
+        self.assertEqual(ed.keys_of("edit.copy"), ("Ctrl+C", "Ctrl+Alt+J"))
+        self.assertFalse(ed.redo_btn.isEnabled())
+
+    def test_held_modifiers_come_from_the_real_keyboard(self):
+        dlg, ed = self.make()
+        ed.isVisible = lambda: True                             # (its page is not the one on show)
+        ev = QKeyEvent(QEvent.KeyPress, Qt.Key_Control, Qt.ControlModifier)
+        ed.eventFilter(None, ev)
+        self.assertEqual(ed.keyboard.mods(), ("Ctrl",))
+        ed.eventFilter(None, QKeyEvent(QEvent.KeyRelease, Qt.Key_Control, Qt.NoModifier))
+        self.assertEqual(ed.keyboard.mods(), ())

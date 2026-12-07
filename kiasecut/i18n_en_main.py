@@ -257,6 +257,7 @@ TEXTS = {
     "暫停": "Pause",
     "加速": "Faster",
     "快速鍵": "Shortcuts",
+    "主視窗": "Main window",
     "命令": "Command",
     "和預設不同": "Differs from the default",
     "搜尋命令或按鍵": "Search commands or keys",

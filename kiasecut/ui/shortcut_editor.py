@@ -7,16 +7,18 @@ own to make from it.
 
 Nothing is written until the settings' OK (`commit`): the sets, the one in use (remembered in the
 settings) and the keys in the running program (shortcuts.set_changes)."""
+import copy
 import os
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QMimeData, Qt, Signal
 from PySide6.QtGui import QFont, QKeySequence
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QMessageBox, QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMenu, QMessageBox, QPushButton, QToolButton, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import keysets, shortcuts
 from ..i18n import tr
+from .keyboard_view import _FLAGS, MIME_PREFIX, KeyboardView
 
 MODIFIER_KEYS = (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr, Qt.Key_CapsLock,
                  Qt.Key_NumLock, Qt.Key_ScrollLock, Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Hyper_L, Qt.Key_Hyper_R)
@@ -75,6 +77,24 @@ class KeyCapture(QPushButton):
             self.captured.emit(key)
 
 
+_MOD_KEYS = {Qt.Key_Shift: "Shift", Qt.Key_Control: "Ctrl", Qt.Key_Alt: "Alt", Qt.Key_Meta: "Meta"}
+
+
+class CommandTree(QTreeWidget):
+    """The list of commands; a command can be dragged from it onto a key of the keyboard picture."""
+
+    def mimeData(self, items):
+        mime = QMimeData()
+        ids = [i.data(0, Qt.UserRole) for i in items if i.data(0, Qt.UserRole)]
+        if ids:
+            mime.setText(f"{MIME_PREFIX}{ids[0]}\n")
+        return mime
+
+
+SCOPES = (("main", "主視窗"), ("preview", "預覽"), ("timeline", "時間線"), ("node", "節點編輯器"),
+          ("curve", "曲線編輯器"), ("keysheet", "關鍵幀面板"))
+
+
 class ShortcutEditor(QWidget):
     def __init__(self, root_dir, store):
         super().__init__()
@@ -92,6 +112,8 @@ class ShortcutEditor(QWidget):
         key = str(store.value(keysets.SETTING, keysets.BUILTIN) or keysets.BUILTIN)
         self.active = key if key == keysets.BUILTIN or key[5:] in self.sets else keysets.BUILTIN
         self.items = {}
+        self.scope = "main"
+        self.undo_stack, self.redo_stack = [], []
 
         self.set_box = QPushButton()                # (a combo would draw its list over the page: a menu does not)
         self.set_box.setMenu(QMenu(self.set_box))
@@ -108,11 +130,22 @@ class ShortcutEditor(QWidget):
             else:
                 self.more_menu.addAction(entry[0]).triggered.connect(lambda _=False, fn=entry[1]: fn())
         self.more_menu.aboutToShow.connect(self._enable_set_actions)
+        self.undo_btn = QPushButton(tr("復原"))
+        self.undo_btn.clicked.connect(self.undo)
+        self.redo_btn = QPushButton(tr("重做"))
+        self.redo_btn.clicked.connect(self.redo)
+        self.scope_box = QPushButton()
+        self.scope_box.setMenu(QMenu(self.scope_box))
+        for scope, name in SCOPES:
+            self.scope_box.menu().addAction(tr(name)).triggered.connect(lambda _=False, sc=scope: self.set_scope(sc))
+        self.keyboard = KeyboardView()
+        self.keyboard.picked.connect(self.select)
+        self.keyboard.dropped.connect(self._dropped)
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr("搜尋命令或按鍵"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
-        self.tree = QTreeWidget()
+        self.tree = CommandTree()
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels([tr("命令"), tr("快速鍵"), ""])
         self.tree.setRootIsDecorated(True)
@@ -121,7 +154,9 @@ class ShortcutEditor(QWidget):
         self.tree.header().setSectionResizeMode(0, self.tree.header().ResizeMode.Stretch)
         self.tree.header().setSectionResizeMode(1, self.tree.header().ResizeMode.ResizeToContents)
         self.tree.header().setSectionResizeMode(2, self.tree.header().ResizeMode.ResizeToContents)
-        self.tree.setMinimumHeight(220)
+        self.tree.setMinimumHeight(140)
+        self.tree.setDragEnabled(True)
+        self.tree.setDragDropMode(QTreeWidget.DragOnly)
         self.tree.currentItemChanged.connect(self._picked)
         self.tree.itemDoubleClicked.connect(lambda item, _c: item.data(0, Qt.UserRole) and self.capture.start())
         self.key_list = QListWidget()
@@ -140,6 +175,11 @@ class ShortcutEditor(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.set_box, 1)
         top.addWidget(more)
+        top.addWidget(self.undo_btn)
+        top.addWidget(self.redo_btn)
+        find = QHBoxLayout()
+        find.addWidget(self.scope_box)
+        find.addWidget(self.search, 1)
         side = QVBoxLayout()
         side.addWidget(self.capture)
         side.addWidget(self.remove_btn)
@@ -151,13 +191,58 @@ class ShortcutEditor(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(top)
-        lay.addWidget(self.search)
+        lay.addWidget(self.keyboard)
+        lay.addLayout(find)
         lay.addWidget(self.tree, 1)
         lay.addLayout(bottom)
         lay.addWidget(self.status)
         self._build()
+        self.set_scope("main")
         self._show_set()
         self._picked()
+
+    # --- undo -------------------------------------------------------------------------------------
+    def _snapshot(self):
+        return self.active, copy.deepcopy(self.sets)
+
+    def _record(self, snap):
+        """Remember the state from before a change (snap) so that 復原 can go back to it."""
+        self.undo_stack.append(snap)
+        del self.undo_stack[:-100]
+        self.redo_stack.clear()
+        self._enable_undo()
+
+    def _restore(self, snap):
+        self.active, self.sets = snap[0], copy.deepcopy(snap[1])
+        if self.active != keysets.BUILTIN and self.active[5:] not in self.sets:
+            self.active = keysets.BUILTIN
+        self._show_set()
+        self._enable_undo()
+
+    def undo(self):
+        if self.undo_stack:
+            self.redo_stack.append(self._snapshot())
+            self._restore(self.undo_stack.pop())
+
+    def redo(self):
+        if self.redo_stack:
+            self.undo_stack.append(self._snapshot())
+            self._restore(self.redo_stack.pop())
+
+    def _enable_undo(self):
+        self.undo_btn.setEnabled(bool(self.undo_stack))
+        self.redo_btn.setEnabled(bool(self.redo_stack))
+
+    # --- where the keyboard looks (Premiere's panel list) -----------------------------------------
+    def set_scope(self, scope):
+        self.scope = scope
+        self.scope_box.setText(tr(dict(SCOPES)[scope]))
+        self.keyboard.set_data(scope, self.full())
+        self._filter()
+        cid = self.current_id()
+        if cid and shortcuts.BY_ID[cid].scope != scope:
+            self.tree.setCurrentItem(None)
+        self.keyboard.select(self.current_id())
 
     # --- the sets ---------------------------------------------------------------------------------
     def changes(self):
@@ -189,6 +274,8 @@ class ShortcutEditor(QWidget):
                 act.setEnabled(user)
 
     def use(self, key):
+        if key != self.active:
+            self._record(self._snapshot())
         self.active = key
         self._show_set()
 
@@ -220,19 +307,25 @@ class ShortcutEditor(QWidget):
         self._show_set()
 
     def save_as(self):
+        snap = self._snapshot()
         name = self._ask_name(tr("另存為新組"), self._free(self.title_now()))
         if name:
             self._new_set(name, self.changes())
+            self._record(snap)
 
     def duplicate(self):
+        snap = self._snapshot()
         name = self._ask_name(tr("複製"), self._free(self.title_now()))
         if name:
             self._new_set(name, self.changes())
+            self._record(snap)
 
     def rename(self):
         old = self.active[5:]
+        snap = self._snapshot()
         name = self._ask_name(tr("重新命名"), old)
         if name:
+            self._record(snap)
             self.sets[name] = self.sets.pop(old)
             self.active = keysets.user_key(name)
             self._show_set()
@@ -241,6 +334,7 @@ class ShortcutEditor(QWidget):
         name = self.active[5:]
         if not self._confirm_delete(name):
             return
+        self._record(self._snapshot())
         del self.sets[name]
         self.active = keysets.BUILTIN
         self._show_set()
@@ -271,6 +365,7 @@ class ShortcutEditor(QWidget):
         except ValueError as exc:
             QMessageBox.warning(self, tr("匯入快速鍵檔"), str(exc))
             return
+        self._record(self._snapshot())
         self._new_set(name, changes)
         if notes:
             self.status.setText("\n".join(notes))
@@ -315,6 +410,9 @@ class ShortcutEditor(QWidget):
             item.setFont(1, font)
         self._fill_keys()
         self._filter()
+        self.keyboard.set_data(self.scope, self.full())
+        self.keyboard.select(self.current_id(), follow=False)
+        self._enable_undo()
 
     def _filter(self, *_):
         text = self.search.text().strip().casefold()
@@ -323,8 +421,9 @@ class ShortcutEditor(QWidget):
             shown = 0
             for j in range(top.childCount()):
                 item = top.child(j)
-                hit = not text or text in item.text(0).casefold() or text in item.text(1).casefold() \
-                    or text in shortcuts.BY_ID[item.data(0, Qt.UserRole)].label.casefold()
+                cid = item.data(0, Qt.UserRole)
+                hit = shortcuts.BY_ID[cid].scope == self.scope and (not text or text in item.text(0).casefold() or text in item.text(1).casefold() \
+                    or text in shortcuts.BY_ID[cid].label.casefold())
                 item.setHidden(not hit)
                 shown += hit
             top.setHidden(not shown)
@@ -334,10 +433,14 @@ class ShortcutEditor(QWidget):
         return item.data(0, Qt.UserRole) if item else None
 
     def select(self, cid):
+        if shortcuts.BY_ID[cid].scope != self.scope:
+            self.set_scope(shortcuts.BY_ID[cid].scope)
         self.tree.setCurrentItem(self.items[cid])
+        self.tree.scrollToItem(self.items[cid])
 
     def _picked(self, *_):
         self._fill_keys()
+        self.keyboard.select(self.current_id())
 
     def _fill_keys(self):
         cid = self.current_id()
@@ -380,8 +483,13 @@ class ShortcutEditor(QWidget):
         if cid:
             self.assign(cid, key)
 
-    def assign(self, cid, key):
-        """Add the key to the command (asking when another command of the same place has it): whether it was added."""
+    def _dropped(self, cid, key, old):
+        """A command was dropped on a key of the picture (old: the key it was dragged from, "" from the list)."""
+        self.assign(cid, key, move_from=old)
+
+    def assign(self, cid, key, move_from=""):
+        """Add the key to the command (asking when another command of the same place has it): whether it was added.
+        move_from: a key of the command to take away at the same time (it was dragged from there)."""
         key = shortcuts.norm(key)
         if not key or key in self.keys_of(cid):
             return False
@@ -389,20 +497,24 @@ class ShortcutEditor(QWidget):
         if clash and not self._ask_reassign(QKeySequence(key, QKeySequence.PortableText).toString(QKeySequence.NativeText),
                                             [tr(shortcuts.BY_ID[c].label) for c in clash]):
             return False
+        snap = self._snapshot()
         if not self._writable():
             return False
+        self._record(snap)
         ch = self.changes()
         for other in clash:
             ch[other] = [k for k in self.keys_of(other) if k != key]
-        ch[cid] = list(self.keys_of(cid)) + [key]
+        ch[cid] = [k for k in self.keys_of(cid) if k != shortcuts.norm(move_from)] + [key]
         self._tidy(ch)
         self._refresh()
         return True
 
     def remove_key(self):
         cid, row = self.current_id(), self.key_list.currentRow()
+        snap = self._snapshot()
         if not cid or row < 0 or not self._writable():
             return
+        self._record(snap)
         ks = list(self.keys_of(cid))
         del ks[row]
         self.changes()[cid] = ks
@@ -411,7 +523,9 @@ class ShortcutEditor(QWidget):
 
     def reset_command(self):
         cid = self.current_id()
+        snap = self._snapshot()
         if cid and self._writable():
+            self._record(snap)
             self.changes().pop(cid, None)
             self._refresh()
 
@@ -420,6 +534,28 @@ class ShortcutEditor(QWidget):
         """Drop what equals the default."""
         for cid in [c for c, ks in ch.items() if tuple(ks) == shortcuts.BY_ID[c].keys]:
             del ch[cid]
+
+    # --- the keys held on the real keyboard show on the picture ------------------------------------
+    def showEvent(self, e):
+        QApplication.instance().installEventFilter(self)
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        QApplication.instance().removeEventFilter(self)
+        self.keyboard.set_held(())
+        super().hideEvent(e)
+
+    def eventFilter(self, obj, e):
+        if e.type() in (QEvent.KeyPress, QEvent.KeyRelease) and self.isVisible():
+            flags = e.modifiers()
+            held = {n for n, f in _FLAGS.items() if flags & f}
+            own = _MOD_KEYS.get(e.key())                 # (the key itself, whatever the platform says of the flags)
+            if own:
+                held.add(own) if e.type() == QEvent.KeyPress else held.discard(own)
+            self.keyboard.set_held(held)
+        elif e.type() == QEvent.WindowDeactivate:
+            self.keyboard.set_held(())
+        return False
 
     # --- OK ---------------------------------------------------------------------------------------
     def commit(self):

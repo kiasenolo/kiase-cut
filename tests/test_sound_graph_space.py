@@ -220,6 +220,33 @@ class AddTests(unittest.TestCase):
         run_for(0.2)
         self.assertEqual(next(iter(page.chain.boxes.values())).rows, {})
 
+    def test_a_strips_slots_have_a_switch_and_take_a_drop(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QDropEvent
+        from kiasecut import soundedit
+        page = self.page
+        page.close_graph()
+        page.add_effect("gain", ("track", "t0"))
+        run_for(0.3)
+        strip = page.strips[("track", "t0")]
+        ids = [e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))]
+        self.assertEqual(len(ids), 2)
+        rows = [strip.slots.itemAt(i).widget() for i in range(strip.slots.count())]
+        slot_rows = [w for w in rows if w is not None and w.property("slot")]
+        self.assertEqual(len(slot_rows), 2)
+        check = slot_rows[0].findChild(type(page.chain.boxes[ids[0]].on))
+        check.click()
+        run_for(0.2)
+        self.assertFalse(soundedit.effect(page.level(), ("track", "t0"), ids[0]).get("enabled", True))
+        rows = [strip.slots.itemAt(i).widget() for i in range(strip.slots.count())]      # (rebuilt by the switch)
+        last = [w for w in rows if w is not None and w.property("slot")][-1]
+        y = last.y() + last.height()
+        box = strip.slots.parentWidget()
+        mime = strip.slot_mime(ids[0])                      # (the event does not own it)
+        box.dropEvent(QDropEvent(QPointF(5, y + 3), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier))
+        run_for(0.2)
+        self.assertEqual([e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))], [ids[1], ids[0]])
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view

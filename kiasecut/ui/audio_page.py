@@ -16,7 +16,7 @@ import os
 import numpy as np
 import shiboken6
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDrag, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSizePolicy, QSlider, QSplitter,
                                QToolButton, QVBoxLayout, QWidget)
@@ -361,9 +361,6 @@ class EffectBox(QFrame):
 
 
 # -- the chain of what is selected ----------------------------------------------------------------
-SFX_MIME = "application/x-kiasecut-sfx"       # an effect of the chain dragged to another place in it: its id
-
-
 class ChainPanel(QWidget):
     def __init__(self, page):
         super().__init__()
@@ -505,6 +502,92 @@ class ChainPanel(QWidget):
 
 
 # -- one channel of the mixer ------------------------------------------------------------------------
+SFX_MIME = "application/x-kiasecut-sfx"       # an effect dragged to another place in its chain: its id (a strip's: target kind | id | effect id)
+
+
+class SlotButton(QPushButton):
+    """An effect's slot in a strip: a click picks it, a drag moves it in the strip (as the chain panel's ⠿)."""
+
+    def __init__(self, text, mime):
+        super().__init__(text)
+        self.mime, self.press = mime, None
+
+    def mousePressEvent(self, e):
+        self.press = e.position().toPoint() if e.button() == Qt.LeftButton else None
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self.press is not None and (e.position().toPoint() - self.press).manhattanLength() >= QApplication.startDragDistance():
+            self.press = None
+            self.setDown(False)
+            drag = QDrag(self)
+            drag.setMimeData(self.mime())
+            drag.setPixmap(self.grab())
+            drag.setHotSpot(e.position().toPoint())
+            drag.exec(Qt.MoveAction)
+            return
+        super().mouseMoveEvent(e)
+
+
+class SlotsBox(QWidget):
+    """The slots of a strip, a place for them to be dropped in: moved(effect id, place) when one is."""
+
+    def __init__(self, strip):
+        super().__init__()
+        self.strip = strip
+        self.setAcceptDrops(True)
+        self.line = QFrame(self)
+        self.line.setStyleSheet(theme.sheet("background: @accent;"))
+        self.line.hide()
+
+    def _place(self, y):
+        rows = [self.strip.slots.itemAt(i).widget() for i in range(self.strip.slots.count())]
+        rows = [w for w in rows if w is not None and w.property("slot")]
+        for i, w in enumerate(rows):
+            if y < w.y() + w.height() / 2:
+                return i, w.y() - 1
+        return len(rows), (rows[-1].y() + rows[-1].height()) if rows else 0
+
+    def _mine(self, e):
+        md = e.mimeData()
+        return md.hasFormat(SFX_MIME) and bytes(md.data(SFX_MIME)).decode("utf-8").startswith(
+            self.strip.target[0] + "|" + self.strip.target[1] + "|")
+
+    def dragEnterEvent(self, e):
+        if self._mine(e):
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        if not self._mine(e):
+            e.ignore()
+            return
+        _i, y = self._place(e.position().y())
+        self.line.setGeometry(0, max(0, y), self.width(), 2)
+        self.line.show()
+        self.line.raise_()
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, _e):
+        self.line.hide()
+
+    def dropEvent(self, e):
+        self.line.hide()
+        if not self._mine(e):
+            e.ignore()
+            return
+        eid = bytes(e.mimeData().data(SFX_MIME)).decode("utf-8").split("|", 2)[2]
+        place, _y = self._place(e.position().y())
+        e.acceptProposedAction()
+        ids = [x["id"] for x in soundedit.chain(self.strip.page.level(), self.strip.target)]
+        if eid in ids:
+            was = ids.index(eid)
+            to = place - 1 if place > was else place
+            if to != was:
+                self.strip.page.edit_target(self.strip.target, "調整聲音效果順序", soundedit.move_effect, eid, to)
+
+
 class NameButton(QPushButton):
     """A strip's name: a click selects the strip (Ctrl, Shift: more of them), a drag moves it."""
 
@@ -559,7 +642,7 @@ class Strip(QFrame):
         self.name.setContextMenuPolicy(Qt.CustomContextMenu)
         self.name.customContextMenuRequested.connect(self.name_menu)
         lay.addWidget(self.name)
-        slots = QWidget()
+        slots = SlotsBox(self)
         self.slots = QVBoxLayout(slots)
         self.slots.setContentsMargins(0, 0, 0, 0)
         self.slots.setSpacing(1)
@@ -742,6 +825,11 @@ class Strip(QFrame):
             else:
                 self.page.win.apply("重新命名軌道", edit.rename_track, self.target[1], name)
 
+    def slot_mime(self, effect_id):
+        md = QMimeData()
+        md.setData(SFX_MIME, f"{self.target[0]}|{self.target[1]}|{effect_id}".encode("utf-8"))
+        return md
+
     def slot_menu(self, widget, at, effect_id):
         menu = Menu(self)
         menu.addAction(tr("移除", "mixer"), lambda: self.page.edit_target(self.target, "移除聲音效果", soundedit.remove_effect, effect_id))
@@ -758,7 +846,8 @@ class Strip(QFrame):
         self.name.setToolTip(name)
         self.show_selected()
         chain = holder.get("sound_effects") or []
-        shape = tuple((e["id"], e.get("effect"), e.get("enabled", True)) for e in chain)
+        shown = self.page.nodes.eid if self.page.target == self.target and not self.page.nodes.isHidden() else None
+        shape = (shown, tuple((e["id"], e.get("effect"), e.get("enabled", True)) for e in chain))
         if shape != self.shape:
             self.shape = shape
             self.build_slots(chain)
@@ -813,15 +902,35 @@ class Strip(QFrame):
 
     def build_slots(self, chain):
         clear_layout(self.slots)
+        page = self.page
         for e in chain:
-            b = small_button(effect_title(e), effect_title(e), width=0)
-            b.setStyleSheet(theme.sheet("QPushButton { padding: 1px 2px; background: @raised; text-align: left; %s}"
-                                        % ("" if e.get("enabled", True) else "color: @text_faint; ")))
+            eid, on = e["id"], e.get("enabled", True)
+            row = QWidget()
+            row.setProperty("slot", True)
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(0, 0, 0, 0)
+            rl.setSpacing(2)
+            check = QCheckBox()                             # (as the effect's own box: on / off)
+            check.setFocusPolicy(Qt.NoFocus)
+            check.setChecked(on)
+            check.setToolTip(tr("開／關這個效果"))
+            check.clicked.connect(lambda v, eid=eid: page.edit_target(
+                self.target, "啟用聲音效果" if v else "停用聲音效果", soundedit.set_enabled, eid, v))
+            rl.addWidget(check)
+            mime = lambda eid=eid: self.slot_mime(eid)
+            b = SlotButton(effect_title(e), mime)
+            b.setToolTip(effect_title(e))
+            b.setFocusPolicy(Qt.NoFocus)
+            picked = page.target == self.target and page.nodes.eid == eid and not page.nodes.isHidden()
+            b.setStyleSheet(theme.sheet("QPushButton { padding: 1px 2px; background: @raised; text-align: left; %s%s}"
+                                        % ("" if on else "color: @text_faint; ",
+                                           "border: 1px solid #ffffff; " if picked else "")))
             b.setMinimumWidth(1)
-            b.clicked.connect(lambda _c=False, eid=e["id"]: self.page.select(self.target, eid))
+            b.clicked.connect(lambda _c=False, eid=eid: self.page.select(self.target, eid))
             b.setContextMenuPolicy(Qt.CustomContextMenu)
-            b.customContextMenuRequested.connect(lambda at, b=b, eid=e["id"]: self.slot_menu(b, at, eid))
-            self.slots.addWidget(b)
+            b.customContextMenuRequested.connect(lambda at, b=b, eid=eid: self.slot_menu(b, at, eid))
+            rl.addWidget(b, 1)
+            self.slots.addWidget(row)
         plus = small_button(tr("＋"), tr("新增效果"), width=0)
         plus.clicked.connect(lambda: effect_menu(self, lambda kind: self.page.add_effect(kind, self.target)).exec(
             plus.mapToGlobal(plus.rect().bottomLeft())))

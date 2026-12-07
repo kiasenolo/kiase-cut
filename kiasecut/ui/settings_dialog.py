@@ -257,6 +257,16 @@ def _shortcuts(dlg):
     return lay
 
 
+@page("theme", N_("主題"))
+def _theme(dlg):
+    from .theme_editor import ThemeEditor
+    dlg.theme_editor = ThemeEditor(dlg.init["root_dir"], _store())
+    lay = QVBoxLayout()
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.addWidget(dlg.theme_editor)
+    return lay
+
+
 @page("questions", N_("詢問"))
 def _questions(dlg):
     form = _form()
@@ -398,6 +408,8 @@ class SettingsDialog(QDialog):
         self.resize(max(w, 420), max(h, 320))
 
     def done(self, result):
+        if result != QDialog.Accepted:
+            self.theme_editor.revert()                   # (the colours shown while choosing)
         store = _store()
         store.setValue("settings_page", self.keys[max(0, self.categories.currentRow())])
         store.setValue("settings_size", "%dx%d" % (self.width(), self.height()))
@@ -494,6 +506,7 @@ class SettingsDialog(QDialog):
         for key, box in self.question_boxes.items():
             ask.remember(key, box.currentData())
         self.shortcut_editor.commit()
+        self.theme_editor.commit()
         self.accept()
 
     def _ram_changed(self, *_):

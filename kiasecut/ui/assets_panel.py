@@ -19,7 +19,7 @@ from ..i18n import N_, tr
 from .colorpick import hex_of, pick_color, qcolor
 from .timeline import MEDIA_MIME
 from .menukeys import Menu
-from .viewmode import list_toggle
+from .viewmode import FitHeight, list_toggle
 
 ROLE_KEY = Qt.UserRole + 1
 THUMB = (72, 40)
@@ -404,7 +404,7 @@ class ParticleThumbs(QThread):
         eng.close()
 
 
-class AssetList(QListWidget):
+class AssetList(FitHeight, QListWidget):
     left = Signal()                                   # the pointer left the list
 
     def leaveEvent(self, e):
@@ -425,23 +425,7 @@ class AssetList(QListWidget):
         self.setSelectionMode(QAbstractItemView.SingleSelection)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-
-    def fit(self):
-        """As tall as its items need: the tab scrolls, not each list."""
-        g = self.gridSize()
-        if self.viewMode() == QListWidget.IconMode and g.width() > 0:
-            cols = max(1, self.viewport().width() // g.width())
-            rows = max(1, -(-self.count() // cols))
-            h = rows * g.height() + 2 * self.frameWidth() + 4
-        else:                                               # 列表: one row each
-            rows = [self.sizeHintForRow(i) for i in range(self.count())]
-            h = sum(max(r, self.iconSize().height() + 8) for r in rows) + 2 * self.frameWidth() + 4
-        if self.height() != h:
-            self.setFixedHeight(h)
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self.fit()
+        self.fit_on_changes()
 
     def mimeTypes(self):
         return [MEDIA_MIME]

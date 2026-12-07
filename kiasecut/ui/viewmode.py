@@ -25,6 +25,42 @@ def remember(key, mode):
     QSettings(*SETTINGS).setValue("view/" + key, mode)
 
 
+class FitHeight:
+    """For an icon QListWidget that sits in a page which scrolls (a category of the VFX or 內建素材 tab): as tall as its
+    items, measured on the view itself (the style sheet's padding and borders are counted), so it never scrolls on its own;
+    the wheel over it goes to the page. Put before QListWidget in the bases; call fit() when the items or the mode change."""
+
+    def fit_on_changes(self):
+        """(call once from __init__) measure again when items come or go."""
+        self.model().rowsInserted.connect(lambda *_a: self.fit())
+        self.model().rowsRemoved.connect(lambda *_a: self.fit())
+
+    def fit(self):
+        """Measure now and again once Qt has laid the items out (it does that after the resize, not during it)."""
+        self._measure()
+        if not getattr(self, "_fit_queued", False):
+            self._fit_queued = True
+            QTimer.singleShot(0, self._fit_later)
+
+    def _fit_later(self):
+        self._fit_queued = False
+        self._measure()
+
+    def _measure(self):
+        self.doItemsLayout()                              # (what is hidden is not laid out)
+        chrome = max(self.height() - self.viewport().height(), 2 * self.frameWidth())
+        h = self.contentsSize().height() + chrome + 2
+        if self.height() != h:
+            self.setFixedHeight(h)                        # (the resize that follows measures once more: it ends when nothing changes)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.fit()
+
+    def wheelEvent(self, e):
+        e.ignore()                                        # (never has anything of its own to scroll)
+
+
 def toggle_button(mode, on_change):
     """▦ / ☰: on_change("grid" or "list") when pressed."""
     b = QToolButton()

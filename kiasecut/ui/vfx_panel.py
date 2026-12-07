@@ -16,7 +16,7 @@ from .. import fx, fxthumbs
 from ..i18n import N_, tr
 from . import searchbox
 from .menukeys import Menu
-from .viewmode import list_toggle
+from .viewmode import FitHeight, list_toggle
 
 FX_MIME = "application/x-kiasecut-fx"          # the filter's ref (a "builtin:…" name or a file path), utf-8,
                                                # or an effect dragged from a clip (effect_mime)
@@ -139,7 +139,7 @@ def dropped_fx(payload):
     return payload, None, None
 
 
-class VfxList(QListWidget):
+class VfxList(FitHeight, QListWidget):
     """One category's filters: icons in a grid, or a list (the same arrangement as the 內建素材 tab)."""
     GRID = QSize(THUMB[0] + 18, THUMB[1] + 34)
 
@@ -158,25 +158,10 @@ class VfxList(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
+        self.fit_on_changes()
 
     def shown(self):
         return sum(1 for i in range(self.count()) if not self.item(i).isHidden())
-
-    def fit(self):
-        """As tall as its items need: the tab scrolls, not each list."""
-        g = self.gridSize()
-        if self.viewMode() == QListWidget.IconMode and g.width() > 0:
-            cols = max(1, self.viewport().width() // g.width())
-            h = max(1, -(-self.shown() // cols)) * g.height() + 2 * self.frameWidth() + 4
-        else:                                               # 列表: one row each
-            rows = [self.sizeHintForRow(i) for i in range(self.count()) if not self.item(i).isHidden()]
-            h = sum(max(r, self.iconSize().height() + 8) for r in rows) + 2 * self.frameWidth() + 4
-        if self.height() != h:
-            self.setFixedHeight(h)
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self.fit()
 
     def mimeTypes(self):
         return [FX_MIME]
@@ -337,6 +322,7 @@ class VfxPanel(QWidget):
             for i in range(lst.count()):
                 if lst.item(i).data(ROLE_REF) == ref:
                     lst.item(i).setIcon(QIcon(pix))
+                    lst.fit()                                 # (a row is as tall as its picture)
 
     def _filter(self, text):
         text = text.strip().lower()

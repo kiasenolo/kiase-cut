@@ -1,0 +1,125 @@
+"""The 關鍵幀 panel: the key sheet (rows, diamonds, buttons) and the curve editor behind its button."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from kiasecut.ui import keysheet  # noqa: E402
+from kiasecut.ui.keysheet import KeySheet, NAME_W, ROW_H, RULER_H  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+S = 1_000_000
+
+
+def clip():
+    return {"id": "c1", "type": "image", "start_us": 0, "duration_us": 4 * S,
+            "transform": {"x": {"keys": [[0, 0.0, 0, 0, 0, 0], [S, 10.0, 0, 0, 0, 0], [3 * S, 40.0, 0, 0, 0, 0]]},
+                          "y": 5.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}
+
+
+def at(w, x, y):
+    return QPoint(int(x), int(y))
+
+
+class SheetTests(unittest.TestCase):
+    def setUp(self):
+        self.ks = KeySheet()
+        self.ks.resize(900, 500)
+        self.sh = self.ks.sheet
+        self.got, self.seeks, self.adds = [], [], []
+        self.ks.keysChanged.connect(lambda cid, ch, final: self.got.append((cid, ch, final)))
+        self.ks.seekRequested.connect(self.seeks.append)
+        self.ks.addAtPlayhead.connect(lambda cid, p: self.adds.append((cid, p)))
+        self.ks.set_clip(clip(), S // 2, 30.0)
+
+    def row_pos(self, label_key, i=None):
+        ri = next(n for n, r in enumerate(self.sh.rows) if r["k"] == label_key)
+        kp = self.sh.key_pos(ri, i) if i is not None else None
+        n = next(n for n, it in enumerate(self.sh.items) if it == ("row", ri))
+        return ri, n, kp
+
+    def test_only_the_animated_rows_show_by_default(self):
+        rows = [it for it in self.sh.items if it[0] == "row"]
+        self.assertEqual(len(rows), 1)
+        self.sh.set_only_animated(False)
+        self.assertGreater(len([it for it in self.sh.items if it[0] == "row"]), 3)
+
+    def test_drag_moves_the_selected_key_in_whole_frames_and_commits_once(self):
+        ri, n, kp = self.row_pos("x", 1)
+        a = at(self.sh, kp.x(), kp.y())
+        b = at(self.sh, kp.x() + 40, kp.y())
+        vp = self.sh.viewport()
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+        QTest.mouseMove(vp, b)
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+        finals = [g for g in self.got if g[2]]
+        self.assertEqual(len(finals), 1)
+        keys = finals[0][1][0][2]
+        self.assertGreater(keys[1][0], S)
+        self.assertAlmostEqual(keys[1][0] / (S / 30), round(keys[1][0] / (S / 30)), places=3)
+        self.assertEqual(keys[0][0], 0)
+
+    def test_buttons_jump_toggle_and_reset(self):
+        ri, n, _ = self.row_pos("x")
+        b = self.sh._buttons(n)
+        vp = self.sh.viewport()
+        QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, b["next"].center().toPoint())
+        self.assertEqual(self.seeks[-1], S)
+        QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, b["prev"].center().toPoint())
+        self.assertEqual(self.seeks[-1], 0)
+        QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, b["key"].center().toPoint())           # no key at 0.5 s: add
+        self.assertEqual(self.adds[-1], ("c1", [("transform", "x")]))
+        self.ks.set_clip(clip(), S, 30.0)
+        QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, b["key"].center().toPoint())           # a key at 1 s: remove it
+        self.assertEqual([k[0] for k in self.got[-1][1][0][2]], [0, 3 * S])
+        QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, b["reset"].center().toPoint())
+        self.assertEqual(self.got[-1][1][0][2], [])
+
+    def test_double_click_adds_a_key_with_the_curve_value(self):
+        ri, n, _ = self.row_pos("x")
+        x = self.sh.x(2 * S)
+        y = self.sh.line_y(n) + ROW_H / 2
+        QTest.mouseDClick(self.sh.viewport(), Qt.LeftButton, Qt.NoModifier, at(self.sh, x, y))
+        keys = self.got[-1][1][0][2]
+        self.assertEqual(len(keys), 4)
+        self.assertAlmostEqual(keys[2][1], 25.0, places=3)
+
+    def test_delete_and_box_select_and_ruler_seek(self):
+        vp = self.sh.viewport()
+        ri, n, _ = self.row_pos("x")
+        y = self.sh.line_y(n) + ROW_H / 2
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, at(self.sh, self.sh.x(-0.05 * S), y - 10))
+        QTest.mouseMove(vp, at(self.sh, self.sh.x(1.2 * S), y + 10))
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, at(self.sh, self.sh.x(1.2 * S), y + 10))
+        self.assertEqual(self.sh.sel, {(ri, 0), (ri, 1)})
+        self.sh.setFocus()
+        QTest.keyClick(vp, Qt.Key_Delete)
+        self.assertEqual([k[0] for k in self.got[-1][1][0][2]], [3 * S])
+        QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, at(self.sh, self.sh.x(2 * S), RULER_H / 2))
+        self.assertAlmostEqual(self.seeks[-1], 2 * S, delta=S / 20)
+
+    def test_naming_a_row_picks_it_and_the_curve_view_shows_it(self):
+        self.sh.set_only_animated(False)
+        ri, n, _ = self.row_pos("y")
+        QTest.mouseClick(self.sh.viewport(), Qt.LeftButton, Qt.NoModifier, at(self.sh, 80, self.sh.line_y(n) + ROW_H / 2))
+        self.assertEqual(self.sh.pick, {("transform", "y")})
+        self.ks.set_mode(True)
+        self.assertTrue(self.ks.curve_mode)
+        self.assertEqual([c["label"] for c in self.ks.editor.canvas.curves][0], self.sh.rows[ri]["label"])
+        self.ks.set_mode(False)
+        self.assertFalse(self.ks.curve_mode)
+
+    def test_paints_and_scrolls(self):
+        self.sh.set_only_animated(False)
+        self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())
+        self.sh.grab()
+
+
+if __name__ == "__main__":
+    unittest.main()

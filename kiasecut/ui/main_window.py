@@ -48,6 +48,7 @@ from . import ask as questions
 from .compounds import PREFIX as COMPOUND_PREFIX, CompoundPanel
 from .docks import Panels
 from .curve_editor import CurveEditor, param_rows as curve_param_rows
+from .keysheet import KeySheet
 from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
 from . import node_editor, searchbox
@@ -589,6 +590,13 @@ class MainWindow(QMainWindow):
         cv.seekRequested.connect(self.seek_clip_time)
         cv.addAtPlayhead.connect(self.add_key_at_playhead)
         cv.keyJump.connect(self.jump_key)
+        self.keysheet = KeySheet()                      # 關鍵幀 (keysheet.py): the key sheet, the curve editor behind a button
+        ks = self.keysheet
+        ks.keysChanged.connect(lambda cid, changes, final: self.on_curve_keys(cid, changes, final, ks))
+        ks.seekRequested.connect(self.seek_clip_time)
+        ks.addAtPlayhead.connect(self.add_key_at_playhead)
+        ks.keyJump.connect(self.jump_key)
+        ks.editor.saved_curves = cv.saved_curves
         curve_scroll = QScrollArea()                # (as the mask panel's: a low window, a tablet's, still has room for the status bar)
         curve_scroll.setWidget(cv)
         curve_scroll.setWidgetResizable(True)
@@ -1102,7 +1110,7 @@ class MainWindow(QMainWindow):
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
             "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": fx_dock,
             "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
-            "nodes": self.nodes, "timeline": lower})
+            "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower})
         nd.fullscreenRequested.connect(lambda: self.panels.toggle_fullscreen("nodes"))
         nd.view.backdropWidth.connect(lambda w: self.set_render_width("nodes", w))
         nd.view.gizmo_source = lambda: self.preview.gizmo_frame()       # (編輯控制點 on the backdrop too)
@@ -3753,11 +3761,11 @@ class MainWindow(QMainWindow):
         if c is not None:
             self.seek(round((c["start_us"] + t) / US * self.fps))
 
-    def on_curve_keys(self, cid, changes, final):
+    def on_curve_keys(self, cid, changes, final, src=None):
         """Curve editor edits ([(group, key, keys, value if no keys are left)]): shown live
         while dragging, one undo step when released. With 一起修改 (批量) the alike keyframes
         of the other selected clips change with them."""
-        every = [(cid, *ch) for ch in changes] + self.curve_batch(cid, changes)
+        every = [(cid, *ch) for ch in changes] + self.curve_batch(cid, changes, src)
         if final:
             self.sync.release([(c_id, g, k) for c_id, g, k, _keys, _keep in every])
             def set_all(level):
@@ -3796,11 +3804,12 @@ class MainWindow(QMainWindow):
                 out.append((o, og, p))
         return mine, out
 
-    def curve_batch(self, cid, changes):
+    def curve_batch(self, cid, changes, src=None):
         """批量: the curve editor's edit of clip cid done to the alike keyframes of the other
         selected clips (keybatch.carry; a typed value is set on them):
         [(clip id, group, key, keys, value if none are left)]."""
-        if not self.curves.batch_on():
+        src = src or self.curves
+        if not src.batch_on():
             return []
         c, others = self._batch_clips(cid)
         out = []
@@ -3808,7 +3817,7 @@ class MainWindow(QMainWindow):
             mine, theirs = self._alike(c, others, g, k)
             for o, og, p in theirs:
                 r = keybatch.carry(mine["keys"], keys, p["keys"], self.proj["fps"], o["duration_us"], edit.KEY_TOL_US,
-                                   self.curves.typing)
+                                   src.typing)
                 if r is not None:
                     out.append((o["id"], og, k, r[0], r[1] if r[1] is not None else curves.value(p, 0)))
         return out
@@ -3923,10 +3932,11 @@ class MainWindow(QMainWindow):
                 "beat": len(clips) == 1 and edit.has_sound(clips[0]),
                 "subtitle": any(c["type"] == "text" for c in clips),
                 "curves": bool(clips),
+                "keysheet": bool(clips),
                 "nodes": self._nodes_shared(clips) and any(e.get("filter") == fx.GRAPH for e in clips[0].get("effects") or [])
                          or self._nodes_kept(clips) is not None}
         for key, dock in (("nodes", "nodes"), ("fx", "effects"), ("mask", "mask"), ("beat", "beats"), ("subtitle", "subtitles"),
-                          ("curves", "curves")):
+                          ("curves", "curves"), ("keysheet", "keysheet")):
             self.panels.set_usable(dock, show[key])
         self._update_library_tabs()
 
@@ -6182,7 +6192,10 @@ class MainWindow(QMainWindow):
         self.show_selection_props()
         shown_sel = self.sync.holds.clip(sel, self.clip_time(sel["id"])) if sel else None
         self.curves.set_clip(shown_sel, self.clip_time(sel["id"]) if sel else 0, self.fps)
-        self.curves.set_links(*self.curve_links(sel))
+        links = self.curve_links(sel)
+        self.curves.set_links(*links)
+        self.keysheet.set_clip(shown_sel, self.clip_time(sel["id"]) if sel else 0, self.fps)
+        self.keysheet.set_links(*links)
         self.preview.set_scene(self.preview_view(), self.playhead_us(),
                                sel["id"] if sel else None, self.timeline.selected_ids)
         self.view3d_btn.setVisible(bool(self.proj) and self.preview.view3d.available())
@@ -6742,6 +6755,7 @@ class MainWindow(QMainWindow):
             elif not self.props_timer.isActive():     # (every frame cost playing its frame rate)
                 self.props_timer.start()
             self.curves.set_time(sel, self.clip_time(sel["id"]))
+            self.keysheet.set_time(sel, self.clip_time(sel["id"]))
         self.preview.set_scene(self.preview_view(), self.playhead_us(),
                                sel["id"] if sel else None, self.timeline.selected_ids)
 

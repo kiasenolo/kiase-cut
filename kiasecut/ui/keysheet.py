@@ -1,0 +1,628 @@
+"""關鍵幀 panel: the selected clip's parameters in rows with their keyframes on one time ruler (the key sheet of
+DaVinci Resolve's Keyframes tab), and the curve editor behind a button.
+
+Left of every row its name with ◀ ◆ ▶ (the previous key, add / remove a key at the playhead, the next key) and ↺ (no
+keys, the default value); right of it the keys as diamonds. Click a key to select it, Ctrl / Shift + click adds or
+removes, dragging on empty space draws a selection box, dragging a selected key moves the selection (to whole frames),
+Delete removes it, double-click on a row adds a key there. A click on the ruler (or empty space) moves the playhead.
+The wheel scrolls the rows, Ctrl+wheel zooms time around the mouse, Shift+wheel and the middle button move the view.
+Click a row's name to pick it: the curve view shows the picked rows (all of them while none is picked).
+
+Its edits are the curve editor's (keysChanged: clip id, [(group, key, keys, value if none are left)], final), so
+the window handles both alike.
+"""
+import copy
+import math
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QPushButton, QStackedWidget, QVBoxLayout,
+                               QWidget)
+
+from .. import curves, theme
+from ..i18n import tr
+from . import wheel
+from .curve_editor import CURVE_COLORS, CurveEditor, holder, param_rows
+from .toolbarscroll import ToolbarScroll
+
+US = 1_000_000
+NAME_W = 250
+ROW_H = 26
+RULER_H = 24
+BTN = 20                                  # the ◀ ◆ ▶ ↺ buttons of a row
+PICK = 8
+GROUPS = {"transform": "變形", "asset": "素材", "text": "文字", "mask": "遮罩", "clip": "片段"}
+
+
+def group_title(g, label):
+    if g in GROUPS:
+        return tr(GROUPS[g])
+    if g.startswith("tvar:"):
+        return tr("變數")
+    return label.split("·")[0] if "·" in label else tr("其他")
+
+
+class SheetCanvas(QAbstractScrollArea):
+    keysChanged = Signal(str, list, bool)
+    seekRequested = Signal(float)           # clip time, us
+    addAtPlayhead = Signal(str, list)
+    keyJump = Signal(int)
+    picked = Signal()                       # the picked rows changed
+    openCurve = Signal()                    # double-click on a name
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.ClickFocus)
+        self.verticalScrollBar().valueChanged.connect(lambda _v: self.viewport().update())
+        self.clip, self.fps, self.t = None, 60.0, 0
+        self.duration = 1
+        self.rows = []            # [{g, k, label, factor, default, keys, color}]
+        self.items = []           # [("head", g, title) | ("row", index)]
+        self.collapsed = set()
+        self.only_animated = True
+        self.sel = set()          # {(row index, key index)}
+        self.pick = set()         # {(g, k)} rows picked by a click on the name
+        self.t0, self.t1 = -1.0, 1.0
+        self.drag = None
+        self.band = None
+        self.linked = {}          # {(g, k): {key index: other clips with an alike key}} (批量)
+
+    # -- state ------------------------------------------------------------------------------------
+    def set_clip(self, c, t, fps):
+        same = c is not None and self.clip is not None and c["id"] == self.clip["id"]
+        if self.drag is not None and same:
+            self.t = t
+            self.viewport().update()
+            return
+        self.clip, self.fps, self.t = c, fps, t
+        old = {(r["g"], r["k"]): r for r in self.rows}
+        keep = {(self.rows[ri]["g"], self.rows[ri]["k"], i) for ri, i in self.sel}
+        self.rows = []
+        for g, k, label, factor, default in (param_rows(c) if c else []):
+            p = holder(c, g).get(k)
+            keys = copy.deepcopy(p["keys"]) if curves.is_animated(p) else []
+            self.rows.append({"g": g, "k": k, "label": label, "factor": factor, "default": default, "keys": keys,
+                              "color": bool(keys and isinstance(keys[0][1], list)) or isinstance(default, list)})
+        names = {(r["g"], r["k"]) for r in self.rows}
+        self.pick &= names
+        if not same:
+            self.sel = set()
+            self.duration = max(int(c["duration_us"]), 1) if c else 1
+            self.fit()
+        else:
+            self.duration = max(int(c["duration_us"]), 1)
+            idx = {(r["g"], r["k"]): n for n, r in enumerate(self.rows)}
+            self.sel = {(idx[g, k], i) for g, k, i in keep if (g, k) in idx and i < len(self.rows[idx[g, k]]["keys"])}
+        del old
+        self._layout()
+        self.viewport().update()
+
+    def set_time(self, t):
+        self.t = t
+        self.viewport().update()
+
+    def fit(self):
+        pad = self.duration * 0.02
+        self.t0, self.t1 = -pad, self.duration + pad
+
+    def _layout(self):
+        """The visible lines: a heading per group and its rows (those with keys only, if so asked)."""
+        self.items = []
+        seen = {}
+        for n, r in enumerate(self.rows):
+            if self.only_animated and not r["keys"]:
+                continue
+            if r["g"] not in seen:
+                seen[r["g"]] = True
+                self.items.append(("head", r["g"], group_title(r["g"], r["label"])))
+            if r["g"] not in self.collapsed:
+                self.items.append(("row", n))
+        view = max(0, self.viewport().height() - RULER_H)
+        total = len(self.items) * ROW_H
+        bar = self.verticalScrollBar()
+        bar.setRange(0, max(0, total - view))
+        bar.setPageStep(view)
+        bar.setSingleStep(ROW_H)
+
+    def set_only_animated(self, on):
+        self.only_animated = on
+        self._layout()
+        self.viewport().update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._layout()
+
+    # -- geometry ---------------------------------------------------------------------------------
+    def area_w(self):
+        return max(1, self.viewport().width() - NAME_W - 6)
+
+    def x(self, t):
+        return NAME_W + (t - self.t0) / max(self.t1 - self.t0, 1) * self.area_w()
+
+    def t_of(self, x):
+        return self.t0 + (x - NAME_W) / self.area_w() * (self.t1 - self.t0)
+
+    def snap_t(self, t):
+        step = US / self.fps
+        return round(t / step) * step
+
+    def line_y(self, n):
+        return RULER_H + n * ROW_H - self.verticalScrollBar().value()
+
+    def line_at(self, y):
+        n = int((y - RULER_H + self.verticalScrollBar().value()) // ROW_H)
+        return n if 0 <= n < len(self.items) and y >= RULER_H else None
+
+    def key_pos(self, ri, i):
+        n = next((n for n, it in enumerate(self.items) if it == ("row", ri)), None)
+        if n is None:
+            return None
+        return QPointF(self.x(self.rows[ri]["keys"][i][0]), self.line_y(n) + ROW_H / 2)
+
+    def _buttons(self, n):
+        """{name: rect} of the buttons of line n, from the right: ↺ ▶ ◆ ◀."""
+        y = self.line_y(n) + (ROW_H - BTN) / 2
+        x = NAME_W - 6 - BTN
+        out = {}
+        for name in ("reset", "next", "key", "prev"):
+            out[name] = QRectF(x, y, BTN, BTN)
+            x -= BTN + 2
+        return out
+
+    # -- painting ---------------------------------------------------------------------------------
+    def paintEvent(self, _):
+        p = QPainter(self.viewport())
+        w, h = self.viewport().width(), self.viewport().height()
+        p.fillRect(self.viewport().rect(), QColor("#1b1b1f"))
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setFont(QFont("Segoe UI", 9))
+        area = QRectF(NAME_W, RULER_H, w - NAME_W, h - RULER_H)
+        # outside the clip
+        for a, b in ((self.t0, 0), (self.duration, self.t1)):
+            if b > a:
+                xa, xb = max(self.x(a), NAME_W), min(self.x(b), w)
+                if xb > xa:
+                    p.fillRect(QRectF(xa, RULER_H, xb - xa, h - RULER_H), QColor("#141417"))
+        p.save()
+        p.setClipRect(QRectF(0, RULER_H, w, h - RULER_H))
+        for n, it in enumerate(self.items):
+            y = self.line_y(n)
+            if y + ROW_H < RULER_H or y > h:
+                continue
+            if it[0] == "head":
+                p.fillRect(QRectF(0, y, w, ROW_H), QColor("#26262c"))
+                p.setPen(QColor("#d8d8dc"))
+                p.drawText(QRectF(10, y, NAME_W - 14, ROW_H), Qt.AlignLeft | Qt.AlignVCenter,
+                           ("▸ " if it[1] in self.collapsed else "▾ ") + it[2])
+                continue
+            ri = it[1]
+            r = self.rows[ri]
+            on = (r["g"], r["k"]) in self.pick
+            p.fillRect(QRectF(0, y, w, ROW_H), QColor("#2c2c34") if on else (QColor("#202025") if n % 2 else QColor("#1b1b1f")))
+            p.setPen(QColor("#2a2a30"))
+            p.drawLine(QPointF(0, y + ROW_H - 0.5), QPointF(w, y + ROW_H - 0.5))
+            col = QColor(CURVE_COLORS[ri % len(CURVE_COLORS)])
+            p.setPen(Qt.NoPen)
+            p.setBrush(col)
+            p.drawEllipse(QPointF(16, y + ROW_H / 2), 4.5, 4.5)
+            p.setPen(QColor("#e6e6e9") if r["keys"] else QColor("#9a9aa0"))
+            names = self._buttons(n)
+            p.drawText(QRectF(28, y, names["prev"].left() - 32, ROW_H), Qt.AlignLeft | Qt.AlignVCenter,
+                       p.fontMetrics().elidedText(r["label"], Qt.ElideRight, int(names["prev"].left() - 34)))
+            for name, text in (("prev", "◀"), ("key", "◆"), ("next", "▶"), ("reset", "↺")):
+                p.setPen(QColor("#b8b8be") if (name != "key" or self._key_here(r) is None) else theme.q("warning"))
+                p.drawText(names[name], Qt.AlignCenter, text)
+        # keys
+        p.setClipRect(QRectF(NAME_W, RULER_H, w - NAME_W, h - RULER_H))
+        rr = 6
+        for n, it in enumerate(self.items):
+            if it[0] != "row":
+                continue
+            y = self.line_y(n)
+            if y + ROW_H < RULER_H or y > h:
+                continue
+            ri = it[1]
+            r = self.rows[ri]
+            for i in range(len(r["keys"])):
+                pt = QPointF(self.x(r["keys"][i][0]), y + ROW_H / 2)
+                if pt.x() < NAME_W - rr or pt.x() > w + rr:
+                    continue
+                on = (ri, i) in self.sel
+                p.setPen(QPen(QColor("#ffffff") if on else QColor("#9a9aa0"), 1.5))
+                p.setBrush(theme.q("warning") if on else QColor("#3a3a42"))
+                p.drawPolygon(QPolygonF([pt + QPointF(0, -rr), pt + QPointF(rr, 0), pt + QPointF(0, rr), pt + QPointF(-rr, 0)]))
+                if i in self.linked.get((r["g"], r["k"]), ()):              # changes with other clips' keys (批量)
+                    q = rr + 4
+                    p.setPen(QPen(QColor("#5ad6ff"), 1.5))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawPolygon(QPolygonF([pt + QPointF(0, -q), pt + QPointF(q, 0), pt + QPointF(0, q), pt + QPointF(-q, 0)]))
+        if self.band is not None:
+            p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
+            p.setBrush(QColor(255, 255, 255, 35))
+            p.drawRect(self.band)
+        p.restore()
+        # ruler and playhead
+        p.fillRect(QRectF(0, 0, w, RULER_H), QColor("#26262c"))
+        span = (self.t1 - self.t0) / US
+        ts = next((s for s in (1 / 60, 1 / 30, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 300) if span / s <= 8), 600)
+        t = math.ceil(self.t0 / US / ts) * ts
+        while t * US <= self.t1:
+            xx = self.x(t * US)
+            if xx >= NAME_W:
+                p.setPen(QColor("#2c2c33"))
+                p.drawLine(QPointF(xx, RULER_H), QPointF(xx, h))
+                p.setPen(QColor("#8a8a90"))
+                p.drawText(QPointF(xx + 3, RULER_H - 8), f"{t:.3g}s")
+            t += ts
+        p.fillRect(QRectF(0, 0, NAME_W, RULER_H), QColor("#26262c"))
+        if self.t0 <= self.t <= self.t1:
+            xx = self.x(self.t)
+            if xx >= NAME_W:
+                p.setPen(QPen(theme.q("danger"), 1.5))
+                p.drawLine(QPointF(xx, 0), QPointF(xx, h))
+        if not self.items:
+            p.setPen(QColor("#9a9aa0"))
+            p.drawText(QRectF(0, RULER_H, w, h - RULER_H), Qt.AlignCenter | Qt.TextWordWrap,
+                       tr("選取一個片段") if self.clip is None else tr("沒有關鍵幀"))
+
+    # -- keys -------------------------------------------------------------------------------------
+    def _key_here(self, r):
+        """Index of the key of row r at the playhead."""
+        tol = US / self.fps / 2
+        return next((i for i, k in enumerate(r["keys"]) if abs(k[0] - self.t) <= tol), None)
+
+    def _keep(self, r):
+        return r["keys"][0][1] if r["keys"] else r["default"]
+
+    def _emit(self, rows, final):
+        """rows: {row index: keys} -> keysChanged."""
+        if self.clip is None:
+            return
+        out = []
+        for ri in sorted(rows):
+            r = self.rows[ri]
+            keep = self._keep(r)
+            out.append((r["g"], r["k"], rows[ri], keep))
+        self.keysChanged.emit(self.clip["id"], out, final)
+
+    def _hit(self, pos):
+        n = self.line_at(pos.y())
+        if n is None:
+            return None
+        for ri in {self.items[m][1] for m in (n - 1, n, n + 1) if 0 <= m < len(self.items) and self.items[m][0] == "row"}:
+            for i in range(len(self.rows[ri]["keys"])):
+                kp = self.key_pos(ri, i)
+                if kp is not None and math.hypot(pos.x() - kp.x(), pos.y() - kp.y()) <= PICK:
+                    return ri, i
+        return None
+
+    def _bounds(self):
+        frame = US / self.fps
+        lo, hi = -math.inf, math.inf
+        for ri, i in self.sel:
+            keys = self.rows[ri]["keys"]
+            t = keys[i][0]
+            if i == 0:
+                lo = max(lo, -t)
+            elif (ri, i - 1) not in self.sel:
+                lo = max(lo, keys[i - 1][0] + frame - t)
+            if i + 1 == len(keys):
+                hi = min(hi, self.duration - t)
+            elif (ri, i + 1) not in self.sel:
+                hi = min(hi, keys[i + 1][0] - frame - t)
+        return lo, hi
+
+    def _set_sel(self, sel):
+        self.sel = set(sel)
+        self.viewport().update()
+
+    def _line_button(self, pos):
+        n = self.line_at(pos.y())
+        if n is None or pos.x() >= NAME_W:
+            return None, None
+        for name, rect in self._buttons(n).items():
+            if rect.contains(pos) and self.items[n][0] == "row":
+                return n, name
+        return n, None
+
+    def _press_button(self, n, name):
+        r = self.rows[self.items[n][1]]
+        ri = self.items[n][1]
+        if name in ("prev", "next"):
+            times = [k[0] for k in r["keys"]]
+            tol = US / self.fps / 2
+            cands = [x for x in times if (x > self.t + tol if name == "next" else x < self.t - tol)]
+            if cands:
+                self.seekRequested.emit(min(cands) if name == "next" else max(cands))
+        elif name == "key":
+            i = self._key_here(r)
+            if i is None:
+                self.addAtPlayhead.emit(self.clip["id"], [(r["g"], r["k"])])
+            else:
+                self._emit({ri: [k for j, k in enumerate(r["keys"]) if j != i]}, True)
+        elif name == "reset" and r["keys"]:
+            self._emit({ri: []}, True)
+
+    # -- mouse ------------------------------------------------------------------------------------
+    def mousePressEvent(self, e):
+        pos = e.position()
+        self.setFocus()
+        if e.button() == Qt.MiddleButton:
+            self.drag = {"kind": "pan", "pos": pos, "t0": self.t0, "t1": self.t1}
+            return
+        if e.button() != Qt.LeftButton or self.clip is None:
+            return
+        if pos.y() < RULER_H:
+            if pos.x() >= NAME_W:
+                self.drag = {"kind": "seek"}
+                self.seekRequested.emit(min(max(self.t_of(pos.x()), 0), self.duration))
+            return
+        if pos.x() < NAME_W:
+            n, name = self._line_button(pos)
+            if n is None:
+                return
+            if name:
+                self._press_button(n, name)
+            elif self.items[n][0] == "head":
+                g = self.items[n][1]
+                self.collapsed ^= {g}
+                self._layout()
+                self.viewport().update()
+            else:
+                r = self.rows[self.items[n][1]]
+                key = (r["g"], r["k"])
+                self.pick = (self.pick ^ {key}) if e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier) else {key}
+                self.picked.emit()
+                self.viewport().update()
+            return
+        adding = bool(e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier))
+        ref = self._hit(pos)
+        if ref is not None:
+            if adding:
+                self._set_sel(self.sel ^ {ref})
+                if ref not in self.sel:
+                    return
+            elif ref not in self.sel:
+                self._set_sel({ref})
+            self.drag = {"kind": "keys", "pos": pos, "moved": False, "bounds": self._bounds(),
+                         "orig": {ri: copy.deepcopy(self.rows[ri]["keys"]) for ri, _ in self.sel}, "sel": set(self.sel), "ref": ref}
+            return
+        self.drag = {"kind": "band", "pos": pos, "moved": False, "base": set(self.sel) if adding else set()}
+
+    def mouseMoveEvent(self, e):
+        d = self.drag
+        pos = e.position()
+        if d is None:
+            self.setCursor(Qt.SizeAllCursor if pos.x() >= NAME_W and self._hit(pos) else Qt.ArrowCursor)
+            return
+        if d["kind"] == "pan":
+            dt = (pos.x() - d["pos"].x()) / self.area_w() * (d["t1"] - d["t0"])
+            self.t0, self.t1 = d["t0"] - dt, d["t1"] - dt
+            self.viewport().update()
+        elif d["kind"] == "seek":
+            self.seekRequested.emit(min(max(self.t_of(pos.x()), 0), self.duration))
+        elif d["kind"] == "band":
+            if not d["moved"] and (pos - d["pos"]).manhattanLength() < 4:
+                return
+            d["moved"] = True
+            self.band = QRectF(d["pos"], pos).normalized()
+            hit = {(ri, i) for ri, r in enumerate(self.rows) for i in range(len(r["keys"]))
+                   if (kp := self.key_pos(ri, i)) is not None and self.band.contains(kp)}
+            self._set_sel(d["base"] | hit)
+        elif d["kind"] == "keys":
+            if not d["moved"] and (pos - d["pos"]).manhattanLength() < 3:
+                return
+            d["moved"] = True
+            frame = US / self.fps
+            dt = round((self.t_of(pos.x()) - self.t_of(d["pos"].x())) / frame) * frame
+            lo, hi = d["bounds"]
+            dt = min(max(dt, lo), hi)
+            for ri, i in self.sel:
+                self.rows[ri]["keys"][i][0] = int(round(d["orig"][ri][i][0] + dt))
+            self.viewport().update()
+            self._emit({ri: copy.deepcopy(self.rows[ri]["keys"]) for ri in d["orig"]}, False)
+
+    def mouseReleaseEvent(self, e):
+        d, self.drag = self.drag, None
+        if d is None:
+            return
+        if d["kind"] == "band":
+            self.band = None
+            if not d["moved"]:
+                if not d["base"]:
+                    self._set_sel(set())
+                self.seekRequested.emit(min(max(self.t_of(e.position().x()), 0), self.duration))
+            self.viewport().update()
+        elif d["kind"] == "keys" and d["moved"]:
+            self._emit({ri: copy.deepcopy(self.rows[ri]["keys"]) for ri in d["orig"]}, True)
+        elif d["kind"] == "keys" and not (e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+            self._set_sel({d["ref"]})
+
+    def mouseDoubleClickEvent(self, e):
+        pos = e.position()
+        if e.button() != Qt.LeftButton or self.clip is None:
+            return
+        n = self.line_at(pos.y())
+        if n is None:
+            return
+        if pos.x() < NAME_W:
+            if self.items[n][0] == "row" and self._line_button(pos)[1] is None:
+                r = self.rows[self.items[n][1]]
+                self.pick = {(r["g"], r["k"])}
+                self.picked.emit()
+                self.openCurve.emit()
+            return
+        if self.items[n][0] != "row" or self._hit(pos) is not None:
+            return
+        ri = self.items[n][1]
+        r = self.rows[ri]
+        t = int(self.snap_t(min(max(self.t_of(pos.x()), 0), self.duration)))
+        if any(abs(k[0] - t) < US / self.fps for k in r["keys"]):
+            return
+        cur = holder(self.clip, r["g"]).get(r["k"])
+        v = curves.value({"keys": r["keys"]} if r["keys"] else (cur if cur is not None else r["default"]), t)
+        keys = copy.deepcopy(r["keys"]) + [[t, v, 0.0, 0.0, 0.0, 0.0]]
+        keys.sort(key=lambda k: k[0])
+        r["keys"] = keys
+        self.sel = {(ri, next(i for i, k in enumerate(keys) if k[0] == t))}
+        self._emit({ri: keys}, True)
+
+    def wheelEvent(self, e):
+        pos = e.position()
+        mods = e.modifiers()
+        if mods & Qt.ControlModifier:
+            f = 0.8 ** wheel.notch(e)
+            a = self.t_of(pos.x())
+            span = min(max((self.t1 - self.t0) * f, 4 * US / self.fps), max(self.duration, US) * 20)
+            k = (a - self.t0) / max(self.t1 - self.t0, 1)
+            self.t0, self.t1 = a - span * k, a - span * k + span
+        elif mods & Qt.ShiftModifier:
+            dx, dy = wheel.pixels(e, self.area_w() / 10, self.area_w() / 10)
+            dx = dy if abs(dy) >= abs(dx) else dx
+            dt = -dx / self.area_w() * (self.t1 - self.t0)
+            self.t0, self.t1 = self.t0 + dt, self.t1 + dt
+        else:
+            dx, dy = wheel.pixels(e, 0, ROW_H)
+            bar = self.verticalScrollBar()
+            bar.setValue(int(bar.value() - dy))
+            if dx:
+                dt = -dx / self.area_w() * (self.t1 - self.t0)
+                self.t0, self.t1 = self.t0 + dt, self.t1 + dt
+        self.viewport().update()
+        e.accept()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_X) and not e.modifiers() & ~Qt.ShiftModifier:
+            self.delete_selected()
+            e.accept()
+        elif e.key() == Qt.Key_A and e.modifiers() & Qt.ControlModifier:
+            self._set_sel({(ri, i) for ri, r in enumerate(self.rows) for i in range(len(r["keys"]))})
+            e.accept()
+        elif e.key() == Qt.Key_D and e.modifiers() & Qt.ControlModifier:
+            self._set_sel(set())
+            e.accept()
+        else:
+            super().keyPressEvent(e)
+
+    def event(self, e):
+        if e.type() == e.Type.ShortcutOverride and self.hasFocus():       # (these keys are the window's otherwise)
+            k = e.key()
+            if k in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_X) and not e.modifiers() & ~Qt.ShiftModifier or \
+                    e.modifiers() & Qt.ControlModifier and k in (Qt.Key_A, Qt.Key_D):
+                e.accept()
+                return True
+        return super().event(e)
+
+    def delete_selected(self):
+        if not self.sel:
+            return
+        rows = {}
+        for ri in {ri for ri, _ in self.sel}:
+            gone = {i for rj, i in self.sel if rj == ri}
+            rows[ri] = [copy.deepcopy(k) for i, k in enumerate(self.rows[ri]["keys"]) if i not in gone]
+        self._set_sel(set())
+        self._emit(rows, True)
+
+
+class KeySheet(QWidget):
+    """The panel: the key sheet and, on its button, the curve editor (curve_editor.py) showing the picked rows."""
+    keysChanged = Signal(str, list, bool)
+    seekRequested = Signal(float)
+    addAtPlayhead = Signal(str, list)
+    keyJump = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(4, 4, 4, 4)
+        top = QHBoxLayout()
+        self.sheet_btn = QPushButton(tr("關鍵幀"))
+        self.curve_btn = QPushButton(tr("曲線", "curve"))
+        for b in (self.sheet_btn, self.curve_btn):
+            b.setCheckable(True)
+            top.addWidget(b)
+        self.sheet_btn.setChecked(True)
+        self.sheet_btn.clicked.connect(lambda: self.set_mode(False))
+        self.curve_btn.clicked.connect(lambda: self.set_mode(True))
+        self.only = QCheckBox(tr("只看有關鍵幀的"))
+        self.only.setChecked(True)
+        top.addSpacing(10)
+        top.addWidget(self.only)
+        self.batch = QCheckBox()
+        self.batch.setStyleSheet("QCheckBox { color: #5ad6ff; }")
+        self.batch.hide()
+        top.addWidget(self.batch)
+        top.addStretch()
+        fit = QPushButton(tr("全部顯示"))
+        top.addWidget(fit)
+        outer.addWidget(ToolbarScroll(top))
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack, 1)
+        self.sheet = SheetCanvas()
+        self.editor = CurveEditor()
+        self.stack.addWidget(self.sheet)
+        self.stack.addWidget(self.editor)
+        self.only.toggled.connect(self.sheet.set_only_animated)
+        fit.clicked.connect(self._fit)
+        for src in (self.sheet, self.editor):
+            src.keysChanged.connect(self.keysChanged)
+            src.seekRequested.connect(self.seekRequested)
+            src.addAtPlayhead.connect(self.addAtPlayhead)
+            src.keyJump.connect(self.keyJump)
+        self.sheet.openCurve.connect(lambda: self.set_mode(True))
+        self.batch.setChecked(True)                    # (one 一起修改 for both views: the curve editor's)
+        self.batch.toggled.connect(self.editor.batch.setChecked)
+        self.editor.batch.toggled.connect(self.batch.setChecked)
+        self.batch.toggled.connect(lambda _on: self._links_shown())
+        self.clip = None
+
+    def _fit(self):
+        if self.stack.currentWidget() is self.sheet:
+            self.sheet.fit()
+            self.sheet.viewport().update()
+        else:
+            self.editor.canvas.fit()
+
+    @property
+    def curve_mode(self):
+        return self.stack.currentWidget() is self.editor
+
+    def set_mode(self, curve):
+        self.sheet_btn.setChecked(not curve)
+        self.curve_btn.setChecked(curve)
+        if curve:
+            self.editor.show_only(self.sheet.pick)
+        self.stack.setCurrentWidget(self.editor if curve else self.sheet)
+
+    # -- the window's side: the same calls as the curve editor ------------------------------------
+    def set_clip(self, c, t, fps):
+        self.clip = c
+        self.sheet.set_clip(c, t, fps)
+        self.editor.set_clip(c, t, fps)
+
+    def set_time(self, c, t):
+        self.sheet.set_time(t)
+        self.editor.set_time(c, t)
+
+    def set_links(self, others, linked, links):
+        self.editor.set_links(others, linked, links)
+        self._links = (others, linked, links)
+        self._links_shown()
+
+    def _links_shown(self):
+        others, linked, links = getattr(self, "_links", (0, 0, {}))
+        self.batch.setVisible(others > 0)
+        self.batch.setEnabled(linked > 0)
+        self.batch.setText(self.editor.batch.text())
+        self.batch.setToolTip(self.editor.batch.toolTip())
+        self.sheet.linked = links if linked > 0 and self.batch.isChecked() else {}
+        self.sheet.viewport().update()
+
+    def batch_on(self):
+        return self.editor.batch_on()
+
+    @property
+    def typing(self):
+        return self.editor.typing

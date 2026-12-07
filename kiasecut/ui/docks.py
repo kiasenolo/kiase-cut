@@ -29,15 +29,15 @@ from . import appevents, escapekey, icons
 STATE_VERSION = 1
 LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
 SIDE = ("inspector", "effects", "mask", "beats", "subtitles", "curves", "rack")
-WITH_TIMELINE = ("nodes",)                  # side panels that sit with the timeline: they want room
+WITH_TIMELINE = ("nodes", "keysheet")                  # side panels that sit with the timeline: they want room
 TITLES = {"library": N_("素材"), "assets": N_("基礎物件"), "vfx": "VFX", "compounds": N_("複合片段"),
           "preview": N_("預覽"), "inspector": N_("屬性"), "effects": N_("效果"), "mask": N_("遮罩"), "beats": N_("節拍"),
-          "subtitles": N_("字幕"), "curves": N_("關鍵幀曲線"), "rack": N_("全局參數架"), "nodes": N_("節點"), "timeline": N_("時間線")}
+          "subtitles": N_("字幕"), "curves": N_("關鍵幀曲線"), "rack": N_("全局參數架"), "nodes": N_("節點"), "keysheet": N_("關鍵幀"), "timeline": N_("時間線")}
 ORDER = LEFT + ("preview",) + SIDE + WITH_TIMELINE + ("timeline",)
 USED = SIDE + WITH_TIMELINE                  # the panels the one in use (Panels.active) can be
 NOTES = {"compounds": N_("這個專案沒有複合片段"),
          "effects": N_("選取的片段沒有效果可用"), "mask": N_("選取的片段不能加遮罩"), "beats": N_("選取一個有聲音的片段"),
-         "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段")}
+         "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段"), "keysheet": N_("選取一個片段")}
 
 
 class DockTitle(QWidget):

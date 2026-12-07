@@ -826,6 +826,7 @@ TEXTS = {
     "每條曲線拉到同樣高度；取消則共用一個數值軸": "Stretch every curve to the same height; off, they share one value axis",
     "只看有關鍵幀的": "Animated only",
     "分行": "Rows",
+    "沒有關鍵幀": "No keyframes",
     "緩動": "Easing",
     "自動貝茲": "Auto Bezier",
     "水平把手": "Flat handles",

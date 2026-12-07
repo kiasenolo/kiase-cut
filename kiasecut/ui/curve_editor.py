@@ -1316,6 +1316,17 @@ class CurveEditor(QWidget):
         self._fill_list()
         self._refresh(fit=True)
 
+    def show_only(self, picked):
+        """Show the curves of these (group, key) parameters - every animated one when none is named."""
+        names = {r[:2] for r in self.rows} & set(picked)
+        if not names:
+            self._only_animated()
+            return
+        self.checked -= {r[:2] for r in self.rows}
+        self.checked |= names
+        self._fill_list()
+        self._refresh(fit=True)
+
     def _refresh(self, fit):
         c = self.clip
         self.shown = [r for r in self.rows if r[:2] in self.checked] if c else []

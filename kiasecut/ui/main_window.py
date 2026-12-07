@@ -596,6 +596,7 @@ class MainWindow(QMainWindow):
         ks.seekRequested.connect(self.seek_clip_time)
         ks.addAtPlayhead.connect(self.add_key_at_playhead)
         ks.keyJump.connect(self.jump_key)
+        ks.extrapChanged.connect(lambda cid, g, k, mode: self.on_extrap(cid, g, k, mode, ks))
         ks.editor.saved_curves = cv.saved_curves
         curve_scroll = QScrollArea()                # (as the mask panel's: a low window, a tablet's, still has room for the status bar)
         curve_scroll.setWidget(cv)
@@ -3782,6 +3783,20 @@ class MainWindow(QMainWindow):
         self.sync.hold_whole([(c_id, g, k, {"keys": keys} if keys else keep) for c_id, g, k, keys, keep in every], "curves")
         self.push_view()
         self.show_held()
+
+    def on_extrap(self, cid, g, k, mode, src):
+        """The key sheet's 保持 / 循環 / 乒乓 / 線性延伸 of a parameter - also of the alike parameters of the other selected
+        clips with 一起修改 (批量)."""
+        c, others = self._batch_clips(cid)
+        todo = [(cid, g)]
+        if c is not None and src.batch_on():
+            todo += [(o["id"], og) for o, og, _p in self._alike(c, others, g, k)[1]]
+
+        def set_all(level):
+            for c_id, cg in todo:
+                edit.set_extrap(level, c_id, cg, k, mode)
+
+        self.apply(tr("關鍵幀外推"), set_all)
 
     def _batch_clips(self, cid):
         """(clip cid, [the other selected clips]) of the open level, for 批量."""

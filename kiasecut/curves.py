@@ -5,6 +5,9 @@ t is microseconds from the clip's start on the timeline, v the value, and (ldt, 
 (rdt, rdv) the left/right bezier handle offsets, exactly as Jianying stores them.
 Zero handles give a straight line; before the first and after the last key the value holds.
 
+A parameter can also go on after its last key (and before its first) by itself: p["extrap"] "loop" (the keys again and
+again), "pingpong" (forwards, backwards, ...) or "linear" (on along the end's slope); without it the value holds.
+
 A key can also hold a choice instead of a number (a font file, a mask shape, a blend mode,
 on / off): such a value cannot blend, so it holds from its key until the next one.
 """
@@ -30,6 +33,10 @@ def value(p, t):
     if not is_animated(p):
         return p if not isinstance(p, dict) else p.get("value", 0.0)
     keys = p["keys"]
+    if (t < keys[0][0] or t > keys[-1][0]) and p.get("extrap") in EXTRAPS and len(keys) > 1:
+        t, more = _extrapolate(keys, t, p["extrap"])
+        if more is not None:
+            return more
     if t <= keys[0][0]:
         return keys[0][1]
     if t >= keys[-1][0]:
@@ -49,6 +56,30 @@ def value(p, t):
     if isinstance(a[1], list):          # colours, a path mask's parts: each number follows the same timing,
         return blend(a[1], b[1], bez(0.0, 0.0, 1.0, 1.0))      # with flat handles
     return bez(a[1], a[1] + a[5], b[1] + b[3], b[1])
+
+
+EXTRAPS = ("loop", "pingpong", "linear")
+
+
+def _extrapolate(keys, t, mode):
+    """(t inside the keys, None) for loop and pingpong; (t, value) for linear (the value, or None when the keys are not
+    numbers: it holds)."""
+    first, last = keys[0][0], keys[-1][0]
+    span = last - first
+    if mode == "loop":
+        return first + (t - first) % span, None
+    if mode == "pingpong":
+        m = (t - first) % (2 * span)
+        return (first + m if m <= span else first + 2 * span - m), None
+    if any(discrete(k[1]) or isinstance(k[1], list) for k in keys):
+        return t, None
+    if t > last:
+        k, prev = keys[-1], keys[-2]
+        slope = k[3] / k[2] if k[2] else (k[1] - prev[1]) / max(k[0] - prev[0], 1)
+        return t, k[1] + slope * (t - k[0])
+    k, nxt = keys[0], keys[1]
+    slope = k[5] / k[4] if k[4] else (nxt[1] - k[1]) / max(nxt[0] - k[0], 1)
+    return t, k[1] + slope * (t - k[0])
 
 
 def blend(x, y, f):

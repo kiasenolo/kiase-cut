@@ -52,5 +52,53 @@ class CurveTests(unittest.TestCase):
             edit.set_keys(p, "c1", "transform", "x", [[0, 0, 0, 0, 0, 0], [3000, 1, 0, 0, 0, 0]])
 
 
+
+class ExtrapolationTests(unittest.TestCase):
+    KEYS = [[S, 10.0, 0, 0, 0, 0], [3 * S, 30.0, 0, 0, 0, 0]]
+
+    def p(self, mode):
+        return {"keys": [list(k) for k in self.KEYS], "extrap": mode} if mode else {"keys": [list(k) for k in self.KEYS]}
+
+    def test_hold_is_as_ever(self):
+        self.assertEqual(curves.value(self.p(None), 5 * S), 30.0)
+        self.assertEqual(curves.value(self.p("nonsense"), 5 * S), 30.0)
+
+    def test_loop_goes_round_both_ways(self):
+        p = self.p("loop")
+        self.assertAlmostEqual(curves.value(p, 4 * S), 20.0)          # 1 s into the second round
+        self.assertAlmostEqual(curves.value(p, 0), 20.0)              # 1 s before the first key = 1 s before the end
+        self.assertAlmostEqual(curves.value(p, 3 * S), 30.0)
+
+    def test_pingpong_turns_at_the_ends(self):
+        p = self.p("pingpong")
+        self.assertAlmostEqual(curves.value(p, 4 * S), 30.0 - 10.0)   # 1 s past the end = 1 s back from it
+        self.assertAlmostEqual(curves.value(p, 5 * S), 10.0)          # all the way back
+
+    def test_linear_goes_on_along_the_ends_slope(self):
+        p = self.p("linear")
+        self.assertAlmostEqual(curves.value(p, 5 * S), 50.0)          # 10 units a second
+        self.assertAlmostEqual(curves.value(p, 0), 0.0)
+
+    def test_a_choice_or_one_key_only_holds(self):
+        self.assertEqual(curves.value({"keys": [[0, "a", 0, 0, 0, 0], [S, "b", 0, 0, 0, 0]], "extrap": "linear"}, 3 * S), "b")
+        self.assertEqual(curves.value({"keys": [[S, 4.0, 0, 0, 0, 0]], "extrap": "loop"}, 5 * S), 4.0)
+
+    def test_the_extrapolation_is_set_cleared_and_kept_by_edits(self):
+        p = project.new()
+        p["tracks"] = [{"id": "t0", "kind": "video", "name": "v", "clips": [
+            {"id": "c1", "type": "image", "start_us": 0, "duration_us": 4 * S, "source_start_us": 0,
+             "media": {"path": "x", "width": 10, "height": 10}, "transform": {"x": 0.0}}]}]
+        with self.assertRaises(edit.EditError):
+            edit.set_extrap(p, "c1", "transform", "x", "loop")              # (no keys yet)
+        edit.set_keys(p, "c1", "transform", "x", [[0, 0, 0, 0, 0, 0], [S, 10, 0, 0, 0, 0]])
+        edit.set_extrap(p, "c1", "transform", "x", "pingpong")
+        edit.set_keys(p, "c1", "transform", "x", [[0, 0, 0, 0, 0, 0], [2 * S, 10, 0, 0, 0, 0]])
+        x = p["tracks"][0]["clips"][0]["transform"]["x"]
+        self.assertEqual(x["extrap"], "pingpong")
+        self.assertAlmostEqual(curves.value(x, 3 * S), 5.0)
+        edit.set_extrap(p, "c1", "transform", "x", None)
+        self.assertNotIn("extrap", x)
+
+
 if __name__ == "__main__":
     unittest.main()

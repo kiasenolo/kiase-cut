@@ -4264,7 +4264,24 @@ def set_keys(proj, clip_id, group, key, keys):
         next_dt = clean[i + 1][0] - k[0] if i + 1 < len(clean) else 0
         k[2] = min(0.0, max(-prev_dt, k[2]))
         k[4] = max(0.0, min(next_dt, k[4]))
-    h[key] = {"keys": clean}
+    old = h.get(key)
+    h[key] = {**{n: v for n, v in old.items() if n != "keys"}, "keys": clean} if isinstance(old, dict) else {"keys": clean}
+    return c
+
+
+def set_extrap(proj, clip_id, group, key, mode):
+    """A parameter with keyframes going on after the last one and before the first: mode "loop", "pingpong", "linear",
+    or None (it holds)."""
+    _, c = find(proj, clip_id)
+    if not _valid_key(c, group, key):
+        raise EditError(f"unknown {group} field {key}")
+    p = _holder(c, group).get(key)
+    if not curves.is_animated(p):
+        raise EditError("the parameter has no keyframes")
+    if mode in curves.EXTRAPS:
+        p["extrap"] = mode
+    else:
+        p.pop("extrap", None)
     return c
 
 

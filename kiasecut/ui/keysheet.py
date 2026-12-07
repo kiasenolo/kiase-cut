@@ -34,6 +34,7 @@ RULER_H = 24
 BTN = 20                                  # the ◀ ◆ ▶ ↺ buttons of a row
 PICK = 8
 SNAP_PX = 7                              # how near (px) a dragged key must come to the playhead or another key to stick to it
+EXTRAP_MARK = {"loop": " ↻", "pingpong": " ⇄", "linear": " ↗"}       # (after a row's name: it goes on by itself)
 GROUPS = {"transform": "變形", "asset": "素材", "text": "文字", "mask": "遮罩", "clip": "片段"}
 
 
@@ -50,6 +51,7 @@ class SheetCanvas(QAbstractScrollArea):
     seekRequested = Signal(float)           # clip time, us
     addAtPlayhead = Signal(str, list)
     keyJump = Signal(int)
+    extrapChanged = Signal(str, str, str, object)      # clip id, group, key, "loop" / "pingpong" / "linear" / None
     picked = Signal()                       # the picked rows changed
     openCurve = Signal()                    # double-click on a name
 
@@ -93,6 +95,7 @@ class SheetCanvas(QAbstractScrollArea):
             p = holder(c, g).get(k)
             keys = copy.deepcopy(p["keys"]) if curves.is_animated(p) else []
             self.rows.append({"g": g, "k": k, "label": label, "factor": factor, "default": default, "keys": keys,
+                              "extrap": p.get("extrap") if keys else None,
                               "color": bool(keys and isinstance(keys[0][1], list)) or isinstance(default, list)})
         names = {(r["g"], r["k"]) for r in self.rows}
         self.pick &= names
@@ -155,7 +158,7 @@ class SheetCanvas(QAbstractScrollArea):
         if ri in self.gzoom:
             return self.gzoom[ri]
         r = self.rows[ri]
-        vals = [curves.value({"keys": r["keys"]}, self.duration * i / 60) for i in range(61)]
+        vals = [curves.value({"keys": r["keys"], "extrap": r["extrap"]}, self.duration * i / 60) for i in range(61)]
         vals += [k[1] + k[5] for k in r["keys"]] + [k[1] + k[3] for k in r["keys"]] + [k[1] for k in r["keys"]]
         lo, hi = min(vals), max(vals)
         if hi - lo < 1e-9:
@@ -277,7 +280,8 @@ class SheetCanvas(QAbstractScrollArea):
             p.setPen(theme.q("text") if r["keys"] else theme.q("text_muted"))
             names = self._buttons(n)
             p.drawText(QRectF(28, y, names["graph"].left() - 32, ROW_H), Qt.AlignLeft | Qt.AlignVCenter,
-                       p.fontMetrics().elidedText(r["label"], Qt.ElideRight, int(names["graph"].left() - 34)))
+                       p.fontMetrics().elidedText(r["label"] + EXTRAP_MARK.get(r["extrap"], ""), Qt.ElideRight,
+                                                  int(names["graph"].left() - 34)))
             for name, text in (("graph", "∿"), ("prev", "◀"), ("key", "◆"), ("next", "▶"), ("reset", "↺")):
                 lit = name == "key" and self._key_here(r) is not None or name == "graph" and (r["g"], r["k"]) in self.expanded
                 p.setPen(theme.q("accent") if lit else theme.q("text_muted"))
@@ -369,7 +373,7 @@ class SheetCanvas(QAbstractScrollArea):
         steps = max(2, int((self.x(b) - self.x(a)) / 2)) if b > a else 0
         for i in range(steps + 1):
             t = a + (b - a) * i / steps
-            pt = QPointF(self.x(t), self.gy(ri, n, curves.value({"keys": r["keys"]}, t)))
+            pt = QPointF(self.x(t), self.gy(ri, n, curves.value({"keys": r["keys"], "extrap": r["extrap"]}, t)))
             path.moveTo(pt) if i == 0 else path.lineTo(pt)
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(col, 2))
@@ -776,9 +780,27 @@ class SheetCanvas(QAbstractScrollArea):
         return super().event(e)
 
     # -- aligning ---------------------------------------------------------------------------------
+    def _extrap_menu(self, e, n):
+        """Right-click on a row's name: what the parameter does after its last key and before its first."""
+        r = self.rows[self.items[n][1]]
+        if not r["keys"] or len(r["keys"]) < 2:
+            return
+        menu = QMenu(self)
+        for mode, text in ((None, tr("保持")), ("loop", tr("循環")), ("pingpong", tr("乒乓")), ("linear", tr("線性延伸"))):
+            act = menu.addAction(text)
+            act.setCheckable(True)
+            act.setChecked(r["extrap"] == mode)
+            act.triggered.connect(lambda _=False, m=mode: self.extrapChanged.emit(self.clip["id"], r["g"], r["k"], m))
+        menu.exec(e.globalPos())
+
     def contextMenuEvent(self, e):
         pos = e.pos()
-        if pos.x() < NAME_W or pos.y() < RULER_H:
+        if pos.x() < NAME_W and self.clip is not None:
+            n = self.line_at(pos.y())
+            if n is not None and self.items[n][0] == "row" and self._line_button(QPointF(pos))[1] is None:
+                self._extrap_menu(e, n)
+            return
+        if pos.y() < RULER_H:
             return
         ref = self._hit(QPointF(pos))
         if ref is None:
@@ -1008,6 +1030,7 @@ class KeySheet(QWidget):
     seekRequested = Signal(float)
     addAtPlayhead = Signal(str, list)
     keyJump = Signal(int)
+    extrapChanged = Signal(str, str, str, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1084,6 +1107,7 @@ class KeySheet(QWidget):
             src.seekRequested.connect(self.seekRequested)
             src.addAtPlayhead.connect(self.addAtPlayhead)
             src.keyJump.connect(self.keyJump)
+        self.sheet.extrapChanged.connect(self.extrapChanged)
         self.sheet.openCurve.connect(lambda: self.set_mode(True))
         self.batch.setChecked(True)                    # (one 一起修改 for both views: the curve editor's)
         self.batch.toggled.connect(self.editor.batch.setChecked)

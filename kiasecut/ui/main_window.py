@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
 
 from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, i18n, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
                mapping, nodegraph, rack, racklinks, relink, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
-from .. import keysets, liveedit, shortcuts
+from .. import keysets, liveedit, shortcuts, theme
 from ..client import EngineClient
 from ..i18n import N_, tr
 from ..importers import jianying
@@ -320,6 +320,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
+        theme.load_active(theme.folder_in(self.app_root()), self.settings())     # (主題: the colours in use, before the widgets take any)
         self.resize(1600, 940)
         QTimer.singleShot(6000, self.make_wiki_demos)
         self.sync = LiveSync(self)       # the values being changed right now (livesync.py)

@@ -18,6 +18,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QAbstractScrollArea, QComboBox, QFrame, QMenu, QStyle, QStyleOptionButton,
                                QStyleOptionMenuItem, QStyleOptionProgressBar, QStyleOptionTab, QStyleOptionToolButton, QMenuBar, QTabBar)
 
+from .. import theme
 from . import bigcombo, ctrlwheel, motion, smoothscroll, wheel
 
 FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "look").replace("\\", "/")
@@ -30,26 +31,26 @@ ARROW = f"{FILES}/arrow"  # its chevrons: arrow-down.svg, arrow-up.svg ...
 # DaVinci Resolve-like: charcoal panels on a near-black frame, flat controls, light grey
 # text; colour is left to clips, keyframes, the playhead and the meter
 STYLE = """
-QWidget { background: #111111; color: #ffffff; font-family: 'Segoe UI', 'Microsoft JhengHei UI', 'Noto Sans CJK TC', sans-serif; font-size: 12px; }
+QWidget { background: @panel; color: @text; font-family: 'Segoe UI', 'Microsoft JhengHei UI', 'Noto Sans CJK TC', sans-serif; font-size: 12px; }
 QLabel { background: transparent; }
-QMainWindow { background: #050505; }
-QMenuBar { background: #0b0b0b; border-bottom: 1px solid #000000; }
-QMenu { background: #1a1a1a; border: none; border-radius: 0; padding: 0; }
-QMenu::item { padding: 5px 30px 5px 28px; background: transparent; color: #ffffff; }
-QMenu::item:disabled { color: rgba(255, 255, 255, 128); }
-QMenu::item:selected { background: rgba(255, 255, 255, 26); color: #ffffff; }
-QMenu::separator { height: 2px; background: #4d4d4d; margin: 5px 8px; }
+QMainWindow { background: @window; }
+QMenuBar { background: @chrome; border-bottom: 1px solid @line; }
+QMenu { background: @raised; border: none; border-radius: 0; padding: 0; }
+QMenu::item { padding: 5px 30px 5px 28px; background: transparent; color: @text; }
+QMenu::item:disabled { color: rgba(@text_rgb, 128); }
+QMenu::item:selected { background: rgba(@text_rgb, 26); color: @text; }
+QMenu::separator { height: 2px; background: @groove; margin: 5px 8px; }
 QMenu::indicator { width: 14px; height: 14px; left: 4px; }
 QMenu::indicator:checked { image: url(@/check.svg); }
 QMenu::right-arrow { image: url(@ARROW-right.svg); width: 14px; height: 14px; right: 4px; }
 QToolBar { border: none; }
-QToolBar::separator { background: @FRAME; width: 1px; height: 1px; margin: 4px; }
-QSplitter::handle { background: #000000; }
+QToolBar::separator { background: @frame; width: 1px; height: 1px; margin: 4px; }
+QSplitter::handle { background: @line; }
 QSplitter::handle:horizontal { width: @SASHpx; }
 QSplitter::handle:vertical { height: @SASHpx; }
-QSplitter::handle:hover { background: #808080; }
-QDoubleSpinBox, QSpinBox, QPlainTextEdit, QTextEdit, QLineEdit, QComboBox { background: transparent; color: #ffffff; border: 2px solid transparent; border-radius: 0; padding: 0px 6px; selection-background-color: #808080; selection-color: #000000; placeholder-text-color: rgba(255, 255, 255, 128); }
-QDoubleSpinBox:disabled, QSpinBox:disabled, QLineEdit:disabled, QComboBox:disabled { color: rgba(255, 255, 255, 128); }
+QSplitter::handle:hover { background: @handle; }
+QDoubleSpinBox, QSpinBox, QPlainTextEdit, QTextEdit, QLineEdit, QComboBox { background: transparent; color: @text; border: 2px solid transparent; border-radius: 0; padding: 0px 6px; selection-background-color: @handle; selection-color: @line; placeholder-text-color: rgba(@text_rgb, 128); }
+QDoubleSpinBox:disabled, QSpinBox:disabled, QLineEdit:disabled, QComboBox:disabled { color: rgba(@text_rgb, 128); }
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width: 0px; border: none; subcontrol-origin: border; }
 QSpinBox::up-button, QSpinBox::down-button { width: 16px; border: none; background: transparent; subcontrol-origin: border; }
 QSpinBox::up-button { subcontrol-position: top right; margin: 3px 3px 0 0; }
@@ -60,44 +61,44 @@ QComboBox { padding-right: 22px; }
 QComboBox:editable { padding-left: 7px; }
 QComboBox::drop-down { width: 20px; border: none; subcontrol-origin: padding; subcontrol-position: top right; }
 QComboBox::down-arrow { image: url(@ARROW-down.svg); width: 14px; height: 14px; }
-QComboBox QAbstractItemView { background: #1a1a1a; border: none; outline: none; }
-QTreeWidget, QListWidget { background: #111111; border: none; alternate-background-color: #141414; }
+QComboBox QAbstractItemView { background: @raised; border: none; outline: none; }
+QTreeWidget, QListWidget { background: @panel; border: none; alternate-background-color: @panel_alt; }
 QTreeWidget::item, QListWidget::item { padding: 2px; }
-QTreeWidget::item:hover, QListWidget::item:hover { background: rgba(255, 255, 255, 13); }
-QTreeWidget::item:selected, QListWidget::item:selected { background: rgba(255, 255, 255, 38); color: #ffffff; }
+QTreeWidget::item:hover, QListWidget::item:hover { background: rgba(@text_rgb, 13); }
+QTreeWidget::item:selected, QListWidget::item:selected { background: rgba(@text_rgb, 38); color: @text; }
 QTreeView::branch:has-children:closed { image: url(@ARROW-right.svg); }
 QTreeView::branch:has-children:open { image: url(@ARROW-down.svg); }
-QHeaderView { background: #161616; border: none; }
-QHeaderView::section { background: #161616; color: #8e8e94; border: none; border-bottom: 1px solid #000000; padding: 4px; }
-QLabel#time { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 15px; color: #ffffff; }
-QLabel#viewer { color: #8e8e94; }
-QLabel#title { color: #8e8e94; font-weight: 600; font-size: 11px; }
-QLabel#crumb { color: #ffffff; font-weight: 600; }
-QWidget#bar { background: @BAR; border-top: 1px solid #000000; border-bottom: 1px solid #000000; }
-QTabWidget::pane { border: none; border-top: 1px solid #000000; }
-QWidget#docktitle { background: #0b0b0b; border-bottom: 1px solid #000000; }
-QMainWindow::separator { background: #000000; width: @SASHpx; height: @SASHpx; }
-QMainWindow::separator:hover { background: #808080; }
+QHeaderView { background: @bar; border: none; }
+QHeaderView::section { background: @bar; color: @text_muted; border: none; border-bottom: 1px solid @line; padding: 4px; }
+QLabel#time { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 15px; color: @text; }
+QLabel#viewer { color: @text_muted; }
+QLabel#title { color: @text_muted; font-weight: 600; font-size: 11px; }
+QLabel#crumb { color: @text; font-weight: 600; }
+QWidget#bar { background: @bar; border-top: 1px solid @line; border-bottom: 1px solid @line; }
+QTabWidget::pane { border: none; border-top: 1px solid @line; }
+QWidget#docktitle { background: @chrome; border-bottom: 1px solid @line; }
+QMainWindow::separator { background: @line; width: @SASHpx; height: @SASHpx; }
+QMainWindow::separator:hover { background: @handle; }
 QTabBar#layouts { background: transparent; }
-QTabBar { background: #0b0b0b; }
-QTabBar QToolButton { background: #0b0b0b; border: none; padding: 0; }
+QTabBar { background: @chrome; }
+QTabBar QToolButton { background: @chrome; border: none; padding: 0; }
 QTabBar::tear { width: 0; border: none; }
-QMessageBox, QInputDialog, QColorDialog, QDialog { background: #111111; }
-QMessageBox QLabel { color: #ffffff; background: transparent; }
-QStatusBar { background: #0b0b0b; color: #8e8e94; border-top: 1px solid #000000; }
+QMessageBox, QInputDialog, QColorDialog, QDialog { background: @panel; }
+QMessageBox QLabel { color: @text; background: transparent; }
+QStatusBar { background: @chrome; color: @text_muted; border-top: 1px solid @line; }
 QStatusBar::item { border: none; }
 QSlider:horizontal { min-height: 20px; }
 QSlider:vertical { min-width: 20px; }
-QSlider::groove:horizontal { height: 6px; background: #4d4d4d; }
+QSlider::groove:horizontal { height: 6px; background: @groove; }
 QSlider::groove:horizontal:hover { background: #666666; }
-QSlider::sub-page:horizontal { background: #808080; }
+QSlider::sub-page:horizontal { background: @handle; }
 QSlider::handle:horizontal { background: #cccccc; width: 8px; margin: -7px 0; }
-QSlider::handle:horizontal:hover { background: #ffffff; }
-QSlider::groove:vertical { width: 6px; background: #4d4d4d; }
+QSlider::handle:horizontal:hover { background: @text; }
+QSlider::groove:vertical { width: 6px; background: @groove; }
 QSlider::groove:vertical:hover { background: #666666; }
-QSlider::add-page:vertical { background: #808080; }
+QSlider::add-page:vertical { background: @handle; }
 QSlider::handle:vertical { background: #cccccc; height: 8px; margin: 0 -7px; }
-QSlider::handle:vertical:hover { background: #ffffff; }
+QSlider::handle:vertical:hover { background: @text; }
 QScrollBar { background: transparent; width: 15px; height: 15px; }
 QScrollBar::handle:vertical { background: transparent; margin: 0 5px; min-height: 30px; }
 QScrollBar::handle:horizontal { background: transparent; margin: 5px 0; min-width: 30px; }
@@ -105,11 +106,11 @@ QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::su
 QAbstractScrollArea::corner { background: transparent; border: none; }
 QRadioButton { min-height: 22px; }
 QCheckBox { min-height: 22px; }
-QGroupBox { border: 2px solid #262626; border-radius: 0; margin-top: 22px; padding-top: 6px; }
+QGroupBox { border: 2px solid @border; border-radius: 0; margin-top: 22px; padding-top: 6px; }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top center; padding: 2px 4px; }
-QToolTip { background: #1a1a1a; color: #ffffff; border: none; padding: 4px 6px; }
+QToolTip { background: @raised; color: @text; border: none; padding: 4px 6px; }
 QProgressDialog QLabel { background: transparent; }
-""".replace("@ARROW", ARROW).replace("@FRAME", FRAME).replace("@BAR", BAR).replace("@/", FILES + "/")   # (@ACCENT, @DIM: style_sheet)
+""".replace("@ARROW", ARROW).replace("@/", FILES + "/")   # (the colours, @SASH: style_sheet; theme.py)
 
 # KDE's colours as the program was made with them; the parts the style sheet leaves to the style
 # (selected text, links, placeholders, frames and lines) take these
@@ -144,7 +145,13 @@ SASH = 12 if sys.platform == "android" else 6         # px: the line between pan
 
 
 def style_sheet():
-    return STYLE.replace("@SASH", str(SASH)).replace("@ACCENT", ACCENT).replace("@DIM", dim(ACCENT))
+    return theme.sheet(STYLE.replace("@SASH", str(SASH)))
+
+
+# the palette's colours that follow a theme role while the role is not the default (the others stay KDE's)
+PALETTE_ROLES = {"Window": "panel", "Base": "panel", "AlternateBase": "panel", "ToolTipBase": "raised",
+                 "WindowText": "text", "Text": "text", "ButtonText": "text", "ToolTipText": "text", "PlaceholderText": "text",
+                 "Button": "panel_alt", "HighlightedText": "text"}
 
 
 def palette():
@@ -152,7 +159,11 @@ def palette():
     for name, colour in COLOURS.items():
         role = getattr(QPalette.ColorRole, name, None)
         if role is not None:                          # (Accent: Qt 6.6 on)
-            p.setColor(role, QColor(ACCENT if name in ("Highlight", "Accent") else colour))
+            if name in ("Highlight", "Accent"):
+                colour = theme.hex("accent")
+            elif name in PALETTE_ROLES:
+                colour = theme.follows(PALETTE_ROLES[name], colour)
+            p.setColor(role, theme.qcolor(colour) if len(colour) == 9 else QColor(colour))
             if name in DISABLED:
                 p.setColor(QPalette.Disabled, role, QColor(DISABLED[name]))
     return p
@@ -422,6 +433,18 @@ def set_sheet(widget, sheet):
 _sheet_for = None                     # the app whose style sheet apply(sheet=False) left for finish()
 
 
+def restyle(app):
+    """A theme put in use: the palette, the style sheet and the icons drawn in the accent colour, again."""
+    _icons.clear()
+    app.setPalette(palette())
+    app.setStyleSheet(style_sheet())
+    for w in app.allWidgets():
+        w.update()
+
+
+theme.bind(__name__, ACCENT="accent", FRAME="frame", BAR="bar")
+
+
 def finish():
     """The style sheet apply(sheet=False) left out, once the main window's widgets are built: with a style sheet on the
     application, Qt styles a widget and all in it again each time it is moved into another parent, which building the
@@ -435,9 +458,9 @@ def finish():
 def apply(app, sheet=True):
     """Give `app` the look: the style, KDE's colours with the system's accent colour, the style
     sheet (and dark title bars). sheet False: the style sheet waits for finish()."""
-    global ACCENT, _sheet_for
+    global _sheet_for
     gc.collect()                      # (dead widgets still waiting for the collector must not go while the style changes under them)
-    ACCENT = system_accent(app.palette())
+    theme.set_system_accent(system_accent(app.palette()))
     _icons.clear()
     app.setStyle(Style())
     app.setPalette(palette())

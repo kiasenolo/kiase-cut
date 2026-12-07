@@ -8,3 +8,6 @@ __pycache__/
 /app-build-exec/
 .debug-tablet/
 /kiasecut/dsp/_build/
+
+# scratch output (reference renders and the like)
+.tmp/

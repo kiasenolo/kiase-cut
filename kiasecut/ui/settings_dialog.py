@@ -394,9 +394,12 @@ class SettingsDialog(QDialog):
         self.categories.setObjectName("settingsCategories")
         self.categories.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.stack = QStackedWidget()
+        self.stack.setObjectName("settingsStack")
+        self.setObjectName("settings")
         self.keys = []
         for key, title, icon_name, builder in PAGES:
             layout = builder(self)
+            layout.setContentsMargins(10, 10, 10, 10)
             body = QWidget()
             body.setLayout(layout)
             area = QScrollArea()                         # a screen too short for a page scrolls it
@@ -419,7 +422,10 @@ class SettingsDialog(QDialog):
         self.buttons.button(QDialogButtonBox.Ok).setText(tr("確定"))
         self.buttons.button(QDialogButtonBox.Cancel).setText(tr("取消"))
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(8)
         panes = QHBoxLayout()
+        panes.setSpacing(8)
         panes.addWidget(self.categories)
         panes.addWidget(self.stack, 1)
         lay.addLayout(panes, 1)

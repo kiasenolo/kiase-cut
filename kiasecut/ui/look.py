@@ -112,6 +112,13 @@ QGroupBox { border: 2px solid @border; border-radius: 0; margin-top: 22px; paddi
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top center; padding: 2px 4px; }
 QToolTip { background: @raised; color: @text; border: none; padding: 4px 6px; }
 QProgressDialog QLabel { background: transparent; }
+QDialog#settings { background: @window; }
+QDialog#settings QListWidget#settingsCategories { background: @raised; border: 1px solid @frame; }
+QDialog#settings QListWidget#settingsCategories::item { padding: 6px 4px; }
+QDialog#settings QStackedWidget#settingsStack, QDialog#settings QStackedWidget#settingsStack > QScrollArea { background: @panel; border: 1px solid @frame; }
+QDialog#settings QStackedWidget#settingsStack QTreeWidget, QDialog#settings QStackedWidget#settingsStack QListWidget { background: @bar; border: 1px solid @frame; }
+QDialog#settings QStackedWidget#settingsStack QHeaderView, QDialog#settings QStackedWidget#settingsStack QHeaderView::section { background: @raised; }
+QDialog#settings QStackedWidget#settingsStack QLineEdit { background: @bar; border: 1px solid @frame; }
 """.replace("@ARROW", ARROW).replace("@/", FILES + "/")   # (the colours, @SASH: style_sheet; theme.py)
 
 # KDE's colours as the program was made with them; the parts the style sheet leaves to the style

@@ -1389,8 +1389,20 @@ class MainWindow(QMainWindow):
         self.page_tabs.addTab(tr("剪輯"))
         self.page_tabs.addTab(tr("聲音"))
         self.page_tabs.currentChanged.connect(lambda i: self.set_audio_page(i == 1))
-        row.addWidget(self.page_tabs)
-        row.addSpacing(18)
+        # (the pages along the bottom, in the middle, as DaVinci Resolve's: a bar of its own above the status bar)
+        self.page_bar = QToolBar("pages")
+        self.page_bar.setObjectName("pagebar")
+        self.page_bar.setMovable(False)
+        self.page_bar.setFloatable(False)
+        self.page_bar.setContextMenuPolicy(Qt.PreventContextMenu)
+        for part in ("left", self.page_tabs, "right"):
+            if isinstance(part, str):
+                gap = QWidget()
+                gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+                self.page_bar.addWidget(gap)
+            else:
+                self.page_bar.addWidget(part)
+        self.addToolBar(Qt.BottomToolBarArea, self.page_bar)
         row.addWidget(self.layout_tabs)
         self.layout_plus = plus = self.tool("plus", tr("把目前的排法存成新佈局（存在 KiaseCut/preset/layout）"), self.save_layout_as)
         plus.setIconSize(QSize(14, 14))

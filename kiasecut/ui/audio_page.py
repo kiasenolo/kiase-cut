@@ -1152,13 +1152,15 @@ class AudioPage(QWidget):
         win = self.win
         top = win.menuBar().height() if win.menuBar().isVisible() else 0
         bottom = win.statusBar().height() if win.statusBar().isVisible() else 0
+        if win.page_bar.isVisible():
+            bottom += win.page_bar.height()                 # (the bar of pages above the status bar stays)
         self.setGeometry(0, top, win.width(), max(0, win.height() - top - bottom))
 
     def _quiet_under(self):
         """The editor's widgets under the page that fill themselves (the transport's times, a meter) are not painted
         while it is open: Qt painted each over the page whenever it changed."""
         win = self.win
-        shown_beside = (win.menuBar(), win.statusBar())
+        shown_beside = (win.menuBar(), win.statusBar(), win.page_bar)
         for w in win.findChildren(QWidget):
             if w.testAttribute(Qt.WA_OpaquePaintEvent) and w.updatesEnabled() and w.window() is win \
                     and w is not self and not self.isAncestorOf(w) \

@@ -665,6 +665,7 @@ class Panels(QObject):
             self.docks[key] = d
         # (the pointer coming into a panel: not on Android, where a finger is no pointer)
         appevents.watch(self, (QEvent.MouseButtonPress,) if sys.platform == "android" else (QEvent.MouseButtonPress, QEvent.Enter), self.eventFilter)
+        appevents.watch(self, (QEvent.KeyPress,), self._esc, first=True)          # (Esc while panels are dragged: they stay where they were)
 
     def __getitem__(self, key):
         return self.docks[key]
@@ -945,6 +946,17 @@ class Panels(QObject):
         if keys[0] in self.spec.used:
             self.set_active(keys[0])
 
+    def _esc(self, _obj, e):
+        """Esc takes back a drag of panels (the one by the mouse here; the one of Qt's drag and drop cancels itself, and is told so)."""
+        if e.key() != Qt.Key_Escape or e.modifiers():
+            return False
+        if self.drag is not None:
+            self.end_drag()                   # (the release that follows finds no drag and does nothing)
+            return True
+        if self.dnd is not None:
+            self.dnd["cancelled"] = True
+        return False
+
     def end_drag(self, *_a):
         if self.drag is None:
             return
@@ -974,7 +986,17 @@ class Panels(QObject):
         mime.setData(MIME, ",".join(keys).encode())
         drag.setMimeData(mime)
         drag.setPixmap(self.tag(keys).grab())
+        # Esc: where Qt runs the drag itself its own filter eats the key, so ours goes up after it started (a filter put on later is asked
+        # first); where the system runs it (Windows) the key state is asked now and then
+        watch = QTimer(self, interval=20)
+        if sys.platform == "win32":
+            import ctypes
+            watch.timeout.connect(lambda: self.dnd is not None and ctypes.windll.user32.GetAsyncKeyState(0x1B) & 0x8000
+                                  and self.dnd.__setitem__("cancelled", True))
+            watch.start()
+        QTimer.singleShot(0, appevents.first_in_line)
         drag.exec(Qt.MoveAction)
+        watch.stop()
         QTimer.singleShot(0, self.targets_down)           # (after the event that started it: the source may go away)
 
     def targets_up(self, keys, source=None):
@@ -1004,7 +1026,7 @@ class Panels(QObject):
                 ov.hide()
                 ov.deleteLater()
         keys = [k for k in d["keys"] if self.layout.group_of(k) is not None]
-        if not keys:
+        if not keys or d.get("cancelled"):
             return
         if d["to"] is not None:
             zone, target = d["to"]

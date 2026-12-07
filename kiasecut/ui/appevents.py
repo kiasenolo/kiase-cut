@@ -52,3 +52,11 @@ def unwatch(owner):
     """owner's watchers stop (before it is gone)."""
     if _hub is not None:
         _hub.drop(id(owner))
+
+
+def first_in_line():
+    """The hub is asked about events before the filters put on the application after it (a drag and drop of Qt's own puts one on as it
+    starts): taken off and put on again, it is the newest."""
+    if _hub is not None:
+        _hub.app.removeEventFilter(_hub)
+        _hub.app.installEventFilter(_hub)

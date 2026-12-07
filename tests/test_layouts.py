@@ -403,5 +403,27 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.group("inspector").current, "effects")
 
 
+class EscCancelsDragTests(unittest.TestCase):
+    def test_esc_ends_a_drag_of_panels_and_the_release_after_it_drops_nothing(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        from kiasecut.ui import docks
+        pn = docks.Panels.__new__(docks.Panels)
+        ended = []
+        pn.drag, pn.dnd = ("keys", None, None, None), None
+        pn.end_drag = lambda *a: (ended.append(1), setattr(pn, "drag", None))
+        esc = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)
+        self.assertTrue(pn._esc(None, esc))
+        self.assertEqual(ended, [1])
+        self.assertFalse(pn._esc(None, esc))                         # (nothing dragged: the key is not ours)
+        pn.dnd = {"keys": [], "overlays": [], "to": None}
+        self.assertFalse(pn._esc(None, esc))                         # (Qt's drag cancels itself: told, not taken)
+        self.assertTrue(pn.dnd["cancelled"])
+        other = QKeyEvent(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier)
+        pn.dnd = {"keys": [], "overlays": [], "to": None}
+        self.assertFalse(pn._esc(None, other))
+        self.assertNotIn("cancelled", pn.dnd)
+
+
 if __name__ == "__main__":
     unittest.main()

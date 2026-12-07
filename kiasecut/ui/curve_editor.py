@@ -136,6 +136,8 @@ class CurveCanvas(QWidget):
         self.lanes = False           # 分行: every curve in a row of its own, as in Premiere's effect controls
         self.speed = False           # 速度: a speed graph under each row (lanes only)
         self.lane_scroll = 0.0
+        self._sfix = {}              # {curve index: (lo, hi)} speed range kept still while a speed handle is dragged
+        self._sr = {}                # the speed range each curve's speed row shows now
         self._norm_saved = True
         self.t0, self.t1 = 0.0, 1.0  # visible time (us)
         self.vrange = (0.0, 1.0)     # visible plot values
@@ -313,6 +315,50 @@ class CurveCanvas(QWidget):
             out.append(("l", QPointF(self.x(k[0] + k[2]), self.y(self.pv(ci, base + dv(k[3])), ci))))
         return out
 
+    def _speed_handles(self, ci, i):
+        """[(side, speed, dt)] of key i's two handles as the speed row shows them: the speed (units a second) the
+        handle gives and its length in us; a handle of no length stands for a third of the way along a straight line."""
+        c = self.curves[ci]
+        keys, k = c["keys"], c["keys"][i]
+        if c["color"] or curves.discrete(k[1]) or isinstance(k[1], list):
+            return []
+        f, out = c["factor"], []
+        for side, j, dt, dv in (("r", i + 1, k[4], k[5]), ("l", i - 1, k[2], k[3])):
+            if not 0 <= j < len(keys) or curves.discrete(keys[j][1]) or isinstance(keys[j][1], list):
+                continue
+            gap = keys[j][0] - k[0]
+            if dt == 0 and dv == 0:
+                if gap:
+                    out.append((side, (keys[j][1] - k[1]) / gap * US * f, gap / 3))
+            else:
+                out.append((side, dv / dt * US * f if dt else 0.0, dt))
+        return out
+
+    def _speed_y(self, ci, sp):
+        lo, hi = self._sr[ci]
+        top, h = self.srect(ci)
+        return top + (hi - sp) / (hi - lo) * h
+
+    def _speed_of(self, ci, y):
+        lo, hi = self._sr[ci]
+        top, h = self.srect(ci)
+        return hi - (y - top) / max(1, h) * (hi - lo)
+
+    def _speed_points(self):
+        """[(ci, i, side, key x, handle point)] of the selected keys' handles in the speed rows."""
+        if not (self.lanes and self.speed):
+            return []
+        self._curve_paths()
+        out = []
+        for ci, i in self._shown_handles():
+            if ci not in self._sr:
+                continue
+            k = self.curves[ci]["keys"][i]
+            for side, sp, dt in self._speed_handles(ci, i):
+                y = self._speed_y(ci, sp)
+                out.append((ci, i, side, self.x(k[0]), QPointF(self.x(k[0] + dt), y)))
+        return out
+
     def _shown_handles(self):
         return sorted(self.sel)[:MAX_HANDLES]
 
@@ -354,11 +400,16 @@ class CurveCanvas(QWidget):
         except (TypeError, ValueError):
             return None
         sp = [(v[i + 2] - v[i]) / (2 * step / US) for i in range(n + 1)]
-        lo, hi = min(sp + [0.0]), max(sp + [0.0])
-        if hi - lo < 1e-9:
-            hi = lo + 1.0
-        pad = (hi - lo) * 0.1
-        lo, hi = lo - pad, hi + pad
+        if ci in self._sfix:
+            lo, hi = self._sfix[ci]
+        else:
+            ex = [h[1] for i in {i for c2, i in self.sel if c2 == ci} for h in self._speed_handles(ci, i)]
+            lo, hi = min(sp + ex + [0.0]), max(sp + ex + [0.0])
+            if hi - lo < 1e-9:
+                hi = lo + 1.0
+            pad = (hi - lo) * 0.1
+            lo, hi = lo - pad, hi + pad
+        self._sr[ci] = (lo, hi)
         top, h = self.srect(ci)
         path = QPainterPath()
         for i, x in enumerate(sp):
@@ -530,6 +581,12 @@ class CurveCanvas(QWidget):
                 p.setPen(QColor("#8a8a90"))
                 p.drawText(QRectF(0, top, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{hi:.3g}")
                 p.drawText(QRectF(0, top + sh - 16, self.L - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{lo:.3g}")
+            for hci, _i, _side, kx, hp in self._speed_points():
+                if hci == ci:
+                    p.setPen(QPen(theme.q("warning"), 1))
+                    p.drawLine(QPointF(kx, hp.y()), hp)
+                    p.setBrush(theme.q("warning"))
+                    p.drawEllipse(hp, 4.5, 4.5)
             p.restore()
 
     # -- mouse ------------------------------------------------------------------------------------
@@ -544,6 +601,9 @@ class CurveCanvas(QWidget):
             for side, hp in self._handle_points(ci, i):
                 if math.hypot(pos.x() - hp.x(), pos.y() - hp.y()) <= PICK_PX * touch.scale():
                     return "handle", (ci, i), side
+        for ci, i, side, _kx, hp in self._speed_points():
+            if math.hypot(pos.x() - hp.x(), pos.y() - hp.y()) <= PICK_PX * touch.scale():
+                return "shandle", (ci, i), side
         return None, None, None
 
     def _set_sel(self, sel):
@@ -594,9 +654,13 @@ class CurveCanvas(QWidget):
             return
         adding = bool(e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier))
         kind, ref, side = self._hit(pos)
-        if kind == "handle":
+        if kind == "shandle":                               # a handle in the speed row: across = its length, up and down = the speed
+            self._sfix = {ref[0]: self._sr[ref[0]]}
+            _s, os_, odt = next(h for h in self._speed_handles(*ref) if h[0] == side)
+            self._sdrag = (os_, odt)
+        if kind in ("handle", "shandle"):
             k = self.curves[ref[0]]["keys"][ref[1]]
-            self.drag = {"kind": "handle", "ref": ref, "side": side, "moved": False, "pos": pos,
+            self.drag = {"kind": "handle", "speed": kind == "shandle", "os": getattr(self, "_sdrag", (0, 0))[0], "odt": getattr(self, "_sdrag", (0, 0))[1], "ref": ref, "side": side, "moved": False, "pos": pos,
                          "o": (k[4], k[5]) if side == "r" else (k[2], k[3])}       # (where it was: Shift keeps one of the two)
             return
         if kind == "key":
@@ -702,10 +766,21 @@ class CurveCanvas(QWidget):
             c = self.curves[ci]
             keys, k = c["keys"], c["keys"][d["ref"][1]]
             t = min(max(self.t_of(pos.x()), 0), self.duration)
-            v = self.vv(ci, self.p_of(pos.y(), ci))
             right = d["side"] == "r"
-            dt, dv = t - k[0], v - k[1]
-            if e.modifiers() & Qt.ShiftModifier:          # Shift: one direction only - whichever way it has gone further
+            if d.get("speed"):
+                dt = t - k[0]
+                sp = self._speed_of(ci, pos.y())
+                if e.modifiers() & Qt.ShiftModifier:        # Shift: across keeps the speed, up and down keeps the length
+                    if abs(pos.x() - d["pos"].x()) >= abs(pos.y() - d["pos"].y()):
+                        sp = d["os"]
+                    else:
+                        dt = d["odt"]
+                dt = min(max(dt, 0), keys[i + 1][0] - k[0]) if right else max(min(dt, 0), -(k[0] - keys[i - 1][0]))
+                dv = sp / US / c["factor"] * dt
+            else:
+                v = self.vv(ci, self.p_of(pos.y(), ci))
+                dt, dv = t - k[0], v - k[1]
+            if e.modifiers() & Qt.ShiftModifier and not d.get("speed"):   # Shift: one direction only - whichever way it has gone further
                 if abs(pos.x() - d["pos"].x()) >= abs(pos.y() - d["pos"].y()):
                     dv = d["o"][1]                          # (across: the height stays)
                 else:
@@ -735,6 +810,9 @@ class CurveCanvas(QWidget):
 
     def mouseReleaseEvent(self, e):
         d, self.drag = self.drag, None
+        if self._sfix:
+            self._sfix = {}
+            self._paths = None
         if self.wrapping:
             self.wrap.stop(self.key_point(*d["ref"]) if d and d["kind"] == "keys" else None)
         if d is None:

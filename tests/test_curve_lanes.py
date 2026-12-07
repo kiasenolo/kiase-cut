@@ -103,6 +103,41 @@ class InterpolationTests(unittest.TestCase):
         self.assertEqual(self.cv.curves[0]["keys"][1][2:6], [0.0, 0.0, 0.0, 0.0])
 
 
+class SpeedHandleTests(unittest.TestCase):
+    def setUp(self):
+        self.cv = CurveCanvas()
+        self.cv.resize(800, 600)
+        self.cv.wrapping = False
+        keys = [[0, 0.0, 0, 0, 0, 0], [2 * S, 100.0, 0, 0, 0, 0]]
+        self.cv.set_curves([{"label": "a", "factor": 1.0, "static": 0.0, "keys": keys}], 2 * S, 30.0, 0)
+        self.cv.set_lanes(True)
+        self.cv.set_speed(True)
+        self.cv.sel = {(0, 0)}
+        self.got = []
+        self.cv.keysCommitted.connect(self.got.append)
+
+    def test_handle_stands_for_the_straight_line_until_dragged(self):
+        pts = self.cv._speed_points()
+        self.assertEqual(len(pts), 1)
+        ci, i, side, kx, hp = pts[0]
+        self.assertEqual((ci, i, side), (0, 0, "r"))
+        self.assertAlmostEqual(self.cv._speed_of(0, hp.y()), 50.0, places=3)      # 100 units over 2 s
+        self.assertAlmostEqual(self.cv.t_of(hp.x()), 2 * S / 3, delta=2000)
+
+    def test_dragging_up_makes_it_faster_and_across_longer(self):
+        hp = self.cv._speed_points()[0][4]
+        a = QPoint(int(hp.x()), int(hp.y()))
+        b = QPoint(a.x() + 60, a.y() - 30)
+        QTest.mousePress(self.cv, Qt.LeftButton, Qt.NoModifier, a)
+        QTest.mouseMove(self.cv, b)
+        QTest.mouseRelease(self.cv, Qt.LeftButton, Qt.NoModifier, b)
+        k = self.cv.curves[0]["keys"][0]
+        self.assertGreater(k[4], 2 * S / 3)
+        self.assertGreater(k[5] / (k[4] / S), 50.0)
+        self.assertEqual(len(self.got), 1)
+        self.assertEqual(self.cv._sfix, {})
+
+
 class EditorTests(unittest.TestCase):
     def test_buttons(self):
         ed = CurveEditor()

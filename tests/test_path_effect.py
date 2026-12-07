@@ -87,6 +87,33 @@ class PathEffectTests(unittest.TestCase):
         self.assertLess(abs(count(a, lambda c: c.red() > 200) - count(b, lambda c: c.red() > 200)), 400)
 
 
+class PathEffectToolsTests(unittest.TestCase):
+    def test_bake_puts_the_path_where_it_is_drawn(self):
+        scene = Scene(tempfile.mkdtemp())
+        view, eff = build(scene, "round")
+        node = next(n for n, d in eff["graph"]["nodes"].items() if d.get("op") == "round")
+        r = render.Renderer()
+        img = r.render(view, 0, 480, 270)
+        got = r.bake_vector(view, 0, 480, 270, eff["id"], node)
+        self.assertEqual(len(got), 1)
+        box = got[0][1].boundingRect()
+        xs = [x for y in range(270) for x in range(480) if img.pixelColor(x, y).red() > 200 and img.pixelColor(x, y).blue() < 80
+              and 100 < img.pixelColor(x, y).green() < 200]
+        self.assertAlmostEqual(box.left(), min(xs), delta=2.0)
+        self.assertAlmostEqual(box.right(), max(xs), delta=2.0)
+
+    def test_move_points_handles_sit_on_the_outline(self):
+        from kiasecut import gizmos
+        scene = Scene(tempfile.mkdtemp())
+        view, eff = build(scene, "movepoints")
+        c = view["tracks"][0]["clips"][0]
+        nid = next(n for n, d in eff["graph"]["nodes"].items() if d.get("op") == "movepoints")
+        stand = gizmos.node_effect(eff, nid, c)
+        hs = gizmos.handles(stand, 0, 960, 540)
+        self.assertEqual(len(hs), 4)                                  # (a rectangle's corners)
+        self.assertTrue(all(abs(abs(h["local"][0]) - 480) < 1 and abs(abs(h["local"][1]) - 270) < 1 for h in hs))
+
+
 class PathEffectUiTests(unittest.TestCase):
     def shape_clip(self):
         view, eff = build(Scene(tempfile.mkdtemp()), "round")

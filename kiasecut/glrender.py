@@ -1045,7 +1045,7 @@ class GLRenderer(render.Renderer):
                     return                           # 空物體: nothing to see (see render.py)
                 pic = self.asset(q, tw, th)
                 rect = render.asset_rect(q, bw, bh)
-                got = self.pathfx_asset(c, q, bw, bh, tw, th, t, fps)
+                got = self.pathfx_asset(c, q, bw, bh, tw, th, t, fps, (W, H, ppu))
                 if got:
                     pic, rect = got
                 tex, straight = gl.picture(pic, mipmap=True)

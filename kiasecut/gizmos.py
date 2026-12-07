@@ -203,15 +203,28 @@ def _points_renderer():
 def points_handles(e, t, bw, bh):
     """The handles of a 移動點 node (e: node_effect's stand-in): a round handle on every point of the path that goes into it, where the
     node puts it now; dragging one writes how far it is from where the node's own offset and noise put it (the node's "edits")."""
-    from . import nodegraph, vector
+    from . import assets, nodegraph, vector
     nid = e["nid"]
     eff = dict(e["effect"], params=dict(e["effect"]["params"], **{f"{nid}.{k}": v for k, v in e["params"].items()}))      # (with a drag's values)
     graph = eff["graph"]
     node = graph["nodes"][nid]
     r = _points_renderer()
     disp = (bw, bh)
+    if nodegraph.is_path_graph(graph):                          # (a 路徑效果: the outline of the clip, after the path effects before this one)
+        clip = e.get("clip") or {}
+        q = clip.get("asset")
+        if not q:
+            return []
+        outline = [r.asset_outline(assets.at(q, t), bw, bh)]
+        for before in clip.get("effects") or []:
+            if before["id"] == eff["id"]:
+                break
+            if before.get("filter") == fx.PATHFX and not before.get("disabled"):
+                outline = r.run_pathfx(before, outline, t, disp, 30)
+        r.path_in = outline
     links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
     layers = vector.add([r.vector_layers(eff, graph, links[s], t, disp, 30) for s in nodegraph.vecop_sockets(node) if s in links])
+    r.path_in = None
     if not layers:
         return []
     pv = lambda name, d: r.pvalue(eff, graph, nid, t, disp, 30, name, d)
@@ -236,7 +249,7 @@ def points_handles(e, t, bw, bh):
     return out
 
 
-def node_effect(e, nid):
+def node_effect(e, nid, clip=None):
     """Node nid of node effect e as an effect of its own (its parameters without the node's name), or None when it has no
     handles: not a filter node, or its place is set by a link or by a parameter of the effect."""
     from . import nodegraph
@@ -244,7 +257,7 @@ def node_effect(e, nid):
     node = (g.get("nodes") or {}).get(nid)
     if node is not None and nodegraph.is_vecop(node) and node.get("op") == "movepoints":
         own = {k[len(nid) + 1:]: v for k, v in e["params"].items() if k.startswith(nid + ".")}
-        return {"id": e["id"], "filter": VECTOR_POINTS, "params": own, "effect": e, "nid": nid}
+        return {"id": e["id"], "filter": VECTOR_POINTS, "params": own, "effect": e, "nid": nid, "clip": clip}
     if node is None or node.get("type") != nodegraph.FILTER or not has_gizmo(node["ref"]):
         return None
     taken = {l["socket"][len(nodegraph.PARAM):] for l in g.get("links") or [] if l["to"] == nid and l["socket"].startswith(nodegraph.PARAM)}

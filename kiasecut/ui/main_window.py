@@ -9059,7 +9059,7 @@ class MainWindow(QMainWindow):
             e = next((x for x in c.get("effects") or [] if x["id"] == eid), None)
             if e is not None and nid in (e.get("sources") or {}):
                 want = (eid, nid)
-            if e is not None and gizmos.node_effect(e, nid) is not None:
+            if e is not None and gizmos.node_effect(e, nid, c) is not None:
                 self.node_gizmo = (eid, nid)
             else:
                 self.node_gizmo = None

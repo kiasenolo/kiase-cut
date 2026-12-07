@@ -1028,7 +1028,7 @@ class Preview(PenMixin, _Surface):
             return None
         e = next((e for e in box.clip.get("effects") or [] if e["id"] == self.gizmo), None)
         if e is not None and self.gizmo_node:             # (a node of a node effect: its parameters, as an effect of its own)
-            return gizmos.node_effect(e, self.gizmo_node)
+            return gizmos.node_effect(e, self.gizmo_node, box.clip)
         return e if e is not None and gizmos.has_gizmo(e["filter"]) else None
 
     def gizmo_hit(self, box, m, k):

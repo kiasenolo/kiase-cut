@@ -534,14 +534,21 @@ class Renderer:
 
     PATHFX_PAD = 0.25                 # (the picture of a shape under a 路徑效果 is this much larger than its frame on every side: the outline may leave it)
 
-    def pathfx_asset(self, c, q, bw, bh, tw, th, t, fps=30.0):
+    def pathfx_asset(self, c, q, bw, bh, tw, th, t, fps=30.0, size=None):
         """(picture, rect) of shape clip c (parameters q) with its 路徑效果s worked on its outline, or None when it has none
         (or q is not an outline). The outline keeps each of its own colours; rect is where the picture goes (frame bw x bh, centred)."""
-        fxs = [e for e in c.get("effects") or [] if e.get("filter") == project.PATH_FILTER and e.get("enabled", True)]
+        fxs = [e for e in c.get("effects") or [] if e.get("filter") == project.PATH_FILTER and not e.get("disabled")]
         if not fxs or q.get("family") not in self.OUTLINE_FAMILIES:
             return None
         layers = [self.asset_outline(q, bw, bh)]
         for e in fxs:
+            if self.bake and self.bake[0] == e.get("id") and e["graph"]["nodes"].get(self.bake[1]):     # (bake_vector: what that node draws, where the clip is)
+                saved, self.path_in = self.path_in, layers
+                try:
+                    world = clip_world(c, t, size[0], size[1]) * QTransform().scale(size[2], size[2])
+                    self.baked = (self.baked or []) + [(lay, world) for lay in self.vector_layers(e, e["graph"], self.bake[1], t, (bw, bh), fps)] if size else self.baked
+                finally:
+                    self.path_in = saved
             layers = self.run_pathfx(e, layers, t, (bw, bh), fps)
         pad = self.PATHFX_PAD
         fw, fh = bw * (1 + 2 * pad), bh * (1 + 2 * pad)
@@ -1160,7 +1167,7 @@ class Renderer:
                     return                           # 空物體: nothing to see (its effects too); the preview's box shows it while it is selected
                 pic = self.asset(q, tw, th)
                 rect = asset_rect(q, bw, bh)
-                got = self.pathfx_asset(c, q, bw, bh, tw, th, t, fps)
+                got = self.pathfx_asset(c, q, bw, bh, tw, th, t, fps, (W, H, px_per_unit))
                 if got:
                     pic, rect = got
                 if backdrop:

@@ -7668,7 +7668,7 @@ class MainWindow(QMainWindow):
                              ui_scale=ui_scale(), node_gl=str(self.settings().value("node_gl", True)).lower() not in ("false", "0"),
                              preview_gl=str(self.settings().value("preview_gl", PREVIEW_GL_DEFAULT)).lower() not in ("false", "0"),
                              preview_direct=str(self.settings().value("preview_direct", True)).lower() not in ("false", "0"),
-                             menu_anim=menuanim.enabled, preview_proxy=proxies.enabled,
+                             menu_anim=menuanim.enabled, splash_extra=splash.extra_seconds(), preview_proxy=proxies.enabled,
                              language=str(self.settings().value("language", i18n.SOURCE)), new_size=default_format()[:2],
                              new_fps=default_format()[2], export_dir=self.default_export_dir(), snap_on=self.snap_default(),
                              **self.ram_cache_settings())
@@ -7689,6 +7689,7 @@ class MainWindow(QMainWindow):
         s.setValue("preview_gl", v["preview_gl"])
         s.setValue("preview_direct", v["preview_direct"])
         s.setValue("menu_anim", v["menu_anim"])
+        s.setValue(splash.SETTING, v["splash_extra"])
         menuanim.enabled = v["menu_anim"]
         s.setValue("preview_proxy", v["preview_proxy"])
         proxies.enabled = v["preview_proxy"]

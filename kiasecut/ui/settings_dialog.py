@@ -105,6 +105,12 @@ def _general(dlg):
     dlg.menu_anim.setChecked(init["menu_anim"])
     form.addRow("", menu_anim_row)
 
+    dlg.splash_extra = QSpinBox()
+    dlg.splash_extra.setRange(0, 10)
+    dlg.splash_extra.setSuffix(tr(" 秒"))
+    dlg.splash_extra.setValue(init["splash_extra"])
+    form.addRow(tr("多欣賞幾秒"), dlg.splash_extra)
+
     dlg.inertia_mode = QComboBox()
     dlg.inertia_mode.addItem(tr("全局：全部用同一個值"), False)
     dlg.inertia_mode.addItem(tr("分開設定：每一種各自設定"), True)
@@ -374,7 +380,7 @@ class SettingsDialog(QDialog):
 
     def __init__(self, parent, library_dir, default_library, project_dir, autosave_min, use_gpu=True,
                  autosave_limit=30, autosave_dir="", cache_mode=workspace.CACHE_DEFAULT, cache_custom="",
-                 default_cache="", root_dir="", autosave_custom="", ui_scale=100, node_gl=True, preview_gl=True, preview_direct=True, menu_anim=True, preview_proxy=True,
+                 default_cache="", root_dir="", autosave_custom="", ui_scale=100, node_gl=True, preview_gl=True, preview_direct=True, menu_anim=True, preview_proxy=True, splash_extra=0,
                  ram_cache=True, ram_idle=True, ram_share=25,
                  language=i18n.SOURCE, new_size=(1920, 1080), new_fps=60, export_dir="", snap_on=True):
         super().__init__(parent)
@@ -608,7 +614,7 @@ class SettingsDialog(QDialog):
                 "ui_scale": self.ui_scale.value(), "language": self.language.currentData(),
                 "inertia": {"separate": bool(self.inertia_mode.currentData()), "all": self.inertia_all.value(),
                             **{key: box.value() for key, box in self.inertia_each.items()}},
-                "gpu": self.gpu.isChecked(), "node_gl": self.node_gl.isChecked(), "preview_gl": self.preview_gl.isChecked(), "preview_direct": self.preview_direct.isChecked(), "menu_anim": self.menu_anim.isChecked(), "preview_proxy": self.preview_proxy.isChecked(),
+                "gpu": self.gpu.isChecked(), "node_gl": self.node_gl.isChecked(), "preview_gl": self.preview_gl.isChecked(), "preview_direct": self.preview_direct.isChecked(), "menu_anim": self.menu_anim.isChecked(), "splash_extra": self.splash_extra.value(), "preview_proxy": self.preview_proxy.isChecked(),
                 "ram_cache": self.ram_cache.isChecked(), "ram_idle": self.ram_idle.isChecked(), "ram_share": self.ram_share.value(), "cache_mode": self.cache_mode.currentData(),
                 "cache_custom": library.norm(self.cache_custom.text().strip()) if self.cache_custom.text().strip() else "",
                 "new_size": tuple(self.new_preset.currentData() or (self.new_width.value(), self.new_height.value())),

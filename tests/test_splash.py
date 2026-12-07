@@ -20,6 +20,11 @@ APP = QApplication.instance() or QApplication([])
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+class NoWindow:
+    def windowHandle(self):
+        return None
+
+
 class SplashTest(unittest.TestCase):
     def test_pictures_listed_without_the_copies_folder(self):
         names = [os.path.basename(p) for p in splash.pictures()]
@@ -75,7 +80,59 @@ class SplashTest(unittest.TestCase):
 
     def test_steps_without_a_splash_do_nothing(self):
         splash.step(5, "x")
-        splash.finish(None)
+        splash.finish(NoWindow())
+
+    def test_lingers_for_the_extra_seconds_without_blocking_then_closes(self):
+        old = splash.extra_seconds
+        splash.extra_seconds = lambda: 1
+        try:
+            splash._current = sp = splash.Splash(1.0)
+            sp.show()
+            t = time.perf_counter()
+            splash.finish(NoWindow())
+            self.assertLess(time.perf_counter() - t, 0.5)        # no waiting inside finish: a timer closes it
+            self.assertTrue(sp.isVisible() and sp.lingering)
+            splash.finish(NoWindow())                                  # asked again: nothing changes
+            self.assertTrue(sp.isVisible())
+            deadline = time.monotonic() + 5
+            while sp.isVisible() and time.monotonic() < deadline:
+                APP.processEvents()
+            self.assertFalse(sp.isVisible())
+            self.assertIsNone(splash._current)
+        finally:
+            splash.extra_seconds = old
+
+    def test_a_key_or_click_ends_the_extra_time_but_not_the_start(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QKeyEvent
+        old = splash.extra_seconds
+        splash.extra_seconds = lambda: 10
+        try:
+            splash._current = sp = splash.Splash(1.0)
+            sp.show()
+            sp.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier))
+            self.assertTrue(sp.isVisible())                      # still starting: ignored
+            splash.finish(NoWindow())
+            self.assertTrue(sp.lingering)
+            sp.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier))
+            self.assertFalse(sp.isVisible())
+            self.assertIsNone(splash._current)
+        finally:
+            splash.extra_seconds = old
+
+    def test_no_extra_time_closes_at_once_and_setting_is_clamped(self):
+        splash._current = sp = splash.Splash(1.0)
+        sp.show()
+        old = splash.extra_seconds
+        splash.extra_seconds = lambda: 0
+        try:
+            splash.finish(NoWindow())
+        finally:
+            splash.extra_seconds = old
+        self.assertFalse(sp.isVisible())
+        self.assertIsNone(splash._current)
+        self.assertGreaterEqual(splash.extra_seconds(), 0)
+        self.assertLessEqual(splash.extra_seconds(), splash.EXTRA_MAX)
 
 
 class LicenseTest(unittest.TestCase):

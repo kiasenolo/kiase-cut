@@ -11,7 +11,7 @@ import os
 import random
 import time
 
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QRectF, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QImageReader, QPainter, QPainterPath,
                            QPixmap, QTransform)
 from PySide6.QtWidgets import QApplication, QWidget
@@ -34,7 +34,17 @@ TITLE_AT, TITLE = (LEFT - 8, 207), 164.7     # the title, drawn here only when t
 SLANT = math.tan(math.radians(14))           # the template's slanted text
 OVERSIZE = 10                                # outlines are made this much larger (a font's size is whole pixels)
 
+SETTING = "splash_extra"                     # 多欣賞幾秒 (設定): seconds the picture stays after the window is up
+EXTRA_MAX = 10
+
 _current = None
+
+
+def extra_seconds():
+    try:
+        return max(0, min(EXTRA_MAX, int(QSettings("KiaseCut", "KiaseCut").value(SETTING, 0))))
+    except (TypeError, ValueError):
+        return 0
 
 
 def pictures(folder=PICTURES):
@@ -99,8 +109,26 @@ class Splash(QWidget):
         self.version = f"{__version__}-{commit}" if commit else __version__
         self.status = ""
 
+    lingering = False
+
     def mousePressEvent(self, event):            # (a click would put it away while the program is still starting)
         event.accept()
+        if self.lingering:
+            self.end()
+
+    def keyPressEvent(self, event):
+        if self.lingering:
+            self.end()
+        else:
+            event.ignore()
+
+    def end(self):
+        global _current
+        self.lingering = False
+        self.close()
+        self.deleteLater()
+        if _current is self:
+            _current = None
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -114,7 +142,15 @@ class Splash(QWidget):
         deadline = time.monotonic() + 1.0
         while handle is not None and not handle.isExposed() and time.monotonic() < deadline:
             QApplication.processEvents()
+        seconds = extra_seconds()
+        if seconds and not self.lingering:
+            self.lingering = True                # the picture stays; a timer closes it, the program goes on meanwhile
+            self.set_status(100, "Ready")
+            self.activateWindow()
+            QTimer.singleShot(seconds * 1000, lambda: self.end() if self.lingering else None)
+            return True
         self.close()
+        return False
 
     def set_status(self, percent, text):
         self.status = f"{int(percent)}% {text}"
@@ -161,7 +197,7 @@ def step(percent, text):
 def finish(window):
     """Close the start-up picture, window being up."""
     global _current
-    if _current is not None:
-        _current.finish(window)
-        _current.deleteLater()
-        _current = None
+    if _current is not None and not _current.lingering:
+        if not _current.finish(window):
+            _current.deleteLater()
+            _current = None

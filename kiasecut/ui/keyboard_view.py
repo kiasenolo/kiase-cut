@@ -5,7 +5,7 @@ command, drag a command (from the list, or from another key) onto a key to give 
 from functools import lru_cache
 
 from PySide6.QtCore import QEvent, QMimeData, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QDrag, QFont, QKeySequence, QPainter, QPen
+from PySide6.QtGui import QColor, QDrag, QFont, QFontMetricsF, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 from .. import shortcuts
@@ -100,6 +100,29 @@ def zone_of(cell):
 def short(label):
     """The command's name, cut to what fits a key: no bracketed remark, no ellipsis."""
     return label.split("（")[0].split("(")[0].rstrip("…. ")
+
+
+def fit_lines(text, fm, width, lines):
+    """The text cut into at most `lines` lines that fit `width` (by characters, so Chinese breaks anywhere); the last ends in …
+    when something did not fit."""
+    out, cur = [], ""
+    rest = list(text)
+    while rest and len(out) < lines:
+        ch = rest[0]
+        if cur and fm.horizontalAdvance(cur + ch) > width:
+            out.append(cur)
+            cur = ""
+            continue
+        cur += ch
+        rest.pop(0)
+    if cur and len(out) < lines:
+        out.append(cur)
+    if rest and out:
+        last = out[-1]
+        while last and fm.horizontalAdvance(last + "…") > width:
+            last = last[:-1]
+        out[-1] = last + "…"
+    return out
 
 
 class KeyboardView(QWidget):
@@ -220,8 +243,8 @@ class KeyboardView(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         u = self.unit()
         small, tiny = QFont(self.font()), QFont(self.font())
-        small.setPixelSize(max(6, int(u * 0.3)))
-        tiny.setPixelSize(max(5, int(u * 0.2)))
+        small.setPixelSize(max(6, int(u * 0.22)))
+        tiny.setPixelSize(max(5, int(u * 0.19)))
         mods = set(self.mods())
         gap = max(3.0, u * 0.09)
         p.setPen(Qt.NoPen)
@@ -262,11 +285,12 @@ class KeyboardView(QWidget):
             if ids:
                 p.setFont(tiny)
                 p.setPen(QColor("#ffffff"))
-                p.save()
-                p.setClipRect(r.adjusted(2, 2, -2, -2))
-                p.drawText(r.adjusted(2, u * 0.33, -2, -1), Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWrapAnywhere,
-                           short(tr(shortcuts.BY_ID[ids[0]].label)))
-                p.restore()
+                top = r.top() + QFontMetricsF(small).height() * 0.85          # (under the key's own letter, never over it)
+                fm = QFontMetricsF(tiny)
+                room = max(1, int((r.bottom() - top) // (fm.height() * 0.9)))
+                lines = fit_lines(short(tr(shortcuts.BY_ID[ids[0]].label)), fm, r.width() - 6, min(3, room))
+                p.drawText(QRectF(r.left() + 3, top, r.width() - 6, fm.height() * len(lines) + 2),
+                           Qt.AlignHCenter | Qt.AlignTop, "\n".join(lines))
             elif base and code_of(base) in self.any_codes:        # (it has commands with other modifiers)
                 p.setBrush(QColor("#9a9aa6"))
                 p.setPen(Qt.NoPen)

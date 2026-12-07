@@ -185,6 +185,22 @@ class AddTests(unittest.TestCase):
         self.assertFalse(page.detached)
         self.assertTrue(ed.isHidden())
 
+    def test_the_wheel_zoom_follows_the_inertia_settings(self):
+        from kiasecut.ui import inertia
+        view = self.ed.view
+        saved = dict(inertia.state)
+        self.addCleanup(inertia.state.update, saved)
+        inertia.state.update(separate=True, node_zoom=0)
+        before = view.zoom()
+        view.zoom_glide.add(1.0, view.viewport().rect().center())
+        self.assertGreater(view.zoom(), before)            # (no inertia: all at once)
+        inertia.state.update(node_zoom=100)
+        before = view.zoom()
+        view.zoom_glide.add(1.0, view.viewport().rect().center())
+        self.assertAlmostEqual(view.zoom(), before)        # (inertia: it comes over the next frames)
+        run_for(0.6)
+        self.assertGreater(view.zoom(), before * 1.1)
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view

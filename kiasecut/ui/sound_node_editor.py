@@ -21,12 +21,14 @@ from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyW
 from .. import theme
 from .. import curves, edit, fx, project, rack, soundedit, soundfx, soundnodes, soundnumbers
 from ..i18n import N_, tr
-from . import sound_follow
+from . import sound_follow, touch, viewglide, wheel
+from .wheel import pinch as wheel_pinch
+from .zoomglide import ZoomGlide
 from . import inplace
 from .curvefield import CurveField
 from .menukeys import Menu
 from .node_items import Link
-from .node_style import GRID, HEAD, HIT_R, LINK_W, ROW, SNAP_R, SOCKET_R, ZOOM_MAX, ZOOM_MIN
+from .node_style import GLIDE_SCALE, GRID, HEAD, HIT_R, LINK_W, ROW, SNAP_R, SOCKET_R, ZOOM_MAX, ZOOM_MIN
 from .searchbox import SearchBox
 from .sound_visuals import Dynamics, Response, Spectrum
 from .sounddialog import BoxSpectrum
@@ -389,6 +391,9 @@ class GraphView(QGraphicsView):
         self.curve = None                   # the CurveField last pressed: Delete is for its selected keys
         self.nodes = {}                     # nid -> NodeItem / FrameItem
         self.links = {}                     # (from, output, to, input) -> Link
+        self.glide = viewglide.ViewGlide(self, self._glide_pan, scale=GLIDE_SCALE)   # (inertia.py's 慣性設定: goes on after a middle-button drag)
+        self.zoom_glide = ZoomGlide(self, lambda k, at: self.zoom_by(1.15 ** k, at), "node_zoom")
+        touch.enable(self.viewport(), glide_scale=GLIDE_SCALE)
 
     def drawBackground(self, p, rect):
         super().drawBackground(p, rect)
@@ -506,6 +511,7 @@ class GraphView(QGraphicsView):
         if self.drag and self.drag["mode"] == "grab":
             self.finish_move(cancel=e.button() == Qt.RightButton)
             return
+        self.glide.stop()
         if e.button() == Qt.MiddleButton:
             self.drag = {"mode": "pan", "at": e.position()}
             self.setCursor(Qt.ClosedHandCursor)
@@ -707,6 +713,7 @@ class GraphView(QGraphicsView):
             delta = (e.position() - d["at"]) / self.zoom()
             d["at"] = e.position()
             self.translate(delta.x(), delta.y())
+            self.glide.sample(e.position().x(), e.position().y())
         elif mode == "picture":
             super().mouseMoveEvent(e)
         elif mode == "wire":
@@ -764,6 +771,7 @@ class GraphView(QGraphicsView):
         self.drag = None
         if mode == "pan":
             self.unsetCursor()
+            self.glide.release()
         elif mode == "picture":
             super().mouseReleaseEvent(e)
         elif mode == "box":
@@ -860,14 +868,46 @@ class GraphView(QGraphicsView):
     def contextMenuEvent(self, e):
         e.accept()                                          # (the right button is handled when pressed)
 
-    def wheelEvent(self, e):
-        k = 1.15 ** (e.angleDelta().y() / 120)
-        now = self.zoom()
-        k = max(ZOOM_MIN, min(ZOOM_MAX, now * k)) / now
-        before = self.mapToScene(e.position().toPoint())
+    def _glide_pan(self, dx, dy):
+        """The view goes on after a middle-button drag by the pixels the pointer would have moved it."""
+        self.translate(dx / self.zoom(), dy / self.zoom())
+
+    def zoom_by(self, k, at=None):
+        """Zoom by k (limited, but a view outside the limits may come back), keeping the scene point under `at` where it is."""
+        s = self.zoom() * k
+        if not (ZOOM_MIN <= s <= ZOOM_MAX or (s < ZOOM_MIN and k > 1.0) or (s > ZOOM_MAX and k < 1.0)):
+            return
+        if at is None:
+            at = self.viewport().mapFromGlobal(QCursor.pos())
+        before = self.mapToScene(at)
         self.scale(k, k)
-        moved = self.mapToScene(e.position().toPoint()) - before
+        moved = self.mapToScene(at) - before
         self.translate(moved.x(), moved.y())
+
+    def wheelEvent(self, e):
+        """The wheel zooms towards the pointer (it glides: 慣性設定 的節點編輯器縮放), as the other node editor; Shift + wheel
+        scrolls sideways, Ctrl + wheel up and down; a touchpad's two fingers scroll both ways (Ctrl zooms them)."""
+        self.glide.stop()
+        ctrl, shift = bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier)
+        if wheel.touchpad(e) and not ctrl:
+            dx, dy = wheel.pixels(e, 60, 60)
+        elif ctrl or shift:
+            n = wheel.notch(e) * 60
+            dx, dy = (n, 0.0) if shift else (0.0, n)
+        else:
+            if wheel.touchpad(e):
+                self.zoom_by(1.15 ** wheel.notch(e), e.position().toPoint())
+            else:
+                self.zoom_glide.add(wheel.notch(e), e.position().toPoint())
+            return
+        self.translate(dx / self.zoom(), dy / self.zoom())
+
+    def viewportEvent(self, e):
+        k = wheel_pinch(e)
+        if k is not None:
+            self.zoom_by(k)
+            return True
+        return super().viewportEvent(e)
 
     def show_all(self):
         if not self.nodes:

@@ -143,6 +143,7 @@ class InTheWindow(unittest.TestCase):
         self.open(with_compound(picture_clip("#00ff00")))
         self.win.save_project()
         self.win.close()
+        self.wait(lambda: self.thumb() is not None, 10)
         self.assertEqual(middle(self.thumb()), "#00ff00")
 
     def test_locked_preview_does_not_stop_a_saves_thumbnail(self):

@@ -174,7 +174,6 @@ TEXTS = {
     "搜尋濾鏡…": "Search filters…",
     "沒有符合的項目": "Nothing matches",
     "節點效果（VFX Node）": "Node effect (VFX Node)",
-    "新增…": "New…",
     "節點效果（用節點編輯器組合）": "Node effect (built in the node editor)",
     "其他": "Other",
     "我的濾鏡": "My filters",

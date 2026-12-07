@@ -2044,7 +2044,7 @@ class MainWindow(QMainWindow):
         if not self.path_ids:
             return self.proj
         node = self.container()
-        return {"width": node["width"], "height": node["height"], "fps": self.proj["fps"],
+        return {"width": node.get("width") or self.proj["width"], "height": node.get("height") or self.proj["height"], "fps": self.proj["fps"],
                 "master_gain": self.proj.get("master_gain", 1.0),
                 "duration_us": max(project.end_us(node["tracks"]), node.get("duration_us") or 0, 1),
                 "tracks": node["tracks"], "compounds": self.proj.get("compounds", {}),

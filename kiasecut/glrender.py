@@ -16,6 +16,7 @@ at v = 0 and frame buffers are read back first row first, so nothing is ever fli
 """
 import json
 import math
+import os
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF

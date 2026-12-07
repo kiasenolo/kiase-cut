@@ -71,6 +71,18 @@ class OpenByItselfTests(unittest.TestCase):
         with self.assertRaises(edit.EditError):                            # only first
             walk_path(p, [placed["id"], OPEN_PREFIX + kid])
 
+    def test_a_group_content_opened_by_itself_has_the_project_size(self):
+        """A group's content keeps no width / height of its own: opening it from the list used to raise KeyError 'width'."""
+        from types import SimpleNamespace
+        from kiasecut.ui.main_window import OPEN_PREFIX, MainWindow, walk_path
+        p = proj()
+        g = edit.make_group(p, p, ["c1"])
+        self.assertNotIn("width", p["compounds"][g["compound_id"]])
+        win = SimpleNamespace(proj=p, path_ids=[OPEN_PREFIX + g["compound_id"]])
+        win.container = lambda: walk_path(p, win.path_ids)[-1][1]
+        v = MainWindow.view(win)
+        self.assertEqual((v["width"], v["height"]), (p["width"], p["height"]))
+
     def test_list_opens_an_unused_compound(self):
         p = proj()
         kid = edit.add_compound(p)

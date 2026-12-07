@@ -83,7 +83,15 @@ def add_node(graph, node, x=0.0, y=0.0, base=None):
     """Put node ({"type": ...}) in the graph at (x, y); returns its id."""
     if node["type"] == OUTPUT and any(n["type"] == OUTPUT for n in graph["nodes"].values()):
         raise GraphError(tr("只能有一個輸出節點"))
-    nid = new_node_id(graph, base or (node.get("ref") or node["type"]).rsplit("/", 1)[-1].replace(":", "_"))
+    base = base or (node.get("ref") or node["type"]).rsplit("/", 1)[-1].replace(":", "_")
+    parent = graph["nodes"].get(node.get("group") or "")
+    if parent is not None and parent.get("vfx"):             # (a member of a VFX Node's group: "<group>/<name>", as the tree's other instances name theirs)
+        n = 1
+        while f"{base}{n}" in graph["nodes"] or f"{node['group']}/{base}{n}" in graph["nodes"]:
+            n += 1
+        nid = f"{node['group']}/{base}{n}"
+    else:
+        nid = new_node_id(graph, base)
     graph["nodes"][nid] = {**node, "x": float(x), "y": float(y)}
     if node["type"] == FILTER and fx.get(node["ref"]).dynamic and not node.get("items"):
         graph["nodes"][nid]["items"] = dynamic.default_items(fx.get(node["ref"]).dynamic)      # (a Menu Switch starts with three options)
@@ -1649,14 +1657,29 @@ def dissolve(graph, nid):
                 pass
 
 
+def _copyable(node):
+    """A node that goes with a copy: any but the output, and a group only when it is an instance of a VFX Node (its members
+    are the tree's: the copy points at the same tree)."""
+    return node["type"] != OUTPUT and (node["type"] != GROUP or bool(node.get("vfx")))
+
+
+def _bare(node):
+    """A copy of an instance's node without what the tree gives it (its members' sockets)."""
+    node = copy.deepcopy(node)
+    if node["type"] == GROUP:
+        node["inputs"] = [{"name": x["name"], "label": x.get("label", x["name"])} for x in node.get("inputs") or []]
+        node["outputs"] = [{"name": x["name"], "label": x.get("label", x["name"])} for x in node.get("outputs") or []]
+    return node
+
+
 def duplicate(graph, ids, dx=40.0, dy=40.0):
     """Copies of the nodes ids (with the links among them); returns {old id: new id}."""
-    ids = [i for i in ids if i in graph["nodes"] and graph["nodes"][i]["type"] not in (OUTPUT, GROUP)]
+    ids = [i for i in ids if i in graph["nodes"] and _copyable(graph["nodes"][i])]
     made = {}
     for i in ids:
-        node = copy.deepcopy(graph["nodes"][i])
+        node = _bare(graph["nodes"][i])
         node["x"], node["y"] = node.get("x", 0.0) + dx, node.get("y", 0.0) + dy
-        made[i] = add_node(graph, node, node["x"], node["y"], base=i.rstrip("0123456789") or "node")
+        made[i] = add_node(graph, node, node["x"], node["y"], base=i.rsplit("/", 1)[-1].rstrip("0123456789") or "node")
     for l in list(graph["links"]):
         if l["from"] in made and l["to"] in made:
             graph["links"].append({**l, "from": made[l["from"]], "to": made[l["to"]]})
@@ -1666,8 +1689,8 @@ def duplicate(graph, ids, dx=40.0, dy=40.0):
 def pack(graph, ids, params=None, sources=None):
     """What copying nodes ids takes along (to paste in this or another graph): the nodes, the links among them,
     their settings and pictures."""
-    ids = [i for i in ids if i in graph["nodes"] and graph["nodes"][i]["type"] not in (OUTPUT, GROUP)]
-    out = {"nodes": {i: {k: copy.deepcopy(v) for k, v in graph["nodes"][i].items() if k != "group"} for i in ids},
+    ids = [i for i in ids if i in graph["nodes"] and _copyable(graph["nodes"][i])]
+    out = {"nodes": {i: {k: v for k, v in _bare(graph["nodes"][i]).items() if k != "group"} for i in ids},
            "links": [copy.deepcopy(l) for l in graph["links"] if l["from"] in ids and l["to"] in ids],
            "params": {}, "sources": {i: copy.deepcopy(sources[i]) for i in ids if i in (sources or {})}}
     for k, v in (params or {}).items():
@@ -1686,11 +1709,11 @@ def paste(graph, data, x=0.0, y=0.0, group=None):
     y0 = min(n.get("y", 0.0) for n in nodes.values())
     made = {}
     for i, n in nodes.items():
-        node = copy.deepcopy(n)
+        node = _bare(n)
         node["x"], node["y"] = node.get("x", 0.0) - x0 + x, node.get("y", 0.0) - y0 + y
         if group:
             node["group"] = group
-        made[i] = add_node(graph, node, node["x"], node["y"], base=i.rstrip("0123456789") or "node")
+        made[i] = add_node(graph, node, node["x"], node["y"], base=i.rsplit("/", 1)[-1].rstrip("0123456789") or "node")
     for l in data["links"]:
         if l["from"] in made and l["to"] in made:
             graph["links"].append({**copy.deepcopy(l), "from": made[l["from"]], "to": made[l["to"]]})

@@ -127,7 +127,7 @@ from kiasecut.i18n import tr
 
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
-VERSION = 9                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字
+VERSION = 10                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）
 DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
                                  "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
                                  "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -774,8 +774,9 @@ def locked(track):
 
 
 # -- shared compounds -------------------------------------------------------------------------------
-def _tracks_out(tracks):
-    """Tracks with compound clips reduced to their compound_id, and the effects that use a VFX Node to its id (shallow copies)."""
+def _tracks_out(tracks, proj=None):
+    """Tracks with compound clips reduced to their compound_id, and the effects that use a VFX Node to its id (shallow copies);
+    the members of a group node that points at a VFX Node tree are left out too (the tree has them)."""
     out = []
     for t in tracks:
         clips = []
@@ -783,7 +784,10 @@ def _tracks_out(tracks):
             if "compound_id" in c:
                 c = unlinked(c)
             elif is_group(c):                              # (a group not yet made a compound's: as it is)
-                c = dict(c, tracks=_tracks_out(c["tracks"]))
+                c = dict(c, tracks=_tracks_out(c["tracks"], proj))
+            if proj is not None and any(e.get("graph") and not e.get("vfx") for e in c.get("effects") or ()):
+                from . import vfxtree
+                c = dict(c, effects=[vfxtree.stripped(proj, e) for e in c["effects"]])
             if any(e.get("vfx") for e in c.get("effects") or ()):
                 c = dict(c, effects=[{k: v for k, v in e.items() if k not in ("graph", "sources")} if e.get("vfx") else e
                                      for e in c["effects"]])
@@ -803,7 +807,7 @@ def detached(p):
     """The project as stored: links to shared compounds and the open timeline left out."""
     _sync(p)
     out = {k: v for k, v in p.items() if k != "tracks"}
-    out["compounds"] = {k: dict(v, tracks=_tracks_out(v["tracks"])) for k, v in p.get("compounds", {}).items()}
+    out["compounds"] = {k: dict(v, tracks=_tracks_out(v["tracks"], p)) for k, v in p.get("compounds", {}).items()}
     return out
 
 
@@ -848,6 +852,12 @@ def sync_vfx(p, touched=()):
     if not nodes:
         return
     changed = {}
+    _sync_vfx(p, nodes, touched, changed)
+    from . import vfxtree
+    vfxtree.sync(p, touched)
+
+
+def _sync_vfx(p, nodes, touched, changed):
     for e in touched:
         m = nodes.get(e.get("vfx"))
         if m is not None and e.get("graph") is not None:
@@ -942,6 +952,8 @@ def link(p):
         adopt_groups(p, comp["tracks"])                  # (a group pasted or restored without its compound)
     for comp in comps.values():
         visit(comp["tracks"])
+    from . import vfxtree
+    vfxtree.settle(p)                                    # (old groups become VFX Nodes; every group node meets its tree)
     return p
 
 

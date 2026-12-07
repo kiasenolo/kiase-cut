@@ -754,6 +754,61 @@ def ripples(layers, count, step, width=3.0, join="round"):
     return out
 
 
+MEASURES = (("length", "長度"), ("area", "面積"), ("width", "寬"), ("height", "高"), ("cx", "中心 X"), ("cy", "中心 Y"),
+            ("points", "點數"), ("count", "輪廓數"))
+
+
+def _area(path):
+    import numpy as np
+    polys = [np.array([(q.x(), q.y()) for q in poly], float) for poly in path.toSubpathPolygons()]
+    polys = [p for p in polys if len(p) >= 3]
+    areas = [abs(float(np.dot(p[:, 0], np.roll(p[:, 1], -1)) - np.dot(p[:, 1], np.roll(p[:, 0], -1)))) / 2 for p in polys]
+    total = 0.0
+    for i, poly in enumerate(polys):
+        depth = sum(1 for j in range(len(polys)) if j != i and areas[j] > areas[i] and path_contains(polys[j], poly[0]))
+        total += areas[i] if depth % 2 == 0 else -areas[i]
+    return total
+
+
+def path_contains(poly, point):
+    """Whether `point` is inside the polygon (an N x 2 array), by counting the crossings."""
+    x, y = point
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1, x2, y2 = poly[i][0], poly[i][1], poly[(i + 1) % n][0], poly[(i + 1) % n][1]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def measure(layers, what="length"):
+    """路徑量測: a number of the outlines: their `length` (all together, px), `area` (px squared, holes taken off), `width` / `height` of
+    their box, the box's centre (`cx`, `cy`: px from the middle of the frame, y down), the number of `points` (where lines and curves
+    start and end) or of `count` outlines."""
+    if what not in dict(MEASURES) and what in dict((b, a) for a, b in MEASURES):
+        what = dict((b, a) for a, b in MEASURES)[what]
+    if not layers:
+        return 0.0
+    if what == "length":
+        return float(sum(_Walk(pts, closed).length for lay in layers for pts, closed in _lines(lay.path)))
+    if what == "area":
+        return float(sum(_area(lay.path) for lay in layers))
+    if what == "points":
+        return float(sum(len(pts) for lay in layers for pts, _h, _c in _anchors(lay.path)))
+    if what == "count":
+        return float(sum(len(_anchors(lay.path)) for lay in layers))
+    box = None
+    for lay in layers:
+        b = lay.path.boundingRect()
+        if lay.path.isEmpty():
+            continue
+        box = b if box is None else box.united(b)
+    if box is None:
+        return 0.0
+    return float({"width": box.width(), "height": box.height(), "cx": box.center().x(), "cy": box.center().y()}.get(what, 0.0))
+
+
 def _anchors(path):
     """[([(x, y) anchors], [(x, y) handles], closed)] the own points of every subpath of a QPainterPath: where its lines and curves
     start and end (a closed one without its start repeated at the end), and the handles of its curves."""

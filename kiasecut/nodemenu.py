@@ -44,6 +44,7 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           SEP,
           node("修剪路徑（取一段）", type=ng.SOURCE, kind="vector", op="trim"),
           node("沿路徑取點", type=ng.SOURCE, kind="vector", op="points"),
+          node("路徑量測（長度、面積…變成數值）", type=ng.SOURCE, kind="vector", op="measure"),
           node("面積內取點（隨機撒點）", type=ng.SOURCE, kind="vector", op="scatter"),
           node("網格取點", type=ng.SOURCE, kind="vector", op="grid"),
           node("路徑的點（路徑自己的點）", type=ng.SOURCE, kind="vector", op="vertices"),

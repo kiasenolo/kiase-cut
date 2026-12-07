@@ -302,13 +302,14 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"),
-          ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"))
+          ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple")
+              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
 DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心")
+MEASURE_WHATS = ("長度", "面積", "寬", "高", "中心 X", "中心 Y", "點數", "輪廓數")
 KEEP_JOIN = "照原本的"
 JOINS = ("尖角", "圓角", "斜角")
 MIRROR_AXES = ("左右", "上下", "上下左右")
@@ -318,6 +319,11 @@ _vecop_defs = {}
 
 def is_vecop(node):
     return node.get("type") == SOURCE and node.get("kind") == VECTOR
+
+
+def is_measure(node):
+    """Whether node is a 路徑量測: a vector node that gives a number (of the outlines linked into it), not an outline."""
+    return is_vecop(node) and node.get("op") == "measure"
 
 
 def vecop_items(node):
@@ -382,6 +388,7 @@ def vecop_def(node):
                            fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
                   "ripple": [fx.Param("count", "int", 5, 1, 200, "圈數"), fx.Param("step", "float", 20.0, -10000.0, 10000.0, "每圈距離 px（負的：往內）"),
                              fx.Param("width", "float", 3.0, 0.1, 1000.0, "線寬 px"), fx.Param("join", "menu", JOINS[1], label="轉角", items=list(JOINS))],
+                  "measure": [fx.Param("what", "menu", MEASURE_WHATS[0], label="量什麼", items=list(MEASURE_WHATS))],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),
@@ -407,7 +414,9 @@ def vecop_of(node, nid, params, t, bound=None):
 def gives_vector(node, source=None):
     """Whether the node's outline can go into a vector node: a built-in shape, a text, a vector node, or an SVG picture
     (source: its entry of the effect's sources, which says the file)."""
-    if is_asset(node) or is_text(node) or is_vecop(node):
+    if is_vecop(node):
+        return node.get("op") != "measure"                 # (a 路徑量測 gives a number, not an outline)
+    if is_asset(node) or is_text(node):
         return True
     if node.get("type") == SOURCE and node.get("kind") == "image":
         return source is None or str(source.get("image", "")).lower().endswith(".svg") or not source.get("image")
@@ -820,6 +829,8 @@ def outputs(node):
         return [(o["name"], o["label"]) for o in node.get("outputs") or []]
     if node["type"] in WORDS:
         return [("", "字串" if node["type"] == STRING else "字體")]
+    if is_measure(node):
+        return [("", "數值")]
     if node["type"] in (SOUND_SOURCE, SOUND_LEVEL):
         return [("", "聲音" if node["type"] == SOUND_SOURCE else "數值")]
     return [("", "圖像")]
@@ -1309,7 +1320,7 @@ def output_shape(graph, nid, out=""):
     if node is None:
         return "field"
     t = node["type"]
-    if t in WORDS or t in (PARAMS, SOUND_SOURCE, SOUND_LEVEL):
+    if t in WORDS or t in (PARAMS, SOUND_SOURCE, SOUND_LEVEL) or is_measure(node):
         return "single"
     if t == FILTER and node.get("ref", "").rpartition("/")[2] in SINGLE_NODES and node.get("ref", "").startswith("builtin:nodes/"):
         return "single"
@@ -1519,12 +1530,12 @@ def sound_source(graph, nid):
 
 
 def _measured(graph, params, heard, given):
-    """graph with every 電平 → 數值 node made a 數值 node holding heard(its id) - the number at the moment being drawn,
-    put into params while the evaluation runs (given: what _evaluate_given puts back) - and every sound link gone (a 波形 or
-    頻譜 node's picture is a source's: the renderer draws it)."""
-    levels = {i for i, n in graph["nodes"].items() if n["type"] == SOUND_LEVEL}
+    """graph with every 電平 → 數值 node and every 路徑量測 node made a 數值 node holding heard(its id) - the number at the moment
+    being drawn, put into params while the evaluation runs (given: what _evaluate_given puts back) - and every sound link gone (a
+    波形 or 頻譜 node's picture is a source's: the renderer draws it; the outlines into a 路徑量測 are measured by the renderer)."""
+    levels = {i for i, n in graph["nodes"].items() if n["type"] == SOUND_LEVEL or is_measure(n)}
     deaf = {i for i, n in graph["nodes"].items() if hears(n)}
-    if not deaf:
+    if not deaf and not any(is_measure(graph["nodes"][i]) for i in levels):
         return graph
     for nid in levels:
         key = param_key(nid, "value")
@@ -1532,7 +1543,7 @@ def _measured(graph, params, heard, given):
             given.setdefault(key, params.get(key, _MISSING))
         params[key] = float(heard(nid)) if heard else 0.0
     return {**graph, "nodes": {i: {"type": FILTER, "ref": CONSTANTS["float"]} if i in levels else n for i, n in graph["nodes"].items()},
-            "links": [l for l in graph["links"] if not (l["to"] in deaf and l["socket"] == SOUND_SOCKET)]}
+            "links": [l for l in graph["links"] if not (l["to"] in deaf and l["socket"] == SOUND_SOCKET) and l["to"] not in levels]}
 
 
 def expose(graph, params, src, dst, socket, sources=None):

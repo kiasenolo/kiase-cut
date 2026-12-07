@@ -81,6 +81,7 @@ SPECIAL = {
     (ng.SOURCE, "vector", "trim"): N_("路徑：取每條輪廓的一段（從幾 % 到幾 %），變成一條線。"),
     (ng.SOURCE, "vector", "points"): N_("路徑：沿著輪廓平均取幾個點，每個點畫成一個圓點。"),
     (ng.SOURCE, "vector", "instance"): N_("路徑：在「沿路徑取點」的每個點上放一份形狀，可以跟著路徑的方向轉。"),
+    (ng.SOURCE, "vector", "measure"): N_("路徑：量輪廓的長度、面積、寬高、中心、點數，輸出一個數值。"),
     (ng.SOURCE, "vector", "scatter"): N_("路徑：在輪廓的面積裡隨機撒點，每個點畫成一個圓點。"),
     (ng.SOURCE, "vector", "grid"): N_("路徑：在輪廓上鋪一張網格，取網格的點。"),
     (ng.SOURCE, "vector", "ripple"): N_("路徑：把輪廓一圈一圈往外（或往內）重複，畫成線。"),

@@ -324,6 +324,64 @@ class Renderer:
                                        sel(False)[:2])
         return layers
 
+    def number_of(self, e, graph, nid, t, disp, fps):
+        """The number node nid of graph gives at clip time t, worked out here (a vector node cannot wait for the picture graph): a 路徑量測,
+        a 數值 constant, or a 數學 node of those. None for any other node."""
+        from . import soundnumbers
+        node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid)
+        if node is None:
+            return None
+        bound = nodegraph.binds(e["graph"])
+        if nodegraph.is_measure(node):
+            what = curves.value(nodegraph.bound_value(e["params"], bound, nid, "what", nodegraph.MEASURE_WHATS[0]), t)
+            return vector.measure(self.vector_layers(e, graph, nid, t, disp, fps), what)
+        ref = node.get("ref", "") if node.get("type") == nodegraph.FILTER else ""
+        if ref not in ("builtin:nodes/value", "builtin:nodes/math"):
+            return None
+        d = fx.for_node(node)
+        own = lambda name: float(curves.value(nodegraph.bound_value(e["params"], bound, nid, name, next(q.default for q in d.params if q.name == name)), t))
+        if ref.endswith("value"):
+            return own("value")
+        links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
+        def arg(sock, name):
+            v = self.number_of(e, graph, links[sock], t, disp, fps) if sock in links else None
+            return own(name) if v is None else v
+        a, b, c = arg("src", "value_a"), arg("b", "value"), arg("c", "value3")
+        try:
+            r = float(soundnumbers._MATH[curves.value(nodegraph.bound_value(e["params"], bound, nid, "op", "相加"), t)](a, b, c))
+        except (KeyError, ValueError, OverflowError, ZeroDivisionError, TypeError):
+            return 0.0
+        if curves.value(nodegraph.bound_value(e["params"], bound, nid, "clamp_on", False), t):
+            r = min(max(r, 0.0), 1.0)
+        return r if r == r and abs(r) != float("inf") else 0.0
+
+    def pvalue(self, e, graph, nid, t, disp, fps, name, default):
+        """Parameter `name` of vector node nid: the number linked into its socket (a 路徑量測, 數值 or 數學 node), else what
+        nodegraph.bound_value says (the effect parameter it is bound to, or its own)."""
+        if isinstance(default, (int, float)):
+            link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
+            v = self.number_of(e, graph, link["from"], t, disp, fps) if link else None
+            if v is not None:
+                return v
+        return nodegraph.bound_value(e["params"], nodegraph.binds(e["graph"]), nid, name, default)
+
+    def hearing(self, e, t, disp, fps, start=0):
+        """nodegraph.evaluate's `heard` for node effect e: what a 電平 → 數值 node reads (soundmeter.hearing) and what a 路徑量測 node measures."""
+        hear = soundmeter.hearing(e, start + t)
+        nodes = e["graph"]["nodes"]
+        if not any(nodegraph.is_measure(n) for n in nodes.values()):
+            return hear
+
+        def read(nid):
+            n = nodes.get(nid)
+            if n is not None and nodegraph.is_measure(n):
+                return self.number_of(e, e["graph"], nid, t, disp, fps)
+            try:
+                return hear(nid) if hear else 0.0
+            except Exception:
+                return 0.0
+        return read
+
     def vector_layers(self, e, graph, nid, t, disp, fps, seen=()):
         """The outlines (vector.Layer, canvas px centred on the clip's frame) node nid of effect e's graph gives at clip time t:
         a built-in shape's, a text's, an SVG picture's, or what a vector node makes of the nodes linked into it."""
@@ -338,32 +396,32 @@ class Renderer:
             groups = [self.vector_layers(e, graph, links[sock], t, disp, fps, seen) for sock in nodegraph.vecop_sockets(node) if sock in links]
             op = nodegraph.vecop_of(node, nid, e["params"], t, bound)
             if op == "move":
-                off = curves.value(nodegraph.bound_value(e["params"], bound, nid, "offset", [0.0, 0.0]), t)
+                off = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "offset", [0.0, 0.0]), t)
                 return vector.moved(vector.add(groups), float(off[0]), float(off[1]))
             if op == "scale":
-                k = curves.value(nodegraph.bound_value(e["params"], bound, nid, "factor", [1.0, 1.0]), t)
-                about = curves.value(nodegraph.bound_value(e["params"], bound, nid, "about", nodegraph.ROTATE_ABOUT[0]), t)
+                k = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "factor", [1.0, 1.0]), t)
+                about = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "about", nodegraph.ROTATE_ABOUT[0]), t)
                 return vector.scaled(vector.add(groups), float(k[0]), float(k[1]), about == nodegraph.ROTATE_ABOUT[1])
             if op == "bend":
-                val = lambda name, d: curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t)
+                val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
                 socks = nodegraph.vecop_sockets(node)
                 shape, path = (self.vector_layers(e, graph, links[sk], t, disp, fps, seen) if sk in links else [] for sk in socks[:2])
                 return vector.bent(shape, path, bool(val("stretch", True)), float(val("offset", 0.0)), float(val("shift", 0.0)))
             if op == "instance":
-                val = lambda name, d: curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t)
+                val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
                 socks = nodegraph.vecop_sockets(node)
                 pts, shape = (self.vector_layers(e, graph, links[s], t, disp, fps, seen) if s in links else [] for s in socks[:2])
                 return vector.instanced(pts, shape, bool(val("follow", True)), float(val("scale", 100.0)), float(val("rotate", 0.0)))
             if op in nodegraph.MORE_OPS:
-                return self.path_effect(op, nodegraph.bound_value, e, bound, nid, t, vector.add(groups))
+                return self.path_effect(op, lambda _p, _b, _n, name, d: self.pvalue(e, graph, nid, t, disp, fps, name, d), e, bound, nid, t, vector.add(groups))
             if op in ("trim", "points"):
-                val = lambda name, d: float(curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t))
+                val = lambda name, d: float(curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t))
                 if op == "trim":
                     return vector.trimmed(vector.add(groups), val("start", 0.0), val("end", 100.0), val("offset", 0.0), val("width", 0.0))
                 return vector.dotted(vector.add(groups), val("count", 10), val("start", 0.0), val("end", 100.0), val("size", 12.0), val("spacing", 0.0))
             if op == "rotate":
-                angle = curves.value(nodegraph.bound_value(e["params"], bound, nid, "angle", 0.0), t)
-                about = curves.value(nodegraph.bound_value(e["params"], bound, nid, "about", nodegraph.ROTATE_ABOUT[0]), t)
+                angle = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "angle", 0.0), t)
+                about = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "about", nodegraph.ROTATE_ABOUT[0]), t)
                 return vector.rotated(vector.add(groups), angle, about == nodegraph.ROTATE_ABOUT[1])
             return vector.add(groups) if op == "add" else vector.combine(op, groups)
         src = nodegraph.placed_by(src, e["params"], bound, nid, t)
@@ -1231,7 +1289,7 @@ class Renderer:
                 tex, owner = nodegraph.evaluate(eng, e["graph"], e["params"], upload(arr), w, h, pool.alloc, pool.free,
                                                 t=t, duration=duration, fps=fps, unit=unit, picture=picture, errors=errors,
                                                 viewer=self.editing, tap=self.thumb_tap(e), overscan=e.get("overscan", "auto"),
-                                                heard=soundmeter.hearing(e, start + t))
+                                                heard=self.hearing(e, t, disp, fps, start))
                 out = nodegraph.read_rgba8(tex).copy() if tex is not None else None
             except nodegraph.GraphError as exc:
                 self.errors.append(tr("節點效果：{exc}").format(exc=exc))

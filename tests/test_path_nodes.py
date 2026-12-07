@@ -251,6 +251,18 @@ class MoreGeometryTests(unittest.TestCase):
         ring = vector.dotted([square(100)], 0, 0, 100, 4, spacing=100)[0].points
         self.assertEqual(len(ring), 4)
 
+    def test_measure_numbers(self):
+        sq = [square(100)]
+        self.assertAlmostEqual(vector.measure(sq, "length"), 400.0, delta=0.5)
+        self.assertAlmostEqual(vector.measure(sq, "面積"), 10000.0, delta=1.0)
+        self.assertEqual((vector.measure(sq, "寬"), vector.measure(sq, "height"), vector.measure(sq, "cx")), (100.0, 100.0, 50.0))
+        self.assertEqual((vector.measure(sq, "點數"), vector.measure(sq, "輪廓數")), (4.0, 1.0))
+        ring = QPainterPath()
+        ring.addRect(QRectF(0, 0, 100, 100))
+        ring.addRect(QRectF(25, 25, 50, 50))
+        self.assertAlmostEqual(vector.measure([vector.Layer(ring)], "area"), 7500.0, delta=1.0)
+        self.assertEqual(vector.measure([], "length"), 0.0)
+
     def test_connect_joins_the_points(self):
         pts = vector.dotted([square(100)], 4, 0, 100, 6)
         out = vector.connected(pts, True, 3.0)
@@ -377,6 +389,42 @@ class MoreNodeTests(unittest.TestCase):
         self.assertIn("bend", ng.DUAL_OPS)
         self.assertEqual([lab for sock, lab in ng.sockets(eff["graph"]["nodes"][node]) if not sock.startswith(ng.PARAM)], ["形狀", "路徑"])
         self.assertEqual(self.layers(eff, node), [])                           # (no path yet)
+
+    def test_measure_node_gives_a_number_that_drives_a_path_node(self):
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.GRAPH)
+        g = eff["graph"]
+        shape = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
+        eff["sources"][shape].update(cx=0.0, w=0.1, h=0.1)
+        meas = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "measure"})
+        mul = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        move = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "array"})
+        edit.connect_graph(p, "c1", eff["id"], shape, meas, "v1")
+        edit.connect_graph(p, "c1", eff["id"], shape, move, "v1")
+        edit.connect_graph(p, "c1", eff["id"], meas, mul, "src")
+        eff["params"][ng.param_key(mul, "op")] = "相乘"
+        eff["params"][ng.param_key(mul, "value")] = 0.01
+        edit.connect_graph(p, "c1", eff["id"], mul, move, ng.PARAM + "count")
+        r = render.Renderer()
+        d = (1920, 1080)
+        expect = vector.measure(r.vector_layers(eff, g, shape, 0, d, 30), "length") * 0.01
+        self.assertGreater(expect, 1.0)
+        self.assertAlmostEqual(r.number_of(eff, g, meas, 0, d, 30), expect / 0.01, places=3)
+        self.assertAlmostEqual(r.number_of(eff, g, mul, 0, d, 30), expect, places=3)
+        self.assertEqual(len(r.vector_layers(eff, g, move, 0, d, 30)), round(expect))      # (the number is the number of copies)
+        with self.assertRaises(edit.EditError):
+            edit.connect_graph(p, "c1", eff["id"], meas, move, "v1")                       # (a number is no outline)
+
+    def test_measure_node_becomes_a_value_for_the_picture_graph(self):
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.GRAPH)
+        meas = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "measure"})
+        node = ng.add_node(eff["graph"], {"type": ng.SOURCE, "kind": "vector", "op": "measure"})
+        self.assertEqual(ng.outputs(eff["graph"]["nodes"][meas]), [("", "數值")])
+        self.assertEqual(ng.output_shape(eff["graph"], meas), "single")
+        flat = ng._measured(eff["graph"], eff["params"], lambda nid: 42.0, {})
+        self.assertEqual(flat["nodes"][meas]["ref"], ng.CONSTANTS["float"])
+        self.assertEqual(eff["params"][ng.param_key(meas, "value")], 42.0)
 
     def test_connect_node_needs_points(self):
         eff, node = self.graph("connect")

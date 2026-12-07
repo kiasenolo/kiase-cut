@@ -160,6 +160,34 @@ class SheetTests(unittest.TestCase):
         self.sh.align_playhead()                                 # (onto the key at 3 s)
         self.assertFalse(self.got)
 
+    def test_scale_around_the_playhead_confirmed_by_a_click_and_left_by_escape(self):
+        self.ks.set_clip(clip(), S, 30.0)                        # pivot: the key at 1 s
+        ri, n, _ = self.row_pos("x")
+        self.sh.sel = {(ri, 1), (ri, 2)}
+        self.sh.drag = None
+        self.sh.start_scale()
+        x0 = self.sh.drag["x0"]
+        self.sh._scale_to(x0 + 75)                               # a bit further out
+        self.assertEqual(self.sh.drag["times"][(ri, 1)], S)
+        self.assertGreater(self.sh.drag["times"][(ri, 2)], 3 * S)
+        QTest.keyClick(self.sh, Qt.Key_Escape)
+        self.assertIsNone(self.sh.drag)
+        self.assertFalse(self.got)
+        self.sh.start_scale()
+        self.sh._scale_to(self.sh.drag["x0"] - 150)              # half the distance: 3 s -> 2 s
+        QTest.keyClick(self.sh, Qt.Key_Return)
+        keys = self.got[-1][1][0][2]
+        self.assertEqual([k[0] for k in keys], [0, S, 2 * S])
+
+    def test_scale_past_the_clip_is_not_taken(self):
+        self.ks.set_clip(clip(), S, 30.0)
+        ri, n, _ = self.row_pos("x")
+        self.sh.sel = {(ri, 1), (ri, 2)}
+        self.sh.start_scale()
+        self.sh._scale_to(self.sh.drag["x0"] + 600)              # 16 times: the 3 s key would go to 33 s
+        self.assertEqual(self.sh.drag["times"], {})
+        QTest.keyClick(self.sh, Qt.Key_Escape)
+
     def test_paints_and_scrolls(self):
         self.sh.set_only_animated(False)
         self.sh.verticalScrollBar().setValue(self.sh.verticalScrollBar().maximum())

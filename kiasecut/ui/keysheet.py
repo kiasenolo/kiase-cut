@@ -241,6 +241,18 @@ class SheetCanvas(QAbstractScrollArea):
                     p.setPen(QPen(QColor("#5ad6ff"), 1.5))
                     p.setBrush(Qt.NoBrush)
                     p.drawPolygon(QPolygonF([pt + QPointF(0, -q), pt + QPointF(q, 0), pt + QPointF(0, q), pt + QPointF(-q, 0)]))
+        if self.drag is not None and self.drag["kind"] == "scale":
+            d = self.drag
+            p.setPen(QPen(QColor("#5ad6ff"), 1, Qt.DashLine))
+            p.drawLine(QPointF(self.x(d["pivot"]), RULER_H), QPointF(self.x(d["pivot"]), h))
+            p.setBrush(Qt.NoBrush)
+            for (ri, i), t in (d["times"] or d["orig"]).items():
+                kp = self.key_pos(ri, i)
+                if kp is None:
+                    continue
+                pt = QPointF(self.x(t), kp.y())
+                p.setPen(QPen(theme.q("warning"), 1.5))
+                p.drawPolygon(QPolygonF([pt + QPointF(0, -rr), pt + QPointF(rr, 0), pt + QPointF(0, rr), pt + QPointF(-rr, 0)]))
         if self.guide is not None:
             p.setPen(QPen(QColor("#5ad6ff"), 1, Qt.DashLine))
             p.drawLine(QPointF(self.x(self.guide), RULER_H), QPointF(self.x(self.guide), h))
@@ -355,6 +367,9 @@ class SheetCanvas(QAbstractScrollArea):
     def mousePressEvent(self, e):
         pos = e.position()
         self.setFocus()
+        if self.drag is not None and self.drag["kind"] == "scale":
+            self._end_scale(e.button() == Qt.LeftButton)
+            return
         if e.button() == Qt.MiddleButton:
             self.drag = {"kind": "pan", "pos": pos, "t0": self.t0, "t1": self.t1}
             return
@@ -402,6 +417,9 @@ class SheetCanvas(QAbstractScrollArea):
         pos = e.position()
         if d is None:
             self.setCursor(Qt.SizeAllCursor if pos.x() >= NAME_W and self._hit(pos) else Qt.ArrowCursor)
+            return
+        if d["kind"] == "scale":
+            self._scale_to(pos.x())
             return
         if d["kind"] == "pan":
             dt = (pos.x() - d["pos"].x()) / self.area_w() * (d["t1"] - d["t0"])
@@ -452,6 +470,8 @@ class SheetCanvas(QAbstractScrollArea):
         return raw + best[0]
 
     def mouseReleaseEvent(self, e):
+        if self.drag is not None and self.drag["kind"] == "scale":
+            return
         d, self.drag = self.drag, None
         self.guide = None
         if d is None:
@@ -522,7 +542,14 @@ class SheetCanvas(QAbstractScrollArea):
         e.accept()
 
     def keyPressEvent(self, e):
-        if e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_X) and not e.modifiers() & ~Qt.ShiftModifier:
+        if self.drag is not None and self.drag["kind"] == "scale":
+            if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
+                self._end_scale(e.key() != Qt.Key_Escape)
+            e.accept()
+        elif shortcuts.matches("keysheet.scale", e.key(), e.modifiers()):
+            self.start_scale()
+            e.accept()
+        elif e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_X) and not e.modifiers() & ~Qt.ShiftModifier:
             self.delete_selected()
             e.accept()
         elif e.key() == Qt.Key_A and e.modifiers() & Qt.ControlModifier:
@@ -537,6 +564,9 @@ class SheetCanvas(QAbstractScrollArea):
     def event(self, e):
         if e.type() == e.Type.ShortcutOverride and self.hasFocus():       # (these keys are the window's otherwise)
             k = e.key()
+            if shortcuts.matches("keysheet.scale", k, e.modifiers()) or self.drag is not None and self.drag["kind"] == "scale":
+                e.accept()
+                return True
             if k in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_X) and not e.modifiers() & ~Qt.ShiftModifier or \
                     e.modifiers() & Qt.ControlModifier and k in (Qt.Key_A, Qt.Key_D):
                 e.accept()
@@ -559,13 +589,13 @@ class SheetCanvas(QAbstractScrollArea):
             menu.addAction(tr(shortcuts.BY_ID[cid].label)).triggered.connect(lambda _=False, f=fn: f())
         menu.exec(e.globalPos())
 
-    def _set_times(self, times):
-        """times: {(row, key index): new time (us)} for selected keys. Rows are put in time order again; a result that
-        puts two keys less than half a frame apart, or a key outside the clip, is refused."""
+    def _plan(self, times):
+        """({row: keys}, selection) for selected keys at new times {(row, key index): us}, or None. Rows are put in time
+        order again; a result that puts two keys less than half a frame apart, or a key outside the clip, is refused."""
         if not times:
-            return False
+            return None
         gap = US / self.fps / 2
-        rows = {}
+        rows, sel = {}, set(self.sel)
         for ri in {ri for ri, _ in times}:
             r = self.rows[ri]
             keys = [copy.deepcopy(k) for k in r["keys"]]
@@ -573,22 +603,57 @@ class SheetCanvas(QAbstractScrollArea):
                 if rj == ri:
                     keys[i][0] = int(round(t))
             if min(k[0] for k in keys) < 0 or max(k[0] for k in keys) > self.duration:
-                return False
+                return None
             order = sorted(range(len(keys)), key=lambda i: (keys[i][0], (ri, i) not in times))
             keys = [keys[i] for i in order]
             if any(b[0] - a[0] < gap for a, b in zip(keys, keys[1:])):
-                return False
+                return None
             for n, k in enumerate(keys):                   # (a handle does not reach past its neighbour)
                 if n + 1 < len(keys):
                     k[4] = min(k[4], keys[n + 1][0] - k[0])
                 if n:
                     k[2] = max(k[2], -(k[0] - keys[n - 1][0]))
             rows[ri] = keys
-            self.sel = {s for s in self.sel if s[0] != ri} | {(ri, order.index(i)) for (rj, i) in times if rj == ri}
+            sel = {s for s in sel if s[0] != ri} | {(ri, order.index(i)) for (rj, i) in times if rj == ri}
+        return rows, sel
+
+    def _set_times(self, times):
+        plan = self._plan(times)
+        if plan is None:
+            return False
+        rows, self.sel = plan
         for ri, keys in rows.items():
             self.rows[ri]["keys"] = keys
         self._emit(rows, True)
         return True
+
+    # -- scaling ----------------------------------------------------------------------------------
+    def start_scale(self):
+        """S: the selected keys' distances from the playhead grow and shrink with the pointer (to the right: more); a click
+        sets them, Esc or the right button leaves them."""
+        if not self.sel or self.clip is None or self.drag is not None:
+            return
+        x0 = self.viewport().mapFromGlobal(self.cursor().pos()).x()
+        self.drag = {"kind": "scale", "x0": x0, "pivot": int(self.snap_t(self.t)), "times": {}, "f": 1.0,
+                     "orig": {(ri, i): self.rows[ri]["keys"][i][0] for ri, i in self.sel}}
+        self.grabMouse()
+        self.viewport().update()
+
+    def _scale_to(self, x):
+        d = self.drag
+        d["f"] = f = 2 ** ((x - d["x0"]) / 150)
+        frame = US / self.fps
+        times = {k: d["pivot"] + round((o - d["pivot"]) * f / frame) * frame for k, o in d["orig"].items()}
+        if self._plan(times) is not None:
+            d["times"] = times
+        self.viewport().update()
+
+    def _end_scale(self, ok):
+        d, self.drag = self.drag, None
+        self.releaseMouse()
+        if ok and d["times"] and d["times"] != d["orig"]:
+            self._set_times(d["times"])
+        self.viewport().update()
 
     def _per_row(self):
         out = {}

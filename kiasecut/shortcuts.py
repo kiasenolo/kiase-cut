@@ -164,6 +164,7 @@ _WIDGET_ROWS = (
     ("curve.down", N_("關鍵幀數值減一格"), CURVE, ("Down",), "curve"),
     ("curve.up10", N_("關鍵幀數值加十格"), CURVE, ("Shift+Up",), "curve"),
     ("curve.down10", N_("關鍵幀數值減十格"), CURVE, ("Shift+Down",), "curve"),
+    ("keysheet.scale", N_("縮放選取的關鍵幀（以播放頭為中心）"), KEYSHEET, ("S",), "keysheet"),
     ("keysheet.align_playhead", N_("選取的關鍵幀對齊播放頭"), KEYSHEET, (), "keysheet"),
     ("keysheet.align_first", N_("選取的關鍵幀對齊最早的一個"), KEYSHEET, (), "keysheet"),
     ("keysheet.distribute", N_("選取的關鍵幀平均分佈"), KEYSHEET, (), "keysheet"),

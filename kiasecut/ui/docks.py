@@ -549,6 +549,11 @@ class DropOverlay(QWidget):
         old = (self.target, self.hover)
         self.target = self.group_at(p)
         self.hover = None
+        if QGuiApplication.keyboardModifiers() & Qt.ShiftModifier:          # (Shift held: no target, the panels float where they are let go)
+            self.target = None
+            if old != (self.target, self.hover):
+                self.update()
+            return
         if self.center_only:
             self.hover = ("center", self.target) if self.target is not None else None
             if old != (self.target, self.hover):
@@ -901,14 +906,15 @@ class Panels(QObject):
             return False
         ov = DropOverlay(self.win)
         ov.setup({g: w for g, w in self.groupw.items() if w.window_ is None})
-        ghost = QLabel(" · ".join(self.docks[k].windowTitle() for k in keys[:3]) + (" …" if len(keys) > 3 else ""), self.win)
+        ghost = QLabel(" · ".join(self.docks[k].windowTitle() for k in keys[:3]) + (" …" if len(keys) > 3 else ""))
+        ghost.setWindowFlags(Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput)       # (a window of its own: it may leave the main window)
         ghost.setAttribute(Qt.WA_TransparentForMouseEvents)
+        ghost.setAttribute(Qt.WA_ShowWithoutActivating)
         ghost.setStyleSheet("border: 1px solid #888; background: #333; color: #eee; padding: 3px 10px;")
         ghost.adjustSize()
         ov.show()
         ov.raise_()
         ghost.show()
-        ghost.raise_()
         self.drag = (list(keys), ov, ghost, src)
         self.drag_event(src, e)
         self.drag_timer.start()
@@ -920,8 +926,8 @@ class Panels(QObject):
         keys, ov, ghost, _src = self.drag
         p = src.mapTo(self.win, e.position().toPoint())
         ov.update_pointer(p)
-        ghost.move(p - QPoint(ghost.width() // 2, 10))
-        ghost.raise_()
+        gp = e.globalPosition().toPoint()
+        ghost.move(gp - QPoint(ghost.width() // 2, 10))
         if e.type() == QEvent.MouseButtonRelease:
             hover = ov.hover
             self.end_drag()
@@ -929,7 +935,7 @@ class Panels(QObject):
                 zone, target = hover
                 self.drop(keys, target, zone.replace("edge-", ""))
             else:
-                g = self.win.mapToGlobal(p)
+                g = e.globalPosition().toPoint()
                 self.layout.float_out(keys, [g.x() - 240, g.y() - 10, 480, 360])        # (outside the window: they float there)
                 self.rebuild()
 
@@ -1016,6 +1022,8 @@ class Panels(QObject):
     def _drag_alive(self):
         if self.drag is not None and QApplication.mouseButtons() == Qt.NoButton:
             self.end_drag()                   # (the release went elsewhere)
+        elif self.drag is not None:
+            self.drag[1].update_pointer(self.win.mapFromGlobal(QCursor.pos()))        # (Shift pressed or let go without moving)
 
     # -- panel menu, maximize -----------------------------------------------------------------------------
     def show_menu(self, dock, pos):

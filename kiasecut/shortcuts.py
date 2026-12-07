@@ -52,6 +52,8 @@ _ROWS = (
     ("edit.cut", N_("剪下"), EDIT, ("Ctrl+X",)),
     ("edit.paste", N_("貼上"), EDIT, ("Ctrl+V",)),
     ("edit.paste_linked", N_("關聯貼上"), EDIT, ("Ctrl+Shift+V",)),
+    ("edit.paste_vector", N_("貼上向量"), EDIT, ()),
+    ("edit.paste_text", N_("貼上為文字"), EDIT, ()),
     ("edit.duplicate", N_("建立副本"), EDIT, ("Ctrl+Shift+C", "Shift+D", "Alt+D")),
     ("edit.mask_by_shape", N_("用路徑／形狀當遮罩"), EDIT, ()),
     ("edit.split", N_("分割"), EDIT, ("Ctrl+B",)),

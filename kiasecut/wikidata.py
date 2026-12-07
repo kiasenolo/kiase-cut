@@ -315,7 +315,7 @@ GUIDES = {
 <tr><td>Ctrl+E／Ctrl+Shift+E</td><td>匯出影片／匯出目前畫面</td></tr>
 <tr><td rowspan="9">編輯</td><td>Ctrl+Z／Ctrl+Y</td><td>復原／重做（觸控：兩指點一下復原，三指重做）</td></tr>
 <tr><td>Ctrl+C／Ctrl+X／Ctrl+V</td><td>複製／剪下／貼上</td></tr>
-<tr><td>Ctrl+Shift+V</td><td>關聯貼上：貼出的群組和原本的共用內容（靜態片段編輯器裡一般的貼上是各自獨立的）</td></tr>
+<tr><td>Ctrl+Shift+V</td><td>關聯貼上：貼出的群組和原本的共用內容（靜態片段編輯器裡一般的貼上是各自獨立的）。剪貼簿裡是 SVG 時，貼上會問「純文字還是向量圖」（勾「不再詢問」就記住選擇），之後 Ctrl+V 貼記住的那種、Ctrl+Shift+V 貼另一種；編輯選單也有「貼上向量」「貼上為文字」可以直接用</td></tr>
 <tr><td>Shift+D</td><td>建立副本</td></tr>
 <tr><td>Delete（或 X）</td><td>刪除；加 Shift＝波紋刪除（後面的片段補上空隙）</td></tr>
 <tr><td>Ctrl+B</td><td>在播放頭分割</td></tr>

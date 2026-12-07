@@ -118,7 +118,7 @@ Here is what each part does, to give you the whole picture first; the details ar
 <tr><td>Ctrl+E / Ctrl+Shift+E</td><td>Export video / export the current frame</td></tr>
 <tr><td rowspan="9">Edit</td><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo (touch: tap with two fingers to undo, three to redo)</td></tr>
 <tr><td>Ctrl+C / Ctrl+X / Ctrl+V</td><td>Copy / cut / paste</td></tr>
-<tr><td>Ctrl+Shift+V</td><td>Paste linked: the pasted group shares its content with the original (in the static compound editor a plain paste makes an independent one)</td></tr>
+<tr><td>Ctrl+Shift+V</td><td>Paste linked: the pasted group shares its content with the original (in the static compound editor a plain paste makes an independent one). When the clipboard holds an SVG, Ctrl+V asks "plain text or vector picture" (tick Don't ask again to keep the choice); after that Ctrl+V pastes the kept kind and Ctrl+Shift+V the other; the Edit menu also has Paste vector and Paste as text, which ask nothing</td></tr>
 <tr><td>Shift+D</td><td>Duplicate</td></tr>
 <tr><td>Delete (or X)</td><td>Delete; with Shift, ripple delete (later clips close the gap)</td></tr>
 <tr><td>Ctrl+B</td><td>Split at the playhead</td></tr>

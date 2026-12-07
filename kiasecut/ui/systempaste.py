@@ -52,6 +52,53 @@ def read(md):
     return None, None
 
 
+SVG_MIME = "image/svg+xml"
+SVG_NAME = "%Y-%m-%d_%H-%M-%S_past-vector.svg"
+_SVG_HEAD = re.compile(r"\s*(?:<\?xml\b.*?\?>\s*|<!--.*?-->\s*|<!DOCTYPE\b[^>\[]*(?:\[.*?\])?\s*>\s*)*<svg(?=[\s>/])", re.S | re.I)
+
+
+def svg_in(data):
+    """The SVG document in text / bytes data (after a BOM, an <?xml?> line, comments, a DOCTYPE), or None: the words must
+    *be* the document (a sentence that mentions <svg> is not one), and Qt must be able to read it."""
+    if isinstance(data, (bytes, bytearray)):
+        for enc in ("utf-8-sig", "utf-16", "latin-1"):
+            try:
+                data = bytes(data).decode(enc)
+                break
+            except UnicodeError:
+                continue
+    text = (data or "").lstrip("\ufeff").strip()
+    m = _SVG_HEAD.match(text)
+    if not m or not (text.endswith("</svg>") or text.endswith("/>")):
+        return None
+    from PySide6.QtCore import QByteArray
+    from PySide6.QtSvg import QSvgRenderer
+    if not QSvgRenderer(QByteArray(text.encode("utf-8"))).isValid():
+        return None
+    return text
+
+
+def svg_of(md):
+    """The SVG on clipboard data md (an image/svg+xml payload, else words that are a document), or None."""
+    if md is None or md.hasFormat(CLIPS_MIME):
+        return None
+    if md.hasFormat(SVG_MIME):
+        got = svg_in(bytes(md.data(SVG_MIME)))
+        if got:
+            return got
+    return svg_in(md.text()) if md.hasText() else None
+
+
+def save_svg(text, directory, now=None):
+    """SVG text as a new .svg file in directory; its path. OSError when it cannot be written."""
+    os.makedirs(directory, exist_ok=True)
+    name = library.unique_name(directory, (now or datetime.datetime.now()).strftime(SVG_NAME))
+    path = os.path.join(directory, name).replace("\\", "/")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
 def unsaved_dir():
     """Where a pasted picture of a project without a folder is kept until the first save copies it into Media (not the
     cache: 清除專案緩存 must not lose it)."""

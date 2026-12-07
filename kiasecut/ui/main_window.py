@@ -1284,6 +1284,8 @@ class MainWindow(QMainWindow):
         add(m, N_("剪下"), lambda: self.do_copy(cut=True))
         add(m, N_("貼上"), self.do_paste)
         add(m, N_("關聯貼上"), lambda: self.do_paste(linked=True))
+        add(m, N_("貼上向量"), lambda: self.paste_svg_as(True))
+        add(m, N_("貼上為文字"), lambda: self.paste_svg_as(False))
         add(m, N_("建立副本"), self.do_duplicate)
         add(m, N_("用路徑／形狀當遮罩"), self.mask_by_shape)
         sub = m.addMenu(tr("路徑運算"))
@@ -3298,7 +3300,13 @@ class MainWindow(QMainWindow):
         if fw is not None:
             fw.paste()
             return
-        kind, got = systempaste.read(QGuiApplication.clipboard().mimeData())
+        md = QGuiApplication.clipboard().mimeData()
+        kind, got = systempaste.read(md)
+        if kind != "files":
+            svg = systempaste.svg_of(md)
+            if svg:                                      # a vector drawing: as words or as a picture
+                self.paste_svg(svg, kind, got, linked)
+                return
         if kind is not None:                             # something copied elsewhere since the clips were
             self.paste_outside(kind, got)
             return
@@ -3308,6 +3316,82 @@ class MainWindow(QMainWindow):
         own = not linked and self.editing_static()
         self._select_new(self.apply_root("關聯貼上" if linked else "貼上", lambda root: edit.paste_clips(
             root, self.container(root), self.clipboard, self.edge_us(), own)))
+
+    def ask_paste_svg(self):
+        """("vector" / "text", ticked 不再詢問) asked of the user, or (None, False) when the dialog is closed."""
+        box = QMessageBox(QMessageBox.Question, tr("貼上"), tr("貼上為純文字，還是向量圖？"), QMessageBox.NoButton, self)
+        vector = box.addButton(tr("向量圖 (SVG)"), QMessageBox.AcceptRole)
+        text = box.addButton(tr("純文字"), QMessageBox.AcceptRole)
+        box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(vector)
+        box.setEscapeButton(box.button(QMessageBox.Cancel))
+        again = QCheckBox(tr("不再詢問"))
+        box.setCheckBox(again)
+        box.exec()
+        got = box.clickedButton()
+        return ("vector" if got is vector else "text" if got is text else None), again.isChecked()
+
+    def paste_svg(self, svg, kind, words, linked=False):
+        """Ctrl+V of an SVG drawing (copied from a drawing program or a browser, or its source copied as words). Words and
+        picture are two ways to paste it: asked each time until 不再詢問 is ticked (the choice made then is kept as the
+        default, settings 詢問); with a default Ctrl+V pastes it and Ctrl+Shift+V (linked) pastes the other kind. Only
+        a drawing with no words of its own (kind is not "text") can be nothing but a picture."""
+        if kind != "text":
+            self.paste_vector(svg)
+            return
+        default = questions.remembered("paste_svg")            # "yes": the picture, "no": the words
+        if default:
+            vector = (default == "yes") != bool(linked)
+            (self.paste_vector if vector else lambda t: self.paste_outside("text", words))(svg)
+            n = int(QSettings(*questions.SETTINGS).value("hints/paste_svg", 0) or 0)
+            if n < 3 and not linked:                     # teach the other key a few times
+                QSettings(*questions.SETTINGS).setValue("hints/paste_svg", n + 1)
+                key = shortcuts.text("edit.paste_linked") or tr("貼上為文字" if vector else "貼上向量")
+                self.statusBar().showMessage((tr("已貼上向量；要貼成文字請按 {key}") if vector
+                                              else tr("已貼上文字；要貼成向量請按 {key}")).format(key=key), 8000)
+            return
+        choice, again = self.ask_paste_svg()
+        if choice is None:
+            return
+        if again:
+            questions.remember("paste_svg", "yes" if choice == "vector" else "no")
+        if choice == "vector":
+            self.paste_vector(svg)
+        else:
+            self.paste_outside("text", words)
+
+    def paste_vector(self, svg):
+        """An SVG drawing as a picture at the playhead: the same as importing an .svg file (an image clip, drawn sharp at
+        any size), the file written among the project's media first."""
+        if not self.ensure_project():
+            return
+        try:
+            folder = self.library.current_folder()
+            where = library.folder_dir(self.proj, self.root, folder) if self.root else systempaste.unsaved_dir()
+            path = systempaste.save_svg(svg, where)
+        except OSError as exc:
+            QMessageBox.warning(self, tr("貼上向量"), tr("無法儲存剪貼簿的向量圖：{exc}").format(exc=exc))
+            return
+        self.fs_epoch += 1
+        self.import_files([path], folder, (None, self.edge_us(), True), label="貼上向量")
+
+    def paste_svg_as(self, vector):
+        """編輯 > 貼上向量 / 貼上為文字: the clipboard's SVG pasted as the one kind, without asking."""
+        if self._typing_widget() is not None:
+            self._typing_widget().paste()
+            return
+        md = QGuiApplication.clipboard().mimeData()
+        svg = systempaste.svg_of(md)
+        if not svg:
+            self.statusBar().showMessage(tr("剪貼簿裡沒有 SVG 向量圖"), 3000)
+        elif vector:
+            self.paste_vector(svg)
+        else:
+            kind, words = systempaste.read(md)
+            if kind == "text":
+                self.paste_outside("text", words)
+            else:
+                self.statusBar().showMessage(tr("剪貼簿裡的 SVG 沒有文字可以貼"), 3000)
 
     def paste_outside(self, kind, got):
         """Ctrl+V of what another program put on the clipboard, at the playhead: words as a text clip, files imported
@@ -5469,7 +5553,7 @@ class MainWindow(QMainWindow):
                 place = None                  # (the rest only joins the project's media library)
         self.import_files(files, folder, place)
 
-    def import_files(self, files, folder, place=None):
+    def import_files(self, files, folder, place=None, label=None):
         """Add the files to the library (in `folder`) where they are, without copying them (the
         library's copy button does that later) and, with place, to the timeline."""
         if not self.ensure_project():
@@ -5508,7 +5592,7 @@ class MainWindow(QMainWindow):
             self.request_sync(300)                     # files already in Media go to their own folder
             self.panels.show("library")
             if items and place is not None:
-                self._select_new(self.apply_root("匯入素材並加入時間軸", add_and_place, [it["id"] for it in items],
+                self._select_new(self.apply_root(label or "匯入素材並加入時間軸", add_and_place, [it["id"] for it in items],
                                                  select=lambda cs: cs[-1]["id"]))
             elif items:
                 new = len({id(i) for i in items}) - had

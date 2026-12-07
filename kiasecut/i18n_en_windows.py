@@ -1238,6 +1238,8 @@ TEXTS = {
     "專案內": "Inside the project",
     "專案外（自訂資料夾）": "Outside the project (a folder of your choice)",
     "設定": "Settings",
+    "資料夾與儲存": "Folders and storage",
+    "系統": "System",
     "選擇 KiaseCut 根資料夾": "Choose the KiaseCut root folder",
     "根資料夾": "Root folder",
     "選擇 Library 資料夾": "Choose the Library folder",

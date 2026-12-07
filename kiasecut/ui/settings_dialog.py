@@ -1,13 +1,15 @@
-"""Settings: the KiaseCut root folder (where the Library, projects, autosaves, layouts and tools
+"""Settings, a category list on the left and the page of that category on the right (PAGES: one entry
+each - a new category is a function with @page(key, title) that returns its widget). The KiaseCut root folder (where the Library, projects, autosaves, layouts and tools
 go unless set apart), where the Library lives, the default place for new projects, autosave (how
 often, how many are kept, where), where project caches go, GPU acceleration, a check that the
 filter engine works on this computer, and the questions answered for good (不再詢問, ask.py)."""
 import os
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QSettings, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+                               QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from .. import fx, gpu, i18n, library, workspace
 from ..i18n import N_, tr
@@ -18,6 +20,248 @@ CACHE_CHOICES = ((workspace.CACHE_DEFAULT, N_("預設（使用者的緩存資料
                  (workspace.CACHE_CUSTOM, N_("專案外（自訂資料夾）")))
 
 
+SETTINGS = ("KiaseCut", "KiaseCut")
+PAGES = []                                   # (key, title, icon name or None, builder(dialog) -> QWidget), in the order shown
+
+
+def page(key, title, icon=None):
+    """Register a settings category: the builder gets the dialog (its constructor values are in dialog.init) and
+    returns the page's widget; the widgets it makes are attributes of the dialog, read by values()."""
+    def add(builder):
+        PAGES.append((key, title, icon, builder))
+        return builder
+    return add
+
+
+def _store():
+    return QSettings(*SETTINGS)
+
+
+def _note(text=""):
+    label = QLabel(text)
+    label.setStyleSheet("color: #9a9aa0;")
+    label.setWordWrap(True)
+    return label
+
+
+
+def _check(text):
+    """A check box whose text wraps (QCheckBox cannot): (the box, the widget to put in the form). The text is a label
+    beside the box that toggles it, so a long line stays inside the page on a narrow screen."""
+    box = QCheckBox()
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.mousePressEvent = lambda _e: box.isEnabled() and box.toggle()
+    row = QWidget()
+    lay = QHBoxLayout(row)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(4)
+    lay.addWidget(box, 0, Qt.AlignVCenter)
+    lay.addWidget(label, 1)
+    box.row = row
+    return box, row
+
+
+def _form():
+    form = QFormLayout()
+    form.setRowWrapPolicy(QFormLayout.WrapLongRows)      # (labels go above the fields on a narrow screen)
+    return form
+
+
+def _path_row(dlg, edit, title):
+    row = QHBoxLayout()
+    browse = QPushButton(tr("瀏覽…"))
+    browse.clicked.connect(lambda: dlg._browse(edit, title))
+    row.addWidget(edit, 1)
+    row.addWidget(browse)
+    return row, browse
+
+
+@page("general", N_("一般"))
+def _general(dlg):
+    init = dlg.init
+    form = _form()
+    dlg.language = QComboBox()
+    for code, name in i18n.LANGUAGES.items():
+        dlg.language.addItem(name, code)
+    dlg.language.setCurrentIndex(max(0, dlg.language.findData(init["language"])))
+    form.addRow("語言 / Language", dlg.language)
+    form.addRow("", _note("重新開啟程式後生效。英文翻譯還在進行中。 / "
+                          "Takes effect after a restart. English is still in progress."))
+
+    dlg.ui_scale = QSpinBox()
+    dlg.ui_scale.setRange(50, 300)
+    dlg.ui_scale.setSingleStep(10)
+    dlg.ui_scale.setSuffix(" %")
+    dlg.ui_scale.setValue(init["ui_scale"])
+    dlg.ui_scale_was = init["ui_scale"]
+    form.addRow(tr("界面縮放"), dlg.ui_scale)
+    dlg.ui_scale_note = _note(tr("整個界面（文字、按鈕、間距）一起放大縮小；重新開啟程式後生效。"))
+    form.addRow("", dlg.ui_scale_note)
+
+    dlg.menu_anim, menu_anim_row = _check(tr("選單展開 / 收起的動畫（關掉後選單直接出現，最穩定）"))
+    dlg.menu_anim.setChecked(init["menu_anim"])
+    form.addRow("", menu_anim_row)
+
+    dlg.inertia_mode = QComboBox()
+    dlg.inertia_mode.addItem(tr("全局：全部用同一個值"), False)
+    dlg.inertia_mode.addItem(tr("分開設定：每一種各自設定"), True)
+    dlg.inertia_mode.setCurrentIndex(int(inertia.state["separate"]))
+    form.addRow(tr("慣性設定"), dlg.inertia_mode)
+    dlg.inertia_all = dlg._percent(inertia.state["all"])
+    form.addRow(tr("　全局"), dlg.inertia_all)
+    dlg.inertia_each = {}
+    for key, name in inertia.CHANNELS:
+        dlg.inertia_each[key] = dlg._percent(inertia.state[key])
+        form.addRow("　" + tr(name), dlg.inertia_each[key])
+    form.addRow("", _note(tr("滾輪捲動、縮放和中鍵拖曳放開後會滑一小段。100% 是預設，0% 是不要慣性（直接到位），越大滑得越久。")))
+    dlg.inertia_mode.currentIndexChanged.connect(dlg._inertia_changed)
+    dlg._inertia_changed()
+
+    row = QHBoxLayout()
+    reset_all = QPushButton(tr("重置所有的「不再詢問」"))
+    reset_all.clicked.connect(dlg._reset_questions)
+    each = QPushButton(tr("選擇哪些要問…"))
+    each.clicked.connect(lambda: QuestionsDialog(dlg).exec())
+    row.addWidget(reset_all)
+    row.addWidget(each)
+    row.addStretch(1)
+    form.addRow(tr("詢問"), row)
+    return form
+
+
+@page("folders", N_("資料夾與儲存"))
+def _folders(dlg):
+    init = dlg.init
+    form = _form()
+    dlg.root = QLineEdit(init["root_dir"])
+    dlg.root_was = init["root_dir"]
+    row, _ = _path_row(dlg, dlg.root, tr("選擇 KiaseCut 根資料夾"))
+    form.addRow(tr("根資料夾"), row)
+    dlg.root.textChanged.connect(dlg._root_changed)
+
+    dlg.library = QLineEdit(init["library_dir"])
+    row, _ = _path_row(dlg, dlg.library, tr("選擇 Library 資料夾"))
+    form.addRow(tr("Library 位置"), row)
+    row = QHBoxLayout()
+    reset = QPushButton(tr("恢復預設位置"))
+    reset.clicked.connect(lambda: dlg.library.setText(init["default_library"]))
+    show = QPushButton(tr("開啟資料夾"))
+    show.clicked.connect(dlg._show_library)
+    row.addWidget(reset)
+    row.addWidget(show)
+    row.addStretch(1)
+    form.addRow("", row)
+    dlg.copy = QCheckBox(tr("把目前 Library 的內容複製到新位置"))
+    dlg.copy.setChecked(True)
+    form.addRow("", dlg.copy)
+
+    dlg.projects = QLineEdit(init["project_dir"])
+    row, _ = _path_row(dlg, dlg.projects, tr("新專案預設的存放位置"))
+    form.addRow(tr("新專案預設位置"), row)
+
+    dlg.autosave = QSpinBox()
+    dlg.autosave.setRange(1, 60)
+    dlg.autosave.setValue(init["autosave_min"])
+    dlg.autosave.setSuffix(tr(" 分鐘"))
+    form.addRow(tr("自動存檔間隔"), dlg.autosave)
+    row = QHBoxLayout()
+    dlg.autosave_limit = QSpinBox()
+    dlg.autosave_limit.setRange(1, 999)
+    dlg.autosave_limit.setValue(init["autosave_limit"])
+    dlg.autosave_limit.setSuffix(tr(" 個檔案"))
+    show = QPushButton(tr("開啟資料夾"))
+    autosave_dir = init["autosave_dir"]
+    show.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(autosave_dir))
+                         if os.path.isdir(autosave_dir) else None)
+    row.addWidget(dlg.autosave_limit)
+    row.addWidget(show)
+    row.addStretch(1)
+    form.addRow(tr("自動存檔上限"), row)
+    dlg.autosave_dir = QLineEdit(init["autosave_custom"])
+    dlg.autosave_dir.setPlaceholderText(tr("根資料夾裡的 auto-save"))
+    row, _ = _path_row(dlg, dlg.autosave_dir, tr("選擇放自動存檔的資料夾"))
+    form.addRow(tr("自動存檔位置"), row)
+    form.addRow("", _note(tr("換位置在下次開啟程式時生效。")))
+
+    row = QHBoxLayout()
+    dlg.cache_mode = QComboBox()
+    for mode, text in CACHE_CHOICES:
+        dlg.cache_mode.addItem(tr(text), mode)
+    dlg.cache_mode.setCurrentIndex(max(0, dlg.cache_mode.findData(init["cache_mode"])))
+    dlg.cache_custom = QLineEdit(init["cache_custom"])
+    dlg.cache_custom.setPlaceholderText(tr("選擇放緩存的資料夾"))
+    dlg.cache_browse = QPushButton(tr("瀏覽…"))
+    dlg.cache_browse.clicked.connect(lambda: dlg._browse(dlg.cache_custom, tr("選擇放緩存的資料夾")))
+    row.addWidget(dlg.cache_mode)
+    row.addWidget(dlg.cache_custom, 1)
+    row.addWidget(dlg.cache_browse)
+    form.addRow(tr("緩存位置"), row)
+    dlg.default_cache = init["default_cache"]
+    dlg.cache_note = _note()
+    form.addRow("", dlg.cache_note)
+    dlg.cache_mode.currentIndexChanged.connect(dlg._cache_changed)
+    dlg.cache_custom.textChanged.connect(dlg._cache_changed)
+    return form
+
+
+@page("system", N_("系統"))
+def _system(dlg):
+    init = dlg.init
+    form = _form()
+    dlg.gpu = QCheckBox(tr("使用 GPU 加速"))
+    dlg.gpu.setChecked(init["use_gpu"])
+    dlg.gpu_note = QLabel(gpu.describe())
+    dlg.gpu_note.setStyleSheet("color: #9a9aa0;")
+    dlg.gpu_note.setWordWrap(True)
+    dlg.gpu.toggled.connect(dlg._gpu_toggled)
+    form.addRow(tr("GPU 加速"), dlg.gpu)
+    form.addRow("", dlg.gpu_note)
+    dlg.node_gl, node_gl_row = _check(tr("節點編輯器用 GPU 繪圖（重新開啟後生效）"))
+    dlg.node_gl.setChecked(init["node_gl"])
+    form.addRow(tr("節點編輯器"), node_gl_row)
+    dlg.preview_gl, preview_gl_row = _check(tr("預覽用 GPU 繪圖（重新開啟後生效）"))
+    dlg.preview_gl.setChecked(init["preview_gl"])
+    form.addRow(tr("預覽"), preview_gl_row)
+    dlg.preview_direct, preview_direct_row = _check(tr("預覽直接顯示 GPU 的畫面（省去讀回 CPU，需要上一項；重新開啟後生效）"))
+    dlg.preview_direct.setChecked(init["preview_direct"])
+    form.addRow("", preview_direct_row)
+    dlg.preview_proxy, preview_proxy_row = _check(tr("長影片的預覽代理檔（影片每隔幾秒才有關鍵幀時，背景做一份小的暫存檔給預覽跳轉用，拖時間軸不再卡；"
+                                     "放在緩存資料夾，匯出不受影響）"))
+    dlg.preview_proxy.setChecked(init["preview_proxy"])
+    form.addRow("", preview_proxy_row)
+    dlg.ram_cache, ram_cache_row = _check(tr("RAM 預覽快取（畫過的幀留在記憶體，再播放、拖到那裡時直接顯示；時間軸尺規下的綠線）"))
+    dlg.ram_cache.setChecked(init["ram_cache"])
+    form.addRow("", ram_cache_row)
+    dlg.ram_idle, ram_idle_row = _check(tr("停下來時往後先畫好幀（有時間範圍選取時畫那一段）"))
+    dlg.ram_idle.setChecked(init["ram_idle"])
+    form.addRow("", ram_idle_row)
+    row = QHBoxLayout()
+    dlg.ram_share = QSpinBox()
+    dlg.ram_share.setRange(5, 75)
+    dlg.ram_share.setSingleStep(5)
+    dlg.ram_share.setSuffix(" %")
+    dlg.ram_share.setValue(int(init["ram_share"]))
+    dlg.ram_size = _note()
+    row.addWidget(QLabel(tr("最多用系統記憶體的")))
+    row.addWidget(dlg.ram_share)
+    row.addWidget(dlg.ram_size, 1)
+    form.addRow("", row)
+    dlg.ram_share.valueChanged.connect(dlg._ram_changed)
+    dlg.ram_cache.toggled.connect(dlg._ram_changed)
+    dlg._ram_changed()
+
+    row = QHBoxLayout()
+    dlg.engine = QLabel("")
+    dlg.engine.setWordWrap(True)
+    test = QPushButton(tr("測試"))
+    test.clicked.connect(dlg._test_engine)
+    row.addWidget(dlg.engine, 1)
+    row.addWidget(test)
+    form.addRow(tr("濾鏡引擎"), row)
+    return form
+
+
 class SettingsDialog(QDialog):
     def __init__(self, parent, library_dir, default_library, project_dir, autosave_min, use_gpu=True,
                  autosave_limit=30, autosave_dir="", cache_mode=workspace.CACHE_DEFAULT, cache_custom="",
@@ -26,204 +270,33 @@ class SettingsDialog(QDialog):
                  language=i18n.SOURCE):
         super().__init__(parent)
         self.setWindowTitle(tr("設定"))
-        self.setMinimumWidth(600)
+        self.setMinimumSize(420, 320)
         self.old_library = library_dir
         self.default_library = default_library
-        form = QFormLayout()
+        self.init = {k: v for k, v in locals().items() if k not in ("self", "parent", "__class__")}
 
-        self.language = QComboBox()
-        for code, name in i18n.LANGUAGES.items():
-            self.language.addItem(name, code)
-        self.language.setCurrentIndex(max(0, self.language.findData(language)))
-        form.addRow("語言 / Language", self.language)
-        note = QLabel("重新開啟程式後生效。英文翻譯還在進行中。 / "
-                      "Takes effect after a restart. English is still in progress.")
-        note.setStyleSheet("color: #9a9aa0;")
-        note.setWordWrap(True)
-        form.addRow("", note)
-
-        row = QHBoxLayout()
-        self.root = QLineEdit(root_dir)
-        self.root_was = root_dir
-        browse = QPushButton(tr("瀏覽…"))
-        browse.clicked.connect(lambda: self._browse(self.root, tr("選擇 KiaseCut 根資料夾")))
-        row.addWidget(self.root, 1)
-        row.addWidget(browse)
-        form.addRow(tr("根資料夾"), row)
-        self.root.textChanged.connect(self._root_changed)
-
-        row = QHBoxLayout()
-        self.library = QLineEdit(library_dir)
-        browse = QPushButton(tr("瀏覽…"))
-        browse.clicked.connect(lambda: self._browse(self.library, tr("選擇 Library 資料夾")))
-        row.addWidget(self.library, 1)
-        row.addWidget(browse)
-        form.addRow(tr("Library 位置"), row)
-        row = QHBoxLayout()
-        reset = QPushButton(tr("恢復預設位置"))
-        reset.clicked.connect(lambda: self.library.setText(default_library))
-        show = QPushButton(tr("開啟資料夾"))
-        show.clicked.connect(self._show_library)
-        row.addWidget(reset)
-        row.addWidget(show)
-        row.addStretch(1)
-        form.addRow("", row)
-        self.copy = QCheckBox(tr("把目前 Library 的內容複製到新位置"))
-        self.copy.setChecked(True)
-        form.addRow("", self.copy)
-
-        row = QHBoxLayout()
-        self.projects = QLineEdit(project_dir)
-        browse = QPushButton(tr("瀏覽…"))
-        browse.clicked.connect(lambda: self._browse(self.projects, tr("新專案預設的存放位置")))
-        row.addWidget(self.projects, 1)
-        row.addWidget(browse)
-        form.addRow(tr("新專案預設位置"), row)
-
-        self.autosave = QSpinBox()
-        self.autosave.setRange(1, 60)
-        self.autosave.setValue(autosave_min)
-        self.autosave.setSuffix(tr(" 分鐘"))
-        form.addRow(tr("自動存檔間隔"), self.autosave)
-        row = QHBoxLayout()
-        self.autosave_limit = QSpinBox()
-        self.autosave_limit.setRange(1, 999)
-        self.autosave_limit.setValue(autosave_limit)
-        self.autosave_limit.setSuffix(tr(" 個檔案"))
-        show = QPushButton(tr("開啟資料夾"))
-        show.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(autosave_dir))
-                             if os.path.isdir(autosave_dir) else None)
-        row.addWidget(self.autosave_limit)
-        row.addWidget(show)
-        row.addStretch(1)
-        form.addRow(tr("自動存檔上限"), row)
-        row = QHBoxLayout()
-        self.autosave_dir = QLineEdit(autosave_custom)
-        self.autosave_dir.setPlaceholderText(tr("根資料夾裡的 auto-save"))
-        browse = QPushButton(tr("瀏覽…"))
-        browse.clicked.connect(lambda: self._browse(self.autosave_dir, tr("選擇放自動存檔的資料夾")))
-        row.addWidget(self.autosave_dir, 1)
-        row.addWidget(browse)
-        form.addRow(tr("自動存檔位置"), row)
-        note = QLabel(tr("換位置在下次開啟程式時生效。"))
-        note.setStyleSheet("color: #9a9aa0;")
-        note.setWordWrap(True)
-        form.addRow("", note)
-
-        row = QHBoxLayout()
-        self.cache_mode = QComboBox()
-        for mode, text in CACHE_CHOICES:
-            self.cache_mode.addItem(tr(text), mode)
-        self.cache_mode.setCurrentIndex(max(0, self.cache_mode.findData(cache_mode)))
-        self.cache_custom = QLineEdit(cache_custom)
-        self.cache_custom.setPlaceholderText(tr("選擇放緩存的資料夾"))
-        self.cache_browse = QPushButton(tr("瀏覽…"))
-        self.cache_browse.clicked.connect(lambda: self._browse(self.cache_custom, tr("選擇放緩存的資料夾")))
-        row.addWidget(self.cache_mode)
-        row.addWidget(self.cache_custom, 1)
-        row.addWidget(self.cache_browse)
-        form.addRow(tr("緩存位置"), row)
-        self.default_cache = default_cache
-        self.cache_note = QLabel("")
-        self.cache_note.setStyleSheet("color: #9a9aa0;")
-        self.cache_note.setWordWrap(True)
-        form.addRow("", self.cache_note)
-        self.cache_mode.currentIndexChanged.connect(self._cache_changed)
-        self.cache_custom.textChanged.connect(self._cache_changed)
-
-        self.gpu = QCheckBox(tr("使用 GPU 加速"))
-        self.gpu.setChecked(use_gpu)
-        self.gpu_note = QLabel(gpu.describe())
-        self.gpu_note.setStyleSheet("color: #9a9aa0;")
-        self.gpu.toggled.connect(self._gpu_toggled)
-        form.addRow(tr("GPU 加速"), self.gpu)
-        form.addRow("", self.gpu_note)
-        self.node_gl = QCheckBox(tr("節點編輯器用 GPU 繪圖（重新開啟後生效）"))
-        self.node_gl.setChecked(node_gl)
-        form.addRow(tr("節點編輯器"), self.node_gl)
-        self.preview_gl = QCheckBox(tr("預覽用 GPU 繪圖（重新開啟後生效）"))
-        self.preview_gl.setChecked(preview_gl)
-        form.addRow(tr("預覽"), self.preview_gl)
-        self.preview_direct = QCheckBox(tr("預覽直接顯示 GPU 的畫面（省去讀回 CPU，需要上一項；重新開啟後生效）"))
-        self.preview_direct.setChecked(preview_direct)
-        form.addRow("", self.preview_direct)
-        self.preview_proxy = QCheckBox(tr("長影片的預覽代理檔（影片每隔幾秒才有關鍵幀時，背景做一份小的暫存檔給預覽跳轉用，拖時間軸不再卡；"
-                                       "放在緩存資料夾，匯出不受影響）"))
-        self.preview_proxy.setChecked(preview_proxy)
-        form.addRow("", self.preview_proxy)
-        self.ram_cache = QCheckBox(tr("RAM 預覽快取（畫過的幀留在記憶體，再播放、拖到那裡時直接顯示；時間軸尺規下的綠線）"))
-        self.ram_cache.setChecked(ram_cache)
-        form.addRow("", self.ram_cache)
-        self.ram_idle = QCheckBox(tr("停下來時往後先畫好幀（有時間範圍選取時畫那一段）"))
-        self.ram_idle.setChecked(ram_idle)
-        row = QHBoxLayout()
-        self.ram_share = QSpinBox()
-        self.ram_share.setRange(5, 75)
-        self.ram_share.setSingleStep(5)
-        self.ram_share.setSuffix(" %")
-        self.ram_share.setValue(int(ram_share))
-        self.ram_size = QLabel("")
-        self.ram_size.setStyleSheet("color: #9a9aa0;")
-        row.addWidget(QLabel(tr("最多用系統記憶體的")))
-        row.addWidget(self.ram_share)
-        row.addWidget(self.ram_size, 1)
-        form.addRow("", self.ram_idle)
-        form.addRow("", row)
-        self.ram_share.valueChanged.connect(self._ram_changed)
-        self.ram_cache.toggled.connect(self._ram_changed)
-        self._ram_changed()
-        self.menu_anim = QCheckBox(tr("選單展開 / 收起的動畫（關掉後選單直接出現，最穩定）"))
-        self.menu_anim.setChecked(menu_anim)
-        form.addRow("", self.menu_anim)
-
-        row = QHBoxLayout()
-        self.engine = QLabel("")
-        self.engine.setWordWrap(True)
-        test = QPushButton(tr("測試"))
-        test.clicked.connect(self._test_engine)
-        row.addWidget(self.engine, 1)
-        row.addWidget(test)
-        form.addRow(tr("濾鏡引擎"), row)
-
-        self.ui_scale = QSpinBox()
-        self.ui_scale.setRange(50, 300)
-        self.ui_scale.setSingleStep(10)
-        self.ui_scale.setSuffix(" %")
-        self.ui_scale.setValue(ui_scale)
-        self.ui_scale_was = ui_scale
-        form.addRow(tr("界面縮放"), self.ui_scale)
-        self.ui_scale_note = QLabel(tr("整個界面（文字、按鈕、間距）一起放大縮小；重新開啟程式後生效。"))
-        self.ui_scale_note.setStyleSheet("color: #9a9aa0;")
-        self.ui_scale_note.setWordWrap(True)
-        form.addRow("", self.ui_scale_note)
-
-        self.inertia_mode = QComboBox()
-        self.inertia_mode.addItem(tr("全局：全部用同一個值"), False)
-        self.inertia_mode.addItem(tr("分開設定：每一種各自設定"), True)
-        self.inertia_mode.setCurrentIndex(int(inertia.state["separate"]))
-        form.addRow(tr("慣性設定"), self.inertia_mode)
-        self.inertia_all = self._percent(inertia.state["all"])
-        form.addRow(tr("　全局"), self.inertia_all)
-        self.inertia_each = {}
-        for key, name in inertia.CHANNELS:
-            self.inertia_each[key] = self._percent(inertia.state[key])
-            form.addRow("　" + tr(name), self.inertia_each[key])
-        note = QLabel(tr("滾輪捲動、縮放和中鍵拖曳放開後會滑一小段。100% 是預設，0% 是不要慣性（直接到位），越大滑得越久。"))
-        note.setStyleSheet("color: #9a9aa0;")
-        note.setWordWrap(True)
-        form.addRow("", note)
-        self.inertia_mode.currentIndexChanged.connect(self._inertia_changed)
-        self._inertia_changed()
-
-        row = QHBoxLayout()
-        reset_all = QPushButton(tr("重置所有的「不再詢問」"))
-        reset_all.clicked.connect(self._reset_questions)
-        each = QPushButton(tr("選擇哪些要問…"))
-        each.clicked.connect(lambda: QuestionsDialog(self).exec())
-        row.addWidget(reset_all)
-        row.addWidget(each)
-        row.addStretch(1)
-        form.addRow(tr("詢問"), row)
+        self.categories = QListWidget()
+        self.categories.setObjectName("settingsCategories")
+        self.categories.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.stack = QStackedWidget()
+        self.keys = []
+        for key, title, icon_name, builder in PAGES:
+            layout = builder(self)
+            body = QWidget()
+            body.setLayout(layout)
+            area = QScrollArea()                         # a screen too short for a page scrolls it
+            area.setWidgetResizable(True)
+            area.setFrameShape(QScrollArea.NoFrame)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            area.setWidget(body)
+            self.stack.addWidget(area)
+            self.categories.addItem(tr(title))
+            self.keys.append(key)
+            if icon_name:
+                from .icons import icon
+                self.categories.item(self.categories.count() - 1).setIcon(icon(icon_name))
+        self.categories.setFixedWidth(max(110, self.categories.sizeHintForColumn(0) + 36))
+        self.categories.currentRowChanged.connect(self.stack.setCurrentIndex)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.buttons.accepted.connect(self._accept)
@@ -231,22 +304,34 @@ class SettingsDialog(QDialog):
         self.buttons.button(QDialogButtonBox.Ok).setText(tr("確定"))
         self.buttons.button(QDialogButtonBox.Cancel).setText(tr("取消"))
         lay = QVBoxLayout(self)
-        body = QWidget()
-        body.setLayout(form)
-        area = QScrollArea()                             # a screen too short for every setting scrolls them
-        area.setWidgetResizable(True)
-        area.setFrameShape(QScrollArea.NoFrame)
-        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        area.setWidget(body)
-        lay.addWidget(area, 1)
+        panes = QHBoxLayout()
+        panes.addWidget(self.categories)
+        panes.addWidget(self.stack, 1)
+        lay.addLayout(panes, 1)
         lay.addWidget(self.buttons)
-        screen = self.screen().availableGeometry() if self.screen() else None
-        want = body.sizeHint().height() + self.buttons.sizeHint().height() + 40
-        self.resize(max(self.minimumWidth(), body.sizeHint().width() + 40),
-                    min(want, int(screen.height() * 0.85)) if screen else want)
+
         self.library.textChanged.connect(self._library_changed)
         self._library_changed()
         self._cache_changed()
+        store = _store()
+        last = str(store.value("settings_page", self.keys[0]))
+        self.categories.setCurrentRow(self.keys.index(last) if last in self.keys else 0)
+        screen = self.screen().availableGeometry() if self.screen() else None
+        w, h = 760, 560
+        saved = store.value("settings_size")
+        try:
+            w, h = (int(x) for x in str(saved).split("x"))
+        except (TypeError, ValueError):
+            pass
+        if screen:
+            w, h = min(w, int(screen.width() * 0.95)), min(h, int(screen.height() * 0.9))
+        self.resize(max(w, 420), max(h, 320))
+
+    def done(self, result):
+        store = _store()
+        store.setValue("settings_page", self.keys[max(0, self.categories.currentRow())])
+        store.setValue("settings_size", "%dx%d" % (self.width(), self.height()))
+        super().done(result)
 
     @staticmethod
     def _percent(value):
@@ -335,7 +420,7 @@ class SettingsDialog(QDialog):
         from .. import sysmem
         from .player import cache_limit
         on = self.ram_cache.isChecked()
-        self.ram_idle.setEnabled(on)
+        self.ram_idle.row.setEnabled(on)
         self.ram_share.setEnabled(on)
         self.ram_size.setText(tr("（{v}）").format(v=sysmem.gb(cache_limit(self.ram_share.value() / 100))))
 
@@ -343,7 +428,7 @@ class SettingsDialog(QDialog):
         return {"root": library.norm(self.root.text().strip()) if self.root.text().strip() else "",
                 "autosave_dir": library.norm(self.autosave_dir.text().strip()) if self.autosave_dir.text().strip() else "",
                 "library": library.norm(self.library.text().strip()),
-                "copy_library": self.copy.isVisible() and self.copy.isChecked(),
+                "copy_library": not self.copy.isHidden() and self.copy.isChecked(),
                 "project_dir": self.projects.text().strip(), "autosave_min": self.autosave.value(),
                 "autosave_limit": self.autosave_limit.value(),
                 "ui_scale": self.ui_scale.value(), "language": self.language.currentData(),

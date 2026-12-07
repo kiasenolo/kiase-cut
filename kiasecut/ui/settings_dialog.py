@@ -247,6 +247,16 @@ def _edit(dlg):
     return form
 
 
+@page("shortcuts", N_("快速鍵"))
+def _shortcuts(dlg):
+    from .shortcut_editor import ShortcutEditor
+    dlg.shortcut_editor = ShortcutEditor(dlg.init["root_dir"], _store())
+    lay = QVBoxLayout()
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.addWidget(dlg.shortcut_editor)
+    return lay
+
+
 @page("questions", N_("詢問"))
 def _questions(dlg):
     form = _form()
@@ -483,6 +493,7 @@ class SettingsDialog(QDialog):
             return
         for key, box in self.question_boxes.items():
             ask.remember(key, box.currentData())
+        self.shortcut_editor.commit()
         self.accept()
 
     def _ram_changed(self, *_):

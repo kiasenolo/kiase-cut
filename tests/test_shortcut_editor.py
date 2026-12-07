@@ -1,0 +1,241 @@
+"""快速鍵 page of the settings (ui/shortcut_editor.py) and the sets (keysets.py)."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from unittest import mock  # noqa: E402
+
+import shiboken6  # noqa: E402
+from PySide6.QtCore import QSettings, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from kiasecut import keysets, shortcuts  # noqa: E402
+from kiasecut.ui import settings_dialog  # noqa: E402
+from kiasecut.ui.settings_dialog import SettingsDialog  # noqa: E402
+from kiasecut.ui.shortcut_editor import KeyCapture  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = self.tmp.name
+        self.ini = os.path.join(self.root, "s.ini")
+        patch = mock.patch.object(settings_dialog, "_store", lambda: QSettings(self.ini, QSettings.IniFormat))
+        patch.start()
+        self.addCleanup(patch.stop)
+        shortcuts.set_changes({})
+        self.addCleanup(shortcuts.set_changes, {})
+        self.dlgs = []
+
+    def make(self):
+        d = self.root
+        dlg = SettingsDialog(None, d, d, d, 7, use_gpu=False, autosave_limit=12, autosave_dir=d, cache_mode="project",
+                             root_dir=d, ui_scale=120, node_gl=False, preview_gl=True, preview_direct=False,
+                             menu_anim=False, preview_proxy=False, ram_cache=True, ram_idle=False, ram_share=40,
+                             language="en", new_size=(1080, 1920), new_fps=30, export_dir=d, snap_on=False)
+        self.addCleanup(shiboken6.delete, dlg)
+        ed = dlg.shortcut_editor
+        ed._ask_name = lambda title, default: self.name
+        ed._ask_reassign = lambda key, labels: self.reassign
+        ed._confirm_delete = lambda name: True
+        self.name, self.reassign = "Mine", True
+        return dlg, ed
+
+    def sets_dir(self):
+        return keysets.folder_in(self.root)
+
+
+class EditorTests(Base):
+    def test_page_lists_every_command_by_group(self):
+        dlg, ed = self.make()
+        self.assertIn("shortcuts", dlg.keys)
+        self.assertEqual(set(ed.items), {c.id for c in shortcuts.COMMANDS})
+        self.assertEqual(ed.items["edit.split"].text(1), "Ctrl+B")
+        self.assertEqual(ed.items["edit.split"].parent().text(0), "編輯" if True else "")
+
+    def test_search_by_name_and_by_key(self):
+        dlg, ed = self.make()
+        ed.search.setText("Ctrl+B")
+        self.assertFalse(ed.items["edit.split"].isHidden())
+        self.assertTrue(ed.items["file.new"].isHidden())
+        ed.search.setText("")
+        self.assertFalse(ed.items["file.new"].isHidden())
+        ed.search.setText("分割")
+        self.assertFalse(ed.items["edit.split"].isHidden())
+        self.assertTrue(ed.items["edit.copy"].isHidden())
+
+    def test_first_change_of_the_built_in_set_asks_for_a_set(self):
+        dlg, ed = self.make()
+        self.name = None                                     # (cancelled)
+        self.assertFalse(ed.assign("edit.split", "Ctrl+Alt+K"))
+        self.assertEqual(ed.active, keysets.BUILTIN)
+        self.assertEqual(ed.sets, {})
+        self.name = "Mine"
+        self.assertTrue(ed.assign("edit.split", "Ctrl+Alt+K"))
+        self.assertEqual(ed.active, "user:Mine")
+        self.assertEqual(ed.keys_of("edit.split"), ("Ctrl+B", "Ctrl+Alt+K"))
+        self.assertEqual(ed.items["edit.split"].text(2), "●")
+        self.assertEqual(shortcuts.keys("edit.split"), ("Ctrl+B",))     # (not before OK)
+
+    def test_ok_writes_the_set_and_uses_it(self):
+        dlg, ed = self.make()
+        ed.assign("edit.split", "Ctrl+Alt+K")
+        dlg._accept()
+        self.assertEqual(shortcuts.keys("edit.split"), ("Ctrl+B", "Ctrl+Alt+K"))
+        with open(os.path.join(self.sets_dir(), "Mine.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertEqual(data["keys"], {"edit.split": ["Ctrl+B", "Ctrl+Alt+K"]})
+        self.assertEqual(QSettings(self.ini, QSettings.IniFormat).value("shortcut_set"), "user:Mine")
+        self.assertEqual(keysets.load_active(self.sets_dir(), QSettings(self.ini, QSettings.IniFormat)), "user:Mine")
+
+    def test_cancel_changes_nothing(self):
+        dlg, ed = self.make()
+        ed.assign("edit.split", "Ctrl+Alt+K")
+        dlg.reject()
+        self.assertEqual(shortcuts.keys("edit.split"), ("Ctrl+B",))
+        self.assertFalse(os.path.exists(self.sets_dir()))
+
+    def test_a_key_in_use_is_asked_about(self):
+        dlg, ed = self.make()
+        self.reassign = False
+        self.assertFalse(ed.assign("edit.copy", "Ctrl+B"))
+        self.assertEqual(ed.active, keysets.BUILTIN)
+        self.assertEqual(ed.keys_of("edit.split"), ("Ctrl+B",))
+        self.reassign = True
+        self.assertTrue(ed.assign("edit.copy", "Ctrl+B"))
+        self.assertEqual(ed.keys_of("edit.split"), ())
+        self.assertEqual(ed.keys_of("edit.copy"), ("Ctrl+C", "Ctrl+B"))
+        self.assertEqual(shortcuts.clashes("edit.copy", "Ctrl+B", ed.full()), [])
+
+    def test_own_key_again_is_not_a_clash(self):
+        dlg, ed = self.make()
+        asked = []
+        ed._ask_reassign = lambda key, labels: asked.append(key)
+        self.assertFalse(ed.assign("edit.split", "Ctrl+B"))
+        self.assertEqual(asked, [])
+
+    def test_remove_and_reset(self):
+        dlg, ed = self.make()
+        ed.select("edit.duplicate")
+        ed.key_list.setCurrentRow(1)
+        ed.remove_key()
+        self.assertEqual(ed.keys_of("edit.duplicate"), ("Ctrl+Shift+C", "Alt+D"))
+        self.assertTrue(ed.reset_btn.isEnabled())
+        ed.reset_command()
+        self.assertEqual(ed.keys_of("edit.duplicate"), shortcuts.BY_ID["edit.duplicate"].keys)
+        self.assertEqual(ed.changes(), {})
+        self.assertFalse(ed.reset_btn.isEnabled())
+
+    def test_capture_button_takes_the_pressed_keys(self):
+        cap = KeyCapture("x")
+        got = []
+        cap.captured.connect(got.append)
+        cap.show()
+        cap.start()
+        QTest.keyClick(cap, Qt.Key_Shift)                    # (a modifier alone is not a key)
+        self.assertEqual(got, [])
+        QTest.keyClick(cap, Qt.Key_K, Qt.ControlModifier | Qt.AltModifier)
+        self.assertEqual(got, ["Ctrl+Alt+K"])
+        self.assertFalse(cap.waiting)
+        QTest.keyClick(cap, Qt.Key_K)                        # (not waiting: nothing)
+        self.assertEqual(got, ["Ctrl+Alt+K"])
+        cap.deleteLater()
+
+
+class SetTests(Base):
+    def test_save_duplicate_rename_delete(self):
+        dlg, ed = self.make()
+        ed.assign("edit.copy", "F9")
+        self.name = "Copy of mine"
+        ed.duplicate()
+        self.assertEqual(ed.set_names(), ["Copy of mine", "Mine"])
+        self.assertEqual(ed.keys_of("edit.copy"), ("Ctrl+C", "F9"))
+        self.name = "Other"
+        ed.rename()
+        self.assertEqual(ed.set_names(), ["Mine", "Other"])
+        self.assertEqual(ed.active, "user:Other")
+        ed.delete()
+        self.assertEqual(ed.set_names(), ["Mine"])
+        self.assertEqual(ed.active, keysets.BUILTIN)
+        self.assertEqual(ed.keys_of("edit.copy"), ("Ctrl+C",))
+
+    def test_save_as_from_the_built_in_set_is_the_default_keys(self):
+        dlg, ed = self.make()
+        ed.save_as()
+        self.assertEqual(ed.sets, {"Mine": {}})
+
+    def test_deleted_sets_go_when_ok_is_pressed(self):
+        dlg, ed = self.make()
+        ed.assign("edit.copy", "F9")
+        dlg._accept()
+        self.assertTrue(os.path.exists(os.path.join(self.sets_dir(), "Mine.json")))
+        dlg2, ed2 = self.make()
+        self.assertEqual(ed2.active, "user:Mine")
+        ed2.delete()
+        self.assertTrue(os.path.exists(os.path.join(self.sets_dir(), "Mine.json")))      # (until OK)
+        dlg2._accept()
+        self.assertFalse(os.path.exists(os.path.join(self.sets_dir(), "Mine.json")))
+        self.assertEqual(shortcuts.keys("edit.copy"), ("Ctrl+C",))
+
+    def test_export_and_import(self):
+        dlg, ed = self.make()
+        ed.assign("edit.copy", "F9")
+        path = os.path.join(self.root, "out.json")
+        ed.export_file(path)
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertEqual((data["kiasecut_shortcuts"], data["name"], data["keys"]), (1, "Mine", {"edit.copy": ["Ctrl+C", "F9"]}))
+        ed.use(keysets.BUILTIN)
+        ed.import_file(path)
+        self.assertEqual(ed.active, "user:Mine 2")                 # (the name is taken)
+        self.assertEqual(ed.keys_of("edit.copy"), ("Ctrl+C", "F9"))
+
+    def test_import_skips_unknown_commands_and_refuses_bad_keys(self):
+        dlg, ed = self.make()
+        good = os.path.join(self.root, "a.json")
+        with open(good, "w", encoding="utf-8") as fh:
+            json.dump({"kiasecut_shortcuts": 1, "name": "Foreign", "keys": {"edit.copy": ["F9"], "no.such": ["F1"]}}, fh)
+        ed.import_file(good)
+        self.assertEqual(ed.active, "user:Foreign")
+        self.assertEqual(ed.keys_of("edit.copy"), ("F9",))
+        self.assertIn("no.such", ed.status.text())
+        for bad in ({"kiasecut_shortcuts": 1, "keys": {"edit.copy": ["Ctrl+Blah"]}},
+                    {"kiasecut_shortcuts": 1, "keys": {"edit.copy": ["Ctrl+K, Ctrl+B"]}},
+                    {"kiasecut_shortcuts": 1, "keys": {"edit.copy": "F9"}},
+                    {"kiasecut_shortcuts": 2, "keys": {}}, {"other": 1}, [1]):
+            with self.assertRaises(ValueError):
+                keysets.parse(bad)
+        before = dict(ed.sets)
+        broken = os.path.join(self.root, "b.json")
+        with open(broken, "w", encoding="utf-8") as fh:
+            fh.write("{nope")
+        with mock.patch("kiasecut.ui.shortcut_editor.QMessageBox.warning") as warn:
+            ed.import_file(broken)
+        self.assertTrue(warn.called)
+        self.assertEqual(ed.sets, before)
+
+    def test_names(self):
+        self.assertEqual(keysets.clean_name(" a/b "), "a_b")
+        with self.assertRaises(ValueError):
+            keysets.clean_name("  ")
+        with self.assertRaises(ValueError):
+            keysets.clean_name("預設")
+
+    def test_a_missing_set_falls_back_to_the_default(self):
+        s = QSettings(self.ini, QSettings.IniFormat)
+        s.setValue("shortcut_set", "user:Gone")
+        self.assertEqual(keysets.load_active(self.sets_dir(), s), keysets.BUILTIN)
+        self.assertEqual(shortcuts.changes(), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

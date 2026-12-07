@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
 
 from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, i18n, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
                mapping, nodegraph, rack, racklinks, relink, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
-from .. import liveedit, shortcuts
+from .. import keysets, liveedit, shortcuts
 from ..client import EngineClient
 from ..i18n import N_, tr
 from ..importers import jianying
@@ -1207,6 +1207,7 @@ class MainWindow(QMainWindow):
         self.apply_library_root(self.library_root())
         self.start_font_scan()
         splash.step(70, "Building the menus and layout")
+        keysets.load_active(keysets.folder_in(self.app_root()), self.settings())          # (快速鍵: the set in use, before the menus read it)
         self._menus()
         self._global_menu()
         look.finish()                   # the style sheet (run), now the widgets are built: before the layout is measured

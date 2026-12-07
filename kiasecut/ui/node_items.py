@@ -140,7 +140,7 @@ class NodeItem(QGraphicsItem):
                 y += PLOT_H[p.type]
         if node["type"] in (ng.PARAMS, ng.INPUT):
             if node["type"] == ng.INPUT:                       # (Blender's Group Input: the picture, then the parameters)
-                add("out", N_("圖像"), p="")
+                add("out", N_("路徑輪廓") if ng.is_path_graph(self.editor.graph) else N_("圖像"), p="")
             for x in ng.exposed(self.editor.graph):
                 add("expose", x["label"], p=x, shown=x["label"])
             add("ghost", N_("（拉出一條線來新增參數）"))
@@ -161,7 +161,7 @@ class NodeItem(QGraphicsItem):
             for name, label in self.shown_outputs():
                 add("out", label, p=name, shown=self.say_output(name, label))
         if node["type"] == ng.OUTPUT:
-            add("image", N_("結果"), "src")
+            add("image", N_("路徑輪廓") if ng.is_path_graph(self.editor.graph) else N_("結果"), "src")
         elif node["type"] == ng.VIEWER:
             add("image", N_("圖像"), "src")
         elif node["type"] == ng.SOUND_SOURCE:                            # (its output above, what it hears here)

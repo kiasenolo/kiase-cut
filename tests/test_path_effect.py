@@ -206,6 +206,8 @@ class PathEffectUiTests(unittest.TestCase):
         menus = []
         ed.popup = lambda menu, pos: menus.append(menu)
         ed.add_menu(QPointF(0, 0), QPoint(0, 0))
+        labels = [r["shown"] for it in ed.view.scene().items() if hasattr(it, "rows") for r in it.rows]
+        self.assertIn("路徑輪廓", labels)
         top = [a.text() for a in menus[0].actions() if a.menu()]
         self.assertIn("路徑", top)
         self.assertNotIn("色彩", top)

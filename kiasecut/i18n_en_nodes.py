@@ -759,6 +759,7 @@ TEXTS = {
     "路徑效果 {n}": "Path effect {n}",
     "{clip}：路徑效果 {n}": "{clip}: Path effect {n}",
     "視覺": "Visual",
+    "路徑輪廓": "Outline",
     "路徑效果（用節點編輯器組合）": "Path effect (built in the node editor)",
     "在節點編輯器裡接路徑節點，改這個片段的輪廓": "Link path nodes in the node editor to change this clip's outline",
     "位置：根 › ": "In: root › ",

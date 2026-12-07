@@ -64,7 +64,7 @@ def _layout():
 
 CELLS = _layout()
 UNITS_W, UNITS_H = 18.5, 6.4
-MAX_UNIT = 46.0                  # (px of one key: the picture does not grow past this)
+MAX_UNIT = 76.0                  # (px of one key: the picture does not grow past this)
 
 
 @lru_cache(maxsize=None)

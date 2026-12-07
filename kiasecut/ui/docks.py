@@ -75,9 +75,9 @@ def _arrange_main(ident):
         right = Split(V, [Group([k for k in SIDE if k not in closed], "inspector"), Group(["layers"])], [443, 437])
         root = Split(H, [browsers, middle, right], [350, 1118, 440])
     else:                                     # 一般剪片: the panels around the preview, the timeline below
-        closed = ("tools",)
+        closed = ("tools", "layers")                 # (the layers of a picture take the timeline's place there; the 製圖 page has them as a panel)
         root = Split(V, [Split(H, [Group(list(LEFT), "library"), Group(["preview"]), Group(list(SIDE), "inspector")], [360, 840, 420]),
-                         Group(["timeline", "layers", *WITH_TIMELINE], "timeline")], [560, 360])
+                         Group(["timeline", *WITH_TIMELINE], "timeline")], [560, 360])
     return root, closed
 
 

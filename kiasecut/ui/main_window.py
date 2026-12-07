@@ -1099,9 +1099,14 @@ class MainWindow(QMainWindow):
         self.blank_list.itemClicked.connect(lambda it: it.data(Qt.UserRole) and self.open_in_tab(it.data(Qt.UserRole)))
         self.blank_list.itemActivated.connect(lambda it: it.data(Qt.UserRole) and self.open_in_tab(it.data(Qt.UserRole)))
         bp_lay.addWidget(self.blank_list, 1)
+        self.layers_dock = QWidget()                                # (where the layers are on the 製圖 page)
+        QVBoxLayout(self.layers_dock).setContentsMargins(0, 0, 0, 0)
         self.lower_stack = QStackedWidget()
         self.lower_stack.addWidget(tl_page)
-        self.lower_stack.addWidget(QWidget())                       # (the picture's layers have a panel of their own: 圖層)
+        self.layers_slot = QWidget()                                # (the picture's layers take the timeline's place: the 剪輯 page; the 製圖 page has them as a panel)
+        QVBoxLayout(self.layers_slot).setContentsMargins(0, 0, 0, 0)
+        self.layers_slot.layout().addWidget(self.layers)
+        self.lower_stack.addWidget(self.layers_slot)
         self.lower_stack.addWidget(self.blank_page)
         ll.addWidget(self.lower_stack, 1)
 
@@ -1118,7 +1123,7 @@ class MainWindow(QMainWindow):
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
             "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": fx_dock,
             "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
-            "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower, "layers": self.layers,
+            "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower, "layers": self.layers_dock,
             "tools": ToolStrip(self)})
         self.tool_strip = self.panels["tools"].widget()
         self.panels.set_usable("layers", False)
@@ -4852,11 +4857,13 @@ class MainWindow(QMainWindow):
         self.tl_params.setVisible(live)
         if live:
             self.tl_params.set_component(comp)
-        self.lower_stack.setCurrentIndex(2 if self.blank_tab else 0)
+        page = self.retouch_open
+        self.lower_stack.setCurrentIndex(2 if self.blank_tab else 1 if static and not page else 0)
+        (self.layers_dock if page else self.layers_slot).layout().addWidget(self.layers)     # (one list: where the page has it)
         panels = getattr(self, "panels", None)
         if panels is not None:
-            panels.set_usable("layers", static)
-            if static != getattr(self, "_layers_shown", False):       # (a picture opened or left: its layers, or the timeline, to the front)
+            panels.set_usable("layers", static and page)
+            if page and static != getattr(self, "_layers_shown", False):       # (a picture opened or left: its layers, or the timeline, to the front)
                 self._layers_shown = static
                 front = "layers" if static else "timeline"
                 if not panels.docks[front].user_closed:
@@ -6402,6 +6409,8 @@ class MainWindow(QMainWindow):
         self.settings().setValue("layout", self.layout_key if not on else back)
         self.layout_tabs.setVisible(not on)
         self.layout_plus.setVisible(not on)
+        self._layers_shown = False
+        self._update_layers()                            # (the layers: a panel here, the timeline's place on the 剪輯 page)
 
     def set_audio_page(self, on):
         """Show the 聲音 page over the panels, with the editor's timeline in it; or put it all back."""

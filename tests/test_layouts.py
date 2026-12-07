@@ -81,7 +81,7 @@ class PanelTests(unittest.TestCase):
 
     def test_edit_layout_tabs(self):
         self.assertEqual(self.group("library").panels, ["library", "assets", "vfx", "compounds"])
-        self.assertEqual(self.group("timeline").panels, ["timeline", "layers", "nodes", "keysheet"])
+        self.assertEqual(self.group("timeline").panels, ["timeline", "nodes", "keysheet"])   # (the layers of a picture take the timeline's place; no tab)
         self.assertEqual(self.group("preview").panels, ["preview"])
         self.assertTrue(self.pn["preview"].isVisible() and self.pn["library"].isVisible() and self.pn["timeline"].isVisible())
         self.assertFalse(self.pn["assets"].isVisible())                      # (behind the front tab)
@@ -170,7 +170,7 @@ class PanelTests(unittest.TestCase):
         self.pn.set_usable("mask", False)                # (says it has nothing to show: not saved as closed)
         QApplication.processEvents()
         state, closed = self.pn.state(), self.pn.closed()
-        self.assertEqual(closed, ["tools", "subtitles"])
+        self.assertEqual(closed, ["tools", "subtitles", "layers"])
         self.pn.arrange("design")
         self.assertTrue(self.pn.restore(state, closed))
         QApplication.processEvents()
@@ -415,7 +415,7 @@ class PanelTests(unittest.TestCase):
         self.pn.float_dock(self.pn["nodes"])
         self.pn.dock_back(self.group("nodes"))
         QApplication.processEvents()
-        self.assertEqual(self.group("timeline").panels, ["timeline", "layers", "keysheet", "nodes"])
+        self.assertEqual(self.group("timeline").panels, ["timeline", "keysheet", "nodes"])
         self.assertEqual(self.group("timeline").current, "timeline")
         self.assertTrue(self.pn["timeline"].isVisible())
 

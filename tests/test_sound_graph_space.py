@@ -65,6 +65,35 @@ class RetouchPageTests(unittest.TestCase):
         self.assertTrue(win.panels.docks["tools"].user_closed)
 
 
+    def test_the_layers_of_a_picture_take_the_timelines_place_on_the_edit_page(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1500, 950)
+        win.show()
+        p = make()
+        p["compounds"]["k1"] = {"name": "pic", "width": 640, "height": 360, "duration_us": 1, "static": True,
+                                "tracks": [{"id": "i0", "kind": "video", "name": "v", "clips": []}]}
+        win.set_project(p)
+        run_for(0.3)
+        win.open_in_tab("k1")
+        run_for(0.3)
+        self.assertTrue(win.editing_static())
+        self.assertEqual(win.lower_stack.currentWidget(), win.layers_slot)       # (the layers are where the timeline was)
+        self.assertIs(win.layers.parent(), win.layers_slot)
+        self.assertFalse(win.panels.docks["layers"].isVisible())                  # (no tab for them on this page)
+        win.page_tabs.setCurrentIndex(2)                                          # 製圖: a panel of their own
+        run_for(0.3)
+        self.assertIs(win.layers.parent(), win.layers_dock)
+        self.assertEqual(win.lower_stack.currentWidget(), win.lower_stack.widget(0))
+        self.assertTrue(win.panels.docks["layers"].isVisible())
+        win.page_tabs.setCurrentIndex(0)
+        run_for(0.3)
+        self.assertIs(win.layers.parent(), win.layers_slot)
+        self.assertEqual(win.lower_stack.currentWidget(), win.layers_slot)
+        self.assertFalse(win.panels.docks["layers"].isVisible())
+
     def test_a_project_saved_on_the_page_keeps_both_layouts(self):
         win = MainWindow()
         self.addCleanup(win.close)

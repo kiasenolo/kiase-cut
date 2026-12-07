@@ -218,7 +218,9 @@ class PanelTests(unittest.TestCase):
                    and "時間線" in [b.tabText(i) for i in range(b.count())])
         tb = bar.property("tabbuttons")
         self.assertTrue(tb.isVisible())
-        self.assertGreater(tb.x(), bar.tabRect(bar.count() - 1).right())
+        self.assertEqual((tb.x(), tb.y(), tb.width()), (0, 0, bar.width()))          # (a title bar over the tabs)
+        self.assertGreaterEqual(bar.tabRect(0).height(), tb.height())
+        self.assertEqual(tb.label.text(), bar.tabText(bar.currentIndex()) if False else tb.front().windowTitle())
         tb.buttons["close"].click()
         self.assertTrue(self.pn["timeline"].user_closed)
         self.pn.show("timeline")
@@ -326,6 +328,18 @@ class PanelTests(unittest.TestCase):
         QApplication.processEvents()
         self.assertGreater(tl.x(), -100)                                 # (still the tab in front)
         self.assertIn(self.pn["nodes"], self.win.tabifiedDockWidgets(tl))
+
+    def test_a_layout_saved_with_system_floating_windows_gets_panes(self):
+        from PySide6.QtWidgets import QDockWidget
+        d = self.pn["curves"]
+        QDockWidget.setFloating(d, True)                                 # (what the old layouts saved)
+        QApplication.processEvents()
+        state = bytes(self.win.saveState(1))
+        QDockWidget.setFloating(d, False)
+        self.assertTrue(self.pn.restore(state, []))
+        QApplication.processEvents()
+        self.assertTrue(d.isFloating() and d.pane is not None)
+        self.assertFalse(QDockWidget.isFloating(d))
 
     def test_floating_panes_are_part_of_a_saved_layout_and_a_pane_resizes_by_its_edges(self):
         d = self.pn["curves"]

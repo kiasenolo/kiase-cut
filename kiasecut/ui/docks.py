@@ -84,16 +84,23 @@ class DockTitle(QWidget):
         return QSize(40, 20)
 
 
-class TabButtons(QWidget):
-    """The float / close buttons at the right end of a tab bar (a title bar's own, for panels in tabs):
-    they act on the panel of the tab in front. Hidden when the tabs fill the bar's width."""
+class TabTitle(QWidget):
+    """The title bar of a group of panels in tabs: a strip over the top of their tab bar (look.GROUP_TITLE high; the bar leaves room
+    for it) with the name of the panel in front, 浮動 and close for it. Dragged, it takes the whole group."""
+    HEIGHT = 22
 
-    def __init__(self, bar, grip):
+    def __init__(self, bar, panels):
         super().__init__(bar)
-        self.bar, self.grip = bar, grip
+        self.bar, self.panels = bar, panels
+        self.setObjectName("docktitle")
+        self.setAttribute(Qt.WA_StyledBackground)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 2, 0)
+        lay.setContentsMargins(8, 1, 2, 1)
         lay.setSpacing(0)
+        self.label = QLabel()
+        self.label.setObjectName("title")
+        lay.addWidget(self.label)
+        lay.addStretch()
         self.buttons = {}
         for name, tip, fn in (("float", N_("浮動視窗 / 放回主視窗（也可以雙擊標題）"), lambda d: d.setFloating(True)),
                               ("close", N_("關閉（視窗選單可以再打開）"), lambda d: d.close())):
@@ -106,22 +113,49 @@ class TabButtons(QWidget):
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(lambda _c=False, fn=fn: self.act(fn))
             lay.addWidget(b)
-        self.adjustSize()
+        self.press = None
+        self.custom = False
         self.place()
 
+    def front(self):
+        return self.panels.grip.front(self.bar)
+
     def act(self, fn):
-        dock = self.grip.front(self.bar)
+        dock = self.front()
         if dock is not None:
             fn(dock)
 
     def place(self):
-        bar = self.bar
-        last = bar.tabRect(bar.count() - 1) if bar.count() else None
-        front = self.grip.front(bar)
-        room = last is not None and last.right() + 6 < bar.width() - self.width() and front is not None and front.pane is None
-        self.setVisible(bool(room))
-        self.move(bar.width() - self.width(), max(0, (bar.height() - self.height()) // 2))
+        if not (shiboken6.isValid(self) and shiboken6.isValid(self.bar)):         # (Qt drops a tab bar when its tabs go)
+            return
+        self.setGeometry(0, 0, self.bar.width(), self.HEIGHT)
+        f = self.front()
+        self.label.setText(f.windowTitle() if f is not None else "")
         self.raise_()
+        self.show()
+
+    def mousePressEvent(self, e):
+        self.press = e.position().toPoint() if e.button() == Qt.LeftButton else None
+
+    def mouseMoveEvent(self, e):
+        if self.custom:
+            self.panels.drag_event(self, e)
+        elif self.press is not None and e.buttons() & Qt.LeftButton \
+                and (e.position().toPoint() - self.press).manhattanLength() > QApplication.startDragDistance():
+            f = self.front()
+            if f is not None:
+                self.custom = self.panels.begin_drag(self.panels.group_of(f), self, e)
+
+    def mouseReleaseEvent(self, e):
+        if self.custom:
+            self.custom = False
+            self.panels.drag_event(self, e)
+        self.press = None
+
+    def mouseDoubleClickEvent(self, e):
+        f = self.front()
+        if f is not None:
+            f.setFloating(True)
 
 
 class DropOverlay(QWidget):
@@ -455,7 +489,7 @@ class GroupGrip(QObject):
 
     def eventFilter(self, bar, e):
         t = e.type()
-        if t in (QEvent.Resize, QEvent.Show, QEvent.LayoutRequest) and bar.property("tabbuttons"):
+        if t in (QEvent.Resize, QEvent.Show, QEvent.LayoutRequest, QEvent.ChildAdded, QEvent.ChildRemoved) and bar.property("tabbuttons"):
             QTimer.singleShot(0, bar.property("tabbuttons").place)
         if t == QEvent.ContextMenu:
             dock = self.dock_of(bar, bar.tabAt(e.pos()))
@@ -880,6 +914,18 @@ class Panels(QObject):
         self.refresh_titles()
         self._later()
 
+    def adopt_floating(self):
+        """Panels a layout saved from before the panes floated as windows of the system (alone, or in a window of tabs): into panes."""
+        wins = {}
+        for d in self.docks.values():
+            if d.pane is None and QDockWidget.isFloating(d):
+                wins.setdefault(d.parentWidget() if d.in_floating_tabs() else d, []).append(d)
+        for holder, group in wins.items():
+            where = QRect(self.win.mapFromGlobal(holder.mapToGlobal(QPoint(0, 0))), holder.size())
+            if not group[0].isHidden():
+                group.sort(key=lambda d: d.isHidden())
+            self.float_docks(group, rect=where.adjusted(0, -22, 0, 0))
+
     def clear_panes(self):
         """Every pane dissolved, its panels as plain docks of the window (before a layout is put)."""
         for pane in list(self.panes):
@@ -895,6 +941,13 @@ class Panels(QObject):
             x, y = max(0, min(g.x(), r.width() - w)), max(0, min(g.y(), r.height() - h))
             if (x, y, w, h) != g.getRect():
                 pane.setGeometry(x, y, w, h)
+
+    @staticmethod
+    def in_pane(widget):
+        w = widget
+        while w is not None and not isinstance(w, FloatPane):
+            w = w.parentWidget()
+        return w is not None
 
     def refresh_panes(self):
         for pane in self.panes:
@@ -1144,9 +1197,14 @@ class Panels(QObject):
         for bar in self.win.findChildren(QTabBar):          # (Qt makes them as panels go into tabs)
             if bar.metaObject().className() == "QMainWindowTabBar":
                 bar.installEventFilter(self.grip)          # (again on the same one: still once)
-                if bar.property("tabbuttons") is None:
-                    bar.setProperty("tabbuttons", TabButtons(bar, self.grip))
-                bar.property("tabbuttons").place()
+                if bar.property("tabbuttons") is None and not self.in_pane(bar):     # (a pane's own title bar is over its tabs)
+                    bar.setProperty("grouptitle", True)
+                    bar.style().unpolish(bar)
+                    bar.style().polish(bar)
+                    bar.setProperty("tabbuttons", TabTitle(bar, self))
+                    bar.updateGeometry()
+                if bar.property("tabbuttons") is not None:
+                    bar.property("tabbuttons").place()
                 bar.setToolTip(tr(GroupGrip.TIP))
 
     # -- layouts -----------------------------------------------------------------------------------
@@ -1230,6 +1288,7 @@ class Panels(QObject):
             self.clear_panes()
             ok = self.win.restoreState(state, STATE_VERSION)
             if ok:
+                self.adopt_floating()
                 for k in USED:                          # a panel the layout was saved without goes in the 屬性 tabs (or the timeline's), last
                     if k != "inspector" and ("dock_" + k).encode("utf-16-be") not in bytes(state):
                         mate = "timeline" if k in WITH_TIMELINE else "inspector"

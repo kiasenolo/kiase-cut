@@ -248,6 +248,9 @@ def arrow_icon(kind):
     return _icons[kind]
 
 
+GROUP_TITLE = 22                              # the height of a panel group's title bar (docks.TabTitle), above its tabs
+
+
 class Style(wheel.Style):
     """Fusion, with what Breeze drew differently: its sizes and behaviour (METRICS, HINTS: dialog
     buttons show their icons, shortcuts' letters are not underlined), arrows are chevrons, plain
@@ -278,6 +281,8 @@ class Style(wheel.Style):
             return METRICS[metric]
         if metric in (QStyle.PM_TabBarTabHSpace, QStyle.PM_TabBarTabVSpace) and isinstance(widget, QTabBar):
             wide, tall = {"layouts": (24, 8), "timelines": (28, 10)}.get(widget.objectName(), (28, 14))
+            if widget.property("grouptitle"):         # (a panel group's tab bar: a title bar's room above the tabs, docks.TabTitle)
+                tall += GROUP_TITLE
             return wide if metric == QStyle.PM_TabBarTabHSpace else tall
         if metric in (QStyle.PM_IndicatorWidth, QStyle.PM_IndicatorHeight, QStyle.PM_ExclusiveIndicatorWidth,
                       QStyle.PM_ExclusiveIndicatorHeight):
@@ -315,6 +320,9 @@ class Style(wheel.Style):
     def drawControl(self, element, option, painter, widget=None):
         if element == QStyle.CE_MenuBarItem and isinstance(option, QStyleOptionMenuItem):
             return                                    # (the titles are drawn over the bar: motion.Strip)
+        if element == QStyle.CE_TabBarTabShape and isinstance(widget, QTabBar) and widget.property("grouptitle"):
+            option = QStyleOptionTab(option)
+            option.rect = option.rect.adjusted(0, GROUP_TITLE, 0, 0)
         if element == QStyle.CE_TabBarTabShape and isinstance(widget, QTabBar):
             motion.paint_tab(painter, option, widget)
             return

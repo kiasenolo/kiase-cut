@@ -300,11 +300,13 @@ VECTOR = "vector"
 VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), ("move", "移動"), ("scale", "縮放"), ("trim", "修剪路徑"),
           ("points", "沿路徑取點"), ("instance", "放實例到點上"),
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
-          ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"))
+          ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
+          ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "connect", "vertices", "movepoints")
+              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
-DUAL_OPS = ("instance",)                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
+DUAL_OPS = ("instance", "bend")
+DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心")
 KEEP_JOIN = "照原本的"
 JOINS = ("尖角", "圓角", "斜角")
@@ -365,6 +367,12 @@ def vecop_def(node):
                             fx.Param("seed", "int", 0, 0, 100000, "種子"), fx.Param("phase", "float", 0.0, -10000.0, 10000.0, "移動"), fx.Param("sel_from", "float", 0.0, 0.0, 100.0, "作用範圍 從 %"), fx.Param("sel_to", "float", 100.0, 0.0, 100.0, "作用範圍 到 %"),
                            fx.Param("sel_soft", "float", 0.0, 0.0, 100.0, "邊緣柔化 %")],
                   "vertices": [fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px"), fx.Param("handles", "bool", False, label="也取曲線的把手")],
+                  "simplify": [fx.Param("tolerance", "float", 2.0, 0.0, 1000.0, "容許誤差 px")],
+                  "taper": [fx.Param("start", "float", 20.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("end", "float", 0.0, 0.0, 1000.0, "終點線寬 px")],
+                  "gradline": [fx.Param("color1", "color", [1.0, 0.5, 0.0, 1.0], label="起點色"), fx.Param("color2", "color", [0.0, 0.5, 1.0, 1.0], label="終點色"),
+                               fx.Param("width", "float", 12.0, 0.1, 1000.0, "線寬 px"), fx.Param("steps", "int", 40, 1, 400, "分段數")],
+                  "bend": [fx.Param("stretch", "bool", True, label="拉伸到路徑長度"), fx.Param("offset", "float", 0.0, -10000.0, 10000.0, "沿著位移 %"),
+                           fx.Param("shift", "float", 0.0, -10000.0, 10000.0, "垂直位移 px")],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),
@@ -778,7 +786,7 @@ def sockets(node):
         return ([(sock, label) for _p, sock, label in ASSET_PAINTS] +
                 [(PARAM + q.name, q.label) for q in asset_def(node).params + place_params() if has_socket(q)])
     if is_vecop(node):                                   # (its outlines, then the operation)
-        return ([(sock, f"矢量 {i + 1}" if node.get("op") not in DUAL_OPS else (N_("取到的點"), N_("形狀"))[i] if i < 2 else f"矢量 {i + 1}")
+        return ([(sock, f"矢量 {i + 1}" if node.get("op") not in DUAL_OPS else DUAL_LABELS[node["op"]][i] if i < 2 else f"矢量 {i + 1}")
                  for i, sock in enumerate(vecop_sockets(node))] +
                 [(PARAM + q.name, q.label) for q in vecop_def(node).params if has_socket(q)])
     if is_soundpic(node):                                # (the sound it draws, then every value)

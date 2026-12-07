@@ -189,6 +189,38 @@ class MoreGeometryTests(unittest.TestCase):
         self.assertIsNotNone(out.fill)
         self.assertGreater(out.path.elementCount(), 5)
 
+    def test_simplify_drops_points_on_a_line(self):
+        p = QPainterPath()
+        p.moveTo(0, 0)
+        for x in range(10, 101, 10):
+            p.lineTo(x, 0.5 if x == 50 else 0)
+        out = vector.simplified([vector.Layer(p, fill=None, stroke=(1, 0, 0, 1), width=2)], 2.0)[0].path
+        self.assertEqual(out.elementCount(), 2)
+        self.assertGreater(vector.simplified([vector.Layer(p)], 0.1)[0].path.elementCount(), 3)
+
+    def test_taper_is_wide_at_the_start_and_thin_at_the_end(self):
+        out = vector.tapered([line(0, 200)], 20, 0)[0]
+        self.assertTrue(out.path.contains(QPointF(5, 8)))
+        self.assertFalse(out.path.contains(QPointF(190, 5)))
+        self.assertIsNone(out.stroke)
+
+    def test_gradient_line_changes_colour(self):
+        out = vector.gradient_line([line(0, 200)], (1, 0, 0, 1), (0, 0, 1, 1), 6, 10)
+        self.assertEqual(len(out), 10)
+        self.assertGreater(out[0].stroke[0], out[-1].stroke[0])
+        self.assertLess(out[0].stroke[2], out[-1].stroke[2])
+
+    def test_bend_puts_a_bar_along_a_path(self):
+        bar = vector.Layer(QPainterPath())
+        bar.path.addRect(QRectF(0, -5, 100, 10))
+        down = QPainterPath()
+        down.moveTo(0, 0)
+        down.lineTo(0, 300)
+        out = vector.bent([bar], [vector.Layer(down, None, (1, 1, 1, 1), 2)], True)[0].path.boundingRect()
+        self.assertAlmostEqual(out.height(), 300.0, delta=1.0)
+        self.assertAlmostEqual(out.width(), 10.0, delta=1.0)
+        self.assertEqual(vector.bent([bar], []), [])
+
     def test_connect_joins_the_points(self):
         pts = vector.dotted([square(100)], 4, 0, 100, 6)
         out = vector.connected(pts, True, 3.0)
@@ -306,9 +338,15 @@ class MoreNodeTests(unittest.TestCase):
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
+
+    def test_bend_node_has_two_inputs(self):
+        eff, node = self.graph("bend")
+        self.assertIn("bend", ng.DUAL_OPS)
+        self.assertEqual([lab for sock, lab in ng.sockets(eff["graph"]["nodes"][node]) if not sock.startswith(ng.PARAM)], ["形狀", "路徑"])
+        self.assertEqual(self.layers(eff, node), [])                           # (no path yet)
 
     def test_connect_node_needs_points(self):
         eff, node = self.graph("connect")

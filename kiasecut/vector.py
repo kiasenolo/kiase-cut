@@ -737,6 +737,142 @@ def vertices(layers, size=12.0, handles=False):
     return out
 
 
+def _simplify(pts, tol):
+    """Douglas-Peucker: the points of the line (an N x 2 array) that are left when none of the others is more than tol from it."""
+    import numpy as np
+    keep = np.zeros(len(pts), bool)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2:
+            continue
+        seg = pts[b] - pts[a]
+        rel = pts[a + 1:b] - pts[a]
+        norm = math.hypot(*seg)
+        dist = np.hypot(*rel.T) if norm < 1e-9 else np.abs(seg[0] * rel[:, 1] - seg[1] * rel[:, 0]) / norm
+        k = int(np.argmax(dist))
+        if dist[k] > tol:
+            keep[a + 1 + k] = True
+            stack += [(a, a + 1 + k), (a + 1 + k, b)]
+    return pts[keep]
+
+
+def simplified(layers, tolerance):
+    """簡化路徑: every outline with the points taken away that are no more than `tolerance` px from the line between their neighbours
+    (curves become straight pieces; it is for paths with too many points, such as those of an SVG or of 雜訊位移)."""
+    import numpy as np
+    out = []
+    for lay in layers:
+        lines = []
+        for pts, closed in _lines(lay.path):
+            ring = np.vstack([pts, pts[:1]]) if closed else pts
+            keep = _simplify(ring, max(tolerance, 0.0))
+            if closed:
+                keep = keep[:-1]
+            if len(keep) >= (3 if closed else 2):
+                lines.append((keep, closed))
+        out.append(lay.styled(_path_of(lines, lay.path.fillRule())))
+    return out
+
+
+def _normals(res, closed):
+    import numpy as np
+    tan = np.roll(res, -1, axis=0) - np.roll(res, 1, axis=0) if closed else np.gradient(res, axis=0)
+    nrm = np.stack([-tan[:, 1], tan[:, 0]], axis=1)
+    return nrm / np.maximum(np.hypot(nrm[:, 0], nrm[:, 1]), 1e-9)[:, None]
+
+
+def tapered(layers, start, end):
+    """錐形線: every outline as a line whose width goes from `start` px at its beginning to `end` px at its end (a filled shape, in the
+    outline's colour; a closed outline comes out as a ring whose width jumps back where it started)."""
+    import numpy as np
+    out = []
+    for lay in layers:
+        path = QPainterPath()
+        for pts, closed in _lines(lay.path):
+            walk = _Walk(pts, closed)
+            if walk.length <= 0:
+                continue
+            res, _w = _resampled(pts, closed, max(1.0, walk.length / 400.0))
+            d = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(res, axis=0).T))))
+            half = (start + (end - start) * np.clip(d / max(d[-1], 1e-9), 0.0, 1.0)) / 2
+            nrm = _normals(res, closed)
+            left, right = res + nrm * half[:, None], res - nrm * half[:, None]
+            if closed:
+                path.addPath(_path_of([(left, True)]))
+                path.addPath(_path_of([(right[::-1], True)]))
+            else:
+                path.addPath(_path_of([(np.vstack([left, right[::-1]]), True)]))
+        if not path.isEmpty():
+            out.append(Layer(path, _ink(lay), None, 0.0))
+    return out
+
+
+def gradient_line(layers, c0, c1, width, steps=40):
+    """漸變描邊: every outline as a line `width` px wide whose colour goes from c0 to c1 (r, g, b, a) along it: cut into `steps`
+    pieces, each a layer of its own colour."""
+    import numpy as np
+    out = []
+    steps = max(1, int(round(steps)))
+    for lay in layers:
+        for pts, closed in _lines(lay.path):
+            walk = _Walk(pts, closed)
+            if walk.length <= 0:
+                continue
+            res, _w = _resampled(pts, closed, max(1.0, walk.length / (steps * 6.0)))
+            ring = np.vstack([res, res[:1]]) if closed else res
+            d = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(ring, axis=0).T))))
+            for k in range(steps):
+                a, b = d[-1] * k / steps, d[-1] * (k + 1) / steps
+                idx = [i for i in range(len(ring)) if a - 1e-9 <= d[i] <= b + 1e-9]
+                if idx and k < steps - 1 and idx[-1] + 1 < len(ring):
+                    idx.append(idx[-1] + 1)                      # (a sample into the next piece, so there is no seam between them)
+                if idx and k and idx[0] > 0:
+                    idx.insert(0, idx[0] - 1)
+                if len(idx) < 2:
+                    continue
+                f = (k + 0.5) / steps
+                col = tuple(c0[j] + (c1[j] - c0[j]) * f for j in range(4))
+                out.append(Layer(_path_of([(ring[idx], False)]), None, col, width, "round", "center"))
+    return out
+
+
+def bent(shapes, paths, stretch=True, offset=0.0, shift=0.0):
+    """沿路徑變形: `shapes` bent along the first outline of `paths`: what is left-right in the shape runs along the path (`stretch`: the
+    shape's whole width over the whole path, else as long as it is; `offset` percent of the path along), what is up-down goes sideways
+    from it (`shift` px more). The paint stays."""
+    import numpy as np
+    lines = [ln for lay in paths for ln in _lines(lay.path)]
+    if not lines or not shapes:
+        return []
+    walk = max((_Walk(*ln) for ln in lines), key=lambda w: w.length)
+    if walk.length <= 0:
+        return []
+    box = region(shapes).boundingRect()
+    x0, cy = box.left(), box.center().y()
+    span = max(box.width(), 1e-6)
+    step = max(1.0, min(span, walk.length) / 300.0)
+    out = []
+    for lay in shapes:
+        sub = []
+        for pts, closed in _lines(lay.path):
+            res, _w = _resampled(pts, closed, step)
+            d = (res[:, 0] - x0) / span * walk.length if stretch else res[:, 0] - x0
+            d = d + offset / 100.0 * walk.length
+            if walk.closed:
+                d = d % walk.length
+            new = np.empty_like(res)
+            for i, di in enumerate(d):
+                c = walk.at(di)
+                a = math.radians(walk.direction(min(di, walk.length - 1e-6)))
+                y = res[i, 1] - cy + shift
+                new[i] = (c[0] - math.sin(a) * y, c[1] + math.cos(a) * y)
+            sub.append((new, closed))
+        out.append(lay.styled(_path_of(sub, lay.path.fillRule())))
+    return out
+
+
 def instanced(point_layers, shapes, follow=True, scale=100.0, rotate=0.0):
     """放實例到點上: a copy of `shapes` (centred on the middle of their outlines) at every point the layers of `point_layers` know
     (沿路徑取點): turned to the way the outline goes there when `follow`, `rotate` degrees more, `scale` percent as big."""

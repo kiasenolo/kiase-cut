@@ -303,6 +303,13 @@ class Renderer:
             return vector.noised(layers, num("amount", 10.0), num("size", 80.0), num("seed", 0), num("phase", 0.0), sel())
         if op == "vertices":
             return vector.vertices(layers, num("size", 12.0), bool(val("handles", False)))
+        if op == "simplify":
+            return vector.simplified(layers, num("tolerance", 2.0))
+        if op == "taper":
+            return vector.tapered(layers, num("start", 20.0), num("end", 0.0))
+        if op == "gradline":
+            c = lambda name, d: tuple(float(x) for x in val(name, d))
+            return vector.gradient_line(layers, c("color1", [1.0, 0.5, 0.0, 1.0]), c("color2", [0.0, 0.5, 1.0, 1.0]), num("width", 12.0), num("steps", 40))
         if op == "connect":
             return vector.connected(layers, bool(val("closed", False)), num("width", 4.0), num("smooth", 0.0), bool(val("fill", False)))
         if op == "movepoints":
@@ -331,6 +338,11 @@ class Renderer:
                 k = curves.value(nodegraph.bound_value(e["params"], bound, nid, "factor", [1.0, 1.0]), t)
                 about = curves.value(nodegraph.bound_value(e["params"], bound, nid, "about", nodegraph.ROTATE_ABOUT[0]), t)
                 return vector.scaled(vector.add(groups), float(k[0]), float(k[1]), about == nodegraph.ROTATE_ABOUT[1])
+            if op == "bend":
+                val = lambda name, d: curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t)
+                socks = nodegraph.vecop_sockets(node)
+                shape, path = (self.vector_layers(e, graph, links[sk], t, disp, fps, seen) if sk in links else [] for sk in socks[:2])
+                return vector.bent(shape, path, bool(val("stretch", True)), float(val("offset", 0.0)), float(val("shift", 0.0)))
             if op == "instance":
                 val = lambda name, d: curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t)
                 socks = nodegraph.vecop_sockets(node)

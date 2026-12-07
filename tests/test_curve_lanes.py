@@ -76,6 +76,33 @@ class LaneTests(unittest.TestCase):
         self.cv.grab()                                     # paints
 
 
+class InterpolationTests(unittest.TestCase):
+    def setUp(self):
+        self.cv = CurveCanvas()
+        self.cv.resize(800, 500)
+        keys = [[0, 0.0, 0, 0, 0, 0], [S, 10.0, 0, 0, 0, 0], [2 * S, 40.0, 0, 0, 0, 0]]
+        self.cv.set_curves([{"label": "a", "factor": 1.0, "static": 0.0, "keys": keys}], 2 * S, 30.0, 0)
+        self.got = []
+        self.cv.keysCommitted.connect(self.got.append)
+
+    def test_auto_bezier_follows_the_neighbours_and_ends_are_flat(self):
+        self.cv.sel = {(0, 0), (0, 1), (0, 2)}
+        self.cv.set_interpolation("auto")
+        k = self.cv.curves[0]["keys"]
+        self.assertEqual((k[0][4], k[0][5]), (S / 3, 0.0))
+        self.assertAlmostEqual(k[1][5] / k[1][4], 40.0 / (2 * S))          # the slope through both neighbours
+        self.assertEqual((k[1][2], k[1][4]), (-S / 3, S / 3))
+        self.assertEqual((k[2][2], k[2][3]), (-S / 3, 0.0))
+        self.assertEqual(len(self.got), 1)
+
+    def test_linear_clears_and_flat_keeps_the_ends(self):
+        self.cv.sel = {(0, 1)}
+        self.cv.set_interpolation("flat")
+        self.assertEqual(self.cv.curves[0]["keys"][1][3], 0.0)
+        self.cv.set_interpolation("linear")
+        self.assertEqual(self.cv.curves[0]["keys"][1][2:6], [0.0, 0.0, 0.0, 0.0])
+
+
 class EditorTests(unittest.TestCase):
     def test_buttons(self):
         ed = CurveEditor()

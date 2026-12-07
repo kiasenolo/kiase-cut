@@ -848,6 +848,50 @@ class CurveCanvas(QWidget):
         else:
             super().keyPressEvent(e)
 
+    def contextMenuEvent(self, e):
+        kind, ref, _ = self._hit(e.pos())
+        if kind != "key":
+            return
+        if ref not in self.sel:
+            self._set_sel({ref})
+        menu = QMenu(self)
+        for text, how in ((tr("線性"), "linear"), (tr("自動貝茲"), "auto"), (tr("水平把手"), "flat")):
+            menu.addAction(text).triggered.connect(lambda _=False, h=how: self.set_interpolation(h))
+        menu.exec(e.globalPos())
+
+    def set_interpolation(self, how):
+        """The handles of the selected keys: 線性 none, 自動貝茲 along the line through the neighbours (the ends flat), 水平把手 flat."""
+        changes = {}
+        for ci, i in sorted(self.sel):
+            c = self.curves[ci]
+            keys = changes.setdefault(ci, copy.deepcopy(c["keys"]))
+            k = keys[i]
+            if curves.discrete(k[1]):
+                continue
+            prev = keys[i - 1] if i > 0 else None
+            nxt = keys[i + 1] if i + 1 < len(keys) else None
+            if how == "linear":
+                k[2:6] = [0.0, 0.0, 0.0, 0.0]
+                continue
+            slope = 0.0
+            if how == "auto" and prev and nxt and not c["color"] and not isinstance(k[1], list):
+                slope = (nxt[1] - prev[1]) / max(nxt[0] - prev[0], 1)
+            k[2:6] = [0.0, 0.0, 0.0, 0.0]
+            if prev:
+                dt = (prev[0] - k[0]) / 3
+                k[2], k[3] = dt, (0.0 if c["color"] else slope * dt)
+            if nxt:
+                dt = (nxt[0] - k[0]) / 3
+                k[4], k[5] = dt, (0.0 if c["color"] else slope * dt)
+        old = {ci: self.curves[ci]["keys"] for ci in changes}
+        if all(changes[ci] == old[ci] for ci in changes):
+            return
+        for ci, keys in changes.items():
+            self.curves[ci]["keys"] = keys
+        self._paths = None
+        self.keysCommitted.emit(self._changes(changes))
+        self.update()
+
     def delete_selected(self):
         if not self.sel:
             return

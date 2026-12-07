@@ -110,6 +110,7 @@ class Splash(QWidget):
         self.status = ""
 
     lingering = False
+    then = None
 
     def mousePressEvent(self, event):            # (a click would put it away while the program is still starting)
         event.accept()
@@ -122,13 +123,26 @@ class Splash(QWidget):
         else:
             event.ignore()
 
+    def linger(self, seconds, then):
+        """Stay `seconds` more (a timer, the program goes on), a click or key ends it; then closes and calls then()."""
+        self.lingering = True
+        self.then = then
+        self.set_status(100, "Ready")
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.activateWindow()
+        self.setFocus()
+        QTimer.singleShot(seconds * 1000, self.end)
+
     def end(self):
         global _current
+        if not self.lingering:
+            return
         self.lingering = False
         self.close()
         self.deleteLater()
         if _current is self:
             _current = None
+        self.then()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -142,15 +156,7 @@ class Splash(QWidget):
         deadline = time.monotonic() + 1.0
         while handle is not None and not handle.isExposed() and time.monotonic() < deadline:
             QApplication.processEvents()
-        seconds = extra_seconds()
-        if seconds and not self.lingering:
-            self.lingering = True                # the picture stays; a timer closes it, the program goes on meanwhile
-            self.set_status(100, "Ready")
-            self.activateWindow()
-            QTimer.singleShot(seconds * 1000, lambda: self.end() if self.lingering else None)
-            return True
         self.close()
-        return False
 
     def set_status(self, percent, text):
         self.status = f"{int(percent)}% {text}"
@@ -198,6 +204,15 @@ def finish(window):
     """Close the start-up picture, window being up."""
     global _current
     if _current is not None and not _current.lingering:
-        if not _current.finish(window):
-            _current.deleteLater()
-            _current = None
+        _current.finish(window)
+        _current.deleteLater()
+        _current = None
+
+
+def after(then):
+    """Call then() (show the main window) once the picture is done: now, or after 多欣賞幾秒 (a timer, a click or a key)."""
+    seconds = extra_seconds()
+    if _current is None or not seconds:
+        then()
+    else:
+        _current.linger(seconds, then)

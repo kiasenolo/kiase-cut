@@ -9488,25 +9488,32 @@ def run(argv):
             win.showFullScreen()
     else:
         splash.step(85, "Opening the window")
-        if startup_window:
-            win.show()
-            splash.finish(win)
     if sys.platform == "android" and not androidfs.can_read():
         QMessageBox.information(win, tr("需要權限"), tr(androidfs.HOW_TO_ALLOW))
-    win.begin_session()
-    win.start_prewarm()                              # (it waits a few seconds, and while the program is at work)
-    if win.offer_recovery():
-        if sys.platform == "android":
-            win.showFullScreen()
-        else:
+
+    def go():                                        # (with 多欣賞幾秒 the window waits for the start-up picture)
+        if sys.platform != "android" and startup_window:
             win.show()
             splash.finish(win)
-    elif startup_window:
-        a = argv[1]
-        if a.endswith(workspace.EXTS):
-            win.open_path(os.path.abspath(a))
-        else:
-            win.import_draft_file(a)
-    else:                                            # no project: pick one first
-        QTimer.singleShot(0, win.show_project_manager)
+        win.begin_session()
+        win.start_prewarm()                          # (it waits a few seconds, and while the program is at work)
+        if win.offer_recovery():
+            if sys.platform == "android":
+                win.showFullScreen()
+            else:
+                win.show()
+                splash.finish(win)
+        elif startup_window:
+            a = argv[1]
+            if a.endswith(workspace.EXTS):
+                win.open_path(os.path.abspath(a))
+            else:
+                win.import_draft_file(a)
+        else:                                        # no project: pick one first
+            QTimer.singleShot(0, win.show_project_manager)
+
+    if sys.platform == "android":
+        go()
+    else:
+        splash.after(go)
     return app.exec()

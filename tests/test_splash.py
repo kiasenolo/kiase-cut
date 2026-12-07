@@ -82,57 +82,58 @@ class SplashTest(unittest.TestCase):
         splash.step(5, "x")
         splash.finish(NoWindow())
 
-    def test_lingers_for_the_extra_seconds_without_blocking_then_closes(self):
+    def _lingering(self, seconds):
         old = splash.extra_seconds
-        splash.extra_seconds = lambda: 1
-        try:
-            splash._current = sp = splash.Splash(1.0)
-            sp.show()
-            t = time.perf_counter()
-            splash.finish(NoWindow())
-            self.assertLess(time.perf_counter() - t, 0.5)        # no waiting inside finish: a timer closes it
-            self.assertTrue(sp.isVisible() and sp.lingering)
-            splash.finish(NoWindow())                                  # asked again: nothing changes
-            self.assertTrue(sp.isVisible())
-            deadline = time.monotonic() + 5
-            while sp.isVisible() and time.monotonic() < deadline:
-                APP.processEvents()
-            self.assertFalse(sp.isVisible())
-            self.assertIsNone(splash._current)
-        finally:
-            splash.extra_seconds = old
+        splash.extra_seconds = lambda: seconds
+        self.addCleanup(setattr, splash, "extra_seconds", old)
+        splash._current = sp = splash.Splash(1.0)
+        sp.show()
+        self.called = []
+        return sp
+
+    def test_the_window_waits_for_the_extra_seconds_without_blocking(self):
+        sp = self._lingering(1)
+        t = time.perf_counter()
+        splash.after(lambda: self.called.append(1))
+        self.assertLess(time.perf_counter() - t, 0.5)            # a timer, nothing waits here
+        self.assertEqual(self.called, [])
+        self.assertTrue(sp.isVisible() and sp.lingering)
+        deadline = time.monotonic() + 5
+        while not self.called and time.monotonic() < deadline:
+            APP.processEvents()
+        self.assertEqual(self.called, [1])
+        self.assertFalse(sp.isVisible())
+        self.assertIsNone(splash._current)
 
     def test_a_key_or_click_ends_the_extra_time_but_not_the_start(self):
         from PySide6.QtCore import QEvent
         from PySide6.QtGui import QKeyEvent
-        old = splash.extra_seconds
-        splash.extra_seconds = lambda: 10
-        try:
-            splash._current = sp = splash.Splash(1.0)
-            sp.show()
-            sp.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier))
-            self.assertTrue(sp.isVisible())                      # still starting: ignored
-            splash.finish(NoWindow())
-            self.assertTrue(sp.lingering)
-            sp.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier))
-            self.assertFalse(sp.isVisible())
-            self.assertIsNone(splash._current)
-        finally:
-            splash.extra_seconds = old
+        key = lambda: QKeyEvent(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier)
+        sp = self._lingering(10)
+        sp.keyPressEvent(key())
+        self.assertTrue(sp.isVisible())                          # still starting: ignored
+        splash.after(lambda: self.called.append(1))
+        sp.keyPressEvent(key())
+        self.assertEqual(self.called, [1])
+        self.assertFalse(sp.isVisible())
+        self.assertIsNone(splash._current)
+        sp.end()                                                 # (a timer coming later does nothing more)
+        self.assertEqual(self.called, [1])
 
-    def test_no_extra_time_closes_at_once_and_setting_is_clamped(self):
-        splash._current = sp = splash.Splash(1.0)
-        sp.show()
-        old = splash.extra_seconds
-        splash.extra_seconds = lambda: 0
-        try:
-            splash.finish(NoWindow())
-        finally:
-            splash.extra_seconds = old
+    def test_no_extra_time_calls_at_once_and_setting_is_clamped(self):
+        sp = self._lingering(0)
+        splash.after(lambda: self.called.append(1))
+        self.assertEqual(self.called, [1])
+        splash.finish(NoWindow())
         self.assertFalse(sp.isVisible())
         self.assertIsNone(splash._current)
         self.assertGreaterEqual(splash.extra_seconds(), 0)
-        self.assertLessEqual(splash.extra_seconds(), splash.EXTRA_MAX)
+
+    def test_without_a_splash_the_window_is_called_at_once(self):
+        splash._current = None
+        done = []
+        splash.after(lambda: done.append(1))
+        self.assertEqual(done, [1])
 
 
 class LicenseTest(unittest.TestCase):

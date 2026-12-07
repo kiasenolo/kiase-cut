@@ -1,8 +1,8 @@
 """工具 (the tool bar of the 製圖 layout): a narrow column of tool buttons beside the picture, as the retouching programs have - 選取,
 鋼筆, 文字, 形狀, 編輯遮罩, and the preview's 外框 / 畫布外 switches. The buttons are the window's own tools (the pen is the pen button of
 the preview, shown in both places and kept alike), so a key or a click anywhere does the same."""
-from PySide6.QtCore import QPointF, QSize, Qt
-from PySide6.QtGui import QPainter, QPolygonF
+from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPolygonF
 from PySide6.QtWidgets import QBoxLayout, QFrame, QMenu, QPushButton, QWidget
 
 from .. import assets
@@ -11,16 +11,35 @@ from . import icons
 
 
 class ShapeButton(QPushButton):
-    """The shape tool's button: it shows the shape that is chosen, with a small corner that says the right button has more."""
+    """The shape tool's button: just the chosen shape's icon, with a small corner that says there is more (a press dragged down, or the right
+    button, opens the choice of shapes)."""
+    menuRequested = Signal()
+    DRAG_PX = 8
+
+    def mousePressEvent(self, e):
+        self._press = e.position() if e.button() == Qt.LeftButton else None
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self._press is not None and e.position().y() - self._press.y() > self.DRAG_PX:
+            self._press = None
+            self.setDown(False)
+            self.menuRequested.emit()
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        self._press = None
+        super().mouseReleaseEvent(e)
 
     def paintEvent(self, e):
         super().paintEvent(e)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
-        p.setBrush(self.palette().buttonText())
+        p.setBrush(QColor(255, 255, 255, 190))
         r = self.rect()
-        p.drawPolygon(QPolygonF([QPointF(r.right() - 7, r.bottom() - 3), QPointF(r.right() - 3, r.bottom() - 3), QPointF(r.right() - 3, r.bottom() - 7)]))
+        p.drawPolygon(QPolygonF([QPointF(r.right() - 8, r.bottom() - 3), QPointF(r.right() - 3, r.bottom() - 3), QPointF(r.right() - 3, r.bottom() - 8)]))
 
 
 class ToolStrip(QWidget):
@@ -62,6 +81,7 @@ class ToolStrip(QWidget):
         shape.clicked.connect(self.shape)
         shape.setContextMenuPolicy(Qt.CustomContextMenu)
         shape.customContextMenuRequested.connect(self.shape_menu)
+        shape.menuRequested.connect(lambda: QTimer.singleShot(0, lambda: self.shape_menu(shape.rect().bottomLeft())))
         lay.addWidget(shape)
         self.buttons["shape"] = shape
         self.show_shape()
@@ -98,7 +118,7 @@ class ToolStrip(QWidget):
         a = assets.get("shape." + self.shape_key)
         b = self.buttons["shape"]
         b.setIcon(icons.icon("shape:" + self.shape_key))
-        b.setToolTip(tr("形狀工具：按一下，再在預覽上拖曳畫出「{name}」（Shift 正方形、Alt 從中心畫；只按不拖是預設大小）；右鍵選別的形狀").format(
+        b.setToolTip(tr("形狀工具：按一下，再在預覽上拖曳畫出「{name}」（Shift 正方形、Alt 從中心畫；只按不拖是預設大小）；右鍵或按住往下拖選別的形狀").format(
             name=tr(a.name, "asset")))
 
     def shape(self):

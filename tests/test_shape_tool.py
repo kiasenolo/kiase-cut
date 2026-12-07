@@ -101,6 +101,18 @@ class ShapeToolTests(unittest.TestCase):
         self.strip.buttons["shape"].click()                                      # (and a second click puts the tool away)
         self.assertIsNone(self.pv.shape_tool)
 
+    def test_a_press_dragged_down_opens_the_choice(self):
+        b = self.strip.buttons["shape"]
+        asked = []
+        b.menuRequested.connect(lambda: asked.append(1))
+        b.mousePressEvent(mouse(QMouseEvent.MouseButtonPress, QPointF(18, 10)))
+        b.mouseMoveEvent(mouse(QMouseEvent.MouseMove, QPointF(18, 14)))
+        self.assertEqual(asked, [])                                              # (a small move is still a click)
+        b.mouseMoveEvent(mouse(QMouseEvent.MouseMove, QPointF(18, 24)))
+        self.assertEqual(asked, [1])
+        b.mouseReleaseEvent(mouse(QMouseEvent.MouseButtonRelease, QPointF(18, 24)))
+        self.assertIsNone(self.pv.shape_tool)                                    # (the release is not a click: the tool stays off)
+
     def test_the_pen_and_the_shape_tool_take_turns(self):
         self.strip.buttons["shape"].click()
         self.assertTrue(self.pv.pen_begin())

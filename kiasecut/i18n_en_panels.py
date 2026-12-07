@@ -897,8 +897,8 @@ TEXTS = {
         "Make it a component: layers' text, colors, pictures and show switches can become parameters, which each clip using it sets in the properties",
     "layers|文字": "Text",
     "在最上面加一個文字圖層": "Add a text layer on top",
-    "形狀工具：按一下，再在預覽上拖曳畫出「{name}」（Shift 正方形、Alt 從中心畫；只按不拖是預設大小）；右鍵選別的形狀":
-        "Shape tool: click, then drag on the preview to draw \"{name}\" (Shift for a square, Alt from the centre; a click alone makes a default-sized one); right-click to choose another shape",
+    "形狀工具：按一下，再在預覽上拖曳畫出「{name}」（Shift 正方形、Alt 從中心畫；只按不拖是預設大小）；右鍵或按住往下拖選別的形狀":
+        "Shape tool: click, then drag on the preview to draw \"{name}\" (Shift for a square, Alt from the centre; a click alone makes a default-sized one); right-click, or press and drag down, to choose another shape",
     "文字：在最上面加一個文字圖層": "Text: add a text layer on top",
     "編輯遮罩（Shift+M）：在預覽上改選取片段的遮罩": "Edit mask (Shift+M): change the selected clip's mask on the preview",
     "選取（V）：在預覽上選取、移動、縮放、旋轉片段；結束鋼筆和遮罩編輯": "Select (V): pick, move, scale and rotate clips on the preview; ends the pen and mask editing",

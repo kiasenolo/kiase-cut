@@ -826,6 +826,7 @@ TEXTS = {
     "每條曲線拉到同樣高度；取消則共用一個數值軸": "Stretch every curve to the same height; off, they share one value axis",
     "只看有關鍵幀的": "Animated only",
     "分行": "Rows",
+    "緩動": "Easing",
     "自動貝茲": "Auto Bezier",
     "水平把手": "Flat handles",
     "每個參數一行、各有自己的軸（像 Premiere 的效果控制）；取消則全疊在一起": "One row per parameter, each with its own axis (as in Premiere's Effect Controls); off, the curves are laid over each other",

@@ -219,6 +219,30 @@ class NudgeTests(unittest.TestCase):
         self.cv.grab()
 
 
+class EaseTests(unittest.TestCase):
+    def test_menu_applies_the_easing_to_the_selected_segment(self):
+        from kiasecut.ui.curve_editor import EASES
+        ed = CurveEditor()
+        keys = [[0, 0.0, 0, 0, 0, 0], [S, 10.0, 0, 0, 0, 0]]
+        ed.canvas.set_curves([{"label": "a", "factor": 1.0, "static": 0.0, "keys": keys}], S, 30.0, 0)
+        ed.clip, ed.shown = {"id": "x"}, [("transform", "x")]
+        ed.canvas.sel = {(0, 0)}
+        got = []
+        ed.keysChanged.connect(lambda *a: got.append(a))
+        ed._set_bezier(EASES[1][1][2])                       # Quad in-out
+        self.assertTrue(got)
+        k = got[-1][1][0][2]
+        self.assertAlmostEqual(k[0][4], 0.45 * S)
+        self.assertAlmostEqual(k[1][2], -0.45 * S)
+
+    def test_every_easing_has_three_sides_and_an_icon(self):
+        from kiasecut.ui.curve_editor import EASES
+        ed = CurveEditor()
+        for _name, trio in EASES:
+            self.assertEqual(len(trio), 3)
+            self.assertFalse(ed.ease_icon(trio[0]).isNull())
+
+
 class EditorTests(unittest.TestCase):
     def test_buttons(self):
         ed = CurveEditor()

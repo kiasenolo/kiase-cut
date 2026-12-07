@@ -29,7 +29,7 @@ import copy
 import math
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QSplitter,
                                QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget)
 
@@ -51,6 +51,15 @@ CURVE_COLORS = ("#2fd6c8", "#ff9f43", "#c38bff", "#7bd65a", "#ff6b9a", "#f4d35e"
 PRESETS = (("線性", (0.0, 0.0, 1.0, 1.0)), ("緩入", (0.42, 0.0, 1.0, 1.0)), ("緩出", (0.0, 0.0, 0.58, 1.0)),
            ("緩入緩出", (0.42, 0.0, 0.58, 1.0)), ("回彈", (0.34, 1.56, 0.64, 1.0)))
 LANE_MIN = 96                     # least height (px) of one parameter's row in the split view (分行)
+EASES = (("Sine", ((0.12, 0, 0.39, 0), (0.61, 1, 0.88, 1), (0.37, 0, 0.63, 1))),
+         ("Quad", ((0.11, 0, 0.5, 0), (0.5, 1, 0.89, 1), (0.45, 0, 0.55, 1))),
+         ("Cubic", ((0.32, 0, 0.67, 0), (0.33, 1, 0.68, 1), (0.65, 0, 0.35, 1))),
+         ("Quart", ((0.5, 0, 0.75, 0), (0.25, 1, 0.5, 1), (0.76, 0, 0.24, 1))),
+         ("Quint", ((0.64, 0, 0.78, 0), (0.22, 1, 0.36, 1), (0.83, 0, 0.17, 1))),
+         ("Expo", ((0.7, 0, 0.84, 0), (0.16, 1, 0.3, 1), (0.87, 0, 0.13, 1))),
+         ("Circ", ((0.55, 0, 1, 0.45), (0, 0.55, 0.45, 1), (0.85, 0, 0.15, 1))),
+         ("Back", ((0.36, 0, 0.66, -0.56), (0.34, 1.56, 0.64, 1), (0.68, -0.6, 0.32, 1.6))))   # easings.net: in, out, in-out
+EASE_SIDES = (("緩入", 0), ("緩出", 1), ("緩入緩出", 2))
 MAX_HANDLES = 16                  # handles are drawn for at most this many selected keys
 
 
@@ -1189,6 +1198,10 @@ class CurveEditor(QWidget):
         mine.setMenu(QMenu(mine))
         mine.menu().aboutToShow.connect(lambda: self._fill_mine(mine.menu()))
         grid.addWidget(mine, 0, len(PRESETS))
+        eases = QPushButton(tr("緩動"))
+        eases.setMenu(QMenu(eases))
+        self._fill_eases(eases.menu())
+        grid.addWidget(eases, 0, len(PRESETS) + 1)
         form.addRow("", ToolbarScroll(grid))
         lay.addLayout(form)
         acts = QHBoxLayout()
@@ -1433,6 +1446,30 @@ class CurveEditor(QWidget):
             self.typing = False
 
     saved_curves = staticmethod(lambda: [])          # () -> [{name, value}] (toolsdata, set by the window)
+
+    @staticmethod
+    def ease_icon(spec, size=36):
+        pm = QPixmap(size, size)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        m = 5
+        w = size - 2 * m
+        path = QPainterPath(QPointF(m, m + w))
+        path.cubicTo(m + spec[0] * w, m + (1 - spec[1]) * w, m + spec[2] * w, m + (1 - spec[3]) * w, m + w, m)
+        p.setPen(QPen(QColor("#9a9aa0"), 1))
+        p.drawRect(QRectF(m, m, w, w))
+        p.setPen(QPen(QColor("#2fd6c8"), 2))
+        p.drawPath(path)
+        p.end()
+        return QIcon(pm)
+
+    def _fill_eases(self, menu):
+        """緩動: the easings of easings.net (Sine to Back) as in, out and in-out, each with a picture of its curve."""
+        for name, trio in EASES:
+            sub = menu.addMenu(name)
+            for side, n in EASE_SIDES:
+                sub.addAction(self.ease_icon(trio[n]), tr(side), lambda s=trio[n]: self._set_bezier(s))
 
     def _fill_mine(self, menu):
         menu.clear()

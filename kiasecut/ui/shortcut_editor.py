@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDia
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import keysets, shortcuts
-from ..i18n import tr
+from ..i18n import N_, tr
 from .keyboard_view import _FLAGS, MIME_PREFIX, KeyboardView
 
 MODIFIER_KEYS = (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr, Qt.Key_CapsLock,
@@ -91,8 +91,8 @@ class CommandTree(QTreeWidget):
         return mime
 
 
-SCOPES = (("main", "主視窗"), ("preview", "預覽"), ("timeline", "時間線"), ("node", "節點編輯器"),
-          ("curve", "曲線編輯器"), ("keysheet", "關鍵幀面板"))
+SCOPES = (("main", N_("主視窗")), ("preview", N_("預覽")), ("timeline", N_("時間線")), ("node", N_("節點編輯器")),
+          ("curve", N_("曲線編輯器")), ("keysheet", N_("關鍵幀面板")))
 
 
 class ShortcutEditor(QWidget):

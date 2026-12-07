@@ -1674,10 +1674,10 @@ class NodeEditor(QWidget):
                     target.addAction(tr(it[1]), lambda _=False, n=it[2]: ask(dict(n)))
                     entries.add(path, tr(it[1]), it[2], also=(zh, it[1]))
                 else:
-                    sub = target.addMenu(tr(it[1]))
+                    sub = target.addMenu(tr(it[1], "node"))             # (node|: 變形 here is Deform, not the Transform of the filters)
                     if top:
                         groups.append(sub.menuAction())
-                    fill(sub, it[2], (path + " ▸ " if path else "") + tr(it[1]), zh=(zh + " ▸ " if zh else "") + it[1])
+                    fill(sub, it[2], (path + " ▸ " if path else "") + tr(it[1], "node"), zh=(zh + " ▸ " if zh else "") + it[1])
                     if sub.isEmpty():                           # (nothing in it takes the link dropped)
                         sub.menuAction().setVisible(False)
         if ng.is_path_graph(self.graph):                  # (a 路徑效果: only the nodes that work on outlines)

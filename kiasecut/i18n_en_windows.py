@@ -464,7 +464,6 @@ TEXTS = {
     "會接成迴圈": "This would make a loop",
     "新增效果": "Add effect",
     "＋": "+",
-    "預覽畫面": "Preview",
     "拔掉接線": "Unplug wire",
     "接線": "Connect wire",
     "送出量": "Send level",

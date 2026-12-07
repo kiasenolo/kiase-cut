@@ -341,6 +341,18 @@ class PanelTests(unittest.TestCase):
         self.pn["keysheet"].stack.addWidget(tall)
         self.assertLess(self.pn["keysheet"].minimumSizeHint().height(), 200)
 
+    def test_the_group_title_stays_inside_a_group_whose_tabs_overflow(self):
+        ins = self.pn["inspector"]
+        self.win.resizeDocks([ins, self.pn["preview"]], [200, 1000], Qt.Horizontal)
+        QApplication.processEvents()
+        bar = next(b for b in self.win.findChildren(QTabBar) if b.metaObject().className() == "QMainWindowTabBar"
+                   and "屬性" in [b.tabText(i) for i in range(b.count())])
+        tb = bar.property("tabbuttons")
+        tb.place()
+        right = ins.mapTo(bar, ins.rect().topRight()).x()
+        self.assertLessEqual(tb.geometry().right(), right + 1)
+        self.assertTrue(tb.buttons["close"].isVisible())
+
     def test_a_node_panel_put_back_does_not_cover_the_timeline(self):
         tl = self.pn["timeline"]
         self.assertGreater(tl.x(), -100)

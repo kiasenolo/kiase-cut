@@ -128,8 +128,11 @@ class TabTitle(QWidget):
     def place(self):
         if not (shiboken6.isValid(self) and shiboken6.isValid(self.bar)):         # (Qt drops a tab bar when its tabs go)
             return
-        self.setGeometry(0, 0, self.bar.width(), self.HEIGHT)
         f = self.front()
+        wide = self.bar.width()
+        if f is not None and f.isVisible() and f.width() > 40:       # (the bar can be wider than the group when its tabs overflow: the buttons stay in view)
+            wide = min(wide, f.mapTo(self.bar, f.rect().topRight()).x() + 1)
+        self.setGeometry(0, 0, wide, self.HEIGHT)
         self.label.setText(f.windowTitle() if f is not None else "")
         self.raise_()
         self.show()

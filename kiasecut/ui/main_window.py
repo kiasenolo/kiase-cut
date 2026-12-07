@@ -1392,7 +1392,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.page_tabs)
         row.addSpacing(18)
         row.addWidget(self.layout_tabs)
-        plus = self.tool("plus", tr("把目前的排法存成新佈局（存在 KiaseCut/preset/layout）"), self.save_layout_as)
+        self.layout_plus = plus = self.tool("plus", tr("把目前的排法存成新佈局（存在 KiaseCut/preset/layout）"), self.save_layout_as)
         plus.setIconSize(QSize(14, 14))
         row.addWidget(plus)
         self.layout_corner = corner                      # (PySide would delete it with this function's locals)
@@ -6259,6 +6259,8 @@ class MainWindow(QMainWindow):
             self.page_tabs.setCurrentIndex(int(on))
             self.page_tabs.blockSignals(False)
         tl = self.timeline
+        self.layout_tabs.setVisible(not on)              # (the editor's layouts: the 聲音 page has its own panels, in 視窗)
+        self.layout_plus.setVisible(not on)
         if on:
             if getattr(self, "audio_page", None) is None:
                 self.audio_page = AudioPage(self)

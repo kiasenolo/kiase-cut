@@ -451,6 +451,9 @@ class Renderer:
         if node is None or nid in seen:
             return []
         seen += (nid,)
+        if node.get("type") == nodegraph.REROUTE:                                          # (a bend in a link: what goes in comes out)
+            back = next((l["from"] for l in graph["links"] if l["to"] == nid), None)
+            return self.vector_layers(e, graph, back, t, disp, fps, seen) if back else []
         if node.get("type") == nodegraph.INPUT and nodegraph.is_path_graph(e["graph"]):      # (a 路徑效果: the outline of the clip)
             return list(self.path_in or [])
         src = (e.get("sources") or {}).get(nid) or {}

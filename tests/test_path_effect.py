@@ -66,6 +66,14 @@ class PathEffectTests(unittest.TestCase):
         self.assertGreater(count(a, orange), 100)
         self.assertAlmostEqual(count(a, orange), count(b, orange), delta=count(b, orange) * 0.03)
 
+    def test_a_reroute_in_the_link_changes_nothing(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["r"] = {"type": "reroute", "x": 0, "y": 0}
+        g["links"] = [{"from": "input", "to": "r", "socket": "src"}, {"from": "r", "to": "output", "socket": "src"}]
+        img = render.Renderer().render(view, 0, 480, 270)
+        self.assertEqual(img.pixelColor(240, 135).name(), "#ff8800")
+
     def test_round_takes_the_corners_off(self):
         view, _ = build(self.scene, "round")
         plain, _ = build(self.scene)

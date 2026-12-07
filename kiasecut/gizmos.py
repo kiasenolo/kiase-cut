@@ -222,8 +222,10 @@ def points_handles(e, t, bw, bh):
                 outline = r.run_pathfx(before, outline, t, disp, 30)
         r.path_in = outline
     links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
-    layers = vector.add([r.vector_layers(eff, graph, links[s], t, disp, 30) for s in nodegraph.vecop_sockets(node) if s in links])
-    r.path_in = None
+    try:
+        layers = vector.add([r.vector_layers(eff, graph, links[s], t, disp, 30) for s in nodegraph.vecop_sockets(node) if s in links])
+    finally:
+        r.path_in = None                                        # (the renderer is shared: no clip's outline left in it)
     if not layers:
         return []
     pv = lambda name, d: r.pvalue(eff, graph, nid, t, disp, 30, name, d)

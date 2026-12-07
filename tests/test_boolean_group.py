@@ -90,6 +90,7 @@ class BooleanGroupTests(unittest.TestCase):
         self.assertTrue(project.boolean_operand(edit.find(p, "a")[1]))
         self.assertTrue(project.boolean_operand(g))
         self.assertFalse(project.boolean_operand(clip("pic", 0, S)))
+        self.assertFalse(project.boolean_operand({"type": "image", "asset": {"family": "particles"}}))     # (no outline: was drawn as a heart)
         with self.assertRaises(edit.EditError):
             edit.set_group_boolean(p, "a", "union")
 

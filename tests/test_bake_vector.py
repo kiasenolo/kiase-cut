@@ -109,6 +109,29 @@ class BakeTests(unittest.TestCase):
         win.do_undo()
         self.assertEqual(len(list(project.walk_clips(win.container()["tracks"]))), n)
 
+    def test_several_outlines_are_one_undo_step(self):
+        view, eff, node = build(self.scene, "array")                # (陣列: 5 copies, 5 outlines)
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1500, 950)
+        win.show()
+        p = project.new()
+        p["width"], p["height"] = 1920, 1080
+        p["tracks"] = view["tracks"]
+        p["compounds"] = view["compounds"]
+        win.set_project(project.link(p))
+        run_for(0.3)
+        win.timeline.selected_ids = {"top"}
+        win.node_clip = lambda: "top"
+        n = len(list(project.walk_clips(win.container()["tracks"])))
+        win.bake_vector_node(eff["id"], node)
+        run_for(0.3)
+        self.assertEqual(len(list(project.walk_clips(win.container()["tracks"]))), n + 5)
+        win.do_undo()
+        self.assertEqual(len(list(project.walk_clips(win.container()["tracks"]))), n)
+
     def test_a_drag_on_a_point_handle_is_one_edit_of_the_node(self):
         view, eff, node = build(self.scene, "movepoints")
         win = MainWindow()

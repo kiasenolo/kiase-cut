@@ -231,6 +231,11 @@ class MoreGeometryTests(unittest.TestCase):
         far = vector.scattered([square(100)], 50, seed=1, gap=40)[0].points
         self.assertLess(len(far), 50)
         self.assertTrue(all(((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** .5 >= 40 - 1e-6 for i, p in enumerate(far) for q in far[:i]))
+        import time
+        t0 = time.monotonic()                                                   # (no room for most of them: every try used to look at every point)
+        many = vector.scattered([square(1000)], 5000, seed=3, gap=12)[0].points
+        self.assertLess(time.monotonic() - t0, 5.0)
+        self.assertTrue(all(((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** .5 >= 12 - 1e-6 for i, p in enumerate(many[:300]) for q in many[:i]))
 
     def test_grid_points(self):
         g = vector.gridded([square(100)], 50, 50, inside=False)[0]
@@ -430,6 +435,8 @@ class MoreNodeTests(unittest.TestCase):
         self.assertEqual(len(r.vector_layers(eff, g, move, 0, d, 30)), round(expect))      # (the number is the number of copies)
         with self.assertRaises(edit.EditError):
             edit.connect_graph(p, "c1", eff["id"], meas, move, "v1")                       # (a number is no outline)
+        eff["params"][ng.param_key(mul, "value")] = 1000.0                             # (far more than 陣列's 1000 copies: kept to its range)
+        self.assertEqual(r.pvalue(eff, g, move, 0, d, 30, "count", 5), 1000.0)
 
     def test_measure_node_becomes_a_value_for_the_picture_graph(self):
         p = proj()

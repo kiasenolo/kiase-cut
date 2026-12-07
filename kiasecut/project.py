@@ -282,10 +282,13 @@ def is_group(c):
 GROUP_MATTE_DEFAULT = {"on": False, "show": False, "invert": False, "body": True}
 
 
+BOOLEAN_NOT = ("solid", "gradient", "empty", "grid", "particles")     # the built-in assets that have no outline (assets.outline_d)
+
+
 def boolean_operand(c):
     """Whether clip c can be combined by 路徑運算: a shape, a text, or a group that is a boolean itself."""
     fam = (c.get("asset") or {}).get("family")
-    return bool(fam and fam not in ("solid", "gradient", "empty", "grid")) or c.get("type") == "text" or \
+    return bool(fam and fam not in BOOLEAN_NOT) or c.get("type") == "text" or \
         (is_group(c) and bool((c.get("matte") or {}).get("boolean")))
 
 

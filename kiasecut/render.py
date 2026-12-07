@@ -368,8 +368,10 @@ class Renderer:
         if isinstance(default, (int, float)):
             link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
             v = self.number_of(e, graph, link["from"], t, disp, fps) if link else None
-            if v is not None:
-                return v
+            if v is not None:                            # (kept inside the parameter's own range: a 面積 into 陣列's 份數 asks for millions)
+                node = graph["nodes"].get(nid) or {}
+                q = next((q for q in nodegraph.vecop_def(node).params if q.name == name), None) if nodegraph.is_vecop(node) else None
+                return min(max(v, q.lo), q.hi) if q is not None and q.type in ("int", "float") else v
         return nodegraph.bound_value(e["params"], nodegraph.binds(e["graph"]), nid, name, default)
 
     def hearing(self, e, t, disp, fps, start=0):
@@ -1720,7 +1722,7 @@ def group_content(g, W, H):
             "anchor": project.group_anchor(g), "camera": g.get("camera"), "duration_us": (g.get("compound") or g)["duration_us"]}
 
 
-BOOLEAN_NOT = ("solid", "gradient", "empty", "grid")
+BOOLEAN_NOT = project.BOOLEAN_NOT
 
 
 def clip_outline(c, t, W, H, fps=30.0, depth=0):

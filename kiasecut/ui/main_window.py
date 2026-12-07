@@ -4219,13 +4219,21 @@ class MainWindow(QMainWindow):
 
     def add_path_clip(self, paths, label, color="#ffffff", remove=(), keep=None, blend=None, look=None):
         """A new 路徑 clip of paths (canvas px) at the playhead, where they are (remove: clips taken away in the same undo step)."""
+        self.add_path_clips([(paths, color, look)], label, remove, keep, blend)
+
+    def add_path_clips(self, items, label, remove=(), keep=None, blend=None):
+        """add_path_clip of every (paths, color, look) of items, in one undo step (the last one selected)."""
         if not self.ensure_project():
             return
-        params, (cx, cy) = assets.path_params(paths, color)
-        if look:                                         # (a vector layer's own paint)
-            params = assets.normalize(dict(params, **look))
-        path = self.store_asset(params)
-        if not path:
+        made = []
+        for paths, color, look in items:
+            params, centre = assets.path_params(paths, color)
+            if look:                                     # (a vector layer's own paint)
+                params = assets.normalize(dict(params, **look))
+            path = self.store_asset(params)
+            if path:
+                made.append((params, centre, path))
+        if not made:
             return
         level = self.container()
         W, H = level.get("width") or self.proj["width"], level.get("height") or self.proj["height"]
@@ -4234,16 +4242,17 @@ class MainWindow(QMainWindow):
         def fn(lvl):
             if remove:
                 edit.delete_many(lvl, list(remove))
-            c = library.place_item(lvl, assets.item(params, path), None, start)
-            c["asset"] = params
-            for k, v in (keep or {}).items():
-                c[k] = v
-            if blend and blend[0]:
-                c["blend"] = blend[0]
-            tf = c.setdefault("transform", {})
-            tf["x"], tf["y"] = round((cx - W / 2) / (W / 2), 5), round((H / 2 - cy) / (H / 2), 5)
-            if blend and blend[1] is not None:
-                tf["opacity"] = blend[1]
+            for params, (cx, cy), path in made:
+                c = library.place_item(lvl, assets.item(params, path), None, start)
+                c["asset"] = params
+                for k, v in (keep or {}).items():
+                    c[k] = copy.deepcopy(v)
+                if blend and blend[0]:
+                    c["blend"] = blend[0]
+                tf = c.setdefault("transform", {})
+                tf["x"], tf["y"] = round((cx - W / 2) / (W / 2), 5), round((H / 2 - cy) / (H / 2), 5)
+                if blend and blend[1] is not None:
+                    tf["opacity"] = blend[1]
             return c
         self.apply(label, fn, select=lambda c: c["id"])
 
@@ -5301,7 +5310,7 @@ class MainWindow(QMainWindow):
         self.timeline.update()
         return col
 
-    SHAPE_FAMILIES_NOT = ("solid", "gradient", "empty", "grid")
+    SHAPE_FAMILIES_NOT = project.BOOLEAN_NOT
 
     def _outline_of(self, box):
         """(QPainterPath in canvas px, colour #rrggbb[aa]) of a shape clip's or text clip's outline as drawn at the playhead, or None."""
@@ -8782,13 +8791,11 @@ class MainWindow(QMainWindow):
                 got = self._thumb_pool.submit(job).result()
         except Exception:
             got = []
-        done = 0
-        for lay, qpath in got:
-            paths = pentool.paths_of_qpath(qpath)
-            if paths:
-                self.add_path_clip(paths, tr("轉成路徑"), pentool.hex_of(lay.fill or lay.stroke), look=pentool.look_of(lay))
-                done += 1
-        if not done:
+        items = [(paths, pentool.hex_of(lay.fill or lay.stroke), pentool.look_of(lay)) for lay, qpath in got
+                 if (paths := pentool.paths_of_qpath(qpath))]
+        if items:                                        # (all of them one undo step)
+            self.add_path_clips(items, tr("轉成路徑"))
+        else:
             self.statusBar().showMessage(tr("轉成路徑片段：這個節點現在沒有東西"), 4000)
 
     def on_node_add_exposed(self, eid, kind):

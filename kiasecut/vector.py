@@ -689,12 +689,19 @@ def scattered(layers, count, seed=0, size=12.0, gap=0.0):
         if box.width() <= 0 or box.height() <= 0 or not count:
             continue
         rnd = random.Random(int(seed))
-        marks, tries = [], 0
+        marks, tries, cells = [], 0, {}                  # (cells: the points by a grid of gap-sized squares, so a try looks at its 9 squares, not at every point)
+        cell = lambda v: int(math.floor(v / gap)) if gap > 0 else 0
         while len(marks) < count and tries < count * 60:
             tries += 1
             x, y = box.left() + rnd.random() * box.width(), box.top() + rnd.random() * box.height()
-            if lay.path.contains(QPointF(x, y)) and all((x - a) ** 2 + (y - b) ** 2 >= gap * gap for a, b, *_ in marks):
-                marks.append((x, y, 0.0, len(marks) / max(count - 1, 1)))
+            if not lay.path.contains(QPointF(x, y)):
+                continue
+            cx, cy = cell(x), cell(y)
+            if gap > 0 and any((x - a) ** 2 + (y - b) ** 2 < gap * gap
+                               for i in (-1, 0, 1) for j in (-1, 0, 1) for a, b in cells.get((cx + i, cy + j), ())):
+                continue
+            cells.setdefault((cx, cy), []).append((x, y))
+            marks.append((x, y, 0.0, len(marks) / max(count - 1, 1)))
         if marks:
             path = QPainterPath()
             path.setFillRule(Qt.WindingFill)

@@ -14,6 +14,7 @@ QUESTIONS = {                                    # key: what it asks, as the set
     "collect_media": N_("把專案資料夾外的素材複製進 Media"),
     "delete_compound": N_("刪除複合片段（和使用它的片段）"),
     "delete_vfx_node": N_("刪除 VFX Node（使用它的片段保留各自的副本）"),
+    "delete_vfx_folder": N_("刪除 VFX Node 的資料夾（裡面的項目移到上一層）"),
     "unmake_component": N_("轉回複合片段時清掉片段自己設定的參數"),
     "delete_param": N_("刪除元件參數時清掉片段自己設定的值"),
     "delete_tracks": N_("刪除有片段的軌道"),

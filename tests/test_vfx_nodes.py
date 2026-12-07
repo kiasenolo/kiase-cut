@@ -99,10 +99,10 @@ class VfxPanels(unittest.TestCase):
         p, h, vid, a, b = two_uses()
         panel = VfxNodePanel()
         panel.set_project(p, project.vfx_uses(p))
-        self.assertEqual([panel.list.item(i).text() for i in range(panel.list.count())], ["光暈  ×2"])
+        self.assertEqual([panel.list.topLevelItem(i).text(0) for i in range(panel.list.topLevelItemCount())], ["光暈  ×2"])
         got = []
         panel.applyRequested.connect(got.append)
-        panel.list.setCurrentRow(0)
+        panel.list.setCurrentItem(panel.list.topLevelItem(0))
         next(b for b in panel.findChildren(QPushButton) if b.text() == "套用到選取的片段").click()
         self.assertEqual(got, [vid])
 
@@ -127,6 +127,54 @@ class VfxPanels(unittest.TestCase):
         self.assertEqual(got[-1], (["c1"], "vn1"))
         sub.actions()[0].trigger()
         self.assertEqual(got[-1], (["c1"], ""))
+
+
+class VfxFolders(unittest.TestCase):
+    def test_folders_hold_vfx_nodes_and_go_back_up_when_deleted(self):
+        p = proj()
+        h = edit.History(p)
+        a = h.do("a", edit.new_vfx_node, "甲")
+        b = h.do("b", edit.new_vfx_node, "乙")
+        f = h.do("f", edit.add_vfx_folder, "光")
+        g = h.do("g", edit.add_vfx_folder, "內", f)
+        h.do("in", edit.move_to_vfx_folder, a, g)
+        h.do("in2", edit.move_to_vfx_folder, b, f)
+        self.assertEqual(p["vfx_nodes"][a]["folder"], g)
+        with self.assertRaises(edit.EditError):
+            edit.move_to_vfx_folder(p, f, g)                         # (a folder not into its own inside)
+        dup = h.do("dup", edit.duplicate_vfx_node, b)
+        self.assertEqual(p["vfx_nodes"][dup]["folder"], f)
+        h.do("del", edit.delete_vfx_folder, f)
+        self.assertEqual(p["vfx_nodes"][b].get("folder"), None)
+        self.assertEqual(p["vfx_folders"], [{"id": g, "name": "內", "parent": None}])
+        self.assertEqual(p["vfx_nodes"][a]["folder"], g)
+        h.undo()
+        self.assertEqual(p["vfx_nodes"][b]["folder"], f)
+        self.assertEqual(json.loads(json.dumps(p))["vfx_folders"][0]["id"], f)      # (saved with the project)
+
+    def test_the_list_shows_folders_first_and_keeps_them_open(self):
+        p = proj()
+        a = edit.new_vfx_node(p, "甲")
+        b = edit.new_vfx_node(p, "乙")
+        f = edit.add_vfx_folder(p, "光")
+        edit.move_to_vfx_folder(p, a, f)
+        p["vfx_nodes"][b]["folder"] = "gone"                        # (a folder that is not there: the top)
+        panel = VfxNodePanel()
+        panel.set_project(p, project.vfx_uses(p))
+        top = [panel.list.topLevelItem(i).text(0) for i in range(panel.list.topLevelItemCount())]
+        self.assertEqual(top, ["📁 光", "乙  ×0"])
+        folder = panel.list.topLevelItem(0)
+        self.assertEqual(folder.child(0).text(0), "甲  ×0")
+        folder.setExpanded(True)
+        panel.set_project(p, project.vfx_uses(p))                    # (made again after an edit)
+        self.assertTrue(panel.list.topLevelItem(0).isExpanded())
+        panel.list.setCurrentItem(panel.list.topLevelItem(0))
+        self.assertIsNone(panel.current())                           # (a folder is not a VFX Node)
+        moved = []
+        panel.moveRequested.connect(lambda i, to: moved.append((i, to)))
+        panel.list.moved.emit(b, f)
+        self.assertEqual(moved, [(b, f)])
+        self.assertEqual(panel.list.folder_at(panel.list.visualItemRect(panel.list.topLevelItem(0).child(0)).center()), f)
 
 
 if __name__ == "__main__":

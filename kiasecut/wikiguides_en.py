@@ -35,7 +35,7 @@ Here is what each part does, to give you the whole picture first; the details ar
 <li><b>Still clip</b>: a picture made in an editor by stacking layers, as in Photoshop.</li>
 <li><b>Component</b>: a compound with parameters (a title, transition or subtitle bar) that you fill in each time you use it.</li>
 <li><b>Effect</b>: processing applied to a clip, such as blur or grading. Each effect is really a small GPU program (a filter); a <b>node effect</b> is one built from nodes.</li>
-<li><b>VFX Node</b>: one node effect shared by several clips.</li>
+<li><b>VFX Node</b>: one node effect shared by several clips. The project's VFX Node list can have folders (right-click ▸ New folder; drag into one, or right-click ▸ Move to folder).</li>
 </ul>
 <h3>Where to start</h3>
 <ul>

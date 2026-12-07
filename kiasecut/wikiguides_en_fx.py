@@ -197,7 +197,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <h3>1. Add a node effect</h3>
 <ol>
 <li>Select the clip on the timeline.</li>
-<li>Effects panel ▸ Add effect ▸ <b>Node effect (built in the node editor)</b>. If the project already has VFX Nodes, the menu lists them first, and you can also choose "New" for an empty one.</li>
+<li>Effects panel ▸ Add effect ▸ <b>Node effect (built in the node editor)</b>. If the project already has VFX Nodes, the menu has "New VFX Node" (an empty one) at the top, and the existing VFX Nodes below a separator.</li>
 <li>Open the Nodes panel (it is in the Window menu; by default it is beside the timeline). You will see Input wired straight to Output.</li>
 </ol>
 <h3>2. Add a blur</h3>

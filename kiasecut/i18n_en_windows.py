@@ -1382,4 +1382,7 @@ TEXTS = {
     "name|新專案": "New project",
     "name|時間線": "Timeline",
     "我的效果": "My effect",
+    "刪除 VFX Node 的資料夾（裡面的項目移到上一層）": "Delete a VFX Node folder (what it holds moves up)",
+    "刪除資料夾「{name}」？\n裡面的項目會移到上一層。": "Delete the folder \"{name}\"?\nWhat is inside moves up one level.",
+    "資料夾：把 VFX Node 拖進來整理；按兩下展開": "Folder: drag VFX Nodes in to keep them tidy; double-click to open",
 }

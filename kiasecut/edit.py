@@ -3144,7 +3144,82 @@ def delete_vfx_node(proj, vid):
 
 def duplicate_vfx_node(proj, vid):
     m = _vfx(proj, vid)
-    return new_vfx_node(proj, tr("{name} 副本").format(name=m["name"]), copy.deepcopy(m["graph"]), copy.deepcopy(m.get("sources") or {}), m.get("params"))
+    new = new_vfx_node(proj, tr("{name} 副本").format(name=m["name"]), copy.deepcopy(m["graph"]), copy.deepcopy(m.get("sources") or {}), m.get("params"))
+    if m.get("folder"):
+        proj["vfx_nodes"][new]["folder"] = m["folder"]                  # (the copy sits next to the original)
+    return new
+
+
+# -- the VFX Node list's folders (proj["vfx_folders"]: [{id, name, parent}]; a VFX Node's "folder" is a folder id) ------------
+def vfx_folder(proj, folder_id):
+    for f in proj.get("vfx_folders") or []:
+        if f["id"] == folder_id:
+            return f
+    raise EditError("folder not found")
+
+
+def vfx_folder_below(proj, folder_id):
+    """Folder ids inside folder_id, itself included."""
+    out, todo = set(), [folder_id]
+    while todo:
+        f = todo.pop()
+        out.add(f)
+        todo += [g["id"] for g in proj.get("vfx_folders") or [] if g.get("parent") == f]
+    return out
+
+
+def add_vfx_folder(proj, name, parent=None):
+    """A new folder in the VFX Node list (inside folder `parent`, else at the top). Returns its id."""
+    if parent:
+        vfx_folder(proj, parent)
+    ids = {f["id"] for f in proj.get("vfx_folders") or []}
+    n = 1
+    while f"vf{n}" in ids:
+        n += 1
+    proj.setdefault("vfx_folders", []).append(
+        {"id": f"vf{n}", "name": str(name).strip() or tr("新資料夾"), "parent": parent or None})
+    return f"vf{n}"
+
+
+def rename_vfx_folder(proj, folder_id, name):
+    name = str(name).strip()
+    if not name:
+        raise EditError("name is empty")
+    vfx_folder(proj, folder_id)["name"] = name
+
+
+def move_to_vfx_folder(proj, ident, folder_id=None):
+    """VFX Node (or folder) `ident` into folder `folder_id` (None: the top of the list)."""
+    if folder_id:
+        vfx_folder(proj, folder_id)
+    if ident.startswith("vf"):
+        if folder_id and folder_id in vfx_folder_below(proj, ident):
+            raise EditError("a folder cannot go into itself")
+        vfx_folder(proj, ident)["parent"] = folder_id or None
+    else:
+        m = _vfx(proj, ident)
+        if folder_id:
+            m["folder"] = folder_id
+        else:
+            m.pop("folder", None)
+
+
+def delete_vfx_folder(proj, folder_id):
+    """The folder goes; what it holds moves up into its own folder."""
+    f = vfx_folder(proj, folder_id)
+    up = f.get("parent")
+    for g in proj["vfx_folders"]:
+        if g.get("parent") == folder_id:
+            g["parent"] = up
+    for m in (proj.get("vfx_nodes") or {}).values():
+        if m.get("folder") == folder_id:
+            if up:
+                m["folder"] = up
+            else:
+                m.pop("folder", None)
+    proj["vfx_folders"] = [g for g in proj["vfx_folders"] if g["id"] != folder_id]
+    if not proj["vfx_folders"]:
+        proj.pop("vfx_folders")
 
 
 def edit_exposed_param(proj, clip_id, effect_id, name, fields):

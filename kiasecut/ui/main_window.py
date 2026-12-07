@@ -397,6 +397,10 @@ class MainWindow(QMainWindow):
         self.vfxnodes.deleteRequested.connect(self.delete_vfx)
         self.vfxnodes.libraryRequested.connect(self.save_vfx_to_library)
         self.vfxnodes.importRequested.connect(self.import_vfx_from_library)
+        self.vfxnodes.newFolderRequested.connect(self.new_vfx_folder)
+        self.vfxnodes.moveRequested.connect(lambda ident, to: self.apply_root("移到資料夾", edit.move_to_vfx_folder, ident, to))
+        self.vfxnodes.folderRenameRequested.connect(self.rename_vfx_folder)
+        self.vfxnodes.folderDeleteRequested.connect(self.delete_vfx_folder)
         self.compounds = CompoundPanel()
         self.compounds.showRequested.connect(self.show_compound)
         self.compounds.openRequested.connect(self.open_compound_path)
@@ -8097,6 +8101,24 @@ class MainWindow(QMainWindow):
         name, ok = QInputDialog.getText(self, tr("重新命名 VFX Node"), tr("名稱"), text=m["name"])
         if ok and name.strip():
             self.apply_root("重新命名 VFX Node", edit.rename_vfx_node, vid, name)
+
+    def new_vfx_folder(self, parent):
+        if not self.proj:
+            return
+        name, ok = QInputDialog.getText(self, tr("新資料夾"), tr("名稱"), text=tr("新資料夾"))
+        if ok:
+            self.apply_root("新資料夾", edit.add_vfx_folder, name, parent)
+
+    def rename_vfx_folder(self, fid):
+        name, ok = inplace.ask_name(self, edit.vfx_folder(self.proj, fid)["name"])
+        if ok:
+            self.apply_root("重新命名資料夾", edit.rename_vfx_folder, fid, name)
+
+    def delete_vfx_folder(self, fid):
+        f = edit.vfx_folder(self.proj, fid)
+        if questions.question(self, "delete_vfx_folder", tr("刪除資料夾"),
+                              tr("刪除資料夾「{name}」？\n裡面的項目會移到上一層。").format(name=f["name"])):
+            self.apply_root("刪除資料夾", edit.delete_vfx_folder, fid)
 
     def delete_vfx(self, vid):
         n = len(project.vfx_uses(self.proj).get(vid) or ())

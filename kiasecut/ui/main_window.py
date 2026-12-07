@@ -1161,6 +1161,7 @@ class MainWindow(QMainWindow):
                 self.preview.set_gizmo(*self.node_gizmo)
             else:
                 self.preview.set_gizmo(ef.gizmo_edit if pn.is_active("effects") else None)
+            nd.view.viewport().update()                 # (the handles over the node editor's backdrop are its foreground: it repaints only what changed)
             self._matte_preview_changed()
             self._update_matte_region()
         self.node_gizmo = None          # (effect id, node id) of the filter node selected in the node editor that has handles (gizmos.py)
@@ -9057,9 +9058,8 @@ class MainWindow(QMainWindow):
         if cid and nid:
             c = edit.find(self.container(), cid)[1]
             e = next((x for x in c.get("effects") or [] if x["id"] == eid), None)
-            if e is not None and nid in (e.get("sources") or {}) and not (
-                    nodegraph.is_path_graph(e.get("graph")) and e["graph"]["nodes"].get(nid, {}).get("kind") == nodegraph.VECTOR):
-                want = (eid, nid)                              # (a 路徑效果's path nodes work on the clip's outline: nothing to place)
+            if e is not None and nid in (e.get("sources") or {}) and e["graph"]["nodes"].get(nid, {}).get("kind") != nodegraph.VECTOR:
+                want = (eid, nid)                              # (a path node draws over the whole clip: nothing to place)
             if e is not None and gizmos.node_effect(e, nid, c) is not None:
                 self.node_gizmo = (eid, nid)
             else:

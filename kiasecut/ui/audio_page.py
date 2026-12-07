@@ -10,6 +10,7 @@ It lies over the editor's panels (they stay as they were underneath) and borrows
 timeline while it is open. What it edits goes through the editor's undo history
 (soundedit.py); a value being dragged is heard at once and written when it is let go.
 """
+import json
 import math
 import os
 
@@ -21,7 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSizePolicy, QSlider, QSplitter,
                                QToolButton, QVBoxLayout, QWidget)
 
-from .. import theme
+from .. import layouts, theme
 from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, soundnumbers, userlib
 from ..i18n import N_, tr
 from . import icons, inplace, linkmark, look, sound_follow
@@ -29,6 +30,7 @@ from .mixer_routing import BAND, Cables, Knob
 from .sound_node_editor import SoundNodeEditor
 from .sound_visuals import BAND_COLORS, Dynamics, Response, Spectrum
 from .inspector import SpinBox
+from .docks import H, V, Group, Panels, Spec, Split
 from .effects_panel import Grip
 from .menukeys import Menu
 from .screentick import ScreenTimer
@@ -846,7 +848,7 @@ class Strip(QFrame):
         self.name.setToolTip(name)
         self.show_selected()
         chain = holder.get("sound_effects") or []
-        shown = self.page.nodes.eid if self.page.target == self.target and not self.page.nodes.isHidden() else None
+        shown = self.page.nodes.eid if self.page.target == self.target and self.page.graph_shown else None
         shape = (shown, tuple((e["id"], e.get("effect"), e.get("enabled", True)) for e in chain))
         if shape != self.shape:
             self.shape = shape
@@ -921,7 +923,7 @@ class Strip(QFrame):
             b = SlotButton(soundfx.short_title(e), mime)         # (a short English name: the slot is narrow)
             b.setToolTip(effect_title(e))
             b.setFocusPolicy(Qt.NoFocus)
-            picked = page.target == self.target and page.nodes.eid == eid and not page.nodes.isHidden()
+            picked = page.target == self.target and page.nodes.eid == eid and page.graph_shown
             b.setStyleSheet(theme.sheet("QPushButton { padding: 1px 2px; background: @raised; text-align: left; %s%s}"
                                         % ("" if on else "color: @text_faint; ",
                                            "border: 1px solid #ffffff; " if picked else "")))
@@ -990,6 +992,19 @@ class SmallPreview(QWidget):
 
 
 # -- the page -----------------------------------------------------------------------------------------
+def _arrange_audio(_ident):
+    """The 聲音 page's panels: the timeline and, beside it, the picture over the chain; the mixer and the spectrum below. The node
+    graph is opened (beside the chain, below it) when a graph is."""
+    top = Split(H, [Group(["timeline"]), Split(V, [Group(["picture"]), Group(["chain"])], [190, 520])], [900, 420])
+    return Split(V, [top, Split(H, [Group(["mixer"]), Group(["spectrum"])], [1100, 260])], [460, 400]), ("nodes",)
+
+
+AUDIO = Spec(("timeline", "picture", "chain", "nodes", "mixer", "spectrum"),
+             {"timeline": N_("時間線"), "picture": N_("預覽"), "chain": N_("效果"), "nodes": N_("節點圖"),
+              "mixer": N_("混音台"), "spectrum": N_("頻譜")},
+             {"nodes": N_("沒有開著的節點圖")}, (), (), _arrange_audio, beside={"nodes": ("chain", "bottom")})
+
+
 class AudioPage(QWidget):
     GRAPH_CHAIN = 120                           # the chain's height beside an opened graph
 
@@ -1037,38 +1052,15 @@ class AudioPage(QWidget):
         row.addWidget(self.preview_btn)
         lay.addWidget(bar)
 
-        self.vsplit = QSplitter(Qt.Vertical)
-        self.vsplit.setChildrenCollapsible(False)
-        self.hsplit = QSplitter(Qt.Horizontal)
-        self.hsplit.setChildrenCollapsible(False)
         slot = QWidget()
         self.timeline_slot = QVBoxLayout(slot)          # (the editor's timeline, while the page is open)
         self.timeline_slot.setContentsMargins(0, 0, 0, 0)
-        self.hsplit.addWidget(slot)
-        self.right = QSplitter(Qt.Vertical)
         self.picture = SmallPreview()
         self.picture.shape_changed.connect(win.sync_picture_size)
-        self.picture.setVisible(self.preview_btn.isChecked())
-        self.right.addWidget(self.picture)
         self.chain = ChainPanel(self)
-        self.right.addWidget(self.chain)
-        self.nodes = SoundNodeEditor(self)              # a 聲音節點效果 opened (below the chain, or over the page)
-        self.nodes.hide()
-        self.right.addWidget(self.nodes)
-        self.enlarged = False
-        self.detached = False                           # the node graph in a window of its own
-        self._window_box = None
+        self.nodes = SoundNodeEditor(self)              # a 聲音節點效果 opened: a panel of its own, put where the user wants
+        self.graph_shown = False                        # a graph is opened in it
         self.probe = None                       # (target, effect id, node id, output) heard alone: 試聽
-        self._short = None                              # vsplit's sizes before a graph took the mixer's height
-        self._narrow = None                             # hsplit's sizes before a graph widened the right side
-        self.right.setStretchFactor(0, 0)
-        self.right.setStretchFactor(1, 1)
-        self.right.setSizes([190, 520])
-        self.right.setMinimumWidth(300)
-        self.hsplit.addWidget(self.right)
-        self.hsplit.setStretchFactor(0, 1)
-        self.hsplit.setSizes([900, 420])
-        self.vsplit.addWidget(self.hsplit)
 
         self.mixer_box = mixer = QWidget()
         row = QHBoxLayout(mixer)
@@ -1092,25 +1084,21 @@ class AudioPage(QWidget):
         bar_.rangeChanged.connect(lambda *_a: QTimer.singleShot(0, self._level_master))
         mixer.setMinimumHeight(370)
         mixer.setMinimumWidth(320)
-        self.mixsplit = QSplitter(Qt.Horizontal)        # the mixer | the output's spectrum: as wide as it is dragged
-        self.mixsplit.setChildrenCollapsible(False)
-        self.mixsplit.addWidget(mixer)
         self.spectrum = Spectrum()
-        self.mixsplit.addWidget(self.spectrum)
-        self.mixsplit.setStretchFactor(0, 1)            # (a wider window: the mixer takes it)
-        self.mixsplit.setStretchFactor(1, 0)
-        self.mixsplit.setSizes([1100, 260])
-        self.vsplit.addWidget(self.mixsplit)
-        self.vsplit.setStretchFactor(0, 1)
-        self.vsplit.setSizes([460, 400])
-        lay.addWidget(self.vsplit, 1)
+        self.panels = Panels(self, {"timeline": slot, "picture": self.picture, "chain": self.chain, "nodes": self.nodes,
+                                    "mixer": mixer, "spectrum": self.spectrum}, AUDIO, host=lay)   # (the same panels as the editor's: tabs, windows, drag)
+        self.panels.arrange("audio")
+        saved = win.settings().value("audio/panels")
+        if saved:
+            try:
+                self.panels.restore(*layouts.unpack(json.loads(saved)))
+            except (ValueError, TypeError):
+                pass
+        if not self.preview_btn.isChecked():
+            self.panels.close("picture")
+        self.panels.close("nodes")                      # (open while a graph is)
+        self.panels.changed.connect(self._panels_moved)
         self.setStyleSheet(theme.sheet("QWidget#audiopage { background: @chrome; }"))
-        for key, split in (("audio/vsplit", self.vsplit), ("audio/hsplit", self.hsplit), ("audio/right", self.right),
-                           ("audio/mixsplit", self.mixsplit)):
-            state = win.settings().value(key)
-            if state is not None:
-                split.restoreState(state)
-            split.splitterMoved.connect(lambda *_a, k=key, sp=split: win.settings().setValue(k, sp.saveState()))
 
         self.tick = ScreenTimer(self)                   # (at the screen's rate while playing: update_meters)
         self.tick.tick.connect(self.update_meters)
@@ -1147,8 +1135,6 @@ class AudioPage(QWidget):
     def eventFilter(self, obj, e):
         if obj is self.win and e.type() == QEvent.Resize and self.isVisible():
             self.place()
-            if self.enlarged:
-                QTimer.singleShot(0, self._cover)
         return False
 
     def open(self):
@@ -1161,11 +1147,13 @@ class AudioPage(QWidget):
         if clip is not None and soundedit.sounding(clip):
             self.target, self.picked = ("clip", clip["id"]), []
         self.tick.set_live(bool(getattr(self.win, "playing", False)))
+        for w in self.panels.windows.values():          # (panels floated out of the page come back with it)
+            w.show()
         self.refresh()
 
     def close_page(self):
-        if self.detached:
-            self.detach_graph()
+        for w in self.panels.windows.values():
+            w.hide()
         self.set_probe(None)
         self.tick.stop()
         self.hide()
@@ -1372,27 +1360,18 @@ class AudioPage(QWidget):
     def open_graph(self, effect_id):
         # (what it shows first: a refresh arriving while it is laid out must find it set)
         self.nodes.target, self.nodes.eid = self.target, effect_id
-        if self.nodes.isHidden():
-            self._narrow = self.hsplit.sizes()
-            total = sum(self._narrow)
-            self.hsplit.setSizes([total * 2 // 5, total - total * 2 // 5])
-            self.nodes.show()
-            self._short = self.vsplit.sizes()               # (the mixer gives way: the graph needs height)
-            total = sum(self._short)
-            low = self.mixsplit.minimumSizeHint().height()
-            self.vsplit.setSizes([max(self._short[0], total - low), min(self._short[1], low)])
-            tall = max(1, self.right.height())
-            picture = 110 if self.picture.isVisibleTo(self) else 0
-            chain = min(self.GRAPH_CHAIN, (tall - picture) // 3)       # (a graph's chain is one line)
-            self.right.setSizes([picture, chain, tall - picture - chain])
+        if not self.graph_shown:
+            self.graph_shown = True
+            self.panels.show("nodes")                       # (a closed one opens below the chain, or where it was)
         self.nodes.eid = None
         self.nodes.open(self.target, effect_id)
+        self._graph_buttons()
         QTimer.singleShot(0, lambda: self.nodes.eid == effect_id and effect_id not in self.nodes.views
                           and self.nodes.view.show_all())           # (once it is laid out)
 
     def probe_for_view(self):
         """(effect id, node id, output) heard alone from its chain while the node graph shows it, else None."""
-        if self.probe is None or self.nodes.isHidden() or self.nodes.target != self.probe[0] or self.nodes.eid != self.probe[1]:
+        if self.probe is None or (not self.graph_shown) or self.nodes.target != self.probe[0] or self.nodes.eid != self.probe[1]:
             return None
         return self.probe[1:]
 
@@ -1407,65 +1386,63 @@ class AudioPage(QWidget):
             self.win.push_view()
 
     def close_graph(self):
-        if self.nodes.isHidden():
+        if not self.graph_shown:
             return
         self.set_probe(None)
-        if self.detached:
-            self.detach_graph()
-        if self.enlarged:
-            self.enlarge_graph()
+        self.panels.restore_fullscreen()
         self.nodes.keep_view()
         self.nodes.eid = self.nodes.target = None
-        self.nodes.hide()
-        if self._narrow:
-            self.hsplit.setSizes(self._narrow)
-        if self._short:
-            self.vsplit.setSizes(self._short)
-            self._short = None
+        self.graph_shown = False
+        self.panels.close("nodes")
 
-    def _cover(self):
-        top = self.nodes_top()
-        self.nodes.setGeometry(0, top, self.width(), self.height() - top)
+    @property
+    def enlarged(self):
+        """The node graph over the whole page."""
+        return self.panels._maximized is not None and self.panels._maximized[0] == "nodes"
 
-    def nodes_top(self):
-        return self.vsplit.y()
+    @property
+    def detached(self):
+        """The node graph in a window of its own."""
+        g = self.panels.layout.group_of("nodes")
+        return g is not None and self.panels.layout.float_of(g) is not None
 
     def detach_graph(self):
         """The node graph in a window of its own (it can go to another screen), and back into the page."""
-        nodes = self.nodes
-        if self.enlarged:
-            self.enlarge_graph()
-        self.detached = not self.detached
+        self.panels.restore_fullscreen()
+        g = self.panels.layout.group_of("nodes")
+        if g is None:
+            return
         if self.detached:
-            nodes.setParent(None)
-            nodes.setWindowFlags(Qt.Window)
-            nodes.setWindowTitle(tr("聲音節點效果"))
-            nodes.resize(*(self._window_box or (1000, 650)))
-            nodes.show()
-            nodes.raise_()
-            nodes.activateWindow()
+            self.panels.dock_back(g)
         else:
-            self._window_box = (nodes.width(), nodes.height())
-            nodes.setWindowFlags(Qt.Widget)
-            self.right.addWidget(nodes)
-            nodes.show()
-        nodes.big_btn.setEnabled(not self.detached)
-        nodes.away_btn.setText(tr("併回") if self.detached else tr("分離", "sound"))
-        self.win.sync_picture_size()
+            self.panels.float_dock(self.panels["nodes"])
 
     def enlarge_graph(self):
         """The node graph over the whole page (below the transport), and back."""
-        self.enlarged = not self.enlarged
-        if self.enlarged:
-            self.nodes.setParent(self)
-            self._cover()
-            self.nodes.show()
-            self.nodes.raise_()
-        else:
-            self.right.addWidget(self.nodes)
-            self.nodes.show()
-        self.nodes.big_btn.setText(tr("縮回") if self.enlarged else tr("放大", "sound"))
-        self.win.sync_picture_size()                        # (the graph over the page hides the picture)
+        self.panels.toggle_fullscreen("nodes")
+
+    def _graph_buttons(self):
+        nodes = self.nodes
+        nodes.big_btn.setText(tr("縮回") if self.enlarged else tr("放大", "sound"))
+        nodes.big_btn.setEnabled(not self.detached)
+        nodes.away_btn.setText(tr("併回") if self.detached else tr("分離", "sound"))
+        nodes.away_btn.setEnabled(not self.enlarged)
+
+    def _panels_moved(self):
+        """A panel was moved, shown, closed or floated: what is saved, the buttons that say so, the picture's size."""
+        self._graph_buttons()
+        shown = self.panels.layout.group_of("picture") is not None
+        if shown != self.preview_btn.isChecked() and not self.panels.restoring:
+            self.preview_btn.blockSignals(True)
+            self.preview_btn.setChecked(shown)
+            self.preview_btn.blockSignals(False)
+            self.win.settings().setValue("audio/preview", "true" if shown else "false")
+        if self.graph_shown and self.panels.layout.group_of("nodes") is None and self.panels._maximized is None \
+                and not self.panels.restoring:
+            self.close_graph()                              # (its panel closed by its X: the graph is shut)
+        if not self.panels.restoring:
+            self.win.settings().setValue("audio/panels", json.dumps(layouts.pack(self.panels.state(), self.panels.closed())))
+        self.win.sync_picture_size()
 
     def clip_selected(self, clip):
         if not self.isVisible():
@@ -1634,7 +1611,7 @@ class AudioPage(QWidget):
         self.wires.raise_()
         QTimer.singleShot(0, self.wires.update_if_changed)    # (once the strips are where they will be)
         self.chain.refresh()
-        if not self.nodes.isHidden() and (self.nodes.target != self.target or not self.nodes.refresh()):
+        if self.graph_shown and (self.nodes.target != self.target or not self.nodes.refresh()):
             self.close_graph()
         self.show_time()
 
@@ -1677,7 +1654,10 @@ class AudioPage(QWidget):
         self.play_btn.setIcon(icons.icon("pause" if playing else "play"))
 
     def show_preview(self, on):
-        self.picture.setVisible(on)
+        if on:
+            self.panels.show("picture")
+        else:
+            self.panels.close("picture")
         self.win.settings().setValue("audio/preview", "true" if on else "false")
         if on and self.win.proj:
             self.win.seek(self.win.pos)
@@ -1701,7 +1681,7 @@ class AudioPage(QWidget):
         self.show_time()
         if img is not None and self.wants_picture():
             self.picture.show_image(img)
-        if not self.nodes.isHidden() and self._graph_moves():
+        if self.graph_shown and self._graph_moves():
             self.nodes.refresh()
         if self.target:
             level = self.level()
@@ -1737,14 +1717,14 @@ class AudioPage(QWidget):
                     left, right = left * mixer.master, right * mixer.master
                 strip.bars.feed(left, right)
             strip.bars.fall()
-        if playing and not self.nodes.isHidden():
+        if playing and self.graph_shown:
             self.nodes.show_heard()                         # (電平 → 數值: what they read, between pictures too)
         n = Spectrum.N
         quiet = np.zeros(n, np.float32)
         self.spectrum.feed(engine.output_before(sample + n // 2, n) * mixer.master
                            if engine is not None and playing else quiet)
         drawn = self.chain.drawn()
-        if not self.nodes.isHidden():
+        if self.graph_shown:
             drawn.update(self.nodes.drawn())
         if engine is not None:
             engine.watched = frozenset(i for i, w in drawn.items() if not isinstance(w, Dynamics))     # (what the next blocks keep)

@@ -41,6 +41,40 @@ NOTES = {"compounds": N_("這個專案沒有複合片段"),
          "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段"), "keysheet": N_("選取一個片段")}
 FAMILIES = (LEFT, SIDE, WITH_TIMELINE + ("timeline",))
 SASH = 6
+
+
+class Spec:
+    """Which panels a set of them (Panels) has, what they are called, which ones the one in use can be, which tabs a closed one
+    comes back into, and how the built-in arrangement puts them. The main window's is MAIN, the 聲音 page's is in audio_page.py."""
+
+    def __init__(self, order, titles, notes=None, used=(), families=(), arrange=None, beside=None, active=None):
+        self.order, self.titles, self.notes = tuple(order), titles, notes or {}
+        self.used, self.families, self.beside = tuple(used), tuple(families), beside or {}
+        self.arrange = arrange                  # arrange(ident) -> (root node, keys closed)
+        self.active = active
+
+    def family(self, key):
+        """The panels of the kind of `key` (those whose tabs it joins when it comes back), in order."""
+        for f in self.families:
+            if key in f:
+                return [k for k in f if k != key]
+        return []
+
+
+def _arrange_main(ident):
+    if ident == "design":                     # as in a drawing program: a big canvas
+        closed = ("curves", "beats", "subtitles")
+        side = Group([k for k in SIDE if k not in closed], "inspector")
+        left = Split(V, [Group(["assets", "library", "vfx"], "assets"), Group(["compounds"])], [430, 260])
+        root = Split(V, [Split(H, [left, Group(["preview"]), side], [290, 1000, 360]),
+                         Group(["timeline", *WITH_TIMELINE], "timeline")], [720, 220])
+    else:                                     # 一般剪片: the panels around the preview, the timeline below
+        closed = ()
+        root = Split(V, [Split(H, [Group(list(LEFT), "library"), Group(["preview"]), Group(list(SIDE), "inspector")], [360, 840, 420]),
+                         Group(["timeline", *WITH_TIMELINE], "timeline")], [560, 360])
+    return root, closed
+
+
 MIME = "application/x-kiasecut-panels"     # what Qt's drag of panels out of a floating window carries (their keys)
 
 
@@ -56,22 +90,25 @@ def family(key):
     return []
 
 
+MAIN = Spec(ORDER, TITLES, NOTES, USED, FAMILIES, _arrange_main, active="inspector")
+
+
 class Dock(QWidget):
     """One panel: its widget, and the page that says why it has nothing to show."""
     visibilityChanged = Signal(bool)
 
-    def __init__(self, key, widget, parent=None):
+    def __init__(self, key, widget, parent=None, spec=MAIN):
         super().__init__(parent)
-        self.key = key
+        self.key, self.spec = key, spec
         self.setObjectName("dock_" + key)
-        self.setWindowTitle(tr(TITLES[key], "tab"))       # (its tab's words: seven share the side; 視窗's menu says them whole)
+        self.setWindowTitle(tr(spec.titles[key], "tab"))       # (its tab's words: seven share the side; 視窗's menu says them whole)
         self.user_closed = False             # closed on purpose
         self.panels = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.stack = QStackedWidget()
         self.stack.addWidget(widget)
-        note = QLabel(tr(NOTES.get(key, "")))
+        note = QLabel(tr(spec.notes.get(key, "")))
         note.setAlignment(Qt.AlignCenter)
         note.setObjectName("viewer")
         self.stack.addWidget(note)
@@ -83,7 +120,7 @@ class Dock(QWidget):
         return self.stack.widget(0)
 
     def full_title(self):
-        return tr(TITLES[self.key])
+        return tr(self.spec.titles[self.key])
 
     def isFloating(self):
         g = self.panels.layout.group_of(self.key) if self.panels is not None else None
@@ -591,12 +628,14 @@ class Panels(QObject):
     changed = Signal()                        # a panel shown, hidden, moved, floated
     maximizedChanged = Signal(str, bool)      # a panel temporarily shown full screen
 
-    def __init__(self, win, widgets):
+    def __init__(self, win, widgets, spec=MAIN, host=None):
+        """win: the widget the panels lie in (the main window; the 聲音 page), host: the layout the panels' container goes in
+        (the main window's central widget when None)."""
         super().__init__(win)
-        self.win = win
+        self.win, self.spec = win, spec
         self.restoring = False
         self._maximized = None                # (key, the layout to come back to, the panels closed then)
-        self.active = "inspector"
+        self.active = spec.active
         self.layout = Layout()
         self.hints = {}                       # panel -> a panel it was beside when it was closed
         self.windows = {}                     # dockmodel.Float -> FloatWindow
@@ -610,11 +649,14 @@ class Panels(QObject):
         self.holder.hide()
         self.container = QWidget()
         QVBoxLayout(self.container).setContentsMargins(0, 0, 0, 0)
-        win.setCentralWidget(self.container)
+        if host is None:
+            win.setCentralWidget(self.container)
+        else:
+            host.addWidget(self.container)
         self.root_widget = None
         self.docks = {}
-        for key in ORDER:
-            d = Dock(key, widgets[key], self.holder)
+        for key in spec.order:
+            d = Dock(key, widgets[key], self.holder, spec)
             d.panels = self
             d.visibilityChanged.connect(lambda on, k=key: self._visibility(k, on))
             self.docks[key] = d
@@ -629,9 +671,9 @@ class Panels(QObject):
         if self.restoring:
             return
         self.changed.emit()
-        if on and key in USED and self.tabbed(key):
+        if on and key in self.spec.used and self.tabbed(key):
             self.set_active(key)
-        elif key in USED:
+        elif key in self.spec.used:
             self.activeChanged.emit(self.active)        # (it may have gone away)
 
     def current_changed(self, key):
@@ -656,7 +698,7 @@ class Panels(QObject):
             w = obj
             while w is not None and not isinstance(w, Dock):
                 w = w.parentWidget()
-            if w is not None and w.key in USED and w.key != self.active and w in self.docks.values():
+            if w is not None and w.key in self.spec.used and w.key != self.active and w in self.docks.values():
                 self.set_active(w.key)
         return False
 
@@ -797,13 +839,19 @@ class Panels(QObject):
                 if gw.window_ is not None and raise_:
                     gw.window_.show()
                     gw.window_.raise_()
-        if key in USED:
+        if key in self.spec.used:
             self.set_active(key)
         self.changed.emit()
 
     def _reopen(self, key):
         """A closed panel back: in the tabs of the one it was beside, else of its kind, else at the window's edge."""
-        near = [self.hints.get(key)] + family(key)
+        if key in self.spec.beside and self.hints.get(key) is None:          # (a panel with a place of its own to open in)
+            other, zone = self.spec.beside[key]
+            g = self.layout.group_of(other)
+            if g is not None:
+                self.layout.put([key], g, zone)
+                return
+        near = [self.hints.get(key)] + self.spec.family(key)
         target = next((g for k in near if k and (g := self.layout.group_of(k)) is not None), None)
         if target is not None:
             target.panels.append(key)
@@ -841,7 +889,7 @@ class Panels(QObject):
         self.rebuild()
 
     def dock_back(self, group):
-        self.layout.dock_back(group, family(group.front_first()[0]))
+        self.layout.dock_back(group, self.spec.family(group.front_first()[0]))
         self.rebuild()
         self.activeChanged.emit(self.active)
 
@@ -890,7 +938,7 @@ class Panels(QObject):
         for k in keys:
             self.docks[k].user_closed = False
         self.rebuild()
-        if keys[0] in USED:
+        if keys[0] in self.spec.used:
             self.set_active(keys[0])
 
     def end_drag(self, *_a):
@@ -1042,23 +1090,14 @@ class Panels(QObject):
 
     def arrange(self, ident):
         """Put the panels as the built-in layout ident (layouts.BUILTIN) has them."""
-        if ident == "design":                     # as in a drawing program: a big canvas
-            closed = ("curves", "beats", "subtitles")
-            side = Group([k for k in SIDE if k not in closed], "inspector")
-            left = Split(V, [Group(["assets", "library", "vfx"], "assets"), Group(["compounds"])], [430, 260])
-            root = Split(V, [Split(H, [left, Group(["preview"]), side], [290, 1000, 360]),
-                             Group(["timeline", *WITH_TIMELINE], "timeline")], [720, 220])
-        else:                                     # 一般剪片: the panels around the preview, the timeline below
-            closed = ()
-            root = Split(V, [Split(H, [Group(list(LEFT), "library"), Group(["preview"]), Group(list(SIDE), "inspector")], [360, 840, 420]),
-                             Group(["timeline", *WITH_TIMELINE], "timeline")], [560, 360])
+        root, closed = self.spec.arrange(ident)
         self._maximized = None
         self.layout = Layout(root)
         for k, d in self.docks.items():
             d.user_closed = k in closed
         self.hints = {}
         self.rebuild()
-        self.active = "inspector"
+        self.active = self.spec.active
         self.activeChanged.emit(self.active)
 
     def restore(self, state, closed):
@@ -1080,6 +1119,6 @@ class Panels(QObject):
             if not d.user_closed and lay.group_of(k) is None:       # a panel the layout was saved without: in its kind's tabs
                 self._reopen(k)
         self.rebuild()
-        self.active = "inspector"
+        self.active = self.spec.active
         self.activeChanged.emit(self.active)
         return True

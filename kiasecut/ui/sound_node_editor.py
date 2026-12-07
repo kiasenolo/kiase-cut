@@ -1059,13 +1059,6 @@ class SoundNodeEditor(QWidget):
         lay.addWidget(bar)
         lay.addWidget(self.view, 1)
 
-    def closeEvent(self, e):
-        if self.page.detached:                              # (closing its window puts it back in the page)
-            e.ignore()
-            self.page.detach_graph()
-            return
-        super().closeEvent(e)
-
     # -- what is shown -----------------------------------------------------------------------------------
     def open(self, target, effect_id):
         self.keep_view()

@@ -44,21 +44,24 @@ class SpaceTests(unittest.TestCase):
         run_for(0.4)
         page = win.audio_page
         page.select(("track", "t0"))
-        before = page.vsplit.sizes()
+        self.assertFalse(page.graph_shown)
+        self.assertIsNone(page.panels.layout.group_of("nodes"))        # (no graph: no panel for it)
         page.add_effect("graph", ("track", "t0"))
         run_for(0.4)
-        after = page.vsplit.sizes()
-        self.assertGreaterEqual(after[0], before[0])
-        self.assertLessEqual(page.right.sizes()[1], page.GRAPH_CHAIN)
+        self.assertTrue(page.graph_shown)
+        self.assertIsNotNone(page.panels.layout.group_of("nodes"))
+        self.assertTrue(page.nodes.isVisible())
         view = page.nodes.view
         view.setFocus()
         for kind in (QEvent.KeyPress, QEvent.KeyRelease):
             APP.sendEvent(view, QKeyEvent(kind, Qt.Key_Space, Qt.ControlModifier))
         self.assertTrue(page.enlarged)
         page.enlarge_graph()
+        self.assertFalse(page.enlarged)
         page.close_graph()
         run_for(0.2)
-        self.assertEqual(page.vsplit.sizes(), before)
+        self.assertIsNone(page.panels.layout.group_of("nodes"))
+        self.assertFalse(page.nodes.isVisible())
 
 
 class AddTests(unittest.TestCase):
@@ -173,17 +176,19 @@ class AddTests(unittest.TestCase):
     def test_the_graph_detaches_to_a_window_and_back(self):
         page, ed = self.page, self.ed
         page.detach_graph()
+        run_for(0.2)
         self.assertTrue(page.detached)
-        self.assertTrue(ed.isWindow() and ed.isVisible())
+        self.assertTrue(ed.window() is not self.win and ed.isVisible())     # (a window of the panels' own, as the editor's)
         self.assertFalse(ed.big_btn.isEnabled())
-        ed.close()                                          # (the window's close puts it back)
+        page.detach_graph()
+        run_for(0.2)
         self.assertFalse(page.detached)
-        self.assertFalse(ed.isWindow())
-        self.assertTrue(ed.isVisible())
+        self.assertTrue(ed.window() is self.win and ed.isVisible())
         page.detach_graph()
         page.close_graph()                                  # (closing the graph from a window too)
+        run_for(0.2)
         self.assertFalse(page.detached)
-        self.assertTrue(ed.isHidden())
+        self.assertFalse(page.graph_shown)
 
     def test_the_wheel_zoom_follows_the_inertia_settings(self):
         from kiasecut.ui import inertia

@@ -600,11 +600,9 @@ class DropOverlay(QWidget):
         accent = QGuiApplication.palette().highlight().color()
         lit = self.lit()
         if lit is not None:
-            fill = QColor(accent)
-            fill.setAlpha(90)
-            p.setPen(QPen(accent, 2))
-            p.setBrush(fill)
-            p.drawRect(lit.adjusted(1, 1, -1, -1))
+            p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))               # (the look of a selection box: a dashed white edge, a faint white fill)
+            p.setBrush(QColor(255, 255, 255, 35))
+            p.drawRect(lit.adjusted(0, 0, -1, -1))
         buttons = [("edge-" + s, r) for s, r in self.edges().items()]
         if self.target is not None:
             buttons += [(z, r) for z, r in self.cross(self.rects[self.target]).items() if z == "center" or not self.center_only]

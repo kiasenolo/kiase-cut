@@ -873,7 +873,8 @@ class Panels(QObject):
                     self.win.tabifyDockWidget(group[0], d)
             for d, on in shown.items():
                 d.setVisible(on or d is front)
-            front.raise_()
+            if anchor is None or front.key not in WITH_TIMELINE:     # (the timeline stays the one in front of its tabs)
+                front.raise_()
         finally:
             self.restoring = False
         self.refresh_titles()

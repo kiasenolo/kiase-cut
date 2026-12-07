@@ -318,6 +318,15 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(ins.isFloating() or pv.isFloating())
         self.assertLess(ins.x(), lib.x())
 
+    def test_a_node_panel_put_back_does_not_cover_the_timeline(self):
+        tl = self.pn["timeline"]
+        self.assertGreater(tl.x(), -100)
+        self.pn["nodes"].setFloating(True)
+        self.pn["nodes"].setFloating(False)
+        QApplication.processEvents()
+        self.assertGreater(tl.x(), -100)                                 # (still the tab in front)
+        self.assertIn(self.pn["nodes"], self.win.tabifiedDockWidgets(tl))
+
     def test_floating_panes_are_part_of_a_saved_layout_and_a_pane_resizes_by_its_edges(self):
         d = self.pn["curves"]
         d.setFloating(True)

@@ -258,6 +258,38 @@ class GroupLayerTests(unittest.TestCase):
         MainWindow.toggle_group_matte(win, [self.g["id"]])
         self.assertFalse(edit.find(self.p, self.g["id"])[1]["matte"]["on"])
 
+    def test_menu_has_path_operations(self):
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QMenu
+        from kiasecut.ui import layers
+        from kiasecut.ui.layers import LayerPanel
+        from kiasecut.ui.main_window import MainWindow
+        panel = LayerPanel()
+        panel.set_layers(self.p, set(), None)
+        panel.list.selectAll()
+        got, shown = [], []
+        panel.actionRequested.connect(got.append)
+        real = layers.Menu
+
+        def Menu(parent=None):
+            m = real(parent)
+            m.exec = lambda where=None: shown.append(m)
+            return m
+        layers.Menu = Menu
+        try:
+            panel._menu(None)
+        finally:
+            layers.Menu = real
+        sub = next(a.menu() for a in shown[0].actions() if a.menu() and a.text() == "路徑運算")
+        self.assertEqual(len(sub.actions()), 4)
+        sub.actions()[1].trigger()
+        self.assertEqual(got, ["bool:subtract"])
+        calls = []
+        win = SimpleNamespace(container=lambda *_: self.p, timeline=SimpleNamespace(selected_ids=set()),
+                              path_boolean=lambda op, name: calls.append((op, name)))
+        MainWindow.layer_action(win, "bool:subtract")
+        self.assertEqual(calls, [("subtract", "差集")])
+
     def test_thumbnail(self):
         from types import SimpleNamespace
         from kiasecut import assets

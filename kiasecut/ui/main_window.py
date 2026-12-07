@@ -4873,6 +4873,9 @@ class MainWindow(QMainWindow):
                if c["id"] in self.timeline.selected_ids]
         if action.startswith("into:"):
             self.move_into_group(ids, action[5:])
+        elif action.startswith("bool:"):
+            op = action[5:]
+            self.path_boolean(op, next(n for n, o in pentool.OPS if o == op))
         elif action == "text":
             self.do_text()
         elif action == "delete":

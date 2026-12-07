@@ -1,0 +1,857 @@
+"""Running a graph: checks, thumbnails, the 32-bit decision, the pool, the cache and the evaluator (nodegraph, see __init__)."""
+import copy
+import hashlib
+import math
+import re
+
+from .. import assets, curves, dashes, dynamic, fuse, fx, gpusync, sysmem
+from ..i18n import tr
+from .graph import *
+from .graph import _MISSING, _bare, _copyable, _measured
+
+
+def check(graph):
+    """A message when the graph cannot run (no output, a loop, a missing filter), else None."""
+    nodes = graph.get("nodes") or {}
+    if sum(n["type"] == OUTPUT for n in nodes.values()) != 1:
+        return tr("節點圖要有一個輸出節點")
+    if has_loop(flatten(graph)):
+        return tr("節點連成了迴圈")
+    for n in nodes.values():
+        if n["type"] == FILTER:
+            d = fx.for_node(n)
+            if d.error:
+                return tr("{name}：{error}").format(name=d.name, error=d.error)
+    return None
+
+
+def source_nodes(graph):
+    """{node id: kind} of the graph's picture / video / compound / track nodes."""
+    return {i: n.get("kind") for i, n in graph["nodes"].items() if n["type"] == SOURCE}
+
+
+
+
+def _centre(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors):
+    """The colour (R, G, B) a picture (node f[0]'s output f[1]) has at the middle. Worked out small (a number does not care how big
+    its picture is)."""
+    import numpy as np
+    g = {"nodes": {**graph["nodes"], "\0control": {"type": VIEWER}},
+         "links": [l for l in graph["links"] if graph["nodes"][l["to"]]["type"] != VIEWER] +
+                  [{"from": f[0], "to": "\0control", "socket": "src", **({"out": f[1]} if f[1] else {})}]}
+    tex, owner = evaluate(eng, g, params, src_tex, 4, 4, alloc, free, t=t, duration=duration, fps=fps, unit=unit, picture=picture,
+                          errors=errors, viewer=True)
+    if tex is None:
+        return 0.0, 0.0, 0.0
+    a = np.frombuffer(gpusync.read(tex), np.float16 if tex.dtype == "f2" else np.float32 if tex.dtype == "f4" else np.uint8).reshape(
+        tex.size[1], tex.size[0], 4).astype(np.float64)
+    if tex.dtype == "f1":
+        a /= 255.0
+    if owner is not None:
+        free(owner)
+    return tuple(float(x) for x in a[tex.size[1] // 2, tex.size[0] // 2, :3])
+
+
+def _control(*args):
+    """The value a picture says for a tick or a menu: its brightness at the middle (as a number node's picture is a float). True when
+    above 0.5; a menu takes the number as the index of its choice."""
+    r, g, b = _centre(*args)
+    return float(0.2126 * r + 0.7152 * g + 0.0722 * b)
+
+
+def read_rgba8(tex):
+    """The picture of a node texture as 8-bit RGBA rows (floats - what nodes draw into - are clamped to 0 - 1)."""
+    import numpy as np
+    w, h = tex.size
+    if tex.dtype == "f1":
+        return np.frombuffer(gpusync.read(tex), np.uint8).reshape(h, w, 4)
+    a = np.frombuffer(gpusync.read(tex), np.float16 if tex.dtype == "f2" else np.float32).reshape(h, w, 4)
+    return (np.clip(a, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+
+
+def small_rgba8(tex, size=96):
+    """(width, height, 8-bit RGBA rows as bytes) of a node texture shrunk to about size px wide. The card shrinks it (a
+    mip level: an average, so nothing is skipped over) and only that is read back - not a whole picture a few times
+    the size of the screen (floats are clamped to 0 - 1)."""
+    import numpy as np
+    w, h = tex.size
+    level = max(0, int(math.log2(max(1.0, w / size))))
+    if level:
+        tex.build_mipmaps(0, level)
+    lw, lh = max(1, w >> level), max(1, h >> level)
+    raw = gpusync.read(tex, level=level)
+    if tex.dtype == "f1":
+        arr = np.frombuffer(raw, np.uint8).reshape(lh, lw, 4)
+    else:
+        a = np.frombuffer(raw, np.float16 if tex.dtype == "f2" else np.float32).reshape(lh, lw, 4)
+        arr = (np.clip(a, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+    return lw, lh, arr.tobytes()
+
+
+def thumb_tap(store, size=96, memo=None):
+    """A tap for evaluate that keeps a small RGBA (premultiplied) copy of every node's picture in store:
+    {node id: {output: (width, height, bytes)}}. memo ({(node id, output): (signature, copy)}, the caller's, kept between
+    frames): a picture whose signature (what evaluate knows it depends on) is the one of the last copy is not read again."""
+    def tap(nid, out, tex, sig=None):
+        if memo is not None and sig is not None:
+            got = memo.get((nid, out))
+            if got is not None and got[0] == sig:
+                store.setdefault(nid, {})[out] = got[1]
+                return
+        small = store.setdefault(nid, {})[out] = small_rgba8(tex, size)
+        if memo is not None and sig is not None:
+            memo[(nid, out)] = (sig, small)
+    return tap
+
+
+# -- which nodes are drawn into 32-bit floats ---------------------------------------------------------------------
+# Pictures go between nodes as 16-bit floats, which are enough for colours and not for numbers: past 1024 they cannot hold 1500.5, a
+# frame 5001 comes out 5000, nothing goes past 65504. All of them in 32 bits was too slow (an Iris Xe: 6 blurs 25 -> 44 ms at 1080p),
+# so only what carries numbers is: a chain of numbers alone (constants, times, maths on them), and whatever comes of coordinates, times,
+# sizes or big constants, through the nodes that calculate or pass on - a picture filter (a blur, a glare) is as it was.
+WIDE = sysmem.scaled("f4", "f2")                            # (not on a tablet: not every one samples 32-bit floats smoothly, and they are twice the memory)
+BIG_NUMBER = 256                                            # (past it 16-bit floats are a quarter apart or more)
+NUMBER_NODES = ("value", "integer", "vector", "integer_vector")                                  # (builtin:nodes/...) a number given by hand
+MEASURE_NODES = ("coordinate", "time", "image_info")                                             # numbers that get big, or need their fraction
+TOOL_NODES = ("math", "vector_math", "map_range", "clamp", "float_curve", "vector_curves", "mix", "combine", "combine_xyz",
+              "separate_xyz", "separate_color", "vector_rotate", "rgb_to_bw", "switch", "index_switch", "menu_switch",
+              "flip", "crop", "rotate", "transform")        # nodes whose result is as big as what they are given
+FACTOR_PARAMS = ("fac",)                                    # (how much of which: it does not make the result big)
+
+
+def wide_nodes(order, nodes, feed, values):
+    """The ids of the nodes of `order` (each after the ones that feed it) whose pictures are drawn into 32-bit floats. values(nid, d):
+    the numbers filter node nid (filter d) has now."""
+    numbers, big, wide = set(), set(), set()     # (numbers alone; carrying big or fine numbers; either)
+    into = {}
+    for (to, sock), f in feed.items():
+        into.setdefault(to, []).append((sock, f[0]))
+    for n in order:
+        node = nodes[n]
+        kind = node["type"]
+        if kind == REROUTE or (kind == FILTER and node.get("mute")):
+            kin = [f for sock, f in into.get(n, ()) if sock == "src"]
+            for group in (numbers, big):
+                if kin and kin[0] in group:
+                    group.add(n)
+        elif kind == FILTER:
+            d = fx.for_node(node)
+            ref = node.get("ref", "")
+            name = ref.rpartition("/")[2] if ref.startswith("builtin:nodes/") else None
+            if d.error or name is None:
+                continue
+            if name in MEASURE_NODES:
+                numbers.add(n)
+                big.add(n)
+            elif name in NUMBER_NODES or name in TOOL_NODES:
+                carried = [f for sock, f in into.get(n, ()) if not (sock.startswith(PARAM) and sock[len(PARAM):] in FACTOR_PARAMS)]
+                if all(f in numbers for f in carried):
+                    numbers.add(n)
+                got = values(n, d)
+                if any(f in big for f in carried) or any(_largest(got[p.name]) > BIG_NUMBER for p in d.params
+                                                         if p.type in ("float", "int", "vec2", "vec3") and p.name not in FACTOR_PARAMS):
+                    big.add(n)
+        if n in numbers or n in big:
+            wide.add(n)
+    return wide
+
+
+def _largest(v):
+    return max(map(abs, v)) if isinstance(v, (list, tuple)) else abs(v)
+
+
+# -- running it -----------------------------------------------------------------------------------
+class Pool:
+    """Textures to draw nodes into, for callers that have no layer pool of their own (alloc / free as
+    glrender.GL.layer / release)."""
+
+    class Item:
+        def __init__(self, eng, w, h, dtype="f2"):
+            self.w, self.h, self.dtype = w, h, dtype
+            self.bytes = w * h * (16 if dtype == "f4" else 8)
+            self.tex = eng.ctx.texture((w, h), 4, dtype=dtype)       # (floats: a node can give more than 1 or less than 0; see WIDE)
+            self.tex.filter = (eng.mgl.LINEAR, eng.mgl.LINEAR)
+            self.tex.repeat_x = self.tex.repeat_y = False
+            self.fbo = eng.ctx.framebuffer(color_attachments=[self.tex])
+
+    def __init__(self, eng):
+        self.eng, self.spare = eng, []
+
+    def alloc(self, w, h, dtype="f2"):
+        for i, it in enumerate(self.spare):
+            if (it.w, it.h, it.dtype) == (w, h, dtype):
+                it = self.spare.pop(i)
+                break
+        else:
+            it = Pool.Item(self.eng, w, h, dtype)
+        it.fbo.clear(0.0, 0.0, 0.0, 0.0)
+        return it
+
+    def free(self, it):
+        self.spare.append(it)
+
+    def close(self):
+        for it in self.spare:
+            it.fbo.release()
+            it.tex.release()
+        self.spare = []
+
+
+def viewed(graph):
+    """(node id, output) the graph's last 預覽 node takes its picture from, or None."""
+    nodes = graph.get("nodes") or {}
+    found = None
+    for vid, n in nodes.items():
+        if n["type"] == VIEWER:
+            for l in graph.get("links") or []:
+                if l["to"] == vid and l["socket"] == "src" and l["from"] in nodes and not gives_params(nodes[l["from"]], l.get("out")) \
+                        and nodes[l["from"]]["type"] not in WORDS:
+                    found = (l["from"], l.get("out") or "")
+    return found
+
+
+_SRC_WORDS = re.compile(r"\b(src|original|has_src|source|original_|src_px)\b")
+_TIME_WORDS = re.compile(r"\b(time|progress|frame|frame_phase)\b")
+HEAVY = 1200                                                # (a filter with more code than this - comments aside - or more passes is worth keeping)
+
+
+def traits(d):
+    """(reads the picture it is given, changes with the time, costs enough to keep its picture) of filter d, from its code
+    (its comments left out): what decides whether a node's picture can be reused (see Cache)."""
+    got = getattr(d, "_traits", None)
+    if got is None:
+        code = re.sub(r"//[^\n]*", "", d.code)
+        got = d._traits = (bool(_SRC_WORDS.search(code)), bool(_TIME_WORDS.search(code)), d.passes > 1 or len(code) > HEAVY)
+    return got
+
+
+def _frozen(v):
+    if isinstance(v, dict):
+        return tuple(sorted((k, _frozen(x)) for k, x in v.items()))
+    if isinstance(v, (list, tuple)):
+        return tuple(_frozen(x) for x in v)
+    return v.tobytes() if hasattr(v, "tobytes") else v
+
+
+def _digest(*parts):
+    return hashlib.blake2b(repr(_frozen(parts)).encode("utf-8", "replace"), digest_size=16).digest()
+
+
+class Cache:
+    """The pictures of the costly nodes of node effects (Cache.get / put: key (effect, node, output)), kept from one
+    evaluation to the next while nothing they depend on changes (their settings, the pictures that go into them, the
+    size, the time when the filter reads it) - as Blender's compositor keeps what is slow to make between its runs.
+    A picture is the cache's, not the pool's, until it is dropped: when the effect no longer draws it (sweep), or for
+    room (the ones longest unused go first, never one used by the evaluation going on) - limit bytes of them at most."""
+
+    def __init__(self, limit=384 << 20, keep=240):
+        self.limit, self.keep, self.bytes, self.serial, self.age, self.free = limit, keep, 0, 0, 0, None
+        self.items = {}                          # key -> [signature, item, the serial of the evaluation that used it last, the frame that did]; least recently used first
+
+    @staticmethod
+    def size(item):
+        return getattr(item, "bytes", item.w * item.h * 8)
+
+    def frame(self):
+        """A picture is being drawn: what none of the last `keep` frames used (an effect that was deleted, a place on the
+        timeline the playhead has left) goes."""
+        self.age += 1
+        for k in [k for k, e in self.items.items() if self.age - e[3] > self.keep]:
+            self._drop(k)
+
+    def begin(self, free):
+        """A new evaluation (free(item) gives a picture back)."""
+        self.serial += 1
+        self.free = free
+
+    def get(self, key, sig):
+        e = self.items.pop(key, None)
+        if e is None:
+            return None
+        self.items[key] = e                      # (most recently used last)
+        if e[0] != sig:
+            return None
+        e[2], e[3] = self.serial, self.age
+        return e[1]
+
+    def put(self, key, sig, item):
+        """True when the cache took item: it is the cache's from now on (nothing else gives it back)."""
+        size = self.size(item)
+        old = self.items.pop(key, None)
+        if old is not None:
+            self.bytes -= self.size(old[1])
+            self.free(old[1])
+        if size > self.limit:
+            return False
+        while self.bytes + size > self.limit:
+            victim = next((k for k, e in self.items.items() if e[2] < self.serial), None)
+            if victim is None:
+                return False
+            self._drop(victim)
+        self.items[key] = [sig, item, self.serial, self.age]
+        self.bytes += size
+        return True
+
+    def _drop(self, key):
+        e = self.items.pop(key)
+        self.bytes -= self.size(e[1])
+        self.free(e[1])
+
+    def sweep(self, scope):
+        """The effect scope has been drawn: what it did not use this time is not wanted any more."""
+        for k in [k for k, e in self.items.items() if k[0] == scope and e[2] != self.serial]:
+            self._drop(k)
+
+    def clear(self):
+        for k in list(self.items):
+            self._drop(k)
+
+
+OVERSCAN_STEPS = (0, 25, 50, 100)                           # 延伸範圍: % of the frame on each side; "auto": GEOMETRY_NODES have 50
+GEOMETRY_NODES = ("rotate", "transform", "map_uv")          # (builtin:nodes/...) and the filters below: what moves a picture, so the part that leaves the frame is wanted again
+GEOMETRY_FILTERS = ("transform", "scale", "translate")
+GLARE = "builtin:blender_glare"            # (reads by place on the card only for its grain's random seeds; Sun Beams reads every step under a margin, not its runs)
+OVERSCAN_IN, OVERSCAN_OUT = "builtin:_overscan_in", "builtin:_overscan_out"
+OVERSCAN_MAX_PX = 8192
+
+
+def overscan_safe(d):
+    """Whether filter d works the same with a bigger picture under it: it does not read pixels by their place on the card."""
+    code = d.code or ""
+    return "gl_FragCoord" not in code and "texelFetch" not in code
+
+
+def overscan_fraction(graph, setting="auto", params=None):
+    """The margin (a fraction of the frame, on each side) a node effect's graph is worked out with: its 延伸範圍 setting (a number of
+    %, or "auto": 50 % when the graph has a node that moves the picture and none that cannot work with a margin)."""
+    nodes = [n for n in (graph.get("nodes") or {}).values() if n["type"] == FILTER]
+    if setting in (None, "auto"):
+        refs = {n["ref"] for n in nodes}
+        moves = any(r.rpartition("/")[2] in GEOMETRY_NODES and r.startswith("builtin:nodes/") for r in refs) or \
+            any(r in ["builtin:" + f for f in GEOMETRY_FILTERS] for r in refs)
+        percent = 50 if moves and all(overscan_safe(fx.get(r)) for r in refs) else 0
+    else:
+        try:
+            percent = float(setting)
+        except (TypeError, ValueError):
+            percent = 0
+    bound = binds(graph)
+    if any(n["type"] == FILTER and any(p.name == "full" for p in fx.get(n["ref"]).params) and
+           bound_value(params or {}, bound, nid, "full", False) for nid, n in (graph.get("nodes") or {}).items()) and \
+            all(overscan_safe(fx.get(n["ref"])) or n["ref"] == GLARE for n in nodes):
+        percent = max(percent, 50)       # (a node with 計算全圖 on: what is round the frame counts too - unless a node cannot work with a margin: the picture would be wrong)
+    return max(0.0, min(percent, 100.0)) / 100.0
+
+
+def evaluate(eng, graph, params, src_tex, w, h, alloc, free, *args, overscan=None, **kw):
+    """Work out graph's output - see _evaluate. The values a shape or text node reads from the nodes linked into its parameters are
+    put into `params` while it runs (the shape and the text are drawn from the effect's params) and taken out again after.
+    overscan: the effect's 延伸範圍 (overscan_fraction): the graph is worked out on pictures that many times bigger round the frame,
+    so what a Rotate or Transform takes out of the frame can come back; the result is the frame's part. None: no margin."""
+    m = 0.0 if overscan is None else overscan_fraction(graph, overscan, params)
+    mx, my = round(w * m), round(h * m)
+    while m > 0 and max(w + 2 * mx, h + 2 * my) > OVERSCAN_MAX_PX:
+        mx, my = mx * 3 // 4, my * 3 // 4
+    if mx <= 0 and my <= 0:
+        return _evaluate_given(eng, graph, params, src_tex, w, h, alloc, free, *args, **kw)
+    W, H = w + 2 * mx, h + 2 * my
+    ov = (w / W, h / H, mx / W, my / H)
+    ident = (1.0, 1.0, 0.0, 0.0)
+    unit, errors = kw.get("unit", 1.0), kw.setdefault("errors", [])
+    big = alloc(W, H)
+    result = (None, None)
+    try:
+        eng.overscan = (ident, ov)                                  # (drawn in the middle of the bigger picture)
+        if not _run(eng, fx.get(OVERSCAN_IN), {}, src_tex, W, H, [(0, big)], 0.0, 0.0, 0, unit, None, None, errors):
+            return _evaluate_given(eng, graph, params, src_tex, w, h, alloc, free, *args, **kw)
+        eng.overscan = (ov, ov)
+        tex, owner = _evaluate_given(eng, graph, params, big.tex, W, H, alloc, free, *args, **kw)
+        if tex is None:
+            return None, None
+        out = alloc(w, h)
+        eng.overscan = (ov, ident)                                  # (and the frame's part taken back)
+        ok = _run(eng, fx.get(OVERSCAN_OUT), {}, tex, w, h, [(0, out)], 0.0, 0.0, 0, unit, None, None, errors)
+        if owner is not None:
+            free(owner)
+        if not ok:
+            free(out)
+            return None, None
+        result = (out.tex, out)
+        return result
+    finally:
+        eng.overscan = None
+        free(big)
+
+
+def _evaluate_given(eng, graph, params, src_tex, w, h, alloc, free, *args, **kw):
+    given = {}
+    try:
+        return _evaluate(eng, graph, params, src_tex, w, h, alloc, free, *args, _given=given, **kw)
+    finally:
+        for key, old in given.items():
+            if old is _MISSING:
+                params.pop(key, None)
+            else:
+                params[key] = old
+
+
+
+
+def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, fps=30.0, unit=1.0, picture=None, errors=None, viewer=False, tap=None,
+              stamp=None, cache=None, scope=None, input_stamp=None, heard=None, _given=None):
+    """Work out graph's output (params: the effect's e["params"]) for the w x h texture src_tex (the effect's input)
+    at clip time t.
+    alloc(w, h[, dtype]) -> an object with .tex and .fbo (16-bit floats, or what dtype says: see WIDE), free(it): where nodes are drawn. picture(node id) ->
+    (texture, 3 x 3 map, done) of a source node's picture (see Engine.run_tex's sources) or None.
+    viewer: show the picture a 預覽 node takes instead of the output (the editor's preview, not an export).
+    tap(node id, output, texture, signature): told every picture a node gives (the editor's thumbnails, see thumb_tap; the
+    signature is None unless there is a cache).
+    cache (a Cache), scope (the effect's id) and stamp(node id[, paint, linked]) -> something hashable that says what a source's
+    picture is (the same stamp: the same picture; None: it may be a different one every time, as a video's) keep the pictures of
+    the costly nodes from one evaluation to the next: a node whose picture is kept, or that only nodes with kept pictures need, is
+    not drawn. The nodes that read the picture the effect was given (the clip) are kept only with input_stamp, which says what
+    that picture is in the same way (None: it may be a different one every time).
+    heard(node id) -> the number a 電平 → 數值 node reads now (soundmeter.heard; None: they read 0).
+    Returns (texture, owner): owner is the object to give back to free when done with it (None: the
+    texture is src_tex itself, or the cache's); (None, None) when the graph has no output. Node errors go to errors."""
+    errors = errors if errors is not None else []
+    graph = _measured(flatten(graph), params, heard, _given)
+    nodes, links = graph["nodes"], graph["links"]
+    out = next((i for i, n in nodes.items() if n["type"] == OUTPUT), None)
+    if out is None:
+        return None, None
+    feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in links if l["from"] in nodes and l["to"] in nodes
+            and not gives_params(nodes[l["from"]], l.get("out")) and nodes[l["from"]]["type"] not in WORDS
+            and nodes[l["from"]]["type"] != SOUND_SOURCE}        # (the node and the output it gives; words and sounds are no picture)
+    view = viewed(graph) if viewer else None
+    if view and (view[0] not in nodes or nodes[view[0]]["type"] in (PARAMS, FRAME, OUTPUT, VIEWER)):
+        view = None
+    bound = binds(graph)
+    ctrl = {}                                                 # (node, parameter) -> what a picture linked into its tick / menu socket says
+    reach, todo = set(), [view[0] if view else out]
+    feeds_of = {}                                             # consumer -> the pictures that feed it
+    for (to, _s), f in feed.items():
+        feeds_of.setdefault(to, []).append(f)
+    while todo:                                               # (only the nodes the result comes from: a control of any other is not read)
+        n = todo.pop()
+        if n not in reach:
+            reach.add(n)
+            todo += [f[0] for f in feeds_of.get(n, ())]
+    for (to, sock), f in list(feed.items()):
+        p = param_of(graph, to, sock) if sock.startswith(PARAM) else None
+        if p is not None and p.type == "curve" and is_curve_constant(nodes[f[0]]):     # (a curve constant: its curve is the parameter's, not a picture)
+            del feed[(to, sock)]
+            if to in reach:
+                key, src_key = param_key(to, p.name), param_key(f[0], "curve")
+                if _given is not None:
+                    _given.setdefault(key, params.get(key, _MISSING))
+                params[key] = copy.deepcopy(params.get(src_key, fx.for_node(nodes[f[0]]).params[0].default))
+            continue
+        drawn = nodes[to]["type"] == SOURCE and is_drawn(nodes[to])      # (a shape / text node: its fields are read once)
+        if p is not None and (p.type in CONTROL_TYPES + VECTOR_TYPES or (drawn and p.type in fx.SOURCE_TYPES)):
+            del feed[(to, sock)]                              # (read once, a number: the picture itself is not drawn for it)
+            if to not in reach:
+                continue
+            if drawn:
+                if p.type == "color":
+                    c = _centre(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors)
+                    v = [float(c[0]), float(c[1]), float(c[2]), 1.0]
+                elif p.type in VECTOR_TYPES:                  # (a number gives the same to X and Y: 縮放 / 移動（矢量）)
+                    c = _centre(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors)
+                    v = [float(x) for x in c[:2 if p.type == "vec2" else 3]]
+                else:
+                    v = _control(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors)
+                    if p.type == "bool":
+                        v = v > 0.5
+                    elif p.type == "menu":
+                        v = p.items[min(max(int(round(v)), 0), len(p.items) - 1)] if p.items else v
+                key = param_key(to, p.name)
+                if _given is not None:
+                    _given.setdefault(key, params.get(key, _MISSING))
+                params[key] = v
+                continue
+            if p.type in VECTOR_TYPES:
+                c = _centre(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors)
+                ctrl[(to, p.name)] = list(c[:2 if p.type == "vec2" else 3])
+                continue
+            v = _control(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors)
+            ctrl[(to, p.name)] = v > 0.5 if p.type == "bool" else v         # (a whole number: rounded where it is used)
+    order, state = [], {}
+
+    def visit(n):
+        if state.get(n) == 2:
+            return
+        if state.get(n) == 1:
+            raise GraphError(tr("節點連成了迴圈"))
+        state[n] = 1
+        for f in feeds_of.get(n, ()):
+            visit(f[0])
+        state[n] = 2
+        order.append(n)
+
+    visit(view[0] if view else out)                           # (a viewed node: the picture at it, not the output)
+    final = view or feed.get((out, "src"))
+    time = t / US
+    prog = min(1.0, max(0.0, t / max(1, duration)))
+    frame = max(0, round(t * fps / US))
+    settings = {}
+
+    def values(n, d):
+        got = settings.get(n)
+        if got is None:
+            got = settings[n] = {p.name: fx.uniform_value(menu_constant_param(graph, n, p), ctrl[(n, p.name)] if (n, p.name) in ctrl else
+                                                          params.get(expose_key(bound[(n, PARAM + p.name)]))
+                                                          if (n, PARAM + p.name) in bound else params.get(param_key(n, p.name)), t)
+                                 for p in d.params}
+        return got
+
+    for (to, sock) in list(feed):                             # (@use: a picture the settings do not read is not worked out - Blender's lazy Switch)
+        node = nodes[to]
+        if node["type"] == FILTER and not node.get("mute"):
+            d = fx.for_node(node)
+            conds = d.input_use.get(sock)
+            if conds is not None and not fx._holds(conds, fx.named(d, values(to, d))):
+                del feed[(to, sock)]
+
+    feeds_of = {}                                             # (again: the controls and the pictures a setting does not read are gone)
+    for (to, _s), f in feed.items():
+        feeds_of.setdefault(to, []).append(f)
+    wide = wide_nodes(order, nodes, feed, values) if WIDE != "f2" else set()
+
+    def surface(n):
+        """Where node n's picture is drawn."""
+        return alloc(w, h, WIDE) if n in wide else alloc(w, h)
+    # what each picture depends on (None: something that changes whatever is set), and which are kept from before
+    sigs = {}
+    if cache is not None:
+        cache.begin(free)
+        for n in order:
+            _sign(n, nodes[n], feed, sigs, values, w, h, unit, time, prog, frame, stamp, input_stamp)
+
+    def cached(f):
+        node = nodes[f[0]]
+        if cache is None or sigs.get(f) is None or node["type"] != FILTER or node.get("mute"):
+            return False
+        d = fx.for_node(node)
+        return not d.error and (traits(d)[2] or f == final)
+
+    hits, miss, needed = {}, set(), set()
+
+    def demand(f):
+        if f in hits or f in miss:
+            return
+        item = cache.get((scope, *f), sigs[f]) if cached(f) else None
+        if item is not None:
+            hits[f] = item
+            return
+        miss.add(f)
+        if f[0] in needed:
+            return
+        needed.add(f[0])
+        for g in feeds_of.get(f[0], ()):
+            demand(g)
+
+    if tap is not None:                                       # (every picture goes to the editor's thumbnails)
+        for (to, _s), f in feed.items():
+            if to in order and f[0] in order:
+                demand(f)
+    if final is not None:
+        demand(final)
+    if view is None:
+        needed.add(out)                                       # (the output node records the result)
+    if cache is not None:
+        for f in sigs:                                        # (what is not asked for this time stays while the graph is the same)
+            if cached(f):
+                cache.get((scope, *f), sigs[f])
+    users = {}
+    for (to, _s), f in feed.items():
+        if to in needed and f[0] in needed:
+            users[f] = users.get(f, 0) + 1
+    if final is not None and final[0] in needed:
+        users[final] = users.get(final, 0) + 1                # (the caller keeps the result)
+    made = {}                  # node id -> (texture, owner)
+    left = {}                  # id(owner) -> uses left of it
+    blank = [None]
+
+    def empty():
+        if blank[0] is None:
+            blank[0] = alloc(w, h)
+        return blank[0].tex
+
+    def put(n, tex, owner, o=""):
+        made[(n, o)] = (tex, owner)
+        if tap is not None:
+            tap(n, o, tex, sigs.get((n, o)))
+        if owner is not None:
+            left[id(owner)] = left.get(id(owner), 0) + users.get((n, o), 0)
+
+    def keep(n, o, dest):
+        """Whether the cache took the picture dest of node n's output o."""
+        return cache is not None and cached((n, o)) and cache.put((scope, n, o), sigs[(n, o)], dest)
+
+    def take(n, socket):
+        f = feed.get((n, socket))
+        return made[f][0] if f in made else None
+
+    def done_with(n):
+        for f in feeds_of.get(n, ()):
+            if f in made:
+                owner = made[f][1]
+                if owner is not None:
+                    left[id(owner)] -= 1
+                    if left[id(owner)] <= 0:
+                        free(owner)
+
+    def alias(n, f, o=""):
+        tex, owner = made[f] if f in made else (empty(), None)
+        put(n, tex, owner, o)
+
+    def filter_node(n, node):
+        d = fx.for_node(node)
+        main = feed.get((n, "src"))
+        names = [o for o, _ in outputs(node)]
+        if node.get("mute") or d.error:
+            if d.error:
+                errors.append(tr("{name}：{error}").format(name=d.name, error=d.error))
+            for o in names:
+                alias(n, main, o)
+        else:
+            vals = dict(values(n, d))
+            srcs = {}
+            for p in d.params:
+                pt = take(n, PARAM + p.name)
+                if pt is not None and p.type in fx.SOURCE_TYPES:
+                    srcs[p.name] = (pt, IDENTITY)
+                    if p.type == "float":                 # (a node's number is the number: 0 gives 0 and 1 gives 1, and 5 gives 5)
+                        vals[p.name + fx.RANGE_MIN], vals[p.name + fx.RANGE_MAX] = 0.0, 1.0
+            ins = {name: take(n, name) for name, _ in d.inputs}
+            wanted = [(k, o) for k, o in enumerate(names) if (n, o) in miss]     # (an output nothing reads, or has kept, is not drawn)
+            dests = [surface(n) for _ in wanted]
+            if not _run(eng, d, vals, take(n, "src") or empty(), w, h, [(k, dest) for (k, _o), dest in zip(wanted, dests)], time,
+                        prog, frame, unit, srcs, ins, errors, src_on=take(n, "src") is not None):
+                for dest, (_k, o) in zip(dests, wanted):
+                    free(dest)
+                    alias(n, main, o)
+            else:                                                 # (one run for all of them: see Engine.run_outputs)
+                for dest, (_k, o) in zip(dests, wanted):
+                    put(n, dest.tex, None if keep(n, o, dest) else dest, o)
+
+    groups, absorbed = ({}, set()) if tap is not None or not fuse.enabled else _plan_fusion(nodes, feed, order, needed, miss, users, final, cached, fx, ctrl)
+
+    def fused_group(members):
+        """Draw the nodes of a group (see fuse.py) in one pass; False when that cannot be done (they are drawn one by one then)."""
+        rank = {m: i for i, m in enumerate(members)}
+        wanted_out = next(o for o, _ in outputs(nodes[members[-1]]) if (members[-1], o) in miss)
+        wirings, ext, exts, defs, outs = [], [], {}, [], []
+        for m in members:
+            d = fx.for_node(nodes[m])
+            names = [o for o, _ in outputs(nodes[m])]
+            wiring = {}
+            for sock in ["src"] + [name for name, _ in d.inputs]:
+                f = feed.get((m, sock))
+                if f is None:
+                    continue
+                if f[0] in rank:
+                    wiring[sock] = ("node", rank[f[0]])
+                elif f in made:
+                    if f not in exts:
+                        exts[f] = len(ext)
+                        ext.append(f)
+                    wiring[sock] = ("ext", exts[f])
+            o = wanted_out if m == members[-1] else next(o for o, _ in outputs(nodes[m]) if (m, o) in miss)
+            outs.append(names.index(o) if o in names else 0)
+            defs.append((d, wiring, outs[-1]))
+            wirings.append(wiring)
+        if len(ext) > fuse.MAX_EXTERNAL:
+            return False
+        built = fuse.build(defs, [m in wide for m in members])
+        if built is None or built[0].key() in fuse.bad:
+            return False
+        fused, mapping = built
+        vals = {}
+        for i, pname, new in mapping:
+            vals[new] = values(members[i], defs[i][0])[pname]
+        dest = surface(members[-1])
+        mine = []
+        if not _run(eng, fused, vals, empty(), w, h, [(0, dest)], time, prog, frame, unit, None,
+                    {f"e{k}": made[f][0] for k, f in enumerate(ext)}, mine, src_on=False):
+            free(dest)
+            fuse.bad.add(fused.key())
+            return False
+        put(members[-1], dest.tex, dest, wanted_out)
+        return True
+
+    for f, item in hits.items():
+        put(f[0], item.tex, None, f[1])
+    for n in order:
+        if n not in needed:
+            continue
+        node = nodes[n]
+        kind = node["type"]
+        if kind in (PARAMS, FRAME, VIEWER):
+            continue
+        if kind == REROUTE:                                   # (a bend in a link: the picture goes on)
+            alias(n, feed.get((n, "src")))
+            done_with(n)
+            continue
+        if kind == INPUT:
+            put(n, src_tex, None)
+        elif kind == OUTPUT:
+            f = feed.get((n, "src"))
+            made[(n, "")] = made[f] if f in made else (src_tex, None)
+        elif kind == SOURCE:
+            def draw(pic, dest):
+                ptex, pmap, give = pic[:3]
+                try:
+                    _run(eng, fx.get(PICTURE), {"color": (0.0, 0.0, 0.0, 0.0)}, empty(), w, h, [(0, dest)], time, prog, frame, unit,
+                         {"color": (ptex, pmap)}, None, errors)
+                finally:
+                    if give:
+                        give()
+            asset = is_asset(node)
+            linked = frozenset(part for part, sock, _l in ASSET_PAINTS if take(n, sock) is not None) if asset else frozenset()
+            pic = (picture(n, None, linked) if asset else picture(n)) if picture else None
+            dest = alloc(w, h)
+            if pic is not None:
+                draw(pic, dest)
+                for part, sock, _label in ASSET_PAINTS:         # (a picture as the fill / outline: where that paint is, from it)
+                    mask = picture(n, part, linked) if part in linked else None
+                    if mask is None:
+                        continue
+                    where = alloc(w, h)
+                    draw(mask, where)
+                    mixed = alloc(w, h)
+                    if _run(eng, fx.get(SHAPE_PAINT), {"over": part == "stroke"}, take(n, sock), w, h, [(0, mixed)], time, prog, frame, unit,
+                            None, {"base": dest.tex, "mask": where.tex}, errors):
+                        free(dest)
+                        dest = mixed
+                    else:
+                        free(mixed)
+                    free(where)
+            put(n, dest.tex, dest)
+        else:
+            if n in absorbed:                                     # (drawn inside the group it belongs to, see below)
+                continue
+            if n in groups:
+                if not fused_group(groups[n]):
+                    for m in groups[n]:
+                        filter_node(m, nodes[m])
+                for m in groups[n]:
+                    done_with(m)
+                continue
+            filter_node(n, node)
+        done_with(n)
+    if cache is not None:
+        cache.sweep(scope)
+    tex, owner = made[final] if final in made else made.get((out, ""), (src_tex, None))
+    if blank[0] is not None:
+        if tex is blank[0].tex:                               # (an empty graph: nothing drawn)
+            return tex, blank[0]
+        free(blank[0])
+    return tex, owner
+
+
+def _plan_fusion(nodes, feed, order, needed, miss, users, final, cached, fx_, ctrl):
+    """({last node id: [member ids, drawn first to last]}, the ids of the members that are not the last): the nodes drawn in
+    one pass (fuse.py). A group is a pointwise node and the pointwise nodes before it whose picture only it reads."""
+    def fusable(n):
+        node = nodes[n]
+        if node["type"] != FILTER or node.get("mute") or n not in needed:
+            return None
+        d = fx_.for_node(node)
+        if not fuse.can_fuse(d) or any((n, PARAM + p.name) in feed for p in d.params):
+            return None
+        names = [o for o, _ in outputs(node)]
+        if len([o for o in names if (n, o) in miss]) != 1 or any(cached((n, o)) for o in names):
+            return None
+        return d
+    ok = {n: fusable(n) for n in order}
+    absorbed, groups = set(), {}
+    for root in reversed(order):
+        if root in absorbed or ok.get(root) is None:
+            continue
+        members, todo, uniforms = [root], [root], fuse.uniforms(ok[root])
+        while todo and len(members) < fuse.MAX_NODES:
+            c = todo.pop()
+            for sock in ["src"] + [name for name, _ in ok[c].inputs]:
+                f = feed.get((c, sock))
+                if f is None or len(members) >= fuse.MAX_NODES:
+                    continue
+                p = f[0]
+                if p in members or p in absorbed or ok.get(p) is None or users.get(f) != 1 or f == final or (p, f[1]) not in miss:
+                    continue
+                if uniforms + fuse.uniforms(ok[p]) > fuse.MAX_UNIFORMS:        # (it starts a group of its own)
+                    continue
+                uniforms += fuse.uniforms(ok[p])
+                members.append(p)
+                todo.append(p)
+        if len(members) < 2:
+            continue
+        absorbed.update(members[1:])
+        groups[root] = sorted(members, key=order.index)
+    return groups, absorbed
+
+
+def _sign(n, node, feed, sigs, values, w, h, unit, time, prog, frame, stamp, input_stamp):
+    """Set sigs[(n, output)] for node n: a digest of everything its picture depends on, or None when something it reads
+    changes whatever the settings say (the picture the effect was given without an input_stamp, a source with no stamp)."""
+    kind = node["type"]
+    if kind == INPUT:
+        if input_stamp is not None:
+            sigs[(n, "")] = _digest("input", w, h, input_stamp)
+    elif kind == REROUTE:
+        f = feed.get((n, "src"))
+        sigs[(n, "")] = sigs.get(f) if f is not None else _digest("blank", w, h)
+    elif kind == SOURCE:
+        if stamp is None:
+            return
+        asset = is_asset(node)
+        linked = frozenset(part for part, sock, _l in ASSET_PAINTS if (n, sock) in feed) if asset else frozenset()
+        what = stamp(n, None, linked) if asset else stamp(n)
+        if what is None:                                      # (a picture that may be another every time: nothing kept from it)
+            return
+        parts = [("source", node.get("kind")), what, w, h, unit]
+        for part, sock, _label in ASSET_PAINTS:
+            if part in linked:
+                s, mask = sigs.get(feed[(n, sock)]), stamp(n, part, linked)
+                if s is None or mask is None:
+                    return
+                parts.append((part, mask, s))
+        sigs[(n, "")] = _digest(*parts)
+    elif kind == FILTER:
+        d = fx.for_node(node)
+        names = [o for o, _ in outputs(node)]
+        main = feed.get((n, "src"))
+        if node.get("mute") or d.error:                       # (the picture it is given goes on)
+            s = sigs.get(main) if main is not None else _digest("blank", w, h)
+            for o in names:
+                sigs[(n, o)] = s
+            return
+        reads, timed, _heavy = traits(d)
+        parts = [d.key(), w, h, unit, values(n, d), main is not None]
+        links = [(name, feed.get((n, name))) for name, _l in d.inputs]
+        links += [(p.name, feed.get((n, PARAM + p.name))) for p in d.params if p.type in fx.SOURCE_TYPES]
+        if reads:
+            links.append(("", main))
+        for name, f in links:
+            if f is not None:
+                s = sigs.get(f)
+                if s is None:
+                    return
+                parts.append((name, s))
+        if timed:
+            parts += [time, prog, frame]
+        base = _digest(*parts)
+        for o in names:
+            sigs[(n, o)] = _digest(base, o)
+
+
+def _run(eng, d, vals, src, w, h, outs, time, prog, frame, unit, sources, inputs, errors, src_on=True):
+    """Draw filter d's outputs outs [(output index, where: an alloc's item)] over src; False when it failed."""
+    try:
+        eng.run_outputs(d, vals, src, w, h, [(k, (dest.tex, dest.fbo)) for k, dest in outs], time=time, progress=prog, frame=frame,
+                        unit=unit, sources=sources, inputs=inputs, src_on=src_on)
+        return True
+    except fx.FilterError as exc:
+        errors.append(tr("節點「{name}」：{exc}").format(name=d.name, exc=exc))
+        return False

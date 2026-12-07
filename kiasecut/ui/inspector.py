@@ -36,7 +36,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QValidator
 import os
 
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QSpinBox,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QSpinBox,
                                QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QVBoxLayout,
                                QWidget)
 
@@ -389,6 +389,52 @@ def section(title):
     return lbl
 
 
+CATEGORIES = (("params", N_("參數")), ("transform", N_("形變")), ("look", N_("外觀")), ("time", N_("時間")), ("sound", N_("聲音")))
+
+
+class CatForm:
+    """What the builders get as `form`: a QFormLayout split into pages, one per category.
+    `cat` says which page the next rows go to ("head" / "foot" are always shown, the others by the tab row)."""
+
+    def __init__(self, enabled=True):
+        self.cat = "params"
+        self.enabled = enabled                     # False: one page for everything (the layout before the categories)
+        self.pages = {}                            # category -> (page widget, its QFormLayout)
+        self.home = {}                             # widget -> the QFormLayout holding its row
+
+    def layout_of(self, cat=None):
+        cat = (cat or self.cat) if self.enabled or (cat or self.cat) in ("head", "foot") else "params"
+        if cat not in self.pages:
+            page = QWidget()
+            lay = QFormLayout(page)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)       # every input fills its row
+            self.pages[cat] = (page, lay)
+        return self.pages[cat][1]
+
+    def addRow(self, *args):
+        lay = self.layout_of()
+        lay.addRow(*args)
+        for a in args:
+            if isinstance(a, QWidget):
+                self.home[a] = lay
+
+    def setRowVisible(self, widget, on):
+        (self.home.get(widget) or self.layout_of()).setRowVisible(widget, on)
+
+    def isRowVisible(self, widget):
+        return (self.home.get(widget) or self.layout_of()).isRowVisible(widget)
+
+    def category_of(self, widget):
+        """The category whose page holds the widget (None: not in a page)."""
+        while widget is not None:
+            for cat, (page, _lay) in self.pages.items():
+                if page is widget:
+                    return cat
+            widget = widget.parentWidget()
+        return None
+
+
 class Inspector(QWidget):
     pivot_units = None                              # (clip, clip time) -> (x, y): what shows a stored 中心點 in widths / heights
     pk, pk_text = {}, False
@@ -480,6 +526,7 @@ class Inspector(QWidget):
         self.streams = []                 # the labels of the clips' file's sound streams (when several)
         self.curve_rows = False           # the form has 曲線變速's editor (every clip has a curve)
         self.widgets = {}
+        self.cats, self.cat_tabs, self.cat_form, self.cat = [], {}, None, None
         self.pending = {}
         self.timer = QTimer(self, singleShot=True, interval=DEBOUNCE_MS)
         self.timer.timeout.connect(self._paused)
@@ -497,21 +544,27 @@ class Inspector(QWidget):
         self.layout().replaceWidget(old, self.body)
         old.hide()                       # deleteLater waits for the event loop; never show both
         old.deleteLater()
-        form = QFormLayout(self.body)
-        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)   # every input fills its row
         self.widgets = {}
         self.link_marked = set()
-        if c is None:
-            form.addRow(QLabel(tr("在時間軸上選一個片段")))
+        self.cats, self.cat_tabs, self.cat_form = [], {}, None
+        if c is None or self.part == "mask":
+            form = QFormLayout(self.body)
+            form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)   # every input fills its row
+            if c is None:
+                form.addRow(QLabel(tr("在時間軸上選一個片段")))
+            else:
+                self._build_mask(form, c)
             return
-        if self.part == "mask":
-            self._build_mask(form, c)
-            return
+        form = CatForm(self.use_categories)
+        self.cat_form = form
+        form.cat = "transform"
         if c.get("transform") is not None and c["type"] != "filter":
             self._build_align(form)
+        form.cat = "head"
         for key in (N_("類型"), N_("開始"), N_("長度")):
             self.widgets[key] = QLabel()
             form.addRow(tr(key), self.widgets[key])
+        form.cat = "params"
         if c.get("text"):
             form.addRow(section(tr("文字")))
             edit_ = QPlainTextEdit()
@@ -587,6 +640,7 @@ class Inspector(QWidget):
                     lay.addWidget(spin, 1)
                     lay.addWidget(self._key_button("text", r[0]))
             form.addRow(tr("框大小 px"), row)
+            form.cat = "look"
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
@@ -677,6 +731,7 @@ class Inspector(QWidget):
                 for r in PARAMS["text"]:
                     if r[0] in DECOR_ROWS[part] and not r[0].startswith("bg_pad_"):
                         form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
+            form.cat = "params"
             for r in PARAMS["text"]:
                 if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] != "stroke" and not r[0].startswith(("path_", "stroke_dash_")):
                     form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
@@ -698,22 +753,26 @@ class Inspector(QWidget):
                     self._build_viz(form, c["viz"])
                 if components.of_clip(c) is not None:
                     self._build_params(form, components.of_clip(c))
-                form.addRow(section(tr("畫面")))
+                form.cat = "transform"
                 scene = bool(self.scene_check and self.scene_check(c))
                 self._rows(form, "transform", [(r[0], N_("旋轉 Z °")) + r[2:] if scene and r[0] == "rotation" else r for r in PARAMS["transform"]
                                                if r[0] not in project.CORNERS and not r[0].startswith("path_") and not r[0].startswith("shadow_")
-                                               and (scene or r[0] not in ("z", "rot_x", "rot_y"))],
+                                               and r[0] != "opacity" and (scene or r[0] not in ("z", "rot_x", "rot_y"))],
                            (("x", "y", N_("位置")), ("scale", "scale_y", N_("縮放")), ("anchor_x", "anchor_y", N_("錨點")),
                             ("pivot_x", "pivot_y", N_("中心點"))))
                 self._build_anchor_grid(form)
                 self._build_flip(form)
                 if parenting.can_bind(c):
                     self._build_parent(form, c)
+                form.cat = "look"
+                self._rows(form, "transform", [r for r in PARAMS["transform"] if r[0] == "opacity"], ())
                 if scene and mesh3d.can(c):
                     self._build_solid(form, c)
                 if scene and c["type"] in edit.VISUAL and not c.get("camera") and not c.get("light"):
                     self._build_shade(form)
+                form.cat = "transform"
                 self._build_path_follow(form, c)
+                form.cat = "look"
                 if c["type"] in ("image", "video", "compound") and not c.get("asset"):
                     self._build_corners(form)
                 self._build_shadow(form)
@@ -736,6 +795,7 @@ class Inspector(QWidget):
                     live.clicked.connect(lambda v: self._emit_now(self.paramEdited, "clip", "static_live", bool(v)))
                     self.widgets["static_live"] = live
                     form.addRow("", live)
+        form.cat = "params"
         if c["type"] in ("group", "compound") and not components.is_component(c.get("compound")):
             self._build_camera(form)
         elif camera.is_clip(c):
@@ -758,10 +818,11 @@ class Inspector(QWidget):
             self._build_group(form, c)
         if self.through_row:
             self._build_through(form)
+        form.cat = "time"
         if c.get("timed", c["type"] in edit.TIMED and not project.is_static(c)):
             self._build_time(form)
+        form.cat = "sound"
         if "volume" in c:
-            form.addRow(section(tr("聲音")))
             if self.streams:
                 box = ComboBox()
                 box.setPlaceholderText("--")
@@ -791,7 +852,76 @@ class Inspector(QWidget):
             lay.addWidget(on)
             lay.addWidget(level, 1)
             form.addRow(tr("標準化"), row)
+        form.cat = "foot"
         self._key_section(form)
+        self._finish_form(form, c)
+
+    use_categories = True                           # False: every section on one page (the old long form)
+    cat_memory = {}                                 # clip kind -> the category last chosen for it
+
+    @staticmethod
+    def cat_key(c):
+        """Clips of one kind share the chosen category."""
+        return ":".join(str(x) for x in (c["type"], (c.get("asset") or {}).get("family"), (c.get("viz") or {}).get("kind"),
+                                         "camera" if c.get("camera") else None, "light" if c.get("light") else None) if x)
+
+    def _finish_form(self, form, c):
+        """Put the pages and the tab row in the body: 類型… on top, the tabs, the page of the chosen category, 曲線 at the end."""
+        lay = QVBoxLayout(self.body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        self.cats = [k for k, _n in CATEGORIES if k in form.pages]
+        self.cat_key_now = self.cat_key(c)
+        want = self.cat_memory.get(self.cat_key_now)
+        self.cat = want if want in self.cats else (self.cats[0] if self.cats else None)
+        lay.addWidget(form.pages["head"][0])
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(2)
+        group = QButtonGroup(row)
+        group.setExclusive(True)
+        self.cat_tabs = {}
+        for k, name in CATEGORIES:
+            if k not in self.cats:
+                continue
+            b = QPushButton(tr(name))
+            b.setObjectName("sourcebtn")
+            b.setCheckable(True)
+            b.setChecked(k == self.cat)
+            b.setFocusPolicy(Qt.TabFocus | Qt.ClickFocus)
+            b.clicked.connect(lambda _=False, k=k: self.set_category(k))
+            group.addButton(b)
+            self.cat_tabs[k] = b
+            rl.addWidget(b, 1)
+        row.setVisible(len(self.cats) > 1)
+        self.cat_row = row
+        lay.addWidget(row)
+        for k in self.cats:
+            lay.addWidget(form.pages[k][0])
+            form.pages[k][0].setVisible(k == self.cat or len(self.cats) <= 1)
+        lay.addWidget(form.pages["foot"][0])
+
+    def set_category(self, cat, remember=True):
+        """Show the page of a category (the tab row's choice)."""
+        if self.cat_form is None or cat not in self.cats:
+            return
+        self.cat = cat
+        for k in self.cats:
+            self.cat_form.pages[k][0].setVisible(k == cat)
+            if k in self.cat_tabs:
+                self.cat_tabs[k].setChecked(k == cat)
+        if remember:
+            self.cat_memory[self.cat_key_now] = cat
+
+    def reveal(self, key):
+        """Switch to the page that has the widget self.widgets[key] (for code that jumps to a property); False if none."""
+        w = self.widgets.get(key)
+        cat = self.cat_form.category_of(w) if self.cat_form is not None and w is not None else None
+        if cat in self.cats:
+            self.set_category(cat)
+            return True
+        return False
 
     ALIGN_TIPS = (("left", "靠左對齊"), ("hcenter", "水平置中"), ("right", "靠右對齊"),
                   ("top", "靠上對齊"), ("vcenter", "垂直置中"), ("bottom", "靠下對齊"))
@@ -871,7 +1001,6 @@ class Inspector(QWidget):
 
     def _build_time(self, form):
         """速度 and 凍結幀 (videos, sounds, compound clips)."""
-        form.addRow(section(tr("速度", "inspector")))
         sp = SpinBox()
         sp.set_limits(0.1, 10.0, edit.SPEED_MIN, edit.SPEED_MAX)
         sp.setDecimals(2)

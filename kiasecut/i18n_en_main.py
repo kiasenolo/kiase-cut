@@ -196,6 +196,7 @@ TEXTS = {
     "基礎物件": "Basic objects",
     "預覽": "Preview",
     "屬性": "Properties",
+    "形變": "Transform",
     "節拍": "Beats",
     "字幕": "Subtitles",
     "關鍵幀曲線": "Keyframe curves",

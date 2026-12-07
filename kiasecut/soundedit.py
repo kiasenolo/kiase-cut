@@ -91,6 +91,23 @@ def add_effect(level, target, kind, at=None):
     return e["id"]
 
 
+def copy_effect(level, target, source, effect_id, at=None):
+    """A copy of an effect (with its settings, keyframes and nodes) of source's chain on target's chain, at the end or at place
+    at. A side-chain that would listen to the strip it is put on is left out. Returns the copy's id."""
+    if target[0] == "clip" and not sounding(edit.find(level, target[1])[1]):
+        raise edit.EditError(tr("這個片段沒有聲音"))
+    one = copy.deepcopy(effect(level, source, effect_id))
+    one["id"] = new_id()
+    if (one.get("side") or {}).get("id") == target[1]:
+        one.pop("side", None)
+    for node in (one.get("graph") or {}).get("nodes", {}).values():
+        if node.get("type") == "ext" and node.get("channel") == target[1]:
+            node["channel"] = ""
+    es = holder(level, target, make=True).setdefault("sound_effects", [])
+    es.insert(len(es) if at is None else max(0, min(at, len(es))), one)
+    return one["id"]
+
+
 def chain_to_graph(level, target):
     """The first run of plain effects on target's chain as the nodes of one 聲音節點效果 in their place, wired
     in a row (a side-chain: an 外部輸入 into its 側鏈, a switched-off effect: a stopped node). Returns its id."""

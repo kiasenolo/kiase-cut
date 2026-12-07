@@ -756,6 +756,7 @@ TEXTS = {
     "sound|放大": "Enlarge",
     "縮回": "Shrink back",
     "節點圖": "Node graph",
+    "undo|複製聲音效果": "Copy sound effect",
     "混音台": "Mixer",
     "沒有開著的節點圖": "No node graph is open",
     "undo|移除參數": "Remove parameter",

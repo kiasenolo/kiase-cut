@@ -252,6 +252,29 @@ class AddTests(unittest.TestCase):
         run_for(0.2)
         self.assertEqual([e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))], [ids[1], ids[0]])
 
+    def test_an_effect_dragged_to_another_strip_is_copied(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QDropEvent
+        from kiasecut import soundedit
+        page = self.page
+        page.close_graph()
+        page.add_effect("gain", ("track", "t0"))
+        run_for(0.3)
+        src = [e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))][-1]
+        soundedit.set_param(page.level(), ("track", "t0"), src, "gain", 6.0)
+        bus = soundedit.add_bus(page.level())
+        page.refresh()
+        run_for(0.3)
+        strip = page.strips[("bus", bus)]
+        mime = page.chain.drag_mime(src)                   # (the grip of the effect's box)
+        strip.dropEvent(QDropEvent(QPointF(10, 10), Qt.CopyAction | Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier))
+        run_for(0.2)
+        copy = soundedit.chain(page.level(), ("bus", bus))
+        self.assertEqual(len(copy), 1)
+        self.assertNotEqual(copy[0]["id"], src)
+        self.assertEqual(copy[0]["params"]["gain"], 6.0)
+        self.assertIn(src, [e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))])    # (the original stays)
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view

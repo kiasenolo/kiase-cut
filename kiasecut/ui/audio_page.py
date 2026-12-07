@@ -445,8 +445,10 @@ class ChainPanel(QWidget):
                 self.boxes[e["id"]].show_effect(e)
 
     def drag_mime(self, eid):
+        """The effect as a drag: where it is (target kind | id | effect id) - the chain moves it, a mixer strip takes a copy."""
         md = QMimeData()
-        md.setData(SFX_MIME, eid.encode("utf-8"))
+        kind, ident = self.page.target
+        md.setData(SFX_MIME, f"{kind}|{ident}|{eid}".encode("utf-8"))
         return md
 
     def _drop_index(self, y):
@@ -486,9 +488,14 @@ class ChainPanel(QWidget):
         if not e.mimeData().hasFormat(SFX_MIME):
             e.ignore()
             return
-        eid = bytes(e.mimeData().data(SFX_MIME)).decode("utf-8")
+        kind, ident, eid = bytes(e.mimeData().data(SFX_MIME)).decode("utf-8").split("|", 2)
         ids = list(self.boxes)
-        if eid not in ids:
+        if (kind, ident) != self.page.target or eid not in ids:      # (another strip's effect: copied here)
+            if self.page.target is not None and (kind, ident) != self.page.target:
+                e.acceptProposedAction()
+                self.page.edit("複製聲音效果", soundedit.copy_effect, (kind, ident), eid,
+                               self._drop_index(e.position().y())[0])
+                return
             e.ignore()
             return
         i, _y = self._drop_index(e.position().y())
@@ -551,9 +558,7 @@ class SlotsBox(QWidget):
         return len(rows), (rows[-1].y() + rows[-1].height()) if rows else 0
 
     def _mine(self, e):
-        md = e.mimeData()
-        return md.hasFormat(SFX_MIME) and bytes(md.data(SFX_MIME)).decode("utf-8").startswith(
-            self.strip.target[0] + "|" + self.strip.target[1] + "|")
+        return self.strip.takes_drop(e)
 
     def dragEnterEvent(self, e):
         if self._mine(e):
@@ -565,11 +570,14 @@ class SlotsBox(QWidget):
         if not self._mine(e):
             e.ignore()
             return
-        _i, y = self._place(e.position().y())
-        self.line.setGeometry(0, max(0, y), self.width(), 2)
+        self.show_line(e.position().y())
+        e.acceptProposedAction()
+
+    def show_line(self, y):
+        _i, at = self._place(y)
+        self.line.setGeometry(0, max(0, at), self.width(), 2)
         self.line.show()
         self.line.raise_()
-        e.acceptProposedAction()
 
     def dragLeaveEvent(self, _e):
         self.line.hide()
@@ -579,15 +587,7 @@ class SlotsBox(QWidget):
         if not self._mine(e):
             e.ignore()
             return
-        eid = bytes(e.mimeData().data(SFX_MIME)).decode("utf-8").split("|", 2)[2]
-        place, _y = self._place(e.position().y())
-        e.acceptProposedAction()
-        ids = [x["id"] for x in soundedit.chain(self.strip.page.level(), self.strip.target)]
-        if eid in ids:
-            was = ids.index(eid)
-            to = place - 1 if place > was else place
-            if to != was:
-                self.strip.page.edit_target(self.strip.target, "調整聲音效果順序", soundedit.move_effect, eid, to)
+        self.strip.drop_effect(e, self._place(e.position().y())[0])
 
 
 class NameButton(QPushButton):
@@ -644,7 +644,8 @@ class Strip(QFrame):
         self.name.setContextMenuPolicy(Qt.CustomContextMenu)
         self.name.customContextMenuRequested.connect(self.name_menu)
         lay.addWidget(self.name)
-        slots = SlotsBox(self)
+        slots = self.slots_box = SlotsBox(self)
+        self.setAcceptDrops(True)                       # (an effect dropped anywhere on the strip is put on it)
         self.slots = QVBoxLayout(slots)
         self.slots.setContentsMargins(0, 0, 0, 0)
         self.slots.setSpacing(1)
@@ -826,6 +827,49 @@ class Strip(QFrame):
                 self.page.win.apply("重新命名 bus", soundedit.rename_bus, self.target[1], name)
             else:
                 self.page.win.apply("重新命名軌道", edit.rename_track, self.target[1], name)
+
+    def takes_drop(self, e):
+        return e.mimeData().hasFormat(SFX_MIME)
+
+    def drop_effect(self, e, place):
+        """An effect dropped on the strip: its own, moved to place; one of another chain, copied there."""
+        kind, ident, eid = bytes(e.mimeData().data(SFX_MIME)).decode("utf-8").split("|", 2)
+        e.acceptProposedAction()
+        page = self.page
+        if (kind, ident) == self.target:
+            ids = [x["id"] for x in soundedit.chain(page.level(), self.target)]
+            if eid in ids:
+                was = ids.index(eid)
+                to = place - 1 if place > was else place
+                if to != was:
+                    page.edit_target(self.target, "調整聲音效果順序", soundedit.move_effect, eid, to)
+            return
+        made = page.edit_target(self.target, "複製聲音效果", soundedit.copy_effect, (kind, ident), eid, place)
+        if made is not None and page.target == self.target:
+            page.refresh()
+
+    def dragEnterEvent(self, e):
+        if self.takes_drop(e):
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        if not self.takes_drop(e):
+            e.ignore()
+            return
+        self.slots_box.show_line(self.mapTo(self.slots_box, e.position().toPoint()).y())
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, e):
+        self.slots_box.line.hide()
+
+    def dropEvent(self, e):
+        self.slots_box.line.hide()
+        if self.takes_drop(e):
+            self.drop_effect(e, self.slots_box._place(self.mapTo(self.slots_box, e.position().toPoint()).y())[0])
+        else:
+            e.ignore()
 
     def slot_mime(self, effect_id):
         md = QMimeData()

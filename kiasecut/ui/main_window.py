@@ -596,6 +596,7 @@ class MainWindow(QMainWindow):
         ks.seekRequested.connect(self.seek_clip_time)
         ks.addAtPlayhead.connect(self.add_key_at_playhead)
         ks.keyJump.connect(self.jump_key)
+        ks.bakeRequested.connect(self.on_bake_expr)
         ks.extrapChanged.connect(lambda cid, g, k, mode: self.on_extrap(cid, g, k, mode, ks))
         ks.editor.saved_curves = cv.saved_curves
         curve_scroll = QScrollArea()                # (as the mask panel's: a low window, a tablet's, still has room for the status bar)
@@ -3783,6 +3784,10 @@ class MainWindow(QMainWindow):
         self.sync.hold_whole([(c_id, g, k, {"keys": keys} if keys else keep) for c_id, g, k, keys, keep in every], "curves")
         self.push_view()
         self.show_held()
+
+    def on_bake_expr(self, cid, g, k):
+        """The key sheet's 烘焙成關鍵幀: a parameter's expression, 映射 or LFO written down as keyframes."""
+        self.apply(tr("烘焙成關鍵幀"), lambda level: edit.bake_prop_expr(level, cid, f"{g}.{k}", self.proj["fps"]))
 
     def on_extrap(self, cid, g, k, mode, src):
         """The key sheet's 保持 / 循環 / 乒乓 / 線性延伸 of a parameter - also of the alike parameters of the other selected

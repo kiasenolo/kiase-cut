@@ -5297,6 +5297,37 @@ def set_prop_expr(proj, clip_id, prop, text):
     return c
 
 
+BAKE_SAMPLES = 4000                      # at most this many readings of an expression when it is baked
+
+
+def bake_prop_expr(proj, clip_id, prop, fps):
+    """The expression, 映射 or LFO a number prop follows, written down as keyframes (read once a frame - coarser on a long clip -
+    and kept as the fewest straight pieces within half a percent, curves.simplify), and taken off the prop. The names the
+    rack gives an expression are not known here: it reads its own number where it asks for one."""
+    from . import propexpr
+    _, c = find(proj, clip_id)
+    text = (c.get("expr") or {}).get(prop)
+    if text is None:
+        raise EditError(tr("這個數字沒有表達式"))
+    group, key = prop.split(".", 1)
+    if group == "params":
+        raise EditError(tr("元件的參數還不能烘焙"))
+    factor = components.number_info(c, prop)[2] or 1
+    dur = int(c["duration_us"])
+    step = max(curves.US / fps, dur / BAKE_SAMPLES)
+    times = [int(round(i * step)) for i in range(int(dur // step) + 1)]
+    if times[-1] != dur:
+        times.append(dur)
+    samples = []
+    for t in times:
+        v = components.number_at(propexpr.at(c, t), prop, t) / factor
+        samples.append((t, v))
+    keys = [[t, v, 0.0, 0.0, 0.0, 0.0] for t, v in curves.simplify(samples)]
+    set_prop_expr(proj, clip_id, prop, "")
+    set_keys(proj, clip_id, group, key, keys)
+    return c
+
+
 def set_prop_link(level, clip_id, prop, name):
     """Bind prop of a clip (racklinks.py: a colour, words, a font, a switch, ...) to the global parameter
     `name` ("": unbind)."""

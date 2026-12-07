@@ -99,6 +99,37 @@ class ExtrapolationTests(unittest.TestCase):
         edit.set_extrap(p, "c1", "transform", "x", None)
         self.assertNotIn("extrap", x)
 
+    def clip_with_expr(self, text):
+        p = project.new()
+        p["tracks"] = [{"id": "t0", "kind": "video", "name": "v", "clips": [
+            {"id": "c1", "type": "image", "start_us": 0, "duration_us": 2 * S, "source_start_us": 0,
+             "media": {"path": "x", "width": 10, "height": 10}, "transform": {"x": 0.0}}]}]
+        edit.set_prop_expr(p, "c1", "transform.x", text)
+        return p, p["tracks"][0]["clips"][0]
+
+    def test_baking_an_expression_writes_its_values_as_keys_and_takes_it_off(self):
+        p, c = self.clip_with_expr("time * 10")
+        edit.bake_prop_expr(p, "c1", "transform.x", 30)
+        self.assertNotIn("expr", c)
+        keys = c["transform"]["x"]["keys"]
+        self.assertEqual([k[0] for k in keys], [0, 2 * S])                # (a straight line: two keys do)
+        self.assertAlmostEqual(keys[1][1], 20.0, places=3)
+
+    def test_baking_an_lfo_keeps_its_swing(self):
+        from kiasecut import lfo
+        p, c = self.clip_with_expr(lfo.make(wave="sine", unit="hz", rate=1.0, amp=10.0))
+        edit.bake_prop_expr(p, "c1", "transform.x", 30)
+        keys = c["transform"]["x"]["keys"]
+        self.assertGreater(len(keys), 6)
+        self.assertGreater(max(k[1] for k in keys), 8.0)
+        self.assertLess(min(k[1] for k in keys), -8.0)
+
+    def test_nothing_to_bake_is_an_error(self):
+        p, c = self.clip_with_expr("time")
+        edit.set_prop_expr(p, "c1", "transform.x", "")
+        with self.assertRaises(edit.EditError):
+            edit.bake_prop_expr(p, "c1", "transform.x", 30)
+
 
 if __name__ == "__main__":
     unittest.main()

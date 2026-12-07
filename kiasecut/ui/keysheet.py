@@ -52,6 +52,7 @@ class SheetCanvas(QAbstractScrollArea):
     addAtPlayhead = Signal(str, list)
     keyJump = Signal(int)
     extrapChanged = Signal(str, str, str, object)      # clip id, group, key, "loop" / "pingpong" / "linear" / None
+    bakeRequested = Signal(str, str, str)              # clip id, group, key: its expression / LFO as keyframes
     picked = Signal()                       # the picked rows changed
     openCurve = Signal()                    # double-click on a name
 
@@ -783,9 +784,17 @@ class SheetCanvas(QAbstractScrollArea):
     def _extrap_menu(self, e, n):
         """Right-click on a row's name: what the parameter does after its last key and before its first."""
         r = self.rows[self.items[n][1]]
-        if not r["keys"] or len(r["keys"]) < 2:
+        baked = f"{r['g']}.{r['k']}" in (self.clip.get("expr") or {})
+        if not baked and len(r["keys"]) < 2:
             return
         menu = QMenu(self)
+        if baked:                                           # (an expression, 映射 or LFO drives it)
+            menu.addAction(tr("烘焙成關鍵幀")).triggered.connect(
+                lambda _=False: self.bakeRequested.emit(self.clip["id"], r["g"], r["k"]))
+            if len(r["keys"]) < 2:
+                menu.exec(e.globalPos())
+                return
+            menu.addSeparator()
         for mode, text in ((None, tr("保持")), ("loop", tr("循環")), ("pingpong", tr("乒乓")), ("linear", tr("線性延伸"))):
             act = menu.addAction(text)
             act.setCheckable(True)
@@ -1031,6 +1040,7 @@ class KeySheet(QWidget):
     addAtPlayhead = Signal(str, list)
     keyJump = Signal(int)
     extrapChanged = Signal(str, str, str, object)
+    bakeRequested = Signal(str, str, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1108,6 +1118,7 @@ class KeySheet(QWidget):
             src.addAtPlayhead.connect(self.addAtPlayhead)
             src.keyJump.connect(self.keyJump)
         self.sheet.extrapChanged.connect(self.extrapChanged)
+        self.sheet.bakeRequested.connect(self.bakeRequested)
         self.sheet.openCurve.connect(lambda: self.set_mode(True))
         self.batch.setChecked(True)                    # (one 一起修改 for both views: the curve editor's)
         self.batch.toggled.connect(self.editor.batch.setChecked)

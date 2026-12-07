@@ -193,7 +193,8 @@ class KeyboardView(QWidget):
         ox = (self.width() - UNITS_W * u) / 2
         oy = (self.height() - UNITS_H * u) / 2
         _l, _b, _m, x, y, w = cell
-        return QRectF(ox + x * u + 1.5, oy + y * u + 1.5, w * u - 3, u - 3)
+        gap = max(3.0, u * 0.09)
+        return QRectF(ox + x * u + gap, oy + y * u + gap, w * u - 2 * gap, u - 2 * gap)
 
     def cell_at(self, pos):
         for cell in CELLS:
@@ -227,11 +228,11 @@ class KeyboardView(QWidget):
                 fill = fill.lighter(125)
             p.setBrush(fill)
             p.setPen(QPen(QColor("#4a4a52"), 1))
-            p.drawRoundedRect(r, 3, 3)
+            p.drawRect(r)
             if self.selected and self.selected in ids:
                 p.setBrush(Qt.NoBrush)
                 p.setPen(QPen(QColor("#ffffff"), 2))
-                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3)
+                p.drawRect(r.adjusted(1, 1, -1, -1))
             p.setFont(small)
             p.setPen(QColor("#f2f2f4") if (ids or mod in mods and mod) else QColor("#8a8a92"))
             p.drawText(r.adjusted(3, 1, -2, 0), Qt.AlignTop | Qt.AlignLeft, label)

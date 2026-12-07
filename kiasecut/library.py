@@ -47,6 +47,17 @@ def _id(prefix):
     return prefix + uuid.uuid4().hex[:10]
 
 
+def animated_gif(path):
+    """True for a GIF of more than one frame (one frame is a picture)."""
+    if os.path.splitext(path)[1].lower() != ".gif":
+        return False
+    try:
+        with Image.open(path) as im:
+            return getattr(im, "n_frames", 1) > 1
+    except (OSError, ValueError):
+        return False
+
+
 def probe(path):
     """kind / size / duration of a media file."""
     ext = os.path.splitext(path)[1].lower()
@@ -56,7 +67,7 @@ def probe(path):
         except ValueError as exc:
             raise edit.EditError(str(exc)) from None
         return {"kind": "image", "width": w, "height": h}
-    if ext in IMAGE_EXT:
+    if ext in IMAGE_EXT and not animated_gif(path):         # (an animated GIF is a video: read by ffmpeg below)
         with Image.open(path) as im:
             return {"kind": "image", "width": im.width, "height": im.height}
     r = subprocess.run([find_ffprobe(), "-v", "error", "-print_format", "json", "-show_format",

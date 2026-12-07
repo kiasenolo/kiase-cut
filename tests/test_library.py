@@ -76,3 +76,33 @@ class DroppedFiles(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GifTests(unittest.TestCase):
+    def make(self, d, name, frames, **kw):
+        from PIL import Image, ImageDraw
+        ims = []
+        for i in range(frames):
+            im = Image.new("RGBA", (64, 48), (0, 0, 0, 0))
+            ImageDraw.Draw(im).ellipse((4 + i * 8, 4, 40 + i * 8, 40), fill=(255 * (i % 2), 255, 0, 255))
+            ims.append(im)
+        path = os.path.join(d, name)
+        ims[0].save(path, save_all=frames > 1, append_images=ims[1:], **kw)
+        return path
+
+    def test_animated_gif_is_a_video(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            a = library.probe(self.make(d, "a.gif", 3, duration=[100, 300, 500], loop=0, disposal=2))
+            self.assertEqual(a["kind"], "video")
+            self.assertEqual((a["width"], a["height"]), (64, 48))
+            self.assertAlmostEqual(a["duration_us"], 900_000, delta=60_000)
+            once = library.probe(self.make(d, "o.gif", 3, duration=100, loop=1))
+            self.assertEqual(once["kind"], "video")
+            self.assertAlmostEqual(once["duration_us"], 300_000, delta=60_000)
+
+    def test_single_frame_gif_is_a_picture(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            r = library.probe(self.make(d, "s.gif", 1))
+            self.assertEqual(r, {"kind": "image", "width": 64, "height": 48})

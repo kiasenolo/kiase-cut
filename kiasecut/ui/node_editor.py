@@ -2379,6 +2379,7 @@ class NodeEditor(QWidget):
     fullscreenRequested = Signal()                       # toggle this node editor's dock to fullscreen
     addRequested = Signal(str, dict, float, float)          # effect id, node ({"type", "ref" / "kind"}), x, y
     removeRequested = Signal(str, list)                     # effect id, node ids
+    relinkRequested = Signal(str, str, str, str, str, str, str)   # effect id, from node, to node, socket, the output, and the (node, socket) it was picked up from: moved, not copied
     connectRequested = Signal(str, str, str, str, str)      # effect id, from node, to node, socket, the output (a parameter's name; "": picture)
     exposeRequested = Signal(str, str, str, str)            # effect id, 參數輸入 node, to node, socket: make a parameter of it
     disconnectManyRequested = Signal(str, list)             # effect id, [(to node, socket)]: links cut with Ctrl + right drag
@@ -3396,6 +3397,8 @@ class NodeEditor(QWidget):
         if into:
             if out == GHOST:
                 self.exposeRequested.emit(self.eid, src, into[1], into[2])
+            elif old and old != (into[1], into[2]) and old[0] != PORT_OUT:   # (a picked up link moves: its old place is freed in the same step)
+                self.relinkRequested.emit(self.eid, src, into[1], into[2], out, old[0], old[1])
             elif old != (into[1], into[2]):
                 self.connectRequested.emit(self.eid, src, into[1], into[2], out)
         elif hit is None and old:

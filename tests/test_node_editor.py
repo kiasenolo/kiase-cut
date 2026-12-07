@@ -458,6 +458,43 @@ class NodeEditorTests(unittest.TestCase):
         self.drag(ed, ed.view.items_by_id["input"].output_pos(), mix.input_pos("b"))
         self.assertEqual(got, [("e1", "input", "mix1", "b", "")])
 
+    def test_a_link_picked_up_from_an_input_and_dropped_on_another_moves(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/mix"}, 0, 150)
+        ed = self.make(build)
+        moved, plain = [], []
+        ed.relinkRequested.connect(lambda *a: moved.append(a))
+        ed.connectRequested.connect(lambda *a: plain.append(a))
+        v = ed.view
+        self.drag(ed, v.items_by_id["output"].input_pos("src"), v.items_by_id["mix1"].input_pos("b"))
+        self.assertEqual(moved, [("e1", "input", "mix1", "b", "", "output", "src")])
+        self.assertEqual(plain, [])                                          # (not a second link beside the old one)
+        self.drag(ed, v.items_by_id["input"].output_pos(), v.items_by_id["mix1"].input_pos("b"))   # (a new link from an output stays a plain connect)
+        self.assertEqual(len(plain), 1)
+
+    def test_relink_graph_frees_the_old_place_and_fills_the_new_one(self):
+        from kiasecut import edit, project
+        p = project.new(320, 180, 30)
+        p["tracks"].append({"id": "vid", "kind": "video", "name": "V", "clips": [
+            {"id": "pic", "type": "image", "name": "g", "start_us": 0, "duration_us": 4_000_000, "source_start_us": 0,
+             "media": {"path": "g.png", "width": 320, "height": 180},
+             "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}]})
+        eid = edit.add_effect(p, "pic", fx.GRAPH)["id"]
+        mix = edit.add_graph_node(p, "pic", eid, {"type": ng.FILTER, "ref": "builtin:nodes/mix"})
+        edit.connect_graph(p, "pic", eid, "input", "output", "src")
+        edit.relink_graph(p, "pic", eid, "input", mix, "b", "", "output", "src")
+        links = {(l["from"], l["to"], l["socket"]) for l in edit.find(p, "pic")[1]["effects"][0]["graph"]["links"]}
+        self.assertEqual(links, {("input", mix, "b")})
+
+    def test_a_picked_up_link_dropped_on_its_own_socket_changes_nothing(self):
+        ed = self.make()
+        got = []
+        for sig in (ed.relinkRequested, ed.connectRequested, ed.disconnectRequested):
+            sig.connect(lambda *a: got.append(a))
+        a = ed.view.items_by_id["output"].input_pos("src")
+        self.drag(ed, a, a)
+        self.assertEqual(got, [])
+
     def test_a_value_node_is_dragged_onto_where_a_text_sits_and_its_size(self):
         def build(e):
             ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/value"}, 0, 150)

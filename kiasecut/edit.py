@@ -2959,6 +2959,17 @@ def connect_graph(proj, clip_id, effect_id, src, dst, socket, out=None):
         raise EditError(str(exc)) from exc
 
 
+def relink_graph(proj, clip_id, effect_id, src, dst, socket, out, old_dst, old_socket):
+    """Connect src -> dst.socket and free the place the link was picked up from (old_dst.old_socket): the link moves."""
+    _, c = find(proj, clip_id)
+    _, g = _graph(c, effect_id)
+    try:
+        nodegraph.disconnect(g, old_dst, old_socket)
+        nodegraph.connect(g, src, dst, socket, out or None)
+    except nodegraph.GraphError as exc:
+        raise EditError(str(exc)) from exc
+
+
 def set_effect_overscan(proj, clip_id, effect_id, value):
     """A node effect's 延伸範圍: "auto" (a margin when the graph moves the picture), or 0 / 25 / 50 / 100 (% of the frame on each side)."""
     _, c = find(proj, clip_id)

@@ -590,6 +590,7 @@ class MainWindow(QMainWindow):
         nd.addRequested.connect(self.on_node_add)
         nd.removeRequested.connect(self.on_node_remove)
         nd.connectRequested.connect(self.on_node_connect)
+        nd.relinkRequested.connect(self.on_node_relink)
         nd.exposeRequested.connect(self.on_node_expose)
         nd.itemRequested.connect(self.on_node_item)
         nd.addExposedRequested.connect(self.on_node_add_exposed)
@@ -8216,6 +8217,11 @@ class MainWindow(QMainWindow):
         cid = self.node_clip()
         if cid:
             self.apply("連接節點", lambda lvl: edit.connect_graph(lvl, cid, eid, src, dst, socket, out))
+
+    def on_node_relink(self, eid, src, dst, socket, out, old_dst, old_socket):
+        cid = self.node_clip()
+        if cid:
+            self.apply("連接節點", lambda lvl: edit.relink_graph(lvl, cid, eid, src, dst, socket, out, old_dst, old_socket))
 
     def on_node_expose(self, eid, src, dst, socket):
         cid = self.node_clip()

@@ -85,19 +85,10 @@ class Thumbs(QObject):
         self.ready.emit(path)
 
 
-def glyph_icon(name, color):
-    """A small tile of a colour with the kind's white drawing on it (look/glyphs/kind-<name>.svg), for items that have no picture."""
+def glyph_icon(name):
+    """The kind's white drawing (look/glyphs/kind-<name>.svg, 48 x 28) for items that have no picture."""
     from .icons import picture
-    pm = QPixmap(48, 28)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(Qt.NoPen)
-    p.setBrush(QColor(color))
-    p.drawRoundedRect(0, 0, 48, 28, 5, 5)
-    p.drawPixmap(0, 0, picture("kind-" + name, 48, 28))
-    p.end()
-    return QIcon(pm)
+    return QIcon(picture("kind-" + name, 48, 28))
 
 
 def fmt_dur(us):
@@ -320,15 +311,15 @@ class LibraryPanel(QWidget):
 
     def _icon(self, it):
         if it["kind"] == "filter":
-            return self.icons.setdefault("#filter", glyph_icon("fx", "#8a6f2e"))
+            return self.icons.setdefault("#filter", glyph_icon("fx"))
         if it["kind"] == "textstyle":
-            return self.icons.setdefault("#textstyle", glyph_icon("text", "#7c5574"))
+            return self.icons.setdefault("#textstyle", glyph_icon("text"))
         if it["kind"] == "compound":
-            return self.icons.setdefault("#compound", glyph_icon("comp", "#4a6a9a"))
+            return self.icons.setdefault("#compound", glyph_icon("comp"))
         if it["kind"] == "shape":
-            return self.icons.setdefault("#shape", glyph_icon("shape", "#2f7f8f"))
+            return self.icons.setdefault("#shape", glyph_icon("shape"))
         if it["kind"] == "preset":
-            return self.icons.setdefault("#preset", glyph_icon("fx-preset", "#3f7a5a"))
+            return self.icons.setdefault("#preset", glyph_icon("fx-preset"))
         if it["kind"] == "image":
             return self.thumbs.get(it["path"]) or self.style().standardIcon(QStyle.SP_FileIcon)
         return self.style().standardIcon(QStyle.SP_MediaVolume if it["kind"] == "audio" else QStyle.SP_MediaPlay)

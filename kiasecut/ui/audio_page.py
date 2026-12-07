@@ -20,7 +20,7 @@ from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QDrag, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QApplication, QColorDialog, QInputDialog, QMessageBox, QScrollArea, QSizePolicy, QSlider, QSplitter,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QDialog, QDialogButtonBox, QToolButton, QVBoxLayout, QWidget)
 
 from .. import layouts, theme
 from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes, soundnumbers, userlib
@@ -388,7 +388,8 @@ class ChainPanel(QWidget):
         self.presets = QPushButton(tr("預設", "preset"))
         self.presets.setFocusPolicy(Qt.NoFocus)
         self.presets.clicked.connect(lambda: page.preset_menu(self.presets.mapToGlobal(self.presets.rect().bottomLeft())))
-        self.to_nodes = QPushButton(tr("轉成節點圖"))
+        self.to_nodes = QPushButton(tr("合併成節點…"))
+        self.to_nodes.setToolTip(tr("把這條的幾個效果合併成一個節點效果（會問你要合併哪些）"))
         self.to_nodes.setFocusPolicy(Qt.NoFocus)
         self.to_nodes.clicked.connect(page.chain_to_nodes)
         head.addWidget(self.to_nodes)
@@ -1564,11 +1565,36 @@ class AudioPage(QWidget):
             self.refresh()
             self.open_graph(made[target])
 
+    def ask_merge(self, entries):
+        """合併成節點: ask which of the chain's effects become one node graph, as the editor's does; their ids (None: cancelled)."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle(tr("合併成節點效果"))
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(QLabel(tr("選要合併的效果：照它們現在的順序接成一個節點效果（輸入 → … → 輸出），放在第一個被選的效果的位置。")))
+        boxes = []
+        for e in entries:
+            plain = e.get("effect") in soundfx.EFFECTS
+            box = QCheckBox(effect_title(e) + ("" if plain else tr("　（已經是節點圖）")))
+            box.setEnabled(plain)
+            box.setChecked(plain)
+            lay.addWidget(box)
+            boxes.append((box, e["id"]))
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        return [eid for box, eid in boxes if box.isChecked()]
+
     def chain_to_nodes(self):
-        """The plain effects of the chain become one node graph, which opens."""
+        """The effects the user picks become one node graph, which opens."""
         if not self.target:
             return
-        made = self.edit("轉成聲音節點圖", soundedit.chain_to_graph)
+        ids = self.ask_merge(soundedit.chain(self.level(), self.target))
+        if not ids:
+            return
+        made = self.edit("合併成節點效果", soundedit.chain_to_graph, ids)
         if made:
             self.refresh()
             self.open_graph(made)

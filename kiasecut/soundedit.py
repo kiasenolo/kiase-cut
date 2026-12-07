@@ -108,22 +108,30 @@ def copy_effect(level, target, source, effect_id, at=None):
     return one["id"]
 
 
-def chain_to_graph(level, target):
-    """The first run of plain effects on target's chain as the nodes of one 聲音節點效果 in their place, wired
-    in a row (a side-chain: an 外部輸入 into its 側鏈, a switched-off effect: a stopped node). Returns its id."""
+def chain_to_graph(level, target, ids=None):
+    """The plain effects on target's chain - those of ids (as they are in the chain), else the first run of them - as the nodes
+    of one 聲音節點效果 in the place of the first, wired in a row (a side-chain: an 外部輸入 into its 側鏈, a switched-off
+    effect: a stopped node). Returns its id."""
     es = holder(level, target).get("sound_effects") or []
-    first = next((i for i, e in enumerate(es) if e.get("effect") in soundfx.EFFECTS), None)
-    if first is None:
+    plain = [i for i, e in enumerate(es) if e.get("effect") in soundfx.EFFECTS]
+    if ids is None:
+        picked = plain[:1]
+        while picked and picked[-1] + 1 in plain:
+            picked.append(picked[-1] + 1)
+    else:
+        picked = [i for i in plain if es[i]["id"] in ids]
+    if not picked:
         raise edit.EditError(tr("沒有可以轉成節點的效果"))
-    last = first
-    while last + 1 < len(es) and es[last + 1].get("effect") in soundfx.EFFECTS:
-        last += 1
+    first = picked[0]
     graph = soundnodes.new_graph()
     nodes, step = graph["nodes"], 340.0
     prev = "in"
-    for n, e in enumerate(es[first:last + 1]):
+    for n, at in enumerate(picked):
+        e = es[at]
         node = soundnodes.new_node(e["effect"], step * (n + 1), 0.0)
         node["params"] = copy.deepcopy(e.get("params") or {})
+        if e.get("expr"):
+            node["expr"] = copy.deepcopy(e["expr"])
         if e.get("enabled") is False:
             node["mute"] = True
         nid = soundnodes.add(graph, node)
@@ -133,10 +141,12 @@ def chain_to_graph(level, target):
             ext = soundnodes.add(graph, soundnodes.new_node("ext", step * (n + 1), 160.0, channel=side))
             soundnodes.connect(graph, ext, 0, nid, 1)
         prev = nid
-    nodes["out"]["x"] = step * (last - first + 2)
+    nodes["out"]["x"] = step * (len(picked) + 1)
     soundnodes.connect(graph, prev, 0, "out", 0)
     entry = {"id": new_id(), "effect": soundfx.GRAPH, "graph": graph}
-    es[first:last + 1] = [entry]
+    for at in reversed(picked):
+        del es[at]
+    es.insert(first, entry)
     return entry["id"]
 
 

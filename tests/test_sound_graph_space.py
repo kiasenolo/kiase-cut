@@ -275,6 +275,23 @@ class AddTests(unittest.TestCase):
         self.assertEqual(copy[0]["params"]["gain"], 6.0)
         self.assertIn(src, [e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))])    # (the original stays)
 
+    def test_only_the_effects_picked_are_merged(self):
+        from kiasecut import soundedit, soundfx
+        page = self.page
+        page.close_graph()
+        page.edit("x", soundedit.remove_effect, next(iter(page.chain.boxes)))
+        for kind in ("gain", "eq", "reverb"):
+            page.add_effect(kind, ("track", "t0"))
+        run_for(0.2)
+        ids = [e["id"] for e in soundedit.chain(page.level(), ("track", "t0"))]
+        page.ask_merge = lambda entries: [ids[0], ids[2]]                 # (not the middle one)
+        page.chain.to_nodes.click()
+        run_for(0.3)
+        chain = soundedit.chain(page.level(), ("track", "t0"))
+        self.assertEqual([e["effect"] for e in chain], [soundfx.GRAPH, "eq"])      # (in the first picked one's place)
+        kinds = sorted(n.get("effect") for n in chain[0]["graph"]["nodes"].values() if n["type"] == "fx")
+        self.assertEqual(kinds, ["gain", "reverb"])
+
     def test_tab_opens_the_add_menu(self):
         from unittest import mock
         view = self.ed.view
@@ -293,8 +310,11 @@ class AddTests(unittest.TestCase):
         page.add_effect("eq", ("track", "t0"))
         run_for(0.2)
         self.assertTrue(page.chain.to_nodes.isVisibleTo(page.chain))
+        asked = []
+        page.ask_merge = lambda entries: (asked.append([e["effect"] for e in entries]), [e["id"] for e in entries])[1]   # (all ticked)
         page.chain.to_nodes.click()
         run_for(0.3)
+        self.assertEqual(asked, [["gain", "eq"]])
         chain = soundedit.chain(page.level(), ("track", "t0"))
         self.assertEqual([e["effect"] for e in chain], [soundfx.GRAPH])
         self.assertTrue(page.nodes.isVisible())

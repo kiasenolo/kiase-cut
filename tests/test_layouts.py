@@ -188,6 +188,30 @@ class PanelTests(unittest.TestCase):
         self.assertEqual({k: d.isVisible() for k, d in self.pn.docks.items()}, visible)
         self.assertEqual(self.pn.closed(), closed)
 
+    def test_any_panel_maximizes_and_comes_back(self):
+        before = {k: d.isVisible() for k, d in self.pn.docks.items()}
+        self.pn.toggle_maximized(self.pn["preview"])
+        QApplication.processEvents()
+        self.assertEqual([k for k, d in self.pn.docks.items() if d.isVisible()], ["preview"])
+        self.pn.toggle_maximized()                                       # (again, from anywhere: back)
+        QApplication.processEvents()
+        self.assertEqual({k: d.isVisible() for k, d in self.pn.docks.items()}, before)
+
+    def test_right_click_on_a_title_or_tab_asks_for_the_panel_menu(self):
+        got = []
+        for d in self.pn.docks.values():                                 # (the menu itself would wait for a click)
+            d.menu_requested.disconnect(self.pn.show_menu)
+            d.menu_requested.connect(lambda d, p: got.append(d.key))
+        t = self.pn["preview"].title
+        t.customContextMenuRequested.emit(QPoint(5, 5))
+        self.assertEqual(got, ["preview"])
+        bar = next(b for b in self.win.findChildren(QTabBar) if b.metaObject().className() == "QMainWindowTabBar"
+                   and "屬性" in [b.tabText(i) for i in range(b.count())])
+        from PySide6.QtGui import QContextMenuEvent
+        r = bar.tabRect(bar.currentIndex()).center()
+        QApplication.sendEvent(bar, QContextMenuEvent(QContextMenuEvent.Mouse, r, bar.mapToGlobal(r)))
+        self.assertEqual(got[-1], "inspector")
+
     def test_side_panel_in_use(self):
         got = []
         self.pn.activeChanged.connect(got.append)

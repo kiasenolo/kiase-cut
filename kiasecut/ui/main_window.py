@@ -1358,6 +1358,7 @@ class MainWindow(QMainWindow):
         add(m, N_("下一個佈局"), lambda: self.step_layout(1))
         add(m, N_("上一個佈局"), lambda: self.step_layout(-1))
         add(m, N_("關閉目前分頁"), lambda: self.close_timeline(self.current_tab()) if self.proj else None)
+        add(m, N_("最大化／還原面板"), lambda: self.panels.toggle_maximized())
         m.addSeparator()
         self.panel_menu = m
         self.panel_actions = []
@@ -9182,6 +9183,7 @@ class MainWindow(QMainWindow):
     def use_layout(self, key, keep=True, fresh=False):
         """Put the panels as layout key has them: as last left (unless fresh), else as it is
         made (built in) or as its file has them (the user's)."""
+        self.panels.restore_fullscreen()                 # (a maximized panel: the layout it hid is the one to keep)
         if keep:
             self.keep_layout()
         kind, _, rest = key.partition(":")

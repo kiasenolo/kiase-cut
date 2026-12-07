@@ -100,6 +100,7 @@ _ROWS = (
     ("window.layout_next", N_("下一個佈局"), WINDOW, ("Ctrl+PgDown",)),
     ("window.layout_prev", N_("上一個佈局"), WINDOW, ("Ctrl+PgUp",)),
     ("window.close_tab", N_("關閉目前分頁"), WINDOW, ("Ctrl+W",)),
+    ("window.panel_maximize", N_("最大化／還原面板"), WINDOW, ("`",)),
 
     ("view.rulers", N_("標尺"), VIEW, ("Ctrl+R",)),
     ("view.grid", N_("格線"), VIEW, ("Ctrl+'",)),

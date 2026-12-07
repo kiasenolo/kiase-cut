@@ -19,12 +19,13 @@ import sys
 
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPointF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QGuiApplication, QMouseEvent
+from PySide6.QtGui import QCursor, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (QApplication, QDockWidget, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                                QStackedWidget, QTabBar, QTabWidget, QWidget)
 
 from ..i18n import N_, tr
 from . import appevents, escapekey, icons
+from .menukeys import Menu
 
 STATE_VERSION = 1
 LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
@@ -47,6 +48,8 @@ class DockTitle(QWidget):
         super().__init__(dock)
         self.setObjectName("docktitle")
         self.setAttribute(Qt.WA_StyledBackground)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(lambda p: dock.menu_requested.emit(dock, self.mapToGlobal(p)))
         lay = QHBoxLayout(self)
         lay.setContentsMargins(8, 1, 2, 1)
         lay.setSpacing(0)
@@ -100,6 +103,15 @@ class GroupGrip(QObject):
 
     def eventFilter(self, bar, e):
         t = e.type()
+        if t == QEvent.ContextMenu:
+            i = bar.tabAt(e.pos())
+            if i >= 0:
+                ptr = bar.tabData(i)
+                dock = next((d for d in self.panels.docks.values() if shiboken6.getCppPointer(d)[0] == ptr), None)
+                if dock is not None:
+                    dock.menu_requested.emit(dock, e.globalPos())
+                    return True
+            return False
         if t == QEvent.MouseButtonPress:
             pos = e.position().toPoint()
             if e.button() == Qt.LeftButton and bar.tabAt(pos) < 0:
@@ -143,6 +155,7 @@ class GroupGrip(QObject):
 class Dock(QDockWidget):
     closedByUser = Signal(str)
     dragging = Signal(object)                 # dragged by its title bar: about to leave its place
+    menu_requested = Signal(object, object)   # (dock, global position): right-clicked on its title bar or tab
 
     def __init__(self, key, widget, parent=None):
         super().__init__(tr(TITLES[key], "tab"), parent)       # (its tab's words: seven share the side; 視窗's menu says them whole)
@@ -256,6 +269,7 @@ class Panels(QObject):
             d.topLevelChanged.connect(lambda _f: self._later())
             d.closedByUser.connect(lambda _k: self._later())
             d.dragging.connect(self.gather)
+            d.menu_requested.connect(self.show_menu)
             self.docks[key] = d
             win.addDockWidget(Qt.TopDockWidgetArea, d)
         # (the pointer coming into a panel: not on Android, where a finger is no pointer - a touch drag is mouse events sent by touch.py)
@@ -318,6 +332,39 @@ class Panels(QObject):
 
     def close(self, key):
         self.docks[key].close()
+
+    def dock_under(self, pos=None):
+        """The panel at the pointer (or the one holding the keyboard focus), or None."""
+        w = QApplication.widgetAt(pos or QCursor.pos())
+        if w is None:
+            w = QApplication.focusWidget()
+        while w is not None and not isinstance(w, Dock):
+            w = w.parentWidget()
+        return w if w in self.docks.values() else None
+
+    def toggle_maximized(self, dock=None):
+        """Premiere's ` : the panel under the pointer fills the window, again: back as it was."""
+        if self._maximized is not None:
+            self.restore_fullscreen()
+            return
+        dock = dock or self.dock_under()
+        if dock is not None:
+            self.toggle_fullscreen(dock.key)
+
+    def show_menu(self, dock, pos):
+        """The panel's menu (right-click on its title bar or tab): float, maximize, close."""
+        m = Menu(self.win)
+        full = self._maximized is not None
+        a = m.addAction(tr("放回主視窗") if dock.isFloating() else tr("浮動面板"), lambda: dock.setFloating(not dock.isFloating()))
+        a.setEnabled(not full and not dock.in_floating_tabs())
+        m.addAction(tr("還原面板大小") if full else tr("最大化面板"), lambda: self.toggle_maximized(dock))
+        m.addSeparator()
+        m.addAction(tr("關閉面板"), dock.close).setEnabled(not full)
+        mates = [o for o in self.win.tabifiedDockWidgets(dock) if o.isVisible()] if not dock.isFloating() else []
+        if mates:
+            a = m.addAction(tr("關閉其他分頁"), lambda: [o.close() for o in mates])
+            a.setEnabled(not full)
+        m.exec(pos)
 
     def toggle_fullscreen(self, key):
         """Temporarily let one dock fill the whole window (the others hidden), keeping its entire dock layout to restore."""

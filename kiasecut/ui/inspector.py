@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QWidget)
 
 from .. import theme
+from .. import soundfx
 from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textlayout, textvars, viz
 from .. import fonts as fontlib
 from ..i18n import N_, tr
@@ -479,6 +480,8 @@ class Inspector(QWidget):
     groupAnchorChosen = Signal(list, bool)          # group ids, 中心點跟隨最下層物件 on
     throughChosen = Signal(list, bool)              # compound clip ids, 效果穿透 on
     normalizeChosen = Signal(list, object)          # clip ids, 標準化's peak in dBFS or None (off)
+    channelsChosen = Signal(list, str)              # clip ids, 聲道 mode (soundfx.CHANNEL_MODES)
+    eqChosen = Signal(list, dict)                   # clip ids, 內建 EQ: {"values": {..}, "enabled": bool, "reset": True}
     freezeChosen = Signal(list, bool, object)       # clip ids, frozen, frame (clip time us) or None: keep it
     spacingRequested = Signal(object)               # the gap between the selected clips (None: their average)
     paramReset = Signal(list, list)                 # clip ids, component parameter ids: back to the component's
@@ -852,6 +855,19 @@ class Inspector(QWidget):
             lay.addWidget(on)
             lay.addWidget(level, 1)
             form.addRow(tr("標準化"), row)
+            chan = ComboBox()
+            for key, label in soundfx.CHANNEL_MODES:
+                chan.addItem(tr(label), key)
+            chan.activated.connect(lambda i: self._emit_now(self.channelsChosen, chan.itemData(i)))
+            self.widgets["channels"] = chan
+            form.addRow(tr("聲道"), chan)
+            from .clip_eq import ClipEq
+            eq = ClipEq()
+            eq.changed.connect(lambda v: self._emit_now(self.eqChosen, {"values": v}))
+            eq.toggled.connect(lambda on: self._emit_now(self.eqChosen, {"enabled": on}))
+            eq.reset.connect(lambda: self._emit_now(self.eqChosen, {"reset": True}))
+            self.widgets["clip_eq"] = eq
+            form.addRow(tr("等化器 (EQ)"), eq)
         form.cat = "foot"
         self._key_section(form)
         self._finish_form(form, c)
@@ -2841,6 +2857,12 @@ class Inspector(QWidget):
             w["normalize_db"].setValue(known[0] if known else normalize.TARGET_DB)
             w["normalize_db"].blockSignals(False)
             w["normalize_db"].setEnabled(bool(known))
+        if "channels" in w:
+            now = {soundfx.channels_of(k) for k in clips}
+            self._set_combo(w["channels"], now.pop() if len(now) == 1 else "--")
+        if "clip_eq" in w:
+            ons = {k.get("eq") is not None and (k["eq"].get("enabled", True)) for k in clips}
+            w["clip_eq"].set_state(ons.pop() if len(ons) == 1 else None, ((clips[0].get("eq") or {}).get("params")))
         if "static_live" in w:
             w["static_live"].blockSignals(True)
             w["static_live"].setChecked(all(bool(k.get("static_live")) for k in clips))

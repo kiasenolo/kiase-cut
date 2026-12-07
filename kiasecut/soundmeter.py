@@ -54,7 +54,7 @@ RANGES = {"lo_hz": (LO_HZ, HI_HZ), "hi_hz": (LO_HZ, HI_HZ), "floor_db": (MIN_DB,
           "top_db": (MIN_DB + MIN_SPAN_DB, MAX_DB), "attack": (0.0, MAX_ATTACK), "release": (0.0, MAX_RELEASE)}
 # what of a clip and of a track or bus has a say in the sound (all a signature and a tap look at)
 CLIP_KEYS = ("id", "type", "start_us", "duration_us", "source_start_us", "speed", "speed_curve", "keep_pitch", "volume",
-             "fade_in_us", "fade_out_us", "normalize", "freeze", "audio_stream", "sound_effects")
+             "fade_in_us", "fade_out_us", "normalize", "freeze", "audio_stream", "sound_effects", "eq", "channels")
 CHANNEL_KEYS = ("id", "kind", "gain", "pan", "muted", "routes", "output", "sends", "sound_effects", "reference")
 
 

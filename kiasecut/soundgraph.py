@@ -100,7 +100,8 @@ class ClipNode:
     """A clip that sounds on a channel: source (an audiomix.Source) or sub (a Level: a
     compound's or group's content), and its effects. Times in samples of the mixed line."""
 
-    def __init__(self, key, clip, start_us, rate, win, source=None, sub=None, chain=()):
+    def __init__(self, key, clip, start_us, rate, win, source=None, sub=None, chain=(), channels="normal"):
+        self.channels = channels
         self.key, self.clip, self.start_us, self.rate = key, clip, start_us, rate
         self.source, self.sub, self.chain = source, sub, list(chain)
         self.first = samples(win[0])
@@ -291,7 +292,7 @@ class Compiler:
             else:
                 continue
             out.append(ClipNode(ck, c, s, rate, (lo, hi), source, sub,
-                                self.chain(ck, c.get("sound_effects"), c["duration_us"])))
+                                self.chain(ck, soundfx.own_chain(c), c["duration_us"]), soundfx.channels_of(c)))
         return out
 
     def _timing(self, lv):
@@ -524,6 +525,8 @@ class Engine:
                 x[lo - pos:hi - pos] = mix_window([s], hi - lo, t) / 32768.0
         else:
             x = self._level(n.sub, pos, None)
+        if n.channels != "normal":
+            x = soundfx.arrange(x, n.channels)
         if n.chain:
             start, rate = n.start_us, n.rate
             side_lat = {k: v for k, v in post_latency.items()}

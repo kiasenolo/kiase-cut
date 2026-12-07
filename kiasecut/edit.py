@@ -2211,6 +2211,44 @@ def set_normalize(proj, clip_id, target_db):
     return c
 
 
+def _sound_clip(proj, clip_id):
+    _, c = find(proj, clip_id)
+    if "volume" not in c and c["type"] not in ("audio", "video"):
+        raise EditError(tr("這個片段沒有聲音"))
+    return c
+
+
+def set_channels(proj, clip_id, mode):
+    """聲道: how the clip's left and right are rearranged (soundfx.CHANNEL_MODES); "normal" clears it."""
+    c = _sound_clip(proj, clip_id)
+    if mode not in dict(soundfx.CHANNEL_MODES):
+        raise EditError(tr("沒有這個聲道選項"))
+    if mode == "normal":
+        c.pop("channels", None)
+    else:
+        c["channels"] = mode
+    return c
+
+
+def set_eq(proj, clip_id, values=None, enabled=None, reset=False):
+    """The clip's 內建 EQ: values {parameter of the 參數等化器: number} written into it (kept within each one's limits),
+    enabled turns it on / off, reset takes it back to nothing."""
+    c = _sound_clip(proj, clip_id)
+    if reset:
+        c.pop("eq", None)
+        return c
+    one = c.setdefault("eq", {})
+    specs = {p["name"]: p for p in soundfx.EFFECTS["eq"]["params"]}
+    for name, v in (values or {}).items():
+        if name not in specs:
+            raise EditError(tr("沒有這個參數"))
+        p = specs[name]
+        one.setdefault("params", {})[name] = min(p["max"], max(p["min"], float(v)))
+    if enabled is not None:
+        one["enabled"] = bool(enabled)
+    return c
+
+
 CURVE_DEFAULT = [[0.0, 1.0], [0.25, 1.0], [0.5, 1.0], [0.75, 1.0], [1.0, 1.0]]
 
 

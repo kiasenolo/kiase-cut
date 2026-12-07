@@ -16,6 +16,8 @@ to its gain, muted and solo. output: a bus id, absent: the master. sends: [{"bus
 "gain": dB (number or curve), "pre": before the fader}]. pan: -1 (left) ... 1 (right).
 The signal's way is soundgraph.py's.
 """
+import numpy as np
+
 from . import curves, project
 from .i18n import tr
 
@@ -159,6 +161,50 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "invert": "phase 反相 polarity", "mono": "單聲道 downmix", "chorus": "合唱", "flanger": "鑲邊", "phaser": "相位",
             "pulsator": "tremolo autopan 顫音", "saturator": "distortion 失真 overdrive 飽和", "bass": "低音 enhancer",
             "exciter": "高頻 激勵 harmonics", "tape": "磁帶 analog 類比", "crusher": "bitcrusher lofi 壓碎"}
+
+
+# 聲道: how a clip's two channels are rearranged before its 內建 EQ (clip["channels"], absent = 正常)
+CHANNEL_MODES = [("normal", "正常"), ("l2r", "左聲道複製到右"), ("r2l", "右聲道複製到左"), ("swap", "左右交換"),
+                 ("mono", "單聲道混合"), ("left", "只留左聲道（右靜音）"), ("right", "只留右聲道（左靜音）")]
+BUILTIN_EQ = "builtin-eq"        # the id of the entry a clip's 內建 EQ (clip["eq"]) runs as
+
+
+def eq_of(c):
+    """The 內建 EQ of a clip as an effect entry (the same parameters as the 參數等化器), or None when it is off or
+    not there. clip["eq"] = {"enabled": bool (default true), "params": {name: number}}."""
+    one = c.get("eq")
+    if not one or not one.get("enabled", True):
+        return None
+    return {"id": BUILTIN_EQ, "effect": "eq", "params": one.get("params") or {}}
+
+
+def channels_of(c):
+    """The 聲道 mode of a clip, "normal" when it is not set (or unknown)."""
+    m = c.get("channels")
+    return m if m in dict(CHANNEL_MODES) else "normal"
+
+
+def arrange(x, mode):
+    """x [n, 2] with its channels rearranged as 聲道 mode says (x itself for 正常)."""
+    if mode == "l2r":
+        return np.repeat(x[:, :1], 2, axis=1)
+    if mode == "r2l":
+        return np.repeat(x[:, 1:], 2, axis=1)
+    if mode == "swap":
+        return x[:, ::-1].copy()
+    if mode == "mono":
+        return np.repeat(x.mean(axis=1, keepdims=True), 2, axis=1)
+    if mode == "left":
+        return np.stack([x[:, 0], np.zeros_like(x[:, 0])], axis=1)
+    if mode == "right":
+        return np.stack([np.zeros_like(x[:, 1]), x[:, 1]], axis=1)
+    return x
+
+
+def own_chain(c):
+    """The effects a clip runs: its 內建 EQ, then its own chain."""
+    eq = eq_of(c)
+    return ([eq] if eq else []) + list(c.get("sound_effects") or ())
 
 
 def curve_value(v, t_us):
@@ -335,7 +381,7 @@ def level_used(tracks, mix, seen=None):
         if routed(t):
             return True
         for c in t["clips"]:
-            if active(c.get("sound_effects")):
+            if active(own_chain(c)) or channels_of(c) != "normal":
                 return True
             comp = c.get("compound")
             if project.is_group(c) or (c.get("type") == "compound" and not project.is_static(c)):

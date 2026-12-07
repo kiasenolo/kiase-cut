@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QWidget, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout)
 
+from .. import theme
 from .. import workspace
 from ..i18n import N_, tr
 
@@ -49,7 +50,7 @@ class RatioPreview(QWidget):
         k = box / max(w, h)
         bw, bh = max(8.0, w * k), max(8.0, h * k)
         r = QRectF((self.width() - bw) / 2, (self.height() - bh) / 2, bw, bh)
-        p.setPen(QPen(QColor("#6a6a72"), 1))
+        p.setPen(QPen(theme.q("text_faint"), 1))
         p.setBrush(QColor("#26262b"))
         p.drawRect(r)
         g = gcd(w, h)

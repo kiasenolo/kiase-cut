@@ -11,6 +11,7 @@ import time
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QLabel, QSlider, QVBoxLayout, QHBoxLayout, QWidget
+from .. import theme
 from ..i18n import tr
 
 DB_LO, DB_HI = -60.0, 6.0
@@ -66,7 +67,7 @@ class Bars(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor("#111111"))
+        p.fillRect(self.rect(), theme.q("panel"))
         top, hh = 4, h - 8
         bw = (w - 6) / 2
         for i in range(2):
@@ -89,7 +90,7 @@ class Bars(QWidget):
             y = self._y(db, top, hh)
             p.setPen(QColor(0, 0, 0, 140))
             p.drawLine(2, round(y), w - 2, round(y))
-            p.setPen(QColor("#6a6a72"))
+            p.setPen(theme.q("text_faint"))
             p.drawText(QRectF(0, y - 6, w, 12), Qt.AlignCenter, str(db))
 
 

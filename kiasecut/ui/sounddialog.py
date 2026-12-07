@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QS
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import soundmeter
 from ..i18n import tr
 from . import icons
@@ -167,7 +168,7 @@ class BoxSpectrum(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor("#0b0b0b"))
+        p.fillRect(self.rect(), theme.q("chrome"))
         freq_grid(p, w, h)
         for db in range(0, int(VIEW_BOTTOM), -12):
             p.setPen(QColor(255, 255, 255, 28))
@@ -214,7 +215,7 @@ class NumberCurve(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor("#0b0b0b"))
+        p.fillRect(self.rect(), theme.q("chrome"))
         for s in range(int(math.ceil(self.first)), int(self.first + WINDOW_S) + 1):
             x = (s - self.first) / WINDOW_S * w
             p.setPen(QColor(255, 255, 255, 24))

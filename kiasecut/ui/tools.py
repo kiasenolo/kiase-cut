@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLa
                                QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
                                QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import curves, toolsdata
 from ..i18n import tr
 from .colorpick import pick_color, qcolor
@@ -133,12 +134,12 @@ class BezierField(QWidget):
         p.setPen(QPen(QColor("#55555c"), 1))
         p.drawLine(self.at(0, 0), self.at(1, 1))
         x1, y1, x2, y2 = self.v
-        p.setPen(QPen(QColor("#8e8e94"), 1.5))
+        p.setPen(QPen(theme.q("text_muted"), 1.5))
         p.drawLine(self.at(0, 0), self.at(x1, y1))
         p.drawLine(self.at(1, 1), self.at(x2, y2))
         path = QPainterPath(self.at(0, 0))
         path.cubicTo(self.at(x1, y1), self.at(x2, y2), self.at(1, 1))
-        p.setPen(QPen(QColor("#6fb3ff"), 3))
+        p.setPen(QPen(theme.q("info"), 3))
         p.drawPath(path)
         for (hx, hy), col in (((x1, y1), "#ff6b9a"), ((x2, y2), "#5ad6a0")):
             p.setPen(QPen(QColor("#ffffff"), 1.5))

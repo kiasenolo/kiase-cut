@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QLabel, QSpinBox, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import lfo, mapping
 from ..i18n import tr
 from . import mapdialog
@@ -198,14 +199,14 @@ class WavePreview(QWidget):
         p.setPen(QPen(QColor("#2c2c31"), 1, Qt.DotLine))
         for f in (0.25, 0.5, 0.75):
             p.drawLine(QPointF(area.left() + f * area.width(), area.top()), QPointF(area.left() + f * area.width(), area.bottom()))
-        p.setPen(QPen(QColor("#6a6a72"), 1, Qt.DashLine))
+        p.setPen(QPen(theme.q("text_faint"), 1, Qt.DashLine))
         p.drawLine(at(t0, s["offset"]), at(t0 + span, s["offset"]))
         path = QPainterPath(at(*pts[0]))
         for x, y in pts[1:]:
             path.lineTo(at(x, y))
-        p.setPen(QPen(QColor("#6fb3ff"), 2.5))
+        p.setPen(QPen(theme.q("info"), 2.5))
         p.drawPath(path)
-        p.setPen(QColor("#8e8e94"))
+        p.setPen(theme.q("text_muted"))
         p.setFont(QFont(p.font().family(), 8))
         p.drawText(QRectF(0, area.top() - 6, 44, 14), Qt.AlignRight | Qt.AlignVCenter, f"{y1:.4g}")
         p.drawText(QRectF(0, area.bottom() - 8, 44, 14), Qt.AlignRight | Qt.AlignVCenter, f"{y0:.4g}")

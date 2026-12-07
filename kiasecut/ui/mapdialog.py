@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QInputDialog,
                                QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import mapping
 from ..i18n import tr
 from .curvefield import CurveField
@@ -71,7 +72,7 @@ class CurvePreview(QWidget):
         path = QPainterPath(at(*pts[0]))
         for x, y in pts[1:]:
             path.lineTo(at(x, y))
-        p.setPen(QPen(QColor("#6fb3ff"), 2.5))
+        p.setPen(QPen(theme.q("info"), 2.5))
         p.drawPath(path)
         if self.current is not None:
             cx = min(max(self.current, min(lo, hi)), max(lo, hi))
@@ -79,7 +80,7 @@ class CurvePreview(QWidget):
             p.setPen(QPen(QColor("#ffffff"), 1.5))
             p.setBrush(QColor("#ffb347"))
             p.drawEllipse(q, 5, 5)
-        p.setPen(QColor("#8e8e94"))
+        p.setPen(theme.q("text_muted"))
         p.setFont(QFont(p.font().family(), 8))
         p.drawText(QRectF(0, area.top() - 6, 44, 14), Qt.AlignRight | Qt.AlignVCenter, f"{y1:.4g}")
         p.drawText(QRectF(0, area.bottom() - 8, 44, 14), Qt.AlignRight | Qt.AlignVCenter, f"{y0:.4g}")

@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
                                QScrollArea, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import curves, edit, lfo, rack, soundmeter
 from ..i18n import tr
 from . import icons, look
@@ -43,7 +44,7 @@ class RackRow(QWidget):
         self.name.setToolTip(tr("在表達式裡直接寫這個名字；按一下重新命名"))
         self.name.clicked.connect(lambda: self.send("rename"))
         tag = QLabel(tr(rack.KINDS.get(kind, kind), "rack"))
-        tag.setStyleSheet("color: #8e8e94;")
+        tag.setStyleSheet(f"color: {theme.hex('text_muted')};")
         tag.setFixedWidth(56)
         lay.addWidget(self.name)
         lay.addWidget(tag)
@@ -197,12 +198,12 @@ class RackRow(QWidget):
         if self.kind not in rack.DRIVEN:
             return
         driven = lfo.is_lfo(p.get("lfo"))
-        look.set_sheet(self.lfo, "color: #6fb3ff;" if driven else "")
+        look.set_sheet(self.lfo, f"color: {theme.hex('info')};" if driven else "")
         self.lfo.setToolTip(lfo.label(p["lfo"]) if driven else tr("加上 LFO（低頻振盪器）"))
         heard = self.sound is not None and soundmeter.is_spec(p.get("sound"))
         problem = self.window_.problems.get(p["id"]) if heard else None
         if self.sound is not None:
-            look.set_sheet(self.sound, "color: #ff6b6b;" if problem else "color: #52ffae;" if heard else "")
+            look.set_sheet(self.sound, "color: #ff6b6b;" if problem else f"color: {theme.hex('ok')};" if heard else "")
             self.sound.setToolTip(problem or (heard_label(root, p["sound"]) if heard else tr("跟著聲音（peak to value）")))
         self.spin.setEnabled(not driven and not heard)
         has = bool(p.get("expr"))

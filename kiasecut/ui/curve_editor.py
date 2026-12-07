@@ -33,6 +33,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QSplitter,
                                QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import assets, components, curves, edit, fx, soundfx, textvars
 from ..i18n import tr
 from . import touch, viewglide, wheel
@@ -348,9 +349,9 @@ class CurveCanvas(QWidget):
         for ci, i in self._shown_handles():
             kp = self.key_point(ci, i)
             for _side, hp in self._handle_points(ci, i):
-                p.setPen(QPen(QColor("#ffb020"), 1))
+                p.setPen(QPen(theme.q("warning"), 1))
                 p.drawLine(kp, hp)
-                p.setBrush(QColor("#ffb020"))
+                p.setBrush(theme.q("warning"))
                 p.drawEllipse(hp, 4.5, 4.5)
         # keys
         r = 6
@@ -359,7 +360,7 @@ class CurveCanvas(QWidget):
                 pt = self.key_point(ci, i)
                 on = (ci, i) in self.sel
                 p.setPen(QPen(QColor("#ffffff") if on else QColor(c["pen"]), 1.5))
-                p.setBrush(QColor("#ffb020") if on else QColor("#26262b"))
+                p.setBrush(theme.q("warning") if on else QColor("#26262b"))
                 p.drawPolygon(QPolygonF([pt + QPointF(0, -r), pt + QPointF(r, 0), pt + QPointF(0, r), pt + QPointF(-r, 0)]))
                 if i in self.linked.get(ci, ()):            # changes with other clips' keys (批量)
                     q = r + 4
@@ -373,7 +374,7 @@ class CurveCanvas(QWidget):
             p.drawRect(self.band)
         # playhead
         if self.t0 <= self.t <= self.t1:
-            p.setPen(QPen(QColor("#ff4d4f"), 1.5))
+            p.setPen(QPen(theme.q("danger"), 1.5))
             p.drawLine(QPointF(self.x(self.t), self.T), QPointF(self.x(self.t), h - self.B))
         p.restore()
         if not self.curves:

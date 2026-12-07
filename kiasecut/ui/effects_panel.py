@@ -32,6 +32,7 @@ from PySide6.QtGui import QColor, QDrag
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMenu,
                                QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import components, curves, edit, fx, gizmos, menugroups, nodegraph, racklinks
 from ..i18n import N_, tr
 from .colorpick import pick_color, qcolor, rgba
@@ -215,7 +216,7 @@ class EffectsPanel(QWidget):
         lay.addWidget(self.body)
         lay.addStretch(1)
         self.drop_line = QFrame(self)               # where a dragged effect would go
-        self.drop_line.setStyleSheet("background: #6fb3ff;")
+        self.drop_line.setStyleSheet(f"background: {theme.hex('info')};")
         self.drop_line.setFixedHeight(3)
         self.drop_line.hide()
         self.swap_frame = QFrame(self)              # the effect an Alt-drop would replace

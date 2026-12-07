@@ -6,6 +6,7 @@ itself, in that colour), so a push or tool button paints itself: its Fader takes
 text from the two colours it keeps, the fill and the ink. The Fader watches the button (mouse in and out, press, release, checked,
 enabled) and moves both colours to what the new state asks, in the time that state asks (0 for the mouse arriving: no tween).
 """
+from .. import theme
 import re
 
 import shiboken6
@@ -506,7 +507,7 @@ def paint_indicator(painter, option, widget, radio):
         outer = QRectF(r)
         painter.setBrush(ring)
         painter.drawEllipse(outer)
-        painter.setBrush(QColor("#111111"))                           # (the ring: the middle shows the panel again)
+        painter.setBrush(theme.q("panel"))                           # (the ring: the middle shows the panel again)
         painter.drawEllipse(outer.adjusted(BORDER, BORDER, -BORDER, -BORDER))
         k = (r.width() / 2 - BORDER - 2) * on
         if down:

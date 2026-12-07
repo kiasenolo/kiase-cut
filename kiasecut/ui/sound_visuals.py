@@ -8,6 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from .. import theme
 from .. import dsp, soundfx
 from ..i18n import tr
 from .menukeys import Menu
@@ -120,7 +121,7 @@ class Spectrum(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor("#0b0b0b"))
+        p.fillRect(self.rect(), theme.q("chrome"))
         freq_grid(p, w, h)
         for db in (0, -24, -48, -72):
             y = h * (6.0 - db) / (6.0 - Analysis.FLOOR)
@@ -214,7 +215,7 @@ class Response(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor("#0b0b0b"))
+        p.fillRect(self.rect(), theme.q("chrome"))
         freq_grid(p, w, h)
         step = self.range / 3
         for k in range(-2, 3):
@@ -426,7 +427,7 @@ class Dynamics(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         w, h, s = self.width(), self.height(), self.side()
-        p.fillRect(self.rect(), QColor("#0b0b0b"))
+        p.fillRect(self.rect(), theme.q("chrome"))
         for db in (-60, -48, -36, -24, -12, 0):
             p.setPen(QColor(255, 255, 255, 50 if db == 0 else 18))
             at = self.at(db, db)
@@ -455,7 +456,7 @@ class Dynamics(QWidget):
                 p.drawEllipse(handle, 5.5, 5.5)
             if self.now is not None:
                 before = self.now[0] - (self.values.get("gain", 0.0) if self.kind != "clip" else 0.0)
-                p.setBrush(QColor("#52ffae"))
+                p.setBrush(theme.q("ok"))
                 p.setPen(Qt.NoPen)
                 p.drawEllipse(self.at(max(self.LO, before), max(self.LO, self.now[1])), 4.5, 4.5)
             p.restore()
@@ -467,7 +468,7 @@ class Dynamics(QWidget):
             return
         past = np.array(self.history)
         xs = w - (past[-1, 3] - past[:, 3]) * (span / self.SPAN_S)
-        for k, colour in ((0, QColor(255, 255, 255, 70)), (1, QColor("#52ffae"))):
+        for k, colour in ((0, QColor(255, 255, 255, 70)), (1, theme.q("ok"))):
             p.setPen(QPen(colour, 1.2))
             p.drawPath(_polyline(xs, h * (self.HI - np.clip(past[:, k], self.LO, self.HI)) / (self.HI - self.LO)))
         path = QPainterPath(QPointF(float(xs[0]), 0))

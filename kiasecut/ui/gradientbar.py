@@ -11,6 +11,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from .. import theme
 from ..i18n import N_, tr
 from .colorpick import pick_color, qcolor, rgba
 
@@ -104,11 +105,11 @@ class GradientBar(QWidget):
             cx, top = self.x_of(x), b.bottom() + 2
             tri = QPolygonF([QPointF(cx, top), QPointF(cx - 5, top + 7), QPointF(cx + 5, top + 7)])
             on = i == self.sel
-            p.setPen(QPen(QColor("#ffb020") if on else QColor("#9a9aa0"), 1.5))
+            p.setPen(QPen(theme.q("warning") if on else QColor("#9a9aa0"), 1.5))
             p.setBrush(QColor("#232327"))
             p.drawPolygon(tri)
             box = QRectF(cx - 7, top + 7, 14, 14)
-            p.setPen(QPen(QColor("#ffb020") if on else QColor("#9a9aa0"), 1.5))
+            p.setPen(QPen(theme.q("warning") if on else QColor("#9a9aa0"), 1.5))
             p.setBrush(_color([c[0], c[1], c[2], 1.0]))
             p.drawRect(box)
 

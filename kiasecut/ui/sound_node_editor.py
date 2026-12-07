@@ -18,6 +18,7 @@ from PySide6.QtGui import QBrush, QColor, QCursor, QPainter, QPainterPath, QPain
 from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyWidget, QGraphicsScene, QGraphicsView,
                                QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import curves, edit, fx, project, rack, soundedit, soundfx, soundnodes, soundnumbers
 from ..i18n import N_, tr
 from . import sound_follow
@@ -328,7 +329,7 @@ class NodeItem(QGraphicsItem):
             p.setBrush(QColor(SOCKET[kind]))
             p.drawEllipse(at, SOCKET_R, SOCKET_R)
         if getattr(self, "ghost_at", None) is not None:
-            p.setPen(QPen(QColor("#808080"), 1, Qt.DashLine))
+            p.setPen(QPen(theme.q("handle"), 1, Qt.DashLine))
             p.setBrush(Qt.NoBrush)
             p.drawEllipse(self.ghost_at, SOCKET_R, SOCKET_R)
 

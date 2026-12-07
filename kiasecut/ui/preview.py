@@ -122,6 +122,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, 
 
 from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, mesh3d, nodegraph, project, render, shortcuts, sharedgl, textlayout, textvars
 from ..i18n import N_, tr
+from .. import theme
 from . import appevents, icons, motion, randomdialog, touch, typecaret, viewglide, wheel
 from .pentool import PenMixin
 from .timeline import timecode
@@ -141,6 +142,7 @@ ANGLE_SNAP = 3.0              # degrees within which rotation settles on a right
 PIVOT_PICK = 0.7              # the pivot's ring is picked closer than a handle (it sits on the clip)
 RULER_PX = 18                 # width of the rulers along the top and left edge
 GUIDE_COLOR = "#00eeff"       # the user's reference lines
+theme.bind(__name__, SURROUND="pv_surround", CANVAS_EDGE="pv_edge", GUIDE_COLOR="pv_guide")
 ZOOM_STEP = 1.25              # one wheel notch (as Blender's)
 ZOOM_MIN, ZOOM_MAX = 0.05, 64.0   # view zoom, 1 = the canvas fits the widget
 _text_sizes = {}
@@ -568,6 +570,7 @@ def snap_angle(deg, free):
 
 
 GIZMO_COLOR = "#4fc3f7"
+theme.bind(__name__, GIZMO_COLOR="pv_gizmo")
 
 
 def draw_handle(p, pt, k, round_=False, color="#ffffff"):
@@ -1466,7 +1469,7 @@ class Preview(PenMixin, _Surface):
     def _paint_rulers(self, p):
         r = self._rect()
         w, h = self.width(), self.height()
-        bg, ink, tick = QColor(34, 34, 40), QColor("#9a9aa0"), QColor("#6a6a72")
+        bg, ink, tick = QColor(34, 34, 40), QColor("#9a9aa0"), theme.q("text_faint")
         p.fillRect(QRectF(0, 0, w, RULER_PX), bg)
         p.fillRect(QRectF(0, 0, RULER_PX, h), bg)
         p.setPen(QPen(QColor("#4a4a52"), 1))
@@ -2145,7 +2148,7 @@ class Preview(PenMixin, _Surface):
                 f = p.font()
                 f.setPixelSize(round(14 * k))
                 p.setFont(f)
-                p.setPen(QColor("#ffd34d"))
+                p.setPen(theme.q("marker"))
                 p.drawText(b.corners()[0] + QPointF(6 * k, -6 * k), tr("替換素材（{n} 個）").format(n=n) if n > 1 else tr("替換素材"))
         p.setBrush(Qt.NoBrush)
         if self.lit_id is not None:                      # held by a finger: white, and it is let go to be dragged

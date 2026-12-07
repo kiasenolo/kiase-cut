@@ -108,6 +108,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEd
 
 from .. import build, components, curves, edit, project, shortcuts, waveform
 from ..i18n import tr
+from .. import theme
 from . import appevents, inertia, touch, viewglide, wheel
 from .params import param_menu
 from .menukeys import Menu
@@ -120,7 +121,8 @@ FX_MIME = "application/x-kiasecut-fx"                # a filter dragged from the
 COLORS = {"video": "#3f6585", "image": "#3f6585", "compound": "#5d5488",    # by type, muted as in
           "text": "#7c5574", "audio": "#3e7055", "filter": "#8a6f2e", "static": "#3f7378", "group": "#7a5c96",
           "component": "#4d5fa8"}                              # DaVinci Resolve
-ROW_BG = QColor("#141414")
+ROW_BG = theme.q("panel_alt")
+theme.bind(__name__, ROW_BG=("panel_alt", "q"))
 WAVE_TILE = 256                                      # waveforms are drawn in pixmaps this wide,
 WAVE_BYTES = 64 << 20                                # kept up to about this much memory
 
@@ -695,7 +697,7 @@ class Timeline(QWidget):
                 p.fillRect(QRectF(0, self.tops[i], self.width(), self.row_h(i) - 1), QColor(0, 0, 0, 90))
         i = d["slot"]
         y = self.tops[i] if i < len(self.rows) else self.tops[i - 1] + self.row_h(i - 1)
-        p.fillRect(QRectF(0, y - 1.5, self.width(), 3), QColor("#e6e6e6"))
+        p.fillRect(QRectF(0, y - 1.5, self.width(), 3), theme.q("tl_guide"))
 
     def _paint_into(self, p):
         ln = self.into_lane
@@ -1118,14 +1120,14 @@ class Timeline(QWidget):
             n += tick
 
     def _paint(self, p):
-        p.fillRect(self.rect(), QColor("#0b0b0b"))
+        p.fillRect(self.rect(), theme.q("chrome"))
         if not self.proj:
             p.setPen(QColor("#777"))
             p.drawText(self.rect(), Qt.AlignCenter, tr("檔案 > 匯入剪映草稿"))
             return
         p.setRenderHint(QPainter.Antialiasing)
         w = self.width()
-        p.fillRect(0, 0, w, RULER_H, QColor("#1e1e21"))
+        p.fillRect(0, 0, w, RULER_H, theme.q("tl_ruler"))
         p.fillRect(0, RULER_H - 1, w, 1, QColor("#000000"))
         steps = sorted({n / self.fps for n in (1, 2, 5, 10, 20)} | {0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300})
         step = next(s for s in steps if s * self.px_per_s >= 70)
@@ -1158,7 +1160,7 @@ class Timeline(QWidget):
             a, b = max(a, self.header_w), max(b, self.header_w)
             p.fillRect(QRectF(a, 0, b - a, RULER_H), QColor(255, 255, 255, 70))
             p.fillRect(QRectF(a, self.height() - 3, b - a, 3), QColor(255, 255, 255, 160))
-            p.setPen(QPen(QColor("#e6e6e6"), 2))
+            p.setPen(QPen(theme.q("tl_guide"), 2))
             if self.mark_in is not None and a > self.header_w:
                 p.drawLine(int(a), 0, int(a), RULER_H)
             if self.mark_out is not None and b > self.header_w:
@@ -1196,7 +1198,7 @@ class Timeline(QWidget):
                     label = f"A{sum(1 for t in self.rows[:i] if t['kind'] == 'audio') + 1}"
                 else:
                     label = f"V{sum(1 for t in self.rows[i:] if t['kind'] != 'audio')}"
-                p.setPen(QColor("#8e8e94"))
+                p.setPen(theme.q("text_muted"))
                 f0 = p.font()
                 fb = QFont(f0)
                 fb.setBold(True)
@@ -1269,13 +1271,13 @@ class Timeline(QWidget):
             if d.get("new") == "beside":                # a new track opens next to the row: a line where, the clip across it
                 audio = self.rows[d["row"]]["kind"] == "audio"
                 line = self.tops[d["row"]] + (self.row_h(d["row"]) if audio else 0)
-                p.fillRect(QRectF(self.header_w, line - 1, w - self.header_w, 3), QColor("#e6e6e6"))
+                p.fillRect(QRectF(self.header_w, line - 1, w - self.header_w, 3), theme.q("tl_guide"))
                 y = line - h / 2
             elif d.get("new") == "top":                 # landing on a new top track
-                p.fillRect(QRectF(self.header_w, RULER_H, w - self.header_w, 3), QColor("#e6e6e6"))
+                p.fillRect(QRectF(self.header_w, RULER_H, w - self.header_w, 3), theme.q("tl_guide"))
                 y = RULER_H - h + 2
             elif d.get("new") == "bottom":              # landing on a new last audio track
-                p.fillRect(QRectF(self.header_w, self.rows_end, w - self.header_w, 3), QColor("#e6e6e6"))
+                p.fillRect(QRectF(self.header_w, self.rows_end, w - self.header_w, 3), theme.q("tl_guide"))
                 y = self.rows_end + 2
             else:
                 y = self.tops[d["row"]]
@@ -1284,7 +1286,7 @@ class Timeline(QWidget):
                             lead=d["start"] - dragged["start_us"] if d["mode"] == "start" else 0)
         self._draw_matte_region(p)
         if self.band is not None:
-            p.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
+            p.setPen(QPen(theme.q("tl_guide"), 1, Qt.DashLine))
             p.setBrush(QColor(255, 255, 255, 35))
             p.drawRect(self.band)
         if self.drop_clip is not None:
@@ -1295,29 +1297,29 @@ class Timeline(QWidget):
                     continue
                 x0 = max(self._x(c["start_us"] / US), self.header_w)
                 x1 = self._x((c["start_us"] + c["duration_us"]) / US)
-                p.setPen(QPen(QColor("#ffb020"), 2))
+                p.setPen(QPen(theme.q("warning"), 2))
                 p.setBrush(QColor(255, 176, 32, 40))
                 box = QRectF(x0, self.tops[row] + 2, max(2.0, x1 - x0), self.row_h(row) - 6)
                 p.drawRect(box)
                 if self.drop_replace and c is self.drop_clip:   # (written on the part of the clip in view)
                     shown = box.intersected(QRectF(self.header_w, box.top(), w - self.header_w, box.height()))
-                    p.setPen(QColor("#ffd34d"))
+                    p.setPen(theme.q("marker"))
                     p.drawText(shown.adjusted(6, 0, -8, 0), Qt.AlignVCenter | Qt.AlignRight,
                                tr("替換素材（{n} 個）").format(n=len(lit)) if len(lit) > 1 else tr("替換素材"))
         if self.drop_at is not None:
             row, t = self.drop_at
             dx = self._x(t / US)
-            p.setPen(QPen(QColor("#e6e6e6"), 2, Qt.DashLine))
+            p.setPen(QPen(theme.q("tl_guide"), 2, Qt.DashLine))
             p.drawLine(int(dx), RULER_H, int(dx), self.height())
             if row is not None:
                 p.fillRect(QRectF(self.header_w, self.tops[row], w - self.header_w, self.row_h(row) - 2),
                            QColor(255, 255, 255, 30))
             if self.drop_many is not None:              # how several items will be laid out
                 n, across = self.drop_many
-                p.setPen(QColor("#e6e6e6"))
+                p.setPen(theme.q("tl_guide"))
                 p.drawText(QPointF(dx + 6, RULER_H + 14),
                            tr("{n} 個素材：接在後面").format(n=n) if across else tr("{n} 個素材：上下疊放（按 Alt 接在後面）").format(n=n))
-        p.setPen(QPen(QColor("#ffd34d"), 1))                     # where a drag has snapped
+        p.setPen(QPen(theme.q("marker"), 1))                     # where a drag has snapped
         for t in self._snap_guides():
             gx = self._x(t / US)
             if gx >= self.header_w:
@@ -1361,7 +1363,7 @@ class Timeline(QWidget):
     def _draw_button(p, flag, r, on):
         p.save()
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#e6e6e6") if on
+        p.setBrush(theme.q("tl_guide") if on
                    else QColor("#2c2c31"))
         p.drawRoundedRect(r, 3, 3)
         ink = QColor("#111114") if on else QColor("#a0a0a6")
@@ -1654,7 +1656,7 @@ class Timeline(QWidget):
                 kx = self._x((start + (d["t"] if moving else k)) / US)
                 if self.header_w <= kx <= w:
                     ky = r.bottom() - 5
-                    p.setBrush(QColor("#ffffff") if moving else QColor("#ffb020"))
+                    p.setBrush(QColor("#ffffff") if moving else theme.q("warning"))
                     p.drawPolygon([QPointF(kx, ky - 5), QPointF(kx + 5, ky), QPointF(kx, ky + 5), QPointF(kx - 5, ky)])
 
     # -- 編輯區域 (a compound mask's part) ------------------------------------------------------
@@ -1761,7 +1763,7 @@ class Timeline(QWidget):
         x0, x1 = max(r.left(), self.header_w), min(r.right(), self.width())
         p.save()
         p.setClipRect(r)
-        p.setPen(QPen(QColor("#e6e6e6"), 1.4))
+        p.setPen(QPen(theme.q("tl_guide"), 1.4))
         if curves.is_animated(vol):
             pts = []
             x = x0
@@ -1773,7 +1775,7 @@ class Timeline(QWidget):
                 x = min(x + 3, x1)
             p.drawPolyline(QPolygonF(pts))
             p.setPen(QPen(QColor("#111114"), 1))
-            p.setBrush(QColor("#ffb020"))
+            p.setBrush(theme.q("warning"))
             for k in vol["keys"]:
                 kx = self._x((c["start_us"] + k[0]) / US)
                 if x0 - 4 <= kx <= x1 + 4:

@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (QStyle, QStyleOptionButton, QApplication, QComboB
 
 from .. import assets, curves, dynamic, fx, gizmos, liveedit, menugroups, nodegraph as ng, nodemenu, shortcuts, soundmeter, vfxtree
 from ..i18n import N_, tr
+from .. import theme
 from . import appevents, icons, inplace, motion, touch, viewglide
 from .groupmenu import GroupMenu
 from .searchbox import SearchBox
@@ -80,6 +81,8 @@ LABEL = "#ffffff"
 INK = "#ffffff"                                  # what a field shows
 DASH = "#808080"                                 # an unlinked (ghost) socket
 SELECT = "#ffffff"                               # the outline of what is selected
+theme.bind(__name__, CANVAS="ne_canvas", NODE_BODY="ne_body", NODE_HEAD="ne_head", FIELD_BG="ne_field", LINK_COLOR="ne_link",
+           FIELD_LINE="groove", FIELD_HOT="handle", LABEL="text", INK="text", DASH="handle", SELECT="text")
 
 
 def type_color(t):

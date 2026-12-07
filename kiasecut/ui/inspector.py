@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QVBoxLayout,
                                QWidget)
 
+from .. import theme
 from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textlayout, textvars, viz
 from .. import fonts as fontlib
 from ..i18n import N_, tr
@@ -579,7 +580,7 @@ class Inspector(QWidget):
             for r in PARAMS["text"]:
                 if r[0] in BOX_KEYS:
                     tag = QLabel(tr(r[1], "inspector"))
-                    tag.setStyleSheet("color: #8e8e94;")
+                    tag.setStyleSheet(f"color: {theme.hex('text_muted')};")
                     lay.addWidget(tag)
                     spin = self._spin(("text", r[0]), *r[2:7])
                     spin.setToolTip(tr("文字框的{what}（1080 高畫面的 px，縮放 1）；0＝自動").format(what=tr(r[1], "inspector")))
@@ -1371,7 +1372,7 @@ class Inspector(QWidget):
                     if rr is not r and (group, r[0]) == ("transform", "scale"):
                         lay.addWidget(self._link_button())
                     tag = QLabel(tr(rr[1], "inspector").split()[-1])                  # "位置 X" -> "X"
-                    tag.setStyleSheet("color: #8e8e94;")
+                    tag.setStyleSheet(f"color: {theme.hex('text_muted')};")
                     lay.addWidget(tag)
                     lay.addWidget(self._spin((group, rr[0]), *rr[2:7]), 1)
                     lay.addWidget(self._key_button(group, rr[0]))
@@ -1881,7 +1882,7 @@ class Inspector(QWidget):
                 lay.setSpacing(3)
                 for fld, tag in (("w", N_("寬")), ("h", N_("高"))):
                     t = QLabel(tr(tag, "inspector"))
-                    t.setStyleSheet("color: #8e8e94;")
+                    t.setStyleSheet(f"color: {theme.hex('text_muted')};")
                     lay.addWidget(t)
                     sp = SpinBox()
                     sp.set_limits(1.0, 4000.0, 1.0, 16384.0)
@@ -2043,7 +2044,7 @@ class Inspector(QWidget):
         for f in ("w", "h"):
             info = assets.FIELD_INFO[f]
             t = QLabel(tr(info[0], "node"))
-            t.setStyleSheet("color: #8e8e94;")
+            t.setStyleSheet(f"color: {theme.hex('text_muted')};")
             lay.addWidget(t)
             lay.addWidget(self._spin(("asset", f), *info[2:6]), 1)
             lay.addWidget(self._key_button("asset", f))
@@ -2319,7 +2320,7 @@ class Inspector(QWidget):
                 own = own or any((k.get("places") or {}).get(p["id"]) for k in clips)
             reset = self.widgets[("reset", p["id"])]
             reset.setEnabled(own)
-            look.set_sheet(reset, "color: #6fb3ff;" if own else "")
+            look.set_sheet(reset, f"color: {theme.hex('info')};" if own else "")
             self._key_state(self.widgets[("key", "params", p["id"])], ps, clips, ts)
 
     def _mask_kind_chosen(self, kind):

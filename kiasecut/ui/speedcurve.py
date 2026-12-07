@@ -8,6 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from .. import theme
 from .. import project
 from ..i18n import tr
 
@@ -55,14 +56,14 @@ class CurveField(QWidget):
             y = self.to_px(0, s).y()
             p.setPen(QPen(QColor("#4a4a52" if s == 1.0 else "#2c2c31"), 1, Qt.SolidLine if s == 1.0 else Qt.DotLine))
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
-            p.setPen(QColor("#8e8e94"))
+            p.setPen(theme.q("text_muted"))
             p.drawText(QRectF(0, y - 8, 30, 16), Qt.AlignRight | Qt.AlignVCenter, f"{s:g}x")
         path = QPainterPath()
         for k in range(201):
             u = k / 200
             q = self.to_px(u, project.curve_speed_at(self.points, u))
             path.moveTo(q) if k == 0 else path.lineTo(q)
-        p.setPen(QPen(QColor("#6fb3ff"), 2.5))
+        p.setPen(QPen(theme.q("info"), 2.5))
         p.drawPath(path)
         if self.playhead is not None:
             x = r.left() + self.playhead * r.width()

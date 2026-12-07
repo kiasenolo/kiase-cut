@@ -35,6 +35,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QSplitter, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import assets, components, edit, project
 from ..i18n import tr
 from .params import ParamList, bound_tip, clip_name, param_menu
@@ -178,11 +179,11 @@ class LayerList(QListWidget):
         p = QPainter(self.viewport())
         for i, it in enumerate(self.replacing):
             r = self.visualItemRect(it).adjusted(1, 1, -2, -2)
-            p.setPen(QPen(QColor("#ffb020"), 2))
+            p.setPen(QPen(theme.q("warning"), 2))
             p.fillRect(r, QColor(255, 176, 32, 40))
             p.drawRect(r)
             if i == 0:
-                p.setPen(QColor("#ffd34d"))
+                p.setPen(theme.q("marker"))
                 n = len(self.replacing)
                 p.drawText(r.adjusted(0, 0, -8, 0), Qt.AlignVCenter | Qt.AlignRight,
                            tr("替換素材") + (tr("（{n} 個）").format(n=n) if n > 1 else ""))

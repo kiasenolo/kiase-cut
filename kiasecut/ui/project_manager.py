@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFileDialo
                                QListView, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSizePolicy, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from .. import theme
 from .. import thumbnail, workspace
 from ..i18n import N_, tr
 from . import ask, inplace
@@ -82,7 +83,7 @@ def card(path):
         img = img.scaled(CARD, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         p.drawImage((CARD.width() - img.width()) // 2, (CARD.height() - img.height()) // 2, img)
     else:
-        p.setPen(QColor("#6a6a72"))
+        p.setPen(theme.q("text_faint"))
         p.drawText(pix.rect(), Qt.AlignCenter, tr("沒有縮圖"))
     p.end()
     return pix

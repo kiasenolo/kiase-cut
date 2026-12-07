@@ -223,7 +223,6 @@ TEXTS = {
     "關閉面板": "Close panel",
     "關閉其他分頁": "Close other tabs",
     "關閉（視窗選單可以再打開）": "Close (reopen from the Window menu)",
-    "拖分頁：只拿出這一頁；拖分頁旁的空白：整組一起移動": "Drag a tab to take out one page; drag the space beside the tabs to move the group",
     "新增分頁": "New tab",
     "新分頁": "New tab",
     "選擇要在此分頁開啟的時間線或複合片段": "Pick a timeline or compound to open in this tab",

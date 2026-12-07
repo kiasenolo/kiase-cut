@@ -18,8 +18,8 @@ A panel closed on purpose (its X, or the 視窗 menu) stays closed.
 import sys
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QPointF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QGuiApplication, QMouseEvent
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QDockWidget, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                                QStackedWidget, QTabBar, QTabWidget, QWidget)
 
@@ -121,6 +121,144 @@ class TabButtons(QWidget):
         self.raise_()
 
 
+class DropOverlay(QWidget):
+    """Over the main window while a panel is dragged (as Premiere's and Kdenlive's drop targets): a cross of five buttons in
+    the panel under the pointer (above, left, right, below, into its tabs) and one at each edge of the window. The pointer
+    on one lights the place the panel goes; dropped there, it goes there (Panels.drop_point lets Qt drop it at the place
+    the button stands for)."""
+    SIZE, GAP = 36, 4
+    SIDES = ("top", "left", "right", "bottom")
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setGeometry(win.rect())
+        self.rects = {}
+        self.target = None                    # the panel under the pointer
+        self.docks = []                       # the panels that can be dropped on
+        self.bound = QRect()                  # all of them together
+        self.hover = None                     # (zone, dock) the pointer is on; zone: top left center right bottom, or "edge-" + side
+        self.hide()
+
+    def rect_of(self, dock):
+        return self.rects[dock]
+
+    def setup(self, docks):
+        self.setGeometry(self.parentWidget().rect())
+        self.docks = list(docks)
+        self.refresh()
+        self.target = self.hover = None
+
+    def refresh(self):
+        """Where the panels are now (Qt closes up the room of the one dragged while it goes on)."""
+        win = self.parentWidget()
+        self.rects = {}
+        for d in self.docks:
+            if d.isVisible() and not d.isFloating():
+                r = QRect(d.mapTo(win, QPoint(0, 0)), d.size())
+                if win.rect().contains(r.center()):       # (the other tabs of a group sit away, out of sight)
+                    self.rects[d] = r
+        self.bound = QRect()
+        for r in self.rects.values():
+            self.bound = self.bound.united(r)
+
+    def cross(self, r):
+        """(zone, rect) of the five buttons centred in r."""
+        n = self.SIZE + self.GAP
+        c = r.center()
+        out = {}
+        for zone, dx, dy in (("center", 0, 0), ("left", -n, 0), ("right", n, 0), ("top", 0, -n), ("bottom", 0, n)):
+            out[zone] = QRect(c.x() - self.SIZE // 2 + dx, c.y() - self.SIZE // 2 + dy, self.SIZE, self.SIZE)
+        return out
+
+    def edges(self):
+        """{side: rect} of the buttons at the window's edges."""
+        b, s, m = self.bound, self.SIZE, 6
+        if b.isEmpty():
+            return {}
+        return {"top": QRect(b.center().x() - s // 2, b.top() + m, s, s), "bottom": QRect(b.center().x() - s // 2, b.bottom() - s - m, s, s),
+                "left": QRect(b.left() + m, b.center().y() - s // 2, s, s), "right": QRect(b.right() - s - m, b.center().y() - s // 2, s, s)}
+
+    def dock_at(self, p):
+        return next((d for d, r in self.rects.items() if r.contains(p)), None)
+
+    def edge_dock(self, side):
+        """The panel at the middle of that edge of the window."""
+        b = self.bound
+        at = {"top": QPoint(b.center().x(), b.top() + 2), "bottom": QPoint(b.center().x(), b.bottom() - 2),
+              "left": QPoint(b.left() + 2, b.center().y()), "right": QPoint(b.right() - 2, b.center().y())}[side]
+        return self.dock_at(at)
+
+    def update_pointer(self, p):
+        """The pointer (in the window) moved to p: the target panel and the button it is on."""
+        self.refresh()
+        self.target = self.dock_at(p)
+        self.hover = None
+        for side, r in self.edges().items():
+            if r.contains(p):
+                self.hover = ("edge-" + side, self.edge_dock(side))
+        if self.target is not None and self.hover is None:
+            for zone, r in self.cross(self.rect_of(self.target)).items():
+                if r.contains(p):
+                    self.hover = (zone, self.target)
+        self.update()
+
+    def drop_point(self):
+        """Where in the window Qt is to see the pointer so it drops the panel at the hovered button's place, or None."""
+        if self.hover is None or self.hover[1] is None:
+            return None
+        zone, d = self.hover
+        r, m = self.rect_of(d), 3
+        zone = zone.replace("edge-", "")
+        return {"center": r.center(), "left": QPoint(r.left() + m, r.center().y()), "right": QPoint(r.right() - m, r.center().y()),
+                "top": QPoint(r.center().x(), r.top() + m), "bottom": QPoint(r.center().x(), r.bottom() - m)}[zone]
+
+    def lit(self):
+        """The rectangle the hovered button stands for."""
+        if self.hover is None or self.hover[1] is None:
+            return None
+        zone, d = self.hover
+        if zone.startswith("edge-"):
+            b, side = self.bound, zone[5:]
+            return {"left": QRect(b.left(), b.top(), b.width() // 4, b.height()), "right": QRect(b.right() - b.width() // 4, b.top(), b.width() // 4 + 1, b.height()),
+                    "top": QRect(b.left(), b.top(), b.width(), b.height() // 4), "bottom": QRect(b.left(), b.bottom() - b.height() // 4, b.width(), b.height() // 4 + 1)}[side]
+        r = self.rect_of(d)
+        return {"center": r, "left": QRect(r.left(), r.top(), r.width() // 2, r.height()), "right": QRect(r.center().x(), r.top(), r.width() // 2 + 1, r.height()),
+                "top": QRect(r.left(), r.top(), r.width(), r.height() // 2), "bottom": QRect(r.left(), r.center().y(), r.width(), r.height() // 2 + 1)}[zone]
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        accent = QGuiApplication.palette().highlight().color()
+        lit = self.lit()
+        if lit is not None:
+            fill = QColor(accent)
+            fill.setAlpha(90)
+            p.setPen(QPen(accent, 2))
+            p.setBrush(fill)
+            p.drawRect(lit.adjusted(1, 1, -1, -1))
+        buttons = [("edge-" + s, r) for s, r in self.edges().items()]
+        if self.target is not None:
+            buttons += list(self.cross(self.rect_of(self.target)).items())
+        for zone, r in buttons:
+            on = self.hover is not None and self.hover[0] == zone and (zone.startswith("edge-") or self.hover[1] is self.target)
+            p.setPen(QPen(QColor(120, 120, 120), 1))
+            p.setBrush(QColor(235, 235, 235, 240) if on else QColor(205, 205, 205, 225))
+            p.drawRoundedRect(r, 3, 3)
+            icon = r.adjusted(7, 8, -7, -8)
+            p.setPen(QPen(QColor(110, 110, 130), 1))
+            p.setBrush(QColor(255, 255, 255))
+            p.drawRect(icon)
+            side = zone.replace("edge-", "")
+            half = {"left": QRect(icon.left(), icon.top(), icon.width() // 2, icon.height()),
+                    "right": QRect(icon.center().x(), icon.top(), icon.width() // 2, icon.height()),
+                    "top": QRect(icon.left(), icon.top(), icon.width(), icon.height() // 2),
+                    "bottom": QRect(icon.left(), icon.center().y(), icon.width(), icon.height() // 2)}.get(side, icon)
+            p.setBrush(accent)
+            p.setPen(Qt.NoPen)
+            p.drawRect(half.adjusted(1, 1, 0, 0))
+
+
 class Blank(QWidget):
     """The title bar while in tabs: a line, only there for GroupGrip to start the drag of the
     tabs from (Qt drags a dock's tabs with it only from its title bar)."""
@@ -196,6 +334,8 @@ class GroupGrip(QObject):
 class Dock(QDockWidget):
     closedByUser = Signal(str)
     dragging = Signal(object)                 # dragged by its title bar: about to leave its place
+    dropped = Signal(object)                  # the mouse let go after a drag
+    moving = Signal(object)                   # a floating panel moved by the mouse (or one out of tabs by its tab): a drag
     menu_requested = Signal(object, object)   # (dock, global position): right-clicked on its title bar or tab
 
     def __init__(self, key, widget, parent=None):
@@ -205,6 +345,7 @@ class Dock(QDockWidget):
         self.user_closed = False             # closed on purpose: set_usable leaves it closed
         self.auto_hidden = False             # out of its tabs only because the selection cannot use it
         self.press = None                     # where its title bar was pressed
+        self.drop_filter = None               # while dragged: Panels.drop_point (the place Qt is to drop it)
         self.stack = QStackedWidget()
         self.stack.addWidget(widget)
         note = QLabel(tr(NOTES.get(key, "")))
@@ -221,6 +362,16 @@ class Dock(QDockWidget):
 
     def event(self, e):
         t = e.type()
+        if t == QEvent.MouseMove and self.drop_filter is None and self.isFloating() and e.buttons() & Qt.LeftButton:
+            self.moving.emit(self)
+        if t in (QEvent.MouseMove, QEvent.MouseButtonRelease) and self.drop_filter is not None:
+            at = self.drop_filter(e)
+            if at is not None:
+                e = QMouseEvent(t, QPointF(self.mapFromGlobal(at.toPoint())), at, e.button(), e.buttons(), e.modifiers())
+            if t == QEvent.MouseButtonRelease:
+                res = super().event(e)
+                self.dropped.emit(self)
+                return res
         if t == QEvent.MouseButtonPress:
             bar = self.titleBarWidget()
             hit = e.button() == Qt.LeftButton and bar is not None and bar.geometry().contains(e.position().toPoint())
@@ -303,6 +454,9 @@ class Panels(QObject):
         self.settle_timer.timeout.connect(self.settle)
         self.settle_waits = 0
         self.docks = {}
+        self.drag = None                      # (dock, overlay) while a panel is dragged
+        self.drag_timer = QTimer(self, interval=150)
+        self.drag_timer.timeout.connect(self._drag_alive)
         for key in ORDER:
             d = Dock(key, widgets[key], win)
             d.visibilityChanged.connect(lambda on, k=key: self._visibility(k, on))
@@ -310,6 +464,9 @@ class Panels(QObject):
             d.topLevelChanged.connect(lambda _f: self._later())
             d.closedByUser.connect(lambda _k: self._later())
             d.dragging.connect(self.gather)
+            d.dragging.connect(self.begin_drag)
+            d.moving.connect(self.begin_drag)
+            d.dropped.connect(self.end_drag)
             d.menu_requested.connect(self.show_menu)
             self.docks[key] = d
             win.addDockWidget(Qt.TopDockWidgetArea, d)
@@ -373,6 +530,40 @@ class Panels(QObject):
 
     def close(self, key):
         self.docks[key].close()
+
+    def begin_drag(self, dock):
+        """A panel is being dragged: the drop targets show over the window."""
+        if self.drag is not None or self._maximized is not None:
+            return
+        group = {dock, *(o for o in self.win.tabifiedDockWidgets(dock) if not dock.isFloating())}
+        ov = DropOverlay(self.win)
+        ov.setup([d for d in self.docks.values() if d not in group])
+        ov.show()
+        ov.raise_()
+        self.drag = (dock, ov)
+        dock.drop_filter = self.drop_point
+        self.drag_timer.start()
+
+    def drop_point(self, e):
+        dock, ov = self.drag
+        gp = e.globalPosition()
+        ov.update_pointer(ov.mapFromGlobal(gp.toPoint()))
+        at = ov.drop_point()
+        return None if at is None else QPointF(ov.mapToGlobal(at))
+
+    def end_drag(self, *_a):
+        if self.drag is None:
+            return
+        dock, ov = self.drag
+        self.drag = None
+        self.drag_timer.stop()
+        dock.drop_filter = None
+        ov.hide()
+        ov.deleteLater()
+
+    def _drag_alive(self):
+        if self.drag is not None and QApplication.mouseButtons() == Qt.NoButton:
+            self.end_drag()                   # (the release went elsewhere)
 
     def dock_under(self, pos=None):
         """The panel at the pointer (or the one holding the keyboard focus), or None."""

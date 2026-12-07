@@ -225,6 +225,36 @@ class PanelTests(unittest.TestCase):
         tb.buttons["float"].click()
         self.assertTrue(self.pn["timeline"].isFloating())
 
+    def _drag_to_button(self, drag, zone, target=None):
+        d = self.pn[drag]
+        QTest.mousePress(d.title, Qt.LeftButton, Qt.NoModifier, QPoint(40, 8))
+        QTest.mouseMove(d.title, QPoint(60, 20))
+        ov = self.pn.drag[1]                                             # (the targets are up while dragging)
+        if target is None:
+            r = ov.edges()[zone]
+        else:
+            ov.update_pointer(ov.rect_of(self.pn[target]).center())
+            r = ov.cross(ov.rect_of(self.pn[target]))[zone]
+        at = d.mapFromGlobal(self.win.mapToGlobal(r.center()))
+        QTest.mouseMove(d, at)
+        self.assertIsNotNone(ov.hover)
+        QTest.mouseRelease(d, Qt.LeftButton, Qt.NoModifier, at)
+        QTest.qWait(150)
+        self.assertIsNone(self.pn.drag)                                  # (gone with the drop)
+        return d
+
+    def test_drop_targets_put_a_dragged_panel_where_the_button_says(self):
+        d = self._drag_to_button("preview", "center", "inspector")
+        self.assertIn(self.pn["inspector"], self.win.tabifiedDockWidgets(d))
+        self.pn.arrange("edit")
+        d = self._drag_to_button("preview", "bottom", "inspector")
+        self.assertFalse(d.isFloating() or self.win.tabifiedDockWidgets(d))
+        self.assertGreater(d.y(), self.pn["inspector"].y())              # below it
+        self.pn.arrange("edit")
+        d = self._drag_to_button("preview", "left", None)                # the window's left edge
+        self.assertFalse(d.isFloating())
+        self.assertEqual(d.x(), 0)
+
     def test_side_panel_in_use(self):
         got = []
         self.pn.activeChanged.connect(got.append)

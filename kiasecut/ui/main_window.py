@@ -46,7 +46,7 @@ from . import missing_folder
 from .relink_dialog import DONT_OPEN, RelinkDialog
 from . import ask as questions
 from .compounds import PREFIX as COMPOUND_PREFIX, CompoundPanel
-from .docks import Panels
+from .docks import Dock, Panels
 from .curve_editor import CurveEditor, param_rows as curve_param_rows
 from .keysheet import KeySheet
 from .beat_panel import BeatPanel
@@ -1519,7 +1519,7 @@ class MainWindow(QMainWindow):
         """The focus to the panel obj is in, when it is not there yet: the preview, timeline and node editor themselves, any
         other panel by its own first widget that takes focus, else nobody holds it and the keys are the window's."""
         dock = obj
-        while dock is not None and not isinstance(dock, QDockWidget):
+        while dock is not None and not isinstance(dock, Dock):
             dock = dock.parentWidget()
         if dock is None or obj.window() is not QApplication.activeWindow():
             return
@@ -1605,7 +1605,7 @@ class MainWindow(QMainWindow):
                 return not isinstance(w, (QLineEdit, QAbstractSpinBox, QPlainTextEdit, QTextEdit, QComboBox))
         o = w
         while o is not None and o is not self:           # (a panel of a dock keeps its keys; the window's own widgets do not)
-            if isinstance(o, QDockWidget):
+            if isinstance(o, Dock):
                 return False
             o = o.parentWidget()
         return not isinstance(w, (QLineEdit, QAbstractSpinBox, QPlainTextEdit, QTextEdit, QComboBox))

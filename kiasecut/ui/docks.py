@@ -79,6 +79,9 @@ class Dock(QWidget):
         self.setMinimumHeight(60)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)   # (its contents do not hold its height up: 關鍵幀 asked for 636 px)
 
+    def widget(self):
+        return self.stack.widget(0)
+
     def full_title(self):
         return tr(TITLES[self.key])
 

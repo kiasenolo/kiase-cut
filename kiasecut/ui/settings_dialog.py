@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from .. import fx, gpu, i18n, library, workspace
+from .. import formats, fx, gpu, gpuinfo, i18n, library, workspace
 from ..i18n import N_, tr
 from . import ask, inertia
 
@@ -297,6 +297,16 @@ def _system(dlg):
     dlg.gpu.toggled.connect(dlg._gpu_toggled)
     form.addRow(tr("GPU 加速"), dlg.gpu)
     form.addRow("", dlg.gpu_note)
+    dlg.gpu_used = QLabel("")
+    dlg.gpu_used.setTextFormat(Qt.PlainText)
+    dlg.gpu_used.setWordWrap(True)
+    dlg.gpu_used.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    dlg.gpu_warning = QLabel("")
+    dlg.gpu_warning.setWordWrap(True)
+    dlg.gpu_warning.setStyleSheet("color: #e0a050;")
+    form.addRow(tr("正在使用"), dlg.gpu_used)
+    form.addRow("", dlg.gpu_warning)
+    dlg._refresh_gpu_used()
     dlg.node_gl, node_gl_row = _check(tr("節點編輯器用 GPU 繪圖（重新開啟後生效）"))
     dlg.node_gl.setChecked(init["node_gl"])
     form.addRow(tr("節點編輯器"), node_gl_row)
@@ -485,6 +495,13 @@ class SettingsDialog(QDialog):
         was, gpu.enabled = gpu.enabled, on
         self.gpu_note.setText(gpu.describe())
         gpu.enabled = was                         # (applied on 確定)
+        self._refresh_gpu_used()
+
+    def _refresh_gpu_used(self):
+        rows, warning = gpuinfo.report(gpuinfo.seen(), formats.encoders(), self.gpu.isChecked())
+        self.gpu_used.setText("\n".join(f"{k}：{v}" for k, v in rows))
+        self.gpu_warning.setText(warning)
+        self.gpu_warning.setVisible(bool(warning))
 
     def _test_engine(self):
         try:
@@ -492,6 +509,8 @@ class SettingsDialog(QDialog):
         except Exception as exc:                 # no OpenGL at all
             err = str(exc)
         self.engine.setText(tr("可以使用") if not err else tr("無法使用：") + err)
+        gpuinfo.probe()
+        self._refresh_gpu_used()
         self.engine.setStyleSheet("color: " + ("#5cb85c;" if not err else "#e0605a;"))
 
     def _accept(self):

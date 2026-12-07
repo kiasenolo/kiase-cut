@@ -46,7 +46,7 @@ from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
-from .. import framecache, fx, glrender, gpu, render, sharedgl, stretch, sysmem, videoreader
+from .. import framecache, fx, glrender, gpu, gpuinfo, render, sharedgl, stretch, sysmem, videoreader
 from ..i18n import tr
 from ..audiomix import CHANNELS, RATE, Mixer
 
@@ -586,8 +586,11 @@ class Worker(QObject):
             try:
                 with r.gl.ctx:
                     self.card = r.gl.ctx.info.get("GL_RENDERER")
+                    gpuinfo.note("preview", r.gl.ctx.info)
             except Exception:
                 self.card = None
+        else:
+            gpuinfo.note("preview", None)
         return r
 
     def _start_sink(self, old):

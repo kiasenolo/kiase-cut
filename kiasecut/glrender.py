@@ -1467,7 +1467,7 @@ def gpu_rank(name):
     """How strong a graphics card's GL_RENDERER name says it is, roughly: 3 NVIDIA, 2 AMD, 1 any other card
     (Intel's, Apple's...), 0 drawn by the CPU (llvmpipe and the like)."""
     n = (name or "").lower()
-    if any(k in n for k in ("llvmpipe", "softpipe", "swrast", "software", "basic render")):
+    if any(k in n for k in ("llvmpipe", "softpipe", "swrast", "software", "basic render", "gdi generic")):
         return 0
     if any(k in n for k in ("nvidia", "geforce", "quadro", "tesla")):
         return 3

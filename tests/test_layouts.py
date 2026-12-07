@@ -81,7 +81,7 @@ class PanelTests(unittest.TestCase):
 
     def test_edit_layout_tabs(self):
         self.assertEqual(self.group("library").panels, ["library", "assets", "vfx", "compounds"])
-        self.assertEqual(self.group("timeline").panels, ["timeline", "nodes", "keysheet"])
+        self.assertEqual(self.group("timeline").panels, ["timeline", "layers", "nodes", "keysheet"])
         self.assertEqual(self.group("preview").panels, ["preview"])
         self.assertTrue(self.pn["preview"].isVisible() and self.pn["library"].isVisible() and self.pn["timeline"].isVisible())
         self.assertFalse(self.pn["assets"].isVisible())                      # (behind the front tab)
@@ -91,9 +91,25 @@ class PanelTests(unittest.TestCase):
     def test_design_layout_closes_some(self):
         self.pn.arrange("design")
         self.assertEqual(sorted(self.pn.closed()), ["beats", "curves", "subtitles"])
+        self.assertEqual(self.group("tools").panels, ["tools"])              # (the tool bar is the 製圖 layout's own)
+        self.assertEqual(self.group("layers").panels, ["layers", "timeline"])
         self.assertFalse(self.pn["curves"].isVisible())
         self.assertTrue(self.pn["compounds"].isVisible())
         self.assertIsNone(self.group("curves"))
+
+    def test_tool_bar_belongs_to_the_design_layout(self):
+        self.assertTrue(self.pn["tools"].user_closed)                       # (一般剪片 has none)
+        self.assertIsNone(self.group("tools"))
+        state, closed = self.pn.state(), self.pn.closed()
+        self.pn.arrange("design")
+        self.assertFalse(self.pn["tools"].user_closed)
+        self.assertTrue(self.pn.restore(state, [k for k in closed if k != "tools"]))   # (a layout saved before it existed)
+        QApplication.processEvents()
+        self.assertTrue(self.pn["tools"].user_closed)
+        self.pn.show("tools")                                                # 視窗 menu: beside the picture
+        QApplication.processEvents()
+        self.assertEqual(self.pn.layout.group_of("tools").panels, ["tools"])
+        self.assertTrue(self.pn["tools"].isVisible())
 
     def test_unusable_side_panel_keeps_its_tab_and_says_so(self):
         self.pn.set_usable("mask", False)
@@ -128,7 +144,7 @@ class PanelTests(unittest.TestCase):
         self.pn.set_usable("mask", False)                # (says it has nothing to show: not saved as closed)
         QApplication.processEvents()
         state, closed = self.pn.state(), self.pn.closed()
-        self.assertEqual(closed, ["subtitles"])
+        self.assertEqual(closed, ["tools", "subtitles"])
         self.pn.arrange("design")
         self.assertTrue(self.pn.restore(state, closed))
         QApplication.processEvents()
@@ -373,7 +389,7 @@ class PanelTests(unittest.TestCase):
         self.pn.float_dock(self.pn["nodes"])
         self.pn.dock_back(self.group("nodes"))
         QApplication.processEvents()
-        self.assertEqual(self.group("timeline").panels, ["timeline", "keysheet", "nodes"])
+        self.assertEqual(self.group("timeline").panels, ["timeline", "layers", "keysheet", "nodes"])
         self.assertEqual(self.group("timeline").current, "timeline")
         self.assertTrue(self.pn["timeline"].isVisible())
 

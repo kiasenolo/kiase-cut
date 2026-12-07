@@ -61,6 +61,7 @@ from .export_dialog import QUALITY, ExportDialog, ExportProgress, InputLock
 from .inspector import Inspector
 from .library import LibraryPanel, dropped_paths
 from .layers import LayerPanel
+from .toolstrip import ToolStrip
 from .params import ParamList, clip_name
 from .player import PLAY_SCALES, RATES, Player
 from .project_dialogs import CompoundSizeDialog, NewProjectDialog, ProjectInfoDialog, default_format
@@ -1097,7 +1098,7 @@ class MainWindow(QMainWindow):
         bp_lay.addWidget(self.blank_list, 1)
         self.lower_stack = QStackedWidget()
         self.lower_stack.addWidget(tl_page)
-        self.lower_stack.addWidget(self.layers)
+        self.lower_stack.addWidget(QWidget())                       # (the picture's layers have a panel of their own: 圖層)
         self.lower_stack.addWidget(self.blank_page)
         ll.addWidget(self.lower_stack, 1)
 
@@ -1114,7 +1115,10 @@ class MainWindow(QMainWindow):
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
             "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": fx_dock,
             "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
-            "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower})
+            "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower, "layers": self.layers,
+            "tools": ToolStrip(self)})
+        self.tool_strip = self.panels["tools"].widget()
+        self.panels.set_usable("layers", False)
         nd.fullscreenRequested.connect(lambda: self.panels.toggle_fullscreen("nodes"))
         nd.view.backdropWidth.connect(lambda w: self.set_render_width("nodes", w))
         nd.view.gizmo_source = lambda: self.preview.gizmo_frame()       # (編輯控制點 on the backdrop too)
@@ -4794,7 +4798,15 @@ class MainWindow(QMainWindow):
         self.tl_params.setVisible(live)
         if live:
             self.tl_params.set_component(comp)
-        self.lower_stack.setCurrentIndex(2 if self.blank_tab else 1 if static else 0)
+        self.lower_stack.setCurrentIndex(2 if self.blank_tab else 0)
+        panels = getattr(self, "panels", None)
+        if panels is not None:
+            panels.set_usable("layers", static)
+            if static != getattr(self, "_layers_shown", False):       # (a picture opened or left: its layers, or the timeline, to the front)
+                self._layers_shown = static
+                front = "layers" if static else "timeline"
+                if not panels.docks[front].user_closed:
+                    panels.show(front)
         self.static_btn.setVisible(bool(comp) and not static and edit.steady(comp))
         if comp:
             self.static_btn.setText(static_label(comp))

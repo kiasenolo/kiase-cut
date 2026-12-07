@@ -30,16 +30,17 @@ from .menukeys import Menu
 
 LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
 SIDE = ("inspector", "effects", "mask", "beats", "subtitles", "curves", "rack")
+TOOLS = ("tools",)                                    # the tool bar (toolstrip.py): the 製圖 layout's, a panel to open in the others
 WITH_TIMELINE = ("nodes", "keysheet")                  # side panels that sit with the timeline: they want room
 TITLES = {"library": N_("素材"), "assets": N_("基礎物件"), "vfx": "VFX", "compounds": N_("複合片段"),
-          "preview": N_("預覽"), "inspector": N_("屬性"), "effects": N_("效果"), "mask": N_("遮罩"), "beats": N_("節拍"),
+          "preview": N_("預覽"), "tools": N_("工具"), "layers": N_("圖層"), "inspector": N_("屬性"), "effects": N_("效果"), "mask": N_("遮罩"), "beats": N_("節拍"),
           "subtitles": N_("字幕"), "curves": N_("關鍵幀曲線"), "rack": N_("全局參數架"), "nodes": N_("節點"), "keysheet": N_("關鍵幀"), "timeline": N_("時間線")}
-ORDER = LEFT + ("preview",) + SIDE + WITH_TIMELINE + ("timeline",)
+ORDER = LEFT + ("preview",) + TOOLS + SIDE + WITH_TIMELINE + ("layers", "timeline")
 USED = SIDE + WITH_TIMELINE                  # the panels the one in use (Panels.active) can be
-NOTES = {"compounds": N_("這個專案沒有複合片段"),
+NOTES = {"compounds": N_("這個專案沒有複合片段"), "layers": N_("開啟靜態片段（一張圖片）才有圖層"),
          "effects": N_("選取的片段沒有效果可用"), "mask": N_("選取的片段不能加遮罩"), "beats": N_("選取一個有聲音的片段"),
          "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段"), "keysheet": N_("選取一個片段")}
-FAMILIES = (LEFT, SIDE, WITH_TIMELINE + ("timeline",))
+FAMILIES = (LEFT, SIDE, WITH_TIMELINE + ("layers", "timeline"))
 SASH = 6
 
 
@@ -47,7 +48,8 @@ class Spec:
     """Which panels a set of them (Panels) has, what they are called, which ones the one in use can be, which tabs a closed one
     comes back into, and how the built-in arrangement puts them. The main window's is MAIN, the 聲音 page's is in audio_page.py."""
 
-    def __init__(self, order, titles, notes=None, used=(), families=(), arrange=None, beside=None, active=None):
+    def __init__(self, order, titles, notes=None, used=(), families=(), arrange=None, beside=None, active=None, optional=()):
+        self.optional = tuple(optional)         # panels a layout saved without them leaves closed (they were never in it)
         self.order, self.titles, self.notes = tuple(order), titles, notes or {}
         self.used, self.families, self.beside = tuple(used), tuple(families), beside or {}
         self.arrange = arrange                  # arrange(ident) -> (root node, keys closed)
@@ -62,16 +64,17 @@ class Spec:
 
 
 def _arrange_main(ident):
-    if ident == "design":                     # as in a drawing program: a big canvas
-        closed = ("curves", "beats", "subtitles")
+    if ident == "design":                     # as the retouching programs have it: tools, the picture big in the middle, layers and
+        closed = ("curves", "beats", "subtitles")                # properties along the right, the nodes below the picture
         side = Group([k for k in SIDE if k not in closed], "inspector")
-        left = Split(V, [Group(["assets", "library", "vfx"], "assets"), Group(["compounds"])], [430, 260])
-        root = Split(V, [Split(H, [left, Group(["preview"]), side], [290, 1000, 360]),
-                         Group(["timeline", *WITH_TIMELINE], "timeline")], [720, 220])
+        browsers = Split(V, [Group(["assets", "library", "vfx"], "assets"), Group(["compounds"])], [560, 370])
+        right = Split(V, [side, Group(["layers", "timeline"], "layers")], [430, 500])
+        middle = Split(V, [Group(["preview"]), Group(["nodes", "keysheet"], "nodes")], [650, 280])
+        root = Split(H, [Group(["tools"]), browsers, middle, right], [60, 280, 920, 380])
     else:                                     # 一般剪片: the panels around the preview, the timeline below
-        closed = ()
+        closed = ("tools",)
         root = Split(V, [Split(H, [Group(list(LEFT), "library"), Group(["preview"]), Group(list(SIDE), "inspector")], [360, 840, 420]),
-                         Group(["timeline", *WITH_TIMELINE], "timeline")], [560, 360])
+                         Group(["timeline", "layers", *WITH_TIMELINE], "timeline")], [560, 360])
     return root, closed
 
 
@@ -90,7 +93,8 @@ def family(key):
     return []
 
 
-MAIN = Spec(ORDER, TITLES, NOTES, USED, FAMILIES, _arrange_main, active="inspector")
+MAIN = Spec(ORDER, TITLES, NOTES, USED, FAMILIES, _arrange_main, beside={"tools": ("preview", "left")}, active="inspector",
+            optional=TOOLS)
 
 
 class Dock(QWidget):
@@ -1149,7 +1153,10 @@ class Panels(QObject):
         for k, d in self.docks.items():
             d.user_closed = k in closed
             if not d.user_closed and lay.group_of(k) is None:       # a panel the layout was saved without: in its kind's tabs
-                self._reopen(k)
+                if k in self.spec.optional:
+                    d.user_closed = True                             # (one it never had: it stays closed until opened)
+                else:
+                    self._reopen(k)
         self.rebuild()
         self.active = self.spec.active
         self.activeChanged.emit(self.active)

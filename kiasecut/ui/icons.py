@@ -136,6 +136,19 @@ def _draw(p, name):
     elif name == "text":
         p.drawRect(QRectF(5, 5, 14, 3))
         p.drawRect(QRectF(10.5, 5, 3, 14))
+    elif name == "select":                                 # the arrow of the selection tool
+        p.setBrush(pen.color())
+        _poly(p, [(7, 4), (7, 19), (11, 15), (14, 21), (16.5, 20), (13.5, 14), (19, 14)])
+    elif name == "shape":                                  # a square and a circle
+        p.setBrush(Qt.NoBrush)
+        p.drawRect(QRectF(4, 4, 10, 10))
+        p.drawEllipse(QRectF(10, 10, 10, 10))
+    elif name == "mask":                                   # a dashed frame round a picture
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(pen.color(), 1.6, Qt.DashLine))
+        p.drawRect(QRectF(4, 4, 16, 16))
+        p.setPen(pen)
+        p.drawEllipse(QRectF(8.5, 8.5, 7, 7))
     elif name == "magnet":                                 # snapping
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(pen.color(), 3.2, Qt.SolidLine, Qt.FlatCap))

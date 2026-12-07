@@ -594,6 +594,7 @@ class MainWindow(QMainWindow):
         nd.addRequested.connect(self.on_node_add)
         nd.tabRequested.connect(self.node_tab_requested)
         nd.tabAddRequested.connect(self.node_tab_menu)
+        nd.tabRenameRequested.connect(self.rename_vfx_tab)
         nd.removeRequested.connect(self.on_node_remove)
         nd.connectRequested.connect(self.on_node_connect)
         nd.relinkRequested.connect(self.on_node_relink)
@@ -8279,6 +8280,16 @@ class MainWindow(QMainWindow):
             return
         if es:
             self.open_node_editor(es[-1]["id"])
+
+    def rename_vfx_tab(self, key):
+        """Double-click on the tab of a VFX Node in the node editor: its name, one undo step."""
+        vid = key[len("vfx:"):]
+        m = ((self.proj or {}).get("vfx_nodes") or {}).get(vid)
+        if m is None:
+            return
+        name, ok = inplace.ask_name(self, m["name"], self.nodes.tab_anchor(key))
+        if ok and name.strip():
+            self.apply_root("重新命名 VFX Node", edit.rename_vfx_node, vid, name)
 
     def open_node_editor(self, eid):
         self.panels.show("nodes")

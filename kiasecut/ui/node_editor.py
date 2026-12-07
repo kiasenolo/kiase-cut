@@ -2468,6 +2468,7 @@ class NodeEditor(QWidget):
     saveRequested = Signal(str)                             # effect id: keep it as a 效果預設 (a custom effect)
     tabRequested = Signal(str)                              # tab key: show that graph (the main window selects a clip that has it)
     tabAddRequested = Signal()                              # the + beside the tabs
+    tabRenameRequested = Signal(str)                        # tab key of a VFX Node: rename it
     unshareRequested = Signal(str)                          # effect id: this clip's use of a VFX Node becomes a copy of its own
     paramEdited = Signal(str, str, object)                  # effect id, "<node>.<parameter>", value
     paramLive = Signal(str, str, str, object)               # effect id, group ("fx:<id>" / "fxsrc:<id>:<node>"), key, value: still being changed
@@ -2607,6 +2608,7 @@ class NodeEditor(QWidget):
         self.tab_bar.setDrawBase(False)
         self.tab_bar.setTabsClosable(False)                 # our own X buttons (refresh_tabs)
         self.tab_bar.currentChanged.connect(self._tab_clicked)
+        self.tab_bar.tabBarDoubleClicked.connect(lambda i: self._tab_rename(i))
         self.tab_bar.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tab_bar.customContextMenuRequested.connect(self._tab_menu)
         self.tab_add = QPushButton()
@@ -3045,12 +3047,24 @@ class NodeEditor(QWidget):
         if not self._tabs_updating and i >= 0 and self.tab_bar.tabData(i) != self.tab_key:
             self.tabRequested.emit(self.tab_bar.tabData(i))
 
+    def _tab_rename(self, i):
+        key = self.tab_bar.tabData(i) if i >= 0 else None
+        if key and key.startswith("vfx:"):
+            self.tabRenameRequested.emit(key)
+
+    def tab_anchor(self, key):
+        """(widget, rect) of a tab, where its rename box opens (inplace.ask_name)."""
+        i = next((k for k in range(self.tab_bar.count()) if self.tab_bar.tabData(k) == key), -1)
+        return (self.tab_bar, self.tab_bar.tabRect(i)) if i >= 0 else self.tab_bar
+
     def _tab_menu(self, pos):
         i = self.tab_bar.tabAt(pos)
         if i < 0:
             return
         key = self.tab_bar.tabData(i)
         menu = QMenu(self)
+        if key.startswith("vfx:"):
+            menu.addAction(tr("重新命名…"), lambda: self.tabRenameRequested.emit(key))
         menu.addAction(tr("關閉分頁"), lambda: self.close_tab(key)).setEnabled(len(self.tabs) > 1)
         menu.exec(self.tab_bar.mapToGlobal(pos))
 

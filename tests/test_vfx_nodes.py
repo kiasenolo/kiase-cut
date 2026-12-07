@@ -214,7 +214,7 @@ class NodeEditorTabsInTheWindow(unittest.TestCase):
             self.win.close_project()
         self.win.close()
 
-    def test_tabs_switch_clips(self):
+    def test_tabs_switch_clips_and_a_tab_renames_the_whole_vfx_node(self):
         from unittest import mock
         w = self.win
         a, b = [c["id"] for c in project.walk_clips(w.proj["tracks"])][:2]
@@ -236,6 +236,15 @@ class NodeEditorTabsInTheWindow(unittest.TestCase):
         w.nodes.tab_bar.setCurrentIndex(0)
         self.assertEqual(w.nodes.tab_key, "vfx:" + vid)
         self.assertEqual([c["id"] for c in w.timeline.selected_clips_primary_first()][0] in (a, b), True)
+        # rename from the tab: one undo step, the list and the editor follow
+        with mock.patch("kiasecut.ui.main_window.inplace.ask_name", return_value=("新光", True)):
+            w.nodes.tab_bar.tabBarDoubleClicked.emit(0)
+        APP.processEvents()
+        self.assertEqual(w.proj["vfx_nodes"][vid]["name"], "新光")
+        self.assertEqual(w.nodes.tab_bar.tabText(0), "新光")
+        self.assertIn("新光", w.vfxnodes.list.topLevelItem(0).text(0))
+        w.history.undo()
+        self.assertEqual(w.proj["vfx_nodes"][vid]["name"], "光")
 
 
 class NodeEditorSelectionTests(unittest.TestCase):

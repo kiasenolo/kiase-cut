@@ -119,6 +119,7 @@ class MenuPanel(QFrame):
         self.sub_row = -1
         self.glow = {}                                # row -> [how lit it is 0 to 1, its fade]: as a button's fill moves (motion.Fader)
         self.given = []                              # widgets of widget actions, put back when it closes
+        self.pinned = []                             # those given the width of the menu (set free again with them)
         self.closing = False
         self.anim = None
         self.fx = None
@@ -178,7 +179,10 @@ class MenuPanel(QFrame):
         for w in self.given:
             if shiboken6.isValid(w):
                 w.hide()
-        self.given = []
+                if w in self.pinned:
+                    w.setMinimumWidth(0)
+                    w.setMaximumWidth(16777215)
+        self.given, self.pinned = [], []
         self.hot, self.scroll = -1, 0
         self.build()
         self.fit(self.max_h)
@@ -192,8 +196,13 @@ class MenuPanel(QFrame):
         self.resize(self.hint_w, h)
         for r in self.rows:
             if r.kind == "widget":
-                r.widget.setGeometry(1, r.y - self.scroll, self.hint_w - 2, r.h)
-                r.widget.show()
+                w = r.widget
+                if w.minimumWidth() != w.maximumWidth() or w in self.pinned:           # (its own width fixed: left as it is)
+                    w.setFixedWidth(self.hint_w - 2)                                    # (a field not held to the width it is given goes back to its hint when it is drawn)
+                    if w not in self.pinned:
+                        self.pinned.append(w)
+                w.setGeometry(1, r.y - self.scroll, self.hint_w - 2, r.h)
+                w.show()
 
     def row_at(self, pos):
         y = pos.y() + self.scroll
@@ -407,11 +416,11 @@ class MenuPanel(QFrame):
             return
         self.fx = Unroll(self)
         self.fx.t = 0.0
-        self.setGraphicsEffect(self.fx)
         self._run(lambda s: curve().valueForProgress(s), self._opened)
 
     def _opened(self):
-        self.setGraphicsEffect(None)
+        if self.fx is not None:
+            self.fx.finish()
         self.fx = None
 
     def _run(self, shape, done, ms=DURATION_MS):
@@ -444,7 +453,6 @@ class MenuPanel(QFrame):
             if t0 > 0.0:
                 if self.fx is None:
                     self.fx = Unroll(self)
-                    self.setGraphicsEffect(self.fx)
                 self._run(lambda s: t0 * curve().valueForProgress(1.0 - s), self._gone, CLOSE_MS)
                 return
         self._gone()
@@ -456,8 +464,11 @@ class MenuPanel(QFrame):
         for w in self.given:                          # (widgets of widget actions: given back, they are made once and shown many times)
             if shiboken6.isValid(w):
                 w.hide()
+                if w in self.pinned:
+                    w.setMinimumWidth(0)
+                    w.setMaximumWidth(16777215)
                 w.setParent(self.host)
-        self.given = []
+        self.given, self.pinned = [], []
         self.deleteLater()
 
     # -- the keys ------------------------------------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 """Dropdown: what opens from a widget inside the window - the unrolling animation every in-window menu has, and the panel (a combo box's
 groups, a long list with a search box) built on it. winmenu.py (menus) uses the same."""
-from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QPainter, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QGraphicsEffect, QWidget
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt, QVariantAnimation
+from PySide6.QtGui import QPainter, QPen, QRegion
+from PySide6.QtWidgets import QApplication, QFrame, QWidget
 
 import shiboken6
 
@@ -23,27 +23,36 @@ def global_pos(obj, e):
     return obj.mapToGlobal(e.position().toPoint()) if isinstance(obj, QWidget) else e.globalPosition().toPoint()
 
 
-class Unroll(QGraphicsEffect):
-    """The widget drawn from its top down to `t` of its height (0: nothing, 1: all of it)."""
+class Unroll(QObject):
+    """The widget shown from its top down to `t` of its height (0: nothing, 1: all of it): a mask on the widget, as clip-path is on a box.
+    (A graphics effect did this by drawing the widget into a picture, and laid out the widgets inside it again every time.)"""
 
     def __init__(self, widget):
         super().__init__(widget)
-        self.t = 1.0
+        self.widget = widget
+        self._t = 1.0
 
-    def draw(self, painter):
-        pm = self.sourcePixmap(Qt.LogicalCoordinates)
-        if pm.isNull():
+    @property
+    def t(self):
+        return self._t
+
+    @t.setter
+    def t(self, value):
+        self._t = value
+        w = self.widget
+        if not shiboken6.isValid(w):
             return
-        if self.t >= 1.0:
-            self.drawSource(painter)
-            return
-        t = max(0.0, self.t)
-        if t <= 0.0:
-            return
-        off = self.sourceBoundingRect(Qt.LogicalCoordinates).topLeft()
-        size = pm.deviceIndependentSize()
-        painter.drawPixmap(QRectF(off.x(), off.y(), size.width(), size.height() * t), pm,
-                           QRectF(0, 0, pm.width(), pm.height() * t))
+        if value >= 1.0:
+            w.clearMask()
+        else:
+            w.setMask(QRegion(0, 0, w.width(), max(1, round(w.height() * max(0.0, value)))))
+
+    def update(self):
+        pass
+
+    def finish(self):
+        if shiboken6.isValid(self.widget):
+            self.widget.clearMask()
 
 
 def host_for(menu, pos=None):
@@ -93,11 +102,11 @@ class Dropdown(QFrame):
         QApplication.instance().installEventFilter(self)
         self.fx = Unroll(self)
         self.fx.t = 0.0
-        self.setGraphicsEffect(self.fx)
         self._run(lambda s: curve().valueForProgress(s), self._opened)
 
     def _opened(self):
-        self.setGraphicsEffect(None)
+        if self.fx is not None:
+            self.fx.finish()
         self.fx = None
 
     def _run(self, shape, done, ms=DURATION_MS):
@@ -127,7 +136,6 @@ class Dropdown(QFrame):
         if self.isVisible() and t0 > 0.0:
             if self.fx is None:
                 self.fx = Unroll(self)
-                self.setGraphicsEffect(self.fx)
             self._run(lambda s: t0 * curve().valueForProgress(1.0 - s), self._gone, CLOSE_MS)
         else:
             self._gone()

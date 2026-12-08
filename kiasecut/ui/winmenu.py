@@ -444,9 +444,10 @@ class MenuPanel(QFrame):
 class Session(QObject):
     """The menu open now (one at a time): its panels, the filter for what goes to them, the wait for a choice."""
 
-    def __init__(self, menu, host, bar=None, bar_action=None):
+    def __init__(self, menu, host, bar=None, bar_action=None, owner=None, align=None, min_width=0):
         super().__init__()
         self.menu, self.host, self.bar, self.bar_action = menu, host, bar, bar_action
+        self.owner, self.align, self.min_width = owner, align, min_width      # owner: the combo box it lists; align: the action to put at pos; min_width: px
         self.panels = []
         self.chosen = None
         self.loop = None
@@ -456,15 +457,22 @@ class Session(QObject):
         menu = self.menu
         menu.aboutToShow.emit()
         root = MenuPanel(self.host, menu, 0)
+        root.hint_w = max(root.hint_w, self.min_width)
         p = self.host.mapFromGlobal(pos)
+        if self.align is not None:                     # (a combo box's list: the item it shows over the box)
+            row = next((r for r in root.rows if r.action is self.align), None)
+            if row is not None:
+                p = QPoint(p.x(), p.y() - row.y)
         below = self.host.height() - p.y() - 8
         root.fit(below if below >= min(root.content_h, 240) else self.host.height() - 8)         # (a long menu from the bar: as tall as there is room, the wheel scrolls)
         x = max(0, min(p.x(), self.host.width() - root.width()))
-        y = p.y()
+        y = max(0, p.y())
         if y + root.height() > self.host.height():
             y = max(0, self.host.height() - root.height())
         root.move(x, y)
         self.panels.append(root)
+        if self.align is not None:
+            root.hot = next((i for i, r in enumerate(root.rows) if r.action is self.align), -1)
         QApplication.instance().installEventFilter(self)
         root.open(animate)
 
@@ -500,6 +508,8 @@ class Session(QObject):
                 p.menu.aboutToHide.emit()
         if self.loop is not None:
             QTimer.singleShot(0, self.loop.quit)
+        if self.owner is not None:                     # (a combo box's list was made for this opening)
+            QTimer.singleShot(DURATION_MS + 100, self.menu.deleteLater)
 
     def inside(self, gp):
         for p in self.panels:
@@ -599,7 +609,7 @@ def usable(menu):
     return ENABLED and menu is not None and bool(menu.actions()) and QApplication.instance() is not None
 
 
-def show(menu, pos, blocking=False, bar=None, bar_action=None, animate=True):
+def show(menu, pos, blocking=False, bar=None, bar_action=None, animate=True, owner=None, align=None, min_width=0):
     """Open menu with its corner at pos (screen). Blocking: waits, and returns the action chosen (None: none)."""
     global _session
     host = host_for(menu, pos)
@@ -607,7 +617,7 @@ def show(menu, pos, blocking=False, bar=None, bar_action=None, animate=True):
         return None if blocking else None
     if _session is not None:
         _session.close(False)
-    s = _session = Session(menu, host, bar, bar_action)
+    s = _session = Session(menu, host, bar, bar_action, owner, align, min_width)
     s.start(pos, animate)
     if blocking:
         s.loop = QEventLoop()
@@ -655,6 +665,61 @@ class Menu(_QMenu, metaclass=_Meta):
 
 
 QtWidgets.QMenu = Menu
+
+
+_QCombo = QtWidgets.QComboBox
+
+
+class _ComboMeta(type(_QCombo)):
+    def __instancecheck__(cls, obj):
+        return isinstance(obj, _QCombo) if cls is Combo else type.__instancecheck__(cls, obj)
+
+    def __subclasscheck__(cls, sub):
+        return issubclass(sub, _QCombo) if cls is Combo else type.__subclasscheck__(cls, sub)
+
+
+class Combo(_QCombo, metaclass=_ComboMeta):
+    """QComboBox whose list opens in the window, over the box with the chosen item on it (as the style has it)."""
+
+    def showPopup(self):
+        if ENABLED and not self.isEditable() and self.count() and host_for(self) is not None and _session is None:
+            open_combo(self)
+        else:
+            _QCombo.showPopup(self)
+
+    def hidePopup(self):
+        if _session is not None and _session.owner is self:
+            _session.close(True)
+        else:
+            _QCombo.hidePopup(self)
+
+
+QtWidgets.QComboBox = Combo
+
+
+def open_combo(combo):
+    """The items of a combo box as a menu, the chosen one over the box."""
+    host = host_for(combo)
+    menu = Menu(combo.window())
+    menu.setProperty("kcWin", True)
+    model, here = combo.model(), None
+    for i in range(combo.count()):
+        idx = model.index(i, combo.modelColumn(), combo.rootModelIndex())
+        if combo.itemData(i, Qt.AccessibleDescriptionRole) == "separator":
+            menu.addSeparator()
+            continue
+        a = menu.addAction(combo.itemIcon(i), combo.itemText(i))
+        a.setEnabled(bool(model.flags(idx) & Qt.ItemIsEnabled))
+
+        def pick(_c=False, i=i):
+            combo.setCurrentIndex(i)
+            combo.activated.emit(i)
+            combo.textActivated.emit(combo.itemText(i))
+        a.triggered.connect(pick)
+        if i == combo.currentIndex():
+            here = a
+    r = inplace.window_rect(combo, combo.rect())
+    show(menu, host.mapToGlobal(r.topLeft()), owner=combo, align=here, min_width=r.width())
 
 
 def install():

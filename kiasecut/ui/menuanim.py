@@ -24,7 +24,7 @@ from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QTimer, QVariantAn
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QApplication, QComboBox, QGraphicsEffect, QMenu, QMenuBar, QWidget
 
-from . import appevents, motion
+from . import appevents, motion, winmenu
 
 DURATION_MS = 300
 DEBUG = bool(os.environ.get("KIASECUT_MENUANIM_DEBUG"))      # set it and run the program from a terminal: every opening is logged
@@ -144,7 +144,7 @@ def popup_window(obj):
     if not isinstance(obj, QWidget):                  # (Show events also come for a QWindow)
         return False
     if isinstance(obj, QMenu):
-        return obj.isWindow()
+        return obj.isWindow() and not winmenu.ENABLED          # (the menus are drawn in the window: winmenu.py; the system's are only the odd one it could not take)
     return obj.isWindow() and obj.metaObject().className() == "QComboBoxPrivateContainer"
 
 

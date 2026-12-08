@@ -124,6 +124,19 @@ class PathEffectTests(unittest.TestCase):
         img = render.Renderer().render(view, 0, 480, 270)
         self.assertTrue(green(img.pixelColor(240, 90)))
 
+    def test_the_viewer_node_shows_what_flows_into_it(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["ln"] = {"type": "source", "kind": "vector", "op": "line", "x": 0, "y": 0}
+        g["nodes"]["vw"] = {"type": "viewer", "x": 0, "y": 0}
+        g["links"] = [{"from": "input", "to": "output", "socket": "src"}, {"from": "ln", "to": "vw", "socket": "src"}]
+        eff["params"][ng.param_key("ln", "color")] = [0.0, 1.0, 0.0, 1.0]
+        green = lambda c: c.green() > 200 and c.red() < 80
+        view["editing"] = False
+        self.assertEqual(count(render.Renderer().render(view, 0, 480, 270), green), 0)
+        view["editing"] = True
+        self.assertGreater(count(render.Renderer().render(view, 0, 480, 270), green), 100)
+
     def test_a_reroute_can_go_into_a_path_node(self):
         view, eff = build(self.scene, "scale")
         g = eff["graph"]

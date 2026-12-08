@@ -99,6 +99,7 @@ class MenuPanel(QFrame):
         self.setFocusPolicy(Qt.NoFocus)
         self.rows, self.hot, self.sub, self.scroll = [], -1, None, 0
         self.sub_row = -1
+        self.glow = {}                                # row -> [how lit it is 0 to 1, its fade]: as a button's fill moves (motion.Fader)
         self.given = []                              # widgets of widget actions, put back when it closes
         self.closing = False
         self.anim = None
@@ -177,8 +178,9 @@ class MenuPanel(QFrame):
                 continue
             a = r.action
             on = r.kind == "head" or a.isEnabled()
-            if r.kind == "item" and i == self.hot and on:
-                p.fillRect(box, QColor(ink.red(), ink.green(), ink.blue(), 26))
+            lit = self.glow.get(i)
+            if r.kind == "item" and on and (i == self.hot or lit is not None and lit[0] > 0.0):
+                p.fillRect(box, QColor(ink.red(), ink.green(), ink.blue(), round(26 * (1.0 if lit is None else lit[0]))))
             c = QColor(ink)
             if not on:
                 c.setAlpha(128)
@@ -207,8 +209,33 @@ class MenuPanel(QFrame):
         p.end()
 
     # -- the mouse ---------------------------------------------------------------------------------------------------
+    def _light(self, i, on):
+        """Row i lights at once, and fades out when left (the time and curve of a button's fill)."""
+        g = self.glow.setdefault(i, [0.0, None])
+        if g[1] is not None:
+            g[1].stop()
+        if on:
+            g[0], g[1] = 1.0, None
+            return
+        anim = QVariantAnimation(self)
+        anim.setStartValue(g[0])
+        anim.setEndValue(0.0)
+        anim.setDuration(motion.FADE_MS)
+        anim.setEasingCurve(motion.out_curve())
+
+        def step(v, g=g):
+            g[0] = float(v)
+            self.update()
+        anim.valueChanged.connect(step)
+        g[1] = anim
+        anim.start()
+
     def set_hot(self, i):
         if i != self.hot:
+            if self.hot >= 0:
+                self._light(self.hot, False)
+            if i >= 0:
+                self._light(i, True)
             self.hot = i
             self.update()
         self.sub_timer.stop()

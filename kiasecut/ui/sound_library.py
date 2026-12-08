@@ -3,7 +3,6 @@ in one list with a search box; a double click puts one on what is selected (the 
 import json
 
 from PySide6.QtCore import QMimeData, Qt
-from PySide6.QtGui import QDrag
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import soundedit, soundfx, userlib
@@ -34,21 +33,21 @@ def entries_from(md):
 
 
 class DragTree(QTreeWidget):
-    """The list, whose items can be dragged onto a chain, a mixer strip or a clip."""
+    """The list, whose items can be dragged onto a chain, a mixer strip or a clip (the view's own drag, as the other browsers' lists)."""
 
-    def startDrag(self, _actions):
-        item = self.currentItem()
-        if item is None or item.data(0, KIND) is None:
-            return
-        entries = entries_of(item.data(0, KIND), item.data(0, DATA))
-        if not entries:
-            return
+    def mimeTypes(self):
+        return [SFXLIB_MIME]
+
+    def mimeData(self, items):
         md = QMimeData()
+        entries = []
+        for item in items:
+            if item.data(0, KIND) is not None:
+                entries += entries_of(item.data(0, KIND), item.data(0, DATA))
+        if not entries:
+            return None
         md.setData(SFXLIB_MIME, json.dumps(entries).encode("utf-8"))
-        md.setText(item.text(0))
-        drag = QDrag(self)
-        drag.setMimeData(md)
-        drag.exec(Qt.CopyAction)
+        return md
 
 
 class SoundLibrary(QWidget):
@@ -65,6 +64,7 @@ class SoundLibrary(QWidget):
         lay.addWidget(self.search)
         self.tree = DragTree()
         self.tree.setDragEnabled(True)
+        self.tree.setDefaultDropAction(Qt.CopyAction)
         self.tree.setDragDropMode(QTreeWidget.DragOnly)
         self.tree.setHeaderHidden(True)
         self.tree.setEditTriggers(QTreeWidget.NoEditTriggers)

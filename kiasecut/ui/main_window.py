@@ -40,7 +40,7 @@ from ..importers import jianying
 from .audio_page import AudioPage
 from .clip_sound import ClipSound, EffectsHost
 from .assets_panel import AssetsPanel
-from . import colorpick, popover
+from . import colorpick, popover, winmenu
 from .toolbarscroll import ToolbarScroll
 from .colorpick import pick_color, qcolor, rgba
 from .font_dialog import FontMapDialog
@@ -9857,6 +9857,7 @@ def run(argv):
     sashtouch.install()                             # the lines between panels are let go by a hold, with a finger (Android)
     softdrag.install()                              # a finger's drags (the library to the timeline) are made by the program on Android
     menuanim.install()                              # menus open from big and blurred to what they are
+    winmenu.install()                               # menus are drawn in the window (winmenu.py): the bar's titles, the system's own menus
     # the logo (images/app-Icon.svg beside the package; images.free is its Lunacy source) on every window;
     # Wayland desktops take the icon from kiasecut.desktop instead, found by this name
     app.setDesktopFileName("kiasecut")

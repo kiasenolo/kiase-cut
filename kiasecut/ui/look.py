@@ -15,7 +15,7 @@ import sys
 from PySide6.QtCore import QByteArray, QMargins, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QAbstractScrollArea, QComboBox, QFrame, QMenu, QStyle, QStyleOptionButton,
+from PySide6.QtWidgets import (QAbstractScrollArea, QComboBox, QFrame, QListView, QListWidget, QMenu, QTreeView, QStyle, QStyleOptionButton,
                                QStyleOptionMenuItem, QStyleOptionProgressBar, QStyleOptionTab, QStyleOptionToolButton, QMenuBar, QTabBar)
 
 from .. import theme
@@ -300,6 +300,9 @@ class Style(wheel.Style):
 
     def polish(self, widget):
         super().polish(widget)
+        if (isinstance(widget, QTreeView) or isinstance(widget, QListWidget) and widget.viewMode() == QListView.ListMode) \
+                and widget.objectName() != "settingsCategories":
+            widget.setAlternatingRowColors(True)          # (every list: two colours in turn)
         motion.attach(widget)                         # (a push or tool button paints itself from its Fader)
         motion.attach_field(widget)                   # (an input field has its outline drawn over it)
         motion.attach_menubar(widget)                 # (a menu bar's titles are white tabs under the mouse)

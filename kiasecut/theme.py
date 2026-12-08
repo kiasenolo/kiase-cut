@@ -32,7 +32,7 @@ GROUPS = [
     (N_("背景"), [
         ("window", N_("視窗底"), "Window", "#050505"),
         ("panel", N_("面板"), "Panel", "#111111"),
-        ("panel_alt", N_("面板（交替列）"), "Panel, alternate", "#141414"),
+        ("panel_alt", N_("面板（交替列）"), "Panel, alternate", "#1a1a1a"),
         ("bar", N_("列"), "Bar", "#161616"),
         ("chrome", N_("選單列與狀態列"), "Menu and status bars", "#0b0b0b"),
         ("raised", N_("浮起的面板"), "Raised (menus, tips)", "#1a1a1a"),

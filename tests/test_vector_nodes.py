@@ -374,3 +374,31 @@ class OverscanTests(RenderBase):
         self.assertEqual((ng.overscan_fraction(g), ng.overscan_fraction(g, 0), ng.overscan_fraction(g, 25)), (0.5, 0.0, 0.25))
         g["nodes"]["glare"] = {"type": "filter", "ref": "builtin:blender_glare"}            # (a node that reads pixels by their place on the card: no margin on its own)
         self.assertEqual(ng.overscan_fraction(g), 0.0)
+
+
+class AnchorPivotTests(unittest.TestCase):
+    """旋轉 / 縮放 / 鏡像 can go round the 錨點 of the object the outlines came from (the anchor moves with the outlines)."""
+
+    def bar(self):
+        from PySide6.QtCore import QPointF
+        path = QPainterPath()
+        path.addRect(100, 0, 50, 50)
+        return vector.anchored([vector.Layer(path)], QPointF(100, 0)), QPointF
+
+    def test_the_menu_has_the_anchor(self):
+        self.assertEqual([render.pivot_choice(n) for n in ng.ROTATE_ABOUT], [False, True, "anchor"])
+
+    def test_turn_scale_and_flip_go_round_the_anchor(self):
+        layers, QPointF = self.bar()
+        turned = vector.rotated(layers, 90, "anchor")
+        self.assertEqual(turned[0].path.boundingRect().getRect(), (50.0, 0.0, 50.0, 50.0))
+        self.assertEqual(turned[0].anchor, QPointF(100, 0))
+        self.assertEqual(vector.scaled(layers, 2, 2, "anchor")[0].path.boundingRect().getRect(), (100.0, 0.0, 100.0, 100.0))
+        self.assertEqual(vector.mirrored(layers, "x", "anchor", False)[0].path.boundingRect().getRect(), (50.0, 0.0, 50.0, 50.0))
+
+    def test_the_anchor_follows_a_move_and_falls_back_to_the_middle(self):
+        layers, QPointF = self.bar()
+        moved = vector.moved(layers, 10, 20)
+        self.assertEqual(moved[0].anchor, QPointF(110, 20))
+        plain = [vector.Layer(layers[0].path)]
+        self.assertEqual(vector.pivot(plain, "anchor"), QPointF(125, 25))          # (no anchor: its own middle)

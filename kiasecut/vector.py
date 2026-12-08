@@ -25,23 +25,48 @@ MAX_PX = 4096                      # longest side of a picture made from a drawi
 class Layer:
     """One outline with its paint. fill / stroke: (r, g, b, a) in 0..1, a QBrush (a gradient or a picture, in the outline's own
     coordinates: it is turned and moved with it) or None; width px; join "miter" | "round" | "bevel";
-    align "center" | "inside" | "outside" (which side of the outline the stroke is on); dash: dashes.Dash or None (solid)."""
-    __slots__ = ("path", "fill", "stroke", "width", "join", "align", "dash", "points")
+    align "center" | "inside" | "outside" (which side of the outline the stroke is on); dash: dashes.Dash or None (solid);
+    anchor: the 錨點 of the object it came from (a QPointF, moved with the layer) or None."""
+    __slots__ = ("path", "fill", "stroke", "width", "join", "align", "dash", "points", "anchor")
 
-    def __init__(self, path, fill=(1.0, 1.0, 1.0, 1.0), stroke=None, width=0.0, join="miter", align="center", dash=None, points=None):
+    def __init__(self, path, fill=(1.0, 1.0, 1.0, 1.0), stroke=None, width=0.0, join="miter", align="center", dash=None, points=None,
+                 anchor=None):
         self.path, self.fill, self.stroke, self.width, self.join, self.align = path, fill, stroke, width, join, align
         self.dash = dash
         self.points = points            # [(x, y, direction °, 0 - 1 along its outline)] a layer of 沿路徑取點 knows where its points are
+        self.anchor = anchor
 
     def mapped(self, tf):
         """The layer moved / turned / scaled by QTransform tf (the stroke's width follows a scale)."""
         k = math.sqrt(abs(tf.determinant()))
         moved = lambda c: _brush_moved(c, tf)
         return Layer(tf.map(self.path), moved(self.fill), moved(self.stroke), self.width * k, self.join, self.align,
-                     self.dash and self.dash.scaled(k), self.points and [_point_mapped(tf, *pt) for pt in self.points])
+                     self.dash and self.dash.scaled(k), self.points and [_point_mapped(tf, *pt) for pt in self.points],
+                     None if self.anchor is None else tf.map(self.anchor))
 
     def styled(self, path):
-        return Layer(path, self.fill, self.stroke, self.width, self.join, self.align, self.dash)
+        return Layer(path, self.fill, self.stroke, self.width, self.join, self.align, self.dash, anchor=self.anchor)
+
+
+def anchored(layers, point):
+    """The layers with their 錨點 at QPointF point (where the object they came from is placed by)."""
+    for l in layers:
+        l.anchor = QPointF(point)
+    return layers
+
+
+def pivot(layers, about):
+    """The point a turn / scale / flip goes round: about is True for the frame's middle, "anchor" for the 錨點 of the first layer that
+    has one (their own middle when none has), a QPointF itself, anything else their own middle."""
+    if isinstance(about, QPointF):
+        return about
+    if about is True:
+        return QPointF(0, 0)
+    if about == "anchor":
+        hit = next((l.anchor for l in layers if l.anchor is not None), None)
+        if hit is not None:
+            return QPointF(hit)
+    return region(layers).boundingRect().center()
 
 
 def _point_mapped(tf, x, y, deg, f):
@@ -1210,7 +1235,7 @@ def mirrored(layers, axis="x", about_frame=False, keep=True):
     frame's. With `keep` the original stays and the flipped one is added."""
     if not layers:
         return []
-    c = QPointF(0, 0) if about_frame else region(layers).boundingRect().center()
+    c = pivot(layers, about_frame)
     flips = {"x": [(-1, 1)], "y": [(1, -1)], "xy": [(-1, 1), (1, -1), (-1, -1)]}.get(axis, [(-1, 1)])
     out = list(layers) if keep else []
     if not keep and axis == "xy":
@@ -1682,13 +1707,10 @@ def iterated(layers, maps, depth, keep=False):
 
 
 def rotated(layers, degrees, about_frame=False):
-    """The layers turned clockwise by `degrees` about the middle of the frame, or of their own outlines."""
+    """The layers turned clockwise by `degrees` about the middle of the frame, of their own outlines or their 錨點 (pivot's about)."""
     if not layers or not degrees:
         return list(layers)
-    if about_frame:
-        c = QPointF(0, 0)
-    else:
-        c = region(layers).boundingRect().center()
+    c = pivot(layers, about_frame)
     tf = QTransform().translate(c.x(), c.y()).rotate(degrees).translate(-c.x(), -c.y())
     return [l.mapped(tf) for l in layers]
 
@@ -1699,10 +1721,10 @@ def moved(layers, dx, dy):
 
 
 def scaled(layers, kx, ky, about_frame=False):
-    """The layers scaled by kx, ky about the middle of the frame, or of their own outlines."""
+    """The layers scaled by kx, ky about the middle of the frame, of their own outlines or their 錨點 (pivot's about)."""
     if not layers or (kx == 1 and ky == 1):
         return list(layers)
-    c = QPointF(0, 0) if about_frame else region(layers).boundingRect().center()
+    c = pivot(layers, about_frame)
     return [l.mapped(QTransform().translate(c.x(), c.y()).scale(kx, ky).translate(-c.x(), -c.y())) for l in layers]
 
 

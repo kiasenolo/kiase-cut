@@ -121,6 +121,11 @@ class Mips:
 MAX_VECTOR_PX = 4096                  # longest side of the picture a vector node is drawn into
 
 
+def pivot_choice(name):
+    """A path node's 繞著 / 以此為中心 menu (nodegraph.ROTATE_ABOUT) as vector.pivot's about: True (the frame), "anchor" or False."""
+    return {nodegraph.ROTATE_ABOUT[1]: True, nodegraph.ROTATE_ABOUT[2]: "anchor"}.get(name, False)
+
+
 def frame_geometry(width, height, margin=0.0, region=None):
     """(w, h of the frame in px, where the canvas's top left is in it, rect): a canvas drawn width x height with margin (a
     fraction of it more on every side) or only the part region (left, top, right, bottom: fractions of the canvas); rect is the
@@ -278,6 +283,7 @@ class Renderer:
         """What path node `op` (nodegraph.MORE_OPS) makes of layers."""
         val = lambda name, d: curves.value(bound_value(e["params"], bound, nid, name, d), t)
         num = lambda name, d: float(val(name, d))
+        about = pivot_choice
         join = lambda: dict(zip(nodegraph.JOINS, ("miter", "round", "bevel"))).get(val("join", nodegraph.JOINS[1]), "round")
         if op == "appearance":
             col = lambda on, name: (tuple(float(c) for c in val(name, [1, 1, 1, 1])) if val(on, False) else None)
@@ -295,7 +301,7 @@ class Renderer:
             return vector.reversed_path(layers)
         if op == "mirror":
             axis = dict(zip(nodegraph.MIRROR_AXES, ("x", "y", "xy"))).get(val("axis", nodegraph.MIRROR_AXES[0]), "x")
-            return vector.mirrored(layers, axis, val("about", nodegraph.ROTATE_ABOUT[0]) == nodegraph.ROTATE_ABOUT[1], bool(val("keep", True)))
+            return vector.mirrored(layers, axis, about(val("about", nodegraph.ROTATE_ABOUT[0])), bool(val("keep", True)))
         if op == "array":
             off = val("offset", [60.0, 0.0])
             return vector.arrayed(layers, num("count", 5), float(off[0]), float(off[1]), num("angle", 0.0), num("scale", 100.0))
@@ -313,7 +319,9 @@ class Renderer:
                                     num("turn", 0.0), num("scale", 100.0), num("opacity", 0.0), num("random", 0.0), num("seed", 0), bool(val("reverse", False)))
         if op in ("twist", "bulge"):
             off = val("offset", [0.0, 0.0])
-            centre = (0.0, 0.0) if val("about", nodegraph.ROTATE_ABOUT[0]) == nodegraph.ROTATE_ABOUT[1] else None
+            how = about(val("about", nodegraph.ROTATE_ABOUT[0]))
+            c = QPointF(0, 0) if how is True else next((l.anchor for l in layers if l.anchor is not None), None) if how else None
+            centre = (c.x(), c.y()) if c is not None else None          # (None: the middle of each outline)
             if op == "twist":
                 return vector.twisted(layers, num("angle", 90.0), num("reach", 0.0), centre, (float(off[0]), float(off[1])))
             return vector.bulged(layers, num("amount", 50.0), centre, (float(off[0]), float(off[1])))
@@ -493,7 +501,7 @@ class Renderer:
             if op == "scale":
                 k = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "factor", [1.0, 1.0]), t)
                 about = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "about", nodegraph.ROTATE_ABOUT[0]), t)
-                return vector.scaled(vector.add(groups), float(k[0]), float(k[1]), about == nodegraph.ROTATE_ABOUT[1])
+                return vector.scaled(vector.add(groups), float(k[0]), float(k[1]), pivot_choice(about))
             if op == "bend":
                 val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
                 socks = nodegraph.vecop_sockets(node)
@@ -514,7 +522,7 @@ class Renderer:
             if op == "rotate":
                 angle = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "angle", 0.0), t)
                 about = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "about", nodegraph.ROTATE_ABOUT[0]), t)
-                return vector.rotated(vector.add(groups), angle, about == nodegraph.ROTATE_ABOUT[1])
+                return vector.rotated(vector.add(groups), angle, pivot_choice(about))
             return vector.add(groups) if op == "add" else vector.combine(op, groups)
         src = nodegraph.placed_by(src, e["params"], bound, nid, t)
         v = lambda k, d=0.0: curves.value(src.get(k, d), t)
@@ -530,12 +538,12 @@ class Renderer:
             ratio = v("fit") if "fit" in src else 0.0
             sw, sh = nodegraph.fitted(sw, sh, ratio)
             local = placing(sw, sh)
-            return [self.asset_outline(q, sw, sh).mapped(local)]
+            return vector.anchored([self.asset_outline(q, sw, sh).mapped(local)], local.map(QPointF(0, 0)))
         if nodegraph.is_text(node):
             spec = textvars.spec_at(nodegraph.text_of(node, nid, e["params"], t, bound, src, e["graph"]), t, TEXT_FIELDS, fps)
             layers = vector.text_layers(spec, self.canvas_h)
             local = placing(*textlayout.frame_size(spec, self.canvas_h))
-            return [l.mapped(local) for l in layers]
+            return vector.anchored([l.mapped(local) for l in layers], local.map(QPointF(0, 0)))
         if node.get("type") == nodegraph.SOURCE and node.get("kind") == "image" and svgimage.is_svg(src.get("image")):
             layers, box = vector.load_svg(src["image"])
             if not layers or box.width() <= 0 or box.height() <= 0:
@@ -544,7 +552,8 @@ class Renderer:
             k = min(sw / box.width(), sh / box.height())
             local = placing(sw, sh)
             fit = QTransform().scale(k, k).translate(-box.center().x(), -box.center().y())      # (the picture keeps its proportions in its frame)
-            return [l.mapped(QTransform(fit.m11(), fit.m12(), fit.m21(), fit.m22(), fit.dx(), fit.dy()) * local) for l in layers]
+            return vector.anchored([l.mapped(QTransform(fit.m11(), fit.m12(), fit.m21(), fit.m22(), fit.dx(), fit.dy()) * local) for l in layers],
+                                   local.map(QPointF(0, 0)))
         return []
 
     def asset_outline(self, q, sw, sh):

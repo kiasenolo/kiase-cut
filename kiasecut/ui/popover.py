@@ -2,7 +2,7 @@
 the way they come in is one thing.
 
 A child widget of the button's window (inplace.Overlay: no window of its own, a click outside closes it, Esc closes it). It comes in
-as CSS has it:   translate: 0 100px -> 0 0;  opacity: 0 -> 1;  .3s cubic-bezier(0, 0, 0, 1)
+as CSS has it:   translate: 0 25px -> 0 0;  opacity: 0 -> 1;  .3s cubic-bezier(0, 0, 0, 1)
 
     pop = Popover(button)                  # or Popover(button, content=widget): the widget is laid in it, and given back when it closes
     pop.layout_in(QFormLayout)             # (or lay content out in it yourself: it is a QFrame)
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QVBoxLayout
 from .. import theme
 from . import inplace
 
-SLIDE = 100                                # px it comes up from
+SLIDE = 25                                 # px it comes up from
 DURATION_MS = 300
 
 

@@ -433,7 +433,7 @@ class SectionLabel(QLabel):
     def set_foldable(self, handler, separated=False):
         self.on_toggle = handler
         self.separated = separated
-        self.setContentsMargins(14, 8 if separated else 2, 0, 2)
+        self.setContentsMargins(14, 15 if separated else 2, 0, 15)
         self.setCursor(Qt.PointingHandCursor)
 
     def mousePressEvent(self, e):
@@ -455,7 +455,7 @@ class SectionLabel(QLabel):
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
         p.setBrush(self.palette().color(self.foregroundRole()))
-        y = (self.height() + (8 if self.separated else 2) - 2) / 2
+        y = (self.height() + (15 if self.separated else 2) - 15) / 2
         if self.folded:
             p.drawPolygon(QPolygonF([QPointF(3, y - 4), QPointF(3, y + 4), QPointF(9, y)]))
         else:

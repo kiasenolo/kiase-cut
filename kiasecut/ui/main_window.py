@@ -2230,7 +2230,12 @@ class MainWindow(QMainWindow):
         if os.path.isdir(old) and not os.path.isdir(os.path.join(docs, "KiaseCut")) and \
                 not self.settings().value("root_dir"):
             return old.replace("\\", "/")
-        return self.app_root()
+        root = self.app_root()
+        try:
+            os.makedirs(root, exist_ok=True)                # (a fresh install has no Documents/KiaseCut yet: the manager and file dialogs need it)
+        except OSError:
+            pass
+        return root
 
     def projects_root(self, folder):
         """The projects folder: what 設定 or the manager's ✎ chose. A folder left behind by the old way (every opened project made its folder

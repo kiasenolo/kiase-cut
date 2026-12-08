@@ -1,6 +1,6 @@
 """Menus open and close the way Kilo's (the e621 app's) do: unrolled from the top, `clip-path: polygon(0 0, 100% 0, 100% 0, 0 0)`
-to `polygon(0 0, 100% 0, 100% 100%, 0 100%)`, in a quarter of a second on cubic-bezier(0, .5, 0, 1) - most of it at once,
-a long soft end - and rolled up and faded out the same way when they close.
+to `polygon(0 0, 100% 0, 100% 100%, 0 100%)`, in .3 s on cubic-bezier(0, .5, 0, 1) - most of it at once,
+a long soft end - and rolled up the same way when they close (no fade anywhere: Qt's own menu effects are switched off in install()).
 
 There the menu is one element shared by all that open: going from one to another is no animation, only the opening of the
 first and the closing of the last are. Here the menus of a menu bar are windows of their own, so moving from one to another
@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QGraphicsEffect, QMenu, Q
 
 from . import appevents, motion
 
-DURATION_MS = 250
+DURATION_MS = 300
 DEBUG = bool(os.environ.get("KIASECUT_MENUANIM_DEBUG"))      # set it and run the program from a terminal: every opening is logged
 
 
@@ -176,8 +176,7 @@ class Ghost(QWidget):
     def paintEvent(self, e):
         if self.t <= 0.0:
             return
-        p = QPainter(self)
-        p.setOpacity(self.t)
+        p = QPainter(self)                                   # (rolled up only: no fade)
         size = self.picture.deviceIndependentSize()
         p.drawPixmap(QRectF(0, 0, size.width(), size.height() * self.t), self.picture,
                      QRectF(0, 0, self.picture.width(), self.picture.height() * self.t))
@@ -293,6 +292,8 @@ def install():
         return False
 
     app = QApplication.instance()
+    for effect in (Qt.UI_FadeMenu, Qt.UI_AnimateMenu, Qt.UI_AnimateCombo, Qt.UI_FadeTooltip, Qt.UI_AnimateTooltip):
+        app.setEffectEnabled(effect, False)               # (Qt's own opening of a menu - a fade in, or a slide - runs under this one: only the roll-down is wanted)
     appevents.watch(app, [QEvent.Polish], made)
     appevents.watch(app, [QEvent.Show], shown)
     appevents.watch(app, [QEvent.Hide], hidden)

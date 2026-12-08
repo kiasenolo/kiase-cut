@@ -35,7 +35,7 @@ LOG_MAX = 100_000
 
 
 def log(menu, what):
-    title = menu.title() if hasattr(menu, "title") else type(menu).__name__
+    title = (menu.title() if hasattr(menu, "title") else type(menu).__name__) if menu is not None else ""
     line = f"[menuanim {time.monotonic() % 1000:8.3f}] {what:<8} {title or type(menu).__name__} @{id(menu) & 0xffff:04x}"
     if DEBUG:
         print(line, file=sys.stderr, flush=True)

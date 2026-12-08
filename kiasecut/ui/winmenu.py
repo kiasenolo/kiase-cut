@@ -39,6 +39,13 @@ SUB_DELAY_MS = 120                       # hovering an item with a submenu: it o
 ENABLED = sys.platform != "android" and os.environ.get("KIASECUT_WINMENU") != "0"
 
 _session = None
+_logged = [0]
+
+
+def note(text):
+    """A line in ~/.cache/KiaseCut/menuanim.log (what the menus did: found out from it why one has no hover)."""
+    from . import menuanim
+    menuanim.log(None, text)
 
 
 def plain(text):
@@ -534,6 +541,9 @@ class Session(QObject):
             return True                                    # (the click only closes it)
         if t == QEvent.MouseMove:
             gp = global_pos(obj, e)
+            if _logged[0] < 14:
+                _logged[0] += 1
+                note(f"move {type(obj).__name__} gp={gp.x()},{gp.y()} inside={self.inside(gp)} bar={self.bar is not None}")
             bar = self.bar
             if bar is not None and shiboken6.isValid(bar) and not self.inside(gp) \
                     and QRect(bar.mapToGlobal(QPoint(0, 0)), bar.size()).contains(gp):
@@ -602,6 +612,8 @@ def show(menu, pos, blocking=False, bar=None, bar_action=None, animate=True, own
         return None if blocking else None
     if _session is not None:
         _session.close(False)
+    _logged[0] = 0
+    note(f"open {menu.title() or type(menu).__name__} bar={bar is not None} owner={owner is not None} host={type(host).__name__}")
     s = _session = Session(menu, host, bar, bar_action, owner, align, min_width)
     s.start(pos, animate)
     if blocking:

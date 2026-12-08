@@ -485,6 +485,18 @@ def vecop_of(node, nid, params, t, bound=None):
     return dict(BOOLEAN_OPS).get(v, "union")
 
 
+def through_reroutes(graph, nid):
+    """The node nid really stands for: a reroute hands on what is linked into it, so follow it back up (a loop stops at the last reroute)."""
+    nodes, seen = graph["nodes"], set()
+    while nid in nodes and nodes[nid].get("type") == REROUTE and nid not in seen:
+        seen.add(nid)
+        up = next((l["from"] for l in graph["links"] if l["to"] == nid), None)
+        if up is None or up not in nodes:
+            break
+        nid = up
+    return nid
+
+
 def gives_vector(node, source=None):
     """Whether the node's outline can go into a vector node: a built-in shape, a text, a vector node, or an SVG picture
     (source: its entry of the effect's sources, which says the file)."""
@@ -1603,7 +1615,7 @@ def connect(graph, src, dst, socket, out=None):
     else:
         if out not in [o for o, _ in outputs(nodes[src])]:
             out = outputs(nodes[src])[0][0]
-        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not (gives_vector(nodes[src]) or is_path_graph(graph) and nodes[src]["type"] == INPUT):
+        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not (gives_vector(nodes[through_reroutes(graph, src)]) or is_path_graph(graph) and nodes[through_reroutes(graph, src)]["type"] == INPUT):
             raise GraphError(tr("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點"))
         if is_curve_constant(nodes[src]):                 # (a curve goes into a curve socket and nowhere else)
             if p is None or p.type != "curve":
@@ -1858,8 +1870,8 @@ def insert_on_link(graph, nid, src, dst, socket, out=None):
         raise GraphError(tr("這個節點不能放在連線上"))
     if any(l["from"] == nid or l["to"] == nid for l in graph["links"]):
         raise GraphError(tr("節點已經有連線"))
+    connect(graph, src, nid, ins[0], out)               # (first in: a reroute is checked by what is linked into it)
     connect(graph, nid, dst, socket)
-    connect(graph, src, nid, ins[0], out)
 
 
 def dissolve(graph, nid):

@@ -107,6 +107,14 @@ class PathEffectTests(unittest.TestCase):
         img = render.Renderer().render(view, 0, 480, 270)
         self.assertEqual(img.pixelColor(240, 135).name(), "#ff8800")
 
+    def test_a_reroute_can_go_into_a_path_node(self):
+        view, eff = build(self.scene, "scale")
+        g = eff["graph"]
+        node = next(n for n, v in g["nodes"].items() if v.get("op") == "scale")
+        g["nodes"]["r"] = {"type": "reroute", "x": 0, "y": 0}
+        ng.insert_on_link(g, "r", "input", node, "v1", None)
+        self.assertIn({"from": "r", "to": node, "socket": "v1"}, [{k: l[k] for k in ("from", "to", "socket")} for l in g["links"]])
+
     def test_round_takes_the_corners_off(self):
         view, _ = build(self.scene, "round")
         plain, _ = build(self.scene)

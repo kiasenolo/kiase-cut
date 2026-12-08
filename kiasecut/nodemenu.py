@@ -62,6 +62,8 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           menu("變形", [node("移動點（推每個點）", type=ng.SOURCE, kind="vector", op="movepoints"),
               node("波浪", type=ng.SOURCE, kind="vector", op="wave"),
               node("雜訊位移", type=ng.SOURCE, kind="vector", op="noise"),
+              node("扭轉（越靠近中心轉越多）", type=ng.SOURCE, kind="vector", op="twist"),
+              node("膨脹／捏縮（從中心推開或拉近）", type=ng.SOURCE, kind="vector", op="bulge"),
               node("沿路徑變形（把形狀彎到路徑上）", type=ng.SOURCE, kind="vector", op="bend")]),
           menu("重複", [node("陣列", type=ng.SOURCE, kind="vector", op="array"),
               node("迴圈起點（和迴圈終點之間重複做）", type=ng.SOURCE, kind="vector", op="loop_in"),

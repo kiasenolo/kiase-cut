@@ -396,12 +396,29 @@ class NodeTests(unittest.TestCase):
         self.assertEqual(out[0].path.elementCount(), 6 * 13)
 
 
+class WarpTests(unittest.TestCase):
+    def test_twist_bends_straight_edges_and_keeps_the_far_corners(self):
+        out = vector.twisted([square(100)], 180.0)
+        box = out[0].path.boundingRect()
+        self.assertGreater(out[0].path.elementCount(), 8)                  # (more points: the edges are curved now)
+        self.assertAlmostEqual(box.center().x(), 50.0, delta=6.0)
+        self.assertEqual(vector.twisted([square(100)], 0.0)[0].path.elementCount(), square(100).path.elementCount())
+
+    def test_bulge_grows_the_middle_and_pinch_shrinks_it(self):
+        base = square(100).path.boundingRect()
+        bulge = vector.bulged([square(100)], 100.0, 120.0)
+        pinch = vector.bulged([square(100)], -50.0, 120.0)
+        self.assertGreater(bulge[0].path.boundingRect().width(), base.width())
+        self.assertLess(pinch[0].path.boundingRect().width(), base.width())
+        self.assertEqual(vector.bulged([], 50.0), [])
+
+
 class MoreNodeTests(unittest.TestCase):
     graph = NodeTests.graph
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "twist", "bulge"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
 

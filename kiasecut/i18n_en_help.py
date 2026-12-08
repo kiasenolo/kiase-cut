@@ -136,6 +136,8 @@ TEXTS = {
     "路徑：複製好幾份，每一份再位移、轉、縮放一點。": "Path: makes several copies, each moved, turned and scaled a bit more.",
     "路徑：讓輪廓沿著正弦波左右晃。": "Path: pushes the outline sideways along a sine wave.",
     "路徑：用平滑的雜訊把輪廓的每個點推開。": "Path: pushes every point of the outline with smooth noise.",
+    "路徑：以中心為軸把輪廓扭轉，越靠近中心轉得越多，到範圍邊緣不轉。": "Path: twists the outline about a centre, more near the middle and nothing at the edge of the reach.",
+    "路徑：把輪廓的點從中心推開（膨脹）或往中心拉近（捏縮），越靠近中心越明顯。": "Path: pushes the points away from the centre (bulge) or pulls them in (pinch), most at the middle.",
     "路徑：用線把「沿路徑取點」的點一個接一個連起來。": "Path: joins the points of Points along path with a line, one after another.",
     "矢量：縮放一個矢量。": "Vector: scales a vector.",
     "示範": "Demo",

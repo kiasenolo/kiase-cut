@@ -1238,6 +1238,61 @@ def waved(layers, amplitude, wavelength, phase=0.0, sel=(0.0, 100.0, 0.0)):
     return _displaced(layers, fn, max(1.0, min(wavelength / 12.0, 6.0)), sel)
 
 
+def _warped(layers, fn, centre, reach, offset=(0.0, 0.0)):
+    """The layers with every point of their outlines (resampled a few px apart, so a straight edge can bend) moved by fn(r, v) -> new
+    points: v the points' offsets from the centre (N x 2), r their distances in `reach`es (0 at the centre, 1 at `reach` px). centre:
+    None for the middle of the layers' region; offset moves it."""
+    import numpy as np
+    if not layers:
+        return []
+    box = region(layers).boundingRect()
+    c = np.array([box.center().x(), box.center().y()] if centre is None else centre, float) + np.array(offset, float)
+    reach = reach if reach > 0 else max(math.hypot(box.width(), box.height()) / 2, 1.0)
+    step = max(1.0, min(reach / 80.0, 8.0))
+    out = []
+    for lay in layers:
+        rule = lay.path.fillRule()
+        lines = []
+        for pts, closed in _lines(lay.path):
+            res, _walk = _resampled(pts, closed, step)
+            if len(res) < 2:
+                lines.append((pts, closed))
+                continue
+            v = res - c
+            r = np.hypot(v[:, 0], v[:, 1]) / reach
+            lines.append((c + fn(r, v), closed))
+        out.append(lay.styled(_path_of(lines, rule)))
+    return out
+
+
+def twisted(layers, angle, reach=0.0, centre=None, offset=(0.0, 0.0)):
+    """扭曲: the layers turned about a centre by `angle` degrees at the middle, less and less the further away (nothing at `reach` px;
+    0: the layers' own half size): a spiral of the outline."""
+    if not angle:
+        return list(layers)
+
+    def fn(r, v):
+        import numpy as np
+        a = np.radians(angle) * np.clip(1.0 - r, 0.0, 1.0)
+        s, c = np.sin(a), np.cos(a)
+        return np.stack([v[:, 0] * c - v[:, 1] * s, v[:, 0] * s + v[:, 1] * c], axis=1)
+    return _warped(layers, fn, centre, reach, offset)
+
+
+def bulged(layers, amount, reach=0.0, centre=None, offset=(0.0, 0.0)):
+    """膨脹／捏縮: the points about a centre pushed away (`amount` percent over 0: a bulge) or pulled in (under 0: a pinch), most at the
+    middle and none at `reach` px (0: the layers' own half size)."""
+    if not amount:
+        return list(layers)
+    k = max(amount / 100.0, -0.99)
+
+    def fn(r, v):
+        import numpy as np
+        f = np.clip(1.0 - r, 0.0, 1.0)
+        return v * (1.0 + k * f * f)[:, None]
+    return _warped(layers, fn, centre, reach, offset)
+
+
 def _noise2(x, y, seed):
     """Smooth value noise in -1 .. 1 at (x, y) (arrays)."""
     import numpy as np

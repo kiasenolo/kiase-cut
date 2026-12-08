@@ -308,12 +308,12 @@ VECTOR = "vector"
 VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), ("move", "移動"), ("scale", "縮放"), ("trim", "修剪路徑"),
           ("points", "沿路徑取點"), ("instance", "放實例到點上"),
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
-          ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
+          ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("twist", "扭轉"), ("bulge", "膨脹／捏縮"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"),
           ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"),
           ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
+              "wave", "noise", "twist", "bulge", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
 SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果")}
@@ -416,6 +416,12 @@ def vecop_def(node):
                   "noise": [fx.Param("amount", "float", 10.0, -1000.0, 1000.0, "強度 px"), fx.Param("size", "float", 80.0, 1.0, 10000.0, "雜訊大小 px"),
                             fx.Param("seed", "int", 0, 0, 100000, "種子"), fx.Param("phase", "float", 0.0, -10000.0, 10000.0, "移動"), fx.Param("sel_from", "float", 0.0, 0.0, 100.0, "作用範圍 從 %"), fx.Param("sel_to", "float", 100.0, 0.0, 100.0, "作用範圍 到 %"),
                            fx.Param("sel_soft", "float", 0.0, 0.0, 100.0, "邊緣柔化 %")],
+                  "twist": [fx.Param("angle", "float", 90.0, -3600.0, 3600.0, "角度 °（中心轉多少）"), fx.Param("reach", "float", 0.0, 0.0, 100000.0, "範圍 px（0：自己的一半大）"),
+                            fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "中心位移（px）"),
+                            fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))],
+                  "bulge": [fx.Param("amount", "float", 50.0, -99.0, 1000.0, "強度 %（負的：捏縮）"), fx.Param("reach", "float", 0.0, 0.0, 100000.0, "範圍 px（0：自己的一半大）"),
+                            fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "中心位移（px）"),
+                            fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))],
                   "vertices": [fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px"), fx.Param("handles", "bool", False, label="也取曲線的把手")],
                   "simplify": [fx.Param("tolerance", "float", 2.0, 0.0, 1000.0, "容許誤差 px")],
                   "taper": [fx.Param("start", "float", 20.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("end", "float", 0.0, 0.0, 1000.0, "終點線寬 px")],

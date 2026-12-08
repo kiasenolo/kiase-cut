@@ -27,7 +27,7 @@ def build(scene, op=None):
         edit.connect_graph(p, "c1", eff["id"], "input", node, "v1")
         edit.connect_graph(p, "c1", eff["id"], node, "output", "src")
         if op == "round":
-            eff["params"][ng.param_key(node, "radius")] = 200.0
+            eff["params"][ng.param_key(node, "radius")] = 300.0
     view = scene.view()
     top = view["tracks"][0]["clips"][0]
     top["asset"] = assets.make(assets.get("shape.rect"), "#ff8800", "", 1920, 1080)

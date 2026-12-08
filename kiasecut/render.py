@@ -303,6 +303,12 @@ class Renderer:
             return vector.waved(layers, num("amplitude", 10.0), num("wavelength", 60.0), num("phase", 0.0), sel())
         if op == "noise":
             return vector.noised(layers, num("amount", 10.0), num("size", 80.0), num("seed", 0), num("phase", 0.0), sel())
+        if op in ("twist", "bulge"):
+            off = val("offset", [0.0, 0.0])
+            centre = (0.0, 0.0) if val("about", nodegraph.ROTATE_ABOUT[0]) == nodegraph.ROTATE_ABOUT[1] else None
+            if op == "twist":
+                return vector.twisted(layers, num("angle", 90.0), num("reach", 0.0), centre, (float(off[0]), float(off[1])))
+            return vector.bulged(layers, num("amount", 50.0), num("reach", 0.0), centre, (float(off[0]), float(off[1])))
         if op == "vertices":
             return vector.vertices(layers, num("size", 12.0), bool(val("handles", False)))
         if op == "simplify":
@@ -537,7 +543,7 @@ class Renderer:
         return vector.Layer(path, fill, stroke, float(q.get("stroke", 0.0)) if stroke else 0.0, q.get("join", "miter"),
                             q.get("stroke_align", "inside"), dashes.of(q))
 
-    PATHFX_PAD = 0.25                 # (the picture of a shape under a 路徑效果 is this much larger than its frame on every side: the outline may leave it)
+    PATHFX_MAX = 4.0                  # (the picture of a shape under a 路徑效果 holds its outline: at most this many frames wide / high from the middle)
 
     def pathfx_asset(self, c, q, bw, bh, tw, th, t, fps=30.0, size=None):
         """pathfx_picture of shape clip c (parameters q), or None when q is not an outline."""
@@ -594,8 +600,10 @@ class Renderer:
                 finally:
                     self.path_in = saved
             layers = self.run_pathfx(e, layers, t, (bw, bh), fps)
-        pad = self.PATHFX_PAD
-        fw, fh = bw * (1 + 2 * pad), bh * (1 + 2 * pad)
+        box = vector.region(layers).boundingRect()
+        margin = max([l.width for l in layers if l.stroke] + [0.0]) + 2.0
+        fw = 2 * min(max(bw / 2, abs(box.left()), abs(box.right())) + margin, bw * self.PATHFX_MAX)      # (it holds all the outline, however far a node sent it)
+        fh = 2 * min(max(bh / 2, abs(box.top()), abs(box.bottom())) + margin, bh * self.PATHFX_MAX)
         k = min(max(tw / max(bw, 1e-9), 1e-3), MAX_VECTOR_PX / max(fw, fh, 1.0))
         pw, ph = max(1, round(fw * k)), max(1, round(fh * k))
         key = ("pathfx", vector.signature(layers), pw, ph)

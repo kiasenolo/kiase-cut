@@ -799,6 +799,34 @@ def picture_size(spec, canvas_h=1080):
     return _sizes(spec, canvas_h)[1]
 
 
+SLANT_PAD = 3          # px of empty room kept around the drawn part (bicubic reads 2 px either side)
+
+
+def _slant(im, shear, H):
+    """im slanted for 斜體: each row moved by shear * (y - H/2), read bicubically (as PIL's affine
+    transform of the whole picture). Only the part around what is drawn is transformed and put back
+    into an empty picture: the room left for the slant, the line height and shadows is mostly empty,
+    and transforming all of it was most of a big text's drawing time (a 14000 x 4800 title: 3.8 s)."""
+    W = im.width
+    box = im.getbbox()
+    if box is None:
+        return im
+    p = SLANT_PAD
+    x0, y0, x1, y1 = max(0, box[0] - p), max(0, box[1] - p), min(W, box[2] + p), min(H, box[3] + p)
+    # the output pixel x reads x + shear * (y - H/2): what lands from [x0, x1) on rows y0..y1
+    moves = (-shear * (y0 - H / 2), -shear * (y1 - H / 2))
+    ox0 = max(0, math.floor(x0 + min(moves)) - p)
+    ox1 = min(W, math.ceil(x1 + max(moves)) + p)
+    if ox1 <= ox0:
+        return Image.new(im.mode, im.size, (0, 0, 0, 0))
+    part = im.crop((x0, y0, x1, y1)).transform(
+        (ox1 - ox0, y1 - y0), Image.AFFINE, (1, shear, ox0 - x0 + shear * (y0 - H / 2), 0, 1, 0),
+        resample=Image.BICUBIC)
+    out = Image.new(im.mode, im.size, (0, 0, 0, 0))
+    out.paste(part, (ox0, y0))
+    return out
+
+
 def render(spec, scale, canvas_h=1080):
     """Render text spec at `scale` (1 = clip scale 1). Returns an RGBA image whose centre
     is the text box centre (the 文字框's, when it has one)."""
@@ -844,8 +872,7 @@ def render(spec, scale, canvas_h=1080):
     if spec.get("editing"):                                      # (before the slant and the shadow: they are on these too)
         im = _draw_editing(spec, lay, geo, im, W, H)
     if shear:
-        im = im.transform(im.size, Image.AFFINE, (1, shear, -shear * H / 2, 0, 1, 0),
-                          resample=Image.BICUBIC)
+        im = _slant(im, shear, H)
     if extra:
         W -= 2 * extra
         im = im.crop((extra, 0, extra + W, H))

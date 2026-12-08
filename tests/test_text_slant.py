@@ -74,6 +74,46 @@ class Slant(unittest.TestCase):
         edit.set_text(p, cid, italic_each=True)
         self.assertIs(edit.find(p, cid)[1]["text"]["italic_each"], True)
 
+    def test_only_the_drawn_part_is_slanted_and_the_picture_is_the_same(self):
+        # (a big title's picture is mostly empty room: transforming all of it took a 5030 px canvas ~4 s a text)
+        from PIL import Image
+        whole = lambda im, shear, H: im.transform(im.size, Image.AFFINE, (1, shear, -shear * H / 2, 0, 1, 0),
+                                                  resample=Image.BICUBIC)
+        sizes = []
+        transform = Image.Image.transform
+
+        def counted(im, size, *a, **k):
+            sizes.append((im.width * im.height, size[0] * size[1]))
+            return transform(im, size, *a, **k)
+
+        title = dict(spec(content="KIASE", size=8.15, letter_spacing=0.47, line_spacing=0.02), italic_deg=14.0)
+        for s in (title, spec(italic_deg=30.0, italic_each=False), spec(content="Ab", italic_deg=-25.0),
+                  dict(title, stroke_on=True, stroke=6, stroke_align="outside"), dict(title, content="斜\nKiase 測試")):
+            for scale in (0.4, 1.0, 3.3):
+                cut = textlayout._slant
+                try:
+                    textlayout._slant = whole
+                    before = textlayout.render(s, scale)
+                finally:
+                    textlayout._slant = cut
+                Image.Image.transform = counted
+                try:
+                    sizes.clear()
+                    after = textlayout.render(s, scale)
+                finally:
+                    Image.Image.transform = transform
+                self.assertEqual(before.size, after.size)
+                self.assertEqual(before.tobytes(), after.tobytes(), (s["content"], s["italic_deg"], scale))
+                if s is title and scale == 3.3:
+                    area = before.width * before.height
+                    self.assertTrue(sizes)
+                    self.assertLess(max(max(a, b) for a, b in sizes), 0.6 * area)
+
+    def test_nothing_drawn_stays_empty(self):
+        from PIL import Image
+        im = Image.new("RGBA", (40, 30), (0, 0, 0, 0))
+        self.assertEqual(textlayout._slant(im, 0.3, 30).getbbox(), None)
+
 
 if __name__ == "__main__":
     unittest.main()

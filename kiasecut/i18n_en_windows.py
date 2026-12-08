@@ -1525,4 +1525,9 @@ TEXTS = {
     "channel|只留左聲道（右靜音）": "Left only (mute right)",
     "channel|只留右聲道（左靜音）": "Right only (mute left)",
     "這不是 LFO 節點": "This is not an LFO node",
+    "找不到這個插槽": "This socket was not found",
+    "這個插槽沒有範圍": "This socket has no range",
+    "修改群組插槽": "Edit group socket",
+    "移動群組插槽": "Move group socket",
+    "刪除群組插槽": "Delete group socket",
 }

@@ -157,7 +157,11 @@ class NodeItem(QGraphicsItem):
             add("image", N_("（拉一條線進來新增輸出）"), GHOST_IN)
         elif node["type"] == ng.GROUP:
             for name, label in ng.sockets(node):
-                add("image", label, name, shown=label)
+                q = ng.group_input_param(self.editor.graph, self.nid, name)
+                if q is not None:                              # (a number: a field with the value this group node gives, its socket on the left)
+                    add("param", label, name, p=q, shown=label)
+                else:
+                    add("image", label, name, shown=label)
             for name, label in ng.outputs(node):
                 add("out", label, p=name, shown=label)
         elif self.has_out:

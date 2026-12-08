@@ -661,6 +661,9 @@ class MainWindow(QMainWindow):
         nd.soundChosen.connect(self.on_node_sound)
         nd.meterEdited.connect(self.on_node_meter)
         nd.lfoEdited.connect(self.on_node_lfo)
+        nd.groupSocketEdited.connect(lambda eid, gid, kind, name, f: self.on_node_group_socket(N_("修改群組插槽"), edit.edit_group_socket, eid, gid, kind, name, f))
+        nd.groupSocketMoved.connect(lambda eid, gid, kind, name, d: self.on_node_group_socket(N_("移動群組插槽"), edit.move_group_socket, eid, gid, kind, name, d))
+        nd.groupSocketRemoved.connect(lambda eid, gid, kind, name: self.on_node_group_socket(N_("刪除群組插槽"), edit.remove_group_socket, eid, gid, kind, name))
         nd.mediaChosen.connect(lambda eid, nid, value: self.node_clip() and self.on_fx_source_media([self.node_clip()], eid, nid, value))
         nd.liveToggled.connect(lambda eid, nid, on: self.node_clip() and self.fx_each(
             "讀取時間", [self.node_clip()], eid, lambda lvl, cid, e: edit.set_effect_source_live(lvl, cid, e, nid, on)))
@@ -8901,6 +8904,11 @@ class MainWindow(QMainWindow):
         if cid:
             self.fx_each("聲音來源", [cid], eid, lambda lvl, c, e: edit.set_graph_sound(lvl, c, e, nid, level, channel))
             self.sound_meter.request(now=True)
+
+    def on_node_group_socket(self, what, fn, eid, gid, *args):
+        cid = self.node_clip()
+        if cid and gid:
+            self.apply(what, lambda lvl: fn(lvl, cid, eid, gid, *args))
 
     def on_node_lfo(self, eid, nid, spec):
         cid = self.node_clip()

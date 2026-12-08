@@ -195,7 +195,7 @@ def text_node(clip, group, t):
     if node is None or not nodegraph.is_text(node):
         return None
     src = (e.get("sources") or {}).get(nid) or {}
-    spec = textvars.spec_at(nodegraph.text_of(node, nid, e.get("params") or {}, t, nodegraph.binds(graph), src, graph), t,
+    spec = textvars.spec_at(nodegraph.text_of(node, nid, e.get("params") or {}, t, nodegraph.binds(graph, e.get("params")), src, graph), t,
                             render.TEXT_FIELDS)
     return eid, nid, node, spec
 

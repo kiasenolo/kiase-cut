@@ -853,11 +853,100 @@ def gives_params(node, out=""):
     return node["type"] == PARAMS or (node["type"] == INPUT and bool(out))
 
 
-def binds(graph):
-    """{(node id, socket): exposed parameter name} of the parameters bound to the effect's own."""
-    graph = flatten(graph)
-    return {(l["to"], l["socket"]): l["out"] for l in graph["links"]
-            if l.get("out") and l["from"] in graph["nodes"] and gives_params(graph["nodes"][l["from"]], l["out"])}
+def binds(graph, params=None):
+    """{(node id, socket): exposed parameter name} of the parameters bound to the effect's own. With params, also the members'
+    parameters fed by a number input of a group node that nothing outside is linked into but that holds a value of its own
+    (group_value_name: params[group_value_key])."""
+    flat = flatten(graph)
+    out = {(l["to"], l["socket"]): l["out"] for l in flat["links"]
+           if l.get("out") and l["from"] in flat["nodes"] and gives_params(flat["nodes"][l["from"]], l["out"])}
+    if params:
+        for key, name in group_binds(graph, params).items():
+            out.setdefault(key, name)
+    return out
+
+
+# -- the values of a group node's number inputs (Blender's group input values: each group node holds its own) -------------
+def group_value_name(gid, name):
+    """The bind name of input `name` of group node gid: its value is params[group_value_key(gid, name)]."""
+    return f"@{gid}/{name}"
+
+
+def group_value_key(gid, name):
+    return expose_key(group_value_name(gid, name))
+
+
+def group_sinks(graph, gid, name, seen=()):
+    """[(member, socket)] input `name` of group gid feeds in the end (through the groups inside it)."""
+    nodes = graph["nodes"]
+    g = nodes.get(gid)
+    item = next((i for i in (g or {}).get("inputs") or [] if i["name"] == name), None)
+    if item is None or (gid, name) in seen:
+        return []
+    out = []
+    for m, sk in item.get("to") or []:
+        if (nodes.get(m) or {}).get("type") == GROUP:
+            out += group_sinks(graph, m, sk, seen + ((gid, name),))
+        elif m in nodes:
+            out.append((m, sk))
+    return out
+
+
+def group_input_param(graph, gid, name):
+    """An fx.Param for input `name` of group gid when it feeds a number (float / int) parameter: its range and default are the
+    input's own (the interface: lo / hi / default) or the parameter's. None for any other input."""
+    item = next((i for i in (graph["nodes"].get(gid) or {}).get("inputs") or [] if i["name"] == name), None)
+    if item is None:
+        return None
+    for m, sk in group_sinks(graph, gid, name):
+        p = param_of(graph, m, sk)
+        if p is not None and p.type in ("float", "int"):
+            return fx.Param(name, p.type, item.get("default", p.default), item.get("lo", p.lo), item.get("hi", p.hi), item.get("label") or p.label)
+    return None
+
+
+def group_binds(graph, params):
+    """{(member, socket): group_value_name} for the number inputs of group nodes that hold a value and have no link coming in."""
+    nodes = graph["nodes"]
+    linked = {(l["to"], l["socket"]) for l in graph["links"]}
+    out = {}
+    for gid, g in nodes.items():
+        if g["type"] != GROUP:
+            continue
+        for i in g.get("inputs") or []:
+            if (gid, i["name"]) in linked or group_value_key(gid, i["name"]) not in params:
+                continue
+            for m, sk in group_sinks(graph, gid, i["name"]):
+                if sk.startswith(PARAM) and (nodes.get(m) or {}).get("group") is not None:
+                    out.setdefault((m, sk), group_value_name(gid, i["name"]))
+    return out
+
+
+def group_value(graph, params, gid, name):
+    """What number input `name` of group gid gives now (its own value, else what the member it feeds holds); None: not a number input."""
+    q = group_input_param(graph, gid, name)
+    if q is None:
+        return None
+    key = group_value_key(gid, name)
+    if key in params:
+        return params[key]
+    m, sk = next((m, sk) for m, sk in group_sinks(graph, gid, name) if param_of(graph, m, sk) is not None)
+    return params.get(param_key(m, sk[len(PARAM):]), q.default)
+
+
+def fill_group_values(graph, params):
+    """Give the number inputs of group nodes that hold no value yet one: the interface's default, else what the member holds
+    (so nothing changes) - a new group node starts at its group's defaults, as Blender's."""
+    for gid, g in graph["nodes"].items():
+        if g["type"] != GROUP:
+            continue
+        for i in g.get("inputs") or []:
+            key = group_value_key(gid, i["name"])
+            if key in params:
+                continue
+            q = group_input_param(graph, gid, i["name"])
+            if q is not None:
+                params[key] = copy.deepcopy(i["default"] if "default" in i else group_value(graph, params, gid, i["name"]))
 
 
 def sockets(node):

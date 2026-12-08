@@ -335,7 +335,7 @@ def overscan_fraction(graph, setting="auto", params=None):
             percent = float(setting)
         except (TypeError, ValueError):
             percent = 0
-    bound = binds(graph)
+    bound = binds(graph, params)
     if any(n["type"] == FILTER and any(p.name == "full" for p in fx.get(n["ref"]).params) and
            bound_value(params or {}, bound, nid, "full", False) for nid, n in (graph.get("nodes") or {}).items()) and \
             all(overscan_safe(fx.get(n["ref"])) or n["ref"] == GLARE for n in nodes):
@@ -415,7 +415,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     Returns (texture, owner): owner is the object to give back to free when done with it (None: the
     texture is src_tex itself, or the cache's); (None, None) when the graph has no output. Node errors go to errors."""
     errors = errors if errors is not None else []
-    graph = _measured(flatten(graph), params, heard, _given)
+    raw, graph = graph, _measured(flatten(graph), params, heard, _given)
     nodes, links = graph["nodes"], graph["links"]
     out = next((i for i, n in nodes.items() if n["type"] == OUTPUT), None)
     if out is None:
@@ -426,7 +426,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     view = viewed(graph) if viewer else None
     if view and (view[0] not in nodes or nodes[view[0]]["type"] in (PARAMS, FRAME, OUTPUT, VIEWER)):
         view = None
-    bound = binds(graph)
+    bound = binds(raw, params)
     ctrl = {}                                                 # (node, parameter) -> what a picture linked into its tick / menu socket says
     reach, todo = set(), [view[0] if view else out]
     feeds_of = {}                                             # consumer -> the pictures that feed it

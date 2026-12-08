@@ -199,7 +199,7 @@ class Renderer:
         """(picture, the source to place it by) of a node effect's text node: the words drawn as a text clip's are, at
         `unit` render px per canvas px, as big as they come out (the source's w / h are what they take up)."""
         node = e["graph"]["nodes"][nid]
-        bound = nodegraph.binds(e["graph"])
+        bound = nodegraph.binds(e["graph"], e["params"])
         spec = textvars.spec_at(nodegraph.text_of(node, nid, e["params"], t, bound, src, e["graph"]), t, TEXT_FIELDS, fps)
         src = nodegraph.placed_by(src, e["params"], bound, nid, t)
         H = self.canvas_h
@@ -215,7 +215,7 @@ class Renderer:
         """(picture, the source to place it by) of a node effect's 波形 / 頻譜 / 頻譜資料 node: its sound round time level_us of the
         clip's level, drawn at `unit` render px per canvas px in its frame."""
         node = e["graph"]["nodes"][nid]
-        bound = nodegraph.binds(e["graph"])
+        bound = nodegraph.binds(e["graph"], e["params"])
         values = nodegraph.soundpic_of(node, nid, e["params"], t, bound)
         src = nodegraph.placed_by(src, e["params"], bound, nid, t)
         fw, fh = (max(abs(curves.value(src.get(k, 1.0), t)) * disp[i], 1.0) for i, k in enumerate(("w", "h")))
@@ -241,7 +241,7 @@ class Renderer:
             return None if paint else self.text_source(e, nid, src, t, disp, unit, fps)
         if node is None or not nodegraph.is_asset(node):
             return None
-        bound = nodegraph.binds(e["graph"])
+        bound = nodegraph.binds(e["graph"], e["params"])
         q = nodegraph.asset_of(node, nid, e["params"], t, bound)
         src = nodegraph.placed_by(src, e["params"], bound, nid, t)         # (a position / size / turn fed by an effect parameter)
         v = lambda k: curves.value(src.get(k, 1.0), t)
@@ -362,7 +362,7 @@ class Renderer:
         node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid)
         if node is None:
             return None
-        bound = nodegraph.binds(e["graph"])
+        bound = nodegraph.binds(e["graph"], e["params"])
         if node.get("type") == nodegraph.LFO:
             return lfo.safe(node.get("lfo") or lfo.make(), self.lfo_seconds(e, graph, nid, t, disp, fps))
         if node.get("op") == "iteration" and nodegraph.is_vecop(node):
@@ -415,7 +415,7 @@ class Renderer:
                 node = graph["nodes"].get(nid) or {}
                 q = next((q for q in nodegraph.vecop_def(node).params if q.name == name), None) if nodegraph.is_vecop(node) else None
                 return min(max(v, q.lo), q.hi) if q is not None and q.type in ("int", "float") else v
-        return nodegraph.bound_value(e["params"], nodegraph.binds(e["graph"]), nid, name, default)
+        return nodegraph.bound_value(e["params"], nodegraph.binds(e["graph"], e["params"]), nid, name, default)
 
     def hearing(self, e, t, disp, fps, start=0):
         """nodegraph.evaluate's `heard` for node effect e: what a 電平 → 數值 node reads (soundmeter.hearing) and what a 路徑量測 node measures."""
@@ -502,7 +502,7 @@ class Renderer:
         if node.get("type") == nodegraph.INPUT and nodegraph.is_path_graph(e["graph"]):      # (a 路徑效果: the outline of the clip)
             return list(self.path_in or [])
         src = (e.get("sources") or {}).get(nid) or {}
-        bound = nodegraph.binds(e["graph"])
+        bound = nodegraph.binds(e["graph"], e["params"])
         if nodegraph.is_vecop(node):
             links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
             if node.get("op") == "loop_in" and nid in self.loop_over:                      # (inside a loop: what the last round made)

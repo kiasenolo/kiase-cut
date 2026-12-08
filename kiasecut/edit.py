@@ -1141,7 +1141,8 @@ def _valid_key(c, group, key):
         p = soundfx.spec(_sound(c, group), key)
         return p is not None and not p.get("choices")
     if group.startswith("fx:"):
-        return key in _effect(c, group[3:])["params"]
+        e = _effect(c, group[3:])
+        return key in e["params"] or _group_value_of(e, key) is not None
     if group.startswith("fxmix:"):
         return key == "mix" and bool(_effect(c, group[6:]))
     if group.startswith("fxmask:"):
@@ -1158,6 +1159,14 @@ def _valid_key(c, group, key):
         p = components.param(components.of_clip(c), group[6:])
         return p is not None and p["kind"] == "image" and key in components.PLACE
     return key in GROUP_FIELDS.get(group, ())
+
+
+def _group_value_of(e, key):
+    """(group id, input name) when key is the value of a number input of a group node in node effect e, else None."""
+    if not key.startswith(nodegraph.expose_key("@")) or not e.get("graph"):
+        return None
+    gid, _, name = key[len(nodegraph.expose_key("@")):].partition("/")
+    return (gid, name) if nodegraph.group_input_param(e["graph"], gid, name) is not None else None
 
 
 def has_param(c, group, key):
@@ -3002,6 +3011,7 @@ def group_graph_nodes(proj, clip_id, effect_id, ids, label=None):
     except nodegraph.GraphError as exc:
         raise EditError(str(exc)) from exc
     vfxtree.bind(_root(proj), e, e["params"], gid, label)               # (the group is a VFX Node: its members are the tree's)
+    nodegraph.fill_group_values(g, e["params"])
     return gid
 
 
@@ -3023,9 +3033,78 @@ def group_port(proj, clip_id, effect_id, gid, member, socket=None, out=None, nam
     try:
         if out is not None:
             return nodegraph.group_output(g, gid, member, out, name)
-        return nodegraph.group_input(g, gid, member, socket, name)
+        got = nodegraph.group_input(g, gid, member, socket, name)
     except nodegraph.GraphError as exc:
         raise EditError(str(exc)) from exc
+    nodegraph.fill_group_values(g, _effect(c, effect_id)["params"])
+    return got
+
+
+GROUP_FIELDS_IFACE = ("label", "lo", "hi", "default")
+
+
+def edit_group_socket(proj, clip_id, effect_id, gid, kind, name, fields):
+    """The interface of group gid (Blender's group interface): input or output `name` (kind "input" / "output") gets a new
+    label; a number input also its range (lo, hi) and default - the value a new group node starts at (the ones there keep
+    theirs, held inside the new range)."""
+    _, c = find(proj, clip_id)
+    e, g = _graph(c, effect_id)
+    node = g["nodes"].get(gid)
+    if node is None or node["type"] != nodegraph.GROUP:
+        raise EditError(tr("這不是群組"))
+    item = next((x for x in node.get("inputs" if kind == "input" else "outputs") or [] if x["name"] == name), None)
+    if item is None:
+        raise EditError(tr("找不到這個插槽"))
+    fields = {k: v for k, v in fields.items() if k in GROUP_FIELDS_IFACE}
+    if "label" in fields:
+        item["label"] = str(fields.pop("label")).strip() or item["label"]
+    if not fields:
+        return
+    q = nodegraph.group_input_param(g, gid, name) if kind == "input" else None
+    if q is None:
+        raise EditError(tr("這個插槽沒有範圍"))
+    conv = (lambda v: int(round(float(v)))) if q.type == "int" else float
+    lo, hi = conv(fields.get("lo", q.lo)), conv(fields.get("hi", q.hi))
+    if lo > hi:
+        lo, hi = hi, lo
+    item["lo"], item["hi"] = lo, hi
+    if "default" in fields or "default" in item:
+        item["default"] = min(hi, max(lo, conv(fields.get("default", item.get("default", q.default)))))
+    key = nodegraph.group_value_key(gid, name)
+    v = e["params"].get(key)
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        e["params"][key] = min(hi, max(lo, conv(v)))
+
+
+def move_group_socket(proj, clip_id, effect_id, gid, kind, name, delta):
+    """Input or output `name` of group gid one place up (-1) or down (1) among its kind."""
+    _, c = find(proj, clip_id)
+    _, g = _graph(c, effect_id)
+    node = g["nodes"].get(gid)
+    if node is None or node["type"] != nodegraph.GROUP:
+        raise EditError(tr("這不是群組"))
+    xs = node.get("inputs" if kind == "input" else "outputs") or []
+    i = next((i for i, x in enumerate(xs) if x["name"] == name), None)
+    if i is None:
+        raise EditError(tr("找不到這個插槽"))
+    j = i + delta
+    if 0 <= j < len(xs):
+        xs[i], xs[j] = xs[j], xs[i]
+
+
+def remove_group_socket(proj, clip_id, effect_id, gid, kind, name):
+    """Take input or output `name` away from group gid (the links through it go; the nodes inside stay)."""
+    _, c = find(proj, clip_id)
+    e, g = _graph(c, effect_id)
+    node = g["nodes"].get(gid)
+    if node is None or node["type"] != nodegraph.GROUP:
+        raise EditError(tr("這不是群組"))
+    if kind == "output":
+        nodegraph.group_unplug(g, gid, output=name)
+        return
+    node["inputs"] = [x for x in node.get("inputs") or [] if x["name"] != name]
+    g["links"] = [l for l in g["links"] if not (l["to"] == gid and l["socket"] == name)]
+    e["params"].pop(nodegraph.group_value_key(gid, name), None)
 
 
 def group_unplug(proj, clip_id, effect_id, gid, member=None, socket=None, output=None):
@@ -3459,9 +3538,12 @@ def duplicate_graph_nodes(proj, clip_id, effect_id, ids, dx=40.0, dy=40.0):
     for old, new in made.items():
         for k in [k for k in e["params"] if k.startswith(old + ".")]:
             e["params"][new + k[len(old):]] = copy.deepcopy(e["params"][k])
+        for k in [k for k in e["params"] if k.startswith(nodegraph.group_value_key(old, ""))]:     # (a group node's input values)
+            e["params"][nodegraph.group_value_key(new, k[len(nodegraph.group_value_key(old, "")):])] = copy.deepcopy(e["params"][k])
         if old in (e.get("sources") or {}):
             e["sources"][new] = copy.deepcopy(e["sources"][old])
     _fill_instances(_root(proj), e, made, {old: vfxtree.instance_values(_root(proj), e, old) for old in made})
+    nodegraph.fill_group_values(g, e["params"])
     return list(made.values())
 
 
@@ -3492,6 +3574,7 @@ def paste_graph_nodes(proj, clip_id, effect_id, data, x=0.0, y=0.0, group=None):
         if old in data["sources"]:
             e.setdefault("sources", {})[new] = copy.deepcopy(data["sources"][old])
     _fill_instances(_root(proj), e, made, data.get("values") or {})
+    nodegraph.fill_group_values(g, e["params"])
     return list(made.values())
 
 
@@ -3536,6 +3619,7 @@ def add_vfx_group(proj, clip_id, effect_id, vid, x=0.0, y=0.0, group=None):
     node = {"type": nodegraph.GROUP, "label": rec["name"], "vfx": vid, "inputs": [], "outputs": [], **({"group": level} if level else {})}
     gid = nodegraph.add_node(g, node, x, y, base="group")
     vfxtree.materialise(root, e, [e["params"]], gid)
+    nodegraph.fill_group_values(g, e["params"])
     return gid
 
 

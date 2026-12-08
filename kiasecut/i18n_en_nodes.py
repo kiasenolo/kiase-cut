@@ -998,4 +998,7 @@ TEXTS = {
     "重新命名 VFX Node…": "Rename VFX Node…",
     "編輯 LFO…": "Edit LFO…",
     "沒有接「時間」時用片段的時間（秒）；接了就用接進來的數字當秒數": "With nothing linked into Time it uses the clip's time (seconds); linked, the number coming in is the seconds",
+    "刪除這個插槽（經過它的連線會斷，裡面的節點留著）": "Delete this socket (the links through it are cut; the nodes inside stay)",
+    "插槽的名字（顯示在群組節點上）": "The socket's name (shown on the group node)",
+    "群組介面（N 開關）": "Group interface (N toggles)",
 }

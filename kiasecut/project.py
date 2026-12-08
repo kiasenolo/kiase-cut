@@ -1131,7 +1131,7 @@ def _flip_sun(e):
     if e.get("graph"):
         from . import nodegraph
         graph = nodegraph.flatten(e["graph"])
-        bound = nodegraph.binds(graph)
+        bound = nodegraph.binds(e["graph"], params)
         for nid, node in graph["nodes"].items():
             if node.get("type") == nodegraph.FILTER and node.get("ref") == "builtin:blender_glare":
                 b = bound.get((nid, nodegraph.PARAM + "sun_position"))

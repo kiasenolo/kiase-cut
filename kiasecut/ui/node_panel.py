@@ -58,7 +58,9 @@ class ParamPanel(QWidget):
     added = Signal(str)                                     # type of a parameter to make by hand (新增參數)
     TYPES = (("float", N_("浮點")), ("int", N_("整數")))
     KINDS = {"bool": N_("開關"), "color": N_("顏色"), "menu": N_("選單"), "curve": N_("曲線"), "gradient": N_("漸層"), "vec2": N_("二維向量"),
-             "vec3": N_("三維向量"), "string": N_("字串"), "font": N_("字體"), "sound": N_("聲音來源")}
+             "vec3": N_("三維向量"), "string": N_("字串"), "font": N_("字體"), "sound": N_("聲音來源"),
+}
+    group = False                                           # (listing a group's inputs and outputs, not the effect's parameters)
     fonts = ()                                              # the installed fonts, [{"name", "path"}] (the node editor's)
     sounds = ()                                             # what a 聲音來源 can hear (the node editor's)
 
@@ -67,7 +69,7 @@ class ParamPanel(QWidget):
         self.setMinimumWidth(180)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        title = QLabel(tr("效果參數（N 開關）"))
+        self.title = title = QLabel(tr("效果參數（N 開關）"))
         title.setStyleSheet("font-weight: bold; padding: 2px 4px;")
         lay.addWidget(title)
         add = QPushButton(tr("＋ 新增參數"))
@@ -77,6 +79,7 @@ class ParamPanel(QWidget):
             menu.addAction(tr(text), lambda t=t: self.added.emit(t))
         add.setMenu(menu)
         lay.addWidget(add)
+        self.add_btn = add
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
@@ -84,9 +87,23 @@ class ParamPanel(QWidget):
         self.sig = None
         self.fill([])
 
+    def fill_group(self, xs):
+        """Show the interface of a group: its inputs and outputs ({name "input:<n>" / "output:<n>", label, type "input" / "output" or a
+        number input's float / int with lo, hi, default}) - renamed, moved, taken away; a number's range and default set."""
+        self.group = True
+        self.title.setText(tr("群組介面（N 開關）"))
+        self.add_btn.hide()
+        self._fill(xs)
+
     def fill(self, xs):
         """Show parameters xs (graph["exposed"]); nothing is rebuilt while they are the same."""
-        sig = json.dumps([xs, len(self.fonts), self.sounds if any(x["type"] == "sound" for x in xs) else None], sort_keys=True)
+        self.group = False
+        self.title.setText(tr("效果參數（N 開關）"))
+        self.add_btn.show()
+        self._fill(xs)
+
+    def _fill(self, xs):
+        sig = json.dumps([self.group, xs, len(self.fonts), self.sounds if any(x["type"] == "sound" for x in xs) else None], sort_keys=True)
         if sig == self.sig:
             return
         self.sig = sig
@@ -94,7 +111,15 @@ class ParamPanel(QWidget):
         col = QVBoxLayout(body)
         col.setContentsMargins(4, 4, 4, 4)
         for i, x in enumerate(xs):
-            col.addWidget(self.row(x, i, len(xs)))
+            if self.group:                                  # (inputs and outputs each move among their own)
+                same = [y for y in xs if y["name"].split(":", 1)[0] == x["name"].split(":", 1)[0]]
+                if x is same[0] and x["name"].startswith("output:") and i:
+                    col.addWidget(QLabel(tr("輸出")))
+                elif i == 0 and x["name"].startswith("input:"):
+                    col.addWidget(QLabel(tr("輸入")))
+                col.addWidget(self.row(x, same.index(x), len(same)))
+            else:
+                col.addWidget(self.row(x, i, len(xs)))
         col.addStretch()
         old = self.scroll.takeWidget()                      # (not deleted at once: a number's Enter or a field losing the focus rebuilds the
         if old is not None:                                 #  panel from inside that widget's own event, and Qt used it after that: a crash)
@@ -110,7 +135,7 @@ class ParamPanel(QWidget):
         v.setContentsMargins(4, 4, 4, 4)
         top = QHBoxLayout()
         label = QLineEdit(x["label"])
-        label.setToolTip(tr("參數的名字（顯示在效果面板和節點上）"))
+        label.setToolTip(tr("插槽的名字（顯示在群組節點上）") if self.group else tr("參數的名字（顯示在效果面板和節點上）"))
         label.editingFinished.connect(lambda: label.text().strip() != x["label"] and self.edited.emit(name, {"label": label.text()}))
         top.addWidget(label, 1)
         for text, tip, delta in (("▲", N_("上移"), -1), ("▼", N_("下移"), 1)):
@@ -122,11 +147,11 @@ class ParamPanel(QWidget):
             top.addWidget(b)
         gone = QPushButton("✕")
         gone.setFixedWidth(26)
-        gone.setToolTip(tr("刪除這個參數（接上它的連線也會斷）"))
+        gone.setToolTip(tr("刪除這個插槽（經過它的連線會斷，裡面的節點留著）") if self.group else tr("刪除這個參數（接上它的連線也會斷）"))
         gone.clicked.connect(lambda: self.removed.emit(name))
         top.addWidget(gone)
         v.addLayout(top)
-        if x["type"] in ng.MANUAL_TYPES:                           # (the type is the user's to define)
+        if x["type"] in ng.MANUAL_TYPES and not self.group:        # (the type is the user's to define)
             kind = QComboBox()
             for t, (text, *_rest) in ng.MANUAL_TYPES.items():
                 kind.addItem(tr(text), t)
@@ -205,7 +230,7 @@ class ParamPanel(QWidget):
             font.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             font.activated.connect(lambda i, font=font: self.edited.emit(name, {"default": font.itemData(i)}))
             v.addWidget(font)
-        else:
+        elif not self.group:                                    # (a group's: the 輸入 / 輸出 heading says it)
             v.addWidget(QLabel(tr("種類：") + tr(self.KINDS.get(x["type"], x["type"]))))
         return box
 

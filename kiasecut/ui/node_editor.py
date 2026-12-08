@@ -88,6 +88,9 @@ class NodeEditor(QWidget):
     dissolveRequested = Signal(str, list)                   # effect id, node ids: delete but keep the picture going through
     addExposedRequested = Signal(str, str)                  # effect id, type: a parameter made by hand
     removeExposedRequested = Signal(str, str)               # effect id, parameter name
+    groupSocketEdited = Signal(str, str, str, str, dict)    # effect id, group, "input" / "output", its name, what changed (label / lo / hi / default)
+    groupSocketMoved = Signal(str, str, str, str, int)      # effect id, group, kind, name, -1 up / 1 down
+    groupSocketRemoved = Signal(str, str, str, str)         # effect id, group, kind, name
     exposedEdited = Signal(str, str, dict)                  # effect id, parameter name, what changed (label / type / lo / hi / default)
     exposedMoved = Signal(str, str, int)                    # effect id, parameter name, -1 up / 1 down
     disconnectRequested = Signal(str, str, str)             # effect id, to node, socket
@@ -268,9 +271,12 @@ class NodeEditor(QWidget):
         self.split.setChildrenCollapsible(False)
         self.split.addWidget(self.view)
         self.panel = ParamPanel()
-        self.panel.edited.connect(lambda name, f: self.eid and self.exposedEdited.emit(self.eid, name, f))
-        self.panel.moved.connect(lambda name, d: self.eid and self.exposedMoved.emit(self.eid, name, d))
-        self.panel.removed.connect(lambda name: self.eid and self.removeExposedRequested.emit(self.eid, name))
+        self.panel.edited.connect(lambda name, f: self.eid and (self.groupSocketEdited.emit(self.eid, self.level, *name.split(":", 1), f)
+                                                                 if self.panel.group else self.exposedEdited.emit(self.eid, name, f)))
+        self.panel.moved.connect(lambda name, d: self.eid and (self.groupSocketMoved.emit(self.eid, self.level, *name.split(":", 1), d)
+                                                               if self.panel.group else self.exposedMoved.emit(self.eid, name, d)))
+        self.panel.removed.connect(lambda name: self.eid and (self.groupSocketRemoved.emit(self.eid, self.level, *name.split(":", 1))
+                                                              if self.panel.group else self.removeExposedRequested.emit(self.eid, name)))
         self.panel.added.connect(lambda kind: self.eid and self.addExposedRequested.emit(self.eid, kind))
         self.panel.hide()
         self.split.addWidget(self.panel)
@@ -327,7 +333,24 @@ class NodeEditor(QWidget):
 
     def fill_panel(self):
         self.panel.fonts, self.panel.sounds = self.fonts, self.sounds
-        self.panel.fill(ng.exposed(self.graph) if self.eid else [])
+        g = self.graph["nodes"].get(self.level) if self.eid and self.level else None
+        if g is not None and g.get("type") == ng.GROUP:      # (inside a group: its interface, as Blender's Group panel)
+            self.panel.fill_group(self.group_interface(self.level))
+        else:
+            self.panel.fill(ng.exposed(self.graph) if self.eid else [])
+
+    def group_interface(self, gid):
+        """The inputs and outputs of group gid as the panel lists them: a number input with its range and default."""
+        node = self.graph["nodes"][gid]
+        out = []
+        for i in node.get("inputs") or []:
+            q = ng.group_input_param(self.graph, gid, i["name"])
+            x = {"name": "input:" + i["name"], "label": i.get("label") or i["name"], "type": "input"}
+            if q is not None:
+                x.update(type=q.type, lo=q.lo, hi=q.hi, default=q.default)
+            out.append(x)
+        return out + [{"name": "output:" + o["name"], "label": o.get("label") or o["name"], "type": "output"}
+                      for o in node.get("outputs") or []]
 
     def set_fullscreen_mode(self, on):
         """Update the full-screen toggle to show the action it will take."""
@@ -805,9 +828,22 @@ class NodeEditor(QWidget):
         def enabled(self, p):
             return fx.enabled(p, self.named)
 
+    def field_key(self, nid, q):
+        """The key in the effect's params a field of node nid edits: a group node's number input holds its own value (group_value_key)."""
+        if (self.graph["nodes"].get(nid) or {}).get("type") == ng.GROUP:
+            return ng.group_value_key(nid, q.name)
+        return ng.param_key(nid, q.name)
+
     def node_values(self, nid):
         node = self.graph["nodes"].get(nid) or {}
         src = self.sources.get(nid) or {}
+        if node.get("type") == ng.GROUP:                    # (its number inputs: the value each holds)
+            vals = {}
+            for name, _label in ng.sockets(node):
+                v = ng.group_value(self.graph, self.params, nid, name)
+                if v is not None:
+                    vals[name] = curves.value(v, self.t)
+            return self.Values(vals, None, "", [1.0, 1.0, 1.0, 1.0])
         if node.get("type") == ng.SOUND_LEVEL:
             return self.Values(self.meter_values(nid), None, "", [1.0, 1.0, 1.0, 1.0])
         if node.get("type") != ng.FILTER and not ng.is_drawn(node):
@@ -846,7 +882,7 @@ class NodeEditor(QWidget):
         q = row["p"]
         lo, hi = self.limits(nid, q, soft=not final)
         value = min(max(value, lo if lo is not None else -UNBOUNDED), hi if hi is not None else UNBOUNDED)
-        key = ng.param_key(nid, q.name)
+        key = self.field_key(nid, q)
         if (self.graph["nodes"].get(nid) or {}).get("type") == ng.SOUND_LEVEL:     # (kept in the node, not the effect's params)
             lo, hi = soundmeter.RANGES[q.name]
             value = round(min(max(value, lo), hi), 4)
@@ -906,7 +942,7 @@ class NodeEditor(QWidget):
             return False
         row, cell = hit
         q, nid = row["p"], item.nid
-        key = ng.param_key(nid, q.name)
+        key = self.field_key(nid, q)
         v = self.node_values(nid).get(q.name)
         steps = wheel.whole_notches(e, (nid, q.name, cell))
         if q.type not in ("bool", "menu", "float", "int", "vec2", "vec3"):
@@ -979,7 +1015,7 @@ class NodeEditor(QWidget):
             self._type_words(item, row, old, lambda got: self.stringEdited.emit(self.eid, nid, got))
             return
         q = row["p"]
-        key = ng.param_key(nid, q.name)
+        key = self.field_key(nid, q)
         v = self.node_values(nid).get(q.name)
         if q.type == "bool":
             self.paramEdited.emit(self.eid, key, not bool(v))
@@ -1294,12 +1330,16 @@ class NodeEditor(QWidget):
         if (self.graph["nodes"].get(gid) or {}).get("type") == ng.GROUP:
             self.level = gid
             self.rebuild(True)
+            if self.panel.isVisible():
+                self.fill_panel()
 
     def leave(self):
         if self.level:
             parent = self.graph["nodes"][self.level].get("group") or ""
             self.level = parent
             self.rebuild(True)
+            if self.panel.isVisible():
+                self.fill_panel()
 
     def group_selected(self):
         ids = [i for i in self.selected() if self.graph["nodes"][i]["type"] not in (ng.OUTPUT, ng.FRAME)]

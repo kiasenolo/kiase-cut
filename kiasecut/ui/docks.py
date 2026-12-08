@@ -18,7 +18,7 @@ away. A panel closed on purpose (its X, or the 視窗 menu) stays closed.
 import sys
 
 import shiboken6
-from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QDrag, QGuiApplication, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QBoxLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QTabBar,
                                QVBoxLayout, QWidget)
@@ -711,7 +711,8 @@ class Panels(QObject):
         super().__init__(win)
         self.win, self.spec = win, spec
         self.restoring = False
-        self._maximized = None                # (key, the layout to come back to, the panels closed then)
+        self._maximized = None                # (key, the layout to come back to, the panels closed then, in place: see toggle_fullscreen)
+        self._max_hidden = []                 # (the widgets an in-place full-screen panel hid)
         self.active = spec.active
         self.layout = Layout()
         self.hints = {}                       # panel -> a panel it was beside when it was closed
@@ -787,6 +788,8 @@ class Panels(QObject):
     # -- building the widgets from the tree -----------------------------------------------------------
     def sync_sizes(self):
         """The proportions the user dragged the splitters to, into the tree."""
+        if self._in_place():
+            return                               # (the splitters squeezed round a full-screen panel are not the user's)
         def walk(w):
             if isinstance(w, QSplitter) and getattr(w, "node", None) is not None:
                 sizes = w.sizes()
@@ -806,6 +809,8 @@ class Panels(QObject):
         self.restoring = True
         self.win.setUpdatesEnabled(False)
         try:
+            live = {id(g) for g in self.layout.all_groups()}
+            self._orphans = [gw for g, gw in self.groupw.items() if id(g) not in live and gw.window_ is None]
             root = self._reconcile(self.layout.root) if self.layout.root is not None else None
             if root is not self.root_widget:
                 lay = self.container.layout()
@@ -841,6 +846,7 @@ class Panels(QObject):
                 gw = self.groupw.get(g) if g is not None else None
                 if gw is None and d.parentWidget() is not self.holder:
                     d.setParent(self.holder)
+            self._orphans = []
             live = set(self.layout.all_groups())
             for g in [g for g in self.groupw if g not in live]:
                 gw = self.groupw.pop(g)
@@ -866,6 +872,14 @@ class Panels(QObject):
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
+            if self._in_place():
+                if self.layout.group_of(self._maximized[0]) is None:
+                    self._maximized = None       # (the full-screen panel was closed meanwhile)
+                    self._show_again()
+                else:
+                    self._show_only()
+            elif self._max_hidden:               # (restore() / arrange() over a full-screen panel)
+                self._show_again()
         finally:
             self.win.setUpdatesEnabled(True)
             self.restoring = was
@@ -879,6 +893,8 @@ class Panels(QObject):
         """The widget for a node, the one it had if it still can be."""
         if isinstance(node, Group):
             gw = self.groupw.get(node)
+            if gw is None and window is None:
+                gw = self._adopt(node)
             if gw is None:
                 gw = self.groupw[node] = GroupWidget(self, node, window)
             else:
@@ -897,6 +913,20 @@ class Panels(QObject):
                 sp.insertWidget(i, k)
         sp.setSizes([max(1, round(x * 100000)) for x in node.sizes])
         return sp
+
+    def _adopt(self, node):
+        """A group of a tree just put in place takes over the widget of a gone one that had the same front panel, or the same panels
+        (another layout, the 製圖 page): its panels need not move, and no new widget is made."""
+        orphans = getattr(self, "_orphans", [])
+        gw = next((w for w in orphans if w.group.current == node.current and node.current is not None), None) \
+            or next((w for w in orphans if set(w.group.panels) == set(node.panels)), None)
+        if gw is None:
+            return None
+        orphans.remove(gw)
+        self.groupw.pop(gw.group, None)
+        gw.group = node
+        self.groupw[node] = gw
+        return gw
 
     def _later(self):
         if not self.restoring:
@@ -1158,33 +1188,96 @@ class Panels(QObject):
             self.toggle_fullscreen(dock.key)
 
     def toggle_fullscreen(self, key):
-        """Temporarily let one panel fill the whole window (the others hidden), keeping the layout to come back to."""
+        """Temporarily let one panel fill the whole window (the others hidden), keeping the layout to come back to.
+        A panel in the main window's tree is not moved: the branches beside it are only hidden (moving a panel's widget restyles it
+        and its children, and a GL view - the preview, the node editor - makes its context again), so going back is only showing them."""
         if self._maximized is not None:
             if self._maximized[0] == key:
                 self.restore_fullscreen()
                 return
             self.restore_fullscreen()
         self.sync_sizes()
-        self._maximized = (key, self.layout, self.closed())
-        self.layout = Layout(Group([key]))
-        self.docks[key].user_closed = False
-        self.rebuild()
+        g = self.layout.group_of(key)
+        if g is not None and self.layout.float_of(g) is None and g in self.groupw:
+            self._maximized = (key, self.layout, self.closed(), True)
+            self._show_only()
+            self.changed.emit()                  # (as rebuild() says it)
+        else:                                    # (a floating or closed panel: into a layout of its own, as before)
+            self._maximized = (key, self.layout, self.closed(), False)
+            self.layout = Layout(Group([key]))
+            self.docks[key].user_closed = False
+            self.rebuild()
         self.maximizedChanged.emit(key, True)
 
     def maximized_key(self):
         """The panel filling the window (toggle_fullscreen), or None."""
         return self._maximized[0] if self._maximized is not None else None
 
+    def _in_place(self):
+        """Whether the panel filling the window does so in place (toggle_fullscreen): its layout is the one in use."""
+        return self._maximized is not None and self._maximized[3]
+
+    def _show_only(self):
+        """Hide all but the path from the root to the maximized panel's group (and in that group, all but that panel)."""
+        key = self._maximized[0]
+        g = self.layout.group_of(key)
+        chain, n = set(), g
+        while n is not None:
+            chain.add(id(n))
+            n = self.layout.parent_of(n)
+        self.win.setUpdatesEnabled(False)
+        try:
+            for sp in self.splitw.values():
+                for i in range(sp.count()):
+                    w = sp.widget(i)
+                    node = getattr(w, "node", None) or getattr(w, "group", None)
+                    if id(node) not in chain and not w.isHidden():
+                        w.hide()
+                        self._max_hidden.append(w)
+            for w in self.windows.values():
+                if not w.isHidden():
+                    w.hide()
+                    self._max_hidden.append(w)
+            for gw in self.groupw.values():
+                gw.update_title()
+            gw = self.groupw[g]
+            gw.bar.hide()
+            gw.stack.setCurrentWidget(self.docks[key])           # (not select(): the group's own front tab is what is saved)
+            gw.title.label.setText(self.docks[key].full_title())
+        finally:
+            self.win.setUpdatesEnabled(True)
+
+    def _show_again(self):
+        """What _show_only hid, back (the splitters at the sizes the tree keeps)."""
+        hidden, self._max_hidden = self._max_hidden, []
+        for w in hidden:
+            if shiboken6.isValid(w):
+                w.show()
+        if hidden:
+            for sp in self.splitw.values():
+                QCoreApplication.sendPostedEvents(sp, QEvent.LayoutRequest)    # (a splitter takes sizes for a child shown again only once it has laid it out)
+                sp.setSizes([max(1, round(x * 100000)) for x in sp.node.sizes])
+
     def restore_fullscreen(self):
         """Return from a temporary full-screen panel to the exact previous arrangement."""
         if self._maximized is None:
             return
-        key, lay, closed = self._maximized
+        key, lay, closed, in_place = self._maximized
         self._maximized = None
-        self.layout = lay
-        for k, d in self.docks.items():
-            d.user_closed = k in closed
-        self.rebuild()
+        if in_place:
+            self.win.setUpdatesEnabled(False)
+            try:
+                self._show_again()
+                for gw in self.groupw.values():
+                    gw.sync()                    # (the tab bars, each group's own front panel and title)
+            finally:
+                self.win.setUpdatesEnabled(True)
+            self.changed.emit()
+        else:
+            self.layout = lay
+            for k, d in self.docks.items():
+                d.user_closed = k in closed
+            self.rebuild()
         self.maximizedChanged.emit(key, False)
 
     # -- layouts ---------------------------------------------------------------------------------------------

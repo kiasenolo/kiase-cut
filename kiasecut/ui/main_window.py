@@ -496,6 +496,9 @@ class MainWindow(QMainWindow):
         self.preview.sourceTextEdited.connect(lambda cid, eid, nid, words: self.fx_each(
             "文字", [cid], eid, lambda lvl, c, e: edit.set_effect_text(lvl, c, e, nid, words)))
         self.render_w = {"main": 0, "full": 0, "nodes": 0}       # width each view shows frames at; the player draws the largest
+        self._render_w_due = False
+        self._render_shrink = QTimer(self, singleShot=True, interval=300)
+        self._render_shrink.timeout.connect(self._send_smaller_width)
         self.preview.renderWidth.connect(lambda w: self.set_render_width("main", w))
         self.preview.regionChanged.connect(lambda r: self.player.worker.set_region(r) if hasattr(self, "player") else None)
         self.preview.mediaDropped.connect(self.preview_drop)
@@ -7356,7 +7359,27 @@ class MainWindow(QMainWindow):
         self.render_w[who] = w
         if not hasattr(self, "player"):                  # (the preview reports its size while the window is still being built)
             return
-        self.player.worker.set_render_width(max(self.render_w.values()))
+        if not self._render_w_due:                       # (a layout being changed resizes the preview many times: only where it ends counts)
+            self._render_w_due = True
+            QTimer.singleShot(0, self._send_render_width)
+
+    def _send_render_width(self):
+        """Bigger at once; smaller only once it has stayed so a moment (panels shown again pass through small sizes on the way to
+        their own: a frame a little too big looks right meanwhile, one drawn small and then big again costs two)."""
+        self._render_w_due = False
+        w = max(self.render_w.values(), default=0)
+        if w <= 0:                                       # (nothing shows the picture - a panel filling the window over the preview: the
+            return                                       #  size stays)
+        if w >= self.player.worker.render_w - 8:
+            self._render_shrink.stop()
+            self.player.worker.set_render_width(w)
+        else:
+            self._render_shrink.start()
+
+    def _send_smaller_width(self):
+        w = max(self.render_w.values(), default=0)
+        if w > 0:
+            self.player.worker.set_render_width(w)
 
     # -- range and export -------------------------------------------------------------------------
     def on_volume_line(self, cid, vol):
@@ -9611,15 +9634,17 @@ class MainWindow(QMainWindow):
         if keep:
             self.keep_layout()
         kind, _, rest = key.partition(":")
-        self.panels.arrange(rest if kind == "builtin" else "edit")
         got = None if fresh else self._live_layout(key)
         if got is None and kind == "user":
             try:
                 got = layouts.read(self.layout_dir(), rest)
             except ValueError as exc:
                 self.statusBar().showMessage(str(exc), 6000)
-        if got is not None and not self.panels.restore(*got):
-            self.statusBar().showMessage(tr("佈局「{v}」用不了，面板照預設排").format(v=layouts.title(key)), 6000)
+        self.panels.hints = {}
+        if got is None or not self.panels.restore(*got):  # (straight to the kept one: arranging first moved every panel twice)
+            self.panels.arrange(rest if kind == "builtin" else "edit")
+            if got is not None:
+                self.statusBar().showMessage(tr("佈局「{v}」用不了，面板照預設排").format(v=layouts.title(key)), 6000)
         self.layout_key = key
         self.settings().setValue("layout", key)
         self._update_side_tabs(self.timeline.selected_clips_primary_first())

@@ -217,6 +217,26 @@ class PanelTests(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(self.pn.state(), before)
 
+    def test_fullscreen_panel_moves_no_widget(self):
+        parents = {k: d.parentWidget() for k, d in self.pn.docks.items()}
+        widgets = set(self.pn.groupw.values())
+        self.pn.toggle_fullscreen("nodes")
+        QApplication.processEvents()
+        self.assertEqual({k: d.parentWidget() for k, d in self.pn.docks.items()}, parents)
+        self.pn.toggle_fullscreen("nodes")
+        QApplication.processEvents()
+        self.assertEqual({k: d.parentWidget() for k, d in self.pn.docks.items()}, parents)
+        self.assertEqual(set(self.pn.groupw.values()), widgets)
+
+    def test_another_layout_takes_over_the_group_widgets(self):
+        preview = self.pn["preview"].parentWidget()
+        state, closed = self.pn.state(), self.pn.closed()
+        self.pn.arrange("design")
+        self.pn.restore(state, closed)
+        QApplication.processEvents()
+        self.assertIs(self.pn["preview"].parentWidget(), preview)
+        self.assertTrue(self.pn["preview"].isVisible() and self.pn["timeline"].isVisible())
+
     def test_side_panel_in_use(self):
         got = []
         self.pn.activeChanged.connect(got.append)

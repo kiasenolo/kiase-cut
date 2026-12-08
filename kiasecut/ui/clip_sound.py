@@ -1,8 +1,10 @@
-"""The 剪輯 page's 聲音效果 panel: the effects of the selected clip's own sound (the 聲音 page's chain and 效果庫, put beside
+"""The 剪輯 page's 效果 panel for sound (it is the same panel as the picture effects': EffectsHost shows either, by what is selected): the effects of the selected clip's own sound (the 聲音 page's chain and 效果庫, put beside
 the editor's other panels), so a sound clip has its effects without leaving the page. It is the 聲音 page's ChainPanel and
 SoundLibrary with this object as their page: what they ask of one (edit, live, level, time ...) is borrowed from AudioPage as it is."""
 from PySide6.QtCore import QObject, Qt
-from PySide6.QtWidgets import QSplitter
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout, QWidget
+
+from ..i18n import tr
 
 from .. import soundedit
 from . import audio_page as ap
@@ -50,3 +52,53 @@ class ClipSound(QObject):
 
 for _name in _BORROWED:
     setattr(ClipSound, _name, getattr(ap.AudioPage, _name))
+
+
+class EffectsHost(QWidget):
+    """The one 效果 panel: the picture effects for a clip that is a picture, the sound effects for one that only sounds, and for one that
+    is both (a video) both, with 視覺 / 聲音 buttons to choose."""
+
+    def __init__(self, visual, sound):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.bar = QWidget()
+        row = QHBoxLayout(self.bar)
+        row.setContentsMargins(8, 4, 8, 2)
+        self.buttons = {}
+        for key, text in (("visual", tr("視覺")), ("sound", tr("聲音"))):
+            b = QPushButton(text)
+            b.setCheckable(True)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, key=key: self.choose(key))
+            row.addWidget(b)
+            self.buttons[key] = b
+        row.addStretch()
+        lay.addWidget(self.bar)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(visual)
+        self.stack.addWidget(sound)
+        lay.addWidget(self.stack, 1)
+        self.kind, self.pref, self.both = "visual", "visual", False
+
+    def choose(self, key):
+        self.pref = key
+        self.show_kind(self.both, self.kind_for(self.has_visual, self.has_sound))
+
+    @staticmethod
+    def kind_for(has_visual, has_sound):
+        return "sound" if has_sound and not has_visual else "visual"
+
+    def set_kinds(self, has_visual, has_sound):
+        """What the selection has effects of; the form shown follows."""
+        self.has_visual, self.has_sound = has_visual, has_sound
+        self.both = has_visual and has_sound
+        self.show_kind(self.both, self.pref if self.both else self.kind_for(has_visual, has_sound))
+
+    def show_kind(self, both, kind):
+        self.kind = kind
+        self.bar.setVisible(both)
+        for key, b in self.buttons.items():
+            b.setChecked(key == kind)
+        self.stack.setCurrentIndex(1 if kind == "sound" else 0)

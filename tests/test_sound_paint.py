@@ -167,7 +167,8 @@ class PageTests(unittest.TestCase):
         settle()
         cs = win.clip_sound
         self.assertEqual(cs.target, ("clip", "c1"))
-        self.assertEqual(win.panels.docks["soundfx"].stack.currentIndex(), 0)
+        self.assertEqual(win.panels.docks["effects"].stack.currentIndex(), 0)
+        self.assertEqual(win.effects_host.kind, "sound")
         cs.library.use(cs.library.tree.topLevelItem(1).child(0).child(0))      # (a built-in preset)
         settle()
         self.assertEqual(len(soundedit.chain(win.container(), ("clip", "c1"))), len(soundfx.PRESETS[0][1][0][1]))
@@ -175,7 +176,8 @@ class PageTests(unittest.TestCase):
         win.timeline.select(win.proj["tracks"][1]["clips"][0])                  # (a picture: nothing to show)
         settle()
         self.assertIsNone(cs.target)
-        self.assertEqual(win.panels.docks["soundfx"].stack.currentIndex(), 1)
+        self.assertEqual(win.effects_host.kind, "visual")                     # (the same panel shows the picture's effects)
+        self.assertFalse(win.effects_host.bar.isVisible() and not win.effects_host.both)
 
     def test_nothing_of_the_editor_under_the_page_shows_through_it(self):
         win = MainWindow()

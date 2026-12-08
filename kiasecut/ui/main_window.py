@@ -3982,7 +3982,7 @@ class MainWindow(QMainWindow):
         if c is None:
             return 0, 0, {}
         links, linked = {}, set()
-        for g, k, *_ in curve_param_rows(c):
+        for g, k, *_ in curve_param_rows(c, choices=True):
             mine, theirs = self._alike(c, others, g, k)
             for o, _og, p in theirs:
                 for i in keybatch.match(mine["keys"], p["keys"], self.proj["fps"]):

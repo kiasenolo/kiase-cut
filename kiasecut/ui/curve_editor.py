@@ -77,8 +77,8 @@ OTHER_CHOICE_LABELS = {("mask", "kind"): N_("遮罩種類"), ("mask", "invert"):
                        ("clip", "blend"): N_("混合模式")}
 
 
-def _holds(p):
-    return {"keys": p["keys"]} if curves.is_animated(p) else None
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def choice_rows(c):
@@ -251,9 +251,11 @@ class CurveCanvas(QWidget):
         self.curves = []
         for i, s in enumerate(specs):
             keys = copy.deepcopy(s["keys"])
-            color = isinstance(s["static"], list) or bool(keys and isinstance(keys[0][1], list))
+            sample = keys[0][1] if keys else s["static"]
+            hold = not _number(sample) if not isinstance(sample, list) else not all(_number(x) for x in sample)
+            color = hold or isinstance(s["static"], list) or bool(keys and isinstance(keys[0][1], list))
             self.curves.append({"label": s["label"], "factor": s["factor"], "keys": keys,
-                                "static": s["static"], "color": color,
+                                "static": s["static"], "color": color, "hold": hold,       # hold: a switch or choice (a line, keys on it)
                                 "pen": CURVE_COLORS[s.get("slot", i) % len(CURVE_COLORS)]})
         if [(c["label"], len(c["keys"])) for c in self.curves] != old:
             self.sel = {(ci, i) for ci, i in self.sel
@@ -385,6 +387,8 @@ class CurveCanvas(QWidget):
 
     def _kv(self, k):
         """Value used to place a key vertically (colours sit on their brightness)."""
+        if not (isinstance(k[1], list) and all(_number(x) for x in k[1]) or _number(k[1])):
+            return 0.5                                          # (a switch or choice: on the middle line)
         return sum(k[1]) / 3 if isinstance(k[1], list) else k[1]
 
     def key_point(self, ci, i):
@@ -465,11 +469,11 @@ class CurveCanvas(QWidget):
             if n:
                 vals = [self.value_at(ci, a + (b - a) * i / n) for i in range(n + 1)]
                 xs = [self.x(a + (b - a) * i / n) for i in range(n + 1)]
-                chans = range(3) if c["color"] else [None]
+                chans = range(3) if c["color"] and not c["hold"] else [None]
                 for ch in chans:
                     path = QPainterPath()
                     for i, (xx, val) in enumerate(zip(xs, vals)):
-                        pt = QPointF(xx, self.y(self.pv(ci, val[ch] if ch is not None else val), ci))
+                        pt = QPointF(xx, self.y(self.pv(ci, self._kv([0, val]) if c["hold"] else val[ch] if ch is not None else val), ci))
                         path.moveTo(pt) if i == 0 else path.lineTo(pt)
                     paths.append((ch, path))
             out.append(paths)
@@ -1322,7 +1326,7 @@ class CurveEditor(QWidget):
         same = c is not None and self.clip is not None and c["id"] == self.clip["id"]
         self.clip, self.fps, self.t = c, fps, t
         self.setEnabled(c is not None)
-        rows = param_rows(c) if c else []
+        rows = param_rows(c, choices=True) if c else []
         if [r[:2] for r in rows] != [r[:2] for r in self.rows] or not same:
             self.rows = rows
             names = {r[:2] for r in rows}

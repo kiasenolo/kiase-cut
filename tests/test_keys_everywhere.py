@@ -116,6 +116,33 @@ class Everywhere(unittest.TestCase):
         self.assertEqual(tf["shadow_color"]["keys"][0][1], [0.0, 0.0, 0.0, 1.0])
         self.assertEqual(tf["shadow_blur"]["keys"][0][1], 8.0)
 
+    def test_the_curve_tab_shows_choices_as_keys_on_a_line_and_they_cannot_be_dragged_in_value(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from kiasecut.ui.curve_editor import CurveEditor
+        c = text_clip()
+        c["text"].update(an1_shape=keys("square", "ramp_up"), an1_random=keys(False, True), stroke_color=keys([0, 0, 0], [1, 0, 0]),
+                         size=keys(5.0, 9.0))
+        ed = CurveEditor()
+        ed.resize(900, 500)
+        ed.show()
+        ed.set_clip(c, 0, 30.0)
+        for name in ("an1_shape", "an1_random", "stroke_color", "size"):
+            ed.select_param("text", name)
+        cv = ed.canvas
+        holds = {x["label"]: x["hold"] for x in cv.curves}
+        self.assertEqual(sorted(holds.values()), [False, False, True, True])        # (the colour is drawn by its channels)
+        cv.grab()
+        for lanes in (False, True):
+            ed.lanes.setChecked(lanes) if hasattr(ed, "lanes") else None
+            cv.grab()
+        ci = next(i for i, x in enumerate(cv.curves) if x["hold"] and x["keys"][0][1] == "square")
+        cv.sel = {(ci, 0)}
+        got = []
+        cv.keysCommitted.connect(got.append)
+        cv._move_keys({"orig": {ci: [list(k) for k in cv.curves[ci]["keys"]]}}, 0, 0.4)
+        self.assertEqual(cv.curves[ci]["keys"][0][1], "square")
+
 
 if __name__ == "__main__":
     unittest.main()

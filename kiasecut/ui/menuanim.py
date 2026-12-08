@@ -30,10 +30,23 @@ DURATION_MS = 300
 DEBUG = bool(os.environ.get("KIASECUT_MENUANIM_DEBUG"))      # set it and run the program from a terminal: every opening is logged
 
 
+LOG_PATH = os.path.join(os.path.expanduser("~"), ".cache", "KiaseCut", "menuanim.log")       # (the last openings and closings, for finding why one had no animation)
+LOG_MAX = 100_000
+
+
 def log(menu, what):
+    title = menu.title() if hasattr(menu, "title") else type(menu).__name__
+    line = f"[menuanim {time.monotonic() % 1000:8.3f}] {what:<8} {title or type(menu).__name__} @{id(menu) & 0xffff:04x}"
     if DEBUG:
-        title = menu.title() if hasattr(menu, "title") else type(menu).__name__
-        print(f"[menuanim {time.monotonic() % 1000:8.3f}] {what:<8} {title or type(menu).__name__} @{id(menu) & 0xffff:04x}", file=sys.stderr, flush=True)
+        print(line, file=sys.stderr, flush=True)
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > LOG_MAX:
+            os.remove(LOG_PATH)
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
 
 
 enabled = True                                                # the 設定 switch (選單動畫)
@@ -59,7 +72,9 @@ class Pop(QGraphicsEffect):
         self.begun = False
 
     def draw(self, painter):
-        if not self.begun:                                 # (a menu that is slow to come up - its items built, the program busy - would
+        if not self.begun:
+            log(self.parent(), "draw")
+            # (a menu that is slow to come up - its items built, the program busy - would
             self.begun = True                              #  have run its half second before anything of it was on screen)
             QTimer.singleShot(0, self._begin)
         pm = self.sourcePixmap(Qt.LogicalCoordinates)
@@ -113,6 +128,15 @@ def pop(menu):
     anim.finished.connect(done)
     menu.setProperty("kcPop", anim)
     step(0.0)
+    menu.update()                                          # (a menu shown again may be put on screen from what it drew last time: made to draw, with the effect)
+
+    def late():
+        if shiboken6.isValid(effect) and not effect.begun and menu.graphicsEffect() is effect and menu.isVisible():
+            log(menu, "no-draw")                           # (it was never drawn through the effect: the animation runs anyway, from a picture of the menu)
+            effect.begun = True
+            effect._begin()
+            menu.repaint()
+    QTimer.singleShot(80, late)
 
 
 def popup_window(obj):

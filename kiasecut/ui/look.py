@@ -298,6 +298,11 @@ class Style(wheel.Style):
             return 2 if isinstance(widget, QAbstractScrollArea) else 0
         return super().pixelMetric(metric, option, widget)
 
+    def generatedIconPixmap(self, mode, pixmap, option):
+        if mode == QIcon.Selected:
+            return pixmap                              # (a chosen item's picture stays as it is: no wash of the accent colour over it)
+        return super().generatedIconPixmap(mode, pixmap, option)
+
     def polish(self, widget):
         super().polish(widget)
         if (isinstance(widget, QTreeView) or isinstance(widget, QListWidget) and widget.viewMode() == QListView.ListMode) \

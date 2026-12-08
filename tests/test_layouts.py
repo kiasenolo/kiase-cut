@@ -80,7 +80,7 @@ class PanelTests(unittest.TestCase):
         return self.pn.groupw[self.group(key)]
 
     def test_edit_layout_tabs(self):
-        self.assertEqual(self.group("library").panels, ["library", "assets", "vfx", "compounds"])
+        self.assertEqual(self.group("library").panels, ["library", "assets", "vfx", "compounds", "soundlib"])
         self.assertEqual(self.group("timeline").panels, ["timeline", "nodes", "keysheet"])   # (the layers of a picture take the timeline's place; no tab)
         self.assertEqual(self.group("preview").panels, ["preview"])
         self.assertTrue(self.pn["preview"].isVisible() and self.pn["library"].isVisible() and self.pn["timeline"].isVisible())
@@ -272,7 +272,7 @@ class PanelTests(unittest.TestCase):
             QApplication.processEvents()
             self.assertIsNone(self.pn.drag)
             self.assertTrue(check(), zone)
-            self.assertEqual(self.group("inspector").panels[:4], ["inspector", "effects", "soundlib", "mask"])      # (its tabs stayed with it)
+            self.assertEqual(self.group("inspector").panels[:3], ["inspector", "effects", "mask"])      # (its tabs stayed with it)
 
     def test_dropping_at_the_edge_of_the_window(self):
         title = self.gw("preview").title

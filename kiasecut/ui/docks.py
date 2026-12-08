@@ -28,8 +28,8 @@ from . import appevents, dockmodel, escapekey, icons
 from .dockmodel import H, ROOT, V, Group, Layout, Split
 from .menukeys import Menu
 
-LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
-SIDE = ("inspector", "effects", "soundlib", "mask", "beats", "subtitles", "curves", "rack")
+LEFT = ("library", "assets", "vfx", "compounds", "soundlib")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
+SIDE = ("inspector", "effects", "mask", "beats", "subtitles", "curves", "rack")
 TOOLS = ("tools",)                                    # the tool bar (toolstrip.py): the 製圖 layout's, a panel to open in the others
 WITH_TIMELINE = ("nodes", "keysheet")                  # side panels that sit with the timeline: they want room
 TITLES = {"library": N_("素材"), "assets": N_("基礎物件"), "vfx": "VFX", "compounds": N_("複合片段"),

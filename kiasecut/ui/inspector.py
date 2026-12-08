@@ -165,6 +165,8 @@ PARAMS["text"] += tuple((textanim.key(s, r[0]),) + r[1:] for s in range(1, texta
 BASED_NAMES = (("字元", "char"), ("字元（不含空白）", "nospace"), ("詞", "word"), ("行", "line"))      # (textanim.BASED / SHAPES)
 SHAPE_NAMES = (("方形", "square"), ("上斜坡", "ramp_up"), ("下斜坡", "ramp_down"), ("三角形", "triangle"), ("圓形", "round"),
                ("平滑", "smooth"))
+ADV_KEYS = ("word_spacing", "baseline", "scale_h", "scale_v", "indent", "space_before", "space_after", "reveal", "max_chars",
+            "max_lines")                                    # (on the 文字進階 page)
 ANIM_RE = re.compile(r"^an\d_")
 # hard limits (Blender's), in stored units: typing, or dragging with Alt, reaches them; plain
 # dragging stays in PARAMS' min / max (the soft limits). None: no limit that way; not listed:
@@ -423,7 +425,7 @@ def section(title):
     return lbl
 
 
-CATEGORIES = (("params", N_("參數")), ("transform", N_("形變")), ("look", N_("外觀")), ("time", N_("時間")), ("sound", N_("聲音")))
+CATEGORIES = (("params", N_("參數")), ("transform", N_("形變")), ("look", N_("外觀")), ("textadv", N_("文字進階")), ("time", N_("時間")), ("sound", N_("聲音")))
 
 
 class CatForm:
@@ -717,29 +719,6 @@ class Inspector(QWidget):
                 lambda i: self._emit_now(self.paramEdited, "text", "stroke_align", stroke_align.itemData(i)))
             self.widgets["stroke_align"] = stroke_align
             form.addRow(tr("外框位置"), self._with_key(stroke_align, "text", "stroke_align"))
-            case = ComboBox()
-            for name, value in CASE_NAMES:
-                case.addItem(tr(name, "inspector"), value)
-            case.activated.connect(lambda i, c=case: self._emit_now(self.paramEdited, "text", "text_case", c.itemData(i)))
-            self.widgets["text_case"] = case
-            form.addRow(tr("大小寫"), self._with_key(case, "text", "text_case"))
-            script = ComboBox()
-            for name, value in SCRIPT_NAMES:
-                script.addItem(tr(name, "inspector"), value)
-            script.activated.connect(lambda i, c=script: self._emit_now(self.paramEdited, "text", "script", c.itemData(i)))
-            self.widgets["script"] = script
-            form.addRow(tr("上下標"), self._with_key(script, "text", "script"))
-            for key, label, tip in TEXT_SWITCHES:
-                box = QCheckBox(tr("啟用"))
-                box.setToolTip(tr(tip))
-                box.clicked.connect(lambda on, key=key: self._emit_now(self.paramEdited, "text", key, bool(on)))
-                self.widgets[key] = box
-                form.addRow(tr(label), self._with_key(box, "text", key))
-            ell = QCheckBox(tr("啟用"))
-            ell.setToolTip(tr("截斷（最多字數／最多行數）的地方加「…」"))
-            ell.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "ellipsis", bool(on)))
-            self.widgets["ellipsis"] = ell
-            form.addRow(tr("截斷加「…」"), self._with_key(ell, "text", "ellipsis"))
             self._dash_rows = []                     # (shown for a dashed outline only)
             for key, label, names in (("stroke_dash", N_("外框線型"), DASH_NAMES), ("stroke_cap", N_("虛線端點"), CAP_NAMES)):
                 combo = ComboBox()
@@ -794,7 +773,7 @@ class Inspector(QWidget):
             form.cat = "params"
             for r in PARAMS["text"]:
                 if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] != "stroke" and not r[0].startswith(("path_", "stroke_dash_")) \
-                        and not ANIM_RE.match(r[0]):
+                        and not ANIM_RE.match(r[0]) and r[0] not in ADV_KEYS:
                     form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
                 if r[0] == "italic_deg":
                     each = QCheckBox(tr("啟用"))
@@ -802,7 +781,10 @@ class Inspector(QWidget):
                     each.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "italic_each", bool(on)))
                     self.widgets["italic_each"] = each
                     form.addRow(tr("逐行斜"), self._with_key(each, "text", "italic_each"))
+            form.cat = "textadv"
+            self._build_text_advanced(form)
             self._build_animators(form)
+            form.cat = "params"
         if c.get("transform") is not None:
             if c["type"] == "filter":                     # a filter has no place of its own: only how strongly it works
                 form.addRow(section(tr("效果")))
@@ -2004,6 +1986,51 @@ class Inspector(QWidget):
         if col is not None:
             self._queue("transform", "shadow_color", [col.redF(), col.greenF(), col.blueF()])
             self._flush()
+
+    def _text_choice(self, form, key, label, names):
+        combo = ComboBox()
+        for name, value in names:
+            combo.addItem(tr(name, "inspector"), value)
+        combo.activated.connect(lambda i, c=combo: self._emit_now(self.paramEdited, "text", key, c.itemData(i)))
+        self.widgets[key] = combo
+        form.addRow(tr(label), self._with_key(combo, "text", key))
+
+    def _text_switch(self, form, key, label, tip):
+        box = QCheckBox(tr("啟用"))
+        box.setToolTip(tr(tip))
+        box.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", key, bool(on)))
+        self.widgets[key] = box
+        form.addRow(tr(label), self._with_key(box, "text", key))
+
+    def _build_text_advanced(self, form):
+        """The 文字進階 page: 大小寫、截斷、字元排版、段落、線條 (the animators follow: _build_animators)."""
+        switches = {k: (label, tip) for k, label, tip in TEXT_SWITCHES}
+        rows = {r[0]: r for r in PARAMS["text"]}
+
+        def number(key):
+            form.addRow(tr(rows[key][1], "inspector"), self._param_row("text", *rows[key]))
+
+        def switch(key):
+            self._text_switch(form, key, *switches[key])
+
+        form.addRow(section(tr("顯示與截斷")))
+        self._text_choice(form, "text_case", N_("大小寫"), CASE_NAMES)
+        number("reveal")
+        number("max_chars")
+        number("max_lines")
+        self._text_switch(form, "ellipsis", N_("截斷加「…」"), N_("截斷（最多字數／最多行數）的地方加「…」"))
+        switch("autofit")
+        form.addRow(section(tr("字元排版")))
+        for key in ("word_spacing", "baseline", "scale_h", "scale_v"):
+            number(key)
+        self._text_choice(form, "script", N_("上下標"), SCRIPT_NAMES)
+        switch("small_caps")
+        form.addRow(section(tr("段落")))
+        for key in ("indent", "space_before", "space_after"):
+            number(key)
+        form.addRow(section(tr("線條")))
+        for key in ("underline", "strike", "stroke_below"):
+            switch(key)
 
     def _build_animators(self, form):
         """文字動畫器 1 - 3: the 範圍選擇器 (which letters, how much) and what it does to them."""

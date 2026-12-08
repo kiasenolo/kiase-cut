@@ -372,6 +372,10 @@ TEXTS = {
     "每個字中間一條線，顏色同字": "A line through every letter, in the letter's colour",
     "自動縮字": "Auto-fit text",
     "逐行斜": "Slant each line",
+    "字元排版": "Character",
+    "文字進階": "Advanced text",
+    "段落": "Paragraph",
+    "顯示與截斷": "Display and truncation",
     "開：每一行各自斜，行與行照原本對齊；關：整段文字當一塊一起斜":
         "On: every line is slanted by itself and the lines stay aligned; off: the whole text is slanted as one block",
     "路徑進度": "Path progress",

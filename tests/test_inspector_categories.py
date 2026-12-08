@@ -1,4 +1,4 @@
-"""屬性面板的分類: the tab row splits the long form into 參數 / 形變 / 外觀 / 時間 / 聲音; only categories with content show."""
+"""屬性面板的分類: the tab row splits the long form into 參數 / 形變 / 外觀 / 文字進階 / 時間 / 聲音; only categories with content show."""
 import copy
 import os
 import sys
@@ -48,7 +48,7 @@ class Categories(unittest.TestCase):
 
     def test_which_categories_each_kind_offers(self):
         want = {"image": ["transform", "look"], "video": ["transform", "look", "time", "sound"], "sound": ["time", "sound"],
-                "text": ["params", "transform", "look"], "shape": ["params", "transform", "look"], "filter": None}
+                "text": ["params", "transform", "look", "textadv"], "shape": ["params", "transform", "look"], "filter": None}
         for kind, c in clips().items():
             ins = build(c)
             if want[kind] is None:
@@ -154,3 +154,11 @@ class Categories(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextAdvanced(unittest.TestCase):
+    def test_the_complex_text_settings_are_on_their_own_page(self):
+        ins = build(clips()["text"])
+        for key in ("text_case", "script", "underline", "autofit", ("text", "max_chars"), ("text", "an1_start"), "an2_based"):
+            self.assertEqual(ins.cat_form.category_of(ins.widgets[key]), "textadv", key)
+        self.assertEqual(ins.cat_form.category_of(ins.widgets[("text", "size")]), "params")

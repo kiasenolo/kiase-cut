@@ -127,6 +127,32 @@ class PageTests(unittest.TestCase):
     def setUpClass(cls):                    # (the program's own look: without it Qt clips what the real window does not)
         look.apply(APP)
 
+    def test_effect_library_puts_presets_on_the_selection(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1400, 900)
+        win.show()
+        win.set_project(make())
+        win.set_audio_page(True)
+        settle()
+        page = win.audio_page
+        page.select(("track", "t0"))
+        lib = page.library
+        top = [lib.tree.topLevelItem(i).text(0) for i in range(lib.tree.topLevelItemCount())]
+        self.assertEqual(len(top), 3)
+        built = lib.tree.topLevelItem(1).child(0).child(0)          # (the first built-in preset)
+        lib.use(built)
+        names = [e["effect"] for e in soundedit.chain(page.level(), ("track", "t0"))]
+        self.assertEqual(names, [k for k, _v in soundfx.PRESETS[0][1][0][1]])
+        lib.use(lib.tree.topLevelItem(2).child(0).child(0))         # (an effect)
+        self.assertEqual(len(soundedit.chain(page.level(), ("track", "t0"))), len(names) + 1)
+        page.save_preset(page.library_root(), "my one")
+        self.assertEqual(lib.tree.topLevelItem(0).child(0).text(0), "my one")
+        lib.search.setText("電話")
+        self.assertTrue(any(not lib.tree.topLevelItem(1).child(0).child(i).isHidden() for i in range(6)))
+
     def test_nothing_of_the_editor_under_the_page_shows_through_it(self):
         win = MainWindow()
         self.addCleanup(win.close)

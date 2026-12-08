@@ -27,6 +27,7 @@ from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes,
 from ..i18n import N_, tr
 from . import icons, inplace, linkmark, look, sound_follow
 from .mixer_routing import BAND, Cables, Knob
+from .sound_library import SoundLibrary
 from .sound_node_editor import SoundNodeEditor
 from .sound_visuals import BAND_COLORS, Dynamics, Response, Spectrum
 from .inspector import SpinBox
@@ -1041,14 +1042,14 @@ def _arrange_audio(_ident):
     """The 聲音 page's panels, all open: the timeline (with the transport) and, beside it, the spectrum and the picture in tabs; the
     mixer (with the node graph in its tabs) and the chain below."""
     top = Split(H, [Group(["timeline"]), Group(["spectrum", "picture"], "picture")], [900, 420])
-    bottom = Split(H, [Group(["mixer", "nodes"], "mixer"), Group(["chain"])], [1000, 320])
+    bottom = Split(H, [Group(["mixer", "nodes"], "mixer"), Group(["chain", "library"], "chain")], [1000, 320])
     return Split(V, [top, bottom], [460, 400]), ()
 
 
-AUDIO = Spec(("timeline", "picture", "chain", "nodes", "mixer", "spectrum"),
-             {"timeline": N_("時間線"), "picture": N_("預覽"), "chain": N_("效果"), "nodes": N_("節點圖"),
+AUDIO = Spec(("timeline", "picture", "chain", "library", "nodes", "mixer", "spectrum"),
+             {"timeline": N_("時間線"), "picture": N_("預覽"), "chain": N_("效果"), "library": N_("效果庫"), "nodes": N_("節點圖"),
               "mixer": N_("混音台"), "spectrum": N_("頻譜")},
-             {"nodes": N_("沒有開著的節點圖")}, (), (), _arrange_audio, beside={"nodes": ("mixer", "center")})
+             {"nodes": N_("沒有開著的節點圖")}, (), (), _arrange_audio, beside={"nodes": ("mixer", "center")}, optional=("library",))
 
 
 class AudioPage(QWidget):
@@ -1099,6 +1100,7 @@ class AudioPage(QWidget):
         self.picture = SmallPreview()
         self.picture.shape_changed.connect(win.sync_picture_size)
         self.chain = ChainPanel(self)
+        self.library = SoundLibrary(self)               # 效果庫: every effect and preset, a double click puts it on what is selected
         self.nodes = SoundNodeEditor(self)              # a 聲音節點效果 opened: a panel of its own, put where the user wants
         self.graph_shown = False                        # a graph is opened in it
         self.probe = None                       # (target, effect id, node id, output) heard alone: 試聽
@@ -1126,7 +1128,7 @@ class AudioPage(QWidget):
         mixer.setMinimumHeight(370)
         mixer.setMinimumWidth(320)
         self.spectrum = Spectrum()
-        self.panels = Panels(self, {"timeline": slot, "picture": self.picture, "chain": self.chain, "nodes": self.nodes,
+        self.panels = Panels(self, {"timeline": slot, "picture": self.picture, "chain": self.chain, "library": self.library, "nodes": self.nodes,
                                     "mixer": mixer, "spectrum": self.spectrum}, AUDIO, host=lay)   # (the same panels as the editor's: tabs, windows, drag)
         self.panels.arrange("audio")
         saved = win.settings().value("audio/panels")
@@ -1604,7 +1606,7 @@ class AudioPage(QWidget):
     # -- presets of a whole chain (in the Library) -------------------------------------------------------
     def preset_menu(self, at):
         menu = Menu(self)
-        root = self.win.ulib.root if self.win.ulib else self.win.library_root()
+        root = self.library_root()
         saved = userlib.sound_presets(root)
         for name, path in saved:
             menu.addAction(name, lambda path=path: self.apply_preset(path))
@@ -1618,14 +1620,27 @@ class AudioPage(QWidget):
                 gone.addAction(name, lambda name=name, path=path: self.delete_preset(name, path))
         menu.exec(at)
 
+    def library_root(self):
+        return self.win.ulib.root if self.win.ulib else self.win.library_root()
+
     def apply_preset(self, path):
         try:
             saved = userlib.load_sound_preset(path)
         except (OSError, ValueError) as exc:
             self.win.statusBar().showMessage(tr("讀不了這個預設：{why}").format(why=exc), 6000)
             return
+        self.apply_entries(saved)
+
+    def apply_entries(self, saved):
+        """A chain made up already (a preset's effects) is added to what is selected."""
         if self.target:
             self.edit_many(self.acting_on(self.target), "套用聲音效果預設", soundedit.add_presets, saved)
+
+    def save_preset_here(self):
+        if not (self.target and soundedit.chain(self.level(), self.target)):
+            self.win.statusBar().showMessage(tr("先選一條有效果的軌道或片段"), 5000)
+            return
+        self.save_preset(self.library_root())
 
     def save_preset(self, root, name=None):
         if name is None:
@@ -1640,6 +1655,8 @@ class AudioPage(QWidget):
             userlib.save_sound_preset(root, name, soundedit.preset_entries(soundedit.chain(self.level(), self.target)))
         except (OSError, ValueError) as exc:
             self.win.statusBar().showMessage(tr("存不了預設：{why}").format(why=exc), 6000)
+            return
+        self.library.refresh()
 
     def delete_preset(self, name, path):
         if QMessageBox.question(self.win, tr("刪除預設"), tr("刪除「{name}」？").format(name=name)) == QMessageBox.Yes:
@@ -1647,6 +1664,7 @@ class AudioPage(QWidget):
                 os.remove(path)
             except OSError as exc:
                 self.win.statusBar().showMessage(tr("刪不掉：{why}").format(why=exc), 6000)
+            self.library.refresh()
 
     def add_bus(self):
         self.win.apply("新增 bus", soundedit.add_bus)

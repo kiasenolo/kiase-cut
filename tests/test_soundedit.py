@@ -235,5 +235,18 @@ class PresetTests(unittest.TestCase):
             soundedit.add_preset(p, ("clip", "p1"), saved)
 
 
+    def test_builtin_presets(self):
+        p = project.new_project() if hasattr(project, "new_project") else None
+        for category, presets in soundfx.PRESETS:
+            for name, chain in presets:
+                made = soundfx.preset_chain(chain)
+                self.assertEqual([e["effect"] for e in made], [k for k, _v in chain], name)
+                for e in made:
+                    spec = {q["name"]: q for q in soundfx.EFFECTS[e["effect"]]["params"]}
+                    self.assertTrue(set(e["params"]) == set(spec), name)
+                    for k, v in e["params"].items():
+                        self.assertTrue(spec[k]["min"] <= v <= spec[k]["max"], (name, k, v))
+
+
 if __name__ == "__main__":
     unittest.main()

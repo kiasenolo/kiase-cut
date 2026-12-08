@@ -19,7 +19,7 @@ The signal's way is soundgraph.py's.
 import numpy as np
 
 from . import curves, project
-from .i18n import tr
+from .i18n import N_, tr
 
 MASTER = "master"
 GRAPH = "graph"                  # 聲音節點效果 (soundnodes.py)
@@ -153,6 +153,54 @@ CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "f
               ("空間與聲道", ["reverb", "delay", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
+# 內建預設: (category, [(name, [(effect, {parameter: value}) ...])]), whole chains made up already (what a parameter is not given is its default)
+PRESETS = (
+    (N_("人聲"), [
+        (N_("人聲清晰"), [("highpass", {"f": 90.0}), ("compressor", {"thr": -20.0, "ratio": 3.0, "at": 15.0, "rt": 120.0}),
+                          ("exciter", {"drive": 2.0})]),
+        (N_("電話聲"), [("highpass", {"f": 400.0}), ("lowpass", {"f": 3400.0}), ("saturator", {"drive": 2.0, "mix": 40.0})]),
+        (N_("收音機廣播"), [("highpass", {"f": 200.0}), ("lowpass", {"f": 6000.0}),
+                            ("compressor", {"thr": -24.0, "ratio": 6.0}), ("saturator", {"drive": 3.0, "mix": 50.0})]),
+        (N_("輕度去雜音"), [("highpass", {"f": 80.0}), ("gate", {"thr": -45.0, "red": 18.0})]),
+        (N_("悶悶的（隔著牆）"), [("lowpass", {"f": 600.0})]),
+        (N_("機器人"), [("flanger", {"rate": 5.0, "depth": 3.0, "fb": 70.0, "mix": 70.0}),
+                        ("delay", {"ms": 8.0, "fb": 60.0, "mix": 50.0})]),
+    ]),
+    (N_("空間"), [
+        (N_("小房間"), [("reverb", {"decay": 0.6, "room": 0.8, "wet": 15.0})]),
+        (N_("大廳"), [("reverb", {"decay": 3.5, "room": 4.0, "wet": 30.0, "pre": 30.0})]),
+        (N_("浴室回音"), [("reverb", {"decay": 1.8, "room": 1.5, "wet": 35.0, "damp": 12000.0})]),
+        (N_("山谷回音"), [("delay", {"ms": 600.0, "fb": 40.0, "mix": 40.0}), ("reverb", {"decay": 2.5, "wet": 20.0})]),
+        (N_("立體聲加寬"), [("width", {"width": 160.0})]),
+        (N_("水底"), [("lowpass", {"f": 500.0}), ("chorus", {"rate": 0.3, "depth": 8.0, "mix": 40.0}),
+                      ("reverb", {"decay": 2.0, "wet": 30.0})]),
+    ]),
+    (N_("質感"), [
+        (N_("老式錄音帶"), [("tape", {}), ("lowpass", {"f": 9000.0})]),
+        (N_("8-bit 遊戲機"), [("crusher", {"bits": 8.0, "samples": 8.0})]),
+        (N_("老電視（單聲道）"), [("mono", {}), ("lowpass", {"f": 5000.0}), ("tape", {})]),
+        (N_("溫暖"), [("bass", {"freq": 100.0, "drive": 3.0}), ("saturator", {"drive": 2.0, "mix": 50.0})]),
+    ]),
+    (N_("音量"), [
+        (N_("母帶限幅"), [("compressor", {"thr": -14.0, "ratio": 2.0, "knee": 12.0}), ("limiter", {"gain": 3.0, "ceil": -1.0})]),
+        (N_("夜間模式（壓小音量差）"), [("compressor", {"thr": -30.0, "ratio": 8.0, "mk": 6.0}), ("limiter", {"ceil": -3.0})]),
+        (N_("去掉低頻轟隆"), [("highpass", {"f": 100.0})]),
+        (N_("低音加強"), [("bass", {})]),
+    ]),
+)
+
+
+def preset_chain(chain):
+    """A built-in preset's effects as add_preset takes them: entries with every parameter (the ones not given at their default)."""
+    out = []
+    for kind, values in chain:
+        e = new_effect(kind, "")
+        e.pop("id")
+        e["params"].update(values)
+        out.append(e)
+    return out
+
+
 KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "低通 high cut", "eq": "equalizer 等化 均衡",
             "filter": "濾波 lowpass highpass bandpass 帶通 帶阻", "analyzer": "spectrum 頻譜 meter",
             "compressor": "壓縮 dynamics 側鏈 sidechain ducking", "limiter": "限制器 限幅 loudness", "gate": "噪音閘 noise",

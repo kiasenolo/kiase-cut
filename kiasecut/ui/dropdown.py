@@ -9,7 +9,8 @@ import shiboken6
 from .. import theme
 from . import inplace, motion
 
-DURATION_MS = 300
+DURATION_MS = 300                        # opening
+CLOSE_MS = 100                           # closing (rolled up)
 
 
 def curve():
@@ -99,13 +100,13 @@ class Dropdown(QFrame):
         self.setGraphicsEffect(None)
         self.fx = None
 
-    def _run(self, shape, done):
+    def _run(self, shape, done, ms=DURATION_MS):
         if self.anim is not None:
             self.anim.stop()
         anim = self.anim = QVariantAnimation(self)
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
-        anim.setDuration(DURATION_MS)
+        anim.setDuration(ms)
 
         def step(v):
             if self.fx is not None and shiboken6.isValid(self.fx):
@@ -127,7 +128,7 @@ class Dropdown(QFrame):
             if self.fx is None:
                 self.fx = Unroll(self)
                 self.setGraphicsEffect(self.fx)
-            self._run(lambda s: t0 * curve().valueForProgress(1.0 - s), self._gone)
+            self._run(lambda s: t0 * curve().valueForProgress(1.0 - s), self._gone, CLOSE_MS)
         else:
             self._gone()
         return True

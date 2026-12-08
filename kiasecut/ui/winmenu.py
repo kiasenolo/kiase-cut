@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsEffect, QMenu, QMe
 
 from .. import theme
 from . import appevents, inplace, look, motion
-from .dropdown import DURATION_MS, Dropdown, Unroll, curve, global_pos, host_for
+from .dropdown import CLOSE_MS, DURATION_MS, Dropdown, Unroll, curve, global_pos, host_for
 
 PAD_V = 5                                # above and below the text of an item
 PAD_LEFT = 28                            # the column of the check or icon
@@ -308,14 +308,14 @@ class MenuPanel(QFrame):
         self.setGraphicsEffect(None)
         self.fx = None
 
-    def _run(self, shape, done):
+    def _run(self, shape, done, ms=DURATION_MS):
         """shape(s), s from 0 to 1 in a straight line over DURATION_MS, is the part of the menu that shows."""
         if self.anim is not None:
             self.anim.stop()
         anim = self.anim = QVariantAnimation(self)
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
-        anim.setDuration(DURATION_MS)
+        anim.setDuration(ms)
 
         def step(v):
             if self.fx is not None and shiboken6.isValid(self.fx):
@@ -339,7 +339,7 @@ class MenuPanel(QFrame):
                 if self.fx is None:
                     self.fx = Unroll(self)
                     self.setGraphicsEffect(self.fx)
-                self._run(lambda s: t0 * curve().valueForProgress(1.0 - s), self._gone)
+                self._run(lambda s: t0 * curve().valueForProgress(1.0 - s), self._gone, CLOSE_MS)
                 return
         self._gone()
 

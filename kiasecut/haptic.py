@@ -85,22 +85,24 @@ class _Jni:
                 arr[i] = v
         return arr
 
-    def static_object(self, cls, mid, *items):
-        r = self.call(CALL_STATIC_OBJECT_A, ctypes.c_void_p, (ctypes.c_void_p, cls), (ctypes.c_void_p, mid),
-                      (ctypes.c_void_p, ctypes.addressof(self.values(*items))))
+    def call_a(self, slot, restype, target, mid, *items):
+        """A Call<Type>MethodA: `target` is the object (or the class, for a static one), items as for values().
+        The jvalue array is held in a name until Java has read it: given as addressof(values(...)) it would be freed
+        before the call, and Java would read its arguments from freed memory (a JNI abort, "invalid jobject")."""
+        args = self.values(*items)
+        r = self.call(slot, restype, (ctypes.c_void_p, target), (ctypes.c_void_p, mid),
+                      (ctypes.c_void_p, ctypes.addressof(args)))
         self.check()
         return r
+
+    def static_object(self, cls, mid, *items):
+        return self.call_a(CALL_STATIC_OBJECT_A, ctypes.c_void_p, cls, mid, *items)
 
     def object(self, obj, mid, *items):
-        r = self.call(CALL_OBJECT_A, ctypes.c_void_p, (ctypes.c_void_p, obj), (ctypes.c_void_p, mid),
-                      (ctypes.c_void_p, ctypes.addressof(self.values(*items))))
-        self.check()
-        return r
+        return self.call_a(CALL_OBJECT_A, ctypes.c_void_p, obj, mid, *items)
 
     def void(self, obj, mid, *items):
-        self.call(CALL_VOID_A, None, (ctypes.c_void_p, obj), (ctypes.c_void_p, mid),
-                  (ctypes.c_void_p, ctypes.addressof(self.values(*items))))
-        self.check()
+        self.call_a(CALL_VOID_A, None, obj, mid, *items)
 
     def keep(self, obj):
         """A reference that stays valid (the local ones end with the call into Java that made them)."""

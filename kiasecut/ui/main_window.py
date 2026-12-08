@@ -40,7 +40,7 @@ from ..importers import jianying
 from .audio_page import AudioPage
 from .clip_sound import ClipSound, EffectsHost
 from .assets_panel import AssetsPanel
-from . import colorpick
+from . import colorpick, popover
 from .toolbarscroll import ToolbarScroll
 from .colorpick import pick_color, qcolor, rgba
 from .font_dialog import FontMapDialog
@@ -831,14 +831,10 @@ class MainWindow(QMainWindow):
             for w in ws:
                 row.addWidget(w, 1 if w is self.vol_slider else 0)
             pl.addLayout(row)
-        self.play_menu = QMenu(self)
-        act = QWidgetAction(self.play_menu)
-        act.setDefaultWidget(panel)
-        self.play_menu.addAction(act)
+        self.play_panel = panel                          # (opened in a Popover under the button, given back when it closes)
         self.play_btn_menu = QToolButton()               # 播放設定: preview-only (volume, speed, pitch)
         self.play_btn_menu.setText(tr("播放設定"))
-        self.play_btn_menu.setMenu(self.play_menu)
-        self.play_btn_menu.setPopupMode(QToolButton.InstantPopup)
+        self.play_btn_menu.clicked.connect(self.open_play_settings)
         self.play_btn_menu.setFocusPolicy(Qt.NoFocus)
         self.play_btn_menu.setToolTip(tr("預覽的播放設定：預覽音量、播放速度（保持音高）。只影響預覽，不影響匯出。"))
         self._refresh_play_menu()
@@ -7110,6 +7106,12 @@ class MainWindow(QMainWindow):
         self.vol_lbl.setText(f"{v}%")
         self.settings().setValue("preview_volume", v)
         self._refresh_play_menu()
+
+    def open_play_settings(self):
+        """播放設定: the Popover under its button."""
+        pop = popover.Popover(self.play_btn_menu, content=self.play_panel)
+        pop.place(self.play_btn_menu, self.play_btn_menu.rect())
+        pop.run(self.vol_slider)
 
     def _refresh_play_menu(self):
         """播放設定 button shows when it is not at its defaults."""

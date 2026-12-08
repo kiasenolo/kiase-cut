@@ -6,7 +6,7 @@ the nearest frame, so the beats fall on frames). It is only a way of reading tim
 snaps to it (a sound clip's 節拍 settings are what snap). Each timeline and each compound has
 its own (shown while it is open; one never set counts 時間). Saved with the view, not an edit.
 
-TimebasePopup opens under the toolbar button (inplace.Overlay: a click outside closes it);
+TimebasePopup opens under the toolbar button (popover.Popover: a click outside closes it);
 every change applies at once; Esc puts back what was there.
 """
 from PySide6.QtCore import QEvent, QRect, Signal
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication, QFormLayout, QHBoxLayout, QLabel, QP
 
 from .. import edit, project
 from ..i18n import N_, tr
-from . import inplace
+from . import popover
 from .inspector import ComboBox, SpinBox
 from .timeline import TIMEBASE_DIVS, US
 
@@ -35,15 +35,13 @@ def button_text(tb):
     return f"{tb['bpm']:g} BPM" if tb["kind"] == "bpm" else tr("時間", "timebase")
 
 
-class TimebasePopup(inplace.Overlay):
+class TimebasePopup(popover.Popover):
     """The timebase's settings; `changed` fires with the whole timebase on every change."""
     changed = Signal(dict)
 
     def __init__(self, widget, tb, playhead_us, clip=None):
         super().__init__(widget)
         self.tb = dict(tb)
-        self.setObjectName("timebase")
-        self.setStyleSheet("QFrame#timebase { background: #1a1a1a; border: 1px solid #4d4d4d; border-radius: 0; }")
         form = QFormLayout(self)
         form.setContentsMargins(10, 8, 10, 8)
         self.kind = ComboBox()
@@ -120,15 +118,6 @@ class TimebasePopup(inplace.Overlay):
                 QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.Wheel):
             return False                                     # (a combo box's list: not outside)
         return super().eventFilter(obj, e)
-
-    def place(self, widget, rect):
-        """Just under rect of widget (its coordinates), inside the window."""
-        win = self.window()
-        self.adjustSize()
-        r = inplace.window_rect(widget, rect)
-        w, h = self.sizeHint().width(), self.sizeHint().height()
-        y = r.bottom() + 2 if r.bottom() + 2 + h <= win.height() else max(0, r.top() - h - 2)
-        self.setGeometry(QRect(max(0, min(r.left(), win.width() - w)), y, w, h))
 
 
 def edit_timebase(button, tb, playhead_us, clip, live):

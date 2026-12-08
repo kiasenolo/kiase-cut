@@ -44,7 +44,9 @@ DECOR = {"shadow_on": False, "shadow_color": [0.0, 0.0, 0.0, 0.6], "shadow_x": 4
          "shadow_blur": 6.0, "bg_on": False, "bg_color": [0.0, 0.0, 0.0, 0.6], "bg_pad": 12.0, "bg_radius": 0.0,
          "bg_pad_l": 12.0, "bg_pad_r": 12.0, "bg_pad_t": 12.0, "bg_pad_b": 12.0,
          "stroke_dash": "solid", "stroke_dash_len": 12.0, "stroke_dash_gap": 8.0, "stroke_dash_offset": 0.0,     # (虛線邊框, dashes.py)
-         "stroke_cap": "round"}
+         "stroke_cap": "round",
+         "text_case": "none", "word_spacing": 0.0, "reveal": 1.0, "max_chars": 0.0, "max_lines": 0.0, "ellipsis": True}   # (文字專屬: 大小寫, 詞距, 逐字顯示, 截斷)
+CASES = ("none", "upper", "lower", "title")
 PADS = ("l", "r", "t", "b")                      # the background's padding, side by side (bg_pad: every side, older files)
 FALLBACK_FONTS = [
     r"C:\Windows\Fonts\GenSekiGothic2-M.ttc", r"C:\Windows\Fonts\msjh.ttc",
@@ -171,8 +173,37 @@ def _wordish(ch):
     return ch.isalnum() and ord(ch) < 0x2E80
 
 
-def _layout(spec, scale, canvas_h):
+def shown_text(spec):
+    """The words as shown: 大小寫, 逐字顯示 (reveal) and 最多字數 (max_chars, cut with … unless ellipsis is off). Words
+    being typed (spec["editing"]) are shown as they are, so the caret keeps its places."""
     text = spec["content"]
+    if spec.get("editing"):
+        return text
+    case = spec.get("text_case", "none")
+    if case in ("upper", "lower", "title"):
+        f = {"upper": str.upper, "lower": str.lower, "title": str.title}[case]
+        text = "".join(c2 if len(c2 := f(c)) == 1 else c for c in text) if case != "title" else f(text)
+    rev = min(max(float(spec.get("reveal", 1.0) or 0.0), 0.0), 1.0)
+    if rev < 1.0:
+        text = text[:int(math.ceil(len(text) * rev - 1e-9))]
+    cap = int(spec.get("max_chars") or 0)
+    if 0 < cap < len(text.replace("\n", "")):
+        cut, n = [], 0
+        for ch in text:
+            if ch != "\n":
+                if n == cap:
+                    break
+                n += 1
+            cut.append(ch)
+        text = "".join(cut).rstrip()
+        if spec.get("ellipsis", True):
+            text += "\u2026"
+    return text
+
+
+def _layout(spec, scale, canvas_h):
+    text = shown_text(spec)
+    ws = spec.get("word_spacing", 0.0) or 0.0
     unit = PX_PER_FONT_UNIT * canvas_h / 1080 * scale
     base_em = spec.get("size", 5.0) * unit
     ls = spec.get("letter_spacing", 0.0)
@@ -203,7 +234,7 @@ def _layout(spec, scale, canvas_h):
         rgba = tuple(int(round(v * 255)) for v in col[:3]) + (255,)
         # unhinted advance: small sizes round each glyph and drift across a long line
         adv = font(face_name(f), 1000).getlength(ch) / 1000 * em
-        x = width(cur) + ls * base_em if cur else 0.0
+        x = width(cur) + (ls + (ws if cur[-1][1] == " " else 0.0)) * base_em if cur else 0.0
         if fix_w and cur and x + adv > limit:      # 文字框: wrap
             if ch.isspace():
                 lines.append(cur)
@@ -219,6 +250,19 @@ def _layout(spec, scale, canvas_h):
             x = width(cur) + ls * base_em if cur else 0.0
         cur.append((x, ch, f, rgba, adv))
     lines.append(cur)
+    cap = int(spec.get("max_lines") or 0)
+    if 0 < cap < len(lines) and not spec.get("editing"):             # 最多行數: the rest is cut, the last line ends in …
+        lines = lines[:cap]
+        last = lines[-1]
+        while last and last[-1][1].isspace():
+            last.pop()
+        if spec.get("ellipsis", True) and last:
+            g0 = last[-1]
+            ell = with_fallback(g0[2], "\u2026", g0[2].size)
+            eadv = font(face_name(ell), 1000).getlength("\u2026") / 1000 * ell.size
+            while len(last) > 1 and fix_w and width(last) + ls * base_em + eadv > limit:
+                last.pop()
+            last.append((width(last) + ls * base_em, "\u2026", ell, g0[3], eadv))
     lines = [(g, width(g)) for g in lines]
 
     # PIL rounds metrics up to whole pixels; use exact ratios

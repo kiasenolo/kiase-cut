@@ -72,7 +72,11 @@ PARAMS = {
     "text": (("size", "字號", 0.0, 200.0, 0.1, 2, 1, 5.0),
              ("letter_spacing", "字距", -0.5, 5.0, 0.01, 2, 1, 0.0),
              ("line_spacing", "行距", -0.5, 5.0, 0.01, 2, 1, 0.0),
+             ("word_spacing", "詞距", -0.5, 5.0, 0.01, 2, 1, 0.0),
              ("italic_deg", "斜體角度", 0.0, 45.0, 1.0, 0, 1, 0.0),
+             ("reveal", "逐字顯示 %", 0.0, 100.0, 1.0, 0, 100, 1.0),
+             ("max_chars", "最多字數（0＝不限）", 0.0, 10000.0, 1.0, 0, 1, 0.0),
+             ("max_lines", "最多行數（0＝不限）", 0.0, 1000.0, 1.0, 0, 1, 0.0),
              ("stroke", "邊框粗細 px", 0.0, 100.0, 0.1, 1, 1, 2.0),
              ("stroke_dash_len", "虛線長度 px", 0.0, 200.0, 0.5, 1, 1, 12.0),
              ("stroke_dash_gap", "虛線間隔 px", 0.0, 200.0, 0.5, 1, 1, 8.0),
@@ -174,6 +178,7 @@ BOX_NAMES = (("自動寬度", "auto", "文字框跟著文字長大，不換行")
              ("自動高度", "auto_h", "固定寬度，文字超過就換行，高度跟著文字"),
              ("固定大小", "fixed", "固定寬高：文字在框裡換行，靠上／置中／靠下"))
 STROKE_ALIGN_NAMES = (("內邊框", "inside"), ("中邊框", "center"), ("外邊框", "outside"))
+CASE_NAMES = (("原樣", "none"), ("全部大寫", "upper"), ("全部小寫", "lower"), ("每字首大寫", "title"))      # (textlayout.CASES)
 DASH_NAMES = (("實線", "solid"), ("虛線", "dash"), ("點線", "dot"), ("點劃線", "dashdot"))       # (dashes.STYLES / CAPS)
 CAP_NAMES = (("圓頭", "round"), ("平頭", "butt"))
 BOX_KEYS = ("box_w", "box_h")
@@ -684,6 +689,17 @@ class Inspector(QWidget):
                 lambda i: self._emit_now(self.paramEdited, "text", "stroke_align", stroke_align.itemData(i)))
             self.widgets["stroke_align"] = stroke_align
             form.addRow(tr("外框位置"), self._with_key(stroke_align, "text", "stroke_align"))
+            case = ComboBox()
+            for name, value in CASE_NAMES:
+                case.addItem(tr(name, "inspector"), value)
+            case.activated.connect(lambda i, c=case: self._emit_now(self.paramEdited, "text", "text_case", c.itemData(i)))
+            self.widgets["text_case"] = case
+            form.addRow(tr("大小寫"), self._with_key(case, "text", "text_case"))
+            ell = QCheckBox(tr("啟用"))
+            ell.setToolTip(tr("截斷（最多字數／最多行數）的地方加「…」"))
+            ell.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "ellipsis", bool(on)))
+            self.widgets["ellipsis"] = ell
+            form.addRow(tr("截斷加「…」"), self._with_key(ell, "text", "ellipsis"))
             self._dash_rows = []                     # (shown for a dashed outline only)
             for key, label, names in (("stroke_dash", N_("外框線型"), DASH_NAMES), ("stroke_cap", N_("虛線端點"), CAP_NAMES)):
                 combo = ComboBox()
@@ -2648,7 +2664,7 @@ class Inspector(QWidget):
             self._show_text_color("color",
                                   [curves.value(k["text"].get("color", [1, 1, 1]), t) for k, t in zip(clips, ts)],
                                   clips, ts)
-            for key, default in (("fill", True), ("italic_each", True), ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
+            for key, default in (("fill", True), ("italic_each", True), ("ellipsis", True), ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
                 values = [curves.value(k["text"].get(key, default), t) for k, t in zip(clips, ts)]
                 box = w[key]
                 box.blockSignals(True)
@@ -2668,7 +2684,7 @@ class Inspector(QWidget):
             self._key_state(w[("key", "text", "stroke_align")],
                             [k["text"].get("stroke_align", "inside") for k in clips], clips, ts)
             dashed = False
-            for key in ("stroke_dash", "stroke_cap"):
+            for key in ("stroke_dash", "stroke_cap", "text_case"):
                 got = {curves.value(k["text"].get(key, textlayout.DECOR[key]), t) for k, t in zip(clips, ts)}
                 dashed = dashed or (key == "stroke_dash" and got != {"solid"})
                 self._set_combo(w[key], got.pop() if len(got) == 1 else "--")

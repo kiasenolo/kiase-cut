@@ -596,6 +596,7 @@ def soundpic_of(node, nid, params, t, bound=None):
 TEXT_ALIGNS = (("靠左", "left"), ("置中", "center"), ("靠右", "right"), ("齊頭尾", "justify"))
 TEXT_VALIGNS = (("上", "top"), ("中", "middle"), ("下", "bottom"))
 TEXT_STROKE_ALIGNS = (("內側", "inside"), ("居中", "center"), ("外側", "outside"))
+TEXT_CASES = (("原樣", "none"), ("全部大寫", "upper"), ("全部小寫", "lower"), ("每字首大寫", "title"))
 TEXT_CONTENT = "輸入文字"
 TEXT_SOCKET = "content"                                     # (where a string node is linked into a text node)
 FONT_SOCKET = "font"                                        # (and a font node)
@@ -607,10 +608,16 @@ TEXT_FIELDS = (
     ("fill", "bool", "填色", True, None, None, None),
     ("letter_spacing", "float", "字距", 0.0, -0.5, 5.0, None),
     ("line_spacing", "float", "行距", 0.02, -0.5, 5.0, None),
+    ("word_spacing", "float", "詞距", 0.0, -0.5, 5.0, None),
     ("italic_deg", "float", "斜體角度", 0.0, -89.0, 89.0, None),
     ("italic_each", "bool", "逐行斜", True, None, None, None),
     ("align", "menu", "對齊", TEXT_ALIGNS, None, None, None),
     ("valign", "menu", "垂直對齊", TEXT_VALIGNS, None, None, None),
+    ("text_case", "menu", "大小寫", TEXT_CASES, None, None, "截斷"),
+    ("reveal", "float", "逐字顯示", 1.0, 0.0, 1.0, "截斷"),
+    ("max_chars", "float", "最多字數（0＝不限）", 0.0, 0.0, 10000.0, "截斷"),
+    ("max_lines", "float", "最多行數（0＝不限）", 0.0, 0.0, 1000.0, "截斷"),
+    ("ellipsis", "bool", "截斷加「…」", True, None, None, "截斷"),
     ("stroke_on", "bool", "外框", False, None, None, "外框"),
     ("stroke_color", "color", "外框顏色", [0.0, 0.0, 0.0, 1.0], None, None, "外框"),
     ("stroke", "float", "外框粗細 px", 2.0, 0.0, 100.0, "外框"),
@@ -635,7 +642,7 @@ TEXT_FIELDS = (
     ("bg_pad_r", "float", "背景間隔 右", 12.0, -500.0, 500.0, "背景"),
     ("bg_radius", "float", "背景圓角 px", 0.0, 0.0, 500.0, "背景"),
 )
-TEXT_MENUS = {"align": TEXT_ALIGNS, "valign": TEXT_VALIGNS, "stroke_align": TEXT_STROKE_ALIGNS,
+TEXT_MENUS = {"align": TEXT_ALIGNS, "valign": TEXT_VALIGNS, "stroke_align": TEXT_STROKE_ALIGNS, "text_case": TEXT_CASES,
               "stroke_dash": dashes.STYLES, "stroke_cap": dashes.CAPS}
 TEXT_MENU_DEFAULTS = {"align": "置中"}                      # (the first choice otherwise)
 _text_def = []

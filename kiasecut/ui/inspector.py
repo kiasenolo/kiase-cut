@@ -450,7 +450,7 @@ class SectionLabel(QLabel):
         from PySide6.QtCore import QPointF
         p = QPainter(self)
         if self.separated:
-            p.setPen(QColor(theme.hex("line")))
+            p.setPen(QColor("#888888"))
             p.drawLine(0, 0, self.width(), 0)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)

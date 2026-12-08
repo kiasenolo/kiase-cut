@@ -51,6 +51,7 @@ from .colorpick import pick_color, qcolor, rgba
 from .library import PictureDrop
 from . import ask
 from .mediapick import pick_button
+from .segtabs import SegTabs
 from .gradientbar import GradientEditor
 from .params import PARAM_MIME
 from .speedcurve import SpeedCurveEditor
@@ -1026,25 +1027,9 @@ class Inspector(QWidget):
         want = self.cat_memory.get(self.cat_key_now)
         self.cat = want if want in self.cats else (self.cats[0] if self.cats else None)
         lay.addWidget(form.pages["head"][0])
-        row = QWidget()
-        rl = QHBoxLayout(row)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(2)
-        group = QButtonGroup(row)
-        group.setExclusive(True)
+        row = SegTabs([(k, tr(name)) for k, name in CATEGORIES if k in self.cats], self.cat)
+        row.changed.connect(self.set_category)
         self.cat_tabs = {}
-        for k, name in CATEGORIES:
-            if k not in self.cats:
-                continue
-            b = QPushButton(tr(name))
-            b.setObjectName("sourcebtn")
-            b.setCheckable(True)
-            b.setChecked(k == self.cat)
-            b.setFocusPolicy(Qt.TabFocus | Qt.ClickFocus)
-            b.clicked.connect(lambda _=False, k=k: self.set_category(k))
-            group.addButton(b)
-            self.cat_tabs[k] = b
-            rl.addWidget(b, 1)
         self.cat_row = row
         lay.addWidget(row)
         row.setVisible(len(self.cats) > 1)                # (after it has a parent: a lone widget shown is a window of its own)
@@ -1060,8 +1045,7 @@ class Inspector(QWidget):
         self.cat = cat
         for k in self.cats:
             self.cat_form.pages[k][0].setVisible(k == cat)
-            if k in self.cat_tabs:
-                self.cat_tabs[k].setChecked(k == cat)
+        self.cat_row.set_current(cat)
         if remember:
             self.cat_memory[self.cat_key_now] = cat
 

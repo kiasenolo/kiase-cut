@@ -979,7 +979,14 @@ class MainWindow(QMainWindow):
             tools.addWidget(b)
             self.buttons[key] = b
         tools.addSpacing(16)
-        tools.addWidget(QLabel(tr("播放")))
+        self.time_tools = []                            # what is about time (播放 / 精度 / 時基): a picture (a static compound) has none of it
+
+        def caption(text):
+            lb = QLabel(text)
+            lb.setStyleSheet(theme.sheet("color: @text_muted; padding-right: 6px;"))
+            self.time_tools.append(lb)
+            return lb
+        tools.addWidget(caption(tr("播放")))
         self.play_mode = QComboBox()
         self.play_mode.addItem(tr("停在暫停處"), "stay")
         self.play_mode.addItem(tr("回到開始處"), "return")
@@ -990,7 +997,7 @@ class MainWindow(QMainWindow):
             lambda _i: self.settings().setValue("play_mode", self.play_mode.currentData()))
         tools.addWidget(self.play_mode)
         tools.addSpacing(10)
-        tools.addWidget(QLabel(tr("精度")))
+        tools.addWidget(caption(tr("精度")))
         self.edit_fps_box = QSpinBox()
         self.edit_fps_box.setRange(0, 1000)
         self.edit_fps_box.setSpecialValueText(tr("跟專案"))
@@ -1002,7 +1009,7 @@ class MainWindow(QMainWindow):
         self.edit_fps_box.valueChanged.connect(self.on_edit_fps_box)
         tools.addWidget(self.edit_fps_box)
         tools.addSpacing(10)
-        tools.addWidget(QLabel(tr("時基")))
+        tools.addWidget(caption(tr("時基")))
         self.timebase = timebase_of(None)
         self.timebases = {}                             # 時基 of each timeline / compound (level_key) that has one
         self.tb_key = None                              # whose self.timebase is
@@ -1011,6 +1018,8 @@ class MainWindow(QMainWindow):
                                      "只是顯示，不會吸附。"))
         self.timebase_btn.clicked.connect(self.edit_timebase)
         tools.addWidget(self.timebase_btn)
+        self.time_tools += [self.play_mode, self.edit_fps_box, self.timebase_btn]
+        self.edit_fps_box.setFixedWidth(112)
         tools.addStretch()
         self.snap_btn = tool("magnet", tr("自動吸附（N）：移動、裁切時對齊播放頭和其他片段的邊緣"),
                              lambda: None, checkable=True)
@@ -4966,6 +4975,8 @@ class MainWindow(QMainWindow):
             self.static_btn.setText(static_label(comp))
         for k in ("split",):
             self.buttons[k].setVisible(not static)
+        for w in self.time_tools:                        # (a picture has no time: no 播放, 精度 or 時基 for it)
+            w.setVisible(not static)
         for b in self.transport:                        # nothing to play in one picture (the preview's quality stays: it is drawn too)
             b.setVisible(not static)
         if static and self.player.worker.playing:

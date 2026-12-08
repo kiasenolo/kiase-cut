@@ -110,6 +110,8 @@ def _general(dlg):
     dlg.splash_extra.setSuffix(tr(" 秒"))
     dlg.splash_extra.setValue(init["splash_extra"])
     form.addRow(tr("多欣賞幾秒"), dlg.splash_extra)
+    form.addRow("", _note(tr("Kilo 覺得他做的東西很好看，所以多了這種拿來自肥的設定，很爽。因為 Arch 開 KiaseCut 不知道為什麼特別快。")))
+    form.addRow("", _note(tr("當然，在這段時間裡面，按下任何按鍵或者滑鼠按一下，就會直接把 app 開起來。")))
 
     dlg.inertia_mode = QComboBox()
     dlg.inertia_mode.addItem(tr("全局：全部用同一個值"), False)

@@ -1513,6 +1513,8 @@ TEXTS = {
     "等化器 (EQ)": "Equalizer (EQ)",
     "undo|等化器": "Equalizer",
     "多欣賞幾秒": "Linger on the splash screen (seconds)",
+    "Kilo 覺得他做的東西很好看，所以多了這種拿來自肥的設定，很爽。因為 Arch 開 KiaseCut 不知道為什麼特別快。": "Kilo thinks what he made looks great, hence this setting for admiring it (very satisfying). KiaseCut for some reason starts especially fast on Arch.",
+    "當然，在這段時間裡面，按下任何按鍵或者滑鼠按一下，就會直接把 app 開起來。": "Of course, during this time any key or a click of the mouse opens the app right away.",
     "沒有這個參數": "There is no such parameter",
     "沒有這個聲道選項": "There is no such channel option",
     "channel|正常": "Normal",

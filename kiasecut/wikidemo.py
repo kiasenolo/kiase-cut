@@ -163,7 +163,7 @@ def _t(caption, **over):
     return (caption, over, None)
 
 
-NO_DEMO = ("boolean", "integer", "integer_vector", "menu", "value", "vector", "image_info", "time")      # (a number or a vector is no picture to look at)
+NO_DEMO = ("boolean", "integer", "integer_vector", "menu", "curve", "value", "vector", "image_info", "time")      # (a number or a vector is no picture to look at)
 DEMOS = {
     "blur": {"tiles": [_t("大小 4", radius=4, radius_y=4), _t("大小 12", radius=12, radius_y=12), _t("大小 32", radius=32, radius_y=32)]},
     "motion_blur": {"tiles": [_t("距離 15", amount=15, angle=0), _t("距離 40", amount=40, angle=0), _t("距離 80，角度 30", amount=80, angle=30)]},

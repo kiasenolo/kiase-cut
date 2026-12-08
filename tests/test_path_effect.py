@@ -56,6 +56,17 @@ class PathEffectTests(unittest.TestCase):
         self.assertTrue(ng.is_path_graph(e["graph"]))
         self.assertIn(project.PATH_FILTER, project.PLACE_FILTERS)
 
+    def test_a_direct_effect_changes_the_outline(self):
+        view, _ = build(self.scene)
+        plain, _ = build(self.scene)
+        plain["tracks"][0]["clips"][0]["effects"] = []
+        view["tracks"][0]["clips"][0]["effects"] = [fx.new_effect("nodes:pathfx:wave", "w1")]
+        view["tracks"][0]["clips"][0]["effects"][0]["params"]["wave1.amplitude"] = 60.0
+        a = render.Renderer().render(view, 0, 480, 270)
+        b = render.Renderer().render(plain, 0, 480, 270)
+        orange = lambda c: c.red() > 200 and 100 < c.green() < 200 and c.blue() < 80
+        self.assertNotEqual(count(a, orange), count(b, orange))
+
     def test_it_is_not_a_missing_file(self):
         from kiasecut import relink
         view, _ = build(self.scene)
@@ -188,11 +199,30 @@ class PathEffectUiTests(unittest.TestCase):
         panel._set_category("path")
         self.assertEqual(len(panel.boxes), 1)
         panel._fill_menu()
-        self.assertEqual([a.text() for a in panel.add_btn.menu().actions()], ["路徑效果（用節點編輯器組合）"])
+        names = [a.text() for a in panel.add_btn.menu().actions() if a.text()]
+        self.assertEqual(names[0], "路徑效果（用節點編輯器組合）")
+        self.assertIn("變形", names)
         pic = dict(c, asset=None, effects=[], media={"path": "/none.png", "width": 10, "height": 10})
         panel.show_clips([pic], 0, 30)                          # a picture: one kind, no buttons
         self.assertTrue(panel.cat_bar.isHidden())
         self.assertEqual(panel.category, "visual")
+
+    def test_direct_path_effects_are_in_the_menu_with_their_rows(self):
+        from kiasecut.ui.effects_panel import EffectsPanel
+        c, eff = self.shape_clip()
+        c["effects"] = []
+        panel = EffectsPanel()
+        panel.show_clips([c], 0, 30)
+        panel._set_category("path")
+        panel._fill_menu()
+        subs = {a.text(): a.menu() for a in panel.add_btn.menu().actions() if a.menu()}
+        self.assertIn("外觀與輪廓", subs)
+        self.assertIn("波浪", [a.text() for a in subs["變形"].actions()])
+        c["effects"] = [fx.new_effect("nodes:pathfx:wave", "w1")]
+        panel.show_clips([c], 0, 30)
+        self.assertEqual(len(panel.boxes), 1)
+        self.assertIn(("fx:w1", "wave1.amplitude"), panel.widgets)
+        self.assertEqual(c["effects"][0]["name"], "波浪")
 
     def test_node_editor_shows_it_with_path_nodes_only(self):
         from PySide6.QtCore import QPoint, QPointF

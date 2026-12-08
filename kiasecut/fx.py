@@ -634,6 +634,20 @@ def default_params(d):
 def new_effect(ref, effect_id):
     """A new effect entry for a clip: {id, filter, enabled, params}; an optional "mix" (0 - 1,
     may be keyframed: 混合程度) blends the result with the picture it was given, 1 when absent."""
+    if ref.startswith(PATHFX + ":"):             # a 路徑效果 that is one path node from the start (the 新增效果 menu's: 波浪, 圓角...)
+        from . import nodegraph
+        op = ref.split(":", 2)[2]
+        e = new_effect(PATHFX, effect_id)
+        g = e["graph"]
+        node = {"type": nodegraph.SOURCE, "kind": nodegraph.VECTOR, "op": op}
+        nid = nodegraph.add_node(g, node, 0.0, 0.0, base=op)
+        g["nodes"]["input"]["x"], g["nodes"]["output"]["x"] = -300.0, 300.0
+        g["links"] = []
+        nodegraph.connect(g, "input", nid, nodegraph.vecop_sockets(g["nodes"][nid])[0])
+        nodegraph.connect(g, nid, "output", "src")
+        e["params"].update(nodegraph.default_params(g))
+        e["name"] = dict(nodegraph.VECOPS).get(op, op)
+        return e
     d = get(ref)
     params = default_params(d)
     for p in d.params:

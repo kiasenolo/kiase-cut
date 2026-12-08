@@ -262,6 +262,22 @@ class EffectsPanel(QWidget):
         menu.clear()
         if self.outline and self.category == "path":            # (the path effects: one so far, its nodes are the choices)
             menu.addAction(tr("路徑效果（用節點編輯器組合）"), lambda: self._add(fx.PATHFX)).setToolTip(fx.words(fx.PATHFX_DEF, fx.PATHFX_DEF.description))
+            menu.addSeparator()
+            from .. import nodemenu
+            box = searchbox.install(menu, self._add, tr("搜尋路徑效果…"))
+            direct = [o for o in nodegraph.SINGLE_OPS if o not in ("measure", "iteration", "loop_in", "loop_out", "vertices")]
+            for entry in nodemenu.VECTOR:
+                if not (isinstance(entry, tuple) and entry[0] == "menu"):
+                    continue
+                _kind, label, items = entry
+                sub = menu.addMenu(tr(label))
+                for _k, name, spec in items:
+                    if spec.get("op") in direct:
+                        ref = f"{fx.PATHFX}:{spec['op']}"
+                        short = name.split("（")[0]
+                        sub.addAction(tr(short), lambda _=False, ref=ref: self._add(ref))
+                        box.add(tr(label), tr(short), ref, also=(label, short))
+            searchbox.finish(box)
             return
         box = searchbox.install(menu, self._add, tr("搜尋濾鏡…"))
         if self.vfx_nodes:                                      # (the project's VFX Nodes: a use of one, or a new one)
@@ -415,7 +431,7 @@ class EffectsPanel(QWidget):
         fold.setToolTip(tr("摺疊／展開這個效果的屬性"))
         head.addWidget(fold)
         es = [k["effects"][index] for k in self.clips]           # this effect of each clip
-        on = QCheckBox(fx.words(d, d.name) + (tr("：{name}").format(name=dict(self.vfx_nodes).get(e["vfx"], "")) if e.get("vfx") else ""))
+        on = QCheckBox((tr(e["name"]) if e.get("name") and e["filter"] == fx.PATHFX else fx.words(d, d.name)) + (tr("：{name}").format(name=dict(self.vfx_nodes).get(e["vfx"], "")) if e.get("vfx") else ""))
         set_checks(on, [not x.get("disabled") for x in es])
         on.setToolTip(fx.words(d, d.description) or tr("開／關這個效果"))
         on.clicked.connect(lambda _=False, eid=e["id"]: self._now(self.enabledChosen, eid, on.checkState() == Qt.Checked))
@@ -455,6 +471,7 @@ class EffectsPanel(QWidget):
             open_nodes.setToolTip(tr("在節點編輯器裡接路徑節點，改這個片段的輪廓"))
             open_nodes.clicked.connect(lambda _=False, eid=e["id"]: self.nodesRequested.emit(eid))
             lay.addWidget(open_nodes)
+            self._path_params(lay, e)
             return box
         if e["filter"] == fx.GRAPH:
             open_nodes = QPushButton(tr("開啟節點編輯器"))
@@ -563,6 +580,40 @@ class EffectsPanel(QWidget):
                 lay.addLayout(self._number_row(mgroup, r[0], tr(r[1], "mask"), r[2], r[3], r[4], r[5], r[6]))
         return box
 
+    def _path_params(self, lay, e):
+        """The parameters of the path nodes of a 路徑效果, in their order: one node alone has its rows straight in the effect, more
+        have a folding section each (the nodes' own settings, with the node's name in front of each key)."""
+        import copy
+        graph = e["graph"]
+        nodes = [(n, graph["nodes"][n]) for n in nodegraph.ordered(graph)
+                 if nodegraph.is_vecop(graph["nodes"][n]) and nodegraph.vecop_def(graph["nodes"][n]).params]
+        for nid, node in nodes:
+            rows = []
+            for p in nodegraph.vecop_def(node).params:
+                if p.name == "edits":
+                    continue
+                q = copy.copy(p)
+                q.name = nodegraph.param_key(nid, p.name)
+                q.enable = [(nodegraph.param_key(nid, o), n, v) for o, n, v in p.enable]
+                q.show = []
+                rows.append(q)
+            if len(nodes) == 1:
+                target = lay
+            else:
+                sec, target = self._panel(e["id"], f"{nid}", False, tr("{name}（{id}）").format(name=nodegraph.shown_title(node), id=nid))
+                lay.addWidget(sec)
+            for q in rows:
+                row = QWidget()
+                rl = QVBoxLayout(row)
+                rl.setContentsMargins(0, 0, 0, 0)
+                rl.addLayout(self._param_row("fx:" + e["id"], q, lambda text: tr(text), masks=False))
+                if q.enable:
+                    row.setToolTip(tr("這個選項現在用不上（看其他選項的設定）"))
+                    row.setGraphicsEffect(QGraphicsOpacityEffect(row))
+                    row.graphicsEffect().setOpacity(1.0)
+                    self.param_rows[(e["id"], q.name)] = row
+                target.addWidget(row)
+
     def _panel(self, eid, name, closed, shown=None):
         """A folding section of an effect's form (@panel): (the section, the layout its rows go
         in) - its title with an arrow; open or shut is remembered while the program runs."""
@@ -669,12 +720,12 @@ class EffectsPanel(QWidget):
         self.widgets[("key", group, key)] = b
         return b
 
-    def _param_row(self, group, p, say=str):
+    def _param_row(self, group, p, say=str, masks=True):
         """say: how the filter's words (the label and choices of p) are shown (fx.words)."""
         if p.type in ("float", "int"):
             dec = 0 if p.type == "int" else 2 if (p.hi - p.lo) <= 100 else 1
             row = self._number_row(group, p.name, say(p.label), p.lo, p.hi, step_for(p), dec, 1)
-            if p.type == "float" and group.startswith("fx:"):     # 使用遮罩: the number times a picture's brightness
+            if p.type == "float" and group.startswith("fx:") and masks:     # 使用遮罩: the number times a picture's brightness
                 b = QPushButton(tr("使用遮罩"))
                 b.setCheckable(True)
                 b.setToolTip(tr("用圖片／影片／複合片段的明度決定這個數字：每個位置是 數字 × 明度"

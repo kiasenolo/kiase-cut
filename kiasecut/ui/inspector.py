@@ -75,6 +75,12 @@ PARAMS = {
              ("line_spacing", "行距", -0.5, 5.0, 0.01, 2, 1, 0.0),
              ("word_spacing", "詞距", -0.5, 5.0, 0.01, 2, 1, 0.0),
              ("italic_deg", "斜體角度", 0.0, 45.0, 1.0, 0, 1, 0.0),
+             ("baseline", "基線位移 px", -500.0, 500.0, 0.5, 1, 1, 0.0),
+             ("scale_h", "字寬 %", 1.0, 1000.0, 1.0, 0, 100, 1.0),
+             ("scale_v", "字高 %", 0.0, 1000.0, 1.0, 0, 100, 1.0),
+             ("indent", "首行縮排 px", -500.0, 2000.0, 1.0, 0, 1, 0.0),
+             ("space_before", "段前間距 px", 0.0, 1000.0, 1.0, 0, 1, 0.0),
+             ("space_after", "段後間距 px", 0.0, 1000.0, 1.0, 0, 1, 0.0),
              ("reveal", "逐字顯示 %", 0.0, 100.0, 1.0, 0, 100, 1.0),
              ("max_chars", "最多字數（0＝不限）", 0.0, 10000.0, 1.0, 0, 1, 0.0),
              ("max_lines", "最多行數（0＝不限）", 0.0, 1000.0, 1.0, 0, 1, 0.0),
@@ -167,6 +173,7 @@ HARD = {("text", "size"): (0.0, None), ("text", "italic_deg"): (-89.0, 89.0),
         ("text", "stroke"): (0.0, None),
         ("text", "stroke_dash_len"): (0.0, None), ("text", "stroke_dash_gap"): (0.0, None),
         ("text", "stroke_dash_offset"): (None, None),
+        ("text", "scale_h"): (0.01, None), ("text", "scale_v"): (0.0, None), ("text", "space_before"): (0.0, None), ("text", "space_after"): (0.0, None),
         ("text", "box_w"): (0.0, None), ("text", "box_h"): (0.0, None),
         ("transform", "scale"): (0.0, None), ("transform", "scale_y"): (0.0, None),
         ("transform", "opacity"): (0.0, 1.0), ("transform", "shadow_opacity"): (0.0, 1.0), ("transform", "shadow_blur"): (0.0, None), ("transform", "shadow_spread"): (0.0, 64.0),
@@ -192,6 +199,13 @@ BOX_NAMES = (("自動寬度", "auto", "文字框跟著文字長大，不換行")
              ("自動高度", "auto_h", "固定寬度，文字超過就換行，高度跟著文字"),
              ("固定大小", "fixed", "固定寬高：文字在框裡換行，靠上／置中／靠下"))
 STROKE_ALIGN_NAMES = (("內邊框", "inside"), ("中邊框", "center"), ("外邊框", "outside"))
+SCRIPT_NAMES = (("一般", "none"), ("上標", "super"), ("下標", "sub"))
+# the check boxes of a text (key, label, what it does): after 逐行斜 / 大小寫 in the panel
+TEXT_SWITCHES = (("small_caps", N_("小型大寫"), N_("小寫字變成較小的大寫字")),
+                 ("underline", N_("底線"), N_("每個字下面一條線，顏色同字")),
+                 ("strike", N_("刪除線"), N_("每個字中間一條線，顏色同字")),
+                 ("stroke_below", N_("外框在填色下面"), N_("外框畫在填色後面（預設在前面）")),
+                 ("autofit", N_("自動縮字"), N_("文字超出固定寬高的文字框時，自動縮小字號到放得下")))
 CASE_NAMES = (("原樣", "none"), ("全部大寫", "upper"), ("全部小寫", "lower"), ("每字首大寫", "title"))      # (textlayout.CASES)
 DASH_NAMES = (("實線", "solid"), ("虛線", "dash"), ("點線", "dot"), ("點劃線", "dashdot"))       # (dashes.STYLES / CAPS)
 CAP_NAMES = (("圓頭", "round"), ("平頭", "butt"))
@@ -709,6 +723,18 @@ class Inspector(QWidget):
             case.activated.connect(lambda i, c=case: self._emit_now(self.paramEdited, "text", "text_case", c.itemData(i)))
             self.widgets["text_case"] = case
             form.addRow(tr("大小寫"), self._with_key(case, "text", "text_case"))
+            script = ComboBox()
+            for name, value in SCRIPT_NAMES:
+                script.addItem(tr(name, "inspector"), value)
+            script.activated.connect(lambda i, c=script: self._emit_now(self.paramEdited, "text", "script", c.itemData(i)))
+            self.widgets["script"] = script
+            form.addRow(tr("上下標"), self._with_key(script, "text", "script"))
+            for key, label, tip in TEXT_SWITCHES:
+                box = QCheckBox(tr("啟用"))
+                box.setToolTip(tr(tip))
+                box.clicked.connect(lambda on, key=key: self._emit_now(self.paramEdited, "text", key, bool(on)))
+                self.widgets[key] = box
+                form.addRow(tr(label), self._with_key(box, "text", key))
             ell = QCheckBox(tr("啟用"))
             ell.setToolTip(tr("截斷（最多字數／最多行數）的地方加「…」"))
             ell.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "ellipsis", bool(on)))
@@ -2707,7 +2733,7 @@ class Inspector(QWidget):
             self._show_text_color("color",
                                   [curves.value(k["text"].get("color", [1, 1, 1]), t) for k, t in zip(clips, ts)],
                                   clips, ts)
-            for key, default in (("fill", True), ("italic_each", True), ("ellipsis", True), *[(textanim.key(n, f), False) for n in range(1, textanim.SLOTS + 1) for f in ("on", "random")], ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
+            for key, default in (("fill", True), ("italic_each", True), ("ellipsis", True), *[(k, False) for k, _l, _t in TEXT_SWITCHES], *[(textanim.key(n, f), False) for n in range(1, textanim.SLOTS + 1) for f in ("on", "random")], ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
                 values = [curves.value(k["text"].get(key, default), t) for k, t in zip(clips, ts)]
                 box = w[key]
                 box.blockSignals(True)
@@ -2727,7 +2753,7 @@ class Inspector(QWidget):
             self._key_state(w[("key", "text", "stroke_align")],
                             [k["text"].get("stroke_align", "inside") for k in clips], clips, ts)
             dashed = False
-            for key in ("stroke_dash", "stroke_cap", "text_case", *textanim.CHOICE_KEYS):
+            for key in ("stroke_dash", "stroke_cap", "text_case", "script", *textanim.CHOICE_KEYS):
                 got = {curves.value(k["text"].get(key, textlayout.DECOR[key]), t) for k, t in zip(clips, ts)}
                 dashed = dashed or (key == "stroke_dash" and got != {"solid"})
                 self._set_combo(w[key], got.pop() if len(got) == 1 else "--")

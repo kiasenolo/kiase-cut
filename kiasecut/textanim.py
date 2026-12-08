@@ -124,13 +124,17 @@ def _units(lines, based):
     return out, (len(lines) if based == "line" else n)
 
 
+def neutral():
+    return {"dx": 0.0, "dy": 0.0, "scale": 1.0, "sx": 1.0, "sy": 1.0, "rot": 0.0, "alpha": 1.0, "track": 0.0, "blur": 0.0}
+
+
 def states(spec, lines):
     """[[state or None for each glyph] for each line]: what the animators do to every letter, as
     {"dx", "dy", "scale", "rot", "alpha", "track", "blur"} (px at canvas scale 1, em, degrees); None where nothing."""
     anims = active(spec)
     if not anims:
         return None
-    out = [[{"dx": 0.0, "dy": 0.0, "scale": 1.0, "rot": 0.0, "alpha": 1.0, "track": 0.0, "blur": 0.0} for _ in g] for g, _w in lines]
+    out = [[neutral() for _ in g] for g, _w in lines]
     for _s, a in anims:
         units, n = _units(lines, a["based"])
         if n <= 0:

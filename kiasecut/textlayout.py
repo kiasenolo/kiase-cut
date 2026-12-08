@@ -45,9 +45,13 @@ DECOR = {"shadow_on": False, "shadow_color": [0.0, 0.0, 0.0, 0.6], "shadow_x": 4
          "bg_pad_l": 12.0, "bg_pad_r": 12.0, "bg_pad_t": 12.0, "bg_pad_b": 12.0,
          "stroke_dash": "solid", "stroke_dash_len": 12.0, "stroke_dash_gap": 8.0, "stroke_dash_offset": 0.0,     # (虛線邊框, dashes.py)
          "stroke_cap": "round",
+         "baseline": 0.0, "scale_h": 1.0, "scale_v": 1.0, "small_caps": False, "script": "none",      # 字元排版
+         "indent": 0.0, "space_before": 0.0, "space_after": 0.0,                                      # 段落
+         "underline": False, "strike": False, "stroke_below": False, "autofit": False,                # 線條與裝飾, 自動縮字
          "text_case": "none", "word_spacing": 0.0, "reveal": 1.0, "max_chars": 0.0, "max_lines": 0.0, "ellipsis": True}   # (文字專屬: 大小寫, 詞距, 逐字顯示, 截斷)
 DECOR.update(textanim.DEFAULTS)                  # (文字動畫器: an1_start ... an3_blur, textanim.py)
 CASES = ("none", "upper", "lower", "title")
+SCRIPTS = ("none", "super", "sub")        # (上標 / 下標: smaller, raised or lowered)
 PADS = ("l", "r", "t", "b")                      # the background's padding, side by side (bg_pad: every side, older files)
 FALLBACK_FONTS = [
     r"C:\Windows\Fonts\GenSekiGothic2-M.ttc", r"C:\Windows\Fonts\msjh.ttc",
@@ -203,7 +207,43 @@ def shown_text(spec):
 
 
 def _layout(spec, scale, canvas_h):
+    """_layout_at, with 自動縮字 (autofit): the size made smaller until the text fits its (fixed) 文字框."""
+    lay = _layout_at(spec, scale, canvas_h)
+    if not spec.get("autofit") or spec.get("editing") or not (spec.get("box_w") and spec.get("box_h")):
+        return lay
+    px = canvas_h / 1080 * scale
+    fix_w, fix_h = spec["box_w"] * px, spec["box_h"] * px
+
+    def fits(l):
+        return l["content_w"] <= fix_w + 0.5 and l["content_h"] <= fix_h + 0.5
+
+    if fits(lay):
+        return lay
+    lo, hi, best = 0.05, 1.0, None
+    for _ in range(9):
+        mid = (lo + hi) / 2
+        got = _layout_at(_shrunk(spec, mid), scale, canvas_h)
+        if fits(got):
+            lo, best = mid, got
+        else:
+            hi = mid
+    return best or _layout_at(_shrunk(spec, lo), scale, canvas_h)
+
+
+def _shrunk(spec, k):
+    out = dict(spec, size=spec.get("size", 5.0) * k)
+    if spec.get("styles"):
+        out["styles"] = [dict(st, **({"size": st["size"] * k} if "size" in st else {})) for st in spec["styles"]]
+    return out
+
+
+def _layout_at(spec, scale, canvas_h):
     text = shown_text(spec)
+    editing = bool(spec.get("editing"))
+    sx_h = max(float(spec.get("scale_h", 1.0) or 0.0), 0.01)
+    sx_v = float(spec.get("scale_v", 1.0) or 0.0)
+    script = spec.get("script", "none") if not editing else "none"
+    small = bool(spec.get("small_caps")) and not editing
     ws = spec.get("word_spacing", 0.0) or 0.0
     unit = PX_PER_FONT_UNIT * canvas_h / 1080 * scale
     base_em = spec.get("size", 5.0) * unit
@@ -214,6 +254,9 @@ def _layout(spec, scale, canvas_h):
     fix_w = max(0.0, spec.get("box_w") or 0.0) * px
     fix_h = max(0.0, spec.get("box_h") or 0.0) * px
     limit = fix_w + 0.01 * base_em                # (a width measured from the text fits it again)
+    indent = float(spec.get("indent") or 0.0) * px
+    before, after = max(0.0, float(spec.get("space_before") or 0.0)) * px, max(0.0, float(spec.get("space_after") or 0.0)) * px
+    para = [True]                                  # (does line n begin a paragraph - a "\n" - or wrap from the one before)
 
     def rebase(glyphs):
         x0 = glyphs[0][0] if glyphs else 0.0
@@ -227,16 +270,22 @@ def _layout(spec, scale, canvas_h):
         if ch == "\n":
             lines.append(cur)
             cur = []
+            para.append(True)
             continue
         st = _style_at(spec, i)
         em = st.get("size", spec.get("size", 5.0)) * unit
+        if script != "none":
+            em *= 0.58
+        if small and ch.islower() and len(ch.upper()) == 1:
+            ch, em = ch.upper(), em * 0.8
         f = with_fallback(font(st.get("font_path") or path, em), ch, em)
         col = st.get("color") or spec.get("color") or [1, 1, 1]
         rgba = tuple(int(round(v * 255)) for v in col[:3]) + (255,)
         # unhinted advance: small sizes round each glyph and drift across a long line
-        adv = font(face_name(f), 1000).getlength(ch) / 1000 * em
+        adv = font(face_name(f), 1000).getlength(ch) / 1000 * em * sx_h
         x = width(cur) + (ls + (ws if cur[-1][1] == " " else 0.0)) * base_em if cur else 0.0
-        if fix_w and cur and x + adv > limit:      # 文字框: wrap
+        if fix_w and cur and x + adv > limit - (indent if para[len(lines)] else 0.0):      # 文字框: wrap
+            para.append(False)
             if ch.isspace():
                 lines.append(cur)
                 cur = []
@@ -253,7 +302,7 @@ def _layout(spec, scale, canvas_h):
     lines.append(cur)
     cap = int(spec.get("max_lines") or 0)
     if 0 < cap < len(lines) and not spec.get("editing"):             # 最多行數: the rest is cut, the last line ends in …
-        lines = lines[:cap]
+        lines, para = lines[:cap], para[:cap]
         last = lines[-1]
         while last and last[-1][1].isspace():
             last.pop()
@@ -272,6 +321,8 @@ def _layout(spec, scale, canvas_h):
                 if acc:
                     g[i] = (g[i][0] + acc,) + g[i][1:]
                 acc += st["track"] * base_em
+    if indent:                                  # 首行縮排
+        lines = [[(g[0] + indent,) + g[1:] for g in line] if para[li] else line for li, line in enumerate(lines)]
     lines = [(g, width(g)) for g in lines]
 
     # PIL rounds metrics up to whole pixels; use exact ratios
@@ -287,11 +338,21 @@ def _layout(spec, scale, canvas_h):
 
     ext_top = max(0.0, ink(lines[0][0], True) - asc)
     ext_bot = max(0.0, ink(lines[-1][0], False) - desc)
-    content_h = ext_top + line_h + step * (len(lines) - 1) + ext_bot
+    lead, gap = [], 0.0                          # (段前 / 段後: how far down line n starts, from the first)
+    for li in range(len(lines)):
+        gap += (after if li and para[li] and para[li - 1] is not None else 0.0) + (before if li and para[li] else 0.0)
+        lead.append(li * step + gap)
+    content_h = ext_top + line_h + lead[-1] + ext_bot
     fw, fh = fix_w or content_w, fix_h or content_h
     # where the text's top is, from the frame's centre (垂直對齊)
     ct = {"middle": -content_h / 2, "bottom": fh / 2 - content_h}.get(spec.get("valign"), -fh / 2)
-    return dict(lines=lines, gstate=gstate, base_em=base_em, px=px, asc=asc, desc=desc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
+    if (sx_h != 1.0 or sx_v != 1.0 or script != "none" or spec.get("baseline")) and not editing:
+        shift = float(spec.get("baseline") or 0.0) + {"super": 0.38, "sub": -0.12}.get(script, 0.0) * base_em / px     # (shift: up is positive, dy: down)
+        gstate = gstate or [[textanim.neutral() for _ in g] for g, _w in lines]
+        for row in gstate:
+            for st in row:
+                st["sx"], st["sy"], st["dy"] = st["sx"] * sx_h, st["sy"] * sx_v, st["dy"] - shift
+    return dict(lines=lines, gstate=gstate, content_w=content_w, content_h=content_h, lead=lead, base_em=base_em, px=px, asc=asc, desc=desc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
                 half_w=max(fw / 2, content_w - fw / 2), half_h=max(fh / 2, -ct, ct + content_h))
 
 
@@ -315,7 +376,7 @@ def line_slant(spec, lay, li):
     line's own middle (italic_each, 逐行斜; on unless turned off)."""
     if not spec.get("italic_each", True):
         return 0.0
-    middle = lay["ct"] + lay["ext_top"] + li * lay["step"] + (lay["asc"] + lay["desc"]) / 2
+    middle = lay["ct"] + lay["ext_top"] + lay["lead"][li] + (lay["asc"] + lay["desc"]) / 2
     return slant_of(spec) * middle
 
 
@@ -363,7 +424,7 @@ def _stops(spec, lay, geo):
         else:
             ox, spread = _line_x(align, lines, li, lay["fw"])
             ox += line_slant(spec, lay, li)
-            top = lay["ct"] + lay["ext_top"] + li * lay["step"]
+            top = lay["ct"] + lay["ext_top"] + lay["lead"][li]
             xs = [ox + g[0] + j * spread for j, g in enumerate(glyphs)] + [ox + lw + max(n - 1, 0) * spread]
             stops = [(i, (x, top), (x, top + asc + desc)) for i, x in zip(index, xs)]
         out.append(stops)
@@ -528,7 +589,7 @@ def _path_run(spec, lay, geo, li):
 def _path_down(spec, lay, li):
     """px line li's baseline is off the path, down the way the glyphs stand (off the line's right)."""
     side = {"middle": (lay["asc"] - lay["desc"]) / 2, "below": lay["asc"]}.get(_on(spec, "path_side"), 0.0)
-    return li * lay["step"] + side - float(_on(spec, "path_shift") or 0.0) * lay["px"]
+    return lay["lead"][li] + side - float(_on(spec, "path_shift") or 0.0) * lay["px"]
 
 
 def _past_ends(spec, lay, geo):
@@ -589,17 +650,19 @@ def _draw_animated(im, glyph_mask, at, ch, f, rgba, st, px, lay, adv):
     """One letter changed by the animators (textanim.states): drawn on a tile of its own, scaled, turned and blurred about
     the middle of its line, then put on im (and its shape on the outline's mask)."""
     asc, desc = lay["asc"], lay["desc"]
-    T = int(math.ceil(2 * (f.size + adv))) + 8
+    sx, sy = st["sx"], st["sy"]
+    T = int(math.ceil(2 * (f.size + adv / max(sx, 0.01)))) + 8
     half = (asc - desc) / 2
+    adv_t = adv / max(sx, 0.01)                      # (the tile has the letter at its own width: 字寬 stretches it after)
     cx, cy = at[0] + adv / 2 + st["dx"] * px, at[1] - half + st["dy"] * px     # (where the middle of the letter goes)
     for target, fill in ((im, rgba), (glyph_mask, 255)):
         if target is None:
             continue
         tile = Image.new(target.mode, (T, T), (0, 0, 0, 0) if target.mode == "RGBA" else 0)
-        ImageDraw.Draw(tile).text((T / 2 - adv / 2, T / 2 + half), ch, font=f, fill=fill, anchor="ls")
-        if st["scale"] != 1.0:
-            n = max(1, int(round(T * max(st["scale"], 0.0))))
-            tile = tile.resize((n, n), Image.BICUBIC)
+        ImageDraw.Draw(tile).text((T / 2 - adv_t / 2, T / 2 + half), ch, font=f, fill=fill, anchor="ls")
+        k = max(st["scale"], 0.0)
+        if k != 1.0 or sx != 1.0 or sy != 1.0:
+            tile = tile.resize((max(1, int(round(T * k * sx))), max(1, int(round(T * k * sy)))), Image.BICUBIC)
         if st["rot"]:
             tile = tile.rotate(-st["rot"], resample=Image.BICUBIC)
         if st["blur"] > 0:
@@ -930,16 +993,32 @@ def render(spec, scale, canvas_h=1080):
     for li, (glyphs, lw) in enumerate([] if geo else lines):
         ox, spread = _line_x(align, lines, li, fw)
         ox += W / 2 + moved[li]
-        top = H / 2 + lay["ct"] + lay["ext_top"] + li * lay["step"]
+        top = H / 2 + lay["ct"] + lay["ext_top"] + lay["lead"][li]
         for gi, (gx, ch, f, rgba, _adv) in enumerate(glyphs):
             at = (ox + gx + gi * spread, top + lay["asc"])
             st = lay["gstate"][li][gi] if lay["gstate"] else None
-            if st and (st["dx"] or st["dy"] or st["scale"] != 1.0 or st["rot"] or st["alpha"] != 1.0 or st["blur"]):
+            if st and (st["dx"] or st["dy"] or st["scale"] != 1.0 or st["sx"] != 1.0 or st["sy"] != 1.0 or st["rot"]
+                       or st["alpha"] != 1.0 or st["blur"]):
                 _draw_animated(im, glyph_mask, at, ch, f, rgba if fill_on else (0, 0, 0, 0), st, px, lay, _adv)
                 continue
             dr.text(at, ch, font=f, fill=rgba if fill_on else (0, 0, 0, 0), anchor="ls")
             if mask_draw:
                 mask_draw.text(at, ch, font=f, fill=255, anchor="ls")
+    if (spec.get("underline") or spec.get("strike")) and not geo and fill_on:      # 底線 / 刪除線: a bar under / through every letter's width
+        for li, (glyphs, lw) in enumerate(lines):
+            ox, spread = _line_x(align, lines, li, fw)
+            ox += W / 2 + moved[li]
+            base = H / 2 + lay["ct"] + lay["ext_top"] + lay["lead"][li] + lay["asc"]
+            for gi, (gx, ch, f, rgba, adv) in enumerate(glyphs):
+                x0 = ox + gx + gi * spread
+                x1 = x0 + adv + (lay["base_em"] * spec.get("letter_spacing", 0.0) if gi < len(glyphs) - 1 else 0.0) + (spread if gi < len(glyphs) - 1 else 0.0)
+                thick = max(1.0, f.size * 0.055)
+                if spec.get("underline"):
+                    y = base + f.size * 0.1
+                    dr.rectangle((x0, y, x1, y + thick), fill=rgba)
+                if spec.get("strike"):
+                    y = base - f.size * 0.3
+                    dr.rectangle((x0, y - thick / 2, x1, y + thick / 2), fill=rgba)
     if geo:
         _draw_on_path(spec, lay, geo, im, glyph_mask, fill_on, W, H)
     if glyph_mask:
@@ -955,7 +1034,7 @@ def render(spec, scale, canvas_h=1080):
         stroke_color = tuple(int(round(v * 255)) for v in (spec.get("stroke_color") or [0, 0, 0])[:3]) + (255,)
         stroke_layer = Image.new("RGBA", im.size, stroke_color)
         stroke_layer.putalpha(Image.fromarray(outline, "L"))
-        im = Image.alpha_composite(im, stroke_layer)             # (the outline over the fill: inside and centre show)
+        im = Image.alpha_composite(stroke_layer, im) if spec.get("stroke_below") else Image.alpha_composite(im, stroke_layer)             # (the outline over the fill: inside and centre show)
     if spec.get("editing"):                                      # (before the slant and the shadow: they are on these too)
         im = _draw_editing(spec, lay, geo, im, W, H)
     if shear:

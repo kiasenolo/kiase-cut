@@ -59,7 +59,7 @@ def text_thumbnail(key):
         for x in range(0, w, 6):
             if (x // 6 + y // 6) % 2:
                 p.fillRect(x, y, 6, 6, QColor("#38383d"))
-    spec = {"content": tr("文字"), "font_path": None, "size": 5.0, **(textpresets.fields(textpresets.ident(key)) or {})}
+    spec = {"content": tr("文字"), "font_path": None, "size": 5.0, **(textpresets.fields(textpresets.ident(key), still=True) or {})}
     spec.pop("font_path")
     pic = QImage(ImageQt(textlayout.render(spec, 0.45))).convertToFormat(QImage.Format_ARGB32_Premultiplied)
     pic = pic.scaled(w - 6, h - 6, Qt.KeepAspectRatio, Qt.SmoothTransformation)

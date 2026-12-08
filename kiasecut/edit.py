@@ -790,7 +790,7 @@ TEXT_FIELDS = ("content", "font_path", "size", "color", "fill", "stroke_on", "st
 TEXT_ALIGNS = ("left", "center", "right", "justify")      # 對齊 (justify: 齊頭尾)
 TEXT_VALIGNS = ("top", "middle", "bottom")               # 垂直對齊 in a 文字框
 TEXT_STROKE_ALIGNS = ("inside", "center", "outside")
-TEXT_DASH_CHOICES = {"stroke_dash": ("solid", "dash", "dot", "dashdot"), "stroke_cap": ("round", "butt"), "text_case": textlayout.CASES, **textanim.CHOICE_KEYS}
+TEXT_DASH_CHOICES = {"stroke_dash": ("solid", "dash", "dot", "dashdot"), "stroke_cap": ("round", "butt"), "text_case": textlayout.CASES, "script": textlayout.SCRIPTS, **textanim.CHOICE_KEYS}
 TEXT_BOX_MODES = ("auto", "auto_h", "fixed")             # 自動寬度 / 自動高度 / 固定大小 (Lunacy's)
 TRANSFORM_FIELDS = ("x", "y", "scale", "scale_y", "rotation", "opacity", "pivot_x", "pivot_y",
                     "anchor_x", "anchor_y", "path_progress", "path_shift", "z", "rot_x", "rot_y") + project.CORNERS   # (pivot: 中心點, anchor: 錨點; 圓角)
@@ -1093,7 +1093,7 @@ BLEND_MODES = ("normal", "multiply", "screen", "overlay", "darken", "lighten", "
                "hard_light", "soft_light", "difference", "exclusion", "add", "pass_through")
 DISCRETE_DEFAULTS = {"font_path": project.DEFAULT_FONT, "kind": "rectangle", "invert": False, "blend": "normal",
                      "align": "center", "valign": "top", "fill": True, "stroke_on": False, "italic_each": True,
-                     "stroke_align": "inside", "text_case": "none", "ellipsis": True, **{k: v for k, v in textanim.DEFAULTS.items() if isinstance(v, (str, bool))}, "stroke_dash": "solid", "stroke_cap": "round", "shadow_on": False, "bg_on": False, "path_loop": False,
+                     "stroke_align": "inside", "text_case": "none", "script": "none", "ellipsis": True, "small_caps": False, "underline": False, "strike": False, "stroke_below": False, "autofit": False, **{k: v for k, v in textanim.DEFAULTS.items() if isinstance(v, (str, bool))}, "stroke_dash": "solid", "stroke_cap": "round", "shadow_on": False, "bg_on": False, "path_loop": False,
                      **{k: v for k, v in textlayout.PATH.items() if isinstance(v, (str, bool))}}
 KEY_TOL_US = 1_000_000 // 120      # half a 60 fps frame
 

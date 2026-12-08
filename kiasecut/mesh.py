@@ -212,7 +212,7 @@ def text_letters(spec, canvas_h):
         left = -fw / 2.0
         ox = {"left": left, "justify": left, "right": left + fw - lw}.get(align, -lw / 2.0)
         spread = (fw - lw) / (len(glyphs) - 1) if align == "justify" and li < len(lines) - 1 and len(glyphs) > 1 else 0.0
-        baseline = lay["ct"] + lay["ext_top"] + li * lay["step"] + lay["asc"]
+        baseline = lay["ct"] + lay["ext_top"] + lay["lead"][li] + lay["asc"]
         for gi, (gx, ch, f, rgba, _adv) in enumerate(glyphs):
             if ch.isspace() or not isinstance(f.path, str):
                 continue

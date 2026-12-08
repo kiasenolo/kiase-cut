@@ -9000,7 +9000,7 @@ class MainWindow(QMainWindow):
         found = []                                         # [(kind, what set_effect_source_media takes)]
         for ident in ids:
             if ident.startswith(textpresets.PREFIX):           # a text preset (內建素材 > 文字): a text node set the same way
-                style = textpresets.fields(ident)
+                style = textpresets.fields(ident, still=True)
                 if style is not None:
                     found.append(("text", style))
                 continue

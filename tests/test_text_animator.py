@@ -53,5 +53,21 @@ class AnimatorTests(unittest.TestCase):
         edit.set_param(p, cid, "text", "an1_start", 0.0, 0)
 
 
+class PresetTests(unittest.TestCase):
+    def test_animated_presets_move_and_stills_are_plain_numbers(self):
+        from kiasecut import textpresets, textvars
+        for key in ("typewriter", "fade_up", "pop_in", "blur_in", "random_in", "spread_in", "wave", "bounce"):
+            ident = textpresets.ident(key)
+            still = textpresets.fields(ident, still=True)
+            self.assertTrue(all(not isinstance(v, dict) for v in still.values()), key)
+            live = textpresets.fields(ident)
+            fields = textlayout.ANIM_FIELDS + tuple(textlayout.DECOR)
+            a = textlayout.render(textvars.spec_at(dict(live, content="Hello", size=6.0), 0, fields), 1.0)
+            b = textlayout.render(textvars.spec_at(dict(live, content="Hello", size=6.0), 2_000_000, fields), 1.0)
+            self.assertTrue(a.getbbox() is None or b.getbbox() is not None, key)
+        a = textvars.spec_at(dict(textpresets.fields("text:typewriter"), content="Hello"), 0, textlayout.ANIM_FIELDS + tuple(textlayout.DECOR))
+        self.assertEqual(textlayout.shown_text(a), "")
+
+
 if __name__ == "__main__":
     unittest.main()

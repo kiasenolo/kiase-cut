@@ -597,6 +597,7 @@ TEXT_ALIGNS = (("靠左", "left"), ("置中", "center"), ("靠右", "right"), ("
 TEXT_VALIGNS = (("上", "top"), ("中", "middle"), ("下", "bottom"))
 TEXT_STROKE_ALIGNS = (("內側", "inside"), ("居中", "center"), ("外側", "outside"))
 TEXT_CASES = (("原樣", "none"), ("全部大寫", "upper"), ("全部小寫", "lower"), ("每字首大寫", "title"))
+TEXT_SCRIPTS = (("一般", "none"), ("上標", "super"), ("下標", "sub"))
 TEXT_CONTENT = "輸入文字"
 TEXT_SOCKET = "content"                                     # (where a string node is linked into a text node)
 FONT_SOCKET = "font"                                        # (and a font node)
@@ -618,6 +619,18 @@ TEXT_FIELDS = (
     ("max_chars", "float", "最多字數（0＝不限）", 0.0, 0.0, 10000.0, "截斷"),
     ("max_lines", "float", "最多行數（0＝不限）", 0.0, 0.0, 1000.0, "截斷"),
     ("ellipsis", "bool", "截斷加「…」", True, None, None, "截斷"),
+    ("baseline", "float", "基線位移 px", 0.0, -500.0, 500.0, "字元排版"),
+    ("scale_h", "float", "字寬", 1.0, 0.01, 10.0, "字元排版"),
+    ("scale_v", "float", "字高", 1.0, 0.0, 10.0, "字元排版"),
+    ("small_caps", "bool", "小型大寫", False, None, None, "字元排版"),
+    ("script", "menu", "上下標", TEXT_SCRIPTS, None, None, "字元排版"),
+    ("indent", "float", "首行縮排 px", 0.0, -500.0, 2000.0, "段落"),
+    ("space_before", "float", "段前間距 px", 0.0, 0.0, 1000.0, "段落"),
+    ("space_after", "float", "段後間距 px", 0.0, 0.0, 1000.0, "段落"),
+    ("underline", "bool", "底線", False, None, None, "線條"),
+    ("strike", "bool", "刪除線", False, None, None, "線條"),
+    ("stroke_below", "bool", "外框在填色下面", False, None, None, "外框"),
+    ("autofit", "bool", "自動縮字", False, None, None, "文字框"),
     ("stroke_on", "bool", "外框", False, None, None, "外框"),
     ("stroke_color", "color", "外框顏色", [0.0, 0.0, 0.0, 1.0], None, None, "外框"),
     ("stroke", "float", "外框粗細 px", 2.0, 0.0, 100.0, "外框"),
@@ -654,7 +667,7 @@ _ANIM = (("on", "bool", "啟用", False, None, None), ("based", "menu", "範圍�
          ("rotation", "float", "字的旋轉 °", 0.0, -3600.0, 3600.0), ("opacity", "float", "字的不透明度", 1.0, 0.0, 1.0),
          ("tracking", "float", "字的字距", 0.0, -2.0, 5.0), ("blur", "float", "字的模糊 px", 0.0, 0.0, 200.0))
 TEXT_FIELDS += tuple((f"an{n}_{a[0]}",) + a[1:] + (f"動畫器 {n}",) for n in range(1, 4) for a in _ANIM)
-TEXT_MENUS = {"align": TEXT_ALIGNS, "valign": TEXT_VALIGNS, "stroke_align": TEXT_STROKE_ALIGNS, "text_case": TEXT_CASES,
+TEXT_MENUS = {"align": TEXT_ALIGNS, "valign": TEXT_VALIGNS, "stroke_align": TEXT_STROKE_ALIGNS, "text_case": TEXT_CASES, "script": TEXT_SCRIPTS,
               "stroke_dash": dashes.STYLES, "stroke_cap": dashes.CAPS,
               **{f"an{n}_{k}": v for n in range(1, 4) for k, v in (("based", TEXT_BASED), ("shape", TEXT_SHAPES))}}
 TEXT_MENU_DEFAULTS = {"align": "置中"}                      # (the first choice otherwise)

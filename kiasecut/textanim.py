@@ -7,7 +7,7 @@ defaults in FIELDS.  Ranges are fractions of the whole text (the 起點 / 終點
   based   what the range is counted in: char (字元), nospace (字元，不含空白), word (詞), line (行)
   shape   how much of the effect each letter inside the range gets: square (方形), ramp_up (上斜坡), ramp_down (下斜坡),
           triangle (三角形), round (圓形), smooth (平滑)
-  smooth  how soft the edges of a square range are, in letters (1 = one letter wide)
+  smooth  how soft the edges of a square range are, in letters (1 = one letter wide), inside the range
   random  the letters are reached in a shuffled order (seed 隨機種子)
   amount  how strongly the whole animator works
 
@@ -92,8 +92,14 @@ def reach(a, n, rank):
     for k in range(8):                              # (the share of the unit's width that is in the range)
         x = (rank + (k + 0.5) / 8) / n
         if a["shape"] == "square":
-            if w > 1e-9:
-                v = min(1.0, max(0.0, (x - (lo - w / 2)) / w)) * min(1.0, max(0.0, ((hi + w / 2) - x) / w))
+            if w > 1e-9:                    # (the soft edge is inside the range, and only an edge that stands in the words:
+                v = 1.0                     #  a range that is over the end of them reaches none, one that covers them all, all)
+                if lo > 0.0:
+                    v *= min(1.0, max(0.0, (x - lo) / w))
+                if hi < 1.0:
+                    v *= min(1.0, max(0.0, (hi - x) / w))
+                if x < lo or x > hi:
+                    v = 0.0
             else:
                 v = 1.0 if lo <= x <= hi else 0.0
         else:

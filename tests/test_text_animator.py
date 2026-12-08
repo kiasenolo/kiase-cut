@@ -23,6 +23,16 @@ class AnimatorTests(unittest.TestCase):
         s = textanim.states(spec(an1_on=True, an1_pos_y=-10.0, an1_start=0.0, an1_end=0.5, an1_smooth=0.0), lines_of("abcd"))
         self.assertEqual([st["dy"] for st in s[0]], [-10.0, -10.0, 0.0, 0.0])
 
+    def test_a_range_over_the_end_reaches_no_letter(self):
+        s = textanim.states(spec(an1_on=True, an1_pos_x=100.0, an1_start=1.05, an1_end=1.0, an1_smooth=1.0), lines_of("abcdefgh"))
+        self.assertEqual({st["dx"] for st in s[0]}, {0.0})
+        s = textanim.states(spec(an1_on=True, an1_pos_x=100.0, an1_start=0.0, an1_end=1.0, an1_smooth=1.0), lines_of("abcdefgh"))
+        self.assertEqual({st["dx"] for st in s[0]}, {100.0})
+        s = textanim.states(spec(an1_on=True, an1_pos_x=100.0, an1_start=0.5, an1_end=1.0, an1_smooth=1.0), lines_of("abcdefgh"))
+        self.assertEqual([round(st["dx"]) for st in s[0]][:4], [0, 0, 0, 0])
+        self.assertTrue(0 < s[0][4]["dx"] < 100 or s[0][4]["dx"] == 100.0)
+        self.assertEqual(s[0][7]["dx"], 100.0)
+
     def test_offset_moves_the_range_and_words_and_lines(self):
         s = textanim.states(spec(an1_on=True, an1_rotation=90.0, an1_end=0.5, an1_offset=0.5, an1_smooth=0.0, an1_based="word"),
                             lines_of("aa bb"))

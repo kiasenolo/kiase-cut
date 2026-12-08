@@ -760,7 +760,7 @@ class MainWindow(QMainWindow):
         self.view3d_btn.setCheckable(True)
         self.view3d_btn.setToolTip(tr("3D 視角（只在開了攝影機的 3D 場景裡）：像 Blender 的 3D 視窗從外面看場景。中鍵環繞、Shift+中鍵平移、Ctrl+中鍵或滾輪推拉；"
                                    "小鍵盤 1 / 3 / 7 正面 / 右側 / 上方（Ctrl 反面，會變正交），5 切換正交／透視，0 看攝影機，Home 看全部，小鍵盤 . 對準選取的片段"))
-        self.view3d_btn.clicked.connect(lambda on: self.preview.set_view3d(on))
+        self.view3d_btn.clicked.connect(self.on_view3d_btn)
         self.view3d_btn.hide()
         self.overflow_btn = tool("outside", tr("顯示 / 隱藏畫布外的畫面（開：超出畫布的內容也畫出來，畫布外的部分壓暗；只影響預覽，不影響匯出）"),
                                  self.toggle_overflow, True)
@@ -2114,6 +2114,37 @@ class MainWindow(QMainWindow):
         ref = project.ref_of(c)
         if ref:
             self.open_in_tab(ref)
+
+    def scene_group(self):
+        """A group or compound of the open level whose own camera is on, to open the 3D 視角 in: the selected one, else the only one under
+        the playhead. None when there is none (or the open level is a scene itself)."""
+        if self.preview.view3d.available() or not self.proj:
+            return None
+        has = lambda c: c is not None and c.get("compound_id") and camera.on(c.get("camera"))
+        sel = self.timeline.selected if len(self.timeline.selected_ids) == 1 else None
+        if has(sel):
+            return sel
+        t = self.playhead_us()
+        here = [c for tr in self.view()["tracks"] if tr["kind"] != "audio" for c in tr["clips"]
+                if has(c) and c["start_us"] <= t < c["start_us"] + c["duration_us"]]
+        return here[0] if len(here) == 1 else None
+
+    def enter_scene(self, c):
+        """Go into group / compound clip c as a level of the path (its camera is that level's), at the time the playhead shows in it."""
+        if project.is_static(c):
+            inner = 0.0
+        else:
+            inner = c.get("source_start_us", 0) + (self.playhead_us() - c["start_us"]) * project.speed(c)
+        self.path_ids = list(self.path_ids) + [c["id"]]
+        self._switch_level(max(0, round(inner / US * self.fps)))
+
+    def on_view3d_btn(self, on):
+        """The 3D button: in a level that is not a scene but holds a group with its camera on, go into that group first (Esc comes back)."""
+        if on and not self.preview.view3d.available():
+            c = self.scene_group()
+            if c is not None:
+                self.enter_scene(c)
+        self.view3d_btn.setChecked(self.preview.set_view3d(on))
 
     def leave_compound(self):
         if not self.path_ids:
@@ -6402,7 +6433,7 @@ class MainWindow(QMainWindow):
         self.keysheet.set_links(*links)
         self.preview.set_scene(self.preview_view(), self.playhead_us(),
                                sel["id"] if sel else None, self.timeline.selected_ids)
-        self.view3d_btn.setVisible(bool(self.proj) and self.preview.view3d.available())
+        self.view3d_btn.setVisible(bool(self.proj) and (self.preview.view3d.available() or self.scene_group() is not None))
         sp = self.preview.spacing() if self.proj else None
         self.inspector.show_spacing(sp[1] if sp else None)
         self._matte_preview_changed()

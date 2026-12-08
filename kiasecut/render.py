@@ -358,8 +358,9 @@ class Renderer:
         if node.get("op") == "iteration" and nodegraph.is_vecop(node):
             return float(self.loop_index)
         if nodegraph.is_measure(node):
-            what = curves.value(nodegraph.bound_value(e["params"], bound, nid, "what", nodegraph.MEASURE_WHATS[0]), t)
-            return vector.measure(self.vector_layers(e, graph, nid, t, disp, fps), what)
+            val = lambda name, d: curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t)
+            return vector.measure(self.vector_layers(e, graph, nid, t, disp, fps), val("what", nodegraph.MEASURE_WHATS[0]),
+                                  val("split", nodegraph.SPLITS[0]), int(float(val("index", 0))))
         ref = node.get("ref", "") if node.get("type") == nodegraph.FILTER else ""
         if ref not in ("builtin:nodes/value", "builtin:nodes/math"):
             return None

@@ -319,7 +319,7 @@ DUAL_OPS = ("instance", "bend")
 SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果")}
 DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心")
-MEASURE_WHATS = ("長度", "面積", "寬", "高", "中心 X", "中心 Y", "點數", "輪廓數")
+MEASURE_WHATS = ("長度", "面積", "寬", "高", "中心 X", "中心 Y", "點數", "輪廓數", "起點 X", "起點 Y", "終點 X", "終點 Y")
 SPLITS = ("照原本的各個輪廓", "每個字／形狀", "每個詞", "每一行")      # (逐項動起來's choices: vector.SPLITS the same)
 KEEP_JOIN = "照原本的"
 JOINS = ("尖角", "圓角", "斜角")
@@ -455,7 +455,9 @@ def vecop_def(node):
                            fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px")],
                   "ripple": [fx.Param("count", "int", 5, 1, 200, "圈數"), fx.Param("step", "float", 20.0, -10000.0, 10000.0, "每圈距離 px（負的：往內）"),
                              fx.Param("width", "float", 3.0, 0.1, 1000.0, "線寬 px"), fx.Param("join", "menu", JOINS[1], label="轉角", items=list(JOINS))],
-                  "measure": [fx.Param("what", "menu", MEASURE_WHATS[0], label="量什麼", items=list(MEASURE_WHATS))],
+                  "measure": [fx.Param("what", "menu", MEASURE_WHATS[0], label="量什麼", items=list(MEASURE_WHATS)),
+                              fx.Param("split", "menu", SPLITS[0], label="拆成", items=list(SPLITS)),
+                              fx.Param("index", "int", 0, 0, 100000, "第幾項（0：全部加起來）")],
                   "iterate": _iterate_params(),
                   "loop_out": [fx.Param("count", "int", 5, 0, 200, "次數"), fx.Param("keep", "bool", False, label="每一次都留著")],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),

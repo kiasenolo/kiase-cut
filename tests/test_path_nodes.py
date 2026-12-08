@@ -418,6 +418,31 @@ class WarpTests(unittest.TestCase):
         self.assertEqual(len(vector.bulged([square(100)], 0.0)), 1)
 
 
+class MeasurePieceTests(unittest.TestCase):
+    def two(self):
+        p = QPainterPath()
+        p.addRect(QRectF(0, 0, 20, 20))
+        p.addRect(QRectF(100, 0, 40, 20))
+        return [vector.Layer(p)]
+
+    def test_one_piece_of_many(self):
+        L, S = self.two(), vector.SPLITS[1]
+        self.assertEqual(vector.measure(L, "寬"), 140.0)
+        self.assertEqual(vector.measure(L, "寬", S, 1), 20.0)
+        self.assertEqual(vector.measure(L, "寬", S, 2), 40.0)
+        self.assertEqual(vector.measure(L, "寬", S, 3), 20.0)                   # (past the last it goes round)
+        self.assertEqual(vector.measure(L, "輪廓數", S, 0), 2.0)
+        self.assertEqual(vector.measure(L, "中心 X", S, 2), 120.0)
+
+    def test_start_and_end(self):
+        line = QPainterPath()
+        line.moveTo(10, 20)
+        line.lineTo(90, 60)
+        L = [vector.Layer(line, fill=None, stroke=(1, 1, 1, 1), width=2.0)]
+        self.assertEqual((vector.measure(L, "起點 X"), vector.measure(L, "起點 Y"), vector.measure(L, "終點 X"), vector.measure(L, "終點 Y")),
+                         (10.0, 20.0, 90.0, 60.0))
+
+
 class RandomTests(unittest.TestCase):
     def pieces(self):
         p = QPainterPath()

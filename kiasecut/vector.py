@@ -762,7 +762,7 @@ def ripples(layers, count, step, width=3.0, join="round"):
 
 
 MEASURES = (("length", "長度"), ("area", "面積"), ("width", "寬"), ("height", "高"), ("cx", "中心 X"), ("cy", "中心 Y"),
-            ("points", "點數"), ("count", "輪廓數"))
+            ("points", "點數"), ("count", "輪廓數"), ("sx", "起點 X"), ("sy", "起點 Y"), ("ex", "終點 X"), ("ey", "終點 Y"))
 
 
 def _area(path):
@@ -789,7 +789,20 @@ def path_contains(poly, point):
     return inside
 
 
-def measure(layers, what="length"):
+def measure(layers, what="length", split=None, index=0):
+    """路徑量測 (measure_all) of one piece of the layers: split (SPLITS: how they are cut up) and index (1: the first piece, 2: the second...,
+    past the last it goes round; 0: all of them together). 輪廓數 then counts the pieces."""
+    if split is not None and split != SPLITS[0] or index:
+        items = pieces(layers, split if split is not None else SPLITS[0])
+        if dict((b, a) for a, b in MEASURES).get(what, what) == "count" and not index:
+            return float(len(items))
+        if index:
+            items = [items[(int(index) - 1) % len(items)]] if items else []
+        layers = items
+    return measure_all(layers, what)
+
+
+def measure_all(layers, what="length"):
     """路徑量測: a number of the outlines: their `length` (all together, px), `area` (px squared, holes taken off), `width` / `height` of
     their box, the box's centre (`cx`, `cy`: px from the middle of the frame, y down), the number of `points` (where lines and curves
     start and end) or of `count` outlines."""
@@ -805,6 +818,14 @@ def measure(layers, what="length"):
         return float(sum(len(pts) for lay in layers for pts, _h, _c in _anchors(lay.path)))
     if what == "count":
         return float(sum(len(_anchors(lay.path)) for lay in layers))
+    if what in ("sx", "sy", "ex", "ey"):                      # (where the first outline starts and ends)
+        for lay in layers:
+            lines = _lines(lay.path)
+            if lines:
+                pts = lines[0][0]
+                p = pts[0] if what in ("sx", "sy") else pts[-1] if not lines[0][1] else pts[0]
+                return float(p[0] if what in ("sx", "ex") else p[1])
+        return 0.0
     box = None
     for lay in layers:
         b = lay.path.boundingRect()

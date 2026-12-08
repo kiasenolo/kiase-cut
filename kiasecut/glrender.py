@@ -32,7 +32,9 @@ BLEND_INDEX = {"normal": 0, "multiply": 1, "screen": 2, "overlay": 3, "darken": 
 MASK_INDEX = {"line": 1, "mirror": 2, "circle": 3, "rectangle": 4, "compound": 5, "image": 5, "video": 5, "track": 5, "path": 5}
 MAX_LAYER = 8192
 TEX_CACHE = 160
-FREE_LAYER_BYTES = sysmem.scaled(384 << 20, 64 << 20)         # (the layers waiting to be drawn on again)
+FREE_LAYER_BYTES = sysmem.scaled(384 << 20, 64 << 20)         # (the layers waiting to be drawn on again, between frames)
+FREE_LAYER_MOST = sysmem.scaled(1536 << 20, 192 << 20)       # (... while a frame is drawn, and the sizes the last frame drew in: a frame that needs more
+                                                             #  than FREE_LAYER_BYTES at once made its layers anew every frame, ~25 ms each on an Intel card)
 GRAPH_CACHE_BYTES = sysmem.scaled(384 << 20, 128 << 20)        # (the pictures of node effects' costly nodes kept between frames: nodegraph.Cache)
 TEX_CACHE_BYTES = sysmem.scaled(768 << 20, 96 << 20)          # (of the card's memory: animated texts are a new picture every frame)
 
@@ -254,6 +256,7 @@ class GL:
         self.moving_used = {}
         self.free = {}                  # (w, h) -> [Layer], the sizes least recently given back first
         self.free_bytes = 0             # what they hold
+        self.frame_keys = set()         # the layer sizes asked for while this frame is drawn
         self.backdrops = {}             # (w, h) -> Layer
         self.matte = None               # texture of the compound mask about to be drawn with (unit 2)
 
@@ -320,8 +323,25 @@ class GL:
     def new_frame(self):
         self.moving_used.clear()
         self.frame_no += 1
+        last, self.frame_keys = self.frame_keys, set()
+        # the sizes the last frame did not draw in go first (a size following an animated clip is new every frame), then the oldest
+        for key in [k for k in self.free if k not in last]:
+            if self.free_bytes <= FREE_LAYER_BYTES:
+                break
+            self._drop_free(key)
+        self._trim(FREE_LAYER_MOST)
+
+    def _drop_free(self, key):
+        for gone in self.free.pop(key):
+            self.free_bytes -= gone.bytes
+            gone.release()
+
+    def _trim(self, most):
+        while self.free_bytes > most and self.free:
+            self._drop_free(next(iter(self.free)))
 
     def layer(self, w, h, clear=(0.0, 0.0, 0.0, 0.0), dtype="f1"):
+        self.frame_keys.add((w, h, dtype))
         pool = self.free.get((w, h, dtype))
         if pool:
             lay = pool.pop()
@@ -337,12 +357,8 @@ class GL:
         self.free[lay.key] = pool
         self.free_bytes += lay.bytes
         # a layer whose size follows an animated clip is a new size every frame: without a cap
-        # the pool grew by one for each, and the export slowed down as the card's memory filled
-        while self.free_bytes > FREE_LAYER_BYTES and self.free:
-            old = next(iter(self.free))
-            for gone in self.free.pop(old):
-                self.free_bytes -= gone.bytes
-                gone.release()
+        # the pool grew by one for each, and the export slowed down as the card's memory filled (new_frame() trims to FREE_LAYER_BYTES)
+        self._trim(FREE_LAYER_MOST)
 
     def backdrop(self, tgt):
         """A copy of what tgt shows now (the other blend modes read it)."""

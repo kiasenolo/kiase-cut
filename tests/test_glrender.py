@@ -812,5 +812,28 @@ class TextureCache(unittest.TestCase):
             gl.ctx.release()
 
 
+class LayerPool(unittest.TestCase):
+    def test_a_frame_over_the_budget_draws_in_the_same_layers_next_frame(self):
+        gl = glrender.GL()
+        old = glrender.FREE_LAYER_BYTES
+        glrender.FREE_LAYER_BYTES = 2 * 64 * 64 * 4              # room between frames for two of the four a frame holds at once
+        try:
+            for frame in range(3):
+                gl.new_frame()
+                lays = [gl.layer(64, 64) for _ in range(4)]
+                if frame:
+                    self.assertEqual(sorted(x.tex.glo for x in lays), sorted(x.tex.glo for x in first), "made again")
+                first = lays
+                for lay in lays:
+                    gl.release(lay)
+            gl.new_frame()                                        # a frame of another size lets the unused ones go
+            gl.release(gl.layer(32, 32))
+            gl.new_frame()
+            self.assertLessEqual(gl.free_bytes, glrender.FREE_LAYER_BYTES)
+        finally:
+            glrender.FREE_LAYER_BYTES = old
+            gl.ctx.release()
+
+
 if __name__ == "__main__":
     unittest.main()

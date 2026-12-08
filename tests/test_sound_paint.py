@@ -210,6 +210,19 @@ class PageTests(unittest.TestCase):
         win.on_sound_fx_dropped(md.data(sl.SFXLIB_MIME).data().decode(), "p1")      # (on a picture: nothing)
         self.assertEqual(len(soundedit.chain(win.container(), ("clip", "c1"))), 2 * len(entries))
 
+    def test_a_second_project_manager_is_not_opened_over_the_first(self):
+        from unittest import mock
+        from PySide6.QtWidgets import QDialog
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        first = QDialog()
+        self.addCleanup(first.deleteLater)
+        win._manager = first                                # (a manager is open: the editor window closed by hand asks for another)
+        with mock.patch("kiasecut.ui.main_window.ProjectManager", side_effect=AssertionError("a second manager")):
+            win.show_project_manager()
+        self.assertTrue(first.isVisible())
+
     def test_nothing_of_the_editor_under_the_page_shows_through_it(self):
         win = MainWindow()
         self.addCleanup(win.close)

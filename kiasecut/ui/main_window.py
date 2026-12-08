@@ -9,6 +9,7 @@ history on the whole project, applied to whichever level is open.
 import copy
 import hashlib
 import json
+import shiboken6
 import math
 import os
 import pickle
@@ -2233,14 +2234,24 @@ class MainWindow(QMainWindow):
         return False
 
     def show_project_manager(self):
-        """Every project with its thumbnail; open one, or start / find another."""
+        """Every project with its thumbnail; open one, or start / find another. One manager at a time: while it is open, asking for
+        it again (the editor window closed by hand) brings that one forward."""
+        if getattr(self, "_manager", None) is not None and shiboken6.isValid(self._manager):
+            self._manager.show()
+            self._manager.raise_()
+            self._manager.activateWindow()
+            return
         while True:
             dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path,
                                  close_current=self.close_project_from_manager if self.proj else None,
                                  open_settings=self.open_settings)
+            self._manager = dlg
             dlg.show()
             splash.finish(dlg)
-            accepted = dlg.exec() == QDialog.Accepted
+            try:
+                accepted = dlg.exec() == QDialog.Accepted
+            finally:
+                self._manager = None
             if dlg.new_location:                             # ✎: the projects folder changed there
                 self.settings().setValue("project_dir", dlg.new_location)
                 self.settings().setValue("project_dir_chosen", True)

@@ -120,6 +120,7 @@ TEXTS = {
     "路徑：量輪廓的長度、面積、寬高、中心、點數，輸出一個數值。": "Path: measures the outlines' length, area, size, centre or number of points, and gives a number.",
     "路徑：在輪廓的面積裡隨機撒點，每個點畫成一個圓點。": "Path: scatters random points inside an outline, each drawn as a dot.",
     "路徑：在輪廓上鋪一張網格，取網格的點。": "Path: lays a grid over an outline and takes the grid's points.",
+    "路徑：一條直線，可以設定長度、旋轉、顏色和寬度。": "Path: a straight line with a length, rotation, colour and width.",
     "路徑：把輪廓一圈一圈往外（或往內）重複，畫成線。": "Path: repeats the outline as lines, each further out (or in) than the one before.",
     "路徑：刪掉輪廓上多餘的點，曲線會變成直線段。": "Path: drops the needless points of an outline; curves become straight pieces.",
     "路徑：把輪廓變成一條粗細漸變的線（起點到終點）。": "Path: turns an outline into a line whose width changes from start to end.",

@@ -404,13 +404,18 @@ class WarpTests(unittest.TestCase):
         self.assertAlmostEqual(box.center().x(), 50.0, delta=6.0)
         self.assertEqual(vector.twisted([square(100)], 0.0)[0].path.elementCount(), square(100).path.elementCount())
 
-    def test_bulge_grows_the_middle_and_pinch_shrinks_it(self):
+    def test_bloat_puffs_the_edges_out_and_pucker_caves_them_in(self):
         base = square(100).path.boundingRect()
-        bulge = vector.bulged([square(100)], 100.0, 120.0)
-        pinch = vector.bulged([square(100)], -50.0, 120.0)
-        self.assertGreater(bulge[0].path.boundingRect().width(), base.width())
-        self.assertLess(pinch[0].path.boundingRect().width(), base.width())
+        bloat = vector.bulged([square(100)], 50.0)[0].path
+        pucker = vector.bulged([square(100)], -50.0)[0].path
+        self.assertGreater(bloat.pointAtPercent(0.125).x() if False else bloat.boundingRect().width(), 0)
+        mid = lambda p: min(abs(p.pointAtPercent(f).x() - 50.0) for f in (0.0, 0.25, 0.5, 0.75))
+        # the middle of an edge: further out than the edge for bloat, further in for pucker
+        edges = lambda p: [p.pointAtPercent(f) for f in (0.125, 0.375, 0.625, 0.875)]
+        self.assertTrue(any(abs(q.x() - 50) > 55 or abs(q.y() - 50) > 55 for q in edges(bloat)))
+        self.assertTrue(all(max(abs(q.x() - 50), abs(q.y() - 50)) < 45 for q in edges(pucker)))
         self.assertEqual(vector.bulged([], 50.0), [])
+        self.assertEqual(len(vector.bulged([square(100)], 0.0)), 1)
 
 
 class InkedTests(unittest.TestCase):

@@ -1324,18 +1324,43 @@ def twisted(layers, angle, reach=0.0, centre=None, offset=(0.0, 0.0)):
     return _warped(layers, fn, centre, reach, offset)
 
 
-def bulged(layers, amount, reach=0.0, centre=None, offset=(0.0, 0.0)):
-    """膨脹／捏縮: the points about a centre pushed away (`amount` percent over 0: a bulge) or pulled in (under 0: a pinch), most at the
-    middle and none at `reach` px (0: the layers' own half size)."""
+def bulged(layers, amount, centre=None, offset=(0.0, 0.0)):
+    """膨脹／捏縮 (as Illustrator's 縮攏與膨脹): `amount` percent over 0 bloats: the anchor points of an outline move towards its centre
+    while its curves bulge out (a flower, a pillow); under 0 puckers: the points move out and the curves cave in (a star). Straight edges
+    count as curves with their handles at the thirds. centre: None for the middle of each outline; offset moves it."""
     if not amount:
         return list(layers)
-    k = max(amount / 100.0, -0.99)
-
-    def fn(r, v):
-        import numpy as np
-        f = np.clip(1.0 - r, 0.0, 1.0)
-        return v * (1.0 + k * f * f)[:, None]
-    return _warped(layers, fn, centre, reach, offset)
+    a = amount / 100.0
+    ka, kh = max(1.0 - a, 0.0), max(1.0 + a, 0.0)
+    out = []
+    for lay in layers:
+        box = lay.path.boundingRect()
+        cx, cy = ((box.center().x(), box.center().y()) if centre is None else centre)
+        cx, cy = cx + offset[0], cy + offset[1]
+        pt = lambda x, y, k: QPointF(cx + (x - cx) * k, cy + (y - cy) * k)
+        path = QPainterPath()
+        path.setFillRule(lay.path.fillRule())
+        for sub in _subpaths(lay.path):
+            segs, el = [], [sub.elementAt(i) for i in range(sub.elementCount())]
+            start = (el[0].x, el[0].y)
+            cur, i = start, 1
+            while i < len(el):
+                e1 = el[i]
+                if e1.type == QPainterPath.CurveToElement and i + 2 < len(el):
+                    segs.append((cur, (e1.x, e1.y), (el[i + 1].x, el[i + 1].y), (el[i + 2].x, el[i + 2].y)))
+                    cur, i = (el[i + 2].x, el[i + 2].y), i + 3
+                else:
+                    end = (e1.x, e1.y)
+                    segs.append((cur, (cur[0] + (end[0] - cur[0]) / 3, cur[1] + (end[1] - cur[1]) / 3),
+                                 (cur[0] + (end[0] - cur[0]) * 2 / 3, cur[1] + (end[1] - cur[1]) * 2 / 3), end))
+                    cur, i = end, i + 1
+            if not segs:
+                continue
+            path.moveTo(pt(*start, ka))
+            for p0, c1, c2, p1 in segs:
+                path.cubicTo(pt(*c1, kh), pt(*c2, kh), pt(*p1, ka))
+        out.append(lay.styled(path))
+    return out
 
 
 def _subpaths(path):

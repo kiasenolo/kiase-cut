@@ -139,7 +139,7 @@ TEXTS = {
     "路徑：把輪廓畫成一條線，粗細和顏色從起點、中間到終點一起變化，像毛筆或霓虹。": "Path: draws the outline as a line whose width and colour change together from the start through the middle to the end, like a brush or neon.",
     "路徑：把輪廓拆成一個字、一個詞或一行，讓它們一個接一個從起點的位置、角度、大小、透明度動到定位。": "Path: cuts the outline into letters, words or lines and brings them one after the other from a start position, angle, size and opacity into place.",
     "路徑：以中心為軸把輪廓扭轉，越靠近中心轉得越多，到範圍邊緣不轉。": "Path: twists the outline about a centre, more near the middle and nothing at the edge of the reach.",
-    "路徑：把輪廓的點從中心推開（膨脹）或往中心拉近（捏縮），越靠近中心越明顯。": "Path: pushes the points away from the centre (bulge) or pulls them in (pinch), most at the middle.",
+    "路徑：像 Illustrator 的縮攏與膨脹，膨脹是點往中心縮、曲線往外鼓，捏縮相反。": "Path: as Illustrator's Pucker and Bloat: bloat pulls the points in and bulges the curves out, pucker does the opposite.",
     "路徑：用線把「沿路徑取點」的點一個接一個連起來。": "Path: joins the points of Points along path with a line, one after another.",
     "矢量：縮放一個矢量。": "Vector: scales a vector.",
     "示範": "Demo",

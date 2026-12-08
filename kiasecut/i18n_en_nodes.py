@@ -648,7 +648,7 @@ TEXTS = {
     "角度 °（中心轉多少）": "Angle ° (at the centre)",
     "範圍 px（0：自己的一半大）": "Reach px (0: half its own size)",
     "中心位移（px）": "Centre offset (px)",
-    "強度 %（負的：捏縮）": "Amount % (negative: pinch)",
+    "強度 %（正的：膨脹，負的：捏縮）": "Amount % (positive: bloat, negative: pucker)",
     "取點連線": "Connect points",
     "改填色": "Change fill",
     "改外框": "Change outline",

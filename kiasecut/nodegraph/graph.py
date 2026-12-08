@@ -420,7 +420,7 @@ def vecop_def(node):
                   "twist": [fx.Param("angle", "float", 90.0, -3600.0, 3600.0, "角度 °（中心轉多少）"), fx.Param("reach", "float", 0.0, 0.0, 100000.0, "範圍 px（0：自己的一半大）"),
                             fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "中心位移（px）"),
                             fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))],
-                  "bulge": [fx.Param("amount", "float", 50.0, -99.0, 1000.0, "強度 %（負的：捏縮）"), fx.Param("reach", "float", 0.0, 0.0, 100000.0, "範圍 px（0：自己的一半大）"),
+                  "bulge": [fx.Param("amount", "float", 50.0, -200.0, 200.0, "強度 %（正的：膨脹，負的：捏縮）"),
                             fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "中心位移（px）"),
                             fx.Param("about", "menu", ROTATE_ABOUT[0], label="以此為中心", items=list(ROTATE_ABOUT))],
                   "stagger": [fx.Param("split", "menu", SPLITS[1], label="拆成", items=list(SPLITS)),

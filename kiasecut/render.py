@@ -312,7 +312,7 @@ class Renderer:
             centre = (0.0, 0.0) if val("about", nodegraph.ROTATE_ABOUT[0]) == nodegraph.ROTATE_ABOUT[1] else None
             if op == "twist":
                 return vector.twisted(layers, num("angle", 90.0), num("reach", 0.0), centre, (float(off[0]), float(off[1])))
-            return vector.bulged(layers, num("amount", 50.0), num("reach", 0.0), centre, (float(off[0]), float(off[1])))
+            return vector.bulged(layers, num("amount", 50.0), centre, (float(off[0]), float(off[1])))
         if op == "vertices":
             return vector.vertices(layers, num("size", 12.0), bool(val("handles", False)))
         if op == "simplify":

@@ -144,6 +144,7 @@ class Renderer:
         self.images = {}            # path -> Mips; (path or asset, size) -> QImage
         self.texts = {}             # (spec json, scale) -> QImage
         self.text_bytes = 0         # what they hold: an animated text makes a new picture every frame
+        self.texts_now = set()      # the keys of the texts the frame being drawn has used (begin): kept past TEXT_CACHE_BYTES
         self.frames = {}            # (spec json, canvas height) -> a 文字框's (w, h)
         self.stills = {}            # (static compound content, scale) -> QImage
         self.cache_limit = cache_limit
@@ -723,13 +724,21 @@ class Renderer:
         """textlayout image at `scale` px per layout px; its centre is the text box centre."""
         key = (json.dumps(spec, sort_keys=True, default=str), round(scale, 3), canvas_h, fonts.map_key())
         im = self.texts.get(key)
+        self.texts_now.add(key)
         if im is None:
             im = QImage(ImageQt(textlayout.render(spec, scale, canvas_h))).convertToFormat(
                 QImage.Format_ARGB32_Premultiplied)
             self.texts[key] = im
             self.text_bytes += im.sizeInBytes()
-            while self.text_bytes > TEXT_CACHE_BYTES and len(self.texts) > 1 or len(self.texts) > self.cache_limit:
-                self.text_bytes -= self.texts.pop(next(iter(self.texts))).sizeInBytes()    # (the oldest goes)
+            # the oldest goes first, but not one this frame has used: two big titles that together are over the
+            # limit took turns pushing each other out, and both were drawn again every frame (a 5030 px wide
+            # canvas with two 14000 x 4800 titles: ~4 s a frame instead of nothing)
+            old = (k for k in list(self.texts) if k not in self.texts_now)
+            while self.text_bytes > TEXT_CACHE_BYTES or len(self.texts) > self.cache_limit:
+                gone = next(old, None)
+                if gone is None:
+                    break
+                self.text_bytes -= self.texts.pop(gone).sizeInBytes()
         return im
 
     def text_disp(self, spec, canvas_h, pic_size, k_size):
@@ -777,6 +786,7 @@ class Renderer:
     def begin(self, view):
         """Take what a frame of view needs besides its tracks."""
         self.compounds = view.get("compounds") or {}
+        self.texts_now = set()
         self.matte_preview = view.get("matte_preview")
         self.want_thumbs = set(view.get("thumbs") or ()) if view.get("editing") else set()
         self.thumbs = {}

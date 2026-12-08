@@ -184,6 +184,7 @@ class Ghost(QWidget):
     def start(self):
         self.show()
         self.raise_()
+        self.repaint()                                       # (now, not at the next turn of the event loop: the menu's window is already gone, a frame without either is the flash)
         self.anim.start()
 
     def end(self):

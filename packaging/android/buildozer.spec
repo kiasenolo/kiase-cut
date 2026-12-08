@@ -25,7 +25,7 @@ android.permissions = android.permission.MANAGE_EXTERNAL_STORAGE, android.permis
 android.add_jars = /mnt/kstore/kiasecut-android/deployment/jar/PySide6/jar/Qt6AndroidBindings.jar,/mnt/kstore/kiasecut-android/deployment/jar/PySide6/jar/Qt6Android.jar,/mnt/kstore/kiasecut-android/deployment/jar/PySide6/jar/Qt6AndroidMultimedia.jar
 p4a.extra_args = --qt-libs=Core,Widgets,Gui,Svg,Multimedia --load-local-libs=plugins_platforms_qtforandroid,plugins_imageformats_qjpeg,plugins_imageformats_qsvg,plugins_imageformats_qwebp,plugins_imageformats_qgif,plugins_multimedia_androidmediaplugin --init-classes=
 android.add_src = /mnt/kstore/kiasecut-android/javasrc
-android.add_resources = /mnt/kstore/kiasecut-android/res-anydpi:mipmap-anydpi-v26
+android.add_resources = /mnt/kstore/kiasecut-android/res-anydpi:mipmap-anydpi-v26, /mnt/kstore/kiasecut-android/res
 icon.filename = /mnt/kstore/kiasecut-android/src/Icon.png
 icon.adaptive_foreground.filename = /mnt/kstore/kiasecut-android/src/Icon-fg.png
 icon.adaptive_background.filename = /mnt/kstore/kiasecut-android/src/Icon-bg.png

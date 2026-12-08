@@ -20,6 +20,7 @@ CLANG=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android28-clang)
 "$CLANG" -std=c11 -O3 -fno-math-errno -shared -fPIC -fvisibility=hidden -Wl,-z,max-page-size=16384 \
     -o "$BUILD/libs/arm64-v8a/libkcdsp.so" "$HERE"/../../kiasecut/dsp/src/*.c -lm
 rm -rf "$BUILD/javasrc" && cp -r "$HERE/java" "$BUILD/javasrc"          # (android.add_src: the Java side, SystemBars)
+rm -rf "$BUILD/res" && cp -r "$HERE/res" "$BUILD/res"                  # (android.add_resources: the dark start-up theme)
 cd "$BUILD"
 buildozer -v android debug < /dev/null
 echo "BUILD EXIT: $?"

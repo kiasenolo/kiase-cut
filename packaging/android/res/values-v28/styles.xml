@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- p4a's qt bootstrap gives the activity the style KivySupportCutout (in its values/strings.xml) without a parent, so
+     Android fills it from its light default theme: a pale screen from the tap until Qt draws, and around the project
+     manager while it is shown alone. The same style here (values-v28 always applies, minapi is 28) is dark. The activity
+     having a theme also keeps Qt from setting its own (Theme.DeviceDefault.DayNight, light when the system is). -->
+<resources>
+    <style name="KivySupportCutout" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/kiase_background</item>
+        <item name="android:colorBackground">@color/kiase_background</item>
+        <item name="android:statusBarColor">@color/kiase_background</item>
+        <item name="android:navigationBarColor">@color/kiase_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

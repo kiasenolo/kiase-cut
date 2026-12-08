@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- values-v28/styles.xml, plus the colour of Android 12's start screen (the icon on it, shown from the tap). -->
+<resources>
+    <style name="KivySupportCutout" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/kiase_background</item>
+        <item name="android:colorBackground">@color/kiase_background</item>
+        <item name="android:statusBarColor">@color/kiase_background</item>
+        <item name="android:navigationBarColor">@color/kiase_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/kiase_background</item>
+    </style>
+</resources>

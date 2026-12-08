@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kiase_background">#161616</color>     <!-- look.BAR: what is behind the windows until Qt draws -->
+</resources>

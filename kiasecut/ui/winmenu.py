@@ -510,6 +510,9 @@ class Session(QObject):
         QApplication.instance().removeEventFilter(self)
         if _session is self:
             _session = None
+        if self.bar is not None and shiboken6.isValid(self.bar):          # (its title lets go of the white: drawn again, it fades)
+            for w in [self.bar] + self.bar.findChildren(QWidget):
+                w.update()
         panels, self.panels = self.panels, []
         for p in reversed(panels):
             if shiboken6.isValid(p):

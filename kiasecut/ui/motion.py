@@ -772,13 +772,13 @@ def attach_bar(widget):
 
 
 # -- menu bar -------------------------------------------------------------------------------------------------------------
-# After Kilo's window menu (data/components/Window): the title under the mouse or with its menu open is a white tab, slanted
-# 30 degrees ("/" on both sides: the foot is further left than the top), with black text; the first one's left side is flat, it
-# is the window's edge. White at once when it is chosen, back to nothing in .5 s when it is not, as a button.
+# The title under the mouse or with its menu open is white with black text: white at once when it is chosen, back to nothing in .5 s
+# when it is not, as a button. (It was a tab slanted 30 degrees, after Kilo's window menu; plain boxes now: SLANT 0 keeps the code,
+# every lean in it is then nothing.)
 
-SLANT = 0.5773502691896257           # tan 30 degrees
+SLANT = 0.0                          # tan of the lean of a title's sides: none
 MENU_VPAD = 8                        # a title is the height of its text and this
-MENU_GAP = 10                        # room between a title's text and the slanted edge (at the middle of the tab's height)
+MENU_GAP = 12                        # room between a title's text and the edge of its box
 
 
 def menu_slant(widget):
@@ -886,6 +886,9 @@ class Strip(QWidget):
             return
         s = menu_slant(bar)
         active = bar.activeAction()
+        from . import winmenu
+        if winmenu._session is not None and winmenu._session.bar is bar:         # (its menu is open here: its title stays white)
+            active = winmenu._session.bar_action
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         for n, a in enumerate(actions):

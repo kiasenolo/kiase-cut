@@ -9799,9 +9799,8 @@ def run(argv):
             sharedgl.configure_application()
             direct = True
     app = QApplication(argv)
-    if sys.platform != "android":                    # 啟動畫面 (splash.py); Android shows its own
-        splash.show()
-        splash.step(0, "Starting")
+    splash.show()                                    # 啟動畫面 (splash.py)
+    splash.step(0, "Starting")
     if direct:
         try:
             sharedgl.prepare()
@@ -9840,11 +9839,13 @@ def run(argv):
     else:
         splash.step(85, "Opening the window")
     if sys.platform == "android" and not androidfs.can_read():
+        splash.finish(win)                           # (the picture stays on top: it would hide the message)
         QMessageBox.information(win, tr("需要權限"), tr(androidfs.HOW_TO_ALLOW))
 
     def go():                                        # (with 多欣賞幾秒 the window waits for the start-up picture)
-        if sys.platform != "android" and startup_window:
-            win.show()
+        if startup_window:
+            if sys.platform != "android":
+                win.show()
             splash.finish(win)
         win.begin_session()
         win.start_prewarm()                          # (it waits a few seconds, and while the program is at work)
@@ -9853,7 +9854,7 @@ def run(argv):
                 win.showFullScreen()
             else:
                 win.show()
-                splash.finish(win)
+            splash.finish(win)
         elif startup_window:
             a = argv[1]
             if a.endswith(workspace.EXTS):
@@ -9863,8 +9864,5 @@ def run(argv):
         else:                                        # no project: pick one first
             QTimer.singleShot(0, win.show_project_manager)
 
-    if sys.platform == "android":
-        go()
-    else:
-        splash.after(go)
+    splash.after(go)
     return app.exec()

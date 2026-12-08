@@ -69,9 +69,14 @@ class Glide(QObject):
 
 
 def _area_at(w):
-    """The nearest scroll area whose content holds widget w and that can scroll, else None."""
+    """The nearest scroll area whose content holds widget w and that can scroll (or a widget that gives middle_area()), else None."""
     inner = w
     while w is not None:
+        make = getattr(w, "middle_area", None)             # (a widget that is not a scroll area but scrolls: a long menu)
+        if callable(make):
+            area = make()
+            if area is not None:
+                return area
         if isinstance(w, QAbstractScrollArea) and inner is w.viewport() and (
                 w.horizontalScrollBar().maximum() > w.horizontalScrollBar().minimum()
                 or w.verticalScrollBar().maximum() > w.verticalScrollBar().minimum()):

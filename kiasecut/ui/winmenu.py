@@ -111,10 +111,7 @@ class MenuPanel(QFrame):
         self.setFocusPolicy(Qt.ClickFocus)
         self.rows, self.hot, self.sub, self.scroll = [], -1, None, 0
         self.target = 0.0                             # where the wheel's glide is going
-        self.at, self.mode = 0.0, ""                   # where it is, and which glide runs: wheel or drag
-        self.v = 0.0                                  # px/s of the glide after a middle-button drag
-        self.drag_from = None                         # (y, scroll) of a middle-button drag
-        self.samples = []                             # (time, scroll) of the drag, for its speed
+        self.at = 0.0                                 # where the wheel's glide is
         self.glide = QTimer(self)
         self.glide.setInterval(8)
         self.glide.timeout.connect(self._glide)
@@ -269,9 +266,6 @@ class MenuPanel(QFrame):
                 self.close_sub()
 
     def mouseMoveEvent(self, e):
-        if self.drag_from is not None:
-            self._middle(e)
-            return
         i = self.row_at(e.position().toPoint())
         if i >= 0 and not (self.rows[i].kind == "item"):
             i = -1 if self.rows[i].kind != "item" else i
@@ -283,9 +277,6 @@ class MenuPanel(QFrame):
             self.set_hot(-1)
 
     def mousePressEvent(self, e):
-        if e.button() == Qt.MiddleButton:
-            self._middle(e)
-            return
         i = self.row_at(e.position().toPoint())
         if e.button() == Qt.LeftButton and i >= 0 and self.rows[i].kind == "item" and self.rows[i].selectable:
             if self.rows[i].action.menu() is not None:
@@ -295,9 +286,6 @@ class MenuPanel(QFrame):
         e.accept()
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.MiddleButton:
-            self._middle(e)
-            return
         i = self.row_at(e.position().toPoint())
         if e.button() == Qt.LeftButton and i >= 0 and self.rows[i].choose:
             self.rows[i].choose = False
@@ -317,8 +305,6 @@ class MenuPanel(QFrame):
 
     def wheelEvent(self, e):
         if self.content_h > self.height():
-            if self.glide.isActive() and self.v:
-                self.v = 0.0
             if not self.glide.isActive():
                 self.target = float(self.scroll)
             self.target = max(0.0, min(float(self.content_h - self.height()), self.target - e.angleDelta().y() / 2.0))
@@ -328,48 +314,23 @@ class MenuPanel(QFrame):
                 self.set_scroll(self.target)
             else:
                 self.last = time.monotonic()
-                self.mode = "wheel"
                 self.glide.start()
         e.accept()
 
     def _glide(self):
-        """The wheel's glide (the distance still to go halves every half-life) or the glide after a middle-button drag."""
+        """The wheel's glide: the distance still to go halves every half-life."""
         now = time.monotonic()
         dt, self.last = now - self.last, now
-        if self.mode == "wheel":
-            half = inertia.half_life_ms("scroll") / 1000.0
-            self.at += (self.target - self.at) * (1.0 - 0.5 ** (dt / half)) if half > 0 else (self.target - self.at)
-            self.set_scroll(self.at)
-            if abs(self.target - self.at) < 0.5:
-                self.set_scroll(self.target)
-                self.glide.stop()
-        else:
-            self.at -= self.v * dt
-            self.v *= math.exp(-FRICTION * dt * 100.0 / max(inertia.percent("drag"), 1))
-            self.set_scroll(self.at)
-            if abs(self.v) < MIN_SPEED or self.scroll in (0, self.content_h - self.height()) and self.at != self.scroll:
-                self.glide.stop()
-
-    def _middle(self, e):
-        """Middle button: the content follows the pointer; let go while moving and it glides on."""
-        if e.type() == QEvent.MouseButtonPress:
+        half = inertia.half_life_ms("scroll") / 1000.0
+        self.at += (self.target - self.at) * (1.0 - 0.5 ** (dt / half)) if half > 0 else (self.target - self.at)
+        self.set_scroll(self.at)
+        if abs(self.target - self.at) < 0.5:
+            self.set_scroll(self.target)
             self.glide.stop()
-            self.drag_from = (e.position().y(), float(self.scroll))
-            self.samples = [(time.monotonic(), float(self.scroll))]
-        elif e.type() == QEvent.MouseMove and self.drag_from is not None:
-            self.set_scroll(self.drag_from[1] - (e.position().y() - self.drag_from[0]))
-            self.samples.append((time.monotonic(), float(self.scroll)))
-            self.samples = self.samples[-12:]
-        elif e.type() == QEvent.MouseButtonRelease and self.drag_from is not None:
-            self.drag_from = None
-            now = time.monotonic()
-            recent = [x for x in self.samples if now - x[0] <= 0.1]
-            if len(recent) >= 2 and now - recent[-1][0] < 0.08 and recent[-1][0] - recent[0][0] > 0.03 and inertia.percent("drag") > 0:
-                v = (recent[-1][1] - recent[0][1]) / (recent[-1][0] - recent[0][0])        # (scroll px/s)
-                self.v = -max(-MAX_SPEED, min(MAX_SPEED, v))
-                self.at, self.mode, self.last = float(self.scroll), "drag", now
-                self.glide.start()
-        e.accept()
+
+    def middle_area(self):
+        """For middledrag.py: the middle button drags a long menu as it drags any scroll area (the pointer hidden, endless, gliding on)."""
+        return MiddleArea(self) if self.content_h > self.height() else None
 
     # -- submenus ----------------------------------------------------------------------------------------------------
     def _open_sub_now(self):
@@ -527,6 +488,51 @@ class MenuPanel(QFrame):
                 if found:
                     self.set_hot(found[(found.index(self.hot) + 1) % len(found)] if self.hot in found else found[0])
         return True
+
+
+class _Bar:
+    """The one scroll bar of a menu, as middledrag.py reads a QScrollBar."""
+
+    def __init__(self, panel, real):
+        self.panel, self.real = panel, real
+
+    def minimum(self):
+        return 0
+
+    def maximum(self):
+        return max(0, self.panel.content_h - self.panel.height()) if self.real else 0
+
+    def value(self):
+        return self.panel.scroll if self.real else 0
+
+    def setValue(self, v):
+        if self.real:
+            self.panel.glide.stop()
+            self.panel.set_scroll(v)
+
+    def singleStep(self):
+        return 20
+
+
+class MiddleArea(QObject):
+    """A menu as a scroll area for middledrag.py (the same drag as every list: pointer hidden, endless, gliding on)."""
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self.panel = panel
+        self._h, self._v = _Bar(panel, False), _Bar(panel, True)
+
+    def viewport(self):
+        return self.panel
+
+    def horizontalScrollBar(self):
+        return self._h
+
+    def verticalScrollBar(self):
+        return self._v
+
+    def fontMetrics(self):
+        return self.panel.fontMetrics()
 
 
 class Session(QObject):

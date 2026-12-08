@@ -92,7 +92,7 @@ def param_key(nid, name):
 
 # -- nodes with items of their own (Menu Switch): node["items"] = [{"sock", "name"}], see dynamic.py ------------------------
 def is_dynamic(node):
-    return (is_vecop(node) and node.get("op") not in SINGLE_OPS + DUAL_OPS) or (node["type"] == FILTER and bool(fx.get(node["ref"]).dynamic))
+    return (is_vecop(node) and node.get("op") not in SINGLE_OPS + DUAL_OPS + NO_INPUT_OPS) or (node["type"] == FILTER and bool(fx.get(node["ref"]).dynamic))
 
 
 def _items(node):

@@ -36,7 +36,7 @@ INPUT = [
 
 VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片", type=ng.SOURCE, kind="image", svg=True),
           SEP,
-          node("線（長度、旋轉、顏色、寬度）", type=ng.SOURCE, kind="vector", op="line"),
+          node("線", type=ng.SOURCE, kind="vector", op="line"),
           menu("組合", [node("相加（把多個矢量疊在一起）", type=ng.SOURCE, kind="vector", op="add"),
               node("布林運算（聯集、差集、交集、排除）", type=ng.SOURCE, kind="vector", op="boolean")]),
           menu("變換", [node("移動（矢量）", type=ng.SOURCE, kind="vector", op="move"),

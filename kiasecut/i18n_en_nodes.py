@@ -539,7 +539,6 @@ TEXTS = {
     "迴圈終點": "Loop end",
     "迴圈次數（現在第幾次）": "Loop round (which one it is now)",
     "迴圈次數": "Loop round",
-    "線（長度、旋轉、顏色、寬度）": "Line (length, rotation, colour, width)",
     "線": "Line",
     "長度 px": "Length px",
     "旋轉 °": "Rotation °",

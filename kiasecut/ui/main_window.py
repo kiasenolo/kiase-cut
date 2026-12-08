@@ -1126,7 +1126,7 @@ class MainWindow(QMainWindow):
         self.effects_host = EffectsHost(fx_dock, self.clip_sound.widget)    # (the one 效果 panel: picture or sound by what is selected)
         self.panels = Panels(self, {
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
-            "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": self.effects_host,
+            "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": self.effects_host, "soundlib": self.clip_sound.library,
             "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
             "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower, "layers": self.layers_dock,
             "tools": ToolStrip(self)})
@@ -4027,6 +4027,7 @@ class MainWindow(QMainWindow):
         visual = bool(clips) and all(c["type"] in edit.VISUAL for c in clips)
         self.effects_host.set_kinds(visual, self.clip_sound.usable(clips))
         show = {"fx": visual or self.clip_sound.usable(clips),
+                "soundlib": self.clip_sound.usable(clips),
                 "mask": bool(clips) and all(c["type"] in edit.MASKABLE for c in clips),
                 "beat": len(clips) == 1 and edit.has_sound(clips[0]),
                 "subtitle": any(c["type"] == "text" for c in clips),
@@ -4034,7 +4035,7 @@ class MainWindow(QMainWindow):
                 "keysheet": bool(clips),
                 "nodes": self._nodes_shared(clips) and any(e.get("filter") in fx.GRAPHS for e in clips[0].get("effects") or [])
                          or self._nodes_kept(clips) is not None}
-        for key, dock in (("nodes", "nodes"), ("fx", "effects"), ("mask", "mask"), ("beat", "beats"), ("subtitle", "subtitles"),
+        for key, dock in (("nodes", "nodes"), ("fx", "effects"), ("soundlib", "soundlib"), ("mask", "mask"), ("beat", "beats"), ("subtitle", "subtitles"),
                           ("curves", "curves"), ("keysheet", "keysheet")):
             self.panels.set_usable(dock, show[key])
         self._update_library_tabs()

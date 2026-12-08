@@ -2,7 +2,7 @@
 the editor's other panels), so a sound clip has its effects without leaving the page. It is the 聲音 page's ChainPanel and
 SoundLibrary with this object as their page: what they ask of one (edit, live, level, time ...) is borrowed from AudioPage as it is."""
 from PySide6.QtCore import QObject, Qt
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from ..i18n import tr
 
@@ -25,11 +25,7 @@ class ClipSound(QObject):
         self.bands = {}
         self.chain = ap.ChainPanel(self)
         self.library = SoundLibrary(self)
-        self.widget = QSplitter(Qt.Vertical)
-        self.widget.addWidget(self.chain)
-        self.widget.addWidget(self.library)
-        self.widget.setSizes([420, 260])
-        self.widget.setChildrenCollapsible(False)
+        self.widget = self.chain                # (the 效果 panel's sound side; the presets are a panel of their own)
 
     def usable(self, clips):
         return len(clips) == 1 and soundedit.sounding(clips[0])

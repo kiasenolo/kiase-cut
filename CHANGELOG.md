@@ -1,5 +1,9 @@
 # 版本紀錄
 
+## Beta 0.4.0b1 （2026 12 08）
+### 這次只有 Linux 的版本 Windows 版晚一點補上 Android 一樣還沒有
+### 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.4.0b1)
+
 ## Beta 0.3.0b1 （2026 12 03）
 ### 聲音頁面、3D、粒子、英文介面 一樣只有桌面版（Linux / Windows）
 ### 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.3.0b1)

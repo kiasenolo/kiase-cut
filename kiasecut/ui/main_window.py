@@ -37,6 +37,7 @@ from ..client import EngineClient
 from ..i18n import N_, tr
 from ..importers import jianying
 from .audio_page import AudioPage
+from .clip_sound import ClipSound
 from .assets_panel import AssetsPanel
 from . import colorpick
 from .toolbarscroll import ToolbarScroll
@@ -1121,9 +1122,10 @@ class MainWindow(QMainWindow):
         rp.exportRequested.connect(self.export_rack)
         # every panel is a dock: moved, put in tabs, split, floated freely (docks.py); a layout
         # (佈局) is one arrangement of them (layouts.py)
+        self.clip_sound = ClipSound(self)               # 聲音效果: the selected clip's own sound effects (clip_sound.py)
         self.panels = Panels(self, {
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
-            "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": fx_dock,
+            "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": fx_dock, "soundfx": self.clip_sound.widget,
             "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
             "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower, "layers": self.layers_dock,
             "tools": ToolStrip(self)})
@@ -3974,6 +3976,7 @@ class MainWindow(QMainWindow):
             self.effects.set_sounds(sounds)
             self.nodes.set_sounds(sounds)
         self.effects.show_clips(clips, t, self.fps)
+        self.clip_sound.show_clips(clips)
         if self.proj is not None:
             self.mask_panel.set_compounds(comps)
             self.mask_panel.set_images(images)
@@ -4021,6 +4024,7 @@ class MainWindow(QMainWindow):
         關鍵幀曲線 for any clip. One in tabs leaves them (they go on to another one), one on
         its own says it has nothing to show (docks.Panels.set_usable)."""
         show = {"fx": bool(clips) and all(c["type"] in edit.VISUAL for c in clips),
+                "soundfx": self.clip_sound.usable(clips),
                 "mask": bool(clips) and all(c["type"] in edit.MASKABLE for c in clips),
                 "beat": len(clips) == 1 and edit.has_sound(clips[0]),
                 "subtitle": any(c["type"] == "text" for c in clips),
@@ -4028,7 +4032,7 @@ class MainWindow(QMainWindow):
                 "keysheet": bool(clips),
                 "nodes": self._nodes_shared(clips) and any(e.get("filter") in fx.GRAPHS for e in clips[0].get("effects") or [])
                          or self._nodes_kept(clips) is not None}
-        for key, dock in (("nodes", "nodes"), ("fx", "effects"), ("mask", "mask"), ("beat", "beats"), ("subtitle", "subtitles"),
+        for key, dock in (("nodes", "nodes"), ("fx", "effects"), ("soundfx", "soundfx"), ("mask", "mask"), ("beat", "beats"), ("subtitle", "subtitles"),
                           ("curves", "curves"), ("keysheet", "keysheet")):
             self.panels.set_usable(dock, show[key])
         self._update_library_tabs()

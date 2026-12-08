@@ -3,6 +3,7 @@
 TEXTS = {
     # -- sound effects: their names and categories (soundfx.py) ---------------------------------------
     "聲音節點效果": "Sound node effect",
+    "聲音效果": "Sound effects",
     "人聲": "Voice",
     "空間": "Space",
     "質感": "Character",

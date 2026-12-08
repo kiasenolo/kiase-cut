@@ -29,16 +29,16 @@ from .dockmodel import H, ROOT, V, Group, Layout, Split
 from .menukeys import Menu
 
 LEFT = ("library", "assets", "vfx", "compounds")    # the browsers by kind (browsers.py): 本專案 / 我的 Library / 內建 in each
-SIDE = ("inspector", "effects", "mask", "beats", "subtitles", "curves", "rack")
+SIDE = ("inspector", "effects", "soundfx", "mask", "beats", "subtitles", "curves", "rack")
 TOOLS = ("tools",)                                    # the tool bar (toolstrip.py): the 製圖 layout's, a panel to open in the others
 WITH_TIMELINE = ("nodes", "keysheet")                  # side panels that sit with the timeline: they want room
 TITLES = {"library": N_("素材"), "assets": N_("基礎物件"), "vfx": "VFX", "compounds": N_("複合片段"),
-          "preview": N_("預覽"), "tools": N_("工具"), "layers": N_("圖層"), "inspector": N_("屬性"), "effects": N_("效果"), "mask": N_("遮罩"), "beats": N_("節拍"),
+          "preview": N_("預覽"), "tools": N_("工具"), "layers": N_("圖層"), "inspector": N_("屬性"), "effects": N_("效果"), "soundfx": N_("聲音效果"), "mask": N_("遮罩"), "beats": N_("節拍"),
           "subtitles": N_("字幕"), "curves": N_("關鍵幀曲線"), "rack": N_("全局參數架"), "nodes": N_("節點"), "keysheet": N_("關鍵幀"), "timeline": N_("時間線")}
 ORDER = LEFT + ("preview",) + TOOLS + SIDE + WITH_TIMELINE + ("layers", "timeline")
 USED = SIDE + WITH_TIMELINE                  # the panels the one in use (Panels.active) can be
 NOTES = {"compounds": N_("這個專案沒有複合片段"), "layers": N_("開啟靜態片段（一張圖片）才有圖層"),
-         "effects": N_("選取的片段沒有效果可用"), "mask": N_("選取的片段不能加遮罩"), "beats": N_("選取一個有聲音的片段"),
+         "effects": N_("選取的片段沒有效果可用"), "soundfx": N_("選取一個有聲音的片段"), "mask": N_("選取的片段不能加遮罩"), "beats": N_("選取一個有聲音的片段"),
          "subtitles": N_("選取文字片段"), "curves": N_("選取一個片段"), "nodes": N_("選取有節點效果的片段"), "keysheet": N_("選取一個片段")}
 FAMILIES = (LEFT, SIDE, WITH_TIMELINE + ("layers", "timeline"))
 SASH = 6
@@ -97,7 +97,7 @@ def family(key):
 
 
 MAIN = Spec(ORDER, TITLES, NOTES, USED, FAMILIES, _arrange_main, beside={"tools": ("preview", "left")}, active="inspector",
-            optional=TOOLS, bars=TOOLS)
+            optional=TOOLS + ("soundfx",), bars=TOOLS)
 
 
 class Dock(QWidget):

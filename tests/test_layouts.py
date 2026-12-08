@@ -272,7 +272,7 @@ class PanelTests(unittest.TestCase):
             QApplication.processEvents()
             self.assertIsNone(self.pn.drag)
             self.assertTrue(check(), zone)
-            self.assertEqual(self.group("inspector").panels[:3], ["inspector", "effects", "mask"])      # (its tabs stayed with it)
+            self.assertEqual(self.group("inspector").panels[:4], ["inspector", "effects", "soundfx", "mask"])      # (its tabs stayed with it)
 
     def test_dropping_at_the_edge_of_the_window(self):
         title = self.gw("preview").title

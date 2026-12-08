@@ -153,6 +153,30 @@ class PageTests(unittest.TestCase):
         lib.search.setText("電話")
         self.assertTrue(any(not lib.tree.topLevelItem(1).child(0).child(i).isHidden() for i in range(6)))
 
+    def test_a_sound_clip_has_its_effects_on_the_editor_page(self):
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1400, 900)
+        win.show()
+        win.set_project(make())
+        settle()
+        clip = win.proj["tracks"][0]["clips"][0]
+        win.timeline.select(clip)
+        settle()
+        cs = win.clip_sound
+        self.assertEqual(cs.target, ("clip", "c1"))
+        self.assertEqual(win.panels.docks["soundfx"].stack.currentIndex(), 0)
+        cs.library.use(cs.library.tree.topLevelItem(1).child(0).child(0))      # (a built-in preset)
+        settle()
+        self.assertEqual(len(soundedit.chain(win.container(), ("clip", "c1"))), len(soundfx.PRESETS[0][1][0][1]))
+        self.assertEqual(len(cs.chain.boxes), len(soundfx.PRESETS[0][1][0][1]))
+        win.timeline.select(win.proj["tracks"][1]["clips"][0])                  # (a picture: nothing to show)
+        settle()
+        self.assertIsNone(cs.target)
+        self.assertEqual(win.panels.docks["soundfx"].stack.currentIndex(), 1)
+
     def test_nothing_of_the_editor_under_the_page_shows_through_it(self):
         win = MainWindow()
         self.addCleanup(win.close)

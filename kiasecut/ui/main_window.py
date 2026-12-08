@@ -672,6 +672,7 @@ class MainWindow(QMainWindow):
         ef.nodesRequested.connect(self.open_node_editor)
         ef.mergeRequested.connect(self.merge_effects_dialog)
         ef.vfxSaveRequested.connect(self.save_effect_as_vfx)
+        ef.presetRequested.connect(self.save_node_preset)
         ef.addRequested.connect(lambda ids, ref: self.add_effects_to(ids, [ref]))
         ef.vfxRequested.connect(self.add_vfx_to)
         nd.renameVfxRequested.connect(self.rename_vfx)

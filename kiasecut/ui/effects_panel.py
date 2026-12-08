@@ -155,6 +155,7 @@ class EffectsPanel(QWidget):
     backdropChosen = Signal(list, object, object)   # clip ids, 套用至背景 (or None), 隱藏本體 (or None)
     shapeChosen = Signal(list, str, str, object, object)   # clip ids, effect id, shape node, shape id or None, colour or None
     nodesRequested = Signal(str)                    # effect id: open the node editor on this node effect
+    presetRequested = Signal(str)                   # effect id: this effect goes to the Library's 效果預設 (a 路徑效果's 存成預設)
     vfxSaveRequested = Signal(str)                  # effect id: this clip's node effect becomes a VFX Node (shared by every clip that uses it)
     mergeRequested = Signal()                       # 合併成節點: the main clip's effects into one node effect (main_window asks which)
     docRequested = Signal()
@@ -472,6 +473,11 @@ class EffectsPanel(QWidget):
             open_nodes.setToolTip(tr("在節點編輯器裡接路徑節點，改這個片段的輪廓"))
             open_nodes.clicked.connect(lambda _=False, eid=e["id"]: self.nodesRequested.emit(eid))
             lay.addWidget(open_nodes)
+            if len(self.clips) == 1:
+                keep = QPushButton(tr("存成預設…"))
+                keep.setToolTip(tr("存進 Library 的效果預設：別的專案、別的形狀也能直接套用"))
+                keep.clicked.connect(lambda _=False, eid=e["id"]: self.presetRequested.emit(eid))
+                lay.addWidget(keep)
             self._path_params(lay, e)
             return box
         if e["filter"] == fx.GRAPH:

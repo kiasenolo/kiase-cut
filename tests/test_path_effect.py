@@ -67,6 +67,21 @@ class PathEffectTests(unittest.TestCase):
         orange = lambda c: c.red() > 200 and 100 < c.green() < 200 and c.blue() < 80
         self.assertNotEqual(count(a, orange), count(b, orange))
 
+    def test_a_preset_keeps_a_path_effect(self):
+        from kiasecut import userlib
+        e = fx.new_effect("nodes:pathfx:wave", "w1")
+        e["params"]["wave1.amplitude"] = 44.0
+        d = tempfile.mkdtemp()
+        path = userlib.save_preset(d, "my wave", [e])
+        got = userlib.load_preset(path)[0]
+        self.assertEqual((got["filter"], got["name"], got["params"]["wave1.amplitude"]), (fx.PATHFX, "波浪", 44.0))
+        self.assertTrue(ng.is_path_graph(got["graph"]))
+        view, _ = build(self.scene)
+        view["tracks"][0]["clips"][0]["effects"] = [dict(got, id="p1")]
+        img = render.Renderer().render(view, 0, 480, 270)
+        self.assertGreater(count(img, lambda c: c.red() > 200 and c.blue() < 80), 100)
+        shutil.rmtree(d, ignore_errors=True)
+
     def test_it_is_not_a_missing_file(self):
         from kiasecut import relink
         view, _ = build(self.scene)

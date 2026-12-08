@@ -782,6 +782,8 @@ TEXTS = {
     "刪除這個參數": "Delete this parameter",
     "搜尋節點…": "Search nodes…",
     "搜尋路徑效果…": "Search path effects…",
+    "存成預設…": "Save as preset…",
+    "存進 Library 的效果預設：別的專案、別的形狀也能直接套用": "Saves to the Library's effect presets: other projects and other shapes can use it right away",
     "常數（保留目前的值）": "Constant (keep the current value)",
     "KiaseCut 效果": "KiaseCut effects",
 

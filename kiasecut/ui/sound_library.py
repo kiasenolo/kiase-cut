@@ -1,14 +1,54 @@
 """The 聲音 page's 效果庫: every sound effect and every preset (whole chains: the built-in ones and the user's own in the Library)
 in one list with a search box; a double click puts one on what is selected (the mixer strips, or the clip)."""
-from PySide6.QtCore import Qt
+import json
+
+from PySide6.QtCore import QMimeData, Qt
+from PySide6.QtGui import QDrag
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import soundedit, soundfx, userlib
 from ..i18n import tr
 from .menukeys import Menu
 
+SFXLIB_MIME = "application/x-kiasecut-sfxlib"      # an effect or preset dragged from the 效果庫: the effect entries it makes (JSON, as add_preset takes them)
 KIND = Qt.UserRole + 1          # "effect", "builtin", "mine"
 DATA = Qt.UserRole + 2          # an effect kind, a built-in chain, or a preset file
+
+
+def entries_of(kind, data):
+    """The effect entries a library item stands for ([] when a saved preset cannot be read)."""
+    if kind == "effect":
+        e = soundfx.new_effect(data, "")
+        e.pop("id")
+        return [e]
+    if kind == "builtin":
+        return soundfx.preset_chain(data)
+    try:
+        return userlib.load_sound_preset(data)
+    except (OSError, ValueError):
+        return []
+
+
+def entries_from(md):
+    return json.loads(bytes(md.data(SFXLIB_MIME)).decode("utf-8"))
+
+
+class DragTree(QTreeWidget):
+    """The list, whose items can be dragged onto a chain, a mixer strip or a clip."""
+
+    def startDrag(self, _actions):
+        item = self.currentItem()
+        if item is None or item.data(0, KIND) is None:
+            return
+        entries = entries_of(item.data(0, KIND), item.data(0, DATA))
+        if not entries:
+            return
+        md = QMimeData()
+        md.setData(SFXLIB_MIME, json.dumps(entries).encode("utf-8"))
+        md.setText(item.text(0))
+        drag = QDrag(self)
+        drag.setMimeData(md)
+        drag.exec(Qt.CopyAction)
 
 
 class SoundLibrary(QWidget):
@@ -23,12 +63,15 @@ class SoundLibrary(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         lay.addWidget(self.search)
-        self.tree = QTreeWidget()
+        self.tree = DragTree()
+        self.tree.setDragEnabled(True)
+        self.tree.setDragDropMode(QTreeWidget.DragOnly)
         self.tree.setHeaderHidden(True)
         self.tree.setEditTriggers(QTreeWidget.NoEditTriggers)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._menu)
         self.tree.itemDoubleClicked.connect(lambda item, _c: self.use(item))
+        self.tree.setToolTip(self.tip())
         lay.addWidget(self.tree, 1)
         row = QHBoxLayout()
         self.apply = QPushButton(tr("套用"))
@@ -110,6 +153,9 @@ class SoundLibrary(QWidget):
             self.page.apply_entries(soundfx.preset_chain(data))
         else:
             self.page.apply_preset(data)
+
+    def tip(self):
+        return tr("連按兩下套用；也可以拖到效果鏈、混音台的軌道、時間線的聲音片段上")
 
     def _menu(self, pos):
         item = self.tree.itemAt(pos)

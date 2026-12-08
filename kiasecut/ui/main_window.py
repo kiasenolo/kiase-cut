@@ -56,7 +56,7 @@ from . import node_editor, node_style, searchbox
 from .. import gpuselect, proxies, sharedgl, vfxtree
 from . import inputstate, pentool, splash, statusbar, systempaste
 from .. import pathfollow
-from .. import textvars, vector
+from .. import textvars, vector, soundedit
 from .node_editor import NodeEditor
 from .export_dialog import QUALITY, ExportDialog, ExportProgress, InputLock
 from .inspector import Inspector
@@ -912,6 +912,7 @@ class MainWindow(QMainWindow):
         tl.compoundDropped.connect(self.place_compound)
         tl.replaceDropped.connect(self.replace_source)
         tl.filterDropped.connect(self.on_filter_dropped)
+        tl.soundFxDropped.connect(self.on_sound_fx_dropped)
         tl.filesDropped.connect(lambda paths, tid, start, across: self.drop_files(
             paths, self.library.current_folder(), (tid, start, across)))
         tl.intoGroupRequested.connect(lambda ids, gid, tid, start: self.move_into_group(ids, gid, tid, start))
@@ -8312,6 +8313,18 @@ class MainWindow(QMainWindow):
         self.apply_root("新增濾鏡片段", lambda root: edit.add_vfx_filter_clip(
             root, vid, start, track_id=track_id or None, own_track=self.editing_static(), level=self.container(root)),
             select=lambda c: c["id"])
+
+    def on_sound_fx_dropped(self, payload, cid):
+        """A sound effect or preset from the 聲音效果預設 panel dropped on a clip with sound: added to its own effects (all the selected ones when
+        it is one of them)."""
+        try:
+            entries = json.loads(payload)
+        except ValueError:
+            return
+        ids = list(self.timeline.selected_ids) if cid in self.timeline.selected_ids else [cid]
+        targets = [("clip", i) for i in ids if soundedit.sounding(edit.find(self.container(), i)[1])]
+        if targets:
+            self.apply("套用聲音效果預設", soundedit.add_presets, targets, entries)
 
     def on_filter_dropped(self, payload, cid, track_id, start_us):
         """A filter dragged from the VFX tab, or an effect from the effects panel (a copy with

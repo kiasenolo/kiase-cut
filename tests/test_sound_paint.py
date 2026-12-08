@@ -179,6 +179,35 @@ class PageTests(unittest.TestCase):
         self.assertEqual(win.effects_host.kind, "visual")                     # (the same panel shows the picture's effects)
         self.assertFalse(win.effects_host.bar.isVisible() and not win.effects_host.both)
 
+    def test_library_items_can_be_dropped(self):
+        from PySide6.QtCore import QMimeData, QPointF, Qt
+        from PySide6.QtGui import QDropEvent
+        from kiasecut.ui import sound_library as sl
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1400, 900)
+        win.show()
+        win.set_project(make())
+        settle()
+        win.timeline.select(win.proj["tracks"][0]["clips"][0])
+        settle()
+        lib = win.clip_sound.library
+        item = lib.tree.topLevelItem(1).child(0).child(1)                  # (a built-in preset)
+        entries = sl.entries_of(item.data(0, sl.KIND), item.data(0, sl.DATA))
+        self.assertEqual(len(entries), len(soundfx.PRESETS[0][1][1][1]))
+        md = QMimeData()
+        md.setData(sl.SFXLIB_MIME, __import__("json").dumps(entries).encode())
+        e = QDropEvent(QPointF(5, 5), Qt.CopyAction, md, Qt.LeftButton, Qt.NoModifier)
+        win.clip_sound.chain.dropEvent(e)                                  # (on the chain)
+        settle()
+        self.assertEqual(len(soundedit.chain(win.container(), ("clip", "c1"))), len(entries))
+        win.on_sound_fx_dropped(md.data(sl.SFXLIB_MIME).data().decode(), "c1")      # (on a clip of the timeline)
+        self.assertEqual(len(soundedit.chain(win.container(), ("clip", "c1"))), 2 * len(entries))
+        win.on_sound_fx_dropped(md.data(sl.SFXLIB_MIME).data().decode(), "p1")      # (on a picture: nothing)
+        self.assertEqual(len(soundedit.chain(win.container(), ("clip", "c1"))), 2 * len(entries))
+
     def test_nothing_of_the_editor_under_the_page_shows_through_it(self):
         win = MainWindow()
         self.addCleanup(win.close)

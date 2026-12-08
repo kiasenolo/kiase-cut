@@ -117,6 +117,7 @@ from .wrapdrag import WrapDrag
 US = 1_000_000
 GLIDE_SCALE = 0.5             # how far the view glides on after a middle-button drag or two fingers: half of what the other views do
 MEDIA_MIME = "application/x-kiasecut-media"
+SFXLIB_MIME = "application/x-kiasecut-sfxlib"     # an effect or preset of the 聲音效果預設 panel (sound_library.py)
 FX_MIME = "application/x-kiasecut-fx"                # a filter dragged from the VFX tab: its ref
 COLORS = {"video": "#3f6585", "image": "#3f6585", "compound": "#5d5488",    # by type, muted as in
           "text": "#7c5574", "audio": "#3e7055", "filter": "#8a6f2e", "static": "#3f7378", "group": "#7a5c96",
@@ -319,6 +320,7 @@ class Timeline(QWidget):
     mediaManyDropped = Signal(list, str, int, bool)  # library item ids, track id or "", start us, across (Alt)
     compoundDropped = Signal(str, str, int)          # compound id, track id or "", start us
     assetDropped = Signal(str, str, int)             # built-in asset ("asset:…"), track id or "", start us
+    soundFxDropped = Signal(str, str)                # what SFXLIB_MIME carries (JSON), the clip with sound it was dropped on
     filterDropped = Signal(str, str, str, int)       # filter ref, clip id or "", track id or "", start us
     filesDropped = Signal(list, str, int, bool)      # file manager paths, track id or "", start us, across (Alt)
     replaceDropped = Signal(str, str)                # media id (library item, "cmp:<id>" or "asset:…"), clip id: Alt + drop
@@ -2461,7 +2463,7 @@ class Timeline(QWidget):
 
     # -- drops from the media library -----------------------------------------------------------
     def _accepts(self, md):
-        return (bool(self.proj) and (md.hasFormat(MEDIA_MIME) or md.hasFormat(FX_MIME))) or md.hasUrls()
+        return (bool(self.proj) and (md.hasFormat(MEDIA_MIME) or md.hasFormat(FX_MIME) or md.hasFormat(SFXLIB_MIME))) or md.hasUrls()
 
     def dragEnterEvent(self, e):
         if self._accepts(e.mimeData()):
@@ -2478,7 +2480,9 @@ class Timeline(QWidget):
             n = len(self._media_ids(md)) if md.hasFormat(MEDIA_MIME) else len(self._file_paths(md))
             self.drop_many = (n, self._alt(e)) if n > 1 else None
             self.drop_replace = self._alt(e) and e.mimeData().hasFormat(MEDIA_MIME) and n <= 1
-            if e.mimeData().hasFormat(FX_MIME):
+            if e.mimeData().hasFormat(SFXLIB_MIME):
+                self.drop_clip = self._sound_target(pos)
+            elif e.mimeData().hasFormat(FX_MIME):
                 self.drop_clip = self._fx_target(pos)
             elif self.drop_replace:
                 self.drop_clip = self._replace_target(pos)
@@ -2486,7 +2490,7 @@ class Timeline(QWidget):
                 self.drop_clip = None
             if self.drop_clip is not None:                 # onto a clip: no time line, the clip is lit
                 self.drop_at = None
-            fx = e.mimeData().hasFormat(FX_MIME)
+            fx = e.mimeData().hasFormat(FX_MIME) or e.mimeData().hasFormat(SFXLIB_MIME)
             self.into_lane = None if fx or self.drop_clip is not None else self._into_lane(pos)
             if self.into_lane is not None:                 # onto an open group's lane: it is lit
                 self.drop_at = None
@@ -2537,6 +2541,13 @@ class Timeline(QWidget):
             c = self._lane_hit(pos)[1]
         return c if c is not None and c["type"] in edit.VISUAL else None
 
+    def _sound_target(self, pos):
+        """The clip with sound a sound effect dropped at pos goes onto."""
+        _, c, _ = self._hit(pos)
+        if c is None:
+            c = self._lane_hit(pos)[1]
+        return c if c is not None and edit.has_sound(c) else None
+
     def leaveEvent(self, e):
         if self.hover_playhead:
             self.hover_playhead = False
@@ -2562,6 +2573,13 @@ class Timeline(QWidget):
             self.replaceDropped.emit(ident, target["id"])
             e.setDropAction(Qt.CopyAction)
             e.accept()
+            self.update()
+            return
+        if e.mimeData().hasFormat(SFXLIB_MIME):              # a sound effect or preset: onto a clip with sound
+            c = lit if lit is not None else (self._sound_target(pos) if self.proj else None)
+            if c is not None:
+                self.soundFxDropped.emit(bytes(e.mimeData().data(SFXLIB_MIME)).decode("utf-8"), c["id"])
+                e.acceptProposedAction()
             self.update()
             return
         if e.mimeData().hasFormat(FX_MIME):                  # a filter from the VFX tab

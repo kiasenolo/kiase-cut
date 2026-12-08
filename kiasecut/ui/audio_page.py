@@ -27,7 +27,7 @@ from .. import curves, dsp, edit, project, rack, soundedit, soundfx, soundnodes,
 from ..i18n import N_, tr
 from . import icons, inplace, linkmark, look, sound_follow
 from .mixer_routing import BAND, Cables, Knob
-from .sound_library import SoundLibrary
+from .sound_library import SFXLIB_MIME, SoundLibrary, entries_from
 from .sound_node_editor import SoundNodeEditor
 from .sound_visuals import BAND_COLORS, Dynamics, Response, Spectrum
 from .inspector import SpinBox
@@ -466,13 +466,18 @@ class ChainPanel(QWidget):
         return 0, 0
 
     def dragEnterEvent(self, e):
-        if e.mimeData().hasFormat(SFX_MIME):
+        if e.mimeData().hasFormat(SFXLIB_MIME):
+            e.acceptProposedAction()
+        elif e.mimeData().hasFormat(SFX_MIME):
             e.acceptProposedAction()
             self.dragMoveEvent(e)
         else:
             e.ignore()
 
     def dragMoveEvent(self, e):
+        if e.mimeData().hasFormat(SFXLIB_MIME):
+            e.acceptProposedAction()
+            return
         if not e.mimeData().hasFormat(SFX_MIME):
             e.ignore()
             return
@@ -487,6 +492,10 @@ class ChainPanel(QWidget):
 
     def dropEvent(self, e):
         self.drop_line.hide()
+        if e.mimeData().hasFormat(SFXLIB_MIME):             # from the 效果庫: added to the end
+            e.acceptProposedAction()
+            self.page.apply_entries(entries_from(e.mimeData()))
+            return
         if not e.mimeData().hasFormat(SFX_MIME):
             e.ignore()
             return
@@ -831,10 +840,14 @@ class Strip(QFrame):
                 self.page.win.apply("重新命名軌道", edit.rename_track, self.target[1], name)
 
     def takes_drop(self, e):
-        return e.mimeData().hasFormat(SFX_MIME)
+        return e.mimeData().hasFormat(SFX_MIME) or e.mimeData().hasFormat(SFXLIB_MIME)
 
     def drop_effect(self, e, place):
-        """An effect dropped on the strip: its own, moved to place; one of another chain, copied there."""
+        """An effect dropped on the strip: its own, moved to place; one of another chain, copied there; one from the 效果庫, added."""
+        if e.mimeData().hasFormat(SFXLIB_MIME):
+            e.acceptProposedAction()
+            self.page.edit_many([self.target], "套用聲音效果預設", soundedit.add_presets, entries_from(e.mimeData()))
+            return
         kind, ident, eid = bytes(e.mimeData().data(SFX_MIME)).decode("utf-8").split("|", 2)
         e.acceptProposedAction()
         page = self.page

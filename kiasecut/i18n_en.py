@@ -4,6 +4,7 @@ TEXTS = {
     # -- sound effects: their names and categories (soundfx.py) ---------------------------------------
     "聲音節點效果": "Sound node effect",
     "聲音效果預設": "Sound effect presets",
+    "連按兩下套用；也可以拖到效果鏈、混音台的軌道、時間線的聲音片段上": "Double-click to apply; or drag onto a chain, a mixer track or a clip with sound on the timeline",
     "人聲": "Voice",
     "空間": "Space",
     "質感": "Character",

@@ -160,17 +160,18 @@ class Ghost(QWidget):
         self.t = t0
         self.source = None
         self.setGeometry(QRect(parent.mapFromGlobal(rect.topLeft()), rect.size()))     # (rect: the menu's, on the screen)
-        self.anim = QVariantAnimation(self)
-        self.anim.setDuration(DURATION_MS)
-        self.anim.setStartValue(t0)
-        self.anim.setEndValue(0.0)
-        self.anim.setEasingCurve(curve())
+        self.t0 = t0
+        self.ease = curve()
+        self.anim = QVariantAnimation(self)                  # (s: 0 to 1 in a straight line; the picture's height is the opening played backwards -
+        self.anim.setDuration(DURATION_MS)                   #  slow first, quick at the end. The curve run forwards, with its "most of it at once", took
+        self.anim.setStartValue(0.0)                         #  nearly all the menu away in the first frame and left a sliver for a quarter of a second)
+        self.anim.setEndValue(1.0)
         self.anim.valueChanged.connect(self._step)
         self.anim.finished.connect(self.end)
         self.destroyed.connect(lambda _o=None, me=self: _ghosts.remove(me) if me in _ghosts else None)
 
     def _step(self, v):
-        self.t = float(v)
+        self.t = self.t0 * self.ease.valueForProgress(1.0 - float(v))
         self.update()
 
     def paintEvent(self, e):

@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsEffect, QMenu, QMe
 
 from .. import theme
 from . import appevents, inplace, look, motion
-from .dropdown import DURATION_MS, Dropdown, Unroll, curve, host_for
+from .dropdown import DURATION_MS, Dropdown, Unroll, curve, global_pos, host_for
 
 PAD_V = 5                                # above and below the text of an item
 PAD_LEFT = 28                            # the column of the check or icon
@@ -494,7 +494,7 @@ class Session(QObject):
             return False
         t = e.type()
         if t in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
-            gp = e.globalPosition().toPoint()
+            gp = global_pos(obj, e)
             if self.inside(gp):
                 return False
             bar = self.bar
@@ -506,7 +506,7 @@ class Session(QObject):
             self.close(True)
             return True                                    # (the click only closes it)
         if t == QEvent.MouseMove:
-            gp = e.globalPosition().toPoint()
+            gp = global_pos(obj, e)
             bar = self.bar
             if bar is not None and shiboken6.isValid(bar) and not self.inside(gp) \
                     and QRect(bar.mapToGlobal(QPoint(0, 0)), bar.size()).contains(gp):
@@ -518,7 +518,7 @@ class Session(QObject):
                 return True                                # (nothing under the menus lights up)
             return False
         if t == QEvent.Wheel:
-            return not self.inside(e.globalPosition().toPoint())
+            return not self.inside(global_pos(obj, e))
         if t == QEvent.ShortcutOverride:
             e.accept()
             return False

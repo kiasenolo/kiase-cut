@@ -2,7 +2,7 @@
 groups, a long list with a search box) built on it. winmenu.py (menus) uses the same."""
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QPainter, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QGraphicsEffect
+from PySide6.QtWidgets import QApplication, QFrame, QGraphicsEffect, QWidget
 
 import shiboken6
 
@@ -15,6 +15,11 @@ DURATION_MS = 300
 def curve():
     """cubic-bezier(0, .5, 0, 1): most of the change at once, a long soft end."""
     return motion.out_curve()
+
+
+def global_pos(obj, e):
+    """Where a mouse event is, on the screen: from its place in the widget it went to (the event's own global point is not always right)."""
+    return obj.mapToGlobal(e.position().toPoint()) if isinstance(obj, QWidget) else e.globalPosition().toPoint()
 
 
 class Unroll(QGraphicsEffect):
@@ -137,7 +142,7 @@ class Dropdown(QFrame):
         if self.closing:
             return False
         if t in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
-            if not QRect(self.mapToGlobal(QPoint(0, 0)), self.size()).contains(e.globalPosition().toPoint()):
+            if not QRect(self.mapToGlobal(QPoint(0, 0)), self.size()).contains(global_pos(obj, e)):
                 self.close()
                 return True                                    # (the click only closes it)
         elif t == QEvent.KeyPress and e.key() == Qt.Key_Escape:

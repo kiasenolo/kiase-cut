@@ -1371,6 +1371,8 @@ class NodeEditor(QWidget):
         sel = self.selected()
         if len(sel) == 1:
             self.rename_node(sel[0])
+        elif not sel and str(self.tab_key or "").startswith("vfx:"):      # (nothing picked: the VFX Node's own tab)
+            self.tabRenameRequested.emit(self.tab_key)
 
     def edit_lfo(self, nid):
         """The LFO dialog for LFO node nid; what it gives goes out as lfoEdited."""

@@ -173,6 +173,16 @@ class VfxNodePanel(QWidget):
             if keep and it.data(0, Qt.UserRole) == tuple(keep):
                 self.list.setCurrentItem(it)
 
+    def rename_current(self):
+        """F2: rename the current VFX Node or folder; False when there is none."""
+        it = self.list.currentItem()
+        if it is None or not it.isSelected():
+            return False
+        kind, ident = it.data(0, Qt.UserRole)
+        inplace.item_hint(self.list, it)
+        (self.folderRenameRequested if kind == "folder" else self.renameRequested).emit(ident)
+        return True
+
     def _double(self, it, _col):
         kind, ident = it.data(0, Qt.UserRole)
         if kind == "folder":

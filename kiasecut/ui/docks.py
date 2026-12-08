@@ -154,7 +154,7 @@ class TitleBar(QWidget):
         lay.setContentsMargins(8, 1, 2, 1)
         lay.setSpacing(0)
         self.label = QLabel()
-        self.label.setObjectName("title")
+        self.label.setObjectName("docklabel")
         lay.addWidget(self.label)
         lay.addStretch()
         self.buttons = {}

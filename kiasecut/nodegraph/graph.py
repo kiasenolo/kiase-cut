@@ -313,7 +313,7 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("twist", "扭轉"), ("bulge", "膨脹／捏縮"), ("stagger", "逐項動起來"), ("random", "隨機分組"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("inked", "變化線"), ("bend", "沿路徑變形"),
           ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"),
-          ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"))
+          ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"), ("line", "線"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
               "wave", "noise", "twist", "bulge", "stagger", "random", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "inked", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
@@ -356,7 +356,7 @@ def is_vecop(node):
 
 
 NUMBER_OPS = ("measure", "iteration")              # the vector nodes that give a number, not an outline
-NO_INPUT_OPS = ("iteration",)
+NO_INPUT_OPS = ("iteration", "line")
 
 
 def is_number_node(node):
@@ -388,6 +388,8 @@ def vecop_def(node):
         params = {"boolean": [fx.Param("operation", "menu", BOOLEAN_OPS[0][0], label="運算", items=[n for n, _ in BOOLEAN_OPS])],
                   "rotate": [fx.Param("angle", "float", 0.0, -3600.0, 3600.0, "角度 °"),
                              fx.Param("about", "menu", ROTATE_ABOUT[0], label="繞著", items=list(ROTATE_ABOUT))],
+                  "line": [fx.Param("length", "float", 400.0, 0.0, 100000.0, "長度 px"), fx.Param("angle", "float", 0.0, -3600.0, 3600.0, "旋轉 °"),
+                           fx.Param("color", "color", [1.0, 1.0, 1.0, 1.0], label="顏色"), fx.Param("width", "float", 8.0, 0.0, 10000.0, "寬度 px")],
                   "move": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）")],
                   "trim": [fx.Param("start", "float", 0.0, 0.0, 100.0, "開始 %"), fx.Param("end", "float", 100.0, 0.0, 100.0, "結束 %"),
                            fx.Param("offset", "float", 0.0, -10000.0, 10000.0, "位移 %（封閉的路徑繞一圈）"),

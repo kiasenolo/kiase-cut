@@ -516,6 +516,13 @@ class Renderer:
                 return list(self.loop_over[nid])
             if node.get("op") == "loop_out":
                 return self.run_loop(e, graph, nid, links, t, disp, fps, seen)
+            if node.get("op") == "line":                                                   # (no input: a straight line through the middle, turned)
+                val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
+                half, a = float(val("length", 400.0)) / 2, math.radians(float(val("angle", 0.0)))
+                path = QPainterPath(QPointF(-half * math.cos(a), -half * math.sin(a)))
+                path.lineTo(QPointF(half * math.cos(a), half * math.sin(a)))
+                col = tuple(float(c) for c in val("color", [1.0, 1.0, 1.0, 1.0]))
+                return [vector.Layer(path, None, col, float(val("width", 8.0)))]
             groups = [self.vector_layers(e, graph, links[sock], t, disp, fps, seen) for sock in nodegraph.vecop_sockets(node) if sock in links]
             op = nodegraph.vecop_of(node, nid, e["params"], t, bound)
             if op == "move":
@@ -644,7 +651,7 @@ class Renderer:
                     self.baked = (self.baked or []) + [(lay, world) for lay in self.vector_layers(e, e["graph"], self.bake[1], t, (bw, bh), fps)] if size else self.baked
                 finally:
                     self.path_in = saved
-            layers = self.run_pathfx(e, layers, t, (bw, bh), fps)
+            layers = self.run_pathfx(e, layers, t, (bw, bh), fps, viewer=self.editing)
         box = vector.region(layers).boundingRect()
         margin = max([l.width for l in layers if l.stroke] + [0.0]) + 2.0
         fw = 2 * min(max(bw / 2, abs(box.left()), abs(box.right())) + margin, bw * self.PATHFX_MAX)      # (it holds all the outline, however far a node sent it)
@@ -660,11 +667,15 @@ class Renderer:
 
     path_in = None                    # (a 路徑效果's graph being worked out: the outlines of the clip, what its Input gives)
 
-    def run_pathfx(self, e, layers, t, disp, fps=30.0):
-        """The outlines a 路徑效果 e makes of `layers`: what flows into its Output node."""
+    def run_pathfx(self, e, layers, t, disp, fps=30.0, viewer=False):
+        """The outlines a 路徑效果 e makes of `layers`: what flows into its Output node (viewer: in the editor's preview, what flows into
+        its 預覽 node instead, when it has one linked)."""
         graph = nodegraph.flatten(e["graph"])
         out = next((n for n, nd in graph["nodes"].items() if nd["type"] == nodegraph.OUTPUT), None)
         link = next((l["from"] for l in graph["links"] if l["to"] == out), None) if out else None
+        if viewer:
+            view = next((l["from"] for l in graph["links"] if (graph["nodes"].get(l["to"]) or {}).get("type") == nodegraph.VIEWER), None)
+            link = view or link
         if link is None:
             return []
         saved = self.path_in

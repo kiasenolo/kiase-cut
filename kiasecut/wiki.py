@@ -83,6 +83,7 @@ SPECIAL = {
     (ng.SOURCE, "vector", "instance"): N_("路徑：在「沿路徑取點」的每個點上放一份形狀，可以跟著路徑的方向轉。"),
     (ng.SOURCE, "vector", "loop_in"): N_("路徑：迴圈的起點，和後面的「迴圈終點」之間的節點會被重複做。"),
     (ng.SOURCE, "vector", "loop_out"): N_("路徑：迴圈的終點，把起點到這裡之間的節點重複做幾次，每一次的結果接回起點。"),
+    (ng.SOURCE, "vector", "line"): N_("路徑：一條直線，可以設定長度、旋轉、顏色和寬度。"),
     (ng.SOURCE, "vector", "iteration"): N_("路徑：迴圈裡現在是第幾次（從 0 開始），輸出一個數值。"),
     (ng.SOURCE, "vector", "iterate"): N_("路徑：把形狀一次次複製成好幾份縮小的自己（複製再複製），做出分形。"),
     (ng.SOURCE, "vector", "measure"): N_("路徑：量輪廓的長度、面積、寬高、中心、點數，輸出一個數值。"),

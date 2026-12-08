@@ -107,6 +107,23 @@ class PathEffectTests(unittest.TestCase):
         img = render.Renderer().render(view, 0, 480, 270)
         self.assertEqual(img.pixelColor(240, 135).name(), "#ff8800")
 
+    def test_line_node_draws_a_line(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["ln"] = {"type": "source", "kind": "vector", "op": "line", "x": 0, "y": 0}
+        g["links"] = [{"from": "ln", "to": "output", "socket": "src"}]
+        eff["params"][ng.param_key("ln", "length")] = 600.0
+        eff["params"][ng.param_key("ln", "color")] = [0.0, 1.0, 0.0, 1.0]
+        eff["params"][ng.param_key("ln", "width")] = 20.0
+        img = render.Renderer().render(view, 0, 480, 270)
+        green = lambda c: c.green() > 200 and c.red() < 80
+        self.assertGreater(count(img, green), 100)
+        self.assertTrue(green(img.pixelColor(240, 135)))
+        self.assertFalse(green(img.pixelColor(240, 40)))
+        eff["params"][ng.param_key("ln", "angle")] = 90.0
+        img = render.Renderer().render(view, 0, 480, 270)
+        self.assertTrue(green(img.pixelColor(240, 90)))
+
     def test_a_reroute_can_go_into_a_path_node(self):
         view, eff = build(self.scene, "scale")
         g = eff["graph"]

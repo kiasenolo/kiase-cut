@@ -5,7 +5,8 @@ module to fx.py / glrender.py in moderngl's place there (or anywhere with KIASEC
 tested on a PC), so those two files do not know the difference: the module itself is the `mgl` they read
 constants from (LINEAR, TRIANGLE_STRIP, BLEND, ...), create_standalone_context() makes the context, and
 texture / framebuffer / program / buffer / vertex_array / copy_framebuffer / viewport / blend_func and the
-`with ctx:` that makes it current work as they do in moderngl.
+`with ctx:` that makes it current work as they do in moderngl, and for the 3D objects (mesh3d.py, shadows.py) the
+(multisampled) renderbuffers, a depth attachment, max_samples and textures of 1 or 2 float channels.
 
 The shaders are KiaseCut's own, written as #version 330; program() turns them into #version 300 es.
 ctypes lets go of Python's lock during every call, so a long shader compile does not freeze the other threads.
@@ -17,13 +18,14 @@ import threading
 import numpy as np
 
 LINEAR, NEAREST, LINEAR_MIPMAP_LINEAR = 0x2601, 0x2600, 0x2703
-TRIANGLE_STRIP = 5
-BLEND = 0x0BE2
+TRIANGLES, TRIANGLE_STRIP = 4, 5
+BLEND, DEPTH_TEST, CULL_FACE = 0x0BE2, 0x0B71, 0x0B44
 ZERO, ONE, SRC_ALPHA, ONE_MINUS_SRC_ALPHA = 0, 1, 0x0302, 0x0303
 
 GL_TEXTURE_2D, GL_TEXTURE0, GL_RGBA = 0x0DE1, 0x84C0, 0x1908
 GL_FRAMEBUFFER, GL_READ_FRAMEBUFFER, GL_DRAW_FRAMEBUFFER = 0x8D40, 0x8CA8, 0x8CA9
 GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_COMPLETE, GL_COLOR_BUFFER_BIT = 0x8CE0, 0x8CD5, 0x4000
+GL_DEPTH_ATTACHMENT, GL_DEPTH_BUFFER_BIT, GL_RENDERBUFFER, GL_DEPTH_COMPONENT24 = 0x8D00, 0x0100, 0x8D41, 0x81A6
 GL_ARRAY_BUFFER, GL_STATIC_DRAW, GL_DYNAMIC_DRAW = 0x8892, 0x88E4, 0x88E8
 GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_COMPILE_STATUS, GL_LINK_STATUS = 0x8B31, 0x8B30, 0x8B81, 0x8B82
 GL_ACTIVE_UNIFORMS, GL_UNSIGNED_BYTE, GL_HALF_FLOAT, GL_FLOAT = 0x8B86, 0x1401, 0x140B, 0x1406
@@ -37,6 +39,8 @@ SCRATCH_UNIT = 31                                            # texture parameter
 # dtype -> (internal format, pixel type, numpy dtype, bytes per pixel)
 DTYPES = {"f1": (0x8058, GL_UNSIGNED_BYTE, np.uint8, 4), "f2": (0x881A, GL_HALF_FLOAT, np.float16, 8),
           "f4": (0x8814, GL_FLOAT, np.float32, 16)}
+# textures of fewer channels (float only: shadows.py's depth pair): (dtype, components) -> (internal format, format)
+FEW = {("f2", 1): (0x822D, 0x1903), ("f2", 2): (0x822F, 0x8227), ("f4", 1): (0x822E, 0x1903), ("f4", 2): (0x8230, 0x8227)}
 
 # GLSL uniform types: gl type -> (letter of the glUniform call, numbers in one value)
 UNIFORM_TYPES = {0x1406: ("f", 1), 0x8B50: ("f", 2), 0x8B51: ("f", 3), 0x8B52: ("f", 4),
@@ -171,6 +175,10 @@ GL_FUNCS = {
     "glCheckFramebufferStatus": (u32, [u32]), "glClearColor": (None, [f32] * 4), "glClear": (None, [u32]),
     "glReadPixels": (None, [i32, i32, i32, i32, u32, u32, vp]),
     "glBlitFramebuffer": (None, [i32] * 8 + [u32, u32]),
+    "glGenRenderbuffers": (None, [i32, up]), "glDeleteRenderbuffers": (None, [i32, up]),
+    "glBindRenderbuffer": (None, [u32, u32]),
+    "glRenderbufferStorageMultisample": (None, [u32, i32, u32, i32, i32]),
+    "glFramebufferRenderbuffer": (None, [u32, u32, u32, u32]), "glClearDepthf": (None, [f32]),
     "glViewport": (None, [i32] * 4), "glEnable": (None, [u32]), "glDisable": (None, [u32]),
     "glBlendFunc": (None, [u32, u32]),
     "glGenBuffers": (None, [i32, up]), "glDeleteBuffers": (None, [i32, up]), "glBindBuffer": (None, [u32, u32]),
@@ -280,6 +288,9 @@ class Context:
         gl.glGetIntegerv(0x0D33, C.byref(biggest))                                    # GL_MAX_TEXTURE_SIZE
         self.info.update({"GL_VENDOR": self.info["vendor"], "GL_RENDERER": self.info["renderer"],     # (moderngl's names, which
                           "GL_VERSION": self.info["version"], "GL_MAX_TEXTURE_SIZE": biggest.value})  # glrender and the player read)
+        most = C.c_int(0)
+        gl.glGetIntegerv(0x8D57, C.byref(most))                                       # GL_MAX_SAMPLES
+        self.max_samples = most.value
         gl.glPixelStorei(UNPACK_ALIGNMENT, 1)
         gl.glPixelStorei(PACK_ALIGNMENT, 1)
         self.scratch_fbo = None
@@ -363,8 +374,14 @@ class Context:
     def texture(self, size, components=4, data=None, dtype="f1"):
         return Texture(self, size, components, data, dtype)
 
-    def framebuffer(self, color_attachments):
-        return Framebuffer(self, color_attachments)
+    def framebuffer(self, color_attachments=(), depth_attachment=None):
+        return Framebuffer(self, color_attachments, depth=depth_attachment)
+
+    def renderbuffer(self, size, components=4, samples=0, dtype="f1"):
+        return Renderbuffer(self, size, components, samples, dtype)
+
+    def depth_renderbuffer(self, size, samples=0):
+        return Renderbuffer(self, size, 0, samples, "depth")
 
     def buffer(self, data=None, reserve=0, dynamic=False):
         return Buffer(self, data, reserve, dynamic)
@@ -376,9 +393,18 @@ class Context:
         return VertexArray(self, program, content)
 
     def copy_framebuffer(self, dst, src):
-        """Copy the pixels of the framebuffer src into dst (a texture or a framebuffer of the same size)."""
+        """Copy the pixels of the framebuffer src into dst (a texture or a framebuffer of the same size). A multisampled
+        src is resolved; ES resolves only into the same format, so another one goes through a texture of src's first."""
         gl = self.gl
         target = dst if isinstance(dst, Framebuffer) else dst.framebuffer()
+        if src.samples and src.dtype != target.dtype:
+            between = Texture(self, src.size, 4, None, src.dtype)
+            try:
+                self.copy_framebuffer(between, src)
+                self.copy_framebuffer(target, between.framebuffer())
+            finally:
+                between.release()
+            return
         gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, src.glo)
         gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target.glo)
         w, h = src.size
@@ -397,11 +423,15 @@ def _gen(fn, n=1):
 
 class Texture:
     def __init__(self, ctx, size, components=4, data=None, dtype="f1"):
-        if components != 4 or dtype not in DTYPES:
+        if dtype not in DTYPES or (components != 4 and (dtype, components) not in FEW):
             raise GLError(f"a texture of {components} components, {dtype}")
         ctx.collect()
-        self.ctx, self.size, self.dtype = ctx, _check_size(size), dtype
+        self.ctx, self.size, self.dtype, self.components = ctx, _check_size(size), dtype, components
         self.internal, self.kind, self.np_dtype, self.pixel = DTYPES[dtype]
+        self.format = GL_RGBA
+        if components != 4:
+            self.internal, self.format = FEW[(dtype, components)]
+            self.pixel = self.pixel // 4 * components
         self.glo = _gen(ctx.gl.glGenTextures)
         self._fbo = None
         self._filter = (LINEAR, LINEAR)
@@ -413,7 +443,7 @@ class Texture:
         data = None if data is None else bytes(data)
         if data is not None and len(data) != self.size[0] * self.size[1] * self.pixel:
             raise GLError(f"{len(data)} bytes for a {self.size[0]} x {self.size[1]} {dtype} texture")
-        gl.glTexImage2D(GL_TEXTURE_2D, 0, self.internal, self.size[0], self.size[1], 0, GL_RGBA, self.kind,
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, self.internal, self.size[0], self.size[1], 0, self.format, self.kind,
                         C.c_char_p(data) if data is not None else None)
 
     width = property(lambda self: self.size[0])
@@ -462,7 +492,8 @@ class Texture:
         if len(data) != self.size[0] * self.size[1] * self.pixel:
             raise GLError(f"{len(data)} bytes for a {self.size[0]} x {self.size[1]} {self.dtype} texture")
         self._bind()
-        self.ctx.gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, self.size[0], self.size[1], GL_RGBA, self.kind, C.c_char_p(data))
+        self.ctx.gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, self.size[0], self.size[1], self.format, self.kind,
+                                    C.c_char_p(data))
 
     def build_mipmaps(self, base=0, max_level=1000):
         self._bind()
@@ -501,16 +532,56 @@ class Texture:
             self.glo = 0
 
 
-class Framebuffer:
-    def __init__(self, ctx, color_attachments, level=0):
+class Renderbuffer:
+    """A colour (dtype f1 / f2 / f4, 4 components) or depth (dtype "depth") picture only a framebuffer draws into,
+    multisampled when samples > 0."""
+
+    def __init__(self, ctx, size, components=4, samples=0, dtype="f1"):
+        if dtype != "depth" and (components != 4 or dtype not in DTYPES):
+            raise GLError(f"a renderbuffer of {components} components, {dtype}")
         gl = ctx.gl
         ctx.collect()
-        self.ctx, self.attachments = ctx, list(color_attachments)
-        tex = self.attachments[0]
+        self.ctx, self.size, self.dtype, self.samples = ctx, _check_size(size), dtype, int(samples)
+        internal = GL_DEPTH_COMPONENT24 if dtype == "depth" else DTYPES[dtype][0]
+        self.glo = _gen(gl.glGenRenderbuffers)
+        gl.glBindRenderbuffer(GL_RENDERBUFFER, self.glo)
+        gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, self.samples, internal, *self.size)
+
+    width = property(lambda self: self.size[0])
+    height = property(lambda self: self.size[1])
+
+    def __del__(self):
+        glo = getattr(self, "glo", 0)
+        if glo:
+            self.glo = 0
+            try:
+                self.ctx.garbage.append(("glDeleteRenderbuffers", glo))
+            except Exception:
+                pass
+
+    def release(self):
+        if self.glo:
+            self.ctx.gl.glDeleteRenderbuffers(1, C.byref(C.c_uint(self.glo)))
+            self.glo = 0
+
+
+class Framebuffer:
+    def __init__(self, ctx, color_attachments, level=0, depth=None):
+        gl = ctx.gl
+        ctx.collect()
+        self.ctx, self.attachments, self.depth = ctx, list(color_attachments), depth
+        tex = self.attachments[0] if self.attachments else depth
         self.size, self.dtype = (max(1, tex.size[0] >> level), max(1, tex.size[1] >> level)), tex.dtype
+        self.samples = getattr(tex, "samples", 0)
         self.glo = _gen(gl.glGenFramebuffers)
         gl.glBindFramebuffer(GL_FRAMEBUFFER, self.glo)
-        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex.glo, level)
+        for att in self.attachments[:1]:
+            if isinstance(att, Renderbuffer):
+                gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, att.glo)
+            else:
+                gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, att.glo, level)
+        if depth is not None:
+            gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth.glo)
         status = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER)
         if status != GL_FRAMEBUFFER_COMPLETE:
             self.release()
@@ -523,11 +594,15 @@ class Framebuffer:
         self.ctx.gl.glBindFramebuffer(GL_FRAMEBUFFER, self.glo)
         self.ctx.viewport = (0, 0, *self.size)
 
-    def clear(self, red=0.0, green=0.0, blue=0.0, alpha=0.0):
+    def clear(self, red=0.0, green=0.0, blue=0.0, alpha=0.0, depth=1.0):
         gl = self.ctx.gl
         gl.glBindFramebuffer(GL_FRAMEBUFFER, self.glo)
         gl.glClearColor(red, green, blue, alpha)
-        gl.glClear(GL_COLOR_BUFFER_BIT)
+        bits = GL_COLOR_BUFFER_BIT
+        if self.depth is not None:                                     # (as moderngl: the depth too, when there is one)
+            gl.glClearDepthf(depth)
+            bits |= GL_DEPTH_BUFFER_BIT
+        gl.glClear(bits)
 
     def read(self, components=4, dtype="f1"):
         """The pixels (first row at the bottom of the card's picture, which the callers know about) as bytes of dtype."""
@@ -700,7 +775,8 @@ class Program:
         return buf.value.decode(errors="replace").strip()
 
     def __contains__(self, name):
-        return name in self.uniforms
+        """A uniform, or (as in moderngl) a vertex input the compiler kept."""
+        return name in self.uniforms or (self.glo and self.ctx.gl.glGetAttribLocation(self.glo, name.encode()) >= 0)
 
     def __getitem__(self, name):
         try:
@@ -731,17 +807,25 @@ class VertexArray:
         gl.glBindVertexArray(self.glo)
         self.vertices = 0
         for buf, fmt, *names in content:
-            m = re.fullmatch(r"(\d)f", fmt)
-            if not m:
-                raise GLError(f"vertex format {fmt!r}")
-            n = int(m.group(1))
+            parts = []                                       # (floats of an attribute, or None for padding, bytes)
+            for token in fmt.split():
+                m = re.fullmatch(r"(\d*)([fx])(\d*)", token)
+                if not m or m.group(2) == "f" and m.group(3) not in ("", "4"):
+                    raise GLError(f"vertex format {fmt!r}")
+                n = int(m.group(1) or 1)
+                size = int(m.group(3) or (4 if m.group(2) == "f" else 1))
+                parts.append((n if m.group(2) == "f" else None, n * size))
+            stride = sum(b for _n, b in parts)
             gl.glBindBuffer(GL_ARRAY_BUFFER, buf.glo)
-            for name in names:
-                loc = gl.glGetAttribLocation(program.glo, name.encode())
-                if loc >= 0:
-                    gl.glEnableVertexAttribArray(loc)
-                    gl.glVertexAttribPointer(loc, n, GL_FLOAT, 0, n * 4, None)
-            self.vertices = buf.size // (n * 4)
+            offset, names_left = 0, list(names)
+            for n, nbytes in parts:
+                if n is not None and names_left:
+                    loc = gl.glGetAttribLocation(program.glo, names_left.pop(0).encode())
+                    if loc >= 0:
+                        gl.glEnableVertexAttribArray(loc)
+                        gl.glVertexAttribPointer(loc, n, GL_FLOAT, 0, stride, C.c_void_p(offset) if offset else None)
+                offset += nbytes
+            self.vertices = buf.size // stride
         gl.glBindVertexArray(0)
 
     def render(self, mode=TRIANGLE_STRIP, vertices=-1, first=0, instances=-1):

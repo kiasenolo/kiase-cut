@@ -9,6 +9,7 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 from ..i18n import N_, tr
+from .segtabs import SegTabs
 
 SOURCES = (("project", N_("本專案")), ("mine", N_("我的 Library")), ("builtin", N_("內建")))
 
@@ -26,23 +27,11 @@ class SourceBrowser(QWidget):
         lay.setSpacing(0)
         row = QHBoxLayout()
         row.setContentsMargins(6, 4, 6, 4)
-        row.setSpacing(2)
-        self.group = QButtonGroup(self)
-        self.group.setExclusive(True)
-        self.buttons = {}
-        for s, title in SOURCES:
-            if s not in self.pages:
-                continue
-            b = QPushButton(tr(title))
-            b.setObjectName("sourcebtn")
-            b.setCheckable(True)
-            b.setToolTip({"project": tr("這個專案裡的"), "mine": tr("你自己的 Library：每個專案都能用"),
-                          "builtin": tr("KiaseCut 本身帶的")}[s])
-            b.clicked.connect(lambda _=False, s=s: self.set_source(s))
-            self.group.addButton(b)
-            self.buttons[s] = b
-            row.addWidget(b)
-        row.addStretch()
+        tips = {"project": tr("這個專案裡的"), "mine": tr("你自己的 Library：每個專案都能用"), "builtin": tr("KiaseCut 本身帶的")}
+        self.seg = SegTabs([(s, tr(title)) for s, title in SOURCES if s in self.pages])
+        self.seg.setToolTip(" / ".join(tips[s] for s in self.pages))
+        self.seg.changed.connect(self.set_source)
+        row.addWidget(self.seg)
         self.row = QWidget()
         self.row.setLayout(row)
         self.row.setVisible(len(self.pages) > 1)
@@ -62,7 +51,7 @@ class SourceBrowser(QWidget):
         if source not in self.pages:
             return
         self.stack.setCurrentWidget(self.pages[source])
-        self.buttons[source].setChecked(True)
+        self.seg.set_current(source)
         if remember and self.store:
             self.store[1]("browser_source/" + self.key, source)
         self.sourceChanged.emit(source)

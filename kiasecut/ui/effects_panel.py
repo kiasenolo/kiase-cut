@@ -40,6 +40,7 @@ from .colorpick import pick_color, qcolor, rgba
 from .inspector import (MASK_NAMES, PARAMS, ComboBox, Inspector, SpinBox, hard_limits, key_button, kind_tag,
                         section)
 from .mediapick import pick_button
+from .segtabs import SegTabs
 from .curvefield import CurveField
 from .gradientbar import GradientEditor
 from .vfx_panel import FX_MIME, effect_mime
@@ -205,16 +206,9 @@ class EffectsPanel(QWidget):
         self.cat_bar = QWidget()
         cl = QHBoxLayout(self.cat_bar)
         cl.setContentsMargins(0, 0, 0, 0)
-        self.cat_btns = {}
-        for key, label in (("visual", tr("視覺")), ("path", tr("路徑"))):
-            b = QPushButton(label)
-            b.setCheckable(True)
-            b.setAutoExclusive(True)
-            b.setChecked(key == self.category)
-            b.clicked.connect(lambda _=False, key=key: self._set_category(key))
-            self.cat_btns[key] = b
-            cl.addWidget(b)
-        cl.addStretch(1)
+        self.cat_seg = SegTabs([("visual", tr("視覺")), ("path", tr("路徑"))], self.category)
+        self.cat_seg.changed.connect(self._set_category)
+        cl.addWidget(self.cat_seg)
         self.cat_bar.hide()
         hl.addWidget(self.cat_bar)
         bar = QHBoxLayout()
@@ -1186,8 +1180,7 @@ class EffectsPanel(QWidget):
         if not self.outline:
             self.category = "visual"
         self.cat_bar.setVisible(self.outline)
-        for key, b in self.cat_btns.items():
-            b.setChecked(key == self.category)
+        self.cat_seg.set_current(self.category)
         chains = {tuple(e["filter"] for e in k.get("effects") or []) for k in pics}
         c = pics[0] if len(chains) == 1 else None               # alike (or one clip): a form
         # what the form is built from - not which clips, nor how many when it is the same form

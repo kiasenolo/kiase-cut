@@ -1242,6 +1242,14 @@ class AudioPage(QWidget):
             return int(self.win.clip_time(self.target[1]))
         return self.level_time()
 
+    def rename_current(self):
+        """F2: rename the one mixer strip that is selected (a track or bus); False otherwise."""
+        strip = self.strips.get(self.target) if len(self.picked) <= 1 else None
+        if strip is None or strip.kind == "master":
+            return False
+        strip.rename()
+        return True
+
     # -- the strips selected -------------------------------------------------------------------------
     def strip_order(self):
         """The strips' targets, left to right (the master last)."""

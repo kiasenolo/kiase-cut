@@ -3368,6 +3368,10 @@ class MainWindow(QMainWindow):
             w = w.parentWidget()
         if w is not None and w.rename_current():
             return
+        tabs = self.layout_tabs
+        if tabs.underMouse() and tabs.tabData(tabs.currentIndex()) and str(tabs.tabData(tabs.currentIndex())).startswith("user:"):
+            self.rename_layout(tabs.tabData(tabs.currentIndex()))          # (the mouse is over the layout tabs)
+            return
         if not self.proj:
             return
         tl = self.timeline

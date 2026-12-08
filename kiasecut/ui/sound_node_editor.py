@@ -1447,6 +1447,14 @@ class SoundNodeEditor(QWidget):
         menu.addAction(tr("刪除（X）"), self.delete_selected)
         menu.exec(at)
 
+    def rename_current(self):
+        """F2: rename the one frame that is selected; False otherwise."""
+        one = list(self.selected)
+        if len(one) != 1 or one[0] not in self.view.nodes or self.view.nodes[one[0]].kind != "frame":
+            return False
+        self.rename_frame(one[0])
+        return True
+
     def rename_frame(self, nid):
         item = self.view.nodes[nid]
         corner = self.view.mapFromScene(item.pos())

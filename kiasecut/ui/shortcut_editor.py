@@ -332,6 +332,13 @@ class ShortcutEditor(QWidget):
             self._new_set(name, self.changes())
             self._record(snap)
 
+    def rename_current(self):
+        """F2: rename the set in use (a set of one's own); False for a built-in one."""
+        if not self.active.startswith("user:"):
+            return False
+        self.rename()
+        return True
+
     def rename(self):
         old = self.active[5:]
         snap = self._snapshot()

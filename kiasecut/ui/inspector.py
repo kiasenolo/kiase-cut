@@ -1029,7 +1029,7 @@ class Inspector(QWidget):
         lay.addWidget(form.pages["head"][0])
         row = SegTabs([(k, tr(name)) for k, name in CATEGORIES if k in self.cats], self.cat)
         row.changed.connect(self.set_category)
-        self.cat_tabs = {}
+        self.cat_tabs = row.buttons
         self.cat_row = row
         lay.addWidget(row)
         row.setVisible(len(self.cats) > 1)                # (after it has a parent: a lone widget shown is a window of its own)

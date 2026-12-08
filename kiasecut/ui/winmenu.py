@@ -109,7 +109,7 @@ class MenuPanel(QFrame):
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.ClickFocus)
-        self.rows, self.hot, self.sub, self.scroll = [], -1, None, 0
+        self.rows, self.hot, self.sub, self.shift = [], -1, None, 0
         self.target = 0.0                             # where the wheel's glide is going
         self.at = 0.0                                 # where the wheel's glide is
         self.glide = QTimer(self)
@@ -183,7 +183,7 @@ class MenuPanel(QFrame):
                     w.setMinimumWidth(0)
                     w.setMaximumWidth(16777215)
         self.given, self.pinned = [], []
-        self.hot, self.scroll = -1, 0
+        self.hot, self.shift = -1, 0
         self.build()
         self.fit(self.max_h)
         self.move(self.x(), max(0, min(self.y(), self.host.height() - self.height())))
@@ -201,11 +201,11 @@ class MenuPanel(QFrame):
                     w.setFixedWidth(self.hint_w - 2)                                    # (a field not held to the width it is given goes back to its hint when it is drawn)
                     if w not in self.pinned:
                         self.pinned.append(w)
-                w.setGeometry(1, r.y - self.scroll, self.hint_w - 2, r.h)
+                w.setGeometry(1, r.y - self.shift, self.hint_w - 2, r.h)
                 w.show()
 
     def row_at(self, pos):
-        y = pos.y() + self.scroll
+        y = pos.y() + self.shift
         for i, r in enumerate(self.rows):
             if r.y <= y < r.y + r.h:
                 return i
@@ -219,7 +219,7 @@ class MenuPanel(QFrame):
         p.setPen(QPen(frame, 1))
         p.drawRect(QRect(0, 0, self.width() - 1, self.height() - 1))
         p.setClipRect(QRect(1, 1, self.width() - 2, self.height() - 2))
-        p.translate(0, -self.scroll)
+        p.translate(0, -self.shift)
         fm = p.fontMetrics()
         muted = theme.q("text_muted")
         for i, r in enumerate(self.rows):
@@ -331,20 +331,20 @@ class MenuPanel(QFrame):
     def set_scroll(self, v):
         """Scroll to v px (kept in range)."""
         v = max(0, min(self.content_h - self.height(), round(v)))
-        if v != self.scroll:
-            self.scroll = v
+        if v != self.shift:
+            self.shift = v
             for r in self.rows:
                 if r.kind == "widget":
-                    r.widget.move(1, r.y - self.scroll)
+                    r.widget.move(1, r.y - self.shift)
             self.update()
 
     def wheelEvent(self, e):
         if self.content_h > self.height():
             if not self.glide.isActive():
-                self.target = float(self.scroll)
+                self.target = float(self.shift)
             self.target = max(0.0, min(float(self.content_h - self.height()), self.target - e.angleDelta().y() / 2.0))
             if not self.glide.isActive():
-                self.at = float(self.scroll)
+                self.at = float(self.shift)
             if inertia.half_life_ms("scroll") <= 0:
                 self.set_scroll(self.target)
             else:
@@ -383,7 +383,7 @@ class MenuPanel(QFrame):
         sub_menu.aboutToShow.emit()
         panel = MenuPanel(self.host, sub_menu, self.level + 1, self)
         panel.fit(self.host.height() - 8)
-        top = self.y() + r.y - self.scroll - 1
+        top = self.y() + r.y - self.shift - 1
         x = self.x() + self.width() - 2
         if x + panel.width() > self.host.width():
             x = max(0, self.x() - panel.width() + 2)
@@ -486,7 +486,7 @@ class MenuPanel(QFrame):
         self.set_hot(idx[at])
         self.sub_timer.stop()
         r = self.rows[idx[at]]
-        if r.y - self.scroll < 0 or r.y + r.h - self.scroll > self.height():
+        if r.y - self.shift < 0 or r.y + r.h - self.shift > self.height():
             self.glide.stop()
             self.set_scroll(r.y - self.height() // 2)
 
@@ -543,7 +543,7 @@ class _Bar:
         return max(0, self.panel.content_h - self.panel.height()) if self.real else 0
 
     def value(self):
-        return self.panel.scroll if self.real else 0
+        return self.panel.shift if self.real else 0
 
     def setValue(self, v):
         if self.real:
@@ -825,11 +825,27 @@ class Menu(_QMenu, metaclass=_Meta):
 
     def exec(self, *args):
         if args and not isinstance(args[0], (QPoint, QPointF)) or not usable(self) or host_for(self) is None:
-            return _QMenu.exec(self, *args)
+            return self._native_exec(*args)
         pos = args[0] if args else QCursor.pos()
         return show(self, QPoint(int(pos.x()), int(pos.y())), blocking=True)
 
     exec_ = exec
+
+    def _native_exec(self, *args):
+        """The system's own menu, run as exec() does (popup, wait until it hides, the action chosen)."""
+        from PySide6.QtCore import QEventLoop
+        pos = args[0] if args and isinstance(args[0], (QPoint, QPointF)) else QCursor.pos()
+        chosen, loop = [], QEventLoop()
+        self.triggered.connect(chosen.append)
+        self.aboutToHide.connect(loop.quit)
+        _QMenu.popup(self, QPoint(int(pos.x()), int(pos.y())))
+        loop.exec()
+        try:
+            self.triggered.disconnect(chosen.append)
+            self.aboutToHide.disconnect(loop.quit)
+        except (RuntimeError, TypeError):
+            pass
+        return chosen[0] if chosen else None
 
     def close(self):
         if _session is not None and _session.menu is self:        # (a choice made in a widget of the menu - a search box - closes it as Qt's would)

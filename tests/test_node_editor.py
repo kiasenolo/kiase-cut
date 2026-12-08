@@ -323,8 +323,10 @@ class NodeEditorTests(unittest.TestCase):
         vp = ed.view.viewport()
         view_box = vp.rect().translated(vp.mapToGlobal(vp.rect().topLeft()))
         self.assertLessEqual(pop.height(), view_box.height())
-        self.assertGreaterEqual(pop.y(), view_box.top())
-        self.assertLessEqual(pop.y() + pop.height(), view_box.bottom() + 1)
+        top = pop.mapToGlobal(pop.rect().topLeft()).y()                           # (it opens in the window: its own y is in the window)
+        self.assertGreaterEqual(top, view_box.top())
+        self.assertLessEqual(top + pop.height(), view_box.bottom() + 1)
+        pop.close()                                                                # (an open list takes the next click: it only closes it)
 
     def test_shows_nothing_without_a_node_effect(self):
         ed = NodeEditor()

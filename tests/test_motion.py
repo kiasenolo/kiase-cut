@@ -509,25 +509,21 @@ class MenuBarTest(unittest.TestCase):
         QTest.mouseMove(bar, bar.actionGeometry(action).center())
         bar.setActiveAction(action)
 
-    def test_the_chosen_title_is_a_white_slanted_tab_and_the_first_is_flat_on_the_left(self):
+    def test_the_chosen_title_is_a_plain_white_rectangle(self):
         bar = self.make()
         first, second = bar.actions()[0], bar.actions()[1]
         self.choose(bar, first)
         QTest.qWait(60)
         img = bar.grab().toImage()
         r = bar.actionGeometry(first)
-        lean = motion.menu_slant(bar)
-        self.assertGreater(img.pixelColor(r.left() + 1, r.top() + 1).lightness(), 230)                # (flat: white to the very corner)
-        self.assertGreater(img.pixelColor(r.left() + 1, r.bottom() - 1).lightness(), 230)
-        self.assertGreater(img.pixelColor(r.right() + lean - 3, r.top() + 1).lightness(), 230)        # (the right side leans: wide at the top...)
-        self.assertLess(img.pixelColor(r.right() + lean - 3, r.bottom() - 1).lightness(), 100)        # (...and cut at the foot)
+        for x, y in ((r.left() + 1, r.top() + 1), (r.left() + 1, r.bottom() - 1), (r.right() - 2, r.top() + 1), (r.right() - 2, r.bottom() - 1)):
+            self.assertGreater(img.pixelColor(x, y).lightness(), 230)        # (white to every corner: no lean)
         self.choose(bar, second)
         QTest.qWait(60)
         img = bar.grab().toImage()
         r = bar.actionGeometry(second)
-        self.assertLess(img.pixelColor(r.left() + 1, r.top() + 1).lightness(), 100)                   # (the top starts a lean in from the box...)
-        self.assertGreater(img.pixelColor(r.left() + lean + 2, r.top() + 1).lightness(), 230)
-        self.assertGreater(img.pixelColor(r.left() + 2, r.bottom() - 1).lightness(), 230)             # (...and the foot is at the box's left: where the menu is)
+        for x, y in ((r.left() + 1, r.top() + 1), (r.left() + 1, r.bottom() - 1), (r.right() - 2, r.bottom() - 1)):
+            self.assertGreater(img.pixelColor(x, y).lightness(), 230)
         self.assertLess(img.pixelColor(r.left() - 3, r.bottom() - 1).lightness(), 100)
         bar.close()
 

@@ -11,7 +11,9 @@ from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QComboBox, QMainWindow, QMenu, QWidget  # noqa: E402
 
-from kiasecut.ui import look, menuanim  # noqa: E402
+from kiasecut.ui import look, menuanim, winmenu  # noqa: E402
+
+winmenu.ENABLED = False                      # (this file is about the system's own menus, the odd one the window's cannot take)
 
 APP = QApplication.instance() or QApplication([])
 look.apply(APP)

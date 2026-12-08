@@ -10,7 +10,7 @@ import threading
 from PySide6.QtCore import QSettings, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
+                               QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from .. import formats, fx, gpu, gpuinfo, gpuselect, i18n, library, workspace
@@ -43,6 +43,7 @@ def _note(text=""):
     label = QLabel(text)
     label.setStyleSheet("color: #9a9aa0;")
     label.setWordWrap(True)
+    label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
     return label
 
 
@@ -67,6 +68,7 @@ def _check(text):
 def _form():
     form = QFormLayout()
     form.setRowWrapPolicy(QFormLayout.WrapLongRows)      # (labels go above the fields on a narrow screen)
+    form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)    # (a note, which is Expanding, takes the page's width; the spin boxes stay as they are)
     return form
 
 
@@ -304,6 +306,7 @@ def _system(dlg):
     dlg.gpu_note = QLabel(gpu.describe())
     dlg.gpu_note.setStyleSheet("color: #9a9aa0;")
     dlg.gpu_note.setWordWrap(True)
+    dlg.gpu_note.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
     dlg.gpu.toggled.connect(dlg._gpu_toggled)
     form.addRow(tr("GPU 加速"), dlg.gpu)
     form.addRow("", dlg.gpu_note)
@@ -404,6 +407,9 @@ class SettingsDialog(QDialog):
             layout.setContentsMargins(10, 10, 10, 10)
             body = QWidget()
             body.setLayout(layout)
+            for note in body.findChildren(QLabel):       # (a wrapping text takes the page's width, not its own size hint's)
+                if note.wordWrap():
+                    note.setSizePolicy(QSizePolicy.Expanding, note.sizePolicy().verticalPolicy())
             area = QScrollArea()                         # a screen too short for a page scrolls it
             area.setWidgetResizable(True)
             area.setFrameShape(QScrollArea.NoFrame)

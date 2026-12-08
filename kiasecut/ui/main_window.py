@@ -978,12 +978,12 @@ class MainWindow(QMainWindow):
             b = tool(ic, tip, getattr(self, "do_" + key))
             tools.addWidget(b)
             self.buttons[key] = b
-        tools.addSpacing(16)
+        tools.addSpacing(28)                             # (the edit buttons, then the settings: a wider gap between the two groups)
         self.time_tools = []                            # what is about time (播放 / 精度 / 時基): a picture (a static compound) has none of it
 
         def caption(text):
             lb = QLabel(text)
-            lb.setStyleSheet(theme.sheet("color: @text_muted; padding-right: 6px;"))
+            lb.setStyleSheet(theme.sheet("color: @text_muted; padding-right: 8px;"))
             self.time_tools.append(lb)
             return lb
         tools.addWidget(caption(tr("播放")))
@@ -996,7 +996,7 @@ class MainWindow(QMainWindow):
         self.play_mode.currentIndexChanged.connect(
             lambda _i: self.settings().setValue("play_mode", self.play_mode.currentData()))
         tools.addWidget(self.play_mode)
-        tools.addSpacing(10)
+        tools.addSpacing(18)
         tools.addWidget(caption(tr("精度")))
         self.edit_fps_box = QSpinBox()
         self.edit_fps_box.setRange(0, 1000)
@@ -1008,7 +1008,7 @@ class MainWindow(QMainWindow):
                                      "只影響剪輯，不影響輸出：匯出照專案（或匯出設定）的幀率。"))
         self.edit_fps_box.valueChanged.connect(self.on_edit_fps_box)
         tools.addWidget(self.edit_fps_box)
-        tools.addSpacing(10)
+        tools.addSpacing(18)
         tools.addWidget(caption(tr("時基")))
         self.timebase = timebase_of(None)
         self.timebases = {}                             # 時基 of each timeline / compound (level_key) that has one

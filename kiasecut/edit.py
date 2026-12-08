@@ -796,6 +796,11 @@ TRANSFORM_FIELDS = ("x", "y", "scale", "scale_y", "rotation", "opacity", "pivot_
                     "anchor_x", "anchor_y", "path_progress", "path_shift", "z", "rot_x", "rot_y") + project.CORNERS   # (pivot: 中心點, anchor: 錨點; 圓角)
 
 
+SHADOW_FIELDS = ("shadow_on", "shadow_color", "shadow_opacity", "shadow_x", "shadow_y", "shadow_blur", "shadow_spread")   # a clip's 陰影 (project.shadow_effect)
+SHADOW_DEFAULTS = {"shadow_on": False, "shadow_color": [0.0, 0.0, 0.0, 1.0], "shadow_opacity": 0.5, "shadow_x": 6.0,
+                   "shadow_y": 6.0, "shadow_blur": 8.0, "shadow_spread": 0.0}
+
+
 def set_text(proj, clip_id, **fields):
     _, c = find(proj, clip_id)
     if c["type"] != "text":
@@ -1079,7 +1084,7 @@ TEXT_ANIM_FIELDS = ("size", "color", "fill", "stroke_on", "stroke_color", "strok
                     "letter_spacing", "line_spacing", "italic_deg", "italic_each", "font_path", "align", "valign", "box_w", "box_h",
                     "path_offset") + tuple(textlayout.PATH) + tuple(textlayout.DECOR)
 GROUP_FIELDS = {
-    "transform": TRANSFORM_FIELDS,
+    "transform": TRANSFORM_FIELDS + SHADOW_FIELDS,
     "text": TEXT_ANIM_FIELDS,
     "mask": ("cx", "cy", "w", "h", "rotation", "feather", "kind", "invert", "paths"),     # (paths: a 路徑 mask's)
     "clip": ("volume", "blend"),
@@ -1396,7 +1401,7 @@ def set_param(proj, clip_id, group, key, value, t=None):
             h.setdefault("z", -1.0 / math.tan(math.radians(curves.value(h["fov"], 0)) / 2))
         return c
     if group == "transform" and key in ("scale_link", "flip_h", "flip_v", "radius_link", "shadow_on", "path_rotate", "path_loop",
-                                       "path_reverse"):
+                                       "path_reverse") and not curves.is_animated(h.get(key)):
         h[key] = bool(value)
         return c
     if group == "transform" and key in project.CORNERS and radius_linked(h):
@@ -1530,6 +1535,8 @@ def _toggle_one(c, h, group, key, t):
         default = textvars.default_value(h.get("kind", "text"))
     elif group.startswith("sfx:"):
         default = soundfx.spec(_sound(c, group), key)["default"]
+    elif group == "transform" and key in SHADOW_DEFAULTS:
+        default = SHADOW_DEFAULTS[key]
     elif key in DISCRETE_DEFAULTS and not group.startswith("fx:"):
         _check_choice(c, group, key, DISCRETE_DEFAULTS[key])
         default = DISCRETE_DEFAULTS[key]
@@ -1586,26 +1593,42 @@ def easing_at(p, t):
     return "custom"
 
 
+def animated_slots(c):
+    """[(group, key, parameter)] of every parameter of clip c that has keyframes, wherever it lives (the same group names
+    the curve editor uses). Walks the clip's data, not a list of what the panels know, so a kind of keyframe added later
+    still gets seen by the timeline's diamonds and the 關鍵幀 panel."""
+    out = []
+
+    def walk(group, h):
+        for k, v in (h or {}).items():
+            if curves.is_animated(v):
+                out.append((group, k, v))
+    for g in ("transform", "mask", "text", "asset", "params", "camera", "light", "solid", "shade", "viz"):
+        if isinstance(c.get(g), dict):
+            walk(g, c[g])
+    for k in ("volume", "blend"):
+        if curves.is_animated(c.get(k)):
+            out.append(("clip", k, c[k]))
+    for pid, h in (c.get("places") or {}).items():
+        walk("place:" + pid, h)
+    for v in textvars.variables(c.get("text") or {}):
+        if curves.is_animated(v.get("value")):
+            out.append(("tvar:" + v["name"], "value", v["value"]))
+    for e in c.get("effects") or []:
+        walk("fx:" + e["id"], e.get("params"))
+        walk("fxmask:" + e["id"], e.get("mask"))
+        if curves.is_animated(e.get("mix")):
+            out.append(("fxmix:" + e["id"], "mix", e["mix"]))
+        for n, src in (e.get("sources") or {}).items():
+            walk(f"fxsrc:{e['id']}:{n}", src)
+    for path, e in soundfx.entries(c.get("sound_effects")):
+        walk("sfx:" + path, e.get("params"))
+    return out
+
+
 def key_times(c):
     """Sorted clip-time positions of every keyframe in a clip."""
-    times = set()
-    for group in [c.get(g) for g in ("transform", "mask", "text", "asset", "params")] + list((c.get("places") or {}).values()):
-        for v in (group or {}).values():
-            if curves.is_animated(v):
-                times |= {k[0] for k in v["keys"]}
-    for key in ("volume", "blend"):
-        if curves.is_animated(c.get(key)):
-            times |= {k[0] for k in c[key]["keys"]}
-    for e in c.get("effects") or []:
-        for v in list(e["params"].values()) + list((e.get("mask") or {}).values()) + [e.get("mix")] + \
-                [x for src in (e.get("sources") or {}).values() for x in src.values()]:
-            if curves.is_animated(v):
-                times |= {k[0] for k in v["keys"]}
-    for params in soundfx.param_dicts(c.get("sound_effects")):
-        for v in params.values():
-            if curves.is_animated(v):
-                times |= {k[0] for k in v["keys"]}
-    return sorted(times)
+    return sorted({k[0] for _g, _k, v in animated_slots(c) for k in v["keys"]})
 
 
 def move_keys_at(proj, clip_id, t_from, t_to):

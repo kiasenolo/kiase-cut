@@ -36,7 +36,8 @@ BTN = 20                                  # the ◀ ◆ ▶ ↺ buttons of a row
 PICK = 8
 SNAP_PX = 7                              # how near (px) a dragged key must come to the playhead or another key to stick to it
 EXTRAP_MARK = {"loop": " ↻", "pingpong": " ⇄", "linear": " ↗"}       # (after a row's name: it goes on by itself)
-GROUPS = {"transform": "變形", "asset": "素材", "text": "文字", "mask": "遮罩", "clip": "片段"}
+GROUPS = {"transform": "變形", "asset": "素材", "text": "文字", "mask": "遮罩", "clip": "片段", "camera": "攝影機", "light": "燈光",
+          "solid": "立體", "params": "元件參數"}
 
 
 def group_title(g, label):
@@ -103,7 +104,7 @@ class SheetCanvas(QAbstractScrollArea):
         old = {(r["g"], r["k"]): r for r in self.rows}
         keep = {(self.rows[ri]["g"], self.rows[ri]["k"], i) for ri, i in self.sel}
         self.rows = []
-        for g, k, label, factor, default in (param_rows(c) if c else []):
+        for g, k, label, factor, default in (param_rows(c, choices=True) if c else []):
             p = holder(c, g).get(k)
             keys = copy.deepcopy(p["keys"]) if curves.is_animated(p) else []
             self.rows.append({"g": g, "k": k, "label": label, "factor": factor, "default": default, "keys": keys,
@@ -190,7 +191,11 @@ class SheetCanvas(QAbstractScrollArea):
         """The visible lines: a heading per group and its rows (those with keys only, if so asked)."""
         self.items = []
         seen = {}
-        for n, r in enumerate(self.rows):
+        first = {}
+        for r in self.rows:
+            first.setdefault(r["g"], len(first))
+        for n in sorted(range(len(self.rows)), key=lambda n: first[self.rows[n]["g"]]):       # (a group's rows together, the choices with their numbers)
+            r = self.rows[n]
             if self.only_animated and not r["keys"]:
                 continue
             if r["g"] not in seen:

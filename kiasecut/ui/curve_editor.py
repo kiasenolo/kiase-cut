@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout,
 
 from .. import shortcuts, theme
 from .. import assets, components, curves, edit, fx, soundfx, textvars
-from ..i18n import tr
+from ..i18n import N_, tr
 from . import touch, viewglide, wheel
 from .inspector import PARAMS, PLACE_ROWS, SpinBox
 from .toolbarscroll import ToolbarScroll
@@ -63,8 +63,79 @@ EASE_SIDES = (("緩入", 0), ("緩出", 1), ("緩入緩出", 2))
 MAX_HANDLES = 16                  # handles are drawn for at most this many selected keys
 
 
-def param_rows(c):
-    """(group, key, label, factor, default) of every parameter clip c can animate."""
+TEXT_CHOICE_LABELS = {          # the choices, switches and colours of a text that keyframe (they hold until the next key)
+    "fill": N_("填充 開關"), "stroke_on": N_("外框 開關"), "stroke_color": N_("外框顏色"), "stroke_align": N_("外框位置"),
+    "italic_each": N_("逐行斜"), "font_path": N_("字體"), "align": N_("水平對齊"), "valign": N_("垂直對齊"),
+    "path_style": N_("路徑文字 樣式"), "path_fit": N_("路徑文字 貼合"), "path_overflow": N_("路徑文字 超出"),
+    "path_side": N_("路徑文字 側邊"), "path_reverse": N_("路徑文字 反向"), "shadow_on": N_("陰影 開關"),
+    "shadow_color": N_("陰影顏色"), "bg_on": N_("背景 開關"), "bg_color": N_("背景顏色"), "stroke_dash": N_("外框線型"),
+    "stroke_cap": N_("虛線端點"), "small_caps": N_("小型大寫"), "script": N_("上下標"), "underline": N_("底線"),
+    "strike": N_("刪除線"), "stroke_below": N_("外框在填色下面"), "autofit": N_("自動縮字"), "text_case": N_("大小寫"),
+    "ellipsis": N_("截斷加「…」")}
+ANIMATOR_CHOICE_LABELS = {"on": N_("啟用"), "based": N_("範圍單位"), "shape": N_("範圍形狀"), "random": N_("隨機順序")}
+OTHER_CHOICE_LABELS = {("mask", "kind"): N_("遮罩種類"), ("mask", "invert"): N_("遮罩反轉"), ("mask", "paths"): N_("遮罩路徑"),
+                       ("clip", "blend"): N_("混合模式")}
+
+
+def _holds(p):
+    return {"keys": p["keys"]} if curves.is_animated(p) else None
+
+
+def choice_rows(c):
+    """(group, key, label, 1, default) of what of clip c keyframes without being a number: the switches, choices and colours
+    of its text, mask, asset, filters and component - they hold until the next key instead of blending, so the 關鍵幀
+    panel shows them as keys only. Whatever has keys but is not listed here is added by stray_rows."""
+    out = []
+    if c.get("text"):
+        for k, label in TEXT_CHOICE_LABELS.items():
+            if edit.has_param(c, "text", k):
+                out.append(("text", k, tr(label), 1, edit.DISCRETE_DEFAULTS.get(k, [0.0, 0.0, 0.0])))
+        for slot in (1, 2, 3):
+            out += [("text", f"an{slot}_{k}", tr("動畫器 {n}：{name}").format(n=slot, name=tr(label)), 1,
+                     edit.DISCRETE_DEFAULTS.get(f"an{slot}_{k}", False)) for k, label in ANIMATOR_CHOICE_LABELS.items()
+                    if edit.has_param(c, "text", f"an{slot}_{k}")]
+    if c.get("transform") is not None:                     # the clip's 陰影: its switch and colour
+        out += [("transform", k, tr(label), 1, edit.SHADOW_DEFAULTS[k]) for k, label in (("shadow_on", N_("陰影 開關")), ("shadow_color", N_("陰影顏色")))]
+    for (g, k), label in OTHER_CHOICE_LABELS.items():
+        if edit.has_param(c, g, k) and (g != "clip" or c["type"] in edit.VISUAL) and (g == "clip" or c.get(g)):
+            out.append((g, k, tr(label), 1, edit.DISCRETE_DEFAULTS.get(k, [])))
+    if c.get("asset"):
+        out += [("asset", f, tr("素材{name}").format(name=tr(assets.FIELD_INFO[f][0], "node")), 1, assets.clean(f, None))
+                for f in assets.fields_of(c["asset"].get("family")) if assets.FIELD_INFO[f][1] not in ("number", "stops")]
+    for e in c.get("effects") or []:
+        d = fx.def_of(e)
+        name = fx.words(d, d.name)
+        name = name if len(c["effects"]) == 1 else f"{name} #{c['effects'].index(e) + 1}"
+        out += [("fx:" + e["id"], p.name, f"{name}·{fx.words(d, p.label)}", 1, p.default)
+                for p in d.params if p.type in ("bool", "menu", "string", "font", "color", "vec2", "vec3")]
+    for p in components.params(components.of_clip(c)):
+        if p["kind"] not in ("number", "image"):
+            out.append(("params", p["id"], p["name"], 1, components.default(c["compound"], p)))
+    return out
+
+
+def stray_rows(c, rows):
+    """Rows of every parameter of clip c that has keyframes yet is in none of `rows`, labelled by where it is: the net
+    under param_rows, so that nothing animated is ever left out of the panel."""
+    have = {r[:2] for r in rows}
+    out = []
+    for g, k, p in edit.animated_slots(c):
+        if (g, k) not in have:
+            out.append((g, k, f"{g.split(':')[0]}·{k}", 1, p["keys"][0][1]))
+    return out
+
+
+def param_rows(c, choices=False):
+    """(group, key, label, factor, default) of every parameter clip c can animate. choices=True: the ones that are not
+    numbers too (switches, choices, colours; see choice_rows), and any that has keys yet has no row of its own."""
+    rows = _number_rows(c)
+    if choices:
+        rows += choice_rows(c)
+        rows += stray_rows(c, rows)
+    return rows
+
+
+def _number_rows(c):
     out = []
     if c.get("transform") is not None:
         out += [("transform", r[0], tr(r[1], "inspector"), r[6], r[7]) for r in PARAMS["transform"]
@@ -101,6 +172,10 @@ def param_rows(c):
             if e.get("filter") == fx.GRAPH:            # (a node's anchor, 錨點)
                 out += [(f"fxsrc:{e['id']}:{n}", k, tr("{name}·{label}來源錨點 {axis}").format(name=name, label=label, axis=k[-1].upper()),
                          1, 0.0) for k in ("anchor_x", "anchor_y")]
+    for g in ("camera", "light", "solid"):               # a camera's, light's and solid's numbers
+        if c.get(g) is not None:
+            out += [(g, r[0], tr({"camera": "攝影機", "light": "燈光", "solid": "立體"}[g]) + "·" + tr(r[1], "inspector"), r[6], r[7])
+                    for r in PARAMS[g] if edit.has_param(c, g, r[0])]
     for p in components.params(components.of_clip(c)):  # where a component's pictures sit (元件參數)
         if p["kind"] == "number":
             out.append(("params", p["id"], p["name"], 1, components.default(c["compound"], p)))

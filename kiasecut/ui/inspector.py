@@ -609,7 +609,6 @@ class Inspector(QWidget):
         self.groups = ["mask"] if part == "mask" else ["transform", "text", "clip", "asset", "params", "camera", "solid", "light"]
         self.setMinimumWidth(300)
         lay = QVBoxLayout(self)
-        lay.addWidget(section(tr("遮罩") if part == "mask" else tr("屬性")))
         self.body = QWidget()
         lay.addWidget(self.body)
         lay.addStretch()
@@ -714,8 +713,13 @@ class Inspector(QWidget):
                 b.clicked.connect(lambda _=False, k=k: self._emit_now(self.paramEdited, "text", "align", k))
                 self.widgets[("align", k)] = b
                 lay.addWidget(b)
-            lay.addWidget(self._key_button("text", "align"))
             lay.addStretch(1)
+            lay.addWidget(self._key_button("text", "align"))
+            form.addRow(tr("對齊", "inspector"), row)
+            row = QWidget()
+            lay = QHBoxLayout(row)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(2)
             for name, k in VALIGN_NAMES:
                 b = QPushButton()
                 b.setObjectName("tool")
@@ -725,8 +729,9 @@ class Inspector(QWidget):
                 b.clicked.connect(lambda _=False, k=k: self._emit_now(self.paramEdited, "text", "valign", k))
                 self.widgets[("valign", k)] = b
                 lay.addWidget(b)
+            lay.addStretch(1)
             lay.addWidget(self._key_button("text", "valign"))
-            form.addRow(tr("對齊", "inspector"), row)
+            form.addRow(tr("垂直對齊"), row)
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
@@ -752,7 +757,11 @@ class Inspector(QWidget):
                     spin.setToolTip(tr("文字框的{what}（1080 高畫面的 px，縮放 1）；0＝自動").format(what=tr(r[1], "inspector")))
                     lay.addWidget(spin, 1)
                     lay.addWidget(self._key_button("text", r[0]))
-            form.addRow(tr("框大小 px"), row)
+                    form.addRow(tr("框大小 px") if r[0] == BOX_KEYS[0] else "", row)       # (one row each: the ◇ of every row in the same column)
+                    row = QWidget()
+                    lay = QHBoxLayout(row)
+                    lay.setContentsMargins(0, 0, 0, 0)
+                    lay.setSpacing(3)
             form.cat = "look"
             form.addRow(section(tr("填色與外框")))
             row = QWidget()

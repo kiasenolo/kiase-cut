@@ -47,9 +47,11 @@ class CompoundTree(QTreeWidget):
 
     def __init__(self):
         super().__init__()
-        self.setHeaderLabels([tr("複合片段"), tr("位置", "inspector"), tr("長度")])
+        self.setHeaderLabels([tr("名稱"), tr("位置", "inspector"), tr("長度")])
         self.setColumnWidth(0, 160)
         self.setColumnWidth(1, 64)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)       # (columns wider than a narrow panel: they are cut, not scrolled)
+        self.header().setStretchLastSection(True)
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
         self.setDropIndicatorShown(True)
@@ -138,7 +140,7 @@ class CompoundPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         bar = QHBoxLayout()
-        bar.setContentsMargins(4, 2, 4, 0)
+        bar.setContentsMargins(6, 0, 6, 0)
         bar.addStretch(1)
         bar.addWidget(self.view.button)
         lay.addLayout(bar)

@@ -1411,7 +1411,7 @@ class MainWindow(QMainWindow):
         self.layout_tabs.setContextMenuPolicy(Qt.CustomContextMenu)
         self.layout_tabs.customContextMenuRequested.connect(self._layout_tab_menu)
         self.page_tabs = QTabBar()                     # 剪輯 | 聲音: the whole window's page (audio_page.py)
-        self.page_tabs.setObjectName("layouts")
+        self.page_tabs.setObjectName("pages")
         self.page_tabs.setDrawBase(False)
         self.page_tabs.setExpanding(False)
         self.page_tabs.setFocusPolicy(Qt.NoFocus)
@@ -4952,6 +4952,10 @@ class MainWindow(QMainWindow):
         panels = getattr(self, "panels", None)
         if panels is not None:
             panels.set_usable("layers", static and page)
+            if not page and not static and "layers" in panels.docks:     # (the 剪輯 page: layers in front would be an empty note; the timeline is what is wanted)
+                g = panels.layout.group_of("layers")
+                if g is not None and g.front_first()[0] == "layers" and "timeline" in g.front_first() and not panels.docks["timeline"].user_closed:
+                    panels.show("timeline", raise_=False)
             if page and static != getattr(self, "_layers_shown", False):       # (a picture opened or left: its layers, or the timeline, to the front)
                 self._layers_shown = static
                 front = "layers" if static else "timeline"

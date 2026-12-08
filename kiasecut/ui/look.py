@@ -82,7 +82,7 @@ QFrame#floatpane { background: @chrome; border: 1px solid @handle; }
 QWidget#movestrip { background: @chrome; }
 QMainWindow::separator { background: @line; width: @SASHpx; height: @SASHpx; }
 QMainWindow::separator:hover { background: @handle; }
-QTabBar#layouts { background: transparent; }
+QTabBar#layouts, QTabBar#pages { background: transparent; }
 QTabBar { background: @chrome; }
 QTabBar QToolButton { background: @chrome; border: none; padding: 0; }
 QTabBar::tear { width: 0; border: none; }
@@ -286,7 +286,7 @@ class Style(wheel.Style):
         if metric in METRICS:
             return METRICS[metric]
         if metric in (QStyle.PM_TabBarTabHSpace, QStyle.PM_TabBarTabVSpace) and isinstance(widget, QTabBar):
-            wide, tall = {"layouts": (24, 8), "timelines": (28, 10)}.get(widget.objectName(), (28, 14))
+            wide, tall = {"layouts": (24, 8), "pages": (32, 14), "timelines": (28, 10), "docktabs": (18, 14)}.get(widget.objectName(), (28, 14))
             return wide if metric == QStyle.PM_TabBarTabHSpace else tall
         if metric in (QStyle.PM_IndicatorWidth, QStyle.PM_IndicatorHeight, QStyle.PM_ExclusiveIndicatorWidth,
                       QStyle.PM_ExclusiveIndicatorHeight):
@@ -332,8 +332,11 @@ class Style(wheel.Style):
             i = widget.tabAt(option.rect.center())
             hover, sel = f.get(i) if f is not None and i >= 0 else (0.0, 1.0 if option.state & QStyle.State_Selected else 0.0)
             option = QStyleOptionTab(option)
-            option.palette.setColor(QPalette.WindowText, motion.tab_ink(hover, sel))
-            option.palette.setColor(QPalette.ButtonText, motion.tab_ink(hover, sel))
+            ink = motion.tab_ink(hover, sel)
+            if widget.objectName() == "pages":                    # (the pages: a step brighter at rest)
+                ink = motion.mix(QColor("#a8a8a8"), motion.WHITE, max(hover, sel))
+            option.palette.setColor(QPalette.WindowText, ink)
+            option.palette.setColor(QPalette.ButtonText, ink)
             super().drawControl(element, option, painter, widget)
             return
         if element == QStyle.CE_ShapedFrame and option.frameShape in (QFrame.HLine, QFrame.VLine):

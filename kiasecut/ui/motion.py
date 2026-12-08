@@ -548,7 +548,7 @@ def paint_indicator(painter, option, widget, radio):
 # selected; look.Style draws the tabs from them (the style sheet cannot move anything).
 
 TAB_TEXT = QColor("#808080")
-TAB_GROUND = {"": (QColor("#0b0b0b"), QColor("#161616")), "layouts": (None, None), "timelines": (QColor("#0b0b0b"), QColor("#1f1f1f"))}
+TAB_GROUND = {"": (QColor("#0b0b0b"), QColor("#161616")), "layouts": (None, None), "pages": (None, None), "timelines": (QColor("#0b0b0b"), QColor("#1f1f1f"))}
 TAB_WASH = 13                        # alpha of the white wash under the mouse
 TAB_LINE = 2
 

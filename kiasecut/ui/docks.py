@@ -252,6 +252,7 @@ class GroupWidget(QWidget):
         self.title = TitleBar(self)
         lay.addWidget(self.title)
         self.bar = QTabBar()
+        self.bar.setObjectName("docktabs")
         self.bar.setDrawBase(False)
         self.bar.setExpanding(False)
         self.bar.setMovable(True)

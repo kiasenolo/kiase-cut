@@ -428,10 +428,12 @@ class SectionLabel(QLabel):
         self.setObjectName("title")
         self.on_toggle = None
         self.folded = False
+        self.separated = False                          # a line over it (every heading of a page but the first)
 
-    def set_foldable(self, handler):
+    def set_foldable(self, handler, separated=False):
         self.on_toggle = handler
-        self.setContentsMargins(14, 0, 0, 0)
+        self.separated = separated
+        self.setContentsMargins(14, 8 if separated else 2, 0, 2)
         self.setCursor(Qt.PointingHandCursor)
 
     def mousePressEvent(self, e):
@@ -447,10 +449,13 @@ class SectionLabel(QLabel):
         from PySide6.QtGui import QPainter, QPolygonF
         from PySide6.QtCore import QPointF
         p = QPainter(self)
+        if self.separated:
+            p.setPen(QColor(theme.hex("line")))
+            p.drawLine(0, 0, self.width(), 0)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
         p.setBrush(self.palette().color(self.foregroundRole()))
-        y = self.height() / 2
+        y = (self.height() + (8 if self.separated else 2) - 2) / 2
         if self.folded:
             p.drawPolygon(QPolygonF([QPointF(3, y - 4), QPointF(3, y + 4), QPointF(9, y)]))
         else:
@@ -501,7 +506,7 @@ class CatForm:
             self.groups.append(group)
             self.current[self.cat] = group
             head.folded = head.text() in self.folded
-            head.set_foldable(lambda g=group: self.fold(g))
+            head.set_foldable(lambda g=group: self.fold(g), separated=self.cat == "foot" or any(g["lay"] is lay for g in self.groups[:-1]))
             return
         group = self.current.get(self.cat)
         widgets = [a for a in args if isinstance(a, QWidget)]

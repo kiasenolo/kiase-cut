@@ -73,7 +73,7 @@ QHeaderView { background: @bar; border: none; }
 QHeaderView::section { background: @bar; color: @text_muted; border: none; border-bottom: 1px solid @line; padding: 4px; }
 QLabel#time { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 15px; color: @text; }
 QLabel#viewer { color: @text_muted; }
-QLabel#title { color: @text_muted; font-weight: 600; font-size: 11px; }
+QLabel#title { color: @text_muted; font-weight: 600; font-size: 14px; }
 QLabel#crumb { color: @text; font-weight: 600; }
 QWidget#bar { background: @bar; border-top: 1px solid @line; border-bottom: 1px solid @line; }
 QTabWidget::pane { border: none; border-top: 1px solid @line; }

@@ -9811,8 +9811,9 @@ def run(argv):
             sharedgl.ENABLED = True
         except Exception:
             sharedgl.ENABLED = False
+    if sys.platform in ("android", "linux"):
+        androidfiles.install()                      # the folders on the left of the file dialog (Android: also Qt's own dialog)
     if sys.platform == "android":
-        androidfiles.install()
         dialogframe.install()                       # a title bar, a ✕ and an outline on every dialog (the system gives none)
         touch.install_scrolling()                   # one finger scrolls every list and panel; a hold first, then it drags
     look.apply(app, sheet=False)                    # the same on every platform; MainWindow puts the style sheet on

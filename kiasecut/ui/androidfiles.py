@@ -2,11 +2,48 @@
 no program here can open). install() swaps the four static functions of QFileDialog the program calls for these, so every
 caller stays as it is."""
 import os
+import sys
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QDir, QStandardPaths, QUrl
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from .. import androidfs
+
+
+def places():
+    """The folders the dialog offers on its left, on every platform: the home folder, Desktop, Documents, Downloads,
+    Pictures, Movies, Music, then the drives (Windows), the mounted disks (Linux) or the SD cards (Android)."""
+    SP = QStandardPaths
+    out = []
+    if sys.platform == "android":
+        out += androidfs.sidebar()
+        if os.path.isdir("/storage"):
+            for n in sorted(os.listdir("/storage")):
+                if n not in ("emulated", "self"):
+                    out.append(os.path.join("/storage", n))
+    out.append(os.path.expanduser("~"))
+    for loc in (SP.DesktopLocation, SP.DocumentsLocation, SP.DownloadLocation, SP.PicturesLocation,
+                SP.MoviesLocation, SP.MusicLocation):
+        out += [d for d in SP.standardLocations(loc)[:1]]
+    if sys.platform == "win32":
+        out += [d.absoluteFilePath() for d in QDir.drives()]
+    elif sys.platform != "android":
+        out.append("/")
+        for base in ("/run/media", "/media", "/mnt"):
+            if os.path.isdir(base):
+                for n in sorted(os.listdir(base)):
+                    sub = os.path.join(base, n)
+                    if base == "/run/media" and os.path.isdir(sub):          # /run/media/<user>/<disk>
+                        out += [os.path.join(sub, m) for m in sorted(os.listdir(sub))]
+                    else:
+                        out.append(sub)
+    seen, res = set(), []
+    for d in out:
+        key = os.path.normcase(os.path.normpath(d))
+        if os.path.isdir(d) and key not in seen:
+            seen.add(key)
+            res.append(d)
+    return res
 
 
 def _start(directory):
@@ -22,14 +59,15 @@ def _start(directory):
 def _dialog(parent, caption, directory, name_filter, mode, save=False):
     folder, name = _start(directory)
     dlg = QFileDialog(parent, caption, folder)
-    dlg.setOption(QFileDialog.DontUseNativeDialog, True)
+    if sys.platform == "android":
+        dlg.setOption(QFileDialog.DontUseNativeDialog, True)
     dlg.setFileMode(mode)
     dlg.setAcceptMode(QFileDialog.AcceptSave if save else QFileDialog.AcceptOpen)
     if name_filter and mode != QFileDialog.Directory:
         dlg.setNameFilter(name_filter)
     if name:
         dlg.selectFile(name)
-    dlg.setSidebarUrls([QUrl.fromLocalFile(p) for p in androidfs.sidebar()])
+    dlg.setSidebarUrls([QUrl.fromLocalFile(p) for p in places()])
     top = (parent.window() if parent is not None else None) or next(iter(QApplication.topLevelWidgets()), None)
     if top is not None:
         dlg.resize(int(top.width() * 0.8), int(top.height() * 0.8))
@@ -58,6 +96,8 @@ def existing_directory(parent=None, caption="", dir="", options=None):
 
 
 def install():
+    """Android: Qt's own dialog always. Elsewhere the same wrappers, but the system's dialog is still used when there is one;
+    Qt's own (what Linux falls back to without a desktop portal) now has the common folders on its left too."""
     QFileDialog.getOpenFileName = staticmethod(open_file)
     QFileDialog.getOpenFileNames = staticmethod(open_files)
     QFileDialog.getSaveFileName = staticmethod(save_file)

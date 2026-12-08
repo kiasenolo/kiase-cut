@@ -26,7 +26,8 @@ class StartTest(unittest.TestCase):
     def test_dialog_is_not_the_native_one_and_takes_the_filter(self):
         with tempfile.TemporaryDirectory() as d:
             dlg = androidfiles._dialog(None, "匯入素材", d, "影片 (*.mp4 *.mov);;All files (*)", QFileDialog.ExistingFiles)
-            self.assertTrue(dlg.testOption(QFileDialog.DontUseNativeDialog))
+            self.assertEqual(dlg.testOption(QFileDialog.DontUseNativeDialog), sys.platform == "android")
+            self.assertIn(os.path.expanduser("~"), [u.toLocalFile() for u in dlg.sidebarUrls()])
             self.assertEqual(dlg.fileMode(), QFileDialog.ExistingFiles)
             self.assertEqual(dlg.nameFilters(), ["影片 (*.mp4 *.mov)", "All files (*)"])
             save = androidfiles._dialog(None, "匯出", os.path.join(d, "a.mp4"), "MP4 (*.mp4)", QFileDialog.AnyFile, save=True)
@@ -46,3 +47,10 @@ class StartTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlacesTest(unittest.TestCase):
+    def test_home_and_no_duplicates(self):
+        p = androidfiles.places()
+        self.assertEqual(p[0] if sys.platform != "android" else os.path.expanduser("~"), os.path.expanduser("~"))
+        self.assertEqual(len(p), len(set(p)))

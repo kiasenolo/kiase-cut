@@ -7,18 +7,19 @@ from PySide6.QtWidgets import QAbstractItemView, QComboBox, QFrame, QLineEdit, Q
 
 from ..i18n import tr
 from .groupmenu import GroupMenu
+from .dropdown import Dropdown
 from .searchbox import ALSO_ROLE
 
 BIG = 24                                           # items: more than this opens the list below
 ROWS = 14                                          # the list shows this many at a time
 
 
-class Popup(QFrame):
+class Popup(Dropdown):
     """anchor: the field it opens from, in global coordinates (the combo box's own rectangle when None); bounds: where it has to stay
     inside, global too (the screen when None) - it opens on the side with more room and gets only as tall as that."""
 
     def __init__(self, combo, anchor=None, bounds=None):
-        super().__init__(combo.window(), Qt.Popup)
+        super().__init__(combo)
         self.combo = combo
         self.setObjectName("bigcombo")
         self.setFrameShape(QFrame.StyledPanel)
@@ -53,8 +54,7 @@ class Popup(QFrame):
         if anchor is None:
             anchor = QRect(combo.mapToGlobal(QPoint(0, 0)), combo.size())
         if bounds is None:
-            screen = QGuiApplication.screenAt(anchor.bottomLeft()) or QGuiApplication.primaryScreen()
-            bounds = screen.availableGeometry()
+            bounds = self.bounds()                 # (the window: it opens in it)
         self.setFixedWidth(max(anchor.width(), 260))
         row = max(self.list.sizeHintForRow(0), 20)
         extra = 8 + self.search.sizeHint().height() + 8                      # (what is not the list: the search box, the margins)
@@ -65,11 +65,10 @@ class Popup(QFrame):
         height = max(min(wanted, room_below if below else room_above), extra + row)
         self.setFixedHeight(height)
         x = min(anchor.left(), max(bounds.left(), bounds.right() - self.width()))
-        self.move(QPoint(x, anchor.bottom() + 1 if below else anchor.top() - height))
         current = combo.currentIndex()
         if current in self.rows:
             self.list.setCurrentRow(self.rows.index(current))
-        self.show()
+        self.open(QPoint(x, anchor.bottom() + 1 if below else anchor.top() - height))
         self.search.setFocus()
 
     def fill(self, text):
@@ -101,7 +100,7 @@ class Popup(QFrame):
             row = self.list.currentRow() + (1 if ev.key() == Qt.Key_Down else -1)
             self.list.setCurrentRow(max(0, min(self.list.count() - 1, row)))
             return True
-        return False
+        return super().eventFilter(_o, ev)                  # (a click outside, Esc: Dropdown's)
 
 
 class Opener(QObject):

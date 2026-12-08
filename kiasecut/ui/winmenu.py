@@ -27,8 +27,8 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsEffect, QMenu, QMe
 
 from .. import theme
 from . import appevents, inplace, look, motion
+from .dropdown import DURATION_MS, Dropdown, Unroll, curve, host_for
 
-DURATION_MS = 300
 PAD_V = 5                                # above and below the text of an item
 PAD_LEFT = 28                            # the column of the check or icon
 PAD_RIGHT = 30                           # the column of the arrow
@@ -39,11 +39,6 @@ SUB_DELAY_MS = 120                       # hovering an item with a submenu: it o
 ENABLED = sys.platform != "android" and os.environ.get("KIASECUT_WINMENU") != "0"
 
 _session = None
-
-
-def curve():
-    """cubic-bezier(0, .5, 0, 1): most of the change at once, a long soft end."""
-    return motion.out_curve()
 
 
 def plain(text):
@@ -80,29 +75,6 @@ def shortcut_text(action):
         return keys
     parts = action.text().split("\t", 1)
     return parts[1] if len(parts) > 1 else ""
-
-
-class Unroll(QGraphicsEffect):
-    """The widget drawn from its top down to `t` of its height (0: nothing, 1: all of it)."""
-
-    def __init__(self, widget):
-        super().__init__(widget)
-        self.t = 1.0
-
-    def draw(self, painter):
-        pm = self.sourcePixmap(Qt.LogicalCoordinates)
-        if pm.isNull():
-            return
-        if self.t >= 1.0:
-            self.drawSource(painter)
-            return
-        t = max(0.0, self.t)
-        if t <= 0.0:
-            return
-        off = self.sourceBoundingRect(Qt.LogicalCoordinates).topLeft()
-        size = pm.deviceIndependentSize()
-        painter.drawPixmap(QRectF(off.x(), off.y(), size.width(), size.height() * t), pm,
-                           QRectF(0, 0, pm.width(), pm.height() * t))
 
 
 class Row:
@@ -590,20 +562,6 @@ class Session(QObject):
 
 
 # -- ways in -----------------------------------------------------------------------------------------------------------------------
-
-def host_for(menu, pos=None):
-    """The window a menu opens in, or None (then the system's own menu does it)."""
-    w = QApplication.activeModalWidget() or QApplication.activeWindow()
-    if w is None or w.windowType() == Qt.Popup:
-        parent = menu.parentWidget()
-        w = parent.window() if parent is not None else None
-    if w is None:
-        return None
-    w = inplace.real_window(w)
-    if w.windowType() == Qt.Popup or not w.isVisible():
-        return None
-    return w
-
 
 def usable(menu):
     return ENABLED and menu is not None and bool(menu.actions()) and QApplication.instance() is not None

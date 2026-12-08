@@ -1,13 +1,14 @@
-"""A menu of choices in groups side by side (menugroups.of): a header over each column, the choices under it. A popup: a click picks,
+"""A menu of choices in groups side by side (menugroups.of): a header over each column, the choices under it. In the window (winmenu.Dropdown): a click picks,
 Esc or a click elsewhere closes it."""
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QVBoxLayout, QWidget
 
+from .dropdown import Dropdown
 
-class GroupMenu(QFrame):
+
+class GroupMenu(Dropdown):
     def __init__(self, parent, groups, current, pick):
-        super().__init__(parent.window() if parent is not None else None, Qt.Popup)
+        super().__init__(parent)
         self.setObjectName("groupmenu")
         self.setFrameShape(QFrame.StyledPanel)
         self.pick = pick
@@ -51,10 +52,5 @@ class GroupMenu(QFrame):
         self.pick(name)
 
     def show_at(self, pos):
-        """Open with its top left corner at the global point `pos` (kept on the screen)."""
-        self.adjustSize()
-        screen = (QGuiApplication.screenAt(pos) or QGuiApplication.primaryScreen()).availableGeometry()
-        x = min(pos.x(), screen.right() - self.width())
-        y = min(pos.y(), screen.bottom() - self.height())
-        self.move(QPoint(max(screen.left(), x), max(screen.top(), y)))
-        self.show()
+        """Open with its top left corner at the global point `pos` (kept inside the window)."""
+        self.open(pos)

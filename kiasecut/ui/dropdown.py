@@ -1,0 +1,148 @@
+"""Dropdown: what opens from a widget inside the window - the unrolling animation every in-window menu has, and the panel (a combo box's
+groups, a long list with a search box) built on it. winmenu.py (menus) uses the same."""
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QVariantAnimation
+from PySide6.QtGui import QPainter, QPen
+from PySide6.QtWidgets import QApplication, QFrame, QGraphicsEffect
+
+import shiboken6
+
+from .. import theme
+from . import inplace, motion
+
+DURATION_MS = 300
+
+
+def curve():
+    """cubic-bezier(0, .5, 0, 1): most of the change at once, a long soft end."""
+    return motion.out_curve()
+
+
+class Unroll(QGraphicsEffect):
+    """The widget drawn from its top down to `t` of its height (0: nothing, 1: all of it)."""
+
+    def __init__(self, widget):
+        super().__init__(widget)
+        self.t = 1.0
+
+    def draw(self, painter):
+        pm = self.sourcePixmap(Qt.LogicalCoordinates)
+        if pm.isNull():
+            return
+        if self.t >= 1.0:
+            self.drawSource(painter)
+            return
+        t = max(0.0, self.t)
+        if t <= 0.0:
+            return
+        off = self.sourceBoundingRect(Qt.LogicalCoordinates).topLeft()
+        size = pm.deviceIndependentSize()
+        painter.drawPixmap(QRectF(off.x(), off.y(), size.width(), size.height() * t), pm,
+                           QRectF(0, 0, pm.width(), pm.height() * t))
+
+
+def host_for(menu, pos=None):
+    """The window a menu opens in, or None (then the system's own menu does it)."""
+    w = QApplication.activeModalWidget() or QApplication.activeWindow()
+    if w is None or w.windowType() == Qt.Popup:
+        parent = menu.parentWidget()
+        w = parent.window() if parent is not None else None
+    if w is None:
+        return None
+    w = inplace.real_window(w)
+    if w.windowType() == Qt.Popup or not w.isVisible():
+        return None
+    return w
+
+
+class Dropdown(QFrame):
+    """A panel that opens from a widget, in the window (the groups of a combo box, a long list with a search box): the same unrolling as a
+    menu, rolled up again on close(); a click outside or Esc closes it. Subclasses fill it and call open(global_point)."""
+
+    def __init__(self, anchor):
+        host = host_for(anchor) if anchor is not None else None
+        super().__init__(host if host is not None else (anchor.window() if anchor is not None else None))
+        self.host = self.parentWidget()
+        self.fx, self.anim, self.closing = None, None, False
+        self.setFocusPolicy(Qt.NoFocus)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.fillRect(self.rect(), theme.q("raised"))
+        p.setPen(QPen(theme.q("frame"), 1))
+        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        p.end()
+        super().paintEvent(e)
+
+    def bounds(self):
+        """The window, in global coordinates."""
+        return QRect(self.host.mapToGlobal(QPoint(0, 0)), self.host.size())
+
+    def open(self, pos):
+        """Show it with its top left corner at the global point pos, kept inside the window."""
+        self.adjustSize()
+        p = self.host.mapFromGlobal(pos)
+        self.move(max(0, min(p.x(), self.host.width() - self.width())), max(0, min(p.y(), self.host.height() - self.height())))
+        self.show()
+        self.raise_()
+        QApplication.instance().installEventFilter(self)
+        self.fx = Unroll(self)
+        self.fx.t = 0.0
+        self.setGraphicsEffect(self.fx)
+        self._run(lambda s: curve().valueForProgress(s), self._opened)
+
+    def _opened(self):
+        self.setGraphicsEffect(None)
+        self.fx = None
+
+    def _run(self, shape, done):
+        if self.anim is not None:
+            self.anim.stop()
+        anim = self.anim = QVariantAnimation(self)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setDuration(DURATION_MS)
+
+        def step(v):
+            if self.fx is not None and shiboken6.isValid(self.fx):
+                self.fx.t = shape(float(v))
+                self.fx.update()
+        anim.valueChanged.connect(step)
+        anim.finished.connect(done)
+        step(0.0)
+        anim.start()
+
+    def close(self):
+        if self.closing or not shiboken6.isValid(self):
+            return True
+        self.closing = True
+        QApplication.instance().removeEventFilter(self)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        t0 = self.fx.t if self.fx is not None and shiboken6.isValid(self.fx) else 1.0
+        if self.isVisible() and t0 > 0.0:
+            if self.fx is None:
+                self.fx = Unroll(self)
+                self.setGraphicsEffect(self.fx)
+            self._run(lambda s: t0 * curve().valueForProgress(1.0 - s), self._gone)
+        else:
+            self._gone()
+        return True
+
+    def _gone(self):
+        if shiboken6.isValid(self):
+            self.hide()
+            self.deleteLater()
+
+    def eventFilter(self, obj, e):
+        t = e.type()
+        if self.closing:
+            return False
+        if t in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+            if not QRect(self.mapToGlobal(QPoint(0, 0)), self.size()).contains(e.globalPosition().toPoint()):
+                self.close()
+                return True                                    # (the click only closes it)
+        elif t == QEvent.KeyPress and e.key() == Qt.Key_Escape:
+            self.close()
+            return True
+        elif t == QEvent.ApplicationDeactivate:
+            self.close()
+        return False

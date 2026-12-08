@@ -95,6 +95,39 @@ class SheetTests(unittest.TestCase):
         self.settle(0.6)
         self.assertGreater(self.sh.t0, left)                                         # (it kept going the way it was dragged)
 
+    def test_dragging_a_key_past_the_edge_goes_on_and_the_view_follows(self):
+        from kiasecut.ui import wrapdrag
+        self.ks.show()
+        self.sh.fit()
+        self.sh._zoom_by(3, NAME_W)                                              # (zoomed in: the last key is off to the right)
+        ri, n, kp = self.row_pos("x", 1)
+        vp = self.sh.viewport()
+        t1 = self.sh.t1
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, at(vp, kp.x(), kp.y()))
+        for x in range(int(kp.x()) + 40, vp.width() + 400, 40):                   # (on past the right edge)
+            QTest.mouseMove(vp, QPoint(x, int(kp.y())))
+        self.assertTrue(wrapdrag.hider().hidden)                                  # (the pointer hides while dragging)
+        key_t = self.sh.rows[ri]["keys"][1][0]
+        self.assertGreater(key_t, t1)                                             # (the key went past what was shown)
+        self.assertGreater(self.sh.t1, t1)                                        # (and the view went with it)
+        self.assertLessEqual(self.sh.x(key_t), NAME_W + self.sh.area_w() + 1)
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, QPoint(vp.width() + 360, int(kp.y())))
+        self.assertFalse(wrapdrag.hider().hidden)
+        self.assertTrue(self.got[-1][2])                                         # (one final edit on release)
+
+    def test_scrubbing_the_ruler_past_the_edge_follows(self):
+        self.ks.show()
+        self.sh.fit()
+        self.sh._zoom_by(3, NAME_W)
+        vp = self.sh.viewport()
+        t1 = self.sh.t1
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, QPoint(NAME_W + 20, RULER_H // 2))
+        for x in range(NAME_W + 60, vp.width() + 300, 40):
+            QTest.mouseMove(vp, QPoint(x, RULER_H // 2))
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, QPoint(vp.width() + 280, RULER_H // 2))
+        self.assertGreater(self.seeks[-1], t1)
+        self.assertGreater(self.sh.t1, t1)
+
     def test_only_the_animated_rows_show_by_default(self):
         rows = [it for it in self.sh.items if it[0] == "row"]
         self.assertEqual(len(rows), 1)

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QLab
 from .. import curves, shortcuts, theme
 from ..i18n import tr
 from . import viewglide, wheel, zoomglide
+from .wrapdrag import WrapDrag
 from .curve_editor import CURVE_COLORS, EASE_SIDES, EASES, PRESETS, CurveEditor, holder, param_rows
 from .toolbarscroll import ToolbarScroll
 
@@ -83,6 +84,9 @@ class SheetCanvas(QAbstractScrollArea):
         self.time_glide = zoomglide.ZoomGlide(self, self._scroll_time, "timeline_scroll")
         self.row_glide = zoomglide.ZoomGlide(self, self._scroll_rows, "scroll")
         self._row_rest = 0.0      # (the fraction of a pixel the rows' glide has not moved the bar by yet)
+        # drags along time are endless (無邊界, wrapdrag.py), as the timeline's: the pointer wraps at the left and right edges of
+        # the keys' area and hides while dragging; the view follows a dragged key or the playhead
+        self.wrap = WrapDrag(self.viewport(), lambda: QRectF(NAME_W, 0, self.area_w(), self.viewport().height()), "x")
         self.band = None
         self.snap_on = True       # 吸附: dragged keys stick to the playhead, other keys and the clip's ends (Alt: not now)
         self.guide = None         # the time a dragged key has stuck to
@@ -124,6 +128,16 @@ class SheetCanvas(QAbstractScrollArea):
     def set_time(self, t):
         self.t = t
         self.viewport().update()
+
+    WRAP_KINDS = ("pan", "seek", "keys")
+
+    def _follow_x(self, x):
+        """Move the view so x (where a drag is, in the view as it is now) is inside the keys' area."""
+        w = self.area_w()
+        dx = min(0.0, x - NAME_W) + max(0.0, x - (NAME_W + w))
+        if dx:
+            k = dx / w * (self.t1 - self.t0)
+            self.t0, self.t1 = self.t0 + k, self.t1 + k
 
     def stop_glides(self):
         """Something else takes the view over: no glide goes on moving it."""
@@ -621,6 +635,12 @@ class SheetCanvas(QAbstractScrollArea):
     def mouseMoveEvent(self, e):
         d = self.drag
         pos = e.position()
+        if d is not None and d["kind"] in self.WRAP_KINDS:
+            if not d.get("wrap"):                           # (this drag's first move)
+                d["wrap"] = True
+                d["view"] = (self.t0, self.t1)              # (the view the drag counts on: it may follow the drag since)
+                self.wrap.start()
+            pos = self.wrap.pos(e)
         if d is None:
             self.setCursor(Qt.SizeVerCursor if self._on_edge(pos) else
                            Qt.SizeAllCursor if pos.x() >= NAME_W and (self._hit(pos) or self._ghit(pos)) else Qt.ArrowCursor)
@@ -639,7 +659,11 @@ class SheetCanvas(QAbstractScrollArea):
             self.glide.sample(pos.x(), pos.y())
             self.viewport().update()
         elif d["kind"] == "seek":
-            self.seekRequested.emit(min(max(self.t_of(pos.x()), 0), self.duration))
+            t0, t1 = d.get("view") or (self.t0, self.t1)
+            t = min(max(t0 + (pos.x() - NAME_W) / self.area_w() * (t1 - t0), 0), self.duration)
+            self._follow_x(self.x(t))
+            self.seekRequested.emit(t)
+            self.viewport().update()
         elif d["kind"] == "band":
             if not d["moved"] and (pos - d["pos"]).manhattanLength() < 4:
                 return
@@ -690,6 +714,8 @@ class SheetCanvas(QAbstractScrollArea):
                 self.rows[ri]["keys"][i][0] = int(round(d["orig"][ri][i][0] + dt))
                 if ri == d.get("gri"):
                     self.rows[ri]["keys"][i][1] = d["orig"][ri][i][1] + dv
+            ri, i = d["ref"]
+            self._follow_x(self.x(self.rows[ri]["keys"][i][0]))      # (the pressed key stays in view)
             self.viewport().update()
             self._emit({ri: copy.deepcopy(self.rows[ri]["keys"]) for ri in d["orig"]}, False)
 
@@ -715,6 +741,14 @@ class SheetCanvas(QAbstractScrollArea):
             return
         d, self.drag = self.drag, None
         self.guide = None
+        if d is not None and d.get("wrap"):
+            back = None
+            if d["kind"] == "keys":
+                ri, i = d["ref"]
+                back = QPointF(self.x(self.rows[ri]["keys"][i][0]), d["pos"].y())
+            elif d["kind"] == "seek":
+                back = QPointF(self.x(self.t), RULER_H / 2)
+            self.wrap.stop(back)
         if d is None:
             return
         if d["kind"] == "gsize":

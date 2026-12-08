@@ -28,7 +28,7 @@ def _sweep(seconds, loop=False, to=1.4):
 
 
 # 動畫 (text animators, see textanim.py): the first seconds of the clip, or all the time (loop)
-ANIM = {"an1_on": True, "an1_based": "char", "an1_start": -0.15, "an1_end": 1.15}      # (a little more than the words: the first and the last are reached whole)
+ANIM = {"an_count": 1, "an1_on": True, "an1_based": "char", "an1_start": -0.15, "an1_end": 1.15}      # (a little more than the words: the first and the last are reached whole)
 PREVIEW_US = 500_000                              # (the moment of an animated preset shown as its picture)
 
 PRESETS = (

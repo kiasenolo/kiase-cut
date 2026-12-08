@@ -984,6 +984,38 @@ def add_text_var(proj, clip_id, kind="number"):
     return v
 
 
+def add_animator(proj, clip_id):
+    """新增動畫器: one more text animator (textanim.py), on; returns its number."""
+    _, c = find(proj, clip_id)
+    tx = c.get("text")
+    if tx is None:
+        raise EditError(tr("只有文字片段有動畫器"))
+    n = textanim.count(tx)
+    if n >= textanim.SLOTS:
+        raise EditError(tr("動畫器最多 {n} 個").format(n=textanim.SLOTS))
+    tx["an_count"] = n + 1
+    tx[textanim.key(n + 1, "on")] = True
+    return n + 1
+
+
+def remove_animator(proj, clip_id, slot):
+    """刪除動畫器: animator `slot` goes, the ones after it move up (their keyframes with them)."""
+    _, c = find(proj, clip_id)
+    tx = c.get("text")
+    n = textanim.count(tx or {})
+    if tx is None or not 1 <= slot <= n:
+        raise EditError(tr("沒有這個動畫器"))
+    for s in range(slot, n):
+        for name in textanim.FIELDS:
+            if textanim.key(s + 1, name) in tx:
+                tx[textanim.key(s, name)] = tx[textanim.key(s + 1, name)]
+            else:
+                tx.pop(textanim.key(s, name), None)
+    for name in textanim.FIELDS:
+        tx.pop(textanim.key(n, name), None)
+    tx["an_count"] = n - 1
+
+
 def remove_text_var(proj, clip_id, name):
     _, c = find(proj, clip_id)
     vs = [v for v in textvars.variables(c.get("text") or {}) if v["name"] != name]

@@ -562,6 +562,7 @@ class MainWindow(QMainWindow):
         ins.speedCurveChosen.connect(lambda ids, pts: self.apply_each(
             "取消曲線變速" if pts is False else "曲線變速", edit.set_speed_curve, ids, pts))
         ins.textVarAction.connect(self.on_text_var)
+        ins.textAnimAction.connect(self.on_text_anim)
         ins.keepPitchChosen.connect(lambda ids, on: self.apply_each("保持音高" if on else "取消保持音高",
                                                                     edit.set_keep_pitch, ids, on))
         ins.freezeChosen.connect(self.on_freeze)
@@ -2458,6 +2459,13 @@ class MainWindow(QMainWindow):
         w.show()
         w.raise_()
         w.activateWindow()
+
+    def on_text_anim(self, ids, action, arg):
+        """文字動畫器: 新增 or 刪除 (arg: its number)."""
+        if action == "add":
+            self.apply_each("新增動畫器", edit.add_animator, ids)
+        else:
+            self.apply_each("刪除動畫器", edit.remove_animator, ids, arg)
 
     def on_text_var(self, ids, action, arg):
         """文字變數: 新增 (arg: its kind), 刪除 (its name) or a change (name, {new_name, kind, decimals, fmt})."""

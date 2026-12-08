@@ -27,6 +27,7 @@ by as much (each keeps its own value), a typed value set on them all.
 """
 import copy
 import math
+import re
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
@@ -34,7 +35,7 @@ from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout,
                                QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget)
 
 from .. import shortcuts, theme
-from .. import assets, components, curves, edit, fx, soundfx, textvars
+from .. import assets, components, curves, edit, fx, soundfx, textanim, textvars
 from ..i18n import N_, tr
 from . import touch, viewglide, wheel
 from .inspector import PARAMS, PLACE_ROWS, SpinBox
@@ -144,8 +145,13 @@ def _number_rows(c):
         out += [("asset", f, tr("素材{name}").format(name=tr(assets.FIELD_INFO[f][0], "node")), 1, assets.clean(f, None))
                 for f in assets.fields_of(c["asset"].get("family")) if assets.FIELD_INFO[f][1] == "number"]
     if c.get("text"):
-        out += [("text", r[0], (tr("動畫器 {n}：{name}").format(n=r[0][2], name=tr(r[1], "inspector")) if r[0][:2] == "an" and r[0][3] == "_"
-                                 else tr(r[1], "inspector")), r[6], r[7]) for r in PARAMS["text"]]
+        shown = textanim.count(c["text"])           # (the animators made)
+        for r in PARAMS["text"]:
+            m = re.match(r"^an(\d+)_", r[0])
+            if m and int(m.group(1)) > shown:
+                continue
+            out.append(("text", r[0], tr("動畫器 {n}：{name}").format(n=m.group(1), name=tr(r[1], "inspector")) if m
+                        else tr(r[1], "inspector"), r[6], r[7]))
         out.append(("text", "color", tr("文字顏色"), 1, [1.0, 1.0, 1.0]))
         out += [("tvar:" + v["name"], "value", tr("變數 {name}").format(name=v["name"]), 1, textvars.default_value(v["kind"]))
                 for v in textvars.variables(c["text"]) if v["kind"] in ("number", "float", "time", "color")]

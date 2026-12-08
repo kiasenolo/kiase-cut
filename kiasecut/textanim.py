@@ -19,7 +19,7 @@ multiplied (scale, opacity).
 import math
 import random
 
-SLOTS = 3
+SLOTS = 12                  # (as many as can be added: the 新增動畫器 button of the panel)
 FIELDS = {"on": False, "start": 0.0, "end": 1.0, "offset": 0.0, "based": "char", "shape": "square", "smooth": 1.0,
           "random": False, "seed": 0.0, "amount": 1.0,
           "pos_x": 0.0, "pos_y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0, "tracking": 0.0, "blur": 0.0}
@@ -35,7 +35,17 @@ def key(slot, name):
 
 # every flat field of every animator, with its default (text.py adds these to textlayout.DECOR)
 DEFAULTS = {key(s, n): v for s in range(1, SLOTS + 1) for n, v in FIELDS.items()}
+DEFAULTS["an_count"] = 0     # (how many are in the panel: the ones made, on or off)
 CHOICE_KEYS = {key(s, n): c for s in range(1, SLOTS + 1) for n, c in CHOICES.items()}
+
+
+def count(tx):
+    """How many animators a text has (an_count, or more where a file has settings for later ones)."""
+    n = int(tx.get("an_count") or 0)
+    for s in range(SLOTS, n, -1):
+        if any(key(s, name) in tx for name in FIELDS):
+            return s
+    return min(n, SLOTS)
 
 
 def active(spec):

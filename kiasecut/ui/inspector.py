@@ -167,7 +167,7 @@ SHAPE_NAMES = (("方形", "square"), ("上斜坡", "ramp_up"), ("下斜坡", "ra
                ("平滑", "smooth"))
 ADV_KEYS = ("word_spacing", "baseline", "scale_h", "scale_v", "indent", "space_before", "space_after", "reveal", "max_chars",
             "max_lines")                                    # (on the 文字進階 page)
-ANIM_RE = re.compile(r"^an\d_")
+ANIM_RE = re.compile(r"^an\d+_")
 # hard limits (Blender's), in stored units: typing, or dragging with Alt, reaches them; plain
 # dragging stays in PARAMS' min / max (the soft limits). None: no limit that way; not listed:
 # none at all.
@@ -419,10 +419,47 @@ class ComboBox(QComboBox):
         e.ignore()
 
 
+class SectionLabel(QLabel):
+    """A heading of the form (素材參數, 關鍵幀, ...): the rows under it fold away when it is clicked (once a CatForm has it:
+    on_toggle). The words stay as they are; the little triangle is drawn in front of them."""
+
+    def __init__(self, title):
+        super().__init__(title)
+        self.setObjectName("title")
+        self.on_toggle = None
+        self.folded = False
+
+    def set_foldable(self, handler):
+        self.on_toggle = handler
+        self.setContentsMargins(14, 0, 0, 0)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def mousePressEvent(self, e):
+        if self.on_toggle is not None and e.button() == Qt.LeftButton:
+            self.on_toggle()
+        else:
+            super().mousePressEvent(e)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.on_toggle is None:
+            return
+        from PySide6.QtGui import QPainter, QPolygonF
+        from PySide6.QtCore import QPointF
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(self.palette().color(self.foregroundRole()))
+        y = self.height() / 2
+        if self.folded:
+            p.drawPolygon(QPolygonF([QPointF(3, y - 4), QPointF(3, y + 4), QPointF(9, y)]))
+        else:
+            p.drawPolygon(QPolygonF([QPointF(2, y - 3), QPointF(10, y - 3), QPointF(6, y + 3)]))
+        p.end()
+
+
 def section(title):
-    lbl = QLabel(title)
-    lbl.setObjectName("title")
-    return lbl
+    return SectionLabel(title)
 
 
 CATEGORIES = (("params", N_("參數")), ("transform", N_("形變")), ("look", N_("外觀")), ("textadv", N_("文字進階")), ("time", N_("時間")), ("sound", N_("聲音")))
@@ -432,7 +469,11 @@ class CatForm:
     """What the builders get as `form`: a QFormLayout split into pages, one per category.
     `cat` says which page the next rows go to ("head" / "foot" are always shown, the others by the tab row)."""
 
-    def __init__(self, enabled=True):
+    def __init__(self, enabled=True, folded=None):
+        self.folded = folded if folded is not None else set()     # titles of the headings folded (kept by the Inspector)
+        self.groups = []                           # [{"head": SectionLabel, "rows": [widget], "lay": QFormLayout}], page by page
+        self.current = {}                          # category -> its last group
+        self.wanted = {}                           # widget -> whether its row is meant to show (a folded group hides it for now)
         self.cat = "params"
         self.enabled = enabled                     # False: one page for everything (the layout before the categories)
         self.pages = {}                            # category -> (page widget, its QFormLayout)
@@ -454,9 +495,36 @@ class CatForm:
         for a in args:
             if isinstance(a, QWidget):
                 self.home[a] = lay
+        if len(args) == 1 and isinstance(args[0], SectionLabel):          # a heading: the rows after it are its group
+            head = args[0]
+            group = {"head": head, "rows": [], "lay": lay}
+            self.groups.append(group)
+            self.current[self.cat] = group
+            head.folded = head.text() in self.folded
+            head.set_foldable(lambda g=group: self.fold(g))
+            return
+        group = self.current.get(self.cat)
+        widgets = [a for a in args if isinstance(a, QWidget)]
+        if group is not None and widgets:
+            group["rows"].append(widgets[-1])
+            if group["head"].folded:
+                lay.setRowVisible(widgets[-1], False)
+
+    def fold(self, group):
+        """Fold the rows under a heading, or show them again (the ones that were hidden for another reason stay hidden)."""
+        head = group["head"]
+        head.folded = not head.folded
+        (self.folded.add if head.folded else self.folded.discard)(head.text())
+        for w in group["rows"]:
+            group["lay"].setRowVisible(w, False if head.folded else self.wanted.get(w, True))
+        head.update()
 
     def setRowVisible(self, widget, on):
-        (self.home.get(widget) or self.layout_of()).setRowVisible(widget, on)
+        self.wanted[widget] = on
+        lay = self.home.get(widget) or self.layout_of()
+        if on and any(widget in g["rows"] and g["head"].folded for g in self.groups):
+            on = False
+        lay.setRowVisible(widget, on)
 
     def isRowVisible(self, widget):
         return (self.home.get(widget) or self.layout_of()).isRowVisible(widget)
@@ -510,6 +578,7 @@ class Inspector(QWidget):
     speedChosen = Signal(list, float)               # clip ids, speed
     lengthChosen = Signal(list, float)              # clip ids, 目標長度 (us): the speed that makes them last that
     keepPitchChosen = Signal(list, bool)            # clip ids, 保持音高
+    textAnimAction = Signal(list, str, object)      # clip ids, "add" / "remove" (its number): 文字動畫器
     textVarAction = Signal(list, str, object)       # clip ids, "add" (kind) / "remove" (name) / "set" ((name, fields))
     speedCurveChosen = Signal(list, object)         # clip ids, 曲線變速 points (None: turn it on, False: off)
     groupMatteChosen = Signal(list, dict)           # group ids, {on / show / invert / body: bool} that changed
@@ -594,7 +663,7 @@ class Inspector(QWidget):
             else:
                 self._build_mask(form, c)
             return
-        form = CatForm(self.use_categories)
+        form = CatForm(self.use_categories, self.folded_sections)
         self.cat_form = form
         form.cat = "transform"
         if c.get("transform") is not None and c["type"] != "filter":
@@ -782,6 +851,7 @@ class Inspector(QWidget):
                     self.widgets["italic_each"] = each
                     form.addRow(tr("逐行斜"), self._with_key(each, "text", "italic_each"))
             form.cat = "textadv"
+            self.anim_text = c["text"]
             self._build_text_advanced(form)
             self._build_animators(form)
             form.cat = "params"
@@ -915,6 +985,8 @@ class Inspector(QWidget):
 
     use_categories = True                           # False: every section on one page (the old long form)
     cat_memory = {}                                 # clip kind -> the category last chosen for it
+    anim_text = None                                # (the text whose animators the form is built for)
+    folded_sections = set()                         # the headings folded (kept when the panel is built again)
 
     @staticmethod
     def cat_key(c):
@@ -2034,14 +2106,19 @@ class Inspector(QWidget):
 
     def _build_animators(self, form):
         """文字動畫器 1 - 3: the 範圍選擇器 (which letters, how much) and what it does to them."""
-        for slot in range(1, textanim.SLOTS + 1):
+        tx = self.anim_text or {}
+        for slot in range(1, textanim.count(tx) + 1):
             form.addRow(section(tr("文字動畫器 {n}").format(n=slot)))
             on = QCheckBox(tr("啟用"))
             on.setToolTip(tr("每個字各自位移、縮放、旋轉、淡化、模糊：範圍選擇器決定哪些字、多少；範圍可以做關鍵幀"))
             k = textanim.key(slot, "on")
             on.clicked.connect(lambda v, k=k: self._emit_now(self.paramEdited, "text", k, bool(v)))
             self.widgets[k] = on
-            form.addRow(tr("動畫器"), self._with_key(on, "text", k))
+            row = self._with_key(on, "text", k)
+            gone = QPushButton(tr("刪除動畫器"))
+            gone.clicked.connect(lambda _=False, slot=slot: self._emit_now(self.textAnimAction, "remove", slot))
+            row.layout().addWidget(gone)
+            form.addRow(tr("動畫器"), row)
             for name, label, names in (("based", N_("範圍單位"), BASED_NAMES), ("shape", N_("範圍形狀"), SHAPE_NAMES)):
                 combo = ComboBox()
                 for n, value in names:
@@ -2058,6 +2135,11 @@ class Inspector(QWidget):
             for r in PARAMS["text"]:
                 if r[0].startswith(f"an{slot}_"):
                     form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
+        add = QPushButton(tr("新增動畫器"))
+        add.setToolTip(tr("每個字各自位移、縮放、旋轉、淡化、模糊：範圍選擇器決定哪些字、多少；範圍可以做關鍵幀"))
+        add.setEnabled(textanim.count(tx) < textanim.SLOTS)
+        add.clicked.connect(lambda: self._emit_now(self.textAnimAction, "add", None))
+        form.addRow(add)
 
     def _param_row(self, group, key, _label, lo, hi, step, dec, factor, _default):
         row = QWidget()
@@ -2681,6 +2763,7 @@ class Inspector(QWidget):
         # what the form is built from (not which clips: the form is kept for alike ones)
         shape = None if c is None else (len(clips) > 1, c["type"], bool(c.get("text")), c.get("transform") is not None,
                                          bool((c.get("text") or {}).get("on_path")), bool((c.get("transform") or {}).get("path_id")),
+                                         textanim.count(c.get("text") or {}),
                                          bool(c.get("timed", c["type"] in edit.TIMED and not project.is_static(c))),
                                          tuple(streams), kind_tag(c.get("mask")), "volume" in c,
                                          all(k.get("speed_curve") for k in clips),
@@ -2761,6 +2844,8 @@ class Inspector(QWidget):
                                   [curves.value(k["text"].get("color", [1, 1, 1]), t) for k, t in zip(clips, ts)],
                                   clips, ts)
             for key, default in (("fill", True), ("italic_each", True), ("ellipsis", True), *[(k, False) for k, _l, _t in TEXT_SWITCHES], *[(textanim.key(n, f), False) for n in range(1, textanim.SLOTS + 1) for f in ("on", "random")], ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
+                if key not in w:                                 # (an animator that is not made)
+                    continue
                 values = [curves.value(k["text"].get(key, default), t) for k, t in zip(clips, ts)]
                 box = w[key]
                 box.blockSignals(True)
@@ -2781,6 +2866,8 @@ class Inspector(QWidget):
                             [k["text"].get("stroke_align", "inside") for k in clips], clips, ts)
             dashed = False
             for key in ("stroke_dash", "stroke_cap", "text_case", "script", *textanim.CHOICE_KEYS):
+                if key not in w:
+                    continue
                 got = {curves.value(k["text"].get(key, textlayout.DECOR[key]), t) for k, t in zip(clips, ts)}
                 dashed = dashed or (key == "stroke_dash" and got != {"solid"})
                 self._set_combo(w[key], got.pop() if len(got) == 1 else "--")

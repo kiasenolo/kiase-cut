@@ -11,6 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from kiasecut import assets, edit  # noqa: E402
+from kiasecut.i18n import tr  # noqa: E402
 from test_edit import proj  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
@@ -158,7 +159,31 @@ if __name__ == "__main__":
 
 class TextAdvanced(unittest.TestCase):
     def test_the_complex_text_settings_are_on_their_own_page(self):
-        ins = build(clips()["text"])
+        c = clips()["text"]
+        c["text"]["an_count"] = 2
+        ins = build(c)
+        self.assertNotIn("an3_based", ins.widgets)
         for key in ("text_case", "script", "underline", "autofit", ("text", "max_chars"), ("text", "an1_start"), "an2_based"):
             self.assertEqual(ins.cat_form.category_of(ins.widgets[key]), "textadv", key)
         self.assertEqual(ins.cat_form.category_of(ins.widgets[("text", "size")]), "params")
+
+
+class Folding(unittest.TestCase):
+    def test_a_heading_folds_its_rows_and_is_remembered(self):
+        from kiasecut.ui.inspector import Inspector
+        Inspector.folded_sections = set()
+        ins = build(clips()["text"])
+        form = ins.cat_form
+        group = next(g for g in form.groups if g["head"].text() == tr("線條"))
+        rows = group["rows"]
+        self.assertTrue(rows and all(form.isRowVisible(w) for w in rows))
+        form.fold(group)
+        self.assertFalse(any(form.isRowVisible(w) for w in rows))
+        form.setRowVisible(rows[0], True)                      # (asked to show while folded: stays folded)
+        self.assertFalse(form.isRowVisible(rows[0]))
+        form.fold(group)
+        self.assertTrue(all(form.isRowVisible(w) for w in rows))
+        form.fold(group)
+        again = build(clips()["text"]).cat_form
+        self.assertFalse(any(again.isRowVisible(w) for w in next(g for g in again.groups if g["head"].text() == tr("線條"))["rows"]))
+        Inspector.folded_sections = set()

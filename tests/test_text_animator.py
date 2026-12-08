@@ -83,3 +83,29 @@ class PresetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AddRemoveTests(unittest.TestCase):
+    def test_animators_are_made_and_removed_one_by_one(self):
+        p = project.new()
+        cid = edit.add_text(p, 0, "Hi")["id"]
+        tx = edit.find(p, cid)[1]["text"]
+        self.assertEqual(textanim.count(tx), 0)
+        for n in range(1, 6):
+            self.assertEqual(edit.add_animator(p, cid), n)
+        edit.set_param(p, cid, "text", "an2_pos_y", 5.0, 0)
+        edit.set_param(p, cid, "text", "an3_pos_y", 7.0, 0)
+        edit.set_param(p, cid, "text", "an3_shape", "round", 0)
+        edit.remove_animator(p, cid, 2)
+        self.assertEqual(textanim.count(tx), 4)
+        self.assertEqual(tx["an2_pos_y"], 7.0)
+        self.assertEqual(tx["an2_shape"], "round")
+        self.assertNotIn("an5_on", tx)
+        with self.assertRaises(edit.EditError):
+            edit.remove_animator(p, cid, 5)
+        for _ in range(textanim.SLOTS):
+            try:
+                edit.add_animator(p, cid)
+            except edit.EditError:
+                break
+        self.assertEqual(textanim.count(tx), textanim.SLOTS)

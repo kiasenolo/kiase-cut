@@ -103,7 +103,7 @@ class MenuPanel(QFrame):
         self.setObjectName("winmenu")
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.NoFocus)
+        self.setFocusPolicy(Qt.ClickFocus)
         self.rows, self.hot, self.sub, self.scroll = [], -1, None, 0
         self.sub_row = -1
         self.glow = {}                                # row -> [how lit it is 0 to 1, its fade]: as a button's fill moves (motion.Fader)
@@ -331,6 +331,8 @@ class MenuPanel(QFrame):
     def open(self, animate=True):
         self.show()
         self.raise_()
+        if self.level == 0:
+            self.setFocus(Qt.PopupFocusReason)             # (a click on it gave it the focus, and only then did the mouse lighting its items arrive: it has it from the start)
         if not animate:
             return
         self.fx = Unroll(self)
@@ -723,8 +725,6 @@ def install():
     """Every opening of a QMenu comes here (see the top). Called once, with the application made."""
     if not ENABLED:
         return
-    eat = [False]
-
     def press(obj, e):
         bar = obj if isinstance(obj, QMenuBar) else obj.parent() if isinstance(obj, QWidget) and isinstance(obj.parent(), QMenuBar) else None
         if bar is None or e.button() != Qt.LeftButton:
@@ -732,18 +732,11 @@ def install():
         act = bar.actionAt(obj.mapTo(bar, e.position().toPoint()))
         if act is None or act.menu() is None or not act.isEnabled() or host_for(act.menu()) is None:
             return False
-        eat[0] = True                                    # (the release that follows: the bar would open the menu again from it)
         if _session is not None and _session.bar_action is act:
             _session.close(True)
             return True
         open_bar_menu(bar, act)
         return True
-
-    def release(obj, e):
-        if eat[0] and e.button() == Qt.LeftButton:
-            eat[0] = False
-            return True
-        return False
 
     def native(obj, e):
         """A menu the system opens by itself (a tool button's, an Alt+letter of the bar): put away, shown here."""
@@ -765,5 +758,4 @@ def install():
         return False
 
     appevents.watch(QApplication.instance(), [QEvent.MouseButtonPress], press, first=True)
-    appevents.watch(QApplication.instance(), [QEvent.MouseButtonRelease], release, first=True)
     appevents.watch(QApplication.instance(), [QEvent.Show], native, first=True)

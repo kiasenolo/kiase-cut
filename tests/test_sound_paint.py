@@ -173,10 +173,12 @@ class PageTests(unittest.TestCase):
         settle()
         self.assertEqual(len(soundedit.chain(win.container(), ("clip", "c1"))), len(soundfx.PRESETS[0][1][0][1]))
         self.assertEqual(len(cs.chain.boxes), len(soundfx.PRESETS[0][1][0][1]))
+        self.assertEqual(win.panels.docks["soundlib"].stack.currentIndex(), 0)   # (the presets show whatever is selected: they are dragged from)
         win.timeline.select(win.proj["tracks"][1]["clips"][0])                  # (a picture: nothing to show)
         settle()
         self.assertIsNone(cs.target)
         self.assertEqual(win.effects_host.kind, "visual")                     # (the same panel shows the picture's effects)
+        self.assertEqual(win.panels.docks["soundlib"].stack.currentIndex(), 0)
         self.assertFalse(win.effects_host.bar.isVisible() and not win.effects_host.both)
 
     def test_library_items_can_be_dropped(self):

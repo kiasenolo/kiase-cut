@@ -4028,7 +4028,7 @@ class MainWindow(QMainWindow):
         visual = bool(clips) and all(c["type"] in edit.VISUAL for c in clips)
         self.effects_host.set_kinds(visual, self.clip_sound.usable(clips))
         show = {"fx": visual or self.clip_sound.usable(clips),
-                "soundlib": self.clip_sound.usable(clips),
+                "soundlib": True,                       # (always: it is where sound effects are dragged from onto the clips)
                 "mask": bool(clips) and all(c["type"] in edit.MASKABLE for c in clips),
                 "beat": len(clips) == 1 and edit.has_sound(clips[0]),
                 "subtitle": any(c["type"] == "text" for c in clips),

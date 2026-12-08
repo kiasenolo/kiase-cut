@@ -301,6 +301,45 @@ class NoPlaceBoxTests(unittest.TestCase):
         win.on_node_selected(clip["effects"][0]["id"], node)
         self.assertIsNone(win.node_source)
 
+    def test_built_in_presets(self):
+        from kiasecut.ui.effects_panel import EffectsPanel
+        for key, name, chain in fx.PATH_PRESETS:
+            e = fx.new_effect(f"nodes:pathfx:@{key}", "p1")
+            self.assertEqual(e["name"], name)
+            ops = [d["op"] for n, d in sorted(e["graph"]["nodes"].items(), key=lambda kv: kv[1]["x"]) if d.get("op")]
+            self.assertEqual(ops, [op for op, _v in chain], key)
+            self.assertEqual(len(e["graph"]["links"]), len(chain) + 1, key)
+            first = chain[0]
+            nid = next(n for n, d in e["graph"]["nodes"].items() if d.get("op") == first[0])
+            for k, v in first[1].items():
+                self.assertEqual(e["params"][f"{nid}.{k}"], v)
+        view, _eff = build(Scene(tempfile.mkdtemp()), "round")
+        c = view["tracks"][0]["clips"][0]
+        c["effects"] = []
+        panel = EffectsPanel()
+        panel.show_clips([c], 0, 30)
+        panel._set_category("path")
+        panel.set_path_presets([("my one", "/x.kcfx")])
+        panel._fill_menu()
+        subs = {a.text(): a.menu() for a in panel.add_btn.menu().actions() if a.menu()}
+        self.assertIn("手繪抖動", [a.text() for a in subs["路徑預設"].actions()])
+        self.assertEqual([a.text() for a in subs["我的預設（Library）"].actions()], ["my one"])
+        c["effects"] = [fx.new_effect("nodes:pathfx:@sketch", "s1")]       # (two nodes: a section for each)
+        panel.show_clips([c], 0, 30)
+        self.assertIn(("fx:s1", "noise1.amount"), panel.widgets)
+        self.assertIn(("fx:s1", "inked1.wmid"), panel.widgets)
+
+    def test_my_presets_list_the_path_effect_ones(self):
+        from types import SimpleNamespace
+        from kiasecut import userlib
+        from kiasecut.ui.main_window import MainWindow
+        d = tempfile.mkdtemp()
+        mine = userlib.save_preset(d, "my wave", [fx.new_effect("nodes:pathfx:wave", "w1")])
+        other = userlib.save_preset(d, "my blur", [fx.new_effect("builtin:invert", "b1")])
+        stub = SimpleNamespace(ulib=SimpleNamespace(lib=lambda key: {"items": [{"name": "my wave", "path": mine}, {"name": "my blur", "path": other}]}))
+        self.assertEqual(MainWindow.path_presets(stub), [("my wave", mine)])
+        shutil.rmtree(d, ignore_errors=True)
+
     def test_a_row_of_a_direct_effect_edits_the_node(self):
         import test_bake_vector as B
         from kiasecut.ui.main_window import MainWindow

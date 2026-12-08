@@ -155,6 +155,7 @@ class EffectsPanel(QWidget):
     backdropChosen = Signal(list, object, object)   # clip ids, 套用至背景 (or None), 隱藏本體 (or None)
     shapeChosen = Signal(list, str, str, object, object)   # clip ids, effect id, shape node, shape id or None, colour or None
     nodesRequested = Signal(str)                    # effect id: open the node editor on this node effect
+    presetUseRequested = Signal(list, str)          # clip ids, a Library 效果預設 file: its effects go on them (the path effect menu's 我的預設)
     presetRequested = Signal(str)                   # effect id: this effect goes to the Library's 效果預設 (a 路徑效果's 存成預設)
     vfxSaveRequested = Signal(str)                  # effect id: this clip's node effect becomes a VFX Node (shared by every clip that uses it)
     mergeRequested = Signal()                       # 合併成節點: the main clip's effects into one node effect (main_window asks which)
@@ -169,6 +170,7 @@ class EffectsPanel(QWidget):
         self.setMinimumWidth(300)
         self.user_filters = []                      # [(name, path)] from the user's Library
         self.vfx_nodes = []                         # [(id, name)] of the project's VFX Nodes
+        self.path_presets = []                      # [(name, path)] of the Library's 效果預設 that hold a 路徑效果
         self.clip_id = None
         self.clip = None                            # the main clip of the form as last shown (what a drag copies)
         self.clips = []                             # the clips the form edits, the main one first
@@ -247,6 +249,9 @@ class EffectsPanel(QWidget):
         self._build(None)
 
     # -- the menu of filters ----------------------------------------------------------------------
+    def set_path_presets(self, presets):
+        self.path_presets = list(presets)
+
     def set_user_filters(self, filters):
         self.user_filters = list(filters)
 
@@ -267,6 +272,17 @@ class EffectsPanel(QWidget):
             menu.addSeparator()
             from .. import nodemenu
             box = searchbox.install(menu, self._add, tr("搜尋路徑效果…"))
+            presets = menu.addMenu(tr("路徑預設"))
+            for key, name, _chain in fx.PATH_PRESETS:
+                ref = f"{fx.PATHFX}:@{key}"
+                presets.addAction(tr(name), lambda _=False, ref=ref: self._add(ref))
+                box.add(tr("路徑預設"), tr(name), ref, also=("路徑預設", name))
+            mine = menu.addMenu(tr("我的預設（Library）"))
+            for name, path in self.path_presets:
+                mine.addAction(name, lambda _=False, path=path: self.targets() and (self.add_btn.menu().hide(), self.presetUseRequested.emit(self.targets(), path)))
+            if not self.path_presets:
+                mine.addAction(tr("（用效果框的「存成預設…」存一個）")).setEnabled(False)
+            menu.addSeparator()
             direct = [o for o in nodegraph.SINGLE_OPS if o not in ("measure", "iteration", "loop_in", "loop_out", "vertices")]
             for entry in nodemenu.VECTOR:
                 if not (isinstance(entry, tuple) and entry[0] == "menu"):

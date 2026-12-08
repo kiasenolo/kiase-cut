@@ -673,6 +673,7 @@ class MainWindow(QMainWindow):
         ef.mergeRequested.connect(self.merge_effects_dialog)
         ef.vfxSaveRequested.connect(self.save_effect_as_vfx)
         ef.presetRequested.connect(self.save_node_preset)
+        ef.presetUseRequested.connect(lambda ids, path: self.use_preset_on(ids, path))
         ef.addRequested.connect(lambda ids, ref: self.add_effects_to(ids, [ref]))
         ef.vfxRequested.connect(self.add_vfx_to)
         nd.renameVfxRequested.connect(self.rename_vfx)
@@ -8037,6 +8038,27 @@ class MainWindow(QMainWindow):
 
         self.run_task(work, done, failed)
 
+    def path_presets(self):
+        """[(name, path)] of the Library's 效果預設 that hold a 路徑效果 (the path effect menu's 我的預設)."""
+        out = []
+        for it in sorted(self.ulib.lib("presets")["items"], key=lambda i: i["name"].lower()):
+            try:
+                with open(it["path"], encoding="utf-8") as fh:
+                    if fx.PATHFX in {e.get("filter") for e in json.load(fh).get("effects") or []}:
+                        out.append((it["name"], it["path"]))
+            except (OSError, ValueError, AttributeError):
+                continue
+        return out
+
+    def use_preset_on(self, ids, path):
+        """A 效果預設's effects put on clips ids, one undo step."""
+        try:
+            effects = userlib.load_preset(path)
+        except (OSError, ValueError) as exc:
+            self.statusBar().showMessage(tr("讀不到效果預設：{exc}").format(exc=exc), 5000)
+            return
+        self.apply(tr("套用效果預設") + many(ids), lambda lvl: [edit.put_effect(lvl, cid, e) for cid in ids for e in effects])
+
     def refresh_user_filters(self):
         if not self.ulib:
             return
@@ -8044,6 +8066,7 @@ class MainWindow(QMainWindow):
         for it in sorted(self.ulib.lib("filters")["items"], key=lambda i: i["name"].lower()):
             mine.append((fx.get(it["path"]).name or it["name"], it["path"]))
         self.effects.set_user_filters(mine)
+        self.effects.set_path_presets(self.path_presets())
         self.nodes.set_user_filters(mine)
         self.vfx.set_user_filters(mine)
         if self.prewarm is not None:

@@ -560,6 +560,22 @@ GRAPH = "nodes:graph"            # the filter of an effect that is a node graph 
 GRAPH_DEF = FilterDef(GRAPH, "節點效果", "", category="節點", description="用節點編輯器組出來的效果")
 PATHFX = "nodes:pathfx"          # the filter of a 路徑效果: a node graph of path nodes (e["graph"], graph["path"]) that changes the outline of a shape clip before it is drawn
 PATHFX_DEF = FilterDef(PATHFX, N_("路徑效果"), "", category="節點", description=N_("用路徑節點改形狀的輪廓"))
+PATH_PRESETS = (                 # (key, name, [(path node, its parameters)]): 路徑效果 made up already, in the path effect menu's 預設 (nodes:pathfx:@key)
+    ("hand", N_("手繪抖動"), [("noise", {"amount": 6.0, "size": 40.0})]),
+    ("brush", N_("毛筆線"), [("inked", {"w0": 2.0, "wmid": 24.0, "w1": 0.0, "peak": 40.0})]),
+    ("neon", N_("霓虹線"), [("inked", {"w0": 14.0, "wmid": 14.0, "w1": 14.0, "color1": [0.0, 1.0, 1.0, 1.0], "colormid": [1.0, 0.2, 0.9, 1.0],
+                                      "color2": [0.2, 0.4, 1.0, 1.0], "steps": 80})]),
+    ("sketch", N_("手繪筆觸"), [("noise", {"amount": 5.0, "size": 30.0}), ("inked", {"w0": 3.0, "wmid": 14.0, "w1": 3.0, "peak": 50.0,
+                                                                         "color1": [0.95, 0.95, 0.95, 1.0], "colormid": [0.95, 0.95, 0.95, 1.0], "color2": [0.95, 0.95, 0.95, 1.0]})]),
+    ("flower", N_("圓鼓鼓的花"), [("bulge", {"amount": 60.0})]),
+    ("star", N_("尖角的星"), [("bulge", {"amount": -60.0})]),
+    ("swirl", N_("旋渦"), [("twist", {"angle": 180.0})]),
+    ("lace", N_("花邊"), [("wave", {"amplitude": 8.0, "wavelength": 40.0})]),
+    ("ripples", N_("一圈一圈"), [("ripple", {"count": 6, "step": 15.0, "width": 3.0})]),
+    ("soft", N_("圓潤的角"), [("round", {"radius": 60.0})]),
+    ("fly", N_("逐字飛入"), [("stagger", {"progress": 50.0, "spread": 80.0, "move": [0.0, -60.0], "opacity": 0.0})]),
+    ("jumble", N_("每個字各歪各的"), [("random", {"turn": 10.0, "move": [6.0, 6.0], "hue": 40.0})]),
+)
 GRAPHS = (GRAPH, PATHFX)         # the effects that are node graphs of one kind or the other
 
 
@@ -634,19 +650,25 @@ def default_params(d):
 def new_effect(ref, effect_id):
     """A new effect entry for a clip: {id, filter, enabled, params}; an optional "mix" (0 - 1,
     may be keyframed: 混合程度) blends the result with the picture it was given, 1 when absent."""
-    if ref.startswith(PATHFX + ":"):             # a 路徑效果 that is one path node from the start (the 新增效果 menu's: 波浪, 圓角...)
+    if ref.startswith(PATHFX + ":"):             # a 路徑效果 made up already: one path node (the 新增效果 menu's: 波浪, 圓角...) or a 預設's chain
         from . import nodegraph
-        op = ref.split(":", 2)[2]
+        what = ref.split(":", 2)[2]
+        preset = next((p for p in PATH_PRESETS if "@" + p[0] == what), None)
+        chain = preset[2] if preset else [(what, {})]
         e = new_effect(PATHFX, effect_id)
         g = e["graph"]
-        node = {"type": nodegraph.SOURCE, "kind": nodegraph.VECTOR, "op": op}
-        nid = nodegraph.add_node(g, node, 0.0, 0.0, base=op)
-        g["nodes"]["input"]["x"], g["nodes"]["output"]["x"] = -300.0, 300.0
         g["links"] = []
-        nodegraph.connect(g, "input", nid, nodegraph.vecop_sockets(g["nodes"][nid])[0])
-        nodegraph.connect(g, nid, "output", "src")
+        last, x = "input", -300.0
+        g["nodes"]["input"]["x"], g["nodes"]["output"]["x"] = x, 300.0 + 220.0 * (len(chain) - 1)
+        for i, (op, _set) in enumerate(chain):
+            nid = nodegraph.add_node(g, {"type": nodegraph.SOURCE, "kind": nodegraph.VECTOR, "op": op}, 220.0 * i - 60.0, 0.0, base=op)
+            nodegraph.connect(g, last, nid, nodegraph.vecop_sockets(g["nodes"][nid])[0])
+            last = nid
+        nodegraph.connect(g, last, "output", "src")
         e["params"].update(nodegraph.default_params(g))
-        e["name"] = dict(nodegraph.VECOPS).get(op, op)
+        for (op, values), nid in zip(chain, [n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])]):
+            e["params"].update({nodegraph.param_key(nid, k): v for k, v in values.items()})
+        e["name"] = preset[1] if preset else dict(nodegraph.VECOPS).get(what, what)
         return e
     d = get(ref)
     params = default_params(d)

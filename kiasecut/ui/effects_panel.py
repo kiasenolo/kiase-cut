@@ -25,6 +25,7 @@ for) is put through _real on its way in.
 """
 import json
 import os
+import types
 
 from shiboken6 import isValid
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
@@ -580,14 +581,16 @@ class EffectsPanel(QWidget):
                 lay.addLayout(self._number_row(mgroup, r[0], tr(r[1], "mask"), r[2], r[3], r[4], r[5], r[6]))
         return box
 
-    def _path_params(self, lay, e):
-        """The parameters of the path nodes of a 路徑效果, in their order: one node alone has its rows straight in the effect, more
-        have a folding section each (the nodes' own settings, with the node's name in front of each key)."""
+    @staticmethod
+    def _path_nodes(e):
+        """[(node id, node, [Param named "<node>.<name>"])] of the path nodes of 路徑效果 e that have parameters, in their order."""
         import copy
         graph = e["graph"]
-        nodes = [(n, graph["nodes"][n]) for n in nodegraph.ordered(graph)
-                 if nodegraph.is_vecop(graph["nodes"][n]) and nodegraph.vecop_def(graph["nodes"][n]).params]
-        for nid, node in nodes:
+        out = []
+        for nid in nodegraph.ordered(graph):
+            node = graph["nodes"][nid]
+            if not nodegraph.is_vecop(node):
+                continue
             rows = []
             for p in nodegraph.vecop_def(node).params:
                 if p.name == "edits":
@@ -597,6 +600,21 @@ class EffectsPanel(QWidget):
                 q.enable = [(nodegraph.param_key(nid, o), n, v) for o, n, v in p.enable]
                 q.show = []
                 rows.append(q)
+            if rows:
+                out.append((nid, node, rows))
+        return out
+
+    def _params_of(self, e, d):
+        """The parameters whose rows effect e shows: its filter's own, or a 路徑效果's nodes' (named with the node in front)."""
+        if e["filter"] == fx.PATHFX:
+            return [q for _n, _node, rows in self._path_nodes(e) for q in rows]
+        return d.params
+
+    def _path_params(self, lay, e):
+        """The parameters of the path nodes of a 路徑效果, in their order: one node alone has its rows straight in the effect, more
+        have a folding section each (the nodes' own settings, with the node's name in front of each key)."""
+        nodes = self._path_nodes(e)
+        for nid, node, rows in nodes:
             if len(nodes) == 1:
                 target = lay
             else:
@@ -1246,14 +1264,15 @@ class EffectsPanel(QWidget):
             if ("key", xgroup, "mix") in w:
                 Inspector._key_state(w[("key", xgroup, "mix")], stored, pics, ts)
             group = "fx:" + e["id"]
-            now = fx.named(d, {p.name: curves.value(es[0]["params"].get(p.name, p.default), ts[0]) for p in d.params})
-            for p in d.params:                                      # options that do nothing now: greyed
+            plist = self._params_of(e, d)
+            now = fx.named(types.SimpleNamespace(params=plist), {p.name: curves.value(es[0]["params"].get(p.name, p.default), ts[0]) for p in plist})
+            for p in plist:                                      # options that do nothing now: greyed
                 row = self.param_rows.get((e["id"], p.name))
                 if row is not None:
                     on = fx.enabled(p, now)
                     row.setEnabled(on)
                     row.graphicsEffect().setOpacity(1.0 if on else 0.5)
-            for p in d.params:
+            for p in plist:
                 stored = [x["params"].get(p.name, p.default) for x in es]
                 self._show(group, p, alike([curves.value(v, t) for v, t in zip(stored, ts)]))
                 kb = w.get(("key", group, p.name))

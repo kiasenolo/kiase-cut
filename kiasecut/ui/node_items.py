@@ -83,6 +83,8 @@ class NodeItem(QGraphicsItem):
         """An output's label as shown: a Menu Switch's outputs named after its options stay as the user wrote them."""
         if ng.is_dynamic(self.node) and name.startswith("sel_"):
             return label
+        if label == "圖像" and ng.is_vecop(self.node) and not ng.is_number_node(self.node) and ng.is_path_graph(self.editor.graph):
+            return tr("路徑輪廓")                          # (a 路徑效果's nodes give outlines, not pictures)
         return self.say(label)
 
     def say_choice(self, q, choice):

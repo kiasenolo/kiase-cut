@@ -223,6 +223,8 @@ class PathEffectUiTests(unittest.TestCase):
         self.assertEqual(len(panel.boxes), 1)
         self.assertIn(("fx:w1", "wave1.amplitude"), panel.widgets)
         self.assertEqual(c["effects"][0]["name"], "波浪")
+        self.assertEqual(panel.widgets[("fx:w1", "wave1.amplitude")].value(), 10.0)       # (the rows show what the node holds)
+        self.assertEqual(panel.widgets[("fx:w1", "wave1.wavelength")].value(), 60.0)
 
     def test_node_editor_shows_it_with_path_nodes_only(self):
         from PySide6.QtCore import QPoint, QPointF
@@ -271,6 +273,28 @@ class NoPlaceBoxTests(unittest.TestCase):
         B.run_for(0.2)
         win.on_node_selected(clip["effects"][0]["id"], node)
         self.assertIsNone(win.node_source)
+
+    def test_a_row_of_a_direct_effect_edits_the_node(self):
+        import test_bake_vector as B
+        from kiasecut.ui.main_window import MainWindow
+        view, _eff = build(Scene(tempfile.mkdtemp()))
+        view["tracks"][0]["clips"][0]["effects"] = [fx.new_effect("nodes:pathfx:wave", "w1")]
+        win = MainWindow()
+        self.addCleanup(win.close)
+        self.addCleanup(setattr, win, "dirty", False)
+        win.relink = lambda pr: True
+        win.resize(1500, 950)
+        win.show()
+        pr = project.new()
+        pr["width"], pr["height"] = 1920, 1080
+        pr["tracks"], pr["compounds"] = view["tracks"], view["compounds"]
+        win.set_project(project.link(pr))
+        B.run_for(0.3)
+        top = lambda: next(c for c in project.walk_clips(win.container()["tracks"]) if c["id"] == "top")
+        win.timeline.select(top())
+        win.on_fx_param_edited(["top"], "fx:w1", "wave1.amplitude", 33.0)
+        B.run_for(0.2)
+        self.assertEqual(top()["effects"][0]["params"]["wave1.amplitude"], 33.0)
 
     def test_move_points_shows_its_handles_while_selected(self):
         import test_bake_vector as B

@@ -1,4 +1,4 @@
-"""Picking several files at once: 選擇濾鏡檔案 puts every picked filter on the clip in one undo
+"""Picking several files at once: 選擇效果檔案 puts every picked filter on the clip in one undo
 step, and 匯入素材 hands every picked file to the import."""
 import os
 import sys

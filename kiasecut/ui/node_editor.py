@@ -1712,12 +1712,12 @@ class NodeEditor(QWidget):
                 vmenu.addAction(name, lambda _=False, n=node: ask(n))
                 entries.add(tr("VFX Node"), name, node, also=("VFX Node", name))
         if self.user_filters:
-            mine = menu.addMenu(tr("我的濾鏡（Library）"))
+            mine = menu.addMenu(tr("我的效果（Library）"))
             groups.append(mine.menuAction())
             for name, path in self.user_filters:
                 node = {"type": ng.FILTER, "ref": path}
                 mine.addAction(name, lambda _=False, n=node: ask(n))
-                entries.add(tr("我的濾鏡"), name, node, also=("我的濾鏡", name))
+                entries.add(tr("我的效果"), name, node, also=("我的效果", name))
         menu.addSeparator()
         fill(menu, nodemenu.AFTER, "", True)
         menu.search, menu.results = box.search, box.results       # (for the tests)

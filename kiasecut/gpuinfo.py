@@ -65,7 +65,7 @@ def describe_context(c):
 def report(seen_, encoders, enabled=True):
     """([(label, text)], warning or ""): the lines of the block. seen_: seen(); encoders: formats.encoders() (a set or None)."""
     rows = []
-    for kind, label in (("preview", tr("預覽")), ("filters", tr("濾鏡與匯出"))):
+    for kind, label in (("preview", tr("預覽")), ("filters", tr("效果與匯出"))):
         c = seen_.get(kind)
         if c:
             rows.append((label, describe_context(c)))

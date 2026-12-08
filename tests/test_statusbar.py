@@ -257,7 +257,7 @@ class WindowTests(unittest.TestCase):
         status = self.win.status
         self.assertTrue(wait(lambda: not status.jobs()))
         status.task("a", "匯入中", 0.45)
-        fx_name = "測試濾鏡"
+        fx_name = "測試效果"
         for fn in fx.compile_listeners:
             fn(fx_name, False)
         was = proxies.pending

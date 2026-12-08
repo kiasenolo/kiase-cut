@@ -19,7 +19,7 @@ from .viewmode import TreeView
 
 MIME = "application/x-kiasecut-media"
 ROLE_ID = Qt.UserRole
-KIND_NAMES = {"image": N_("圖片"), "video": N_("影片"), "audio": N_("音訊"), "filter": N_("濾鏡"), "textstyle": N_("文字樣式"),
+KIND_NAMES = {"image": N_("圖片"), "video": N_("影片"), "audio": N_("音訊"), "filter": N_("效果"), "textstyle": N_("文字樣式"),
               "compound": N_("複合片段"), "shape": N_("向量圖形")}
 
 

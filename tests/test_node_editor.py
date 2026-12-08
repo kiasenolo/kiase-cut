@@ -1174,12 +1174,12 @@ class NodeEditorTests(unittest.TestCase):
             return {a.text(): (tree(a.menu()) if a.menu() else None) for a in menu.actions() if a.text()}
         top = tree(menus[0])
         self.assertEqual([k for k in top if k != "搜尋節點…"],
-                         ["輸入", "輸出", "路徑", "色彩", "創意", "濾鏡", "去背", "遮罩", "紋理", "變換", "工具", "KiaseCut 效果", "聲音", "佈局"])   # (路徑, 聲音: KiaseCut's own)
+                         ["輸入", "輸出", "路徑", "色彩", "創意", "效果", "去背", "遮罩", "紋理", "變換", "工具", "KiaseCut 效果", "聲音", "佈局"])   # (路徑, 聲音: KiaseCut's own)
         self.assertEqual(list(top["路徑"]), ["形狀", "文字", "SVG 圖片", "組合", "變換", "取點與量測", "外觀與輪廓", "變形", "逐項（文字、多個形狀）", "重複"])
         self.assertEqual(list(top["輸入"])[:2], ["常數", "輸入（片段的畫面）"])
         self.assertEqual(list(top["輸入"]["常數"]), ["布林", "顏色", "字體", "整數", "整數向量", "選單", "字串", "數值", "向量", "曲線"])   # (Blender's, then KiaseCut's own)
         self.assertEqual(list(top["色彩"])[0], "調整")
-        self.assertEqual(list(top["濾鏡"])[:3], ["模糊", "擴張／侵蝕", "濾鏡"])
+        self.assertEqual(list(top["效果"])[:3], ["模糊", "擴張／侵蝕", "濾波"])
         self.assertEqual(list(top["工具"])[:3], ["數學", "向量", "正規化"])
         self.assertEqual(list(top["工具"]["向量"]), ["合併 XYZ", "映射範圍", "混合", "分離 XYZ", "向量曲線", "向量數學", "向量旋轉"])
         self.assertIn("場景", top["輸入"])

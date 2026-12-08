@@ -201,36 +201,36 @@ TEXTS = {
 
     # -- the effects panel, the filter library and the filter menus (ui/effects_panel.py, ui/vfx_panel.py) ---------------------
     "效果": "Effects",
-    "拖曳：在清單裡調整順序；拖到時間軸或圖層上的片段＝把這個效果（連同設定）複製過去；拖到時間軸的空白處＝做成濾鏡片段":
+    "拖曳：在清單裡調整順序；拖到時間軸或圖層上的片段＝把這個效果（連同設定）複製過去；拖到時間軸的空白處＝做成效果片段":
         "Drag to reorder. Drop on a clip in the timeline or layers to copy this effect (with its settings) to it; drop on "
         "empty timeline to make a filter clip",
     "（還沒選）": "(none picked)",
     "（已經不在）": "(no longer there)",
     "搜尋…": "Search…",
-    "搜尋濾鏡…": "Search filters…",
+    "搜尋效果…": "Search effects…",
     "沒有符合的項目": "Nothing matches",
     "節點效果（VFX Node）": "Node effect (VFX Node)",
     "節點效果（用節點編輯器組合）": "Node effect (built in the node editor)",
     "其他": "Other",
-    "我的濾鏡": "My filters",
-    "我的濾鏡（Library）": "My filters (Library)",
-    "（Library 的「濾鏡」分頁還沒有檔案）": "(no files in the Library's Filters tab yet)",
-    "（Library 的「濾鏡」頁還沒有檔案）": "(no files on the Library's Filters page yet)",
-    "選擇濾鏡檔案…": "Choose a filter file…",
-    "濾鏡寫法說明…": "How to write a filter…",
-    "在播放頭新增濾鏡片段": "Add a filter clip at the playhead",
+    "我的效果": "My effects",
+    "我的效果（Library）": "My effects (Library)",
+    "（Library 的「效果」分頁還沒有檔案）": "(no files in the Library's Effects tab yet)",
+    "（Library 的「效果」頁還沒有檔案）": "(no files on the Library's Effects page yet)",
+    "選擇效果檔案…": "Choose an effect file…",
+    "效果寫法說明…": "How to write an effect…",
+    "在播放頭新增效果片段": "Add an effect clip at the playhead",
     "套用到選取的片段": "Apply to the selected clips",
     "\n（有錯誤：{why}）": "\n(error: {why})",
     "在時間軸上選一個片段": "Select a clip on the timeline",
-    "聲音片段不能加濾鏡": "A sound clip cannot take filters",
-    "選取的都是聲音片段，不能加濾鏡": "Only sound clips are selected; they cannot take filters",
-    "選了 {count} 個片段，它們的效果（或順序）不一樣：按「新增效果」或把濾鏡拖到這裡，會清掉這 {n} 個畫面片段原本的效果，只留新加的這一個。":
-        "{count} clips are selected and their effects (or their order) differ. Add an effect, or drop a filter here, to "
+    "聲音片段不能加效果": "A sound clip cannot take effects",
+    "選取的都是聲音片段，不能加效果": "Only sound clips are selected; they cannot take effects",
+    "選了 {count} 個片段，它們的效果（或順序）不一樣：按「新增效果」或把效果拖到這裡，會清掉這 {n} 個畫面片段原本的效果，只留新加的這一個。":
+        "{count} clips are selected and their effects (or their order) differ. Add an effect, or drop an effect here, to "
         "clear the effects of these {n} picture clips and keep only the new one.",
-    "沒有效果。按「新增效果」加一個；\n也可以在 Library 的「濾鏡」頁雙擊，放成獨立的濾鏡片段，它會作用在下面所有的軌道。":
-        "No effects. Use Add effect to add one,\nor double-click a filter on the Library's Filters page to place it as a "
+    "沒有效果。按「新增效果」加一個；\n也可以在 Library 的「效果」頁雙擊，放成獨立的效果片段，它會作用在下面所有的軌道。":
+        "No effects. Use Add effect to add one,\nor double-click an effect on the Library's Effects page to place it as a "
         "filter clip, which works on every track below it.",
-    "這個濾鏡片段沒有效果了，按「新增效果」加一個。": "This filter clip has no effect left. Use Add effect to add one.",
+    "這個效果片段沒有效果了，按「新增效果」加一個。": "This effect clip has no effect left. Use Add effect to add one.",
     "一起調整 {n} 個片段的效果": "Editing the effects of {n} clips together",
     "（聲音片段除外）": " (sound clips left out)",
     "；各片段不一樣的數值顯示為 --": "; values that differ show as --",
@@ -259,7 +259,7 @@ TEXTS = {
         "area larger than the frame and cropped at the end, so what went out can come back. Auto: 50% only when the "
         "graph has those nodes. The larger, the slower",
     "自動": "Auto",
-    "在檔案總管中顯示濾鏡檔": "Show the filter file in the file manager",
+    "在檔案總管中顯示效果檔": "Show the effect file in the file manager",
     "編輯控制點": "Edit handles",
     "在預覽畫面上拖曳這個效果的中心點、範圍、角度或位移": "Drag this effect's center, area, angle or offset on the preview",
     "混合程度 %": "Effect mix %",
@@ -304,8 +304,8 @@ TEXTS = {
     "在時間線上，這個片段上面會出現來源的幽靈：左右拖曳它，決定用來源的哪一段":
         "A ghost of the source appears above this clip on the timeline: drag it sideways to pick which part is used",
 
-    "濾鏡寫法說明": "How to write a filter",
-    "自己用 GLSL 寫濾鏡的格式、參數與範例": "The format, parameters and examples for writing your own filters in GLSL",
+    "效果寫法說明": "How to write an effect",
+    "自己用 GLSL 寫效果的格式、參數與範例": "The format, parameters and examples for writing your own effects in GLSL",
     "合併成節點…": "Merge into nodes…",
     "把這個片段的幾個效果合併成一個節點效果（會問你要合併哪些）":
         "Merges effects of this clip into one node effect (you are asked which)",

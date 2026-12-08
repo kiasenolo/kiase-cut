@@ -68,7 +68,7 @@ def node_refs():
     return [r for r in refs if r != ng.PICTURE]                  # (the picture node is what source nodes are drawn with)
 
 
-NODE_HEADS = {"輸入": "#a8473f", "色彩": "#8a8a3f", "向量": "#5a5aa8", "轉換器": "#3f6fa8", "變換": "#3f8f9a", "濾鏡": "#6c696f", "紋理": "#b3702f"}   # the tool nodes, as Blender colours them
+NODE_HEADS = {"輸入": "#a8473f", "色彩": "#8a8a3f", "向量": "#5a5aa8", "轉換器": "#3f6fa8", "變換": "#3f8f9a", "效果": "#6c696f", "紋理": "#b3702f"}   # the tool nodes, as Blender colours them
 
 
 def is_tool(ref):

@@ -245,7 +245,7 @@ TEXTS = {
 
     # -- time ------------------------------------------------------------------------------------------------------
     "凍結": "Freeze",
-    "停在效果剛套用上的那一格：套在片段上，片段（影片、複合片段、關鍵幀動畫）一直顯示它的第一格；當成濾鏡片段，下面的軌道一直顯示濾鏡片段開始時的畫面":
+    "停在效果剛套用上的那一格：套在片段上，片段（影片、複合片段、關鍵幀動畫）一直顯示它的第一格；當成效果片段，下面的軌道一直顯示效果片段開始時的畫面":
         "Holds the frame where the effect starts. On a clip, the clip (video, compound, keyframe animation) keeps "
         "showing its first frame; as a filter clip, the tracks below keep showing what they did when it began",
     "降低幀數": "Lower frame rate",

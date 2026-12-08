@@ -1138,7 +1138,7 @@ class GLRenderer(render.Renderer):
                     gl.release(snap)
                     self.outer = (held, under)
                 window, self.window = self.window, None
-                # (only when nothing reads the layer from further off afterwards: no effect of the clip's own, no 濾鏡片段 in it)
+                # (only when nothing reads the layer from further off afterwards: no effect of the clip's own, no 效果片段 in it)
                 if vis is full and not project.visual_effects(c, True) and not any(q["type"] == "filter" for tr_ in comp["tracks"] for q in tr_["clips"]):
                     sx, sy = k / fit, k / fit
                     px = 0.05 * max(shown.width(), shown.height()) * sx + 64
@@ -1355,7 +1355,7 @@ class GLRenderer(render.Renderer):
                                     progress=min(1.0, max(0.0, t / max(1, duration))), frame=max(0, round(t * fps / US)),
                                     unit=ppu, sources=sources)
             except fx.FilterError as exc:
-                self.errors.append(tr("濾鏡「{name}」：{exc}").format(name=d.name, exc=exc))
+                self.errors.append(tr("效果「{name}」：{exc}").format(name=d.name, exc=exc))
                 continue
             finally:
                 gl.fx.window = None

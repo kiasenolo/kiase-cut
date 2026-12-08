@@ -23,7 +23,7 @@ from . import library, project, workspace
 from .i18n import N_, tr
 
 APP_FOLDER = "KiaseCut"
-CATEGORIES = (("videos", "影片"), ("images", "圖片"), ("sounds", "音效"), ("filters", "濾鏡"),
+CATEGORIES = (("videos", "影片"), ("images", "圖片"), ("sounds", "音效"), ("filters", "效果"),
               ("textstyles", "文字樣式"), ("compounds", "複合片段"), ("presets", "效果預設"),
               ("shapes", "向量圖形"))
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".flv", ".wmv", ".ts", ".mts"}

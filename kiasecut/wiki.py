@@ -1,9 +1,9 @@
 """說明 Wiki: the pages of the help window, made from what the program knows about itself - the node menu's layout (nodemenu.py), every
-filter's header (name, description, sockets, parameters: fx.py) and the 濾鏡寫法 document. A page is an id and some HTML for a
+filter's header (name, description, sockets, parameters: fx.py) and the 效果寫法 document. A page is an id and some HTML for a
 QTextBrowser (ui/wiki_window.py shows them); nothing here needs Qt, so it is tested and can be exported alone.
 
 Page ids: "home", "types" (the data types and their socket dots), "nodes" and "cat:<menu>" (a menu of the node editor's Add menu),
-"node:<ref or key>" (one node), "fx" and "fxcat:<category>" (KiaseCut's own effects, which are nodes too), "format" (濾鏡寫法).
+"node:<ref or key>" (one node), "fx" and "fxcat:<category>" (KiaseCut's own effects, which are nodes too), "format" (效果寫法).
 Page ids and keys are the same (Chinese) in every language; what is shown goes through i18n, and the long words (guides, uses,
 wiring rules) come from words_of(): wikidata.py, or wikidata_en.py in English."""
 import glob
@@ -130,7 +130,7 @@ HOME = """<h1>離線維基</h1>
 <ul>
 <li><a href="wiki:guide%3Aoverview">認識 KiaseCut</a>：第一次用，先看這篇</li>
 <li><a href="wiki:sec%3Aedit">剪輯</a>：專案與素材、時間線、預覽與屬性、複合片段</li>
-<li><a href="wiki:sec%3Afx">效果</a>：加效果、關鍵幀、效果清單、自己寫濾鏡</li>
+<li><a href="wiki:sec%3Afx">效果</a>：加效果、關鍵幀、效果清單、自己寫效果</li>
 <li><a href="wiki:sec%3Anodes">節點</a>：節點是什麼、做第一個節點效果、編輯器操作，以及資料類型、連線規則和每個節點的說明</li>
 </ul>
 <p>左邊的搜尋欄可以找節點、參數和說明。</p>"""
@@ -474,7 +474,7 @@ def legend_row():
 
 
 def page_title(pid):
-    titles = {"nodes": N_("節點目錄"), "fx": N_("效果清單"), "format": N_("濾鏡寫法"), "types": N_("資料類型"), "rules": N_("連線規則")}
+    titles = {"nodes": N_("節點目錄"), "fx": N_("效果清單"), "format": N_("效果寫法"), "types": N_("資料類型"), "rules": N_("連線規則")}
     return tr(titles[pid]) if pid in titles else words_of().GUIDES[pid][0]
 
 

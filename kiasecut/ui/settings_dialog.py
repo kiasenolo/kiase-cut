@@ -376,7 +376,7 @@ def _system(dlg):
     test.clicked.connect(dlg._test_engine)
     row.addWidget(dlg.engine, 1)
     row.addWidget(test)
-    form.addRow(tr("濾鏡引擎"), row)
+    form.addRow(tr("效果引擎"), row)
     return form
 
 

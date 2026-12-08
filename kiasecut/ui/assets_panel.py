@@ -561,7 +561,7 @@ class AssetsPanel(QWidget):
         for name in assets.TEST_PICTURES:
             it = QListWidgetItem(name)
             it.setData(ROLE_KEY, "test." + name)
-            it.setToolTip(tr("{name}（拿來試濾鏡、遮罩和節點的圖片）").format(name=name))
+            it.setToolTip(tr("{name}（拿來試效果、遮罩和節點的圖片）").format(name=name))
             thumb = QPixmap(*THUMB)
             thumb.fill(QColor("#222226"))                    # (some are see-through, and light)
             picture = QImage(assets.test_thumb_source(name))

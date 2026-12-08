@@ -128,7 +128,7 @@ class FilterTests(unittest.TestCase):
                 if q.type == "menu" and box is not None:
                     box.activated.emit(box.count() - 1)
                     used += 1
-        self.assertGreater(used, 15)
+        self.assertGreater(used, 12)
         panel._fill_menu()
         texts = widget_texts(panel) + widget_texts(panel.header) + menu_texts(panel.add_btn.menu())
         saved = [{"filter": e["filter"], "params": {k: v for k, v in e["params"].items() if k != "seed"}}

@@ -129,7 +129,7 @@ LAYOUT = [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FR
 ROOT = [
     menu("輸入", INPUT), menu("輸出", OUTPUT), menu("路徑", VECTOR),
     SEP,
-    menu("色彩", COLOR), menu("創意", CREATIVE), menu("濾鏡", FILTER),
+    menu("色彩", COLOR), menu("創意", CREATIVE), menu("效果", FILTER),
     SEP,
     menu("去背", KEYING), menu("遮罩", MASK),
     SEP,
@@ -190,7 +190,7 @@ ALIASES = {
     "nodes/flip": "mirror reverse 翻轉 鏡像 水平 垂直",
     "nodes/map_uv": "displace warp uv 貼圖 扭曲",
     "nodes/dilate_erode": "grow shrink expand contract mask edge 擴張 侵蝕 膨脹 收縮 邊緣",
-    "nodes/filter": "sharpen soften sobel laplace prewitt kirsch shadow edge 銳化 柔化 邊緣 陰影 濾波",
+    "nodes/filter": "filter 濾鏡 sharpen soften sobel laplace prewitt kirsch shadow edge 銳化 柔化 邊緣 陰影 濾波",
     "nodes/rounded_square_mask": "box mask rectangle 方形 矩形 遮罩 圓角",
     "nodes/normalize": "range 0 1 正規化 歸一化",
     "nodes/switch": "if select toggle condition 切換 開關 條件 選擇",

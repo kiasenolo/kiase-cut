@@ -194,7 +194,7 @@ class VfxPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         self.search = QLineEdit()
-        self.search.setPlaceholderText(tr("搜尋濾鏡…"))
+        self.search.setPlaceholderText(tr("搜尋效果…"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         self.top = QHBoxLayout()                          # (the 網格 / 列表 button is added once there are lists)
@@ -283,7 +283,7 @@ class VfxPanel(QWidget):
             d = fx.get(ref)
             cats.setdefault(d.category or N_("其他"), []).append((d.name, ref, d.description, d.error))
         if self.mine:
-            cats[N_("我的濾鏡（Library）")] = [(name, ref, fx.get(ref).description, fx.get(ref).error)
+            cats[N_("我的效果（Library）")] = [(name, ref, fx.get(ref).description, fx.get(ref).error)
                                               for name, ref in self.mine]
         while self.body_lay.count():
             self.body_lay.takeAt(0)
@@ -350,8 +350,8 @@ class VfxPanel(QWidget):
         if not ref:
             return
         menu = Menu(self)
-        menu.addAction(tr("在播放頭新增濾鏡片段"), lambda: self.addClipRequested.emit(ref))
+        menu.addAction(tr("在播放頭新增效果片段"), lambda: self.addClipRequested.emit(ref))
         menu.addAction(tr("套用到選取的片段"), lambda: self.applyRequested.emit(ref))
         menu.addSeparator()
-        menu.addAction(tr("濾鏡寫法說明…"), self.docRequested)
+        menu.addAction(tr("效果寫法說明…"), self.docRequested)
         menu.exec(lst.viewport().mapToGlobal(pos))

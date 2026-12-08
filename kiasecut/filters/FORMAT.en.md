@@ -1,7 +1,7 @@
-# The filter file format (.glsl)
+# The effect file format (.glsl)
 
-A filter is a text file with the extension `.glsl`. Put it in the `filters` folder of the Library (or a folder inside it) and it appears in the list of filters,
-and under "My filters" in the node editor. The built-in filters use the same format, so you can read them as examples (`kiasecut/filters/` in the program's folder).
+An effect is a text file with the extension `.glsl`. Put it in the `filters` folder of the Library (or a folder inside it) and it appears in the list of effects,
+and under "My effects" in the node editor. The built-in effects use the same format, so you can read them as examples (`kiasecut/filters/` in the program's folder).
 
 Contents:
 
@@ -12,18 +12,18 @@ Contents:
 5. What you can use in the shader
 6. Several passes
 7. Use as a node
-8. What a filter acts on, and exporting
-9. Making filters with Blender's compositor
+8. What an effect acts on, and exporting
+9. Making effects with Blender's compositor
 10. Particles
 
 ---
 
 ## 1. Quick start
 
-Filters menu ▸ New custom filter file: type a name, and a file is made in the Library's `filters` folder from the template (`_template.glsl`) and opened in your text editor.
+Effects menu ▸ New custom effect file: type a name, and a file is made in the Library's `filters` folder from the template (`_template.glsl`) and opened in your text editor.
 Change it and save. **The program reads it again by itself after saving**, and the places in the project that use it update on the next frame, with no restart.
 
-A minimal filter:
+A minimal effect:
 
 ```glsl
 // @filter Darken
@@ -41,18 +41,18 @@ vec4 effect(vec2 uv) {
 
 **Where to put the file**: anywhere under `Library/filters/`. A project remembers the file's path (one inside the Library is saved as `@library/…`, so it is found on another computer or after the Library moves).
 
-**Checking**: Filters menu ▸ Check all filters compiles the built-in filters and those in the Library and lists the ones with problems. A filter with an error does no harm to the program; the panel just shows the error message.
+**Checking**: Effects menu ▸ Check all effects compiles the built-in effects and those in the Library and lists the ones with problems. An effect with an error does no harm to the program; the panel just shows the error message.
 
 ## 2. The structure of a file
 
-A filter = **header comments** + one **`effect()` function** (plus any helper functions of your own).
+An effect = **header comments** + one **`effect()` function** (plus any helper functions of your own).
 
 - You do **not** write `#version`, the `uniform` declarations or `main()`; the program adds them.
 - The language is GLSL 3.30 (`#version 330`). `#line` is already set, so the line numbers of compile errors are the lines of your file (the header lines count too).
-- `effect(vec2 uv)` must return a `vec4` with **premultiplied alpha** (RGB already multiplied by A). A color grading filter should `unpremultiply` first and `premultiply` after (see section 5).
+- `effect(vec2 uv)` must return a `vec4` with **premultiplied alpha** (RGB already multiplied by A). A color grading effect should `unpremultiply` first and `premultiply` after (see section 5).
 - Each header line is written `// @name content`, and may be anywhere in the file (by custom at the top).
 
-**Colors outside 0～1:** colors in a node graph may be below 0 or above 1, so a filter should not cut them off with `clamp(color, 0.0, 1.0)`. For limits that are only needed "on the way to 8 bits" (effects on a clip), use `limit8()`: `limit8(x)` holds to 0～1 and `limit8(x, a)` to 0～a (a color no greater than its alpha, say); when the output goes to a node graph's float picture it returns the value unchanged. Ranges the algorithm itself needs (proportions, probabilities, table lookups) use `clamp` as usual. When copying a Blender node, clamp only where Blender does.
+**Colors outside 0～1:** colors in a node graph may be below 0 or above 1, so an effect should not cut them off with `clamp(color, 0.0, 1.0)`. For limits that are only needed "on the way to 8 bits" (effects on a clip), use `limit8()`: `limit8(x)` holds to 0～1 and `limit8(x, a)` to 0～a (a color no greater than its alpha, say); when the output goes to a node graph's float picture it returns the value unchanged. Ranges the algorithm itself needs (proportions, probabilities, table lookups) use `clamp` as usual. When copying a Blender node, clamp only where Blender does.
 
 ## 3. All the headers
 
@@ -62,7 +62,7 @@ Here are all the headers, grouped by use. The details are in the later sections.
 
 | Header | Meaning |
 |---|---|
-| `// @filter name` | The name shown for the filter in lists (the file name if left out) |
+| `// @filter name` | The name shown for the effect in lists (the file name if left out) |
 | `// @category category` | The category in lists (optional) |
 | `// @description text` | A one-line description (optional) |
 
@@ -106,7 +106,7 @@ Here are all the headers, grouped by use. The details are in the later sections.
 | `// @alone output names…` | These outputs only use the last pass and do not look at earlier results |
 | `// @bake parameters…` | Writes these menu, integer and tick box parameters into the shader as constants |
 | `// @dynamic name` | The sockets and menu options are decided by the node's own data (a generator in `dynamic.py`) |
-| `// @nodes` | This filter is for the node editor: the filter library and a clip's "Add effect" do not list it, while the node editor does. Ones already on clips keep working |
+| `// @nodes` | This effect is for the node editor: the effect library and a clip's "Add effect" do not list it, while the node editor does. Ones already on clips keep working |
 | `// @time condition` | `time`, `progress` and `frame` are only read when the condition holds (such as `animated` or `rate != 0`, written as for `@enable`; with several lines, any one of them holding is enough). For a stretch that does not read time, the RAM preview works out one frame and the whole stretch turns green; with no such line while the code uses time, every frame is taken to differ |
 
 ## 4. Parameters
@@ -135,7 +135,7 @@ Each parameter declared by `@param` grows a field in the Effects panel, and in t
   `// @param mode menu Smooth "Linear|Smooth|Sharp" "Mode"`; in the shader `mode` is 0, 1 or 2.
 - Names may only use English letters, digits and underscores, may not start with a digit, may not repeat, and may not clash with the built-in names of section 5.
 - Keyframes of tick boxes and menus do not change gradually; the value stays until the next keyframe. Curves and gradients themselves cannot be keyframed.
-- When a built-in filter has a `seed` parameter, adding the effect makes a first seed from the current seconds (fractions included), so new effects do not all start from the same pattern.
+- When a built-in effect has a `seed` parameter, adding the effect makes a first seed from the current seconds (fractions included), so new effects do not all start from the same pattern.
   The seed can still be changed in the panel, and stays fixed once saved in the project.
 
 ### `curve` and `gradient`
@@ -153,10 +153,10 @@ Each parameter declared by `@param` grows a field in the Effects panel, and in t
 ### Letting colors and numbers read a picture
 
 - A `color` parameter can take a picture, video or compound as its source in the Effects panel (placed on the clip like a mask):
-  the filter then reads, at each pixel, the color of the source at that place; where the source does not reach or is transparent, it reads the color you set.
+  the effect then reads, at each pixel, the color of the source at that place; where the source does not reach or is transparent, it reads the color you set.
 - A `float` parameter has a "Use mask" button in the Effects panel: pick a picture, video or compound (placed on the clip the same way),
-  and the filter reads **the number × the brightness at that place** (white is the number itself, black is 0); where the source does not reach or is transparent, it reads the number itself.
-- Nothing changes in how you write a filter; just read them by name as usual. But in the shader they are `#define`s, so do not use a parameter's name for another variable,
+  and the effect reads **the number × the brightness at that place** (white is the number itself, black is 0); where the source does not reach or is transparent, it reads the number itself.
+- Nothing changes in how you write an effect; just read them by name as usual. But in the shader they are `#define`s, so do not use a parameter's name for another variable,
   and since each pixel may differ, do not use a `float` where something fixed is needed, such as `#if` or an array size.
 
 ### Panels, unused parameters, steps
@@ -195,7 +195,7 @@ Each parameter declared by `@param` grows a field in the Effects panel, and in t
 | Name | Meaning |
 |---|---|
 | `src(vec2 uv)` → `vec4` | Reads the input picture. `uv` (0,0) is the top left and (1,1) the bottom right. Outside the range it takes the color at the edge. **Premultiplied alpha** |
-| `original(vec2 uv)` → `vec4` | Reads the picture **before the filter has worked on it** (the same in every pass); used with `@passes`, for example to lay blurred light back over the original in the last pass. Premultiplied alpha |
+| `original(vec2 uv)` → `vec4` | Reads the picture **before the effect has worked on it** (the same in every pass); used with `@passes`, for example to lay blurred light back over the original in the last pass. Premultiplied alpha |
 | `extra(vec2 uv)` → `vec4` | Reads the result of one earlier pass; used with `@extras` (see section 6) |
 | `input_name(vec2 uv)` → `vec4` | Reads a picture declared with `@input` (premultiplied alpha); fully transparent when nothing is connected |
 | `has_src()`, `has_input_name()` → `bool` | Whether that picture is connected |
@@ -209,13 +209,13 @@ Each parameter declared by `@param` grows a field in the Effects panel, and in t
 | Name | Type | Meaning |
 |---|---|---|
 | `resolution` | `vec2` | The size of the **canvas** (pixels), the same whether the preview is a small window, fullscreen or an export |
-| `time` | `float` | Seconds since this filter started acting |
-| `progress` | `float` | 0~1: how far through the filter's duration |
-| `frame` | `int` | The frame number since the filter started acting |
+| `time` | `float` | Seconds since this effect started acting |
+| `progress` | `float` | 0~1: how far through the effect's duration |
+| `frame` | `int` | The frame number since the effect started acting |
 | `pass_index` | `int` | Which pass this is (from 0); used with `@passes` |
 | `output_index` | `int` | Which `@output` is being drawn (from 0) |
 | `pass_px`, `src_px`, `extra_px` | `vec2` | The pixel size of the picture of this pass, of the previous one and of the one `extra()` reads |
-| `scale` | `float` | Always 1 (old filters used it to turn pixels into screen sizes; it is no longer needed and is kept so old files keep working) |
+| `scale` | `float` | Always 1 (old effects used it to turn pixels into screen sizes; it is no longer needed and is kept so old files keep working) |
 
 **Parameters measured in pixels**: when the preview is drawn smaller than the canvas, the program converts by the ratio of preview to canvas. So for parameters measured in pixels (radius, distance and so on),
 just write canvas pixels and turn them into uv with `offset / resolution`; a small preview, fullscreen and the export all look the same.
@@ -254,14 +254,14 @@ vec4 effect(vec2 uv) {
 
 ## 7. Use as a node
 
-Every filter (built-in or in the Library) is a node in the node editor, using the same file; nothing extra to write:
+Every effect (built-in or in the Library) is a node in the node editor, using the same file; nothing extra to write:
 
 - `src()` is the first input socket, and pictures declared with `@input` are the other input sockets.
 - `float` and `color` parameters have sockets too: connect a picture and each pixel reads it. In a node a `float` reads the picture's brightness itself,
-  not multiplied by the number in the panel and not held to 0~1, so if a value node gives 50, the filter reads 50.
-- Each node is drawn once (one shader pass), so filters with `@passes` or `@levels` can be nodes too.
-- `kiasecut/filters/nodes/` holds filters written specially for nodes (mix, math, separating and combining channels, set alpha, transform, picture sources),
-  written exactly like ordinary filters, so they make good examples.
+  not multiplied by the number in the panel and not held to 0~1, so if a value node gives 50, the effect reads 50.
+- Each node is drawn once (one shader pass), so effects with `@passes` or `@levels` can be nodes too.
+- `kiasecut/filters/nodes/` holds effects written specially for nodes (mix, math, separating and combining channels, set alpha, transform, picture sources),
+  written exactly like ordinary effects, so they make good examples.
 
 ```glsl
 // @filter Mix
@@ -291,8 +291,8 @@ A node graph is itself an effect (Add effect ▸ Node effect), saved on the clip
 | `// @show parameter-or-input condition` | The node only shows this row (a parameter or `@input` socket, or an `@output`) when the condition holds. Operations that are not used take no room (like Blender's Math). The parameter is grayed out in the panel too |
 | `// @use input-or-src condition` | When the condition does not hold, this picture is not computed (in the node graph it counts as not connected), as Blender's Switch only computes the side in use. Examples: `nodes/switch.glsl`, `nodes/menu_switch.glsl` |
 | `// @bake parameters…` | These menu, integer and tick box parameters are written into the shader as constants (compiled once per setting, and the driver drops the unused branches). Use it to block very expensive code behind an `if` |
-| `// @data name` | Reads a data texture computed beforehand on the CPU, a `sampler2D data_name_` in the shader (read it with `texelFetch`). So far there is only `blue_noise` (64×64 cells, each: the point's x and y in the cell, its order 0～1, whether there is a point), see `noisedata.py`. At most one per filter |
-| `// @dynamic name` | This filter's sockets and menu options are decided by the node's own data (`node["items"]`) instead of being fixed in the header: the generator of the same name in `kiasecut/dynamic.py` writes the filter's text from the node's options. Example: `nodes/menu_switch.glsl` (Menu Switch, whose options can be added, renamed and deleted). The file itself keeps three default options |
+| `// @data name` | Reads a data texture computed beforehand on the CPU, a `sampler2D data_name_` in the shader (read it with `texelFetch`). So far there is only `blue_noise` (64×64 cells, each: the point's x and y in the cell, its order 0～1, whether there is a point), see `noisedata.py`. At most one per effect |
+| `// @dynamic name` | This effect's sockets and menu options are decided by the node's own data (`node["items"]`) instead of being fixed in the header: the generator of the same name in `kiasecut/dynamic.py` writes the effect's text from the node's options. Example: `nodes/menu_switch.glsl` (Menu Switch, whose options can be added, renamed and deleted). The file itself keeps three default options |
 
 ### Several outputs
 
@@ -301,15 +301,15 @@ A node graph is itself an effect (Add effect ▸ Node effect), saved on the clip
 | `// @shared` | With `@output` and `@passes`: only the last pass looks at `output_index`, so when several outputs are wanted, the passes before the last are drawn once and shared by all (as a Blender node gives every output in use from one run), and each output only adds its own last pass. Without it, each output is drawn from scratch |
 | `// @alone output names…` | With `@shared`: these outputs only use the last pass and do not look at earlier results (Glare's highlights only need the original), so when only these are wanted, the earlier passes are not drawn |
 
-## 8. What a filter acts on, and exporting
+## 8. What an effect acts on, and exporting
 
-- A filter **on a clip** only processes what that clip draws (its transform included).
-- A filter **as a clip of its own on the timeline** processes the combined picture of **all the tracks below it**, for as long as the clip lasts.
-- Both can have a mask, and outside the mask things stay as they were; the clip's "Opacity" is the strength of the filter.
-- Every effect has an effect mix (0~100%, can be keyframed): the filter's result is mixed with the picture it received in that proportion, and 0% is not applying it.
-- **Exporting**: projects with filters are exported with the built-in picture renderer (the same as the preview), which needs OpenGL 3.3 (ordinary graphics drivers have it).
+- An effect **on a clip** only processes what that clip draws (its transform included).
+- An effect **as a clip of its own on the timeline** processes the combined picture of **all the tracks below it**, for as long as the clip lasts.
+- Both can have a mask, and outside the mask things stay as they were; the clip's "Opacity" is the strength of the effect.
+- Every effect has an effect mix (0~100%, can be keyframed): the effect's result is mixed with the picture it received in that proportion, and 0% is not applying it.
+- **Exporting**: projects with effects are exported with the built-in picture renderer (the same as the preview), which needs OpenGL 3.3 (ordinary graphics drivers have it).
 
-## 9. Making filters with Blender's compositor
+## 9. Making effects with Blender's compositor
 
 `tools/converters/compositor_to_hyprshade.py` is a Blender add-on. Build the effect as a **node group** in the compositor,
 choose Node ▸ "Export as Shader / Filter" ▸ format "KiaseCut filter (.glsl)", and put the `.glsl` it writes into the Library's `filters` folder.
@@ -321,7 +321,7 @@ choose Node ▸ "Export as Shader / Filter" ▸ format "KiaseCut filter (.glsl)"
 - The group's inputs (other than Image / Input) become parameters, adjustable and keyframable in the panel: Float → `float`, Integer → `int`, Boolean → `bool`,
   Color → `color`, Vector → `vec3` (2D vector → `vec2`), Menu → `menu`. A group input's minimum and maximum are the field's range.
 - **Panels** in the group's interface become `// @panel` and fold the same way; panels closed by default are still closed after exporting.
-- Each output of the Group Output is written as an `@output` (the one originally selected comes first, so used as an ordinary filter the result is the same).
+- Each output of the Group Output is written as an `@output` (the one originally selected comes first, so used as an ordinary effect the result is the same).
 - Menu inputs become drop-down menus that can still be switched and keyframed after exporting (also through reroutes and into Menu inputs of inner groups):
   connected to a Menu Switch, the options are the Menu Switch's items; connected to a node's own menu (Glare's Type and Quality, Blur's type and so on),
   the options are that menu's, the exported file has one copy of the code for each option, and the parameter picks which one runs.
@@ -343,7 +343,7 @@ choose Node ▸ "Export as Shader / Filter" ▸ format "KiaseCut filter (.glsl)"
 
 ## 10. Particles
 
-A filter with a `// @particles` line is a **particle filter**: after the last pass, each particle also draws a quad (instanced drawing, so even tens of thousands at once are easy).
+An effect with a `// @particles` line is a **particle effect**: after the last pass, each particle also draws a quad (instanced drawing, so even tens of thousands at once are easy).
 You need not write `effect()` (without it the picture stays as it was and the particles are drawn on top). The built-in `sparks.glsl` is the shortest example; `particle_system.glsl` is a general one: emitters, forces, ground bounce, turbulence, shapes, trails and particles bursting from a picture.
 
 | Header | Meaning |
@@ -373,8 +373,8 @@ vec4 sprite(vec2 q, vec4 color, vec4 data) // the color at point q of the partic
 - Parameters are `uniform`s of the same name, readable in both `particle()` and `sprite()`; `resolution`, `time`, `rand()` and `src(uv)` work as well.
 - The same code is compiled in both the vertex and fragment stages: the vertex stage calls `particle()` and the fragment stage `sprite()`.
   Do not use `discard` or `dFdx` in `particle()`, and do not use `pos` as a global name. When they must be written apart, the vertex stage has `#define VERTEX_STAGE`.
-- Built-in particle filters (`@nodes`) are not under "Add effect": particles are a kind of basic object (`assets.py`'s particles: each parameter is an object setting starting with `pt_`, changed in Properties), and the node editor can still call them up. Lengths (pixels) are based on a canvas 1080 high, so canvases of other sizes look the same.
-- A particle filter cannot be merged with other filters into one pass (`fuse.py`).
+- Built-in particle effects (`@nodes`) are not under "Add effect": particles are a kind of basic object (`assets.py`'s particles: each parameter is an object setting starting with `pt_`, changed in Properties), and the node editor can still call them up. Lengths (pixels) are based on a canvas 1080 high, so canvases of other sizes look the same.
+- A particle effect cannot be merged with other effects into one pass (`fuse.py`).
 - `// @sprite color_parameter_name`: the picture, video or compound chosen as the source of that color parameter in the Effects panel is what the particles look like. In `sprite()`,
   read it with `sprite_picture(q)` (q from -1 to 1, returns a color with premultiplied alpha); `sprite_picture_size()` is its size in pixels and `has_sprite_picture()` whether one is chosen.
-  With a video every particle shows the current frame. The other ways parameters read pictures (colors and numbers) do nothing in particle filters.
+  With a video every particle shows the current frame. The other ways parameters read pictures (colors and numbers) do nothing in particle effects.

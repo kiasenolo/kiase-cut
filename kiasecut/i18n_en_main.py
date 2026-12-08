@@ -6,7 +6,7 @@ TEXTS = {
     # -- the menu bar's titles (the letter after & opens the menu with Alt: the same as in Chinese) -------------
     "檔案(&F)": "&File",
     "編輯(&E)": "&Edit",
-    "濾鏡(&T)": "Fil&ters",
+    "效果(&T)": "Effec&ts",
     "工具(&O)": "T&ools",
     "視窗(&W)": "&Window",
     "檢視(&V)": "&View",
@@ -64,9 +64,9 @@ TEXTS = {
     "重新掃描字體": "Rescan fonts",
 
     # -- Filters, Tools, Window --------------------------------------------------------------------------------------
-    "新增濾鏡片段（在播放頭）": "Add filter clip (at playhead)",
-    "新增自訂濾鏡檔…": "New custom filter file…",
-    "檢查所有濾鏡": "Check all filters",
+    "新增效果片段（在播放頭）": "Add effect clip (at playhead)",
+    "新增自訂效果檔…": "New custom effect file…",
+    "檢查所有效果": "Check all effects",
     "cubic-bezier 編輯器": "cubic-bezier editor",
     "調色盤": "Color palette",
     "批量裁切圖片": "Batch crop pictures",

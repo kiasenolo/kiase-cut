@@ -23,7 +23,7 @@ from .i18n import N_
 
 Command = namedtuple("Command", "id label group keys scope")
 
-FILE, EDIT, FILTER, TOOLS, WINDOW, VIEW, PLAY, HELP = (N_("檔案"), N_("編輯"), N_("濾鏡"), N_("工具"), N_("視窗"),
+FILE, EDIT, FILTER, TOOLS, WINDOW, VIEW, PLAY, HELP = (N_("檔案"), N_("編輯"), N_("效果"), N_("工具"), N_("視窗"),
                                                        N_("檢視"), N_("播放"), N_("說明"))
 PREVIEW, TIMELINE, NODE, CURVE, KEYSHEET = N_("預覽"), N_("時間線"), N_("節點編輯器"), N_("曲線編輯器"), N_("關鍵幀面板")
 
@@ -84,9 +84,9 @@ _ROWS = (
     ("edit.fonts", N_("字體對應…"), EDIT, ()),
     ("edit.rescan_fonts", N_("重新掃描字體"), EDIT, ()),
 
-    ("filter.new_file", N_("新增自訂濾鏡檔…"), FILTER, ()),
-    ("filter.doc", N_("濾鏡寫法說明…"), FILTER, ()),
-    ("filter.check", N_("檢查所有濾鏡"), FILTER, ()),
+    ("filter.new_file", N_("新增自訂效果檔…"), FILTER, ()),
+    ("filter.doc", N_("效果寫法說明…"), FILTER, ()),
+    ("filter.check", N_("檢查所有效果"), FILTER, ()),
 
     ("tools.bezier", N_("cubic-bezier 編輯器"), TOOLS, ()),
     ("tools.palette", N_("調色盤"), TOOLS, ()),

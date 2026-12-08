@@ -106,7 +106,7 @@ class Grip(QLabel):
         self.setCursor(Qt.OpenHandCursor)
         self.setStyleSheet(theme.sheet("font-size: 16px; padding: 0 2px; color: @text_muted;"))
         self.setToolTip(tr("拖曳：在清單裡調整順序；拖到時間軸或圖層上的片段＝把這個效果（連同設定）複製過去；"
-                           "拖到時間軸的空白處＝做成濾鏡片段"))
+                           "拖到時間軸的空白處＝做成效果片段"))
 
     def mousePressEvent(self, e):
         self.press = e.position().toPoint() if e.button() == Qt.LeftButton else None
@@ -223,8 +223,8 @@ class EffectsPanel(QWidget):
         self.add_btn.setPopupMode(QToolButton.InstantPopup)
         self.add_btn.setMenu(QMenu(self.add_btn))
         self.add_btn.menu().aboutToShow.connect(self._fill_menu)
-        doc = QPushButton(tr("濾鏡寫法說明"))
-        doc.setToolTip(tr("自己用 GLSL 寫濾鏡的格式、參數與範例"))
+        doc = QPushButton(tr("效果寫法說明"))
+        doc.setToolTip(tr("自己用 GLSL 寫效果的格式、參數與範例"))
         doc.clicked.connect(self.docRequested)
         bar.addWidget(self.add_btn)
         self.merge_btn = QPushButton(tr("合併成節點…"))
@@ -297,7 +297,7 @@ class EffectsPanel(QWidget):
                         box.add(tr(label), tr(short), ref, also=(label, short))
             searchbox.finish(box)
             return
-        box = searchbox.install(menu, self._add, tr("搜尋濾鏡…"))
+        box = searchbox.install(menu, self._add, tr("搜尋效果…"))
         if self.vfx_nodes:                                      # (the project's VFX Nodes: a use of one, or a new one)
             mine = menu.addMenu(tr("節點效果（VFX Node）"))
             mine.addAction(tr("新增 VFX Node"), lambda: self._add_vfx(""))
@@ -319,13 +319,13 @@ class EffectsPanel(QWidget):
                 sub.addAction(said, lambda _=False, ref=ref: self._add(ref))
                 box.add(shown, said, ref, also=(cat, name))
         menu.addSeparator()
-        mine = menu.addMenu(tr("我的濾鏡（Library）"))
+        mine = menu.addMenu(tr("我的效果（Library）"))
         for name, path in self.user_filters:
             mine.addAction(name, lambda _=False, path=path: self._add(path))
-            box.add(tr("我的濾鏡"), name, path, also=("我的濾鏡", name))
+            box.add(tr("我的效果"), name, path, also=("我的效果", name))
         if not self.user_filters:
-            mine.addAction(tr("（Library 的「濾鏡」分頁還沒有檔案）")).setEnabled(False)
-        menu.addAction(tr("選擇濾鏡檔案…"), lambda: self.targets() and self.browseRequested.emit(self.targets()))
+            mine.addAction(tr("（Library 的「效果」分頁還沒有檔案）")).setEnabled(False)
+        menu.addAction(tr("選擇效果檔案…"), lambda: self.targets() and self.browseRequested.emit(self.targets()))
         searchbox.finish(box)
 
     def targets(self):
@@ -371,10 +371,10 @@ class EffectsPanel(QWidget):
             lay.addWidget(self._note(tr("在時間軸上選一個片段")))
             return
         if not n:
-            lay.addWidget(self._note(tr("聲音片段不能加濾鏡") if count == 1 else tr("選取的都是聲音片段，不能加濾鏡")))
+            lay.addWidget(self._note(tr("聲音片段不能加效果") if count == 1 else tr("選取的都是聲音片段，不能加效果")))
             return
         if c is None:
-            lay.addWidget(self._note(tr("選了 {count} 個片段，它們的效果（或順序）不一樣：按「新增效果」或把濾鏡拖到這裡，"
+            lay.addWidget(self._note(tr("選了 {count} 個片段，它們的效果（或順序）不一樣：按「新增效果」或把效果拖到這裡，"
                                         "會清掉這 {n} 個畫面片段原本的效果，只留新加的這一個。").format(count=count, n=n)))
             return
         if count > 1:
@@ -391,9 +391,9 @@ class EffectsPanel(QWidget):
         shown = [(i, e) for i, e in enumerate(effects) if self._shown(e)]
         if not shown:
             lay.addWidget(self._note(tr("沒有效果。按「新增效果」加一個；\n"
-                                        "也可以在 Library 的「濾鏡」頁雙擊，放成獨立的濾鏡片段，"
+                                        "也可以在 Library 的「效果」頁雙擊，放成獨立的效果片段，"
                                         "它會作用在下面所有的軌道。") if c["type"] != "filter"
-                                     else tr("這個濾鏡片段沒有效果了，按「新增效果」加一個。")))
+                                     else tr("這個效果片段沒有效果了，按「新增效果」加一個。")))
         if effects and any(k["type"] != "filter" for k in self.clips) and self.category == "visual":
             lay.addWidget(self._backdrop_row())
         for i, e in shown:
@@ -519,7 +519,7 @@ class EffectsPanel(QWidget):
             orow.addWidget(over, 1)
             lay.addLayout(orow)
         elif not e["filter"].startswith(fx.BUILTIN):
-            where = QPushButton(tr("在檔案總管中顯示濾鏡檔"))
+            where = QPushButton(tr("在檔案總管中顯示效果檔"))
             where.clicked.connect(lambda _=False, ref=e["filter"]: self.revealFilter.emit(ref))
             lay.addWidget(where)
         if gizmos.has_gizmo(e["filter"]) and len(self.clips) == 1:       # (the preview drags one clip's)

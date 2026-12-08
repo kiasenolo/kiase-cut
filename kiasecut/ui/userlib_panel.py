@@ -48,12 +48,12 @@ class UserLibraryPanel(QWidget):
             self.tabs.addTab(panel, tr(title, "library"))
         # things only some categories have
         f = self.panels["filters"]
-        b = QPushButton(tr("新增濾鏡"))
-        b.setToolTip(tr("用範本建立一個新的 .glsl 濾鏡檔"))
+        b = QPushButton(tr("新增效果檔"))
+        b.setToolTip(tr("用範本建立一個新的 .glsl 效果檔"))
         b.clicked.connect(lambda: self.newFilterRequested.emit(f.current_folder()))
         f.bar2.addWidget(b)
-        for text, tip, sig in ((tr("說明"), tr("濾鏡的寫法、參數與範例"), self.docRequested),
-                               (tr("檢查"), tr("編譯所有濾鏡，列出有錯的"), self.checkRequested)):
+        for text, tip, sig in ((tr("說明"), tr("效果的寫法、參數與範例"), self.docRequested),
+                               (tr("檢查"), tr("編譯所有效果，列出有錯的"), self.checkRequested)):
             x = QPushButton(text)
             x.setToolTip(tip)
             x.clicked.connect(sig)

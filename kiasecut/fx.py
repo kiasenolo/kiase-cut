@@ -32,7 +32,7 @@ TEMPLATE_PATH = os.path.join(PKG, "_template.glsl")
 
 
 def doc_path():
-    """濾鏡寫法 in the interface's language (FORMAT.en.md in English)."""
+    """效果寫法 in the interface's language (FORMAT.en.md in English)."""
     path = f"{DOC_PATH[:-len('.md')]}.{language()}.md"
     return path if os.path.exists(path) else DOC_PATH
 
@@ -320,7 +320,7 @@ SOCKET_TYPES = ("image", "float", "int", "bool", "vector", "color", "menu", "cur
 SOCKET_LABELS = {"image": "圖像", "float": "數值", "int": "整數", "bool": "布林", "vector": "向量", "color": "顏色", "menu": "選單", "curve": "曲線"}
 
 
-def parse(text, ref, fallback_name="濾鏡"):
+def parse(text, ref, fallback_name="效果"):
     """FilterDef of a filter file's text. A file with mistakes still gives a FilterDef, with
     `error` set (the panel shows it) so that one bad file never breaks the program."""
     head = {}
@@ -538,7 +538,7 @@ def _file_def(path, ref, fallback):
     try:
         st = os.stat(path)
     except OSError:
-        return FilterDef(ref, fallback, "", error=tr("找不到濾鏡檔案"))
+        return FilterDef(ref, fallback, "", error=tr("找不到效果檔案"))
     key = (path, st.st_mtime_ns, st.st_size)
     if hit and hit[0] == key:
         _cache[path] = (key, hit[1], now)
@@ -1214,7 +1214,7 @@ def make_context():
     try:
         import moderngl
     except ImportError as exc:
-        raise FilterError(tr("濾鏡需要 moderngl：pip install moderngl")) from exc
+        raise FilterError(tr("效果需要 moderngl：pip install moderngl")) from exc
     # On Linux EGL goes first: a GLX context made while Qt has a QOpenGLWidget (the preview, the node editor) ends the program with
     # an X error (GLXMakeCurrent: BadAccess) - which no exception tells. KIASECUT_GL_BACKEND=glx puts GLX first.
     order = ["egl", None] if sys.platform.startswith("linux") and os.environ.get("KIASECUT_GL_BACKEND") != "glx" else [None, "egl"]
@@ -1682,7 +1682,7 @@ def missing():
     try:
         import moderngl  # noqa: F401
     except ImportError:
-        return tr("濾鏡引擎沒有安裝，預覽和匯出都看不到效果。請執行：python -m pip install moderngl")
+        return tr("效果引擎沒有安裝，預覽和匯出都看不到效果。請執行：python -m pip install moderngl")
     return None
 
 

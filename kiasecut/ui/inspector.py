@@ -746,7 +746,7 @@ class Inspector(QWidget):
                     form.addRow(tr("逐行斜"), self._with_key(each, "text", "italic_each"))
         if c.get("transform") is not None:
             if c["type"] == "filter":                     # a filter has no place of its own: only how strongly it works
-                form.addRow(section(tr("濾鏡")))
+                form.addRow(section(tr("效果")))
                 rows = [("opacity", N_("強度 %")) + r[2:] for r in PARAMS["transform"] if r[0] == "opacity"]
                 self._rows(form, "transform", rows, ())
             else:
@@ -1009,7 +1009,7 @@ class Inspector(QWidget):
         """效果穿透 (compound clips with clips inside that work on what is under them)."""
         form.addRow(section(tr("複合片段")))
         on = QCheckBox(tr("背景效果套用到片段下面"))
-        on.setToolTip(tr("片段裡「套用至背景」的物件和濾鏡片段，也作用在這個複合片段下面的畫面"
+        on.setToolTip(tr("片段裡「套用至背景」的物件和效果片段，也作用在這個複合片段下面的畫面"
                       "（在片段的範圍內）；關掉時只作用在片段裡面的東西"))
         on.clicked.connect(lambda v: self._emit_now(self.throughChosen, bool(v)))
         self.widgets["fx_through"] = on
@@ -2586,7 +2586,7 @@ class Inspector(QWidget):
         w = self.widgets
         ts = list(times) if times else [edit.time_in(t_us, k["start_us"], self.fps) for k in clips]
         names = {"image": tr("圖片"), "video": tr("影片"), "audio": tr("音訊"), "text": tr("文字"), "compound": tr("複合片段"), "group": tr("群組"),
-                 "filter": tr("濾鏡片段")}
+                 "filter": tr("效果片段")}
         kinds = sorted({(tr("靜態元件") if project.is_static(k) else tr("元件")) if components.of_clip(k) else
                         tr("靜態片段") if project.is_static(k) else
                         names.get(k["type"], k["type"]) for k in clips})

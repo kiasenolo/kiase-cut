@@ -1435,7 +1435,7 @@ class Renderer:
                 self._fx = fx.Engine()
             except fx.FilterError as exc:
                 self._fx_error = str(exc)
-                self.errors.append(tr("濾鏡：{exc}").format(exc=exc))
+                self.errors.append(tr("效果：{exc}").format(exc=exc))
         return self._fx
 
     def thumb_tap(self, e):
@@ -1546,7 +1546,7 @@ class Renderer:
                 out = eng.run(d, vals, arr, time=t / US, progress=min(1.0, max(0.0, t / max(1, duration))),
                               frame=max(0, round(t * fps / US)), unit=unit, sources=sources)
             except fx.FilterError as exc:
-                self.errors.append(tr("濾鏡「{name}」：{exc}").format(name=d.name, exc=exc))
+                self.errors.append(tr("效果「{name}」：{exc}").format(name=d.name, exc=exc))
                 continue
             mk = e.get("mask")
             if mk or amount < 1:

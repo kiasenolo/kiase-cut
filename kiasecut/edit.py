@@ -3671,7 +3671,7 @@ def mute_graph_node(proj, clip_id, effect_id, nid, on):
     _, c = find(proj, clip_id)
     node = _graph(c, effect_id)[1]["nodes"].get(nid)
     if node is None or node["type"] != nodegraph.FILTER:
-        raise EditError(tr("只有濾鏡節點可以停用"))
+        raise EditError(tr("只有效果節點可以停用"))
     if on:
         node["mute"] = True
     else:
@@ -3742,7 +3742,7 @@ def merge_effects(proj, clip_id, effect_ids):
 
 
 def add_effects(proj, clip_id, refs):
-    """Several filters on a clip, in order (the files picked together in 選擇濾鏡檔案)."""
+    """Several filters on a clip, in order (the files picked together in 選擇效果檔案)."""
     return [add_effect(proj, clip_id, ref) for ref in refs]
 
 
@@ -3917,7 +3917,7 @@ def set_effect_source(proj, clip_id, effect_id, param, kind):
         if (e["graph"]["nodes"].get(param) or {}).get("type") != nodegraph.SOURCE:
             raise EditError(tr("這個節點不是來源節點"))
     elif not any(p.name == param and p.type in fx.SOURCE_TYPES for p in fx.get(e["filter"]).params):
-        raise EditError(tr("這個濾鏡沒有這個顏色或數字參數"))
+        raise EditError(tr("這個效果沒有這個顏色或數字參數"))
     sources = e.setdefault("sources", {})
     if kind is None:
         sources.pop(param, None)
@@ -4152,7 +4152,7 @@ def _source_check(c, picture):
     if c["type"] in REPLACEABLE and not picture:
         raise EditError(tr("畫面片段只能換成圖片、影片或複合片段"))
     if c["type"] not in REPLACEABLE + ("audio",):
-        raise EditError(tr("文字和濾鏡片段沒有素材可以替換"))
+        raise EditError(tr("文字和效果片段沒有素材可以替換"))
 
 
 def _fit_source(c, length):

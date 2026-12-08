@@ -1359,15 +1359,15 @@ class MainWindow(QMainWindow):
         add(m, N_("重新連結素材…"), lambda: self.relink_media())
         add(m, N_("字體對應…"), lambda: self.check_fonts(auto=False))
         add(m, N_("重新掃描字體"), self.rescan_fonts)
-        m = keyed(self.menuBar().addMenu(tr("濾鏡(&T)")))
-        self.filter_menu = m.addMenu(tr("新增濾鏡片段（在播放頭）"))
+        m = keyed(self.menuBar().addMenu(tr("效果(&T)")))
+        self.filter_menu = m.addMenu(tr("新增效果片段（在播放頭）"))
         self.filter_menu.aboutToShow.connect(lambda: self._fill_filter_menu(self.filter_menu, self.add_filter_clip))
         self.apply_menu = m.addMenu(tr("套用到選取的片段"))
         self.apply_menu.aboutToShow.connect(lambda: self._fill_filter_menu(self.apply_menu, self.apply_filter_to_selected))
         m.addSeparator()
-        add(m, N_("新增自訂濾鏡檔…"), lambda: self.new_filter_file(None))
-        add(m, N_("濾鏡寫法說明…"), self.show_filter_doc)
-        add(m, N_("檢查所有濾鏡"), self.check_filters)
+        add(m, N_("新增自訂效果檔…"), lambda: self.new_filter_file(None))
+        add(m, N_("效果寫法說明…"), self.show_filter_doc)
+        add(m, N_("檢查所有效果"), self.check_filters)
         m = keyed(self.menuBar().addMenu(tr("工具(&O)")))          # built in, each opened when wanted (ui/tools.py)
         add(m, N_("cubic-bezier 編輯器"), lambda: self.open_tool("bezier"))
         add(m, N_("調色盤"), lambda: self.open_tool("palette"))
@@ -1483,7 +1483,7 @@ class MainWindow(QMainWindow):
         add(m, N_("返回上一層"), self.leave_compound)
         m = keyed(self.menuBar().addMenu(tr("說明(&H)")))
         add(m, N_("離線維基"), self.open_wiki)
-        add(m, N_("濾鏡寫法說明…"), self.show_filter_doc)
+        add(m, N_("效果寫法說明…"), self.show_filter_doc)
         # the keys that have no menu item (play / step / jump / J K L): the window's own actions, their keys the registry's
         for cid, fn, app_wide, careful in (
                 ("play.toggle", self.toggle_play, True, False), ("play.back", lambda: self.step(-1), False, None),
@@ -8194,7 +8194,7 @@ class MainWindow(QMainWindow):
         "videos": N_("影片 (*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.flv *.wmv *.ts *.mts)"),
         "images": N_("圖片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.svg)"),
         "sounds": N_("音效 (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma)"),
-        "filters": N_("GLSL 濾鏡 (*.glsl)"), "textstyles": N_("文字樣式 (*.json)"), "compounds": N_("複合片段 (*.kccomp)"),
+        "filters": N_("GLSL 效果 (*.glsl)"), "textstyles": N_("文字樣式 (*.json)"), "compounds": N_("複合片段 (*.kccomp)"),
         "presets": N_("效果預設 (*.kcfx)"), "shapes": N_("向量圖形 (*.kcpath)")}
 
     def ul_import(self, key, folder):
@@ -8265,14 +8265,14 @@ class MainWindow(QMainWindow):
         if it is None:
             return
         if key == "filters":
-            menu.addAction(tr("放成濾鏡片段（播放頭位置）"), lambda: self.add_filter_clip(it["path"]))
+            menu.addAction(tr("放成效果片段（播放頭位置）"), lambda: self.add_filter_clip(it["path"]))
             menu.addAction(tr("套用到選取的片段"), lambda: self.apply_filter_to_selected(it["path"]))
             menu.addAction(tr("用編輯器開啟（改完存檔就會更新）"), lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(it["path"])))
         elif key == "compounds":
             menu.addAction(tr("放到播放頭"), lambda: self.place_library_compound(it["path"], "", self.edge_us()))
         elif key == "presets":
             menu.addAction(tr("套用到選取的片段"), lambda: self.use_effect_preset(it["path"], "", None, clip_ids=True))
-            menu.addAction(tr("放成濾鏡片段（播放頭位置）"), lambda: self.use_effect_preset(it["path"], "", self.edge_us(),
+            menu.addAction(tr("放成效果片段（播放頭位置）"), lambda: self.use_effect_preset(it["path"], "", self.edge_us(),
                                                                                   clip_ids=False))
         elif key == "shapes":
             menu.addAction(tr("放到播放頭"), lambda: self.place_library_shape(it["path"], "", self.edge_us()))
@@ -8283,7 +8283,7 @@ class MainWindow(QMainWindow):
     # -- filters ----------------------------------------------------------------------------------
     def _fill_filter_menu(self, menu, fn):
         menu.clear()
-        box = searchbox.install(menu, lambda ref: fn(ref), tr("搜尋濾鏡…"))
+        box = searchbox.install(menu, lambda ref: fn(ref), tr("搜尋效果…"))
         menu.addAction(tr("節點效果（用節點編輯器組合）"), lambda: fn(fx.GRAPH))
         menu.addSeparator()
         cats = {}
@@ -8298,15 +8298,15 @@ class MainWindow(QMainWindow):
                 sub.addAction(said, lambda _=False, ref=ref: fn(ref))
                 box.add(shown, said, ref, also=(cat, name))
         menu.addSeparator()
-        mine = menu.addMenu(tr("我的濾鏡（Library）"))
+        mine = menu.addMenu(tr("我的效果（Library）"))
         n = 0
         for it in sorted(self.ulib.lib("filters")["items"], key=lambda i: i["name"].lower()) if self.ulib else []:
             name = fx.get(it["path"]).name
             mine.addAction(name, lambda _=False, p=it["path"]: fn(p))
-            box.add(tr("我的濾鏡"), name, it["path"], also=("我的濾鏡", name))
+            box.add(tr("我的效果"), name, it["path"], also=("我的效果", name))
             n += 1
         if not n:
-            mine.addAction(tr("（Library 的「濾鏡」頁還沒有檔案）")).setEnabled(False)
+            mine.addAction(tr("（Library 的「效果」頁還沒有檔案）")).setEnabled(False)
         searchbox.finish(box)
 
     def add_filter_clip(self, ref, track_id="", start_us=None, effect=None):
@@ -8315,7 +8315,7 @@ class MainWindow(QMainWindow):
         if not self.proj:
             return
         start = self.edge_us() if start_us is None else start_us
-        self.apply("新增濾鏡片段", lambda lvl: edit.add_filter_clip(lvl, ref, start, track_id=track_id or None,
+        self.apply("新增效果片段", lambda lvl: edit.add_filter_clip(lvl, ref, start, track_id=track_id or None,
                                                                  effect=effect, own_track=self.editing_static()),
                    select=lambda c: c["id"])
 
@@ -8324,7 +8324,7 @@ class MainWindow(QMainWindow):
         if not self.proj:
             return
         start = self.edge_us() if start_us is None else start_us
-        self.apply_root("新增濾鏡片段", lambda root: edit.add_vfx_filter_clip(
+        self.apply_root("新增效果片段", lambda root: edit.add_vfx_filter_clip(
             root, vid, start, track_id=track_id or None, own_track=self.editing_static(), level=self.container(root)),
             select=lambda c: c["id"])
 
@@ -8396,10 +8396,10 @@ class MainWindow(QMainWindow):
         if effect and effect["id"] == eid:
             return
         kept = []
-        self.fx_each("替換濾鏡", ids, eid, lambda lvl, cid, e: kept.append(edit.swap_filter(lvl, cid, e, effect or ref)))
+        self.fx_each("替換效果", ids, eid, lambda lvl, cid, e: kept.append(edit.swap_filter(lvl, cid, e, effect or ref)))
         if kept:
             self.statusBar().showMessage(tr("參數位置相同，沿用原本的參數") if all(kept) else
-                                         (tr("參數不同，改用拖過來的效果的設定") if effect else tr("參數不同，改用新濾鏡的預設值")), 4000)
+                                         (tr("參數不同，改用拖過來的效果的設定") if effect else tr("參數不同，改用新效果的預設值")), 4000)
 
     def effects_dropped(self, ids, payload):
         """A filter or an effect (a copy with its settings) dropped in the effects panel while
@@ -8438,7 +8438,7 @@ class MainWindow(QMainWindow):
             for e in effects[1:]:
                 edit.put_effect(lvl, c["id"], e)
             return c
-        self.apply("新增濾鏡片段", fn, select=lambda c: c["id"])
+        self.apply("新增效果片段", fn, select=lambda c: c["id"])
 
     def save_effect_preset(self, folder, effects=None, default_name=None):
         """存選取片段的效果: the selected clip's effects, as they are, as a 效果預設 in the Library (effects: these
@@ -8452,7 +8452,7 @@ class MainWindow(QMainWindow):
         if not self.ulib:
             self.statusBar().showMessage(tr("先開啟專案，Library 才找得到"), 5000)
             return
-        name, ok = QInputDialog.getText(self, tr("存成效果預設"), tr("名稱"), text=default_name or tr("我的效果"))
+        name, ok = QInputDialog.getText(self, tr("存成效果預設"), tr("名稱"), text=default_name or tr("我的效果", "name"))
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("presets"), self.ulib.mirror("presets"), folder)
@@ -9165,7 +9165,7 @@ class MainWindow(QMainWindow):
 
     def browse_effect(self, ids):
         start = self.ulib.mirror("filters") if self.ulib else ""
-        paths, _ = QFileDialog.getOpenFileNames(self, tr("選擇濾鏡檔案"), str(start), tr("GLSL 濾鏡 (*.glsl)"))
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("選擇效果檔案"), str(start), tr("GLSL 效果 (*.glsl)"))
         if paths:                                   # several at once: one undo step
             self.add_effects_to(ids, [library.norm(p) for p in paths])
 
@@ -9173,12 +9173,12 @@ class MainWindow(QMainWindow):
         """A new filter file made from the template, opened in the user's editor."""
         if not self.ulib:
             return
-        name, ok = QInputDialog.getText(self, tr("新增濾鏡"), tr("名稱"), text=tr("我的濾鏡"))
+        name, ok = QInputDialog.getText(self, tr("新增效果檔"), tr("名稱"), text=tr("我的效果", "name"))
         if not ok or not name.strip():
             return
         base = library.folder_dir(self.ulib.proj("filters"), self.ulib.mirror("filters"), folder)
         os.makedirs(base, exist_ok=True)
-        dst = os.path.join(base, library.unique_name(base, workspace.safe_name(name, tr("我的濾鏡")) + ".glsl"))
+        dst = os.path.join(base, library.unique_name(base, workspace.safe_name(name, tr("我的效果", "name")) + ".glsl"))
         with open(fx.template_path(), encoding="utf-8") as fh:
             text = fh.read()
         text = re.sub(r"^// @filter .*", lambda _: f"// @filter {name.strip()}", text, count=1, flags=re.M)
@@ -9188,11 +9188,11 @@ class MainWindow(QMainWindow):
         self.request_ul_sync(0)
         self.show_library_category("filters")
         QDesktopServices.openUrl(QUrl.fromLocalFile(dst))
-        self.statusBar().showMessage(tr("已建立濾鏡檔，用編輯器改完存檔，預覽會自動更新（說明：Library > 濾鏡 > 說明）"), 8000)
+        self.statusBar().showMessage(tr("已建立效果檔，用編輯器改完存檔，預覽會自動更新（說明：Library > 效果 > 說明）"), 8000)
 
     def show_filter_doc(self):
         dlg = QDialog(self)
-        dlg.setWindowTitle(tr("濾鏡寫法說明"))
+        dlg.setWindowTitle(tr("效果寫法說明"))
         dlg.resize(760, 640)
         view = QTextBrowser()
         view.setOpenExternalLinks(True)
@@ -9205,7 +9205,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(view)
         row = QHBoxLayout()
         if self.ulib:
-            open_dir = QPushButton(tr("開啟 Library 的濾鏡資料夾"))
+            open_dir = QPushButton(tr("開啟 Library 的效果資料夾"))
             open_dir.clicked.connect(lambda: self.reveal_path(self.ulib.mirror("filters")))
             row.addWidget(open_dir)
         row.addStretch(1)
@@ -9224,9 +9224,9 @@ class MainWindow(QMainWindow):
             if err:
                 bad.append(f"{fx.get(ref).name}\n    {err.strip().splitlines()[0] if err.strip() else err}")
         if bad:
-            QMessageBox.warning(self, tr("濾鏡檢查"), tr("{n} / {n2} 個濾鏡有問題：\n\n").format(n=len(bad), n2=len(refs)) + "\n\n".join(bad))
+            QMessageBox.warning(self, tr("效果檢查"), tr("{n} / {n2} 個效果有問題：\n\n").format(n=len(bad), n2=len(refs)) + "\n\n".join(bad))
         else:
-            QMessageBox.information(self, tr("濾鏡檢查"), tr("{n} 個濾鏡都可以使用。").format(n=len(refs)))
+            QMessageBox.information(self, tr("效果檢查"), tr("{n} 個效果都可以使用。").format(n=len(refs)))
 
     # -- text: styles and fonts -------------------------------------------------------------------
     def font_cache_file(self):

@@ -1,5 +1,6 @@
 // @filter 數字模糊
 // @category 模糊
+// @nodes
 // @description 只用一個數字控制的模糊：可選模糊類型、延伸邊界、分離（在線性光裡運算）
 // @param IN_Value float 50 0 10000 "數值"
 // @param IN_Type_m menu 5 "平坦|帳篷|二次|三次|高斯|快速高斯|Catrom|Mitch" "類型"

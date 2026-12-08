@@ -92,8 +92,8 @@ class Draw(unittest.TestCase):
         p = with_compound(picture_clip())
         comp = project.thumbnail_compound(p)
         edit.add_effect(comp, comp["tracks"][0]["clips"][0]["id"], "builtin:blur")
-        with mock.patch.object(type(renderer), "render", lambda self, *a, **k: self.errors.append("濾鏡壞了") or QImage(4, 4, QImage.Format_RGBA8888)):
-            with self.assertRaisesRegex(thumbnail.Incomplete, "濾鏡壞了"):
+        with mock.patch.object(type(renderer), "render", lambda self, *a, **k: self.errors.append("效果壞了") or QImage(4, 4, QImage.Format_RGBA8888)):
+            with self.assertRaisesRegex(thumbnail.Incomplete, "效果壞了"):
                 thumbnail.draw(renderer, thumbnail.compound_view(p, comp))
         self.assertEqual(renderer.errors, ["預覽自己的"])
 

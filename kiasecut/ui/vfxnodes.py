@@ -166,7 +166,7 @@ class VfxNodePanel(QWidget):
             n = len(uses.get(vid, ()))
             it = QTreeWidgetItem([f"{m['name']}  ×{n}"])
             it.setData(0, Qt.UserRole, ("vfx", vid))
-            it.setToolTip(0, (tr("{n} 個片段在用；按兩下選取第一個來編輯").format(n=n) if n else tr("還沒有片段在用")) + tr("；拖到片段上套用，拖到時間軸空的地方會變成濾鏡片段"))
+            it.setToolTip(0, (tr("{n} 個片段在用；按兩下選取第一個來編輯").format(n=n) if n else tr("還沒有片段在用")) + tr("；拖到片段上套用，拖到時間軸空的地方會變成效果片段"))
             (folders.get(m.get("folder")) or self.list.invisibleRootItem()).addChild(it)
         for it in self._items():
             it.setExpanded(it.data(0, Qt.UserRole)[1] in expanded)       # (once in the tree)

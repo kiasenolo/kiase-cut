@@ -193,7 +193,7 @@ class MenuBarSwapTest(unittest.TestCase):
         self.win = QMainWindow()
         self.win.resize(500, 200)
         self.menus = []
-        for n in ("檔案", "編輯", "濾鏡"):
+        for n in ("檔案", "編輯", "效果"):
             m = self.win.menuBar().addMenu(n)
             m.addAction(n + "一")
             m.addAction(n + "二")

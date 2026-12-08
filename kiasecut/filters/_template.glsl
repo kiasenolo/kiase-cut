@@ -1,4 +1,4 @@
-// @filter 我的濾鏡
+// @filter 我的效果
 // @category 自訂
 // @description 這是範本：把畫面變暗並加上一點顏色。規格見同資料夾的 FORMAT.md
 // @param amount float 0.5 0 1 "強度"

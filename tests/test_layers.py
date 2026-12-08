@@ -172,7 +172,7 @@ class LayerDropTests(unittest.TestCase):
         win = SimpleNamespace(proj=p, layer_drop_at=None, container=lambda *_: p, editing_static=lambda: True)
 
         def add_filter_clip(ref, track_id="", start_us=None, effect=None):     # as the window does it
-            h.do("新增濾鏡片段", lambda q: edit.add_filter_clip(q, ref, 0, own_track=True))
+            h.do("新增效果片段", lambda q: edit.add_filter_clip(q, ref, 0, own_track=True))
             MainWindow._place_dropped_layers(win)
         win.add_filter_clip = add_filter_clip
         MainWindow.layer_fx_drop(win, "builtin:invert", "", 1)

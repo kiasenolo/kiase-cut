@@ -13,7 +13,7 @@ TEXTS = {
     "元件": "Component",
     "靜態片段": "Still clip",
     "音訊": "Audio",
-    "濾鏡片段": "Filter clip",
+    "效果片段": "Effect clip",
 
     # -- text -------------------------------------------------------------------------------------
     "內容": "Content",
@@ -145,8 +145,8 @@ TEXTS = {
     "畫出被遮罩裁切的片段（關掉時只看得到遮罩物件，方便調整遮罩）": "Draw the clips the mask cuts (off: only the mask object shows, to adjust it)",
     "反過來：留下遮罩物件以外的部分，遮罩物件的形狀變成挖空": "Keep what is outside the mask object instead: its shape becomes a hole",
     "背景效果套用到片段下面": "Backdrop effects reach below the clip",
-    "片段裡「套用至背景」的物件和濾鏡片段，也作用在這個複合片段下面的畫面（在片段的範圍內）；關掉時只作用在片段裡面的東西":
-        "Objects set to apply to the backdrop, and filter clips, inside this clip also work on the picture under the compound (within the clip). Off: only on what is inside",
+    "片段裡「套用至背景」的物件和效果片段，也作用在這個複合片段下面的畫面（在片段的範圍內）；關掉時只作用在片段裡面的東西":
+        "Objects set to apply to the backdrop, and effect clips, inside this clip also work on the picture under the compound (within the clip). Off: only on what is inside",
 
     # -- sound of a clip ----------------------------------------------------------------------------
     "inspector|音量 %": "Volume %",
@@ -613,7 +613,7 @@ TEXTS = {
     "{name}（聽時間線上有聲音的軌道，或一個檔案；在屬性裡設定）": "{name} (listens to a track with sound, or a file; set it in the properties)",
     "在播放頭加入": "Add at playhead",
     "測試用圖片": "Test pictures",
-    "{name}（拿來試濾鏡、遮罩和節點的圖片）": "{name} (a picture to try filters, masks and nodes on)",
+    "{name}（拿來試效果、遮罩和節點的圖片）": "{name} (a picture to try effects, masks and nodes on)",
     "asset|基礎形狀": "Shapes",
     "asset|漸變色": "Gradients",
     "asset|空物體": "Empties",
@@ -669,12 +669,12 @@ TEXTS = {
     "library|文字樣式": "Text styles",
     "library|效果預設": "Effect presets",
     "文字樣式": "Text style",
-    "新增濾鏡": "New filter",
-    "用範本建立一個新的 .glsl 濾鏡檔": "Make a new .glsl filter file from a template",
+    "新增效果檔": "New effect file",
+    "用範本建立一個新的 .glsl 效果檔": "Make a new .glsl effect file from a template",
     "說明": "Help",
-    "濾鏡的寫法、參數與範例": "How to write filters: parameters and examples",
+    "效果的寫法、參數與範例": "How to write effects: parameters and examples",
     "檢查": "Check",
-    "編譯所有濾鏡，列出有錯的": "Compile every filter and list the ones with errors",
+    "編譯所有效果，列出有錯的": "Compile every effect and list the ones with errors",
     "存目前文字": "Save current text",
     "把選取的文字片段的字體、顏色等存成樣式": "Save the selected text clip's font, colors and so on as a style",
     "存選取的複合片段": "Save selected compound",

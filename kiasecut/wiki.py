@@ -103,6 +103,7 @@ SPECIAL = {
     (ng.SOURCE, "vector", "mirror"): N_("路徑：把矢量左右或上下翻過去，可以留著原本的。"),
     (ng.SOURCE, "vector", "array"): N_("路徑：複製好幾份，每一份再位移、轉、縮放一點。"),
     (ng.SOURCE, "vector", "wave"): N_("路徑：讓輪廓沿著正弦波左右晃。"),
+    (ng.SOURCE, "vector", "random"): N_("路徑：把輪廓拆成一項一項，每一項各自隨機一點位置、角度、大小、透明度和顏色。"),
     (ng.SOURCE, "vector", "inked"): N_("路徑：把輪廓畫成一條線，粗細和顏色從起點、中間到終點一起變化，像毛筆或霓虹。"),
     (ng.SOURCE, "vector", "stagger"): N_("路徑：把輪廓拆成一個字、一個詞或一行，讓它們一個接一個從起點的位置、角度、大小、透明度動到定位。"),
     (ng.SOURCE, "vector", "twist"): N_("路徑：以中心為軸把輪廓扭轉，越靠近中心轉得越多，到範圍邊緣不轉。"),

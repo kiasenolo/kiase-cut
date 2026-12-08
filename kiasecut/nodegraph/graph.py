@@ -308,12 +308,12 @@ VECTOR = "vector"
 VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), ("move", "移動"), ("scale", "縮放"), ("trim", "修剪路徑"),
           ("points", "沿路徑取點"), ("instance", "放實例到點上"),
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
-          ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("twist", "扭轉"), ("bulge", "膨脹／捏縮"), ("stagger", "逐項動起來"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
+          ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("twist", "扭轉"), ("bulge", "膨脹／捏縮"), ("stagger", "逐項動起來"), ("random", "隨機分組"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("inked", "變化線"), ("bend", "沿路徑變形"),
           ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"),
           ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "twist", "bulge", "stagger", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "inked", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
+              "wave", "noise", "twist", "bulge", "stagger", "random", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "inked", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
 SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果")}
@@ -432,6 +432,10 @@ def vecop_def(node):
                               fx.Param("opacity", "float", 0.0, 0.0, 100.0, "起點透明度 %"),
                               fx.Param("random", "float", 0.0, 0.0, 10000.0, "隨機位移 px"), fx.Param("seed", "int", 0, 0, 100000, "種子"),
                               fx.Param("reverse", "bool", False, label="從最後一項開始")],
+                  "random": [fx.Param("split", "menu", SPLITS[1], label="拆成", items=list(SPLITS)), fx.Param("seed", "int", 0, 0, 100000, "種子"),
+                             fx.Param("move", "vec2", [0.0, 0.0], 0.0, 10000.0, "位移 ± px"), fx.Param("turn", "float", 0.0, 0.0, 3600.0, "旋轉 ± °"),
+                             fx.Param("scale", "float", 0.0, 0.0, 100.0, "縮放 ± %"), fx.Param("opacity", "float", 100.0, 0.0, 100.0, "最低透明度 %"),
+                             fx.Param("hue", "float", 0.0, 0.0, 360.0, "色相 ± °"), fx.Param("light", "float", 0.0, 0.0, 100.0, "明度 ± %")],
                   "vertices": [fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px"), fx.Param("handles", "bool", False, label="也取曲線的把手")],
                   "simplify": [fx.Param("tolerance", "float", 2.0, 0.0, 1000.0, "容許誤差 px")],
                   "taper": [fx.Param("start", "float", 20.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("end", "float", 0.0, 0.0, 1000.0, "終點線寬 px")],

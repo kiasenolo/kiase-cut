@@ -1478,6 +1478,37 @@ def staggered(layers, mode, progress, spread, move, turn, scale, opacity, random
     return out
 
 
+def _recoloured(c, hue, light, sat):
+    """Paint c (r, g, b, a) with its hue turned `hue` degrees and its lightness / saturation raised by `light` / `sat` (-1 .. 1); a brush stays."""
+    if not (isinstance(c, (tuple, list)) and len(c) == 4):
+        return c
+    import colorsys
+    h, l, s = colorsys.rgb_to_hls(*c[:3])
+    h = (h + hue / 360.0) % 1.0
+    l = min(max(l + light, 0.0), 1.0)
+    s = min(max(s + sat, 0.0), 1.0)
+    return (*colorsys.hls_to_rgb(h, l, s), c[3])
+
+
+def randomized(layers, mode, seed, move, turn, scale, opacity, hue, light):
+    """隨機分組: the layers cut into pieces (see pieces) and every piece changed by a number of its own, always the same for the same
+    `seed` and place in the order: moved up to `move` = (x, y) px either way, turned up to `turn` degrees, scaled by up to `scale` percent
+    (either way), `opacity` percent of its alpha at the least, its hue turned up to `hue` degrees, its lightness changed up to `light`
+    percent. A paint that is a brush stays as it is."""
+    out = []
+    for i, lay in enumerate(pieces(layers, mode)):
+        r = lambda j: _hash01(i * 8 + j, seed) * 2.0 - 1.0              # -1 .. 1
+        c = lay.path.boundingRect().center()
+        k = max(1.0 + scale / 100.0 * r(2), 0.0)
+        tf = QTransform().translate(c.x() + move[0] * r(0), c.y() + move[1] * r(1)).rotate(turn * r(3)).scale(k, k).translate(-c.x(), -c.y())
+        moved = lay.mapped(tf)
+        fade = 1.0 - (1.0 - opacity / 100.0) * (r(4) + 1.0) / 2.0
+        look = lambda p: _faded(_recoloured(p, hue * r(5), light / 100.0 * r(6), 0.0), fade)
+        moved.fill, moved.stroke = look(moved.fill), look(moved.stroke)
+        out.append(moved)
+    return out
+
+
 def _hash01(i, seed):
     """A number 0 - 1 that is always the same for i and seed."""
     n = (int(i) * 374761393 + int(seed) * 668265263 + 1013904223) & 0xFFFFFFFF

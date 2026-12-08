@@ -418,6 +418,30 @@ class WarpTests(unittest.TestCase):
         self.assertEqual(len(vector.bulged([square(100)], 0.0)), 1)
 
 
+class RandomTests(unittest.TestCase):
+    def pieces(self):
+        p = QPainterPath()
+        for x in (0, 40, 80, 120):
+            p.addRect(QRectF(x, 0, 20, 20))
+        return vector.Layer(p, fill=(1.0, 0.0, 0.0, 1.0))
+
+    def test_every_piece_gets_its_own_number_and_the_same_every_time(self):
+        a = vector.randomized([self.pieces()], vector.SPLITS[1], 1, (30.0, 30.0), 0, 0, 100, 0, 0)
+        b = vector.randomized([self.pieces()], vector.SPLITS[1], 1, (30.0, 30.0), 0, 0, 100, 0, 0)
+        c = vector.randomized([self.pieces()], vector.SPLITS[1], 2, (30.0, 30.0), 0, 0, 100, 0, 0)
+        tops = lambda out: [round(l.path.boundingRect().top(), 2) for l in out]
+        self.assertEqual(len(a), 4)
+        self.assertEqual(tops(a), tops(b))
+        self.assertNotEqual(tops(a), tops(c))
+        self.assertGreater(len(set(tops(a))), 1)
+
+    def test_colour_and_opacity_change_by_piece(self):
+        out = vector.randomized([self.pieces()], vector.SPLITS[1], 3, (0.0, 0.0), 0, 0, 20, 90, 0)
+        self.assertGreater(len({tuple(round(x, 2) for x in l.fill) for l in out}), 1)
+        self.assertTrue(all(0.19 <= l.fill[3] <= 1.0 for l in out))
+        self.assertEqual(vector.randomized([], vector.SPLITS[1], 0, (1, 1), 1, 1, 50, 1, 1), [])
+
+
 class InkedTests(unittest.TestCase):
     def line(self):
         p = QPainterPath()
@@ -477,7 +501,7 @@ class MoreNodeTests(unittest.TestCase):
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "twist", "bulge", "stagger", "inked"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "twist", "bulge", "stagger", "inked", "random"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
 

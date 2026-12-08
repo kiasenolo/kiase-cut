@@ -173,6 +173,25 @@ def _pose(cam, t, W, H):
     return f, c, tg, axes
 
 
+ORTHO_FOV = 1.0                               # (degrees) the lens of an orthographic view: so long that what is near and far are all but the same size
+
+
+def as_ortho(cam, t, W, H):
+    """cam seen orthographically (Blender's numpad 5): the same target and direction, a lens of ORTHO_FOV, from as far back as makes the
+    plane through the target fill the picture as it did - all but parallel lines of sight, drawn by the same renderers. ortho: True."""
+    f, c, tg, axes = _pose(cam, t, W, H)
+    d = float(np.linalg.norm(tg - c)) or H / 2.0
+    half = d * (H / 2.0) / f                                        # (px: half the height of the picture at the target)
+    f2 = (H / 2.0) / math.tan(math.radians(ORTHO_FOV) / 2.0)
+    c2 = tg - axes[2] * half * f2 / (H / 2.0)
+    out = {k: v for k, v in cam.items() if k not in ("rot_x", "rot_y", "rotation")}
+    out.update(_units(c2, W, H))
+    out.update(_units(tg, W, H, "t"))
+    out.update(fov=ORTHO_FOV, ortho=True)
+    out.pop("aperture", None)                                       # (no depth of field in an orthographic view)
+    return out
+
+
 def euler_of(r):
     """(rot_x, rot_y, rotation) degrees that _rot() turns into the matrix r."""
     b = math.asin(max(-1.0, min(1.0, -float(r[2][0]))))

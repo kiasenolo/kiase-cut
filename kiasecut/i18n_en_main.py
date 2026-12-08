@@ -126,10 +126,10 @@ TEXTS = {
     "鋼筆工具（P，滑鼠在預覽上）：畫貝茲曲線路徑，變成一個可以改填色 / 外框的片段；雙擊路徑片段編輯節點":
         "Pen tool (P with the mouse over the preview): draws a Bezier path as a clip with fill and outline; "
         "double-click a path clip to edit its points",
-    "3D 視角（只在開了攝影機的 3D 場景裡）：像 Blender 的 3D 視窗從外面看場景。中鍵環繞、Shift+中鍵平移、Ctrl+中鍵或滾輪推拉；小鍵盤 1 / 3 / 7 正面 / 右側 / 上方（Ctrl 反面），0 看攝影機，Home 看全部，小鍵盤 . 對準選取的片段":
+    "3D 視角（只在開了攝影機的 3D 場景裡）：像 Blender 的 3D 視窗從外面看場景。中鍵環繞、Shift+中鍵平移、Ctrl+中鍵或滾輪推拉；小鍵盤 1 / 3 / 7 正面 / 右側 / 上方（Ctrl 反面，會變正交），5 切換正交／透視，0 看攝影機，Home 看全部，小鍵盤 . 對準選取的片段":
         "3D view (only in a 3D scene with its camera on): look at the scene from outside, as in Blender's viewport. "
         "Middle drag orbits, Shift+middle pans, Ctrl+middle or the wheel dollies; numpad 1 / 3 / 7 front / right / "
-        "top (Ctrl: the opposite), 0 the camera, Home everything, numpad . the selected clip",
+        "top (Ctrl: the opposite; these go orthographic), 5 orthographic / perspective, 0 the camera, Home everything, numpad . the selected clip",
     "顯示 / 隱藏畫布外的畫面（開：超出畫布的內容也畫出來，畫布外的部分壓暗；只影響預覽，不影響匯出）":
         "Show / hide what is outside the canvas (on: it is drawn too, dimmed; preview only, not the export)",
     "到開頭（Home）": "Go to start (Home)",

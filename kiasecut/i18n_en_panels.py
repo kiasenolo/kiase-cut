@@ -961,4 +961,13 @@ TEXTS = {
     "波形讀取中…": "Reading the waveform…",
     "BPM 對齊未啟用（格線只供參考）": "BPM snapping is off (the grid is only a guide)",
     "讀不到這段聲音": "This sound cannot be read",
+    "使用者": "User",
+    "正面": "Front",
+    "背面": "Back",
+    "右側": "Right",
+    "左側": "Left",
+    "頂部": "Top",
+    "底部": "Bottom",
+    "正交": "Orthographic",
+    "透視": "Perspective",
 }

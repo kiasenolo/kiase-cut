@@ -22,7 +22,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QCursor, QPen, QPolygonF
 
 from .. import assets, camera, curves, fx, gizmos, lights, project
-from ..i18n import tr
+from ..i18n import N_, tr
 
 ORBIT_PER_PX = 0.4            # degrees a screen px of drag turns the view
 ZOOM_PER_PX = 0.006           # (exponent of the distance)
@@ -44,6 +44,7 @@ PLANE_EDGE_ON = 0.15                          # (a square seen nearer to edge-on
 PARTICLE_HANDLES = ("ewidth", "eheight", "erot", "speed", "spread_a", "spread_b", "aim", "accel")      # (the emitter's place is the plane's: its arrows)
 
 NUMPAD = {Qt.Key_1: ("front", "back"), Qt.Key_3: ("right", "left"), Qt.Key_7: ("top", "bottom")}
+SIDE_NAMES = {"front": N_("正面"), "back": N_("背面"), "right": N_("右側"), "left": N_("左側"), "top": N_("頂部"), "bottom": N_("底部")}
 STEPS = {Qt.Key_4: (1, 0), Qt.Key_6: (-1, 0), Qt.Key_8: (0, 1), Qt.Key_2: (0, -1)}     # (the way a middle-button drag would go)
 
 
@@ -77,6 +78,9 @@ class View3D:
         self.sel_cam = None              # "camera" | "target": the scene's camera or its target is what is selected (not a plane)
         self.pointer = None              # where the pointer is over the view (None: not over it): what is under it is lit
         self.lit = None                  # target_at(pointer) as it was last drawn
+        self.ortho = False               # an orthographic view (numpad 5; numpad 1 / 3 / 7 go to one, turning the view goes back, as Blender's
+        self.auto_ortho = False          #  Auto Perspective - auto_ortho: it came from a numpad side, so turning ends it)
+        self.side = None                 # the numpad side the view looks from (its name is shown), None once it is turned
 
     # -- the cameras ------------------------------------------------------------------------------------------------------------
     def level_on(self):
@@ -199,12 +203,16 @@ class View3D:
         """The camera the renderer draws from, or None for the scene's own (looking through it)."""
         if self.cam is None:
             self.start()
-        return None if self.through else dict(self.cam, free=True)
+        return None if self.through else dict(self.shown_cam(), free=True)
+
+    def shown_cam(self):
+        """The view's own camera as it draws: orthographic when that is on."""
+        return camera.as_ortho(self.cam, 0, self.p.W, self.p.H) if self.ortho else self.cam
 
     def seen(self):
         if self.cam is None:
             self.start()
-        cam = self.scene_camera() if self.through else self.cam
+        cam = self.scene_camera() if self.through else self.shown_cam()
         return camera.Seen(cam, self.time() if self.through else 0, self.p.W, self.p.H)
 
     def _changed(self):
@@ -225,6 +233,9 @@ class View3D:
 
     def orbit(self, dx, dy):
         self._leave_camera_view()
+        if self.auto_ortho:
+            self.ortho = self.auto_ortho = False
+        self.side = None
         self._apply(camera.orbit(self.cam, 0, self.p.W, self.p.H, dx, dy, per_px=ORBIT_PER_PX))
 
     def pan(self, dx, dy):
@@ -239,7 +250,22 @@ class View3D:
 
     def look_from(self, name):
         self._leave_camera_view()
+        if not self.ortho:
+            self.ortho = self.auto_ortho = True
+        self.side = name
         self._apply(camera.look_from(self.cam, 0, self.p.W, self.p.H, name))
+
+    def toggle_ortho(self):
+        """Numpad 5: orthographic / perspective."""
+        self._leave_camera_view()
+        self.ortho, self.auto_ortho = not self.ortho, False
+        self._changed()
+
+    def view_name(self):
+        """What the corner says: 「正面 正交」, 「使用者 透視」... ("" while looking through the scene's camera)."""
+        if self.cam is None or self.through:
+            return ""
+        return (tr(SIDE_NAMES[self.side]) if self.side else tr("使用者")) + " " + (tr("正交") if self.ortho else tr("透視"))
 
     def camera_view(self):
         self.through = True
@@ -658,6 +684,8 @@ class View3D:
         if k in NUMPAD:
             side = NUMPAD[k][1 if mods & Qt.ControlModifier else 0]
             return lambda: self.look_from(side)
+        if k == Qt.Key_5 and mods & Qt.KeypadModifier:
+            return self.toggle_ortho
         if mods & Qt.ControlModifier:
             return None
         grab = {Qt.Key_G: "move", Qt.Key_R: "rotate", Qt.Key_S: "scale"}.get(k)
@@ -1031,6 +1059,21 @@ class View3D:
         self._paint_particles(p, k, seen)
         self._paint_arrows(p, k, seen)
         self._paint_readout(p, k)
+        self._paint_view_name(p, k)
+
+    def _paint_view_name(self, p, k):
+        """The view's name in the top left corner, as Blender's."""
+        text = self.view_name()
+        if not text:
+            return
+        p.save()
+        f = p.font()
+        f.setPixelSize(max(1, round(13 * k)))
+        p.setFont(f)
+        at = self._canvas(QPointF(10, 8))
+        p.setPen(QColor(230, 230, 230))
+        p.drawText(QRectF(at.x(), at.y(), 400 * k, 22 * k), Qt.AlignLeft | Qt.AlignVCenter, text)
+        p.restore()
 
     # -- a particle system's emitter ------------------------------------------------------------------------------------------
     def particle(self):

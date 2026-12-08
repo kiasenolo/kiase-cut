@@ -354,7 +354,12 @@ class Drawer:
         self._uniform("half_canvas", (W / 2.0, H / 2.0))
         self._uniform("base", mat([[base.m11(), base.m21(), base.dx()], [base.m12(), base.m22(), base.dy()], [0.0, 0.0, 1.0]]))
         self._uniform("target", (float(w), float(h)))
-        self._uniform("planes", (max(1.0, H * 0.01), H * 200.0))
+        if cam.get("ortho"):                              # (an orthographic view is far back: the depth range sits round its target)
+            _f, _c, tg, _a = camera._pose(cam, tc, W, H)
+            d = float(np.linalg.norm(tg - eye))
+            self._uniform("planes", (max(1.0, d - H * 60.0), d + H * 200.0))
+        else:
+            self._uniform("planes", (max(1.0, H * 0.01), H * 200.0))
         held = list(surfaces)[:SURFACES]
         if "surfaces" in self.program:
             self.program["surfaces"].write(np.array(held + [(0.0, 0.0, 0.0, 1.0)] * (SURFACES - len(held)), "f4").tobytes())

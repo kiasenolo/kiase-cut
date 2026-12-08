@@ -182,6 +182,71 @@ class View3DTests(unittest.TestCase):
         self.assertEqual(len(pv.view3d.plane_corners()), 2)
 
 
+class OrthoView(unittest.TestCase):
+    """Numpad 5 toggles an orthographic view; numpad 1 / 3 / 7 go to one and turning the view goes back (Blender's Auto Perspective)."""
+
+    def preview(self):
+        pv = Preview()
+        pv.resize(960, 540)
+        pv.set_scene(scene_view(), S, "c1")
+        pv.set_view3d(True)
+        return pv
+
+    def key(self, pv, k, mods=Qt.KeypadModifier):
+        pv.view3d.key_action(QKeyEvent(QEvent.KeyPress, k, mods))()
+
+    def test_numpad_5_toggles_and_the_corner_says_which(self):
+        pv = self.preview()
+        persp = dict(pv.render_camera())
+        self.assertEqual(pv.view3d.view_name(), "使用者 透視")
+        self.key(pv, Qt.Key_5)
+        ortho = pv.render_camera()
+        self.assertTrue(ortho["ortho"])
+        self.assertEqual(ortho["fov"], camera.ORTHO_FOV)
+        self.assertEqual((ortho["tx"], ortho["ty"], ortho["tz"]), (persp["tx"], persp["ty"], persp["tz"]))
+        self.assertGreater(View3DTests.far(ortho), 20 * View3DTests.far(persp))     # (far back, on the same line of sight)
+        self.assertEqual(pv.view3d.view_name(), "使用者 正交")
+        self.key(pv, Qt.Key_5)
+        self.assertNotIn("ortho", pv.render_camera())
+
+    def test_the_target_plane_is_framed_the_same(self):
+        W, H = 1920, 1080
+        cam = {"on": True, "fov": 40.0, "x": 0.3, "y": 0.2, "z": -3.0, "tx": 0.0, "ty": 0.0, "tz": 0.0}
+        a, b = camera.Seen(cam, 0, W, H), camera.Seen(camera.as_ortho(cam, 0, W, H), 0, W, H)
+        for pt in ((200.0, -100.0, 0.0), (-300.0, 250.0, 0.0)):
+            pa, pb = a.point(pt), b.point(pt)
+            self.assertLess(abs(pa[0] - pb[0]) + abs(pa[1] - pb[1]), 25.0)     # (near the target: about where perspective put it)
+        side = np.array([300.0, 0.0, 0.0])
+        for seen, most in ((b, 6.0), (a, None)):                    # (moved along the line of sight: ortho hardly moves it, perspective does)
+            near, far = seen.point(side - seen.axes[2] * 600.0), seen.point(side + seen.axes[2] * 600.0)
+            gap = abs(near[0] - far[0]) + abs(near[1] - far[1])
+            if most is None:
+                self.assertGreater(gap, 100.0)
+            else:
+                self.assertLess(gap, most)
+
+    def test_numpad_sides_go_orthographic_and_turning_goes_back(self):
+        pv = self.preview()
+        self.key(pv, Qt.Key_1)
+        self.assertTrue(pv.render_camera().get("ortho"))
+        self.assertEqual(pv.view3d.view_name(), "正面 正交")
+        self.key(pv, Qt.Key_3, Qt.KeypadModifier | Qt.ControlModifier)
+        self.assertEqual(pv.view3d.view_name(), "左側 正交")
+        pv.view3d.orbit(20, 0)
+        self.assertNotIn("ortho", pv.render_camera())
+        self.assertEqual(pv.view3d.view_name(), "使用者 透視")
+        self.key(pv, Qt.Key_5)                                          # (chosen by hand: turning keeps it)
+        pv.view3d.orbit(20, 0)
+        self.assertTrue(pv.render_camera().get("ortho"))
+
+    def test_it_paints_orthographic(self):
+        pv = self.preview()
+        pv.show()
+        self.key(pv, Qt.Key_7)
+        pv.grab()
+        self.assertEqual(len(pv.view3d.plane_corners()), 2)
+
+
 class Editing3D(unittest.TestCase):
     """Picking, the arrows and G / R / S of the planes in the 3D view."""
 

@@ -759,7 +759,7 @@ class MainWindow(QMainWindow):
         self.view3d_btn.setObjectName("tool")
         self.view3d_btn.setCheckable(True)
         self.view3d_btn.setToolTip(tr("3D 視角（只在開了攝影機的 3D 場景裡）：像 Blender 的 3D 視窗從外面看場景。中鍵環繞、Shift+中鍵平移、Ctrl+中鍵或滾輪推拉；"
-                                   "小鍵盤 1 / 3 / 7 正面 / 右側 / 上方（Ctrl 反面），0 看攝影機，Home 看全部，小鍵盤 . 對準選取的片段"))
+                                   "小鍵盤 1 / 3 / 7 正面 / 右側 / 上方（Ctrl 反面，會變正交），5 切換正交／透視，0 看攝影機，Home 看全部，小鍵盤 . 對準選取的片段"))
         self.view3d_btn.clicked.connect(lambda on: self.preview.set_view3d(on))
         self.view3d_btn.hide()
         self.overflow_btn = tool("outside", tr("顯示 / 隱藏畫布外的畫面（開：超出畫布的內容也畫出來，畫布外的部分壓暗；只影響預覽，不影響匯出）"),

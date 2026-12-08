@@ -247,6 +247,17 @@ class GpuMatchesCpu(unittest.TestCase):
         self.assertEqual(self.gpu.errors, [])
         return img
 
+    def test_a_solid_is_drawn_in_an_orthographic_view(self):
+        from kiasecut import camera
+        magenta = lambda img: (img[..., 0] > 180) & (img[..., 2] > 180) & (img[..., 1] < 70)
+        persp = magenta(self.scene_shot(self.solid_text()))
+        v = self.view([self.solid_text()])
+        v["camera"] = dict(camera.as_ortho({"on": True, "tx": 0.0, "ty": 0.0, "tz": 0.0}, 0, W, H), free=True)
+        ortho = magenta(pixels(self.gpu.render(v, 0, W, H)))
+        self.assertEqual(self.gpu.errors, [])
+        self.assertGreater(int(ortho.sum()), 0.6 * int(persp.sum()))          # (the far depth range of a far-back view still holds it)
+        self.assertLess(int(ortho.sum()), 1.6 * int(persp.sum()))
+
     def test_a_plane_cuts_through_a_solid_by_the_pixel_whatever_their_order(self):
         magenta = lambda img: (img[..., 0] > 180) & (img[..., 2] > 180) & (img[..., 1] < 70)
         alone = magenta(self.scene_shot(self.solid_text()))

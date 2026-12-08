@@ -413,12 +413,44 @@ class WarpTests(unittest.TestCase):
         self.assertEqual(vector.bulged([], 50.0), [])
 
 
+class StaggerTests(unittest.TestCase):
+    def text(self):
+        p = QPainterPath()
+        for x in (0, 22, 44, 100, 122):
+            p.addRect(QRectF(x, 0, 20, 30))
+        p.addRect(QRectF(5, 5, 5, 5))                       # (the hole of a letter)
+        p.addRect(QRectF(0, 60, 20, 30))
+        return vector.Layer(p)
+
+    def test_pieces_are_letters_words_lines(self):
+        self.assertEqual(vector.SPLITS, ng.SPLITS)
+        got = [len(vector.pieces([self.text()], m)) for m in vector.SPLITS]
+        self.assertEqual(got, [1, 6, 3, 2])
+
+    def test_progress_brings_the_pieces_in_one_after_the_other(self):
+        lay = self.text()
+        at = lambda p: [round(x.path.boundingRect().top(), 1) for x in vector.staggered([lay], vector.SPLITS[1], p, 100.0, (0.0, -50.0), 0, 100, 100)]
+        self.assertEqual(at(100.0), at(100.0))
+        start, mid, end = at(0.0), at(50.0), at(100.0)
+        self.assertTrue(all(a == -50.0 or a == 10.0 for a in start[:5]) or start[0] < 0)
+        self.assertEqual(sorted(end), [0.0, 0.0, 0.0, 0.0, 0.0, 60.0])
+        self.assertLess(mid[0], 1.0)                         # (the first is nearly there, the last still on its way)
+        self.assertLess(mid[-2], mid[-1] + 100)
+        self.assertTrue(mid[-1] < 60.0 - 1.0)
+
+    def test_opacity_and_nothing(self):
+        lay = self.text()
+        out = vector.staggered([lay], vector.SPLITS[2], 0.0, 0.0, (0.0, 0.0), 0, 100, 0)
+        self.assertTrue(all(o.fill[3] == 0.0 for o in out))
+        self.assertEqual(vector.staggered([], vector.SPLITS[1], 10.0, 0, (0, 0), 0, 100, 100), [])
+
+
 class MoreNodeTests(unittest.TestCase):
     graph = NodeTests.graph
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "twist", "bulge"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "twist", "bulge", "stagger"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
 

@@ -303,6 +303,10 @@ class Renderer:
             return vector.waved(layers, num("amplitude", 10.0), num("wavelength", 60.0), num("phase", 0.0), sel())
         if op == "noise":
             return vector.noised(layers, num("amount", 10.0), num("size", 80.0), num("seed", 0), num("phase", 0.0), sel())
+        if op == "stagger":
+            mv = val("move", [0.0, -60.0])
+            return vector.staggered(layers, val("split", vector.SPLITS[1]), num("progress", 50.0), num("spread", 80.0), (float(mv[0]), float(mv[1])),
+                                    num("turn", 0.0), num("scale", 100.0), num("opacity", 0.0), num("random", 0.0), num("seed", 0), bool(val("reverse", False)))
         if op in ("twist", "bulge"):
             off = val("offset", [0.0, 0.0])
             centre = (0.0, 0.0) if val("about", nodegraph.ROTATE_ABOUT[0]) == nodegraph.ROTATE_ABOUT[1] else None

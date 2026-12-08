@@ -1293,6 +1293,128 @@ def bulged(layers, amount, reach=0.0, centre=None, offset=(0.0, 0.0)):
     return _warped(layers, fn, centre, reach, offset)
 
 
+def _subpaths(path):
+    """[QPainterPath] one for every subpath of path, its curves kept."""
+    out, cur = [], None
+    n, i = path.elementCount(), 0
+    while i < n:
+        el = path.elementAt(i)
+        if el.type == QPainterPath.MoveToElement:
+            cur = QPainterPath()
+            cur.setFillRule(path.fillRule())
+            cur.moveTo(el.x, el.y)
+            out.append(cur)
+        elif el.type == QPainterPath.LineToElement and cur is not None:
+            cur.lineTo(el.x, el.y)
+        elif el.type == QPainterPath.CurveToElement and cur is not None and i + 2 < n:
+            c2, e = path.elementAt(i + 1), path.elementAt(i + 2)
+            cur.cubicTo(el.x, el.y, c2.x, c2.y, e.x, e.y)
+            i += 2
+        i += 1
+    return out
+
+
+SPLITS = ("照原本的各個輪廓", "每個字／形狀", "每個詞", "每一行")
+
+
+def pieces(layers, mode):
+    """The layers cut into the pieces of `mode` (SPLITS), in reading order (lines from the top, each left to right): a letter is an
+    outline with the outlines inside it (the hole of an o); a word, letters with less than a fifth of a line between them; a line,
+    what shares a stretch of height. Every piece keeps its layer's paint."""
+    if mode == SPLITS[0]:
+        return list(layers)
+    out = []
+    for lay in layers:
+        subs = [(p, p.boundingRect()) for p in _subpaths(lay.path)]
+        subs.sort(key=lambda s: -s[1].width() * s[1].height())
+        groups = []                                    # [[outer, holes...]] as (path, rect) lists
+        for p, r in subs:
+            home = next((g for g in groups if g[0][1].contains(r) and g[0][0].contains(p.pointAtPercent(0.0))), None)
+            if home is not None:
+                home.append((p, r))
+            else:
+                groups.append([(p, r)])
+        boxes = [(g, g[0][1]) for g in groups]
+        lines = []
+        for g, r in sorted(boxes, key=lambda b: b[1].center().y()):
+            for ln in lines:
+                lo, hi = max(ln["top"], r.top()), min(ln["bottom"], r.bottom())
+                if hi - lo > 0.5 * min(ln["bottom"] - ln["top"], r.height()):
+                    ln["items"].append((g, r))
+                    ln["top"], ln["bottom"] = min(ln["top"], r.top()), max(ln["bottom"], r.bottom())
+                    break
+            else:
+                lines.append({"top": r.top(), "bottom": r.bottom(), "items": [(g, r)]})
+        lines.sort(key=lambda ln: ln["top"])
+        for ln in lines:
+            items = sorted(ln["items"], key=lambda it: it[1].left())
+            if mode == SPLITS[3]:
+                clusters = [items]
+            elif mode == SPLITS[2]:
+                gap = 0.2 * (ln["bottom"] - ln["top"])
+                clusters, right = [], None
+                for it in items:
+                    if right is None or it[1].left() - right > gap:
+                        clusters.append([])
+                        right = it[1].right()
+                    else:
+                        right = max(right, it[1].right())
+                    clusters[-1].append(it)
+            else:
+                clusters = [[it] for it in items]
+            for cl in clusters:
+                path = QPainterPath()
+                path.setFillRule(lay.path.fillRule())
+                for g, _r in cl:
+                    for p, _q in g:
+                        path.addPath(p)
+                out.append(lay.styled(path))
+    return out
+
+
+def _faded(c, k):
+    """Paint c (r, g, b, a) with its alpha times k; a brush is left as it is."""
+    return (c[0], c[1], c[2], c[3] * k) if isinstance(c, (tuple, list)) and len(c) == 4 else c
+
+
+def staggered(layers, mode, progress, spread, move, turn, scale, opacity, random=0.0, seed=0, reverse=False):
+    """逐項動起來: the layers cut into pieces (see pieces), each one coming from the state "start" (moved by `move`, turned `turn` degrees,
+    `scale` percent big, `opacity` percent there, up to `random` px more) to where it is, one after the other: at `progress` 0 % all are
+    at the start, at 100 % all are in place; `spread` percent of the time goes to the wait between the first and the last one."""
+    items = pieces(layers, mode)
+    if not items:
+        return []
+    n = len(items)
+    p, s = min(max(progress / 100.0, 0.0), 1.0), max(spread / 100.0, 0.0)
+    out = []
+    for i, lay in enumerate(items):
+        pos = (n - 1 - i if reverse else i) / (n - 1) if n > 1 else 0.0
+        u = min(max((p * (1.0 + s) - pos * s) / 1.0, 0.0), 1.0)
+        u = u * u * (3.0 - 2.0 * u)                         # (eased)
+        left = 1.0 - u
+        if left <= 1e-9:
+            out.append(lay)
+            continue
+        ra = _hash01(i, seed) * math.tau
+        rr = random * _hash01(i, seed + 7919)
+        dx, dy = move[0] * left + math.cos(ra) * rr * left, move[1] * left + math.sin(ra) * rr * left
+        k = 1.0 + (scale / 100.0 - 1.0) * left
+        c = lay.path.boundingRect().center()
+        tf = QTransform().translate(c.x() + dx, c.y() + dy).rotate(turn * left).scale(k, k).translate(-c.x(), -c.y())
+        moved = lay.mapped(tf)
+        fade = 1.0 - (1.0 - opacity / 100.0) * left
+        moved.fill, moved.stroke = _faded(moved.fill, fade), _faded(moved.stroke, fade)
+        out.append(moved)
+    return out
+
+
+def _hash01(i, seed):
+    """A number 0 - 1 that is always the same for i and seed."""
+    n = (int(i) * 374761393 + int(seed) * 668265263 + 1013904223) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
+
+
 def _noise2(x, y, seed):
     """Smooth value noise in -1 .. 1 at (x, y) (arrays)."""
     import numpy as np

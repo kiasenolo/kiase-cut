@@ -184,6 +184,18 @@ class TextAndSvgTests(unittest.TestCase):
         self.assertGreater(lit(with_fx), 50)
         self.assertTrue(assets.has_outline(self.text()))
 
+    @unittest.skipUnless(project.DEFAULT_FONT, "no default font")
+    def test_text_letters_fly_in(self):
+        view, eff = self.view(self.text(), "stagger")
+        node = next(n for n, d in eff["graph"]["nodes"].items() if d.get("op") == "stagger")
+        lit = lambda im: count(im, lambda c: c.red() > 120)
+        eff["params"][ng.param_key(node, "progress")] = 100.0
+        done = lit(render.Renderer().render(view, 0, 320, 180))
+        eff["params"][ng.param_key(node, "progress")] = 0.0
+        start = lit(render.Renderer().render(view, 0, 320, 180))
+        self.assertGreater(done, 50)
+        self.assertEqual(start, 0)                           # (all letters still invisible at the start)
+
     def test_svg_has_outlines(self):
         d = tempfile.mkdtemp()
         path = os.path.join(d, "a.svg")

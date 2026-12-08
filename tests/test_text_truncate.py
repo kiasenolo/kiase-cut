@@ -29,7 +29,7 @@ class TruncateTests(unittest.TestCase):
         self.assertGreater(textlayout.render(spec(word_spacing=1.0), 1.0).size[0], textlayout.render(spec(), 1.0).size[0])
 
     def test_typing_shows_the_words_as_they_are(self):
-        self.assertEqual(textlayout.shown_text(spec(text_case="upper", max_chars=2, editing={})), spec()["content"])
+        self.assertEqual(textlayout.shown_text(spec(text_case="upper", max_chars=2, editing={"caret": 0})), spec()["content"])
 
 
 if __name__ == "__main__":

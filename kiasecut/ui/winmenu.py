@@ -25,7 +25,7 @@ import shiboken6
 from PySide6.QtCore import QEasingCurve, QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QCursor, QFontMetrics, QPainter, QPen
 from PySide6 import QtWidgets
-from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsEffect, QMenu, QMenuBar, QWidget, QWidgetAction)
+from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsEffect, QLineEdit, QMenu, QMenuBar, QWidget, QWidgetAction)
 
 from .. import theme
 from . import appevents, inertia, inplace, look, motion
@@ -125,7 +125,10 @@ class MenuPanel(QFrame):
         self.sub_timer = QTimer(self)
         self.sub_timer.setSingleShot(True)
         self.sub_timer.timeout.connect(self._open_sub_now)
+        self.max_h = 10 ** 6
+        self.rebuild_queued = False
         self.build()
+        menu.installEventFilter(self)                 # (actions shown, hidden, added or changed while it is up: a search box showing its matches)
 
     # -- what it is made of ----------------------------------------------------------------------------------------
     def build(self):
@@ -160,8 +163,31 @@ class MenuPanel(QFrame):
         self.content_h = y + 1
         self.hint_w = max(MIN_W, PAD_LEFT + text_w + (GAP + key_w if key_w else 0) + PAD_RIGHT + 2)
 
+    def eventFilter(self, obj, e):
+        if obj is self.menu and e.type() in (QEvent.ActionChanged, QEvent.ActionAdded, QEvent.ActionRemoved) \
+                and not self.rebuild_queued and not self.closing:
+            self.rebuild_queued = True
+            QTimer.singleShot(0, self.rebuild)
+        return False
+
+    def rebuild(self):
+        """The menu's actions are not what it was built from: laid out again, kept where it is."""
+        self.rebuild_queued = False
+        if self.closing or not shiboken6.isValid(self):
+            return
+        for w in self.given:
+            if shiboken6.isValid(w):
+                w.hide()
+        self.given = []
+        self.hot, self.scroll = -1, 0
+        self.build()
+        self.fit(self.max_h)
+        self.move(self.x(), max(0, min(self.y(), self.host.height() - self.height())))
+        self.update()
+
     def fit(self, max_h):
         """Size it: all of it, or as tall as there is room (then the wheel scrolls)."""
+        self.max_h = max_h
         h = min(self.content_h, max_h)
         self.resize(self.hint_w, h)
         for r in self.rows:
@@ -373,7 +399,10 @@ class MenuPanel(QFrame):
         self.show()
         self.raise_()
         if self.level == 0:
-            self.setFocus(Qt.PopupFocusReason)             # (a click on it gave it the focus, and only then did the mouse lighting its items arrive: it has it from the start)
+            self.setFocus(Qt.PopupFocusReason)
+            field = next((w for w in self.given if isinstance(w, QLineEdit)), None)
+            if field is not None:
+                QTimer.singleShot(0, field.setFocus)                   # (a menu with a search box: typing goes into it at once)             # (a click on it gave it the focus, and only then did the mouse lighting its items arrive: it has it from the start)
         if not animate:
             return
         self.fx = Unroll(self)
@@ -701,6 +730,9 @@ class Session(QObject):
             return False
         top = panels[-1]
         k = e.key()
+        field = QApplication.focusWidget()
+        if k != Qt.Key_Escape and isinstance(field, QLineEdit) and any(p.isAncestorOf(field) for p in panels):
+            return False                                   # (a search box in the menu: its keys are its own; Up and Down are the box's too)
         if k == Qt.Key_Escape:
             if len(panels) > 1:
                 panels[-2].close_sub()
@@ -787,6 +819,18 @@ class Menu(_QMenu, metaclass=_Meta):
         return show(self, QPoint(int(pos.x()), int(pos.y())), blocking=True)
 
     exec_ = exec
+
+    def close(self):
+        if _session is not None and _session.menu is self:        # (a choice made in a widget of the menu - a search box - closes it as Qt's would)
+            _session.close(True)
+            return True
+        return _QMenu.close(self)
+
+    def hide(self):
+        if _session is not None and _session.menu is self:
+            _session.close(True)
+        else:
+            _QMenu.hide(self)
 
     def popup(self, pos, *args):
         if not usable(self) or host_for(self) is None:

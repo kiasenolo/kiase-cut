@@ -456,6 +456,8 @@ class Session(QObject):
         super().__init__()
         self.menu, self.host, self.bar, self.bar_action = menu, host, bar, bar_action
         self.owner, self.align, self.min_width = owner, align, min_width      # owner: the combo box it lists; align: the action to put at pos; min_width: px
+        self.drag = False                              # opened by a press that is still down: let go over an item chooses it (long press, slide, release)
+        self.origin = QRect()                          # (global) the title it came from: let go over it leaves the menu open
         self.panels = []
         self.chosen = None
         self.loop = None
@@ -464,6 +466,7 @@ class Session(QObject):
     def start(self, pos, animate=True):
         menu = self.menu
         menu.aboutToShow.emit()
+        self.drag = bool(QApplication.mouseButtons() & (Qt.LeftButton | Qt.RightButton))
         root = MenuPanel(self.host, menu, 0)
         root.hint_w = max(root.hint_w, self.min_width)
         p = self.host.mapFromGlobal(pos)
@@ -541,6 +544,8 @@ class Session(QObject):
                     return True
             self.close(True)
             return True                                    # (the click only closes it)
+        if t == QEvent.MouseButtonRelease and self.drag:
+            return self._let_go(global_pos(obj, e))
         if t == QEvent.MouseMove:
             gp = global_pos(obj, e)
             if _logged[0] < 14:
@@ -553,6 +558,9 @@ class Session(QObject):
                 if act is not None and act.menu() is not None and act is not self.bar_action and act.isEnabled():
                     open_bar_menu(bar, act, animate=False)
                     return True
+            if self.drag and e.buttons():                 # (the press that opened it is still down: it went to the title, and so do the moves)
+                self._slide(gp)
+                return True
             if not self.inside(gp) and isinstance(obj, QWidget) and not isinstance(obj, MenuPanel):
                 return True                                # (nothing under the menus lights up)
             return False
@@ -565,6 +573,37 @@ class Session(QObject):
             return self.key(e)
         if t == QEvent.ApplicationDeactivate:
             self.close(False)
+        return False
+
+    def _panel_at(self, gp):
+        for p in reversed(self.panels):
+            if shiboken6.isValid(p) and not p.closing and QRect(p.mapToGlobal(QPoint(0, 0)), p.size()).contains(gp):
+                return p
+        return None
+
+    def _slide(self, gp):
+        """The pointer moved with the opening press still down: the item under it lights."""
+        p = self._panel_at(gp)
+        if p is None:
+            return
+        i = p.row_at(p.mapFromGlobal(gp))
+        p.set_hot(i if i >= 0 and p.rows[i].kind == "item" else -1)
+
+    def _let_go(self, gp):
+        """The opening press was let go: over an item that chooses it; over the title it came from the menu stays open; elsewhere it closes."""
+        self.drag = False
+        p = self._panel_at(gp)
+        if p is not None:
+            i = p.row_at(p.mapFromGlobal(gp))
+            if i >= 0 and p.rows[i].kind == "item" and p.rows[i].selectable:
+                if p.rows[i].action.menu() is not None:
+                    p.open_sub(i)
+                else:
+                    self.choose(p.rows[i].action)
+            return True
+        if self.bar is not None and not self.origin.contains(gp):
+            self.close(True)
+            return True
         return False
 
     def key(self, e):
@@ -606,7 +645,7 @@ def usable(menu):
     return ENABLED and menu is not None and bool(menu.actions()) and QApplication.instance() is not None
 
 
-def show(menu, pos, blocking=False, bar=None, bar_action=None, animate=True, owner=None, align=None, min_width=0):
+def show(menu, pos, blocking=False, bar=None, bar_action=None, animate=True, owner=None, align=None, min_width=0, origin=None):
     """Open menu with its corner at pos (screen). Blocking: waits, and returns the action chosen (None: none)."""
     global _session
     host = host_for(menu, pos)
@@ -617,6 +656,8 @@ def show(menu, pos, blocking=False, bar=None, bar_action=None, animate=True, own
     _logged[0] = 0
     note(f"open {menu.title() or type(menu).__name__} bar={bar is not None} owner={owner is not None} host={type(host).__name__}")
     s = _session = Session(menu, host, bar, bar_action, owner, align, min_width)
+    if origin is not None:
+        s.origin = origin
     s.start(pos, animate)
     if blocking:
         s.loop = QEventLoop()
@@ -630,7 +671,8 @@ def open_bar_menu(bar, action, animate=True):
     menu = action.menu()
     r = bar.actionGeometry(action)
     pos = bar.mapToGlobal(QPoint(r.left(), bar.height()))              # (under the bar: its titles are a little shorter than it)
-    show(menu, pos, bar=bar, bar_action=action, animate=animate)
+    show(menu, pos, bar=bar, bar_action=action, animate=animate,
+         origin=QRect(bar.mapToGlobal(r.topLeft()), r.size()))
 
 
 _QMenu = QtWidgets.QMenu                    # (Qt's own; the class the program makes its menus from is Menu, put in its place in PySide6.QtWidgets below)

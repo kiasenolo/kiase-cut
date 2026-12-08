@@ -40,7 +40,7 @@ from PIL.ImageQt import ImageQt
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QTransform
 
-from . import assets, camera, components, curves, dashes, fonts, fx, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
+from . import assets, camera, components, curves, dashes, fonts, fx, lfo, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
 from .i18n import tr
 
 US = 1_000_000
@@ -363,6 +363,8 @@ class Renderer:
         if node is None:
             return None
         bound = nodegraph.binds(e["graph"])
+        if node.get("type") == nodegraph.LFO:
+            return lfo.safe(node.get("lfo") or lfo.make(), self.lfo_seconds(e, graph, nid, t, disp, fps))
         if node.get("op") == "iteration" and nodegraph.is_vecop(node):
             return float(self.loop_index)
         if nodegraph.is_measure(node):
@@ -388,6 +390,20 @@ class Renderer:
         if curves.value(nodegraph.bound_value(e["params"], bound, nid, "clamp_on", False), t):
             r = min(max(r, 0.0), 1.0)
         return r if r == r and abs(r) != float("inf") else 0.0
+
+    def lfo_seconds(self, e, graph, nid, t, disp, fps):
+        """The seconds LFO node nid reads its wave at: what is linked into its 時間 (a 場景時間 node's 影格 or 秒, a 數值 or 數學 node),
+        else the clip's own time."""
+        link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.LFO_TIME), None)
+        if link is not None:
+            src = graph["nodes"].get(link["from"]) or e["graph"]["nodes"].get(link["from"]) or {}
+            if src.get("ref") == "builtin:nodes/time":
+                out = link.get("out") or "frame"
+                return t / nodegraph.US * (fps if out == "frame" else 1.0) if out in ("frame", "seconds") else t / nodegraph.US
+            v = self.number_of(e, graph, link["from"], t, disp, fps)
+            if v is not None:
+                return float(v)
+        return t / nodegraph.US
 
     def pvalue(self, e, graph, nid, t, disp, fps, name, default):
         """Parameter `name` of vector node nid: the number linked into its socket (a 路徑量測, 數值 or 數學 node), else what

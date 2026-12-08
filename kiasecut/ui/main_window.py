@@ -660,6 +660,7 @@ class MainWindow(QMainWindow):
             [self.node_clip()], f"fxsrc:{eid}:{nid}", key, v))
         nd.soundChosen.connect(self.on_node_sound)
         nd.meterEdited.connect(self.on_node_meter)
+        nd.lfoEdited.connect(self.on_node_lfo)
         nd.mediaChosen.connect(lambda eid, nid, value: self.node_clip() and self.on_fx_source_media([self.node_clip()], eid, nid, value))
         nd.liveToggled.connect(lambda eid, nid, on: self.node_clip() and self.fx_each(
             "讀取時間", [self.node_clip()], eid, lambda lvl, cid, e: edit.set_effect_source_live(lvl, cid, e, nid, on)))
@@ -8900,6 +8901,11 @@ class MainWindow(QMainWindow):
         if cid:
             self.fx_each("聲音來源", [cid], eid, lambda lvl, c, e: edit.set_graph_sound(lvl, c, e, nid, level, channel))
             self.sound_meter.request(now=True)
+
+    def on_node_lfo(self, eid, nid, spec):
+        cid = self.node_clip()
+        if cid:
+            self.fx_each("LFO", [cid], eid, lambda lvl, c, e: edit.set_graph_lfo(lvl, c, e, nid, spec))
 
     def on_node_meter(self, eid, nid, values):
         cid = self.node_clip()

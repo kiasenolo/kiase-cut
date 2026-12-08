@@ -109,6 +109,7 @@ class NodeEditor(QWidget):
     liveCancelled = Signal()                                # a colour being picked was given up
     placeEdited = Signal(str, str, str, object)             # effect id, node id, where it sits (cx / cy / w / h / rotation), value
     soundChosen = Signal(str, str, str, str)                # effect id, 聲音來源 node, level (timeline / compound) id, channel id
+    lfoEdited = Signal(str, str, dict)                      # effect id, LFO node, its new spec (lfo.py)
     meterEdited = Signal(str, str, dict)                    # effect id, 電平 → 數值 node, {some of soundmeter.DEFAULTS' keys: value}
     mediaChosen = Signal(str, str, str)                     # effect id, picture / video / compound / track node, file or id ("": browse)
     liveToggled = Signal(str, str, bool)                    # effect id, compound node, 讀取時間 on or off
@@ -1331,6 +1332,23 @@ class NodeEditor(QWidget):
         if len(sel) == 1:
             self.rename_node(sel[0])
 
+    def edit_lfo(self, nid):
+        """The LFO dialog for LFO node nid; what it gives goes out as lfoEdited."""
+        from .lfodialog import ask_lfo
+        node = self.graph["nodes"].get(nid) or {}
+        if node.get("type") != ng.LFO or self.eid is None:
+            return
+        spec = ask_lfo(self, tr("LFO：{name}").format(name=node.get("label") or "LFO"), node.get("lfo"),
+                       tr("沒有接「時間」時用片段的時間（秒）；接了就用接進來的數字當秒數"))
+        if spec is not None:
+            self.lfoEdited.emit(self.eid, nid, spec)
+
+    def lfo_number(self, nid):
+        """What LFO node nid gives at the playhead (its 時間 unlinked: the clip's time)."""
+        from .. import lfo
+        node = self.graph["nodes"].get(nid) or {}
+        return lfo.safe(node.get("lfo") or lfo.make(), self.t / ng.US)
+
     def rename_node(self, nid):
         """A line edit over the head of node nid: Enter keeps the name, Esc (or leaving it) puts it back."""
         item = self.view.items_by_id.get(nid)
@@ -1386,6 +1404,8 @@ class NodeEditor(QWidget):
             acts.append((tr("重新命名…") + "\tF2", lambda: self.rename_node(one)))
         if kinds == {ng.GROUP} and one is not None:
             acts.append((tr("進入群組") + "\tTab", lambda: self.enter(one)))
+        if one is not None and nodes[one].get("type") == ng.LFO:
+            acts.append((tr("編輯 LFO…"), lambda: self.edit_lfo(one)))
         if one is not None and nodes[one].get("type") == ng.GROUP and nodes[one].get("vfx") in self.vfx_trees:
             acts.append((tr("重新命名 VFX Node…"), lambda: self.renameVfxRequested.emit(nodes[one]["vfx"])))
         shared = [i for i in ids if nodes[i].get("type") == ng.GROUP and nodes[i].get("vfx") and self.vfx_users.get(nodes[i]["vfx"], 0) > 1]

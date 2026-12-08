@@ -26,6 +26,7 @@ class _ScreenMove:
 
 SOUND_NODES = (ng.SOUND_SOURCE, ng.SOUND_LEVEL)
 SOUND_FIELDS = {"sndlevel": "level", "sndchannel": "channel"}     # (the rows of a 聲音來源 node)
+LFO_H = 56.0                                                    # (an LFO node: its wave over two seconds, drawn under its rows)
 LEVEL_WIDTH, SPECTRUM_H = 300.0, 130.0                             # (電平 → 數值: wide enough to drag its box in)
 
 
@@ -170,6 +171,9 @@ class NodeItem(QGraphicsItem):
             if ng.SOUND_PICK not in self.linked:                         # (an effect parameter's: each clip chooses in the 效果 panel)
                 add("sndlevel", N_("時間線"))
             add("sndchannel", N_("來源"), ng.SOUND_PICK)
+        elif node["type"] == ng.LFO:
+            add("image", N_("時間"), ng.LFO_TIME)
+            add("lfowave", "", h=LFO_H)
         elif node["type"] == ng.SOUND_LEVEL:
             add("image", N_("聲音"), ng.SOUND_SOCKET)
             add("spectrum", "", h=SPECTRUM_H)
@@ -370,8 +374,37 @@ class NodeItem(QGraphicsItem):
             return SOCKET_COLORS["outline"]
         return SOCKET_COLORS["image"]
 
+    def _paint_lfo(self, p, box):
+        """An LFO node's wave over two seconds from the clip's start (the playhead a line on it), as the LFO dialog draws it."""
+        from .. import lfo
+        spec = self.node.get("lfo") or lfo.make()
+        pts = lfo.points(spec, 2.0, 80)
+        vals = [v for _t, v in pts]
+        lo, hi = min(vals), max(vals)
+        if hi - lo < 1e-9:
+            lo, hi = lo - 1.0, hi + 1.0
+        p.save()
+        p.setPen(QPen(QColor("#2a2a2a"), 1))
+        p.setBrush(QColor("#121212"))
+        p.drawRect(box)
+        path = QPainterPath()
+        for i, (t, v) in enumerate(pts):
+            at = QPointF(box.left() + box.width() * t / 2.0, box.bottom() - 3 - (box.height() - 6) * (v - lo) / (hi - lo))
+            path.moveTo(at) if i == 0 else path.lineTo(at)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(SOCKET_COLORS["float"]), 1.5))
+        p.drawPath(path)
+        if ng.LFO_TIME not in self.linked:
+            now = (self.editor.t / ng.US) % 2.0
+            p.setPen(QPen(QColor("#808080"), 1))
+            x = box.left() + box.width() * now / 2.0
+            p.drawLine(QPointF(x, box.top()), QPointF(x, box.bottom()))
+        p.restore()
+
     def in_colour(self, sock):
         """The colour of input `sock`."""
+        if self.node["type"] == ng.LFO:
+            return SOCKET_COLORS["float"]
         if self.node["type"] in SOUND_NODES or (sock == ng.SOUND_SOCKET and ng.is_soundpic(self.node)):
             return SOCKET_COLORS["sound"]
         if self.node["type"] == ng.OUTPUT and ng.is_path_graph(self.editor.graph):
@@ -496,10 +529,15 @@ class NodeItem(QGraphicsItem):
             p.setPen(text)
             if kind == "spectrum":                              # (its own widget)
                 continue
+            if kind == "lfowave":
+                self._paint_lfo(p, QRectF(10, y + 4, self.w - 20, r["h"] - 8))
+                continue
             if kind == "out":
                 label = r["shown"]
                 if self.node["type"] == ng.SOUND_LEVEL:           # (the number at the playhead)
                     label += tr("　{v:.2f}").format(v=self.editor.meter_number(self.nid))
+                elif self.node["type"] == ng.LFO and ng.LFO_TIME not in self.linked:       # (its time linked: worked out while rendering)
+                    label += tr("　{v:.2f}").format(v=self.editor.lfo_number(self.nid))
                 p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, label)
                 self._socket(p, QPointF(self.w, y + ROW / 2), self.out_colour(r["p"] or ""), self.out_shape(r["p"] or ""))
                 continue
@@ -854,6 +892,9 @@ class NodeItem(QGraphicsItem):
             return
         if self.node["type"] == ng.GROUP:                    # (look inside)
             self.editor.enter(self.nid)
+            return
+        if self.node["type"] == ng.LFO and self.field_at(e.pos()) is None:
+            self.editor.edit_lfo(self.nid)
             return
         if self.field_at(e.pos()) is None:
             super().mouseDoubleClickEvent(e)

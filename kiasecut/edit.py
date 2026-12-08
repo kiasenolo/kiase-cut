@@ -2918,6 +2918,8 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
         node = {"type": nodegraph.SOUND_SOURCE}
     elif node["type"] == nodegraph.SOUND_LEVEL:
         node = {"type": nodegraph.SOUND_LEVEL, "meter": {k: soundmeter.DEFAULTS[k] for k in soundmeter.DEFAULTS}}
+    elif node["type"] == nodegraph.LFO:
+        node = {"type": nodegraph.LFO, "lfo": lfo.make(**{k: v for k, v in (node.get("lfo") or {}).items() if k in lfo.make()})}
     else:
         raise EditError(tr("不能新增這種節點"))
     if inside and (g["nodes"].get(inside) or {}).get("type") == nodegraph.GROUP:
@@ -4001,6 +4003,20 @@ def set_graph_sound(proj, clip_id, effect_id, nid, level, channel):
     if (g["nodes"].get(nid) or {}).get("type") != nodegraph.SOUND_SOURCE:
         raise EditError(tr("這不是聲音來源節點"))
     e.setdefault("sources", {})[nid] = {"kind": "sound", "level": str(level), "channel": str(channel)}
+
+
+def set_graph_lfo(proj, clip_id, effect_id, nid, spec):
+    """The wave of an LFO node (lfo.py's spec)."""
+    _, c = find(proj, clip_id)
+    _, g = _graph(c, effect_id)
+    node = g["nodes"].get(nid) or {}
+    if node.get("type") != nodegraph.LFO:
+        raise EditError(tr("這不是 LFO 節點"))
+    spec = lfo.make(**{k: v for k, v in spec.items() if k in lfo.make()})
+    bad = lfo.check(spec)
+    if bad:
+        raise EditError(bad)
+    node["lfo"] = spec
 
 
 def set_graph_meter(proj, clip_id, effect_id, nid, values):

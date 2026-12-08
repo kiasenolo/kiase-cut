@@ -26,7 +26,7 @@ LINK_BORDER = 1.5                                          # (the dark edge roun
 THUMB_H = 54.0                                 # the height of a node's thumbnail (縮圖)
 PLOT_H = {"curve": 190.0, "gradient": 96.0}          # the height of a curve / gradient parameter in a node (a curve is edited right there: its plot and buttons)
 LABEL_W = 0.42                                  # the part of a row the label takes; the field gets the rest
-HEADS = {ng.SOUND_SOURCE: "#8f3f5a", ng.SOUND_LEVEL: "#8f3f5a", ng.STRING: "#a8473f", ng.FONT: "#a8473f", ng.INPUT: "#a8473f", ng.OUTPUT: "#a8473f", ng.VIEWER: "#a8473f", ng.SOURCE: "#3f8a5a", ng.PARAMS: "#8a6f3f", ng.GROUP: "#3f7f78",
+HEADS = {ng.SOUND_SOURCE: "#8f3f5a", ng.SOUND_LEVEL: "#8f3f5a", ng.LFO: "#a8473f", ng.STRING: "#a8473f", ng.FONT: "#a8473f", ng.INPUT: "#a8473f", ng.OUTPUT: "#a8473f", ng.VIEWER: "#a8473f", ng.SOURCE: "#3f8a5a", ng.PARAMS: "#8a6f3f", ng.GROUP: "#3f7f78",
          "groupin": "#7a5f3f", "groupout": "#7a5f3f"}
 MAX_LINES = 12                                  # (as many lines of a string as its box can be dragged to show; the rest are in the edit box)
 GRIP = 12.0                                     # (the corner of a words box that drags it taller)

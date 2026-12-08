@@ -15,6 +15,8 @@ VIEWER = "viewer"                                           # 預覽: what the e
 SOUND_SOURCE = "soundsrc"                                   # 聲音來源: a track, bus or Master (e["sources"][id]: {"kind": "sound", "level", "channel"}) - never a picture
 SOUND_LEVEL = "soundlevel"                                  # 電平 → 數值: how loud a box of a sound's spectrum is (node["meter"], soundmeter.py), a number
 SOUND_SOCKET = "sound"                                      # the input an analysis node hears at: only a sound goes in (straight or through reroutes)
+LFO = "lfo"                                                 # LFO: a number swinging along a wave (node["lfo"]: lfo.py's spec), worked out on the CPU
+LFO_TIME = "time"                                           # an LFO's input: the seconds it reads its wave at (unlinked: the clip's own time)
 SOUND_PICK = "pick"                                         # the input of a 聲音來源 node: an effect parameter of type "sound", so that every clip chooses its own
 SOURCE_KINDS = ("image", "video", "compound", "track", "shape", "text", "vector", "waveform", "spectrum", "spectrumdata")
 SHAPES = (("rectangle", "矩形"), ("ellipse", "圓形"), ("rounded", "圓角矩形"), ("triangle", "三角形"),
@@ -358,8 +360,8 @@ NO_INPUT_OPS = ("iteration",)
 
 
 def is_number_node(node):
-    """Whether node is a vector node that gives a number (路徑量測, 迴圈次數)."""
-    return is_vecop(node) and node.get("op") in NUMBER_OPS
+    """Whether node gives a number worked out on the CPU: an LFO, or a vector node that gives one (路徑量測, 迴圈次數)."""
+    return node.get("type") == LFO or (is_vecop(node) and node.get("op") in NUMBER_OPS)
 
 
 def is_measure(node):
@@ -868,6 +870,8 @@ def sockets(node):
         return [("src", "")]
     if node["type"] == SOUND_LEVEL:
         return [(SOUND_SOCKET, "聲音")]
+    if node["type"] == LFO:
+        return [(LFO_TIME, "時間")]
     if node["type"] == SOUND_SOURCE:
         return [(SOUND_PICK, "來源")]
     if node["type"] == GROUP:
@@ -921,7 +925,7 @@ def title(node):
         return node.get("label") or "群組"
     if is_asset(node) or is_vecop(node):
         return node_def(node).name
-    return {SOUND_SOURCE: "聲音來源", SOUND_LEVEL: "電平 → 數值", "groupin": "群組輸入", "groupout": "群組輸出", STRING: "字串", FONT: "字體", FRAME: "框架", REROUTE: "繞線", PARAMS: "參數輸入", INPUT: "輸入", OUTPUT: "輸出", VIEWER: "預覽", SOURCE: {"image": "圖片", "video": "影片", "compound": "複合片段", "shape": "形狀", "text": "文字", "vector": "矢量", **SOUND_PICTURE_NAMES,
+    return {SOUND_SOURCE: "聲音來源", SOUND_LEVEL: "電平 → 數值", LFO: "LFO", "groupin": "群組輸入", "groupout": "群組輸出", STRING: "字串", FONT: "字體", FRAME: "框架", REROUTE: "繞線", PARAMS: "參數輸入", INPUT: "輸入", OUTPUT: "輸出", VIEWER: "預覽", SOURCE: {"image": "圖片", "video": "影片", "compound": "複合片段", "shape": "形狀", "text": "文字", "vector": "矢量", **SOUND_PICTURE_NAMES,
                                                   "track": "時間線（軌道）"}.get(node.get("kind"), "來源")}[node["type"]]
 
 
@@ -1365,6 +1369,8 @@ def socket_kind(graph, nid, socket):
         return "sound"
     if node is not None and node["type"] == SOUND_SOURCE:
         return "soundpick"
+    if node is not None and node["type"] == LFO:
+        return "float"
     if node is not None and is_drawn(node):                  # (a shape's or a text's field: its own type)
         p = param_of(graph, nid, socket)
         return "color" if p is None else "vector" if p.type in ("vec2", "vec3") else p.type if p.type in ("float", "int", "bool", "menu") else "color"
@@ -1404,7 +1410,7 @@ def input_shape(graph, nid, socket):
     picture read at every pixel) or "single" (a whole number, switch, choice or vector: a picture linked in is read once, at its
     middle)."""
     node = (graph or {}).get("nodes", {}).get(nid)
-    if node is None or socket in WORDS.values() or node["type"] in (SOUND_SOURCE, SOUND_LEVEL) or (socket == SOUND_SOCKET and is_soundpic(node)):
+    if node is None or socket in WORDS.values() or node["type"] in (SOUND_SOURCE, SOUND_LEVEL, LFO) or (socket == SOUND_SOCKET and is_soundpic(node)):
         return "single" if node is not None else "field"
     if not socket.startswith(PARAM):
         if node["type"] == FILTER:

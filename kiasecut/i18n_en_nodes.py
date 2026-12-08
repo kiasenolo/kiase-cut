@@ -996,4 +996,6 @@ TEXTS = {
     "這不是 VFX Node 群組": "This is not a VFX Node group",
     "VFX Node": "VFX Node",
     "重新命名 VFX Node…": "Rename VFX Node…",
+    "編輯 LFO…": "Edit LFO…",
+    "沒有接「時間」時用片段的時間（秒）；接了就用接進來的數字當秒數": "With nothing linked into Time it uses the clip's time (seconds); linked, the number coming in is the seconds",
 }

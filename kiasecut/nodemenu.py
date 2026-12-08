@@ -31,7 +31,7 @@ INPUT = [
     node("文字", type=ng.SOURCE, kind="text"),
     "nodes/image_info", "nodes/coordinate", SHAPES, PARTICLES,
     SEP,
-    menu("場景", ["nodes/time"]),
+    menu("場景", ["nodes/time", node("LFO", type=ng.LFO)]),
 ]
 
 VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片", type=ng.SOURCE, kind="image", svg=True),
@@ -139,7 +139,7 @@ ROOT = [
 PATH_ROOT = [
     menu("輸入", [INPUT[0], SEP, node("輸入（片段的輪廓）", type=ng.INPUT), node("參數輸入（效果自己的參數）", type=ng.PARAMS), SEP, INPUT[-1]]),
     menu("路徑", VECTOR),
-    menu("工具", UTILITIES[:2]),
+    menu("工具", UTILITIES[:2] + [node("LFO", type=ng.LFO)]),
     menu("聲音", [node("電平 → 數值", type=ng.SOUND_LEVEL)]),
     menu("佈局", [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FRAME)]),
 ]

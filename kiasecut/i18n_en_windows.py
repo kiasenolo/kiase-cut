@@ -1524,4 +1524,5 @@ TEXTS = {
     "channel|單聲道混合": "Mix to mono",
     "channel|只留左聲道（右靜音）": "Left only (mute right)",
     "channel|只留右聲道（左靜音）": "Right only (mute left)",
+    "這不是 LFO 節點": "This is not an LFO node",
 }

@@ -603,56 +603,20 @@ class EffectsPanel(QWidget):
                 lay.addLayout(self._number_row(mgroup, r[0], tr(r[1], "mask"), r[2], r[3], r[4], r[5], r[6]))
         return box
 
-    @staticmethod
-    def _path_nodes(e):
-        """[(node id, node, [Param named "<node>.<name>"])] of the path nodes of 路徑效果 e that have parameters, in their order."""
-        import copy
-        graph = e["graph"]
-        out = []
-        for nid in nodegraph.ordered(graph):
-            node = graph["nodes"][nid]
-            if not nodegraph.is_vecop(node):
-                continue
-            rows = []
-            for p in nodegraph.vecop_def(node).params:
-                if p.name == "edits":
-                    continue
-                q = copy.copy(p)
-                q.name = nodegraph.param_key(nid, p.name)
-                q.enable = [(nodegraph.param_key(nid, o), n, v) for o, n, v in p.enable]
-                q.show = []
-                rows.append(q)
-            if rows:
-                out.append((nid, node, rows))
-        return out
-
     def _params_of(self, e, d):
-        """The parameters whose rows effect e shows: its filter's own, or a 路徑效果's nodes' (named with the node in front)."""
+        """The parameters whose rows effect e shows: its filter's own; of a 路徑效果 (like a node effect) only the ones its 參數輸入 gives."""
         if e["filter"] == fx.PATHFX:
-            return [q for _n, _node, rows in self._path_nodes(e) for q in rows]
+            return nodegraph.exposed_params(e["graph"])
         return d.params
 
     def _path_params(self, lay, e):
-        """The parameters of the path nodes of a 路徑效果, in their order: one node alone has its rows straight in the effect, more
-        have a folding section each (the nodes' own settings, with the node's name in front of each key)."""
-        nodes = self._path_nodes(e)
-        for nid, node, rows in nodes:
-            if len(nodes) == 1:
-                target = lay
-            else:
-                sec, target = self._panel(e["id"], f"{nid}", False, tr("{name}（{id}）").format(name=nodegraph.shown_title(node), id=nid))
-                lay.addWidget(sec)
-            for q in rows:
-                row = QWidget()
-                rl = QVBoxLayout(row)
-                rl.setContentsMargins(0, 0, 0, 0)
-                rl.addLayout(self._param_row("fx:" + e["id"], q, lambda text: tr(text), masks=False))
-                if q.enable:
-                    row.setToolTip(tr("這個選項現在用不上（看其他選項的設定）"))
-                    row.setGraphicsEffect(QGraphicsOpacityEffect(row))
-                    row.graphicsEffect().setOpacity(1.0)
-                    self.param_rows[(e["id"], q.name)] = row
-                target.addWidget(row)
+        """The rows of a 路徑效果's own parameters (what the nodes inside are set to stays inside)."""
+        for q in nodegraph.exposed_params(e["graph"]):
+            row = QWidget()
+            rl = QVBoxLayout(row)
+            rl.setContentsMargins(0, 0, 0, 0)
+            rl.addLayout(self._param_row("fx:" + e["id"], q, lambda text: tr(text), masks=False))
+            lay.addWidget(row)
 
     def _panel(self, eid, name, closed, shown=None):
         """A folding section of an effect's form (@panel): (the section, the layout its rows go

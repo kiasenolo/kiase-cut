@@ -1292,6 +1292,12 @@ def programs_needed(proj):
     return out
 
 
+def exposed_params(graph):
+    """The effect's own parameters (what its 參數輸入 node gives) as fx.Param rows: all a 路徑效果's panel shows, like a node effect's."""
+    return [fx.Param(expose_key(x["name"]), x["type"], exposed_default(x), x["lo"], x["hi"], x["label"], x.get("items") or ())
+            for x in exposed(graph)]
+
+
 def virtual_def(e):
     """A FilterDef whose parameters are those of every filter node of effect e's graph, named
     "<node>.<parameter>" and in a panel (@panel) of the node each (so the effects panel, keyframes and the

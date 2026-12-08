@@ -286,10 +286,12 @@ class PathEffectUiTests(unittest.TestCase):
         c["effects"] = [fx.new_effect("nodes:pathfx:wave", "w1")]
         panel.show_clips([c], 0, 30)
         self.assertEqual(len(panel.boxes), 1)
-        self.assertIn(("fx:w1", "wave1.amplitude"), panel.widgets)
+        self.assertIn(("fx:w1", "expose.amplitude"), panel.widgets)
         self.assertEqual(c["effects"][0]["name"], "波浪")
-        self.assertEqual(panel.widgets[("fx:w1", "wave1.amplitude")].value(), 10.0)       # (the rows show what the node holds)
-        self.assertEqual(panel.widgets[("fx:w1", "wave1.wavelength")].value(), 60.0)
+        self.assertEqual(panel.widgets[("fx:w1", "expose.amplitude")].value(), 10.0)       # (the rows show what the node holds)
+        self.assertEqual(panel.widgets[("fx:w1", "expose.wavelength")].value(), 60.0)
+        # (only what a 參數輸入 gives has a row: a node's own settings stay inside, like a node effect's)
+        self.assertNotIn(("fx:w1", "wave1.amplitude"), panel.widgets)
 
     def test_node_editor_shows_it_with_path_nodes_only(self):
         from PySide6.QtCore import QPoint, QPointF
@@ -346,11 +348,12 @@ class NoPlaceBoxTests(unittest.TestCase):
             self.assertEqual(e["name"], name)
             ops = [d["op"] for n, d in sorted(e["graph"]["nodes"].items(), key=lambda kv: kv[1]["x"]) if d.get("op")]
             self.assertEqual(ops, [op for op, _v in chain], key)
-            self.assertEqual(len(e["graph"]["links"]), len(chain) + 1, key)
+            self.assertEqual(len([l for l in e["graph"]["links"] if l["from"] != "params1"]), len(chain) + 1, key)
             first = chain[0]
             nid = next(n for n, d in e["graph"]["nodes"].items() if d.get("op") == first[0])
             for k, v in first[1].items():
-                self.assertEqual(e["params"][f"{nid}.{k}"], v)
+                given = next(l["out"] for l in e["graph"]["links"] if l["to"] == nid and l["socket"] == f"param:{k}")
+                self.assertEqual(e["params"][f"expose.{given}"], v)          # (a 參數輸入 gives each setting)
         view, _eff = build(Scene(tempfile.mkdtemp()), "round")
         c = view["tracks"][0]["clips"][0]
         c["effects"] = []
@@ -364,8 +367,8 @@ class NoPlaceBoxTests(unittest.TestCase):
         self.assertEqual([a.text() for a in subs["我的預設（Library）"].actions()], ["my one"])
         c["effects"] = [fx.new_effect("nodes:pathfx:@sketch", "s1")]       # (two nodes: a section for each)
         panel.show_clips([c], 0, 30)
-        self.assertIn(("fx:s1", "noise1.amount"), panel.widgets)
-        self.assertIn(("fx:s1", "inked1.wmid"), panel.widgets)
+        self.assertEqual(len([k for k in panel.widgets if k[0] == "fx:s1" and k[1].startswith("expose.")]),
+                         len(ng.exposed(c["effects"][0]["graph"])))
 
     def test_my_presets_list_the_path_effect_ones(self):
         from types import SimpleNamespace

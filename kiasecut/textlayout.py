@@ -37,7 +37,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import curves, dashes, fonts
+from . import curves, dashes, fonts, textanim
 
 PX_PER_FONT_UNIT = 11.13
 DECOR = {"shadow_on": False, "shadow_color": [0.0, 0.0, 0.0, 0.6], "shadow_x": 4.0, "shadow_y": 4.0,
@@ -46,6 +46,7 @@ DECOR = {"shadow_on": False, "shadow_color": [0.0, 0.0, 0.0, 0.6], "shadow_x": 4
          "stroke_dash": "solid", "stroke_dash_len": 12.0, "stroke_dash_gap": 8.0, "stroke_dash_offset": 0.0,     # (虛線邊框, dashes.py)
          "stroke_cap": "round",
          "text_case": "none", "word_spacing": 0.0, "reveal": 1.0, "max_chars": 0.0, "max_lines": 0.0, "ellipsis": True}   # (文字專屬: 大小寫, 詞距, 逐字顯示, 截斷)
+DECOR.update(textanim.DEFAULTS)                  # (文字動畫器: an1_start ... an3_blur, textanim.py)
 CASES = ("none", "upper", "lower", "title")
 PADS = ("l", "r", "t", "b")                      # the background's padding, side by side (bg_pad: every side, older files)
 FALLBACK_FONTS = [
@@ -263,6 +264,14 @@ def _layout(spec, scale, canvas_h):
             while len(last) > 1 and fix_w and width(last) + ls * base_em + eadv > limit:
                 last.pop()
             last.append((width(last) + ls * base_em, "\u2026", ell, g0[3], eadv))
+    gstate = None if spec.get("editing") else textanim.states(spec, [(g, 0.0) for g in lines])
+    if gstate:                                  # 文字動畫器: 字距 moves the letters after it, the rest is drawn by render
+        for g, row in zip(lines, gstate):
+            acc = 0.0
+            for i, st in enumerate(row):
+                if acc:
+                    g[i] = (g[i][0] + acc,) + g[i][1:]
+                acc += st["track"] * base_em
     lines = [(g, width(g)) for g in lines]
 
     # PIL rounds metrics up to whole pixels; use exact ratios
@@ -282,7 +291,7 @@ def _layout(spec, scale, canvas_h):
     fw, fh = fix_w or content_w, fix_h or content_h
     # where the text's top is, from the frame's centre (垂直對齊)
     ct = {"middle": -content_h / 2, "bottom": fh / 2 - content_h}.get(spec.get("valign"), -fh / 2)
-    return dict(lines=lines, base_em=base_em, px=px, asc=asc, desc=desc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
+    return dict(lines=lines, gstate=gstate, base_em=base_em, px=px, asc=asc, desc=desc, step=step, ext_top=ext_top, fw=fw, fh=fh, ct=ct,
                 half_w=max(fw / 2, content_w - fw / 2), half_h=max(fh / 2, -ct, ct + content_h))
 
 
@@ -576,6 +585,35 @@ def _put(target, tile, x, y):
         target.paste(Image.fromarray(np.maximum(np.asarray(region), np.asarray(tile))), (x0, y0))
 
 
+def _draw_animated(im, glyph_mask, at, ch, f, rgba, st, px, lay, adv):
+    """One letter changed by the animators (textanim.states): drawn on a tile of its own, scaled, turned and blurred about
+    the middle of its line, then put on im (and its shape on the outline's mask)."""
+    asc, desc = lay["asc"], lay["desc"]
+    T = int(math.ceil(2 * (f.size + adv))) + 8
+    half = (asc - desc) / 2
+    cx, cy = at[0] + adv / 2 + st["dx"] * px, at[1] - half + st["dy"] * px     # (where the middle of the letter goes)
+    for target, fill in ((im, rgba), (glyph_mask, 255)):
+        if target is None:
+            continue
+        tile = Image.new(target.mode, (T, T), (0, 0, 0, 0) if target.mode == "RGBA" else 0)
+        ImageDraw.Draw(tile).text((T / 2 - adv / 2, T / 2 + half), ch, font=f, fill=fill, anchor="ls")
+        if st["scale"] != 1.0:
+            n = max(1, int(round(T * max(st["scale"], 0.0))))
+            tile = tile.resize((n, n), Image.BICUBIC)
+        if st["rot"]:
+            tile = tile.rotate(-st["rot"], resample=Image.BICUBIC)
+        if st["blur"] > 0:
+            tile = tile.filter(ImageFilter.GaussianBlur(st["blur"] * px * max(st["scale"], 0.0)))
+        if st["alpha"] != 1.0:
+            a = tile.getchannel("A") if tile.mode == "RGBA" else tile
+            a = a.point(lambda v: int(v * min(max(st["alpha"], 0.0), 1.0)))
+            if tile.mode == "RGBA":
+                tile.putalpha(a)
+            else:
+                tile = a
+        _put(target, tile, int(round(cx - tile.width / 2)), int(round(cy - tile.height / 2)))
+
+
 def _draw_on_path(spec, lay, geo, im, glyph_mask, fill_on, W, H):
     """Every glyph of the laid-out text on the polyline geo (px): a tile each, standing as path_style says, put on im (and its
     outline mask); path_style "bend" bends whole lines (_bend_line)."""
@@ -779,6 +817,7 @@ def _margins(spec, scale, canvas_h, lay):
     stroke_align = spec.get("stroke_align", "inside")
     pad = int(base_em * (0.3 + abs(shear))) + (stroke_width if stroke_align != "inside" else 0) + 4
     px = canvas_h / 1080 * scale
+    pad += textanim.pad(spec, base_em, px) if lay.get("gstate") else 0
     d = {k: spec.get(k, v) for k, v in DECOR.items()}
     shadow = d["shadow_on"] and _rgba(d["shadow_color"])[3] > 0
     sx = sy = blur = 0.0
@@ -894,6 +933,10 @@ def render(spec, scale, canvas_h=1080):
         top = H / 2 + lay["ct"] + lay["ext_top"] + li * lay["step"]
         for gi, (gx, ch, f, rgba, _adv) in enumerate(glyphs):
             at = (ox + gx + gi * spread, top + lay["asc"])
+            st = lay["gstate"][li][gi] if lay["gstate"] else None
+            if st and (st["dx"] or st["dy"] or st["scale"] != 1.0 or st["rot"] or st["alpha"] != 1.0 or st["blur"]):
+                _draw_animated(im, glyph_mask, at, ch, f, rgba if fill_on else (0, 0, 0, 0), st, px, lay, _adv)
+                continue
             dr.text(at, ch, font=f, fill=rgba if fill_on else (0, 0, 0, 0), anchor="ls")
             if mask_draw:
                 mask_draw.text(at, ch, font=f, fill=255, anchor="ls")

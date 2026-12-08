@@ -669,6 +669,15 @@ def new_effect(ref, effect_id):
         for (op, values), nid in zip(chain, [n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])]):
             e["params"].update({nodegraph.param_key(nid, k): v for k, v in values.items()})
         e["name"] = preset[1] if preset else dict(nodegraph.VECOPS).get(what, what)
+        pid = nodegraph.add_node(g, {"type": nodegraph.PARAMS}, -60.0, -260.0, base="params")     # (the panel shows only what a 參數輸入 gives: these start with all their nodes' settings)
+        for nid in [n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])]:
+            for q in nodegraph.vecop_def(g["nodes"][nid]).params:
+                if q.name == "edits":
+                    continue
+                try:
+                    nodegraph.expose(g, e["params"], pid, nid, nodegraph.PARAM + q.name, e.get("sources"))
+                except nodegraph.GraphError:
+                    pass
         return e
     d = get(ref)
     params = default_params(d)

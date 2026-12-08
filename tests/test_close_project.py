@@ -57,6 +57,20 @@ class Closing(unittest.TestCase):
             self.win.close_project()
         self.win.close()
 
+    def test_a_manager_that_is_open_loses_its_close_button_when_the_window_is_closed_by_hand(self):
+        from kiasecut.ui.project_manager import ProjectManager
+        dlg = ProjectManager(self.win, self.tmp, [], current=self.file, close_current=self.win.close_project_from_manager)
+        self.addCleanup(dlg.deleteLater)
+        dlg.show()
+        self.win._manager = dlg
+        self.assertFalse(dlg.close_btn.isHidden())
+        self.win.close()                                      # (not through the manager's own button)
+        wait(0.1)
+        self.assertIsNone(self.win.proj)
+        self.assertTrue(dlg.close_btn.isHidden())
+        self.assertIsNone(dlg.current)
+        self.win._manager = None
+
     def test_nothing_of_the_project_is_left(self):
         w = self.win
         w.timeline.set_selection({w.proj["tracks"][0]["clips"][0]["id"]}, w.proj["tracks"][0]["clips"][0]["id"])

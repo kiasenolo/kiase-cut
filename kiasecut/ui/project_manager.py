@@ -450,6 +450,10 @@ class ProjectManager(QDialog):
         renamed, moved or deleted."""
         if self.close_current is None or not self.close_current():
             return
+        self.project_closed()
+
+    def project_closed(self):
+        """The editor's project is closed (by this button, or the editor window was closed by hand): there is nothing to close now."""
         self.close_current = self.current = None
         self.close_btn.hide()
         self.refresh()                       # (saved just now: its time and thumbnail)

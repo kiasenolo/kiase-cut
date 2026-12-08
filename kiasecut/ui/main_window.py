@@ -2323,6 +2323,9 @@ class MainWindow(QMainWindow):
         self._update_buttons()
         self.refresh_inspector()
         self.preview.show_image(None)
+        manager = getattr(self, "_manager", None)
+        if manager is not None and shiboken6.isValid(manager):       # (a project manager open meanwhile: its 關閉目前專案 has nothing to close)
+            manager.project_closed()
         return True
 
     def close_project_from_manager(self):

@@ -31,6 +31,7 @@ class SourceBrowser(QWidget):
         self.seg = SegTabs([(s, tr(title)) for s, title in SOURCES if s in self.pages])
         self.seg.setToolTip(" / ".join(tips[s] for s in self.pages))
         self.seg.changed.connect(self.set_source)
+        self.buttons = self.seg.buttons                 # (the buttons of the sources, by source)
         row.addWidget(self.seg)
         self.row = QWidget()
         self.row.setLayout(row)

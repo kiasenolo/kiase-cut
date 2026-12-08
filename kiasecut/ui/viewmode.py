@@ -34,6 +34,17 @@ class FitHeight:
         """(call once from __init__) measure again when items come or go."""
         self.model().rowsInserted.connect(lambda *_a: self.fit())
         self.model().rowsRemoved.connect(lambda *_a: self.fit())
+        self.itemSelectionChanged.connect(self._only_one_chosen)
+
+    def _only_one_chosen(self):
+        """A page of lists (one per category) has one chosen item in all of them, not one in each."""
+        if getattr(self, "_clearing", False) or not self.selectedItems() or self.parentWidget() is None:
+            return
+        for other in self.parentWidget().findChildren(FitHeight):
+            if other is not self and other.selectedItems():
+                other._clearing = True
+                other.clearSelection()
+                other._clearing = False
 
     def fit(self):
         """Measure now and again once Qt has laid the items out (it does that after the resize, not during it)."""

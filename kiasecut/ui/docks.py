@@ -169,6 +169,15 @@ class TitleBar(QWidget):
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
             lay.addWidget(b)
+        b = self.buttons["back"] = QPushButton()          # (only while the panel fills the window)
+        b.setObjectName("tool")
+        b.setText("←")
+        b.setFixedSize(26, 18)
+        b.setToolTip(tr("返回原本版面"))
+        b.setFocusPolicy(Qt.NoFocus)
+        b.clicked.connect(group.panels.restore_fullscreen)
+        b.hide()
+        lay.addWidget(b)
         self.press = None
         self.custom = False
         self.grip = False
@@ -178,8 +187,9 @@ class TitleBar(QWidget):
         down the left of a lying one."""
         self.grip = on
         self.label.setVisible(not on)
-        for b in self.buttons.values():
-            b.setVisible(not on)
+        for name, b in self.buttons.items():
+            b.setVisible(not on and name != "back")
+        self.gw.update_title()                               # (which buttons show also depends on a full-screen panel)
         big = 16777215
         self.setMinimumSize(0, 0)
         self.setMaximumSize(big, big)
@@ -210,7 +220,7 @@ class TitleBar(QWidget):
     def mouseMoveEvent(self, e):
         if self.custom:
             self.gw.drag_by(self, e)
-        elif self.press is not None and e.buttons() & Qt.LeftButton \
+        elif self.press is not None and e.buttons() & Qt.LeftButton and self.gw.panels._maximized is None \
                 and (e.position().toPoint() - self.press).manhattanLength() > QApplication.startDragDistance():
             self.press = None
             self.custom = self.gw.start_drag(self, e)
@@ -317,6 +327,9 @@ class GroupWidget(QWidget):
     def update_title(self):
         f = self.front()
         self.title.label.setText(f.full_title() if f is not None else "")
+        full = self.panels._maximized is not None
+        for name, b in self.title.buttons.items():           # full screen: only the way back is left
+            b.setVisible(not full and not self.title.grip if name != "back" else full)
         self.title.buttons["float"].setToolTip(tr("放回主視窗") if self.window_ is not None else tr("浮動視窗 / 放回主視窗（也可以雙擊標題）"))
 
     def _tab(self, i):
@@ -331,6 +344,8 @@ class GroupWidget(QWidget):
         self.group.panels = self.keys()
 
     def toggle_float(self):
+        if self.panels._maximized is not None:           # (a full-screen panel only goes back)
+            return
         if self.window_ is not None:
             self.panels.dock_back(self.group)
         else:
@@ -1115,7 +1130,7 @@ class Panels(QObject):
         floating = g is not None and self.layout.float_of(g) is not None
         a = m.addAction(tr("放回主視窗") if floating else tr("浮動面板"), lambda: self.dock_back(g) if floating else self.float_dock(dock))
         a.setEnabled(not full and g is not None)
-        m.addAction(tr("還原面板大小") if full else tr("最大化面板"), lambda: self.toggle_maximized(dock))
+        m.addAction(tr("還原面板大小") if full else tr("最大化面板"), lambda: self.toggle_maximized(dock)).setEnabled(full or dock.key not in self.spec.bars)
         m.addSeparator()
         m.addAction(tr("關閉面板"), lambda: self.close(dock.key)).setEnabled(not full)
         mates = [k for k in (g.panels if g is not None else []) if k != dock.key]
@@ -1138,7 +1153,7 @@ class Panels(QObject):
             self.restore_fullscreen()
             return
         dock = dock or self.dock_under()
-        if dock is not None:
+        if dock is not None and dock.key not in self.spec.bars:        # (a tool bar is no panel to fill the window)
             self.toggle_fullscreen(dock.key)
 
     def toggle_fullscreen(self, key):

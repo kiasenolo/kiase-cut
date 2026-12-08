@@ -781,6 +781,7 @@ TEXTS = {
     "對齊、均分、自動排列選取的節點": "Align, distribute or auto-arrange the selected nodes",
     "選取有節點效果的片段（效果面板 → 新增效果 → 節點效果）": "Select a clip with a node effect (Effects panel → Add effect → Node effect)",
     "返回原本版面 (Ctrl+Space)": "Back to the layout (Ctrl+Space)",
+    "返回原本版面": "Back to the layout",
     "（沒有可選的）": "(nothing to pick)",
     "這裡沒有聲音": "No sound here",
     "接一個「聲音來源」": "Link a Sound source",

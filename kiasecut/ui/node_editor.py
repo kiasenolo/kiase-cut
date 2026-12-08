@@ -184,11 +184,6 @@ class NodeEditor(QWidget):
         delete.clicked.connect(self.remove_selected)
         self.delete_btn = delete
         bar.addWidget(delete)
-        fullscreen = QAction(self)
-        fullscreen.setShortcut(QKeySequence("Ctrl+Space"))
-        fullscreen.setShortcutContext(Qt.WidgetWithChildrenShortcut)
-        fullscreen.triggered.connect(self.fullscreenRequested.emit)
-        self.addAction(fullscreen)
         own = QPushButton(tr("取消共用"))
         own.setToolTip(tr("這個效果現在是共用的 VFX Node（改它會改到所有用它的片段）；按這裡讓這個片段改用自己的一份副本"))
         own.clicked.connect(lambda: self.eid and self.unshareRequested.emit(self.eid))

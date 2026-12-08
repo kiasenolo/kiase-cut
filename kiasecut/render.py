@@ -409,10 +409,16 @@ class Renderer:
     def pvalue(self, e, graph, nid, t, disp, fps, name, default):
         """Parameter `name` of vector node nid: the number linked into its socket (a 路徑量測, 數值 or 數學 node), else what
         nodegraph.bound_value says (the effect parameter it is bound to, or its own)."""
+        vec = isinstance(default, (list, tuple)) and 1 < len(default) <= 4 and all(isinstance(x, (int, float)) for x in default)
+        if vec:                                          # (a number linked into a vector socket (縮放, 移動…) goes to every component)
+            link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
+            v = self.number_of(e, graph, link["from"], t, disp, fps) if link else None
+            if v is not None:
+                return [float(v)] * len(default)
         if isinstance(default, (int, float)):
             link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
             v = self.number_of(e, graph, link["from"], t, disp, fps) if link else None
-            if v is not None:                            # (kept inside the parameter's own range: a 面積 into 陣列's 份數 asks for millions)
+            if v is not None:                          # (kept inside the parameter's own range: a 面積 into 陣列's 份數 asks for millions)
                 node = graph["nodes"].get(nid) or {}
                 q = next((q for q in nodegraph.vecop_def(node).params if q.name == name), None) if nodegraph.is_vecop(node) else None
                 return min(max(v, q.lo), q.hi) if q is not None and q.type in ("int", "float") else v

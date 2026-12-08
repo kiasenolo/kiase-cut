@@ -18,7 +18,9 @@ import math
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QTransform
 
-from . import assets, curves, parenting, project, rack, vector
+import numpy as np
+
+from . import assets, camera, curves, parenting, project, rack, vector
 
 FIELDS = ("path_id", "path_progress", "path_rotate", "path_loop", "path_reverse", "path_shift")
 NOT_PATHS = ("solid", "gradient", "empty", "grid")
@@ -27,7 +29,8 @@ MOVING = ("x", "y", "scale", "scale_y", "rotation", "pivot_x", "pivot_y", "ancho
 
 
 def is_follower(c):
-    return bool((c.get("transform") or {}).get("path_id") or (c.get("text") or {}).get("on_path"))
+    return bool((c.get("transform") or {}).get("path_id") or (c.get("text") or {}).get("on_path")
+                or (c.get("camera") or {}).get("look_at"))
 
 
 def is_path(c):
@@ -64,6 +67,12 @@ def candidates(level_tracks):
     """[(id, name)] of the clips of a level that can be followed."""
     from .ui.params import clip_name
     return [(c["id"], clip_name(c)) for c in _clips(level_tracks) if is_path(c)]
+
+
+def look_candidates(level_tracks):
+    """[(id, name)] of the clips of a level a 相機 object can look at: whatever has a place."""
+    from .ui.params import clip_name
+    return [(c["id"], clip_name(c)) for c in _clips(level_tracks) if c.get("transform") is not None]
 
 
 def _outline(path_clip):
@@ -134,6 +143,81 @@ def _moving(c):
     return any(curves.is_animated(tf.get(k)) for k in MOVING + ("path_progress", "path_shift")) or tf.get("scale_link") is False
 
 
+TURNED = ("z", "rot_x", "rot_y")
+
+
+def _in_space(p):
+    """Whether path clip p stands in depth (a 3D 位置 Z or a 3D 旋轉 X / Y, set or keyframed): its followers then go along it in 3D."""
+    tf = p.get("transform") or {}
+    return any(curves.is_animated(tf.get(k)) or abs(float(curves.value(tf.get(k, 0.0), 0))) > 1e-9 for k in TURNED)
+
+
+def _local(p, tp, u, qp):
+    """(u, v) px from the middle of path clip p's flat picture of its outline's point `u` of the way along (scaled and flipped as drawn)."""
+    tf = p.get("transform") or {}
+    sx = curves.value(tf.get("scale", 1.0), tp) * (-1 if tf.get("flip_h") else 1)
+    sy = curves.value(tf.get("scale_y", tf.get("scale", 1.0)), tp) * (-1 if tf.get("flip_v") else 1)
+    q = qp.pointAtPercent(min(1.0, max(0.0, u)))
+    return q.x() * sx, q.y() * sy
+
+
+def point_in_space(p, u, tp, W, H, qp, shift=0.0):
+    """(world point px, unit direction) of path clip p's outline `u` of the way along at its time tp, as the scene places the path (its x, y,
+    z and 3D turns); shift: px off the path, to its left (as path_shift)."""
+    e = 0.002
+    a, b = _local(p, tp, max(0.0, u - e), qp), _local(p, tp, min(1.0, u + e), qp)
+    du, dv = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(du, dv) or 1.0
+    lu, lv = _local(p, tp, u, qp)
+    lu, lv = lu + dv / n * shift, lv - du / n * shift
+    tf = p.get("transform") or {}
+    pa, pb, here = camera.world_of(tf, tp, W, H, [a, b, (lu, lv)])
+    d = pb - pa
+    dn = float(np.linalg.norm(d))
+    return here, (d / dn if dn > 1e-9 else np.array([1.0, 0.0, 0.0]))
+
+
+def _apply_space(c, p, W, H, fps, qp):
+    """A follower of a path that stands in depth, or a 相機 object on any path: x, y and z from where the path is in space; a camera with
+    ↻ 跟隨旋轉 looks the way it goes (its target a step ahead along the path's direction)."""
+    tf = c["transform"]
+    base = {k: tf.get(k, 0.0) for k in ("x", "y", "z")}
+    loop, back = bool(tf.get("path_loop")), bool(tf.get("path_reverse"))
+    look = bool(tf.get("path_rotate")) and camera.is_clip(c)
+    s = H / 2.0
+
+    def at(t):
+        u = along(curves.value(tf.get("path_progress", 0.0), t), loop, back)
+        tp = c["start_us"] + t - p["start_us"]
+        shift = curves.value(tf.get("path_shift", 0.0), t) * H / 1080.0
+        here, way = point_in_space(p, u, tp, W, H, qp, shift)
+        if back:
+            way = -way
+        pos = {"x": here[0] / (W / 2.0) + curves.value(base["x"], t), "y": -here[1] / s + curves.value(base["y"], t),
+               "z": here[2] / s + curves.value(base["z"], t)}
+        ahead = None
+        if look:
+            w = np.array([pos["x"] * W / 2.0, -pos["y"] * s, pos["z"] * s]) + way * s
+            ahead = camera._units(w, W, H, "t")
+        return pos, ahead
+    dur = max(int(c.get("duration_us") or 0), 1)
+    still = not _moving(p) and not any(curves.is_animated(tf.get(k)) for k in ("path_progress", "path_shift", "x", "y", "z")) \
+        and not any(curves.is_animated((p.get("transform") or {}).get(k)) for k in TURNED)
+    times = [0] if still else None
+    if times is None:
+        step = max(1_000_000 / max(fps, 1.0), dur / MAX_KEYS)
+        times = [int(i * step) for i in range(int(dur / step) + 1)]
+        if times[-1] < dur:
+            times.append(dur)
+    got = [(t, *at(t)) for t in times]
+    for k in ("x", "y", "z"):
+        tf[k] = round(got[0][1][k], 5) if still else {"keys": [[t, round(pos[k], 5), 0.0, 0.0, 0.0, 0.0] for t, pos, _a in got]}
+    if look:
+        cam = c.setdefault("camera", {})
+        for k in ("tx", "ty", "tz"):
+            cam[k] = round(got[0][2][k], 5) if still else {"keys": [[t, round(a[k], 5), 0.0, 0.0, 0.0, 0.0] for t, _p, a in got]}
+
+
 def _apply(c, p, W, H, fps):
     tf = c["transform"]
     bx, by = tf.get("x", 0.0), tf.get("y", 0.0)
@@ -141,6 +225,9 @@ def _apply(c, p, W, H, fps):
         return
     qp = _outline(p)
     if qp.isEmpty():
+        return
+    if _in_space(p) or camera.is_clip(c):
+        _apply_space(c, p, W, H, fps, qp)
         return
     turn = bool(tf.get("path_rotate"))
     rot = tf.get("rotation", 0.0)
@@ -239,7 +326,36 @@ def resolve(root):
     # 父子綁定 (after the paths: a parent that follows one takes its clips along)
     if parenting.has_parents(root):
         found = parenting.bake(root, lambda T: rack.values(root, T)) or found
+    # 對準物件 (last: where the object is after its path and its parent)
+    for tracks, W, H in _levels(root):
+        clips = list(_clips(tracks))
+        by_id = {c["id"]: c for c in clips}
+        for c in clips:
+            aim = (c.get("camera") or {}).get("look_at") if camera.is_clip(c) else None
+            if aim:
+                found = True
+                _aim(c, by_id.get(aim), fps)
+                c["camera"].pop("look_at", None)
     return found
+
+
+def _aim(c, obj, fps):
+    """A 相機 object that looks at object obj (Blender's Track To): its target is obj's place (x, y, z) at every moment of the camera."""
+    if obj is None or obj is c:
+        return
+    otf, cam = obj.get("transform") or {}, c["camera"]
+    off = c["start_us"] - obj["start_us"]                   # (the object's own time at the camera's)
+    if not any(curves.is_animated(otf.get(k)) for k in ("x", "y", "z")):
+        for k in ("x", "y", "z"):
+            cam["t" + k] = round(float(curves.value(otf.get(k, 0.0), 0)), 5)
+        return
+    dur = max(int(c.get("duration_us") or 0), 1)
+    step = max(1_000_000 / max(fps, 1.0), dur / MAX_KEYS)
+    times = [int(i * step) for i in range(int(dur / step) + 1)]
+    if times[-1] < dur:
+        times.append(dur)
+    for k in ("x", "y", "z"):
+        cam["t" + k] = {"keys": [[t, round(float(curves.value(otf.get(k, 0.0), t + off)), 5), 0.0, 0.0, 0.0, 0.0] for t in times]}
 
 
 def resolved(view):

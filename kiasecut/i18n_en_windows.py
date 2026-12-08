@@ -1530,4 +1530,9 @@ TEXTS = {
     "修改群組插槽": "Edit group socket",
     "移動群組插槽": "Move group socket",
     "刪除群組插槽": "Delete group socket",
+    "undo|對準物件": "Look at object",
+    "undo|取消對準": "Stop looking at object",
+    "只有相機物件可以對準物件": "Only a camera object can look at an object",
+    "相機不能對準自己": "A camera cannot look at itself",
+    "這個片段沒有位置可以對準": "This clip has no place to look at",
 }

@@ -469,6 +469,7 @@ class Inspector(QWidget):
     liveEdited = Signal(list, str, str, object)     # clip ids, group, key, value: before the edit is made
     liveCancelled = Signal()                        # a live preview (a colour being picked) was given up
     pathFollowChosen = Signal(object)               # id of the shape / path clip the clips follow, or None
+    lookAtChosen = Signal(object)                   # id of the clip a 相機 object looks at, or None
     anchorGridRequested = Signal(int, int)          # the 錨點 9-grid: -1 / 0 / 1 along the clip's x, y (y down)
     alignRequested = Signal(str)                    # left / hcenter / right / top / vcenter / bottom
     speedChosen = Signal(list, float)               # clip ids, speed
@@ -1625,6 +1626,10 @@ class Inspector(QWidget):
         self._queue(group, "value", value)
         self._flush()
 
+    def set_look_choices(self, choices):
+        """[(id, name)] of the clips a 相機 object can look at."""
+        self.look_choices = list(choices)
+
     def set_path_choices(self, choices):
         """[(id, name)] of the shapes / pen paths the clips of the open level can follow."""
         self.path_choices = list(choices)
@@ -1865,7 +1870,23 @@ class Inspector(QWidget):
         if obj is not None:                           # (a 相機 object: where it stands is its 3D 位置; here what it looks at and the lens)
             form.addRow(section(tr("相機")))
             look = any(k in (obj.get("camera") or {}) for k in ("tx", "ty", "tz"))     # (turned like any object unless it looks at a target)
-            self._rows(form, "camera", [r for r in PARAMS["camera"] if r[0] not in ("x", "y", "z") and (look or r[0] not in ("tx", "ty", "tz"))],
+            aim = ComboBox()
+            aim.addItem(tr("（不對準）"), None)
+            for cid, name in getattr(self, "look_choices", []):
+                if cid not in self.clip_ids:
+                    aim.addItem(name, cid)
+            want = (obj.get("camera") or {}).get("look_at")
+            at = aim.findData(want)
+            if want and at < 0:
+                aim.addItem(tr("（找不到）"), want)
+                at = aim.count() - 1
+            aim.setCurrentIndex(max(0, at))
+            aim.setToolTip(tr("相機一直看著這個物件，物件怎麼動都跟著轉（像 Blender 的 Track To）"))
+            aim.activated.connect(lambda i: self.lookAtChosen.emit(aim.itemData(i)))
+            self.widgets["look_at"] = aim
+            form.addRow(tr("對準物件"), aim)
+            self._rows(form, "camera", [r for r in PARAMS["camera"] if r[0] not in ("x", "y", "z")
+                                        and ((look and not want) or r[0] not in ("tx", "ty", "tz"))],
                        (("tx", "ty", N_("目標")),))
             return
         form.addRow(section(tr("攝影機")))
@@ -2555,6 +2576,7 @@ class Inspector(QWidget):
                                                for v in textvars.variables(c.get("text") or {})),
                                          (c.get("asset") or {}).get("family"), (c.get("viz") or {}).get("kind"), mesh3d.primitive(c),
                                          (c.get("light") or {}).get("kind"),
+                                         bool((c.get("camera") or {}).get("look_at")),          # (looking at an object: no target rows)
                                          (c.get("mask") or {}).get("compound_id"),
                                          bool((c.get("mask") or {}).get("video")),
                                          tuple((p["id"], p["kind"], p["name"]) for p in
@@ -2789,6 +2811,17 @@ class Inspector(QWidget):
                 w[key].blockSignals(True)
                 w[key].setChecked(all(bool(k["transform"].get(key)) for k in clips))
                 w[key].blockSignals(False)
+        if "look_at" in w:
+            aims = {(k.get("camera") or {}).get("look_at") for k in clips}
+            box = w["look_at"]
+            box.blockSignals(True)
+            want = aims.pop() if len(aims) == 1 else None
+            at = box.findData(want)
+            if want and at < 0:
+                box.addItem(tr("（找不到）"), want)
+                at = box.count() - 1
+            box.setCurrentIndex(max(0, at))
+            box.blockSignals(False)
         if "path_id" in w:
             ids = {(k["text"].get("on_path") if k["type"] == "text" else (k["transform"] or {}).get("path_id")) for k in clips}
             box = w["path_id"]

@@ -970,4 +970,7 @@ TEXTS = {
     "底部": "Bottom",
     "正交": "Orthographic",
     "透視": "Perspective",
+    "對準物件": "Look at",
+    "（不對準）": "(none)",
+    "相機一直看著這個物件，物件怎麼動都跟著轉（像 Blender 的 Track To）": "The camera keeps looking at this object and turns as it moves (as Blender's Track To)",
 }

@@ -578,6 +578,7 @@ class MainWindow(QMainWindow):
             "效果穿透", lambda lvl, cid: edit.set_fx_through(lvl, cid, on), ids))
         ins.anchorGridRequested.connect(self.preview.anchor_grid)
         ins.pathFollowChosen.connect(self.on_path_follow)
+        ins.lookAtChosen.connect(self.on_look_at)
         ins.alignRequested.connect(lambda how: self.align_or_space("對齊", self.preview.align_moves(how)))
         ins.spacingRequested.connect(lambda gap: self.align_or_space("間距", self.preview.space_moves(gap)))
         mp.liveEdited.connect(self.on_live_edit)
@@ -4007,6 +4008,7 @@ class MainWindow(QMainWindow):
     def show_selection_props(self):
         if self.proj:
             self.inspector.set_path_choices(pathfollow.candidates(self.container()["tracks"]))
+            self.inspector.set_look_choices(pathfollow.look_candidates(self.container()["tracks"]))
             self.inspector.set_parent_choices(self.parent_choices(self.timeline.selected_ids, self.timeline.selected_id))
         starts = edit.abs_starts(self.container()) if self.proj else {}
         picked, t = self.timeline.selected_clips_primary_first(), self.playhead_us()
@@ -6324,6 +6326,11 @@ class MainWindow(QMainWindow):
                         if c["id"] != cid and c["type"] in ok]
 
     # -- inspector / preview overlay --------------------------------------------------------------
+    def on_look_at(self, target):
+        """The inspector's 對準物件: each selected 相機 object looks at clip target (None: stops)."""
+        ids = [c["id"] for c in self.timeline.selected_clips() if camera.is_clip(c) and c["id"] != target]
+        self.apply("對準物件" if target else "取消對準", lambda level: [edit.set_camera_look_at(level, i, target) for i in ids])
+
     def on_path_follow(self, pid):
         """The inspector's 路徑跟隨 / 文字沿路徑: each selected clip follows (a text is set along) the path clip pid, or stops."""
         clips = {c["id"]: c for c in project.walk_clips(self.container()["tracks"])}

@@ -14,7 +14,7 @@ import random
 import time
 import uuid
 
-from . import vfxtree, assets, components, curves, expr, fonts, fx, lfo, mapping, masks, nodegraph, project, rack, racklinks, soundfx, soundmeter, textlayout, textvars, viz
+from . import vfxtree, assets, camera, components, curves, expr, fonts, fx, lfo, mapping, masks, nodegraph, project, rack, racklinks, soundfx, soundmeter, textlayout, textvars, viz
 from .i18n import N_, tr
 
 MIN_US = 1_000_000 // 60          # a clip never gets shorter than one 60 fps frame
@@ -1779,8 +1779,31 @@ def set_path_follow(proj, clip_id, path_id):
         raise EditError(tr("要跟隨形狀或鋼筆路徑片段"))
     if not tf.get("path_id"):
         tf["x"], tf["y"] = 0.0, 0.0
+        if camera.is_clip(c):                                   # (a camera goes on the path itself, depth too)
+            tf["z"] = 0.0
         tf.setdefault("path_progress", 0.0)
     tf["path_id"] = path_id
+    return c
+
+
+def set_camera_look_at(proj, clip_id, target_id):
+    """對準物件: 相機 object clip_id looks at clip target_id wherever it goes (pathfollow.resolve writes the target); None: it stops, and
+    keeps looking where the object is now."""
+    _, c = find(proj, clip_id)
+    if not camera.is_clip(c):
+        raise EditError(tr("只有相機物件可以對準物件"))
+    cam = c["camera"]
+    if target_id is None:
+        cam.pop("look_at", None)
+        return c
+    if target_id == clip_id:
+        raise EditError(tr("相機不能對準自己"))
+    _, target = find(proj, target_id)
+    if target.get("transform") is None:
+        raise EditError(tr("這個片段沒有位置可以對準"))
+    cam["look_at"] = target_id
+    for k in ("x", "y", "z"):                                   # (a target to look at: the camera is no longer turned by its angles)
+        cam.setdefault("t" + k, 0.0)
     return c
 
 

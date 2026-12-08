@@ -642,8 +642,21 @@ TEXT_FIELDS = (
     ("bg_pad_r", "float", "背景間隔 右", 12.0, -500.0, 500.0, "背景"),
     ("bg_radius", "float", "背景圓角 px", 0.0, 0.0, 500.0, "背景"),
 )
+TEXT_BASED = (("字元", "char"), ("字元（不含空白）", "nospace"), ("詞", "word"), ("行", "line"))
+TEXT_SHAPES = (("方形", "square"), ("上斜坡", "ramp_up"), ("下斜坡", "ramp_down"), ("三角形", "triangle"), ("圓形", "round"), ("平滑", "smooth"))
+# 文字動畫器 (textanim.py): every one a panel of its own
+_ANIM = (("on", "bool", "啟用", False, None, None), ("based", "menu", "範圍單位", TEXT_BASED, None, None),
+         ("shape", "menu", "範圍形狀", TEXT_SHAPES, None, None), ("random", "bool", "隨機順序", False, None, None),
+         ("start", "float", "起點", 0.0, -1.0, 2.0), ("end", "float", "終點", 1.0, -1.0, 2.0), ("offset", "float", "偏移", 0.0, -2.0, 2.0),
+         ("smooth", "float", "平滑度", 1.0, 0.0, 10.0), ("seed", "float", "隨機種子", 0.0, 0.0, 9999.0),
+         ("amount", "float", "數量", 1.0, 0.0, 2.0), ("pos_x", "float", "字的位置 X px", 0.0, -2000.0, 2000.0),
+         ("pos_y", "float", "字的位置 Y px", 0.0, -2000.0, 2000.0), ("scale", "float", "字的縮放", 1.0, 0.0, 10.0),
+         ("rotation", "float", "字的旋轉 °", 0.0, -3600.0, 3600.0), ("opacity", "float", "字的不透明度", 1.0, 0.0, 1.0),
+         ("tracking", "float", "字的字距", 0.0, -2.0, 5.0), ("blur", "float", "字的模糊 px", 0.0, 0.0, 200.0))
+TEXT_FIELDS += tuple((f"an{n}_{a[0]}",) + a[1:] + (f"動畫器 {n}",) for n in range(1, 4) for a in _ANIM)
 TEXT_MENUS = {"align": TEXT_ALIGNS, "valign": TEXT_VALIGNS, "stroke_align": TEXT_STROKE_ALIGNS, "text_case": TEXT_CASES,
-              "stroke_dash": dashes.STYLES, "stroke_cap": dashes.CAPS}
+              "stroke_dash": dashes.STYLES, "stroke_cap": dashes.CAPS,
+              **{f"an{n}_{k}": v for n in range(1, 4) for k, v in (("based", TEXT_BASED), ("shape", TEXT_SHAPES))}}
 TEXT_MENU_DEFAULTS = {"align": "置中"}                      # (the first choice otherwise)
 _text_def = []
 

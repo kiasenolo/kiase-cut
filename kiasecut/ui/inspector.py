@@ -35,6 +35,7 @@ import shiboken6
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QValidator
 import os
+import re
 
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QSpinBox,
                                QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QVBoxLayout,
@@ -42,7 +43,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
 
 from .. import theme
 from .. import soundfx
-from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textlayout, textvars, viz
+from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textanim, textlayout, textvars, viz
 from .. import fonts as fontlib
 from ..i18n import N_, tr
 from . import icons, linkmark, look, motion, typecaret
@@ -146,6 +147,19 @@ PARAMS = {
 }
 PLACE_ROWS = (("cx", "中心 X", -5.0, 5.0, 0.01, 3, 1, 0.0), ("cy", "中心 Y", -5.0, 5.0, 0.01, 3, 1, 0.0),
               ("w", "寬", 0.01, 10.0, 0.01, 3, 1, 1.0), ("h", "高", 0.01, 10.0, 0.01, 3, 1, 1.0))   # (components.PLACE)
+# 文字動畫器 (textanim.py): the number rows of every animator, key an<slot>_<name> (shown in a section each, so no number in the label)
+ANIM_ROWS = (("start", "起點 %", -100.0, 200.0, 1.0, 0, 100, 0.0), ("end", "終點 %", -100.0, 200.0, 1.0, 0, 100, 1.0),
+             ("offset", "偏移 %", -200.0, 200.0, 1.0, 0, 100, 0.0), ("smooth", "平滑度 %", 0.0, 1000.0, 5.0, 0, 100, 1.0),
+             ("seed", "隨機種子", 0.0, 9999.0, 1.0, 0, 1, 0.0), ("amount", "數量 %", 0.0, 200.0, 1.0, 0, 100, 1.0),
+             ("pos_x", "字的位置 X px", -2000.0, 2000.0, 1.0, 1, 1, 0.0), ("pos_y", "字的位置 Y px", -2000.0, 2000.0, 1.0, 1, 1, 0.0),
+             ("scale", "字的縮放 %", 0.0, 1000.0, 1.0, 0, 100, 1.0), ("rotation", "字的旋轉 °", -3600.0, 3600.0, 1.0, 1, 1, 0.0),
+             ("opacity", "字的不透明度 %", 0.0, 100.0, 1.0, 0, 100, 1.0), ("tracking", "字的字距", -2.0, 5.0, 0.01, 2, 1, 0.0),
+             ("blur", "字的模糊 px", 0.0, 200.0, 0.5, 1, 1, 0.0))
+PARAMS["text"] += tuple((textanim.key(s, r[0]),) + r[1:] for s in range(1, textanim.SLOTS + 1) for r in ANIM_ROWS)
+BASED_NAMES = (("字元", "char"), ("字元（不含空白）", "nospace"), ("詞", "word"), ("行", "line"))      # (textanim.BASED / SHAPES)
+SHAPE_NAMES = (("方形", "square"), ("上斜坡", "ramp_up"), ("下斜坡", "ramp_down"), ("三角形", "triangle"), ("圓形", "round"),
+               ("平滑", "smooth"))
+ANIM_RE = re.compile(r"^an\d_")
 # hard limits (Blender's), in stored units: typing, or dragging with Alt, reaches them; plain
 # dragging stays in PARAMS' min / max (the soft limits). None: no limit that way; not listed:
 # none at all.
@@ -753,7 +767,8 @@ class Inspector(QWidget):
                         form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
             form.cat = "params"
             for r in PARAMS["text"]:
-                if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] != "stroke" and not r[0].startswith(("path_", "stroke_dash_")):
+                if r[0] not in BOX_KEYS and r[0] not in DECOR_KEYS and r[0] != "stroke" and not r[0].startswith(("path_", "stroke_dash_")) \
+                        and not ANIM_RE.match(r[0]):
                     form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
                 if r[0] == "italic_deg":
                     each = QCheckBox(tr("啟用"))
@@ -761,6 +776,7 @@ class Inspector(QWidget):
                     each.clicked.connect(lambda on: self._emit_now(self.paramEdited, "text", "italic_each", bool(on)))
                     self.widgets["italic_each"] = each
                     form.addRow(tr("逐行斜"), self._with_key(each, "text", "italic_each"))
+            self._build_animators(form)
         if c.get("transform") is not None:
             if c["type"] == "filter":                     # a filter has no place of its own: only how strongly it works
                 form.addRow(section(tr("效果")))
@@ -1963,6 +1979,33 @@ class Inspector(QWidget):
             self._queue("transform", "shadow_color", [col.redF(), col.greenF(), col.blueF()])
             self._flush()
 
+    def _build_animators(self, form):
+        """文字動畫器 1 - 3: the 範圍選擇器 (which letters, how much) and what it does to them."""
+        for slot in range(1, textanim.SLOTS + 1):
+            form.addRow(section(tr("文字動畫器 {n}").format(n=slot)))
+            on = QCheckBox(tr("啟用"))
+            on.setToolTip(tr("每個字各自位移、縮放、旋轉、淡化、模糊：範圍選擇器決定哪些字、多少；範圍可以做關鍵幀"))
+            k = textanim.key(slot, "on")
+            on.clicked.connect(lambda v, k=k: self._emit_now(self.paramEdited, "text", k, bool(v)))
+            self.widgets[k] = on
+            form.addRow(tr("動畫器"), self._with_key(on, "text", k))
+            for name, label, names in (("based", N_("範圍單位"), BASED_NAMES), ("shape", N_("範圍形狀"), SHAPE_NAMES)):
+                combo = ComboBox()
+                for n, value in names:
+                    combo.addItem(tr(n, "inspector"), value)
+                k = textanim.key(slot, name)
+                combo.activated.connect(lambda i, c=combo, k=k: self._emit_now(self.paramEdited, "text", k, c.itemData(i)))
+                self.widgets[k] = combo
+                form.addRow(tr(label), self._with_key(combo, "text", k))
+            rnd = QCheckBox(tr("啟用"))
+            k = textanim.key(slot, "random")
+            rnd.clicked.connect(lambda v, k=k: self._emit_now(self.paramEdited, "text", k, bool(v)))
+            self.widgets[k] = rnd
+            form.addRow(tr("隨機順序"), self._with_key(rnd, "text", k))
+            for r in PARAMS["text"]:
+                if r[0].startswith(f"an{slot}_"):
+                    form.addRow(tr(r[1], "inspector"), self._param_row("text", *r))
+
     def _param_row(self, group, key, _label, lo, hi, step, dec, factor, _default):
         row = QWidget()
         lay = QHBoxLayout(row)
@@ -2664,7 +2707,7 @@ class Inspector(QWidget):
             self._show_text_color("color",
                                   [curves.value(k["text"].get("color", [1, 1, 1]), t) for k, t in zip(clips, ts)],
                                   clips, ts)
-            for key, default in (("fill", True), ("italic_each", True), ("ellipsis", True), ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
+            for key, default in (("fill", True), ("italic_each", True), ("ellipsis", True), *[(textanim.key(n, f), False) for n in range(1, textanim.SLOTS + 1) for f in ("on", "random")], ("stroke_on", False), ("shadow_on", False), ("bg_on", False)):
                 values = [curves.value(k["text"].get(key, default), t) for k, t in zip(clips, ts)]
                 box = w[key]
                 box.blockSignals(True)
@@ -2684,7 +2727,7 @@ class Inspector(QWidget):
             self._key_state(w[("key", "text", "stroke_align")],
                             [k["text"].get("stroke_align", "inside") for k in clips], clips, ts)
             dashed = False
-            for key in ("stroke_dash", "stroke_cap", "text_case"):
+            for key in ("stroke_dash", "stroke_cap", "text_case", *textanim.CHOICE_KEYS):
                 got = {curves.value(k["text"].get(key, textlayout.DECOR[key]), t) for k, t in zip(clips, ts)}
                 dashed = dashed or (key == "stroke_dash" and got != {"solid"})
                 self._set_combo(w[key], got.pop() if len(got) == 1 else "--")

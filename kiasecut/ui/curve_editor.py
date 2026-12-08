@@ -73,7 +73,8 @@ def param_rows(c):
         out += [("asset", f, tr("素材{name}").format(name=tr(assets.FIELD_INFO[f][0], "node")), 1, assets.clean(f, None))
                 for f in assets.fields_of(c["asset"].get("family")) if assets.FIELD_INFO[f][1] == "number"]
     if c.get("text"):
-        out += [("text", r[0], tr(r[1], "inspector"), r[6], r[7]) for r in PARAMS["text"]]
+        out += [("text", r[0], (tr("動畫器 {n}：{name}").format(n=r[0][2], name=tr(r[1], "inspector")) if r[0][:2] == "an" and r[0][3] == "_"
+                                 else tr(r[1], "inspector")), r[6], r[7]) for r in PARAMS["text"]]
         out.append(("text", "color", tr("文字顏色"), 1, [1.0, 1.0, 1.0]))
         out += [("tvar:" + v["name"], "value", tr("變數 {name}").format(name=v["name"]), 1, textvars.default_value(v["kind"]))
                 for v in textvars.variables(c["text"]) if v["kind"] in ("number", "float", "time", "color")]

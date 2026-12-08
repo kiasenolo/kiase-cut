@@ -1916,6 +1916,11 @@ class MainWindow(QMainWindow):
             kept = self._live_layout(design)
             if kept is not None:
                 ws["retouch"] = layouts.pack(*kept)
+        if self.audio_page_open():
+            ws["page"] = "audio"
+        full = self.panels.maximized_key()
+        if full:
+            ws["maximized"] = full                       # (the panel filling the window, e.g. the node editor)
         ids = [c["id"] for c in self.timeline.selected_clips_primary_first()]
         if ids:
             ws["selected"] = ids
@@ -1925,8 +1930,8 @@ class MainWindow(QMainWindow):
         """Put the workspace back as workspace_state() left it (what is gone is left out)."""
         if not isinstance(ws, dict):
             return
-        if self.retouch_open:                            # (this project's own page is put back below)
-            self.set_retouch_page(False)
+        self.set_page(0)                                 # (this project's own page is put back below)
+        self.panels.restore_fullscreen()
         key = ws.get("layout")
         if isinstance(key, str) and key in self.layout_keys() and key != self.layout_key:
             self.use_layout(key)
@@ -1943,6 +1948,11 @@ class MainWindow(QMainWindow):
                 pass
         if ws.get("page") == "retouch":
             self.page_tabs.setCurrentIndex(2)
+        elif ws.get("page") == "audio":
+            self.set_page(1)
+        full = ws.get("maximized")
+        if isinstance(full, str) and full in self.panels.docks and full not in self.panels.spec.bars:
+            self.panels.toggle_fullscreen(full)
         ids = ws.get("selected")
         if isinstance(ids, list) and ids:
             self.timeline.set_selection({str(i) for i in ids}, str(ids[0]))
@@ -2204,6 +2214,23 @@ class MainWindow(QMainWindow):
         key = hashlib.sha1(str(id(self.proj)).encode()).hexdigest()[:10]
         return os.path.join(base, "unsaved", key)
 
+    def keep_workspace(self):
+        """Closing a project with nothing unsaved: the workspace (page, layout, maximized panel, node editor view…)
+        still goes into its file, so it opens as it was left. Only the view is new; no backup copy, last_saved stays."""
+        if self.dirty or not self.proj or not self.path or not os.path.exists(self.path):
+            return
+        try:
+            view = self.view_state()
+        except Exception:                                # (never let this stop the project closing)
+            return
+        if view == self.proj.get("view"):
+            return
+        self.proj["view"] = view
+        try:
+            project.save(self.proj, self.path)
+        except OSError as exc:
+            self.statusBar().showMessage(tr("工作區沒存到專案檔：{exc}").format(exc=exc), 6000)
+
     def maybe_save(self):
         if not self.dirty:
             return True
@@ -2333,6 +2360,7 @@ class MainWindow(QMainWindow):
         if self.proj is None:
             return True
         self.player.worker.set_playing(False)
+        self.keep_workspace()
         if not self.maybe_save():
             return False
         self.sync.clear()

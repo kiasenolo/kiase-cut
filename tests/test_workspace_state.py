@@ -94,6 +94,61 @@ class WorkspaceRoundTripTests(unittest.TestCase):
         self.assertAlmostEqual(win.nodes.view.transform().m11(), 0.7, places=3)
         self.assertFalse(win.nodes.panel_btn.isChecked())
 
+    def test_maximized_node_editor_comes_back(self):
+        from kiasecut.ui.main_window import MainWindow
+        win = MainWindow()
+        self.addCleanup(win.close)
+        win.show()
+        win.relink = lambda pr: True
+        win.set_project(proj())
+        win.panels.toggle_fullscreen("nodes")
+        ws = json.loads(json.dumps(win.view_state()))["workspace"]
+        self.assertEqual(ws["maximized"], "nodes")
+        win.panels.restore_fullscreen()
+        win.restore_workspace(ws)
+        APP.processEvents()
+        self.assertEqual(win.panels.maximized_key(), "nodes")
+        win.restore_workspace({})                          # (a project left without one: back to the whole layout)
+        self.assertIsNone(win.panels.maximized_key())
+
+    def test_audio_page_comes_back(self):
+        from kiasecut.ui.main_window import MainWindow
+        win = MainWindow()
+        self.addCleanup(win.close)
+        win.show()
+        win.relink = lambda pr: True
+        win.set_project(proj())
+        win.set_page(1)
+        ws = json.loads(json.dumps(win.view_state()))["workspace"]
+        self.assertEqual(ws["page"], "audio")
+        win.set_page(0)
+        win.restore_workspace(ws)
+        self.assertTrue(win.audio_page_open())
+        win.restore_workspace({})
+        self.assertFalse(win.audio_page_open())
+
+    def test_closing_unchanged_project_keeps_the_workspace(self):
+        import tempfile
+        from kiasecut.ui.main_window import MainWindow
+        win = MainWindow()
+        self.addCleanup(win.close)
+        win.show()
+        win.relink = lambda pr: True
+        win.set_project(proj())
+        path = os.path.join(tempfile.mkdtemp(), "p.kcut")
+        project.save(win.proj, path)
+        win.path, win.dirty = path, False
+        win.panels.toggle_fullscreen("nodes")
+        win.keep_workspace()
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["view"]["workspace"]["maximized"], "nodes")
+        win.dirty = True                                   # (unsaved edits: left to 儲存 / 不儲存)
+        win.panels.restore_fullscreen()
+        win.keep_workspace()
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["view"]["workspace"]["maximized"], "nodes")
+        win.dirty = False
+
     def test_junk_is_left_out(self):
         from kiasecut.ui.main_window import MainWindow
         win = MainWindow()

@@ -703,6 +703,7 @@ TEXTS = {
     "已儲存": "Saved",
     "{n} 個複合片段，{n_clips} 個片段\n素材庫 {n2} 個檔案（Media 資料夾 {size}）\n長度 {v}": "{n} compounds, {n_clips} clips\n{n2} files in the media library (Media folder {size})\nLength {v}",
     "自動存檔失敗：{exc}": "Auto-save failed: {exc}",
+    "工作區沒存到專案檔：{exc}": "The workspace could not be saved to the project file: {exc}",
     "回復自動存檔": "Recover auto-save",
     "KiaseCut 上次沒有正常結束，留下了尚未儲存的修改。\n\n專案：{v}\n自動存檔時間：{when}\n\n要打開自動存檔的內容嗎？打開後記得儲存（Ctrl+S）。": "KiaseCut did not close properly last time and left changes that were not saved.\n\nProject: {v}\nAuto-saved: {when}\n\nOpen the auto-saved content? Remember to save after opening it (Ctrl+S).",
     "回復": "Recover",

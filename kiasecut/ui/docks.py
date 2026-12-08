@@ -1171,6 +1171,10 @@ class Panels(QObject):
         self.rebuild()
         self.maximizedChanged.emit(key, True)
 
+    def maximized_key(self):
+        """The panel filling the window (toggle_fullscreen), or None."""
+        return self._maximized[0] if self._maximized is not None else None
+
     def restore_fullscreen(self):
         """Return from a temporary full-screen panel to the exact previous arrangement."""
         if self._maximized is None:

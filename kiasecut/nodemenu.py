@@ -52,6 +52,7 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
               node("取點連線", type=ng.SOURCE, kind="vector", op="connect")]),
           menu("外觀與輪廓", [node("設定外觀（填色、外框）", type=ng.SOURCE, kind="vector", op="appearance"),
               node("漸變描邊（顏色漸變）", type=ng.SOURCE, kind="vector", op="gradline"),
+              node("變化線（粗細和顏色沿路徑變）", type=ng.SOURCE, kind="vector", op="inked"),
               node("錐形線（粗細漸變）", type=ng.SOURCE, kind="vector", op="taper"),
               node("路徑偏移（放大、縮小）", type=ng.SOURCE, kind="vector", op="offset"),
               node("轉成輪廓（外框變形狀）", type=ng.SOURCE, kind="vector", op="outline"),

@@ -309,11 +309,11 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("points", "沿路徑取點"), ("instance", "放實例到點上"),
           ("appearance", "設定外觀"), ("offset", "路徑偏移"), ("outline", "轉成輪廓"), ("round", "圓角"), ("reverse", "反向"),
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("twist", "扭轉"), ("bulge", "膨脹／捏縮"), ("stagger", "逐項動起來"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
-          ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("bend", "沿路徑變形"),
+          ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("inked", "變化線"), ("bend", "沿路徑變形"),
           ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"),
           ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "twist", "bulge", "stagger", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
+              "wave", "noise", "twist", "bulge", "stagger", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "inked", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
 SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果")}
@@ -437,6 +437,11 @@ def vecop_def(node):
                   "taper": [fx.Param("start", "float", 20.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("end", "float", 0.0, 0.0, 1000.0, "終點線寬 px")],
                   "gradline": [fx.Param("color1", "color", [1.0, 0.5, 0.0, 1.0], label="起點色"), fx.Param("color2", "color", [0.0, 0.5, 1.0, 1.0], label="終點色"),
                                fx.Param("width", "float", 12.0, 0.1, 1000.0, "線寬 px"), fx.Param("steps", "int", 40, 1, 400, "分段數")],
+                  "inked": [fx.Param("w0", "float", 2.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("wmid", "float", 24.0, 0.0, 1000.0, "中間線寬 px"),
+                            fx.Param("w1", "float", 0.0, 0.0, 1000.0, "終點線寬 px"), fx.Param("peak", "float", 40.0, 0.0, 100.0, "中間在哪裡 %"),
+                            fx.Param("color1", "color", [1.0, 0.5, 0.0, 1.0], label="起點色"), fx.Param("colormid", "color", [1.0, 0.9, 0.3, 1.0], label="中間色"),
+                            fx.Param("color2", "color", [0.0, 0.5, 1.0, 1.0], label="終點色"), fx.Param("steps", "int", 40, 1, 400, "分段數"),
+                            fx.Param("shift", "float", 0.0, -10000.0, 10000.0, "沿著位移 %"), fx.Param("ease", "bool", True, label="粗細平滑變化")],
                   "bend": [fx.Param("stretch", "bool", True, label="拉伸到路徑長度"), fx.Param("offset", "float", 0.0, -10000.0, 10000.0, "沿著位移 %"),
                            fx.Param("shift", "float", 0.0, -10000.0, 10000.0, "垂直位移 px")],
                   "scatter": [fx.Param("count", "int", 30, 1, 5000, "點數"), fx.Param("seed", "int", 0, 0, 100000, "種子"),

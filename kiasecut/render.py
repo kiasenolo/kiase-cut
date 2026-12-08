@@ -322,6 +322,10 @@ class Renderer:
         if op == "gradline":
             c = lambda name, d: tuple(float(x) for x in val(name, d))
             return vector.gradient_line(layers, c("color1", [1.0, 0.5, 0.0, 1.0]), c("color2", [0.0, 0.5, 1.0, 1.0]), num("width", 12.0), num("steps", 40))
+        if op == "inked":
+            c = lambda name, d: tuple(float(x) for x in val(name, d))
+            return vector.inked(layers, num("w0", 2.0), num("wmid", 24.0), num("w1", 0.0), num("peak", 40.0), c("color1", [1.0, 0.5, 0.0, 1.0]),
+                                c("colormid", [1.0, 0.9, 0.3, 1.0]), c("color2", [0.0, 0.5, 1.0, 1.0]), num("steps", 40), num("shift", 0.0), bool(val("ease", True)))
         if op == "scatter":
             return vector.scattered(layers, num("count", 30), num("seed", 0), num("size", 12.0), num("gap", 0.0))
         if op == "grid":

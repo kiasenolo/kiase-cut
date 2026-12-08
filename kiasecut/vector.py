@@ -978,6 +978,51 @@ def gradient_line(layers, c0, c1, width, steps=40):
     return out
 
 
+def inked(layers, w0, wmid, w1, peak, c0, cmid, c1, steps=40, shift=0.0, ease=True):
+    """變化線: every outline as a line whose width goes from `w0` px at its beginning through `wmid` px at `peak` percent of its length to
+    `w1` px at its end (eased, or straight), and whose colour goes c0 -> cmid -> c1 (r, g, b, a) the same way: cut into `steps` filled pieces.
+    `shift` percent slides the pattern along (round and round on a closed outline)."""
+    import numpy as np
+    steps = max(1, min(int(round(steps)), 400))
+    peak = min(max(peak / 100.0, 0.0), 1.0)
+    out = []
+
+    def ramp(f, a, b, lo, hi):                         # (f in lo..hi goes from a to b)
+        u = np.clip((f - lo) / max(hi - lo, 1e-9), 0.0, 1.0)
+        if ease:
+            u = u * u * (3 - 2 * u)
+        return a + (b - a) * u
+
+    for lay in layers:
+        for pts, closed in _lines(lay.path):
+            walk = _Walk(pts, closed)
+            if walk.length <= 0:
+                continue
+            res, _w = _resampled(pts, closed, max(1.0, walk.length / (steps * 6.0)))
+            nrm = _normals(res, closed)
+            ring = np.vstack([res, res[:1]]) if closed else res
+            nrm = np.vstack([nrm, nrm[:1]]) if closed else nrm
+            d = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(ring, axis=0).T))))
+            f = d / max(d[-1], 1e-9)
+            g = (f - shift / 100.0) % 1.0 if closed else np.clip(f - shift / 100.0, 0.0, 1.0)
+            half = np.where(g <= peak, ramp(g, w0, wmid, 0.0, peak), ramp(g, wmid, w1, peak, 1.0)) / 2
+            left, right = ring + nrm * half[:, None], ring - nrm * half[:, None]
+            for k in range(steps):
+                a, b = k / steps, (k + 1) / steps
+                idx = [i for i in range(len(ring)) if a - 1e-9 <= f[i] <= b + 1e-9]
+                if idx and idx[-1] + 1 < len(ring) and k < steps - 1:
+                    idx.append(idx[-1] + 1)
+                if idx and k and idx[0] > 0:
+                    idx.insert(0, idx[0] - 1)
+                if len(idx) < 2:
+                    continue
+                m = float(g[idx].mean()) if not closed else float(((a + b) / 2 - shift / 100.0) % 1.0)
+                col = tuple((c0[j] + (cmid[j] - c0[j]) * min(m / peak, 1.0)) if m <= peak and peak > 0
+                            else (cmid[j] + (c1[j] - cmid[j]) * min((m - peak) / max(1.0 - peak, 1e-9), 1.0)) for j in range(4))
+                out.append(Layer(_path_of([(np.vstack([left[idx], right[idx][::-1]]), True)]), col, None, 0.0))
+    return out
+
+
 def bent(shapes, paths, stretch=True, offset=0.0, shift=0.0):
     """沿路徑變形: `shapes` bent along the first outline of `paths`: what is left-right in the shape runs along the path (`stretch`: the
     shape's whole width over the whole path, else as long as it is; `offset` percent of the path along), what is up-down goes sideways

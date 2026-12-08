@@ -413,6 +413,28 @@ class WarpTests(unittest.TestCase):
         self.assertEqual(vector.bulged([], 50.0), [])
 
 
+class InkedTests(unittest.TestCase):
+    def line(self):
+        p = QPainterPath()
+        p.moveTo(0, 0)
+        p.lineTo(200, 0)
+        return vector.Layer(p, fill=None, stroke=(1.0, 1.0, 1.0, 1.0), width=2.0)
+
+    def test_width_and_colour_change_along_the_line(self):
+        out = vector.inked([self.line()], 0.0, 20.0, 0.0, 50.0, (1, 0, 0, 1), (0, 1, 0, 1), (0, 0, 1, 1), steps=10, shift=0.0, ease=False)
+        self.assertEqual(len(out), 10)
+        heights = [l.path.boundingRect().height() for l in out]
+        self.assertGreater(heights[4], heights[0])
+        self.assertGreater(heights[4], heights[9])
+        self.assertGreater(out[0].fill[0], 0.5)                     # (red at the start)
+        self.assertGreater(out[-1].fill[2], 0.5)                    # (blue at the end)
+
+    def test_shift_slides_the_pattern(self):
+        a = vector.inked([self.line()], 0.0, 20.0, 0.0, 50.0, (1, 0, 0, 1), (0, 1, 0, 1), (0, 0, 1, 1), steps=10, shift=0.0)
+        b = vector.inked([self.line()], 0.0, 20.0, 0.0, 50.0, (1, 0, 0, 1), (0, 1, 0, 1), (0, 0, 1, 1), steps=10, shift=30.0)
+        self.assertNotEqual([l.path.boundingRect().height() for l in a], [l.path.boundingRect().height() for l in b])
+
+
 class StaggerTests(unittest.TestCase):
     def text(self):
         p = QPainterPath()
@@ -450,7 +472,7 @@ class MoreNodeTests(unittest.TestCase):
     layers = NodeTests.layers
 
     def test_every_new_node_gives_layers(self):
-        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "twist", "bulge", "stagger"):
+        for op in ("appearance", "offset", "outline", "round", "reverse", "mirror", "array", "wave", "noise", "vertices", "movepoints", "simplify", "taper", "gradline", "scatter", "grid", "ripple", "twist", "bulge", "stagger", "inked"):
             eff, node = self.graph(op)
             self.assertTrue(self.layers(eff, node), op)
 

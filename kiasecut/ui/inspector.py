@@ -749,6 +749,7 @@ class Inspector(QWidget):
                     lay.addWidget(self._key_button("text", r[0]))
             form.addRow(tr("框大小 px"), row)
             form.cat = "look"
+            form.addRow(section(tr("填色與外框")))
             row = QWidget()
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
@@ -824,6 +825,7 @@ class Inspector(QWidget):
                 self._inst_menu(col, f"tc:{part}_color")
                 lay.addWidget(col, 1)
                 lay.addWidget(self._key_button("text", part + "_color"))
+                form.addRow(section(tr(N_("文字陰影") if part == "shadow" else N_("文字背景"))))
                 form.addRow(tr(label, "inspector"), row)
                 if part == "bg":                         # 內間隔: all four sides at once, then each (上 | 下, 左 | 右)
                     every = SpinBox()
@@ -869,6 +871,7 @@ class Inspector(QWidget):
                     self._build_params(form, components.of_clip(c))
                 form.cat = "transform"
                 scene = bool(self.scene_check and self.scene_check(c))
+                form.addRow(section(tr("位置與變形")))
                 self._rows(form, "transform", [(r[0], N_("旋轉 Z °")) + r[2:] if scene and r[0] == "rotation" else r for r in PARAMS["transform"]
                                                if r[0] not in project.CORNERS and not r[0].startswith("path_") and not r[0].startswith("shadow_")
                                                and r[0] != "opacity" and (scene or r[0] not in ("z", "rot_x", "rot_y"))],
@@ -877,19 +880,11 @@ class Inspector(QWidget):
                 self._build_anchor_grid(form)
                 self._build_flip(form)
                 if parenting.can_bind(c):
+                    form.addRow(section(tr("父子關係")))
                     self._build_parent(form, c)
                 form.cat = "look"
+                form.addRow(section(tr("混合")))
                 self._rows(form, "transform", [r for r in PARAMS["transform"] if r[0] == "opacity"], ())
-                if scene and mesh3d.can(c):
-                    self._build_solid(form, c)
-                if scene and c["type"] in edit.VISUAL and not c.get("camera") and not c.get("light"):
-                    self._build_shade(form)
-                form.cat = "transform"
-                self._build_path_follow(form, c)
-                form.cat = "look"
-                if c["type"] in ("image", "video", "compound") and not c.get("asset"):
-                    self._build_corners(form)
-                self._build_shadow(form)
                 blend = ComboBox()
                 blend.setPlaceholderText("--")
                 for name, k in ((PASS_THROUGH,) if c["type"] == "group" else ()) + BLEND_NAMES:
@@ -909,6 +904,19 @@ class Inspector(QWidget):
                     live.clicked.connect(lambda v: self._emit_now(self.paramEdited, "clip", "static_live", bool(v)))
                     self.widgets["static_live"] = live
                     form.addRow("", live)
+                if scene and mesh3d.can(c):
+                    self._build_solid(form, c)
+                if scene and c["type"] in edit.VISUAL and not c.get("camera") and not c.get("light"):
+                    self._build_shade(form)
+                form.cat = "transform"
+                form.addRow(section(tr("沿路徑")))
+                self._build_path_follow(form, c)
+                form.cat = "look"
+                if c["type"] in ("image", "video", "compound") and not c.get("asset"):
+                    form.addRow(section(tr("圓角")))
+                    self._build_corners(form)
+                form.addRow(section(tr("陰影")))
+                self._build_shadow(form)
         form.cat = "params"
         if c["type"] in ("group", "compound") and not components.is_component(c.get("compound")):
             self._build_camera(form)
@@ -1058,6 +1066,7 @@ class Inspector(QWidget):
     def _build_align(self, form):
         """Align buttons; with several clips also 平均間距 and the gap."""
         many = len(self.clip_ids) > 1
+        form.addRow(section(tr("對齊")))
         row = QWidget()
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)

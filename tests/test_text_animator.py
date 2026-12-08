@@ -53,6 +53,18 @@ class AnimatorTests(unittest.TestCase):
         edit.set_param(p, cid, "text", "an1_start", 0.0, 0)
 
 
+class PathTests(unittest.TestCase):
+    def test_animators_and_typography_reach_text_on_a_path(self):
+        pts = [[-300, 60], [-100, -60], [100, 60], [300, -60]]
+        for style in ("rotate", "upright", "skew", "bend", "radial"):
+            base = spec(path_pts=pts, path_style=style)
+            plain = textlayout.render(base, 1.0)
+            for extra in (dict(an1_on=True, an1_pos_y=-40.0, an1_rotation=40.0, an1_scale=1.6, an1_end=0.5),
+                          dict(scale_h=1.8), dict(script="super")):
+                moved = textlayout.render(dict(base, **extra), 1.0)
+                self.assertNotEqual(plain.tobytes(), moved.tobytes(), (style, extra))
+
+
 class PresetTests(unittest.TestCase):
     def test_animated_presets_move_and_stills_are_plain_numbers(self):
         from kiasecut import textpresets, textvars

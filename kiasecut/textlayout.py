@@ -646,35 +646,47 @@ def _put(target, tile, x, y):
         target.paste(Image.fromarray(np.maximum(np.asarray(region), np.asarray(tile))), (x0, y0))
 
 
-def _draw_animated(im, glyph_mask, at, ch, f, rgba, st, px, lay, adv):
-    """One letter changed by the animators (textanim.states): drawn on a tile of its own, scaled, turned and blurred about
-    the middle of its line, then put on im (and its shape on the outline's mask)."""
+def _changed(st):
+    """Whether the animators / 字元排版 do something to a letter that has state st."""
+    return bool(st) and bool(st["dx"] or st["dy"] or st["scale"] != 1.0 or st["sx"] != 1.0 or st["sy"] != 1.0 or st["rot"]
+                             or st["alpha"] != 1.0 or st["blur"])
+
+
+def _glyph_tile(mode, ch, f, fill, st, px, lay, adv):
+    """One letter changed by state st (textanim.states): drawn on a tile of its own with the middle of its line at the tile's
+    centre, scaled (字寬 / 字高 too), turned, blurred and faded about it."""
     asc, desc = lay["asc"], lay["desc"]
     sx, sy = st["sx"], st["sy"]
     T = int(math.ceil(2 * (f.size + adv / max(sx, 0.01)))) + 8
     half = (asc - desc) / 2
     adv_t = adv / max(sx, 0.01)                      # (the tile has the letter at its own width: 字寬 stretches it after)
+    tile = Image.new(mode, (T, T), (0, 0, 0, 0) if mode == "RGBA" else 0)
+    ImageDraw.Draw(tile).text((T / 2 - adv_t / 2, T / 2 + half), ch, font=f, fill=fill, anchor="ls")
+    k = max(st["scale"], 0.0)
+    if k != 1.0 or sx != 1.0 or sy != 1.0:
+        tile = tile.resize((max(1, int(round(T * k * sx))), max(1, int(round(T * k * sy)))), Image.BICUBIC)
+    if st["rot"]:
+        tile = tile.rotate(-st["rot"], resample=Image.BICUBIC)
+    if st["blur"] > 0:
+        tile = tile.filter(ImageFilter.GaussianBlur(st["blur"] * px * k))
+    if st["alpha"] != 1.0:
+        a = tile.getchannel("A") if mode == "RGBA" else tile
+        a = a.point(lambda v: int(v * min(max(st["alpha"], 0.0), 1.0)))
+        if mode == "RGBA":
+            tile.putalpha(a)
+        else:
+            tile = a
+    return tile
+
+
+def _draw_animated(im, glyph_mask, at, ch, f, rgba, st, px, lay, adv):
+    """One letter changed by the animators, put on im (and its shape on the outline's mask)."""
+    half = (lay["asc"] - lay["desc"]) / 2
     cx, cy = at[0] + adv / 2 + st["dx"] * px, at[1] - half + st["dy"] * px     # (where the middle of the letter goes)
     for target, fill in ((im, rgba), (glyph_mask, 255)):
-        if target is None:
-            continue
-        tile = Image.new(target.mode, (T, T), (0, 0, 0, 0) if target.mode == "RGBA" else 0)
-        ImageDraw.Draw(tile).text((T / 2 - adv_t / 2, T / 2 + half), ch, font=f, fill=fill, anchor="ls")
-        k = max(st["scale"], 0.0)
-        if k != 1.0 or sx != 1.0 or sy != 1.0:
-            tile = tile.resize((max(1, int(round(T * k * sx))), max(1, int(round(T * k * sy)))), Image.BICUBIC)
-        if st["rot"]:
-            tile = tile.rotate(-st["rot"], resample=Image.BICUBIC)
-        if st["blur"] > 0:
-            tile = tile.filter(ImageFilter.GaussianBlur(st["blur"] * px * max(st["scale"], 0.0)))
-        if st["alpha"] != 1.0:
-            a = tile.getchannel("A") if tile.mode == "RGBA" else tile
-            a = a.point(lambda v: int(v * min(max(st["alpha"], 0.0), 1.0)))
-            if tile.mode == "RGBA":
-                tile.putalpha(a)
-            else:
-                tile = a
-        _put(target, tile, int(round(cx - tile.width / 2)), int(round(cy - tile.height / 2)))
+        if target is not None:
+            tile = _glyph_tile(target.mode, ch, f, fill, st, px, lay, adv)
+            _put(target, tile, int(round(cx - tile.width / 2)), int(round(cy - tile.height / 2)))
 
 
 def _draw_on_path(spec, lay, geo, im, glyph_mask, fill_on, W, H):
@@ -698,23 +710,35 @@ def _draw_on_path(spec, lay, geo, im, glyph_mask, fill_on, W, H):
             if run["range"] and not run["range"][0] - 0.5 <= mid <= run["range"][1] + 0.5:
                 continue
             (x, y), (a, b, c, d) = _path_frame(spec, geo, mid, down)
+            st = lay["gstate"][li][gi] if lay["gstate"] else None
+            Tg = T
+            if _changed(st):                                 # (文字動畫器 / 字元排版: the letter changed on a tile of its own first)
+                Tg = int(em * 2.4 * max(1.0, st["scale"] * max(st["sx"], st["sy"])) + 4 * st["blur"] * lay["px"]
+                         + 2 * max(abs(st["dx"]), abs(st["dy"])) * lay["px"]) + 8
+                Tg += Tg % 2
             if not (-T * 2 < W / 2 + x < W + T * 2 and -T * 2 < H / 2 + y < H + T * 2):
                 continue
             turned = abs(a - d) < 1e-9 and abs(b + c) < 1e-9 and abs(a * a + c * c - 1) < 1e-9
-            out = T if turned else int(T * max(1.0, abs(a) + abs(b), abs(c) + abs(d))) + 2
+            out = Tg if turned else int(Tg * max(1.0, abs(a) + abs(b), abs(c) + abs(d))) + 2
             out += out % 2
             for target, color in ((im, rgba if fill_on else (0, 0, 0, 0)), (glyph_mask, 255)):
                 if target is None:
                     continue
-                tile = Image.new(target.mode, (T, T), 0)
-                ImageDraw.Draw(tile).text((T / 2 - adv / 2, T / 2), ch, font=f, fill=color, anchor="ls")
+                tile = Image.new(target.mode, (Tg, Tg), 0)
+                if _changed(st):
+                    gt = _glyph_tile(target.mode, ch, f, color, st, lay["px"], lay, adv)
+                    half = (lay["asc"] - lay["desc"]) / 2
+                    _put(tile, gt, int(round(Tg / 2 + st["dx"] * lay["px"] - gt.width / 2)),
+                         int(round(Tg / 2 - half + st["dy"] * lay["px"] - gt.height / 2)))
+                else:
+                    ImageDraw.Draw(tile).text((Tg / 2 - adv / 2, Tg / 2), ch, font=f, fill=color, anchor="ls")
                 if turned:
-                    tile = tile.rotate(-math.degrees(math.atan2(c, a)), resample=Image.BICUBIC, center=(T / 2, T / 2))
+                    tile = tile.rotate(-math.degrees(math.atan2(c, a)), resample=Image.BICUBIC, center=(Tg / 2, Tg / 2))
                 else:                                        # (PIL asks where each pixel of the result comes from)
                     det = a * d - b * c
                     ia, ib, ic, id_ = d / det, -b / det, -c / det, a / det
                     tile = tile.transform((out, out), Image.AFFINE,
-                                          (ia, ib, T / 2 - (ia + ib) * out / 2, ic, id_, T / 2 - (ic + id_) * out / 2),
+                                          (ia, ib, Tg / 2 - (ia + ib) * out / 2, ic, id_, Tg / 2 - (ic + id_) * out / 2),
                                           resample=Image.BICUBIC)
                 _put(target, tile, int(round(W / 2 + x - tile.width / 2)), int(round(H / 2 + y - tile.height / 2)))
 
@@ -731,19 +755,27 @@ def _bend_line(spec, lay, geo, li, im, glyph_mask, fill_on, W, H):
         spots = [(gi, s) for gi, s in spots if s + glyphs[gi][4] + em * 0.5 > lo and s - em * 0.5 < hi]
     if not spots or L <= 0:
         return
-    left = min(s for _g, s in spots) - em * 0.5
-    right = max(s + glyphs[gi][4] for gi, s in spots) + em * 0.5
+    room = textanim.pad(spec, em, lay["px"]) if lay["gstate"] else 0          # (room for what the animators move out)
+    left = min(s for _g, s in spots) - em * 0.5 - room
+    right = max(s + glyphs[gi][4] for gi, s in spots) + em * 0.5 + room
     right = min(right, left + L * 8 + em * 4)
-    top = -int(math.ceil(lay["asc"] + em * 0.4))
-    bottom = int(math.ceil(lay["desc"] + em * 0.4))
+    top = -int(math.ceil(lay["asc"] + em * 0.4)) - room
+    bottom = int(math.ceil(lay["desc"] + em * 0.4)) + room
     size = (int(math.ceil(right - left)) + 2, bottom - top)
     strips = [(im, Image.new("RGBA", size, 0))] + ([(glyph_mask, Image.new("L", size, 0))] if glyph_mask else [])
     for target, strip in strips:
         dr = ImageDraw.Draw(strip)
         for gi, s in spots:
             _gx, ch, f, rgba, _adv = glyphs[gi]
-            dr.text((s - left, -top), ch, font=f, fill=255 if target is glyph_mask else rgba if fill_on else (0, 0, 0, 0),
-                    anchor="ls")
+            fill = 255 if target is glyph_mask else rgba if fill_on else (0, 0, 0, 0)
+            st = lay["gstate"][li][gi] if lay["gstate"] else None
+            if _changed(st):
+                half = (lay["asc"] - lay["desc"]) / 2
+                tile = _glyph_tile(strip.mode, ch, f, fill, st, lay["px"], lay, _adv)
+                _put(strip, tile, int(round(s - left + _adv / 2 + st["dx"] * lay["px"] - tile.width / 2)),
+                     int(round(-top - half + st["dy"] * lay["px"] - tile.height / 2)))
+                continue
+            dr.text((s - left, -top), ch, font=f, fill=fill, anchor="ls")
     first, last = (max(left, run["range"][0]), min(right, run["range"][1])) if run["range"] else (left, right)
     if last <= first:
         return
@@ -997,8 +1029,7 @@ def render(spec, scale, canvas_h=1080):
         for gi, (gx, ch, f, rgba, _adv) in enumerate(glyphs):
             at = (ox + gx + gi * spread, top + lay["asc"])
             st = lay["gstate"][li][gi] if lay["gstate"] else None
-            if st and (st["dx"] or st["dy"] or st["scale"] != 1.0 or st["sx"] != 1.0 or st["sy"] != 1.0 or st["rot"]
-                       or st["alpha"] != 1.0 or st["blur"]):
+            if _changed(st):
                 _draw_animated(im, glyph_mask, at, ch, f, rgba if fill_on else (0, 0, 0, 0), st, px, lay, _adv)
                 continue
             dr.text(at, ch, font=f, fill=rgba if fill_on else (0, 0, 0, 0), anchor="ls")

@@ -258,6 +258,48 @@ class GpuMatchesCpu(unittest.TestCase):
         self.assertGreater(int(ortho.sum()), 0.6 * int(persp.sum()))          # (the far depth range of a far-back view still holds it)
         self.assertLess(int(ortho.sum()), 1.6 * int(persp.sum()))
 
+    def test_a_solid_takes_its_effects_and_mask(self):
+        magenta = lambda img: (img[..., 0] > 180) & (img[..., 2] > 180) & (img[..., 1] < 70)
+        green = lambda img: (img[..., 1] > 180) & (img[..., 0] < 70) & (img[..., 2] < 70)     # (magenta inverted)
+        plain = magenta(self.scene_shot(self.solid_text()))
+        inv = self.solid_text()
+        inv["effects"] = [fx.new_effect("builtin:invert", "e1")]
+        got = self.scene_shot(inv)
+        self.assertGreater(int(green(got).sum()), 0.6 * int(plain.sum()))
+        self.assertLess(int(magenta(got).sum()), 0.05 * int(plain.sum()))
+        cut = self.solid_text()
+        cut["mask"] = {"kind": "rectangle", "invert": False, "cx": -0.5, "cy": 0.0, "w": 0.5, "h": 2.0, "rotation": 0.0, "feather": 0.0}
+        half = magenta(self.scene_shot(cut))
+        self.assertGreater(int(half[:, :W // 2].sum()), 0.6 * int(plain[:, :W // 2].sum()))     # (its left half stays ...)
+        self.assertLess(int(half[:, W // 2 + 4:].sum()), 0.1 * int(plain[:, W // 2 + 4:].sum()))   # (... the right is cut)
+
+    def test_a_solid_gets_depth_of_field_and_motion_blur(self):
+        soft = lambda img: int(((img[..., 0] > 40) & (img[..., 0] < 160) & (img[..., 1] < 60)).sum())     # (magenta part way to black)
+        sharp = soft(self.scene_shot(self.solid_text(z=1.5)))
+        v = self.view([self.solid_text(z=1.5)])
+        v["camera"] = {"on": True, "aperture": 4.0}                         # (focus on the target at z = 0: the text is far off it)
+        blurred = soft(pixels(self.gpu.render(v, 0, W, H)))
+        self.assertEqual(self.gpu.errors, [])
+        self.assertGreater(blurred, sharp + 200)
+        moving = self.solid_text(x={"keys": [[0, -0.5, 0, 0, 0, 0], [2 * S, 0.5, 0, 0, 0, 0]]})
+        moving["effects"] = [fx.new_effect("builtin:transform_motion_blur", "mb")]
+        moving["effects"][0]["params"].update(shutter=360.0, samples=8)
+        v = self.view([moving])
+        v["camera"] = {"on": True}
+        smeared = soft(pixels(self.gpu.render(v, 30, W, H)))                # (frame 30: a second in, half way)
+        self.assertEqual(self.gpu.errors, [])
+        self.assertGreater(smeared, soft(pixels(self.gpu.render(dict(v, tracks=self.view([dict(moving, effects=[])])["tracks"]), 30, W, H))) + 100)
+
+    def test_a_blurred_solid_is_still_cut_by_a_plane(self):
+        magenta = lambda img: (img[..., 0] > 120) & (img[..., 2] > 120) & (img[..., 1] < 90)
+        wall = self.bg(transform=dict(tf(scale=1.4), rot_y=50))
+        mb = self.solid_text()
+        mb["effects"] = [fx.new_effect("builtin:transform_motion_blur", "mb")]           # (nothing moves: drawn the same each time)
+        alone = magenta(self.scene_shot(mb))
+        got = magenta(self.scene_shot(wall, mb))
+        self.assertLess(int(got[:, :W // 2 - 4].sum()), 0.15 * alone[:, :W // 2 - 4].sum())     # (behind the picture: hidden)
+        self.assertGreater(int(got[:, W // 2 + 4:].sum()), 0.8 * alone[:, W // 2 + 4:].sum())   # (in front of it: drawn)
+
     def test_a_plane_cuts_through_a_solid_by_the_pixel_whatever_their_order(self):
         magenta = lambda img: (img[..., 0] > 180) & (img[..., 2] > 180) & (img[..., 1] < 70)
         alone = magenta(self.scene_shot(self.solid_text()))

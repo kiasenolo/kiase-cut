@@ -724,22 +724,28 @@ class GLRenderer(render.Renderer):
                     c = propexpr.at(c, t_us - c["start_us"], self.names)
                     t = project.stepped(c, t_us - c["start_us"])
                     items.append((1e9 if c["type"] == "filter" else -camera.depth(cam, c.get("transform") or {}, t, W, H, t_us), len(items), c, i, t, None))
-        solids = []                                          # [(depth, Part, its corners in the camera's axes)]
+        solids = []                                          # [(depth, Part, its corners in the camera's axes, its own pass or None)]
+        flat_solids = set()                                  # (item numbers of the solids with effects or a mask: drawn as one layer each, by depth)
         for it in [it for it in items if mesh3d.on(it[2])]:
+            c, t = it[2], it[4]
+            if project.visual_effects(c, True) or self.clip_mask(c, t):
+                flat_solids.add(it[1])                       # (stays in items: put in the picture with the planes, far to near)
+                continue
             items.remove(it)
             try:
-                part = self.solid_part(it[2], it[4], W, H, fps)
+                part = self.solid_part(c, t, W, H, fps)
             except Exception as exc:
-                self.errors.append(f"{it[2].get('name') or it[2]['type']}: {exc}")
+                self.errors.append(f"{c.get('name') or c['type']}: {exc}")
                 continue
             if part is not None:
-                solids.append((-it[0], part, part.corners(cam, W, H, t_us)))
+                own = {"c": c, "times": project.shutter_times(c, t_us, fps), "dof": self.solid_dof(cam, c, t, W, H, t_us)}
+                solids.append((-it[0], part, part.corners(cam, W, H, t_us), own if own["times"] or own["dof"] >= 0.25 else None))
         rig = self.level_lights(tracks, W, H, fps, t_us)
         maps, held = None, {}                                # 投射陰影: the maps, and the layers of the planes drawn already for them
         if rig and rig["shadows"]:
-            maps = self.shadow_maps(rig, cam, items, solids, base, tgt, W, H, fps, t_us, ppu, held)
+            maps = self.shadow_maps(rig, cam, [it for it in items if it[1] not in flat_solids], solids, base, tgt, W, H, fps, t_us, ppu, held)
         planes = {-it[0] for it in items if it[2]["type"] != "filter" and not project.has_particles(it[2])}
-        for d, _part, corners in solids:                     # (a solid's own stretch of depth cuts a system's into more)
+        for d, _part, corners, _own in solids:                     # (a solid's own stretch of depth cuts a system's into more)
             planes |= {float(corners[:, 2].min()) / (H / 2.0), d, float(corners[:, 2].max()) / (H / 2.0)}
         planes = sorted(planes)
         if planes and len(planes) <= MAX_SLICES - 1:           # (particles between planes: the system is drawn again for each stretch of depth between them, in its place in the order)
@@ -757,8 +763,9 @@ class GLRenderer(render.Renderer):
         # the solids that are simply drawn over what is behind them share one pass (they cut through each other); the others, far first,
         # each have their own
         solids.sort(key=lambda sd: -sd[0])
-        solid_groups = [[sd for sd in solids if sd[1].opacity >= 0.999 and sd[1].blend == 0]]
-        solid_groups += [[sd] for sd in solids if not (sd[1].opacity >= 0.999 and sd[1].blend == 0)]
+        simple = lambda sd: sd[1].opacity >= 0.999 and sd[1].blend == 0 and sd[3] is None
+        solid_groups = [[sd for sd in solids if simple(sd)]]
+        solid_groups += [[sd] for sd in solids if not simple(sd)]      # (faded, blended, blurred: a pass of its own)
         surfaces = []                                        # of the planes drawn so far, in the order they were
 
         def solid_pass(ahead):
@@ -767,7 +774,7 @@ class GLRenderer(render.Renderer):
             for group in solid_groups:
                 parts = [sd[1] for sd in group if mesh3d.needed(sd[2], all_, len(surfaces))]
                 if parts:
-                    self.gl_solids(tgt, base, cam, parts, W, H, t_us, all_, len(surfaces), rig, maps)
+                    self.gl_solids(tgt, base, cam, parts, W, H, t_us, all_, len(surfaces), rig, maps, own=group[0][3], fps=fps, ppu=ppu)
         finished = False
         for _d, _n, c, i, t, zr in sorted(items, key=lambda it: it[:2]):
             try:
@@ -779,6 +786,13 @@ class GLRenderer(render.Renderer):
                     continue
                 q, d = camera.plane(cam, c.get("transform") or {}, t, W, H, t_us)
                 if d <= camera.NEAR:
+                    continue
+                if _n in flat_solids:                        # (a solid with effects or a mask: one layer at its depth)
+                    if solids:
+                        here = (0.0, 0.0, 1.0, max(0.0, -_d * H / 2.0))
+                        solid_pass(here)
+                        surfaces.append(here)
+                    self.gl_flat_solid(tgt, base, cam, c, t, q, W, H, fps, t_us, ppu, rig, maps)
                     continue
                 if solids:
                     if zr:                                   # (a stretch of a particle system's depth: as a plane facing the camera in its middle)
@@ -962,16 +976,110 @@ class GLRenderer(render.Renderer):
             return None
         return self.still_texture(pic), pic.width() / max(pic.height(), 1)
 
-    def gl_solids(self, tgt, base, cam, parts, W, H, t_us, surfaces, current, rig=None, maps=None):
-        """One pass of mesh3d.Drawer.draw over parts, put on tgt (parts sharing a pass are put on it as the first is)."""
+    def gl_solids(self, tgt, base, cam, parts, W, H, t_us, surfaces, current, rig=None, maps=None, own=None, fps=30.0, ppu=1.0):
+        """One pass of mesh3d.Drawer.draw over parts, put on tgt (parts sharing a pass are put on it as the first is). own: a solid that
+        has a pass of its own for its 動態模糊 (drawn at each of own["times"] and averaged) or 景深 (the pass blurred by own["dof"] px) -
+        still cut by the planes as the others are."""
         gl = self.gl
         if gl.solids is None:
             gl.solids = mesh3d.Drawer(gl.mgl, gl.ctx)
-        lay = gl.layer(tgt.w, tgt.h)
-        try:
+        if own is None:
+            lay = gl.layer(tgt.w, tgt.h)
             gl.solids.draw(lay.fbo, lay.w, lay.h, parts, cam, W, H, base, t_us, surfaces, current, rig, maps)
+        else:
+            lay = self.solid_layer(tgt, base, cam, own["c"], parts[0], own["times"], W, H, fps, t_us, surfaces, current, rig, maps)
+        try:
+            if own is not None and own["dof"] >= 0.25:
+                lay = self._swap(lay, self.gl_effects([self.dof_effect(own["dof"])], lay, 0, own["c"]["duration_us"], fps, base, (W, H), ppu))
             gl.draw_layer(tgt, lay, opacity=parts[0].opacity, blend=parts[0].blend)
         finally:
+            gl.release(lay)
+
+    def _swap(self, lay, out):
+        """out (what effects made of lay) in place of lay, which is given back when it is not out."""
+        if out is not lay:
+            self.gl.release(lay)
+        return out
+
+    @staticmethod
+    def dof_effect(r):
+        e = fx.new_effect("builtin:blur", "~dof")
+        e["params"].update(radius=r, link_xy=True)
+        return e
+
+    @staticmethod
+    def solid_dof(cam, c, t, W, H, tc):
+        """景深 of a solid: the blur radius (picture px) its distance from the focus gives it - as camera.blur's, on the picture itself."""
+        tf = c.get("transform") or {}
+        d = camera.depth(cam, tf, t, W, H, tc)
+        if d <= camera.NEAR:
+            return 0.0
+        f = camera._pose(cam, tc, W, H)[0]
+        return camera.blur(cam, tf, t, W, H, tc) * (f / (H / 2.0) / d)
+
+    def solid_layer(self, tgt, base, cam, c, part, times, W, H, fps, t_us, surfaces=(), current=0, rig=None, maps=None):
+        """A layer the size of tgt with solid c drawn on it (part: as it is now), cut by surfaces as mesh3d.Drawer.draw does; with times
+        (動態模糊) drawn as it is at each and averaged in 16-bit floats."""
+        gl = self.gl
+        if gl.solids is None:
+            gl.solids = mesh3d.Drawer(gl.mgl, gl.ctx)
+        if not times:
+            lay = gl.layer(tgt.w, tgt.h)
+            gl.solids.draw(lay.fbo, lay.w, lay.h, [part], cam, W, H, base, t_us, surfaces, current, rig, maps)
+            return lay
+        acc = gl.layer(tgt.w, tgt.h, dtype="f2")
+        one = gl.layer(tgt.w, tgt.h)
+        try:
+            for u in times:
+                at = propexpr.at(c, u - c["start_us"], self.names)
+                got = self.solid_part(at, project.stepped(at, u - c["start_us"]), W, H, fps)
+                if got is None:
+                    continue
+                one.fbo.clear(0.0, 0.0, 0.0, 0.0)
+                gl.solids.draw(one.fbo, one.w, one.h, [got], cam, W, H, base, t_us, surfaces, current, rig, maps)
+                gl.draw_layer(acc, one, 1.0 / len(times), add=True)
+        finally:
+            gl.release(one)
+        return acc
+
+    def gl_flat_solid(self, tgt, base, cam, c, t, q, W, H, fps, t_us, ppu, rig=None, maps=None):
+        """A solid with effects or a mask: drawn whole on a layer of its own (averaged over its shutter for 動態模糊), its effects (and the
+        景深 blur last) worked on that picture, and put on tgt through its mask - as one layer at its depth, not cut by the planes by the pixel.
+        Its effects and mask see the clip as the plane through its middle puts it (q: camera.plane's), straightened out round its middle."""
+        gl = self.gl
+        part = self.solid_part(c, t, W, H, fps)
+        if part is None:
+            return
+        tf = c.get("transform") or {}
+        sx = curves.value(tf.get("scale", 1.0), t)
+        sy = curves.value(tf.get("scale_y", tf.get("scale", 1.0)), t)
+        m = QTransform().scale(sx * (-1 if tf.get("flip_h") else 1), sy * (-1 if tf.get("flip_v") else 1)) \
+            * QTransform().translate(W / 2.0, H / 2.0) * q
+        o, ax, ay = m.map(QPointF(0, 0)), m.map(QPointF(1, 0)), m.map(QPointF(0, 1))
+        world = QTransform(ax.x() - o.x(), ax.y() - o.y(), ay.x() - o.x(), ay.y() - o.y(), o.x(), o.y()) * base
+        inv, ok = world.inverted()
+        if not ok:
+            return
+        if c["type"] == "text":
+            disp = textlayout.frame_size(textvars.spec_at(c["text"], t, TEXT_FIELDS, fps), H)
+        else:
+            disp = project.picture_size(c, W, H, t=t)
+        effects = project.visual_effects(c, True)
+        r = self.solid_dof(cam, c, t, W, H, t_us)
+        if r >= 0.25:
+            effects = effects + [self.dof_effect(r)]
+        lay = self.solid_layer(tgt, base, cam, c, part, project.shutter_times(c, t_us, fps), W, H, fps, t_us, rig=rig, maps=maps)
+        mask = self.clip_mask(c, t)
+        matte = self.gl_matte(mask, t, disp, world, fps)
+        try:
+            if effects:
+                lay = self._swap(lay, self.gl_effects(effects, lay, t, c["duration_us"], fps, world, disp, ppu, start=c["start_us"]))
+            gl.matte = matte and matte[0].tex
+            gl.draw_layer(tgt, lay, part.opacity, mask, t, disp, inv, part.blend)
+        finally:
+            gl.matte = None
+            if matte and matte[1]:
+                gl.release(matte[0])
             gl.release(lay)
 
     def gl_blurred(self, tgt, base, c, times, W, H, fps, ppu):

@@ -603,6 +603,7 @@ TEXTS = {
     "這一項": "Element",
     "這一項的結果": "Element result",
     "份數（沒接形狀時）": "Copies (when no shape is linked)",
+    "每個點": "Each point",
     "迴圈次數": "Loop round",
     "長度 px": "Length px",
     "寬度 px": "Width px",

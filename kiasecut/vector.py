@@ -1852,3 +1852,22 @@ def render(layers, w, h, k=1.0):
                 p.restore()
     p.end()
     return img
+
+
+def point_pieces(layers):
+    """The points the layers know (沿路徑取點, 網格取點...), one piece each: the dot drawn there (its own subpath when the layer has one
+    per point, else a small circle), with that one point (x, y, direction, along) so 放實例到點上 inside a 逐項區域 puts it there."""
+    out = []
+    for lay in layers:
+        pts = lay.points or []
+        if not pts:
+            continue
+        subs = _subpaths(lay.path)
+        for i, pt in enumerate(pts):
+            if len(subs) == len(pts):
+                path = subs[i]
+            else:
+                path = QPainterPath()
+                path.addEllipse(QPointF(pt[0], pt[1]), 3.0, 3.0)
+            out.append(Layer(path, lay.fill, lay.stroke, lay.width, lay.join, lay.align, lay.dash, [tuple(pt)], lay.anchor))
+    return out

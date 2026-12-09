@@ -327,6 +327,7 @@ DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形�
 ROTATE_ABOUT = ("自己的中心", "畫面中心", "錨點")          # (錨點: the anchor of the object the outlines came from)
 MEASURE_WHATS = ("長度", "面積", "寬", "高", "中心 X", "中心 Y", "點數", "輪廓數", "起點 X", "起點 Y", "終點 X", "終點 Y")
 SPLITS = ("照原本的各個輪廓", "每個字／形狀", "每個詞", "每一行")      # (逐項動起來's choices: vector.SPLITS the same)
+EACH_SPLITS = ("自動", "每個點") + SPLITS          # (逐項區域's: 自動 is 每個點 when what comes in has points (取點 nodes), else 每個字／形狀)
 KEEP_JOIN = "照原本的"
 JOINS = ("尖角", "圓角", "斜角")
 MIRROR_AXES = ("左右", "上下", "上下左右")
@@ -470,7 +471,7 @@ def vecop_def(node):
                   "iterate": _iterate_params(),
                   "loop_in": [fx.Param("count", "int", 5, 0, 200, "次數")],
                   "loop_out": [fx.Param("keep", "bool", False, label="每一次都留著")],
-                  "each_in": [fx.Param("split", "menu", SPLITS[1], label="拆成", items=list(SPLITS)),
+                  "each_in": [fx.Param("split", "menu", EACH_SPLITS[0], label="拆成", items=list(EACH_SPLITS)),
                               fx.Param("count", "int", 0, 0, 1000, "份數（沒接形狀時）")],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],

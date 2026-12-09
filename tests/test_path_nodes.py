@@ -720,6 +720,32 @@ class MoreNodeTests(unittest.TestCase):
         out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
         self.assertEqual(sorted(self.angle_of(l) for l in out), [0, 1, 2])          # (piece 0 turned 0, piece 1 turned 1...)
 
+    def test_for_each_zone_goes_through_every_point(self):
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.GRAPH)
+        add = lambda node: edit.add_graph_node(p, "c1", eff["id"], node)
+        vec = lambda op: add({"type": "source", "kind": "vector", "op": op})
+        line, pts, inst = vec("line"), vec("points"), vec("instance")
+        sq = add({"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
+        eff["sources"][sq].update(cx=0.0, cy=0.0, w=0.01, h=0.01)
+        start = vec("each_in")
+        end = eff["graph"]["nodes"][start]["pair"]
+        eff["params"][ng.param_key(pts, "count")] = 5
+        eff["params"][ng.param_key(inst, "follow")] = False
+        link = lambda a, b, s, o=None: edit.connect_graph(p, "c1", eff["id"], a, b, s, o)
+        link(line, pts, "v1"), link(pts, start, "v1"), link(start, inst, "v1"), link(sq, inst, "v2"), link(inst, end, "v1")
+        link(start, inst, ng.PARAM + "rotate", "index")
+        self.assertEqual(eff["params"][ng.param_key(start, "split")], "自動")
+        r = render.Renderer()
+        marks = [pt for lay in r.vector_layers(eff, eff["graph"], pts, 0, (1920, 1080), 30) for pt in lay.points]
+        out = r.vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        self.assertEqual(len(out), 5)                                   # (one square per point: each round saw one point)
+        for lay, (x, y, _d, _f) in zip(out, marks):
+            c = lay.path.boundingRect().center()
+            self.assertAlmostEqual(c.x(), x, delta=0.5)
+            self.assertAlmostEqual(c.y(), y, delta=0.5)
+        self.assertEqual([self.angle_of(l) for l in out], [0, 1, 2, 3, 4])   # (第幾項 0, 1, 2... turned the square that many degrees)
+
     def test_random_value_in_a_for_each_zone_differs_per_piece(self):
         eff, start, end, (mv,), p = self.each(mid=("move",))
         eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]

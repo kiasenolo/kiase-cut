@@ -530,13 +530,13 @@ class GraphView(QGraphicsView):
         """The grid the nodes snap to: fine lines every GRID, stronger every five, fading out as the view zooms away."""
         super().drawBackground(painter, rect)
         self._draw_grid(painter, rect)
-        self._draw_zones(painter)
         size = self.backdrop_size()                      # (the picture over the grid, opaque, the nodes over it)
         if size is not None:
             z = max(self.transform().m11(), 1e-6)
             center = self.mapToScene(self.viewport().rect().center()) + self.backdrop_offset / z
             painter.drawImage(QRectF(center.x() - size.width() / 2 / z, center.y() - size.height() / 2 / z,
                                      size.width() / z, size.height() / z), self.backdrop)
+        self._draw_zones(painter)                        # (over the preview picture, under the nodes)
 
     def drawForeground(self, painter, rect):
         """The handles of the selected node (編輯控制點) over the preview picture behind the nodes."""

@@ -912,13 +912,6 @@ class Inspector(QWidget):
                 blend.activated.connect(lambda i: self._emit_now(self.paramEdited, "clip", "blend", blend.itemData(i)))
                 self.widgets["blend"] = blend
                 form.addRow(tr("混合模式"), self._with_key(blend, "clip", "blend"))
-                if project.is_static(c):
-                    live = QCheckBox(tr("讀取時間（動畫）"))
-                    live.setToolTip(tr("靜態片段平常只畫第一幀，像圖片一樣：裡面讀取時間的效果（雜訊、閃爍……）不會動。\n"
-                                    "開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），那些效果就會動起來。"))
-                    live.clicked.connect(lambda v: self._emit_now(self.paramEdited, "clip", "static_live", bool(v)))
-                    self.widgets["static_live"] = live
-                    form.addRow("", live)
                 if scene and mesh3d.can(c):
                     self._build_solid(form, c)
                 if scene and c["type"] in edit.VISUAL and not c.get("camera") and not c.get("light"):
@@ -953,8 +946,17 @@ class Inspector(QWidget):
             form.addRow(tr("畫布"), canvas)
         if c["type"] == "group":
             self._build_group(form, c)
+        if self.through_row or project.is_static(c):
+            form.addRow(section(tr("複合片段")))
         if self.through_row:
             self._build_through(form)
+        if project.is_static(c):
+            live = QCheckBox(tr("讀取時間（動畫）"))
+            live.setToolTip(tr("靜態片段平常只畫第一幀，像圖片一樣：裡面讀取時間的效果（雜訊、閃爍……）不會動。\n"
+                            "開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），那些效果就會動起來。"))
+            live.clicked.connect(lambda v: self._emit_now(self.paramEdited, "clip", "static_live", bool(v)))
+            self.widgets["static_live"] = live
+            form.addRow("", live)
         form.cat = "time"
         if c.get("timed", c["type"] in edit.TIMED and not project.is_static(c)):
             self._build_time(form)
@@ -1126,8 +1128,7 @@ class Inspector(QWidget):
         self._group_form = form
 
     def _build_through(self, form):
-        """效果穿透 (compound clips with clips inside that work on what is under them)."""
-        form.addRow(section(tr("複合片段")))
+        """效果穿透 (compound clips with clips inside that work on what is under them), under the 複合片段 section."""
         on = QCheckBox(tr("背景效果套用到片段下面"))
         on.setToolTip(tr("片段裡「套用至背景」的物件和效果片段，也作用在這個複合片段下面的畫面"
                       "（在片段的範圍內）；關掉時只作用在片段裡面的東西"))

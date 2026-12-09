@@ -74,6 +74,12 @@ class Categories(unittest.TestCase):
                          ("parent", "transform"), ("easing", "foot")):
             self.assertEqual(v.cat_form.category_of(v.widgets[key]), cat, key)
 
+    def test_still_clip_read_time_is_under_params(self):
+        still = copy.deepcopy(clips()["image"])
+        still.update(id="k1", type="compound", compound={"static": True, "tracks": []})
+        ins = build(still)
+        self.assertEqual(ins.cat_form.category_of(ins.widgets["static_live"]), "params")
+
     def test_switching_shows_one_page(self):
         ins = build(clips()["video"])
         first = ins.cats[0]

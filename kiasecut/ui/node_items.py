@@ -382,6 +382,8 @@ class NodeItem(QGraphicsItem):
             return type_color(fx.for_node(self.node).socket_type("out", out))
         if ng.is_number_node(self.node):
             return SOCKET_COLORS["float"]
+        if ng.number_output(self.node, out):                           # (a path zone input's 第幾次)
+            return SOCKET_COLORS["int"]
         if ng.is_asset(self.node) or ng.is_text(self.node) or ng.is_vecop(self.node) or (t == ng.SOURCE and self.node.get("kind") == "image"):
             return SOCKET_COLORS["outline"]
         return SOCKET_COLORS["image"]

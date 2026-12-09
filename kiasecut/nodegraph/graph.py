@@ -369,6 +369,16 @@ def is_number_node(node):
     return node.get("type") == LFO or (is_vecop(node) and node.get("op") in NUMBER_OPS)
 
 
+def number_output(node, out=""):
+    """Whether output `out` of node gives a whole number / number, not a picture or outline: a number node's, a path zone input's
+    第幾次 (and an old one's), a loop / index node's 第幾次 / 索引 / 總數."""
+    if is_number_node(node):
+        return True
+    if is_vecop(node) and node.get("op") in ZONE_OUTPUTS:
+        return out in ("index", "total")
+    return node.get("type") == FILTER and node.get("ref") in ("builtin:nodes/loop_input", "builtin:nodes/index") and out in ("index", "total")
+
+
 def is_measure(node):
     """Whether node is a 路徑量測: a vector node that gives a number (of the outlines linked into it), not an outline."""
     return is_vecop(node) and node.get("op") == "measure"
@@ -1571,7 +1581,7 @@ def output_shape(graph, nid, out=""):
     if node is None:
         return "field"
     t = node["type"]
-    if t in WORDS or t in (PARAMS, SOUND_SOURCE, SOUND_LEVEL) or is_number_node(node):
+    if t in WORDS or t in (PARAMS, SOUND_SOURCE, SOUND_LEVEL) or number_output(node, out):
         return "single"
     if t == FILTER and node.get("ref", "").rpartition("/")[2] in SINGLE_NODES and node.get("ref", "").startswith("builtin:nodes/"):
         return "single"
@@ -1694,7 +1704,7 @@ def connect(graph, src, dst, socket, out=None):
     else:
         if out not in [o for o, _ in outputs(nodes[src])]:
             out = outputs(nodes[src])[0][0]
-        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not (gives_vector(nodes[through_reroutes(graph, src)]) or is_path_graph(graph) and nodes[through_reroutes(graph, src)]["type"] == INPUT):
+        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and (number_output(nodes[src], out) or not (gives_vector(nodes[through_reroutes(graph, src)]) or is_path_graph(graph) and nodes[through_reroutes(graph, src)]["type"] == INPUT)):
             raise GraphError(tr("矢量節點只能接形狀、文字、圖片、影片、複合片段、軌道或別的矢量節點"))
         if is_curve_constant(nodes[src]):                 # (a curve goes into a curve socket and nowhere else)
             if p is None or p.type != "curve":

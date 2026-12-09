@@ -773,6 +773,16 @@ class MoreNodeTests(unittest.TestCase):
         got = [self.angle_of(l) for l in out]
         self.assertEqual(got, [round(90.0 * ng.random_float(0, k)) % 360 for k in range(5)])
 
+    def test_the_iteration_is_a_whole_number_not_an_outline(self):
+        eff, pts, inst, end, p = self.walk()
+        g = eff["graph"]
+        start = g["nodes"][end]["pair"]
+        self.assertEqual(ng.output_shape(g, start, "index"), "single")      # (a circle, as a number)
+        self.assertEqual(ng.output_shape(g, start, "prev"), "field")
+        self.assertTrue(ng.number_output(g["nodes"][start], "index"))
+        with self.assertRaises(edit.EditError):                             # (no outline comes out of it)
+            edit.connect_graph(p, "c1", eff["id"], start, inst, "v2", "index")
+
     def test_pick_point_and_point_count(self):
         eff, pts, inst, end, p = self.walk()
         g, r = eff["graph"], render.Renderer()

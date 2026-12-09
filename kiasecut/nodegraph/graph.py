@@ -1554,7 +1554,7 @@ def socket_kind(graph, nid, socket):
 
 
 # -- the shape of a socket (Blender's): a circle holds one value (0-D), a diamond a value for every pixel (a field) -------------
-SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector", "menu", "curve", "random_value")      # builtin:nodes/<these> give one value
+SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector", "menu", "curve", "random_value", "index")      # builtin:nodes/<these> give one value
 
 
 def is_constant(node):

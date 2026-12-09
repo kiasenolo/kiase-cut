@@ -746,6 +746,16 @@ class MoreNodeTests(unittest.TestCase):
             self.assertAlmostEqual(c.y(), y, delta=0.5)
         self.assertEqual([self.angle_of(l) for l in out], [0, 1, 2, 3, 4])   # (第幾項 0, 1, 2... turned the square that many degrees)
 
+    def test_an_index_node_gives_the_innermost_zone_index(self):
+        eff, start, end, (rot,), p = self.each()
+        eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]
+        idx = edit.add_graph_node(p, "c1", eff["id"], {"type": ng.FILTER, "ref": ng.INDEX})
+        edit.connect_graph(p, "c1", eff["id"], idx, rot, ng.PARAM + "angle", "index")
+        r = render.Renderer()
+        out = r.vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        self.assertEqual(sorted(self.angle_of(l) for l in out), [0, 1, 2])
+        self.assertEqual(r.number_of(eff, eff["graph"], idx, 0, (1920, 1080), 30, "index"), 0.0)     # (outside a zone: 0)
+
     def test_random_value_in_a_for_each_zone_differs_per_piece(self):
         eff, start, end, (mv,), p = self.each(mid=("move",))
         eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]

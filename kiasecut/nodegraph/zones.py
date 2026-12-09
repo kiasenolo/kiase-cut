@@ -18,6 +18,7 @@ from .graph import _MISSING
 REPEAT_IN, REPEAT_OUT = "builtin:nodes/repeat_input", "builtin:nodes/repeat_output"
 EACH_IN, EACH_OUT = "builtin:nodes/each_input", "builtin:nodes/each_output"
 RANDOM = "builtin:nodes/random_value"
+INDEX = "builtin:nodes/index"                                        # (Blender's Index: the innermost zone's index, wherever it is in the zone)
 STACK = "builtin:_zone_stack"
 PAIRS = {REPEAT_IN: REPEAT_OUT, EACH_IN: EACH_OUT}                   # picture zones: input ref -> output ref
 PATH_PAIRS = {"loop_in": "loop_out", "each_in": "each_out"}          # path zones: input op -> output op
@@ -137,13 +138,18 @@ def body(graph, zin, zout, into=None):
         return seen
     up_out = walk([l["from"] for l in into.get(zout, ())], lambda n: [l["from"] for l in into.get(n, ())])
     up_in = walk([zin], lambda n: [l["from"] for l in into.get(n, ())])
-    seeds = [zin] + [n for n in up_out - up_in if is_random(nodes[n]) and not any(l["socket"] == PARAM + "id" for l in into.get(n, ()))]
+    seeds = [zin] + [n for n in up_out - up_in if is_index(nodes[n]) or
+                     is_random(nodes[n]) and not any(l["socket"] == PARAM + "id" for l in into.get(n, ()))]
     down = walk(seeds, lambda n: [] if n == zout else outof.get(n, ()))
     return (down & up_out) - up_in - {zin, zout}
 
 
 def is_random(node):
     return node.get("type") == FILTER and node.get("ref") == RANDOM
+
+
+def is_index(node):
+    return node.get("type") == FILTER and node.get("ref") == INDEX
 
 
 def count_of(graph, params, nid, t, bound, default):
@@ -266,6 +272,12 @@ def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned):
                 else:
                     old = int(curves.value(params.get(salt_key, 0), t) or 0)
                     _set(params, given, salt_key, (old * 31 + k + 1) % 2147483647)
+                zoned.add(c)
+            elif is_index(nodes[c]) and m not in zoned:                  # (the innermost zone it is in says its index)
+                _set(params, given, param_key(c, "at"), k)
+                _set(params, given, param_key(c, "count"), n)
+                zoned.add(c)
+            elif is_index(nodes[c]):
                 zoned.add(c)
         for name, v in list(bound.items()):
             if name[0] in cp:

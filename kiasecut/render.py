@@ -373,6 +373,9 @@ class Renderer:
         if out in ("index", "total") and node.get("op") in ("loop_in", "each_in") and nodegraph.is_vecop(node):   # (a zone's 第幾次 / 第幾項)
             at = self.loop_at.get(nid)
             return float(at[0 if out == "index" else 1]) if at else 0.0
+        if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.INDEX:       # (索引: the innermost zone's, 0 outside one)
+            at = list(self.loop_at.values())[-1] if self.loop_at else (0, 0)
+            return float(at[1] if out == "total" else at[0])
         if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.RANDOM:      # (隨機值: in a zone, its ID is the index)
             d = fx.for_node(node)
             vals = {q.name: curves.value(nodegraph.bound_value(e["params"], bound, nid, q.name, q.default), t) for q in d.params}

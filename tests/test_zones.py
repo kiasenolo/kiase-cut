@@ -129,6 +129,18 @@ class RunTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertAlmostEqual(out[4, 4, 0] / 255, 0.5, delta=0.01)          # (0 + 0.05 + 0.1 + 0.15 + 0.2)
 
+    def test_an_index_node_anywhere_in_the_zone_says_the_copy(self):
+        g, a, b = zone("each")
+        idx = ng.add_node(g, {"type": ng.FILTER, "ref": zones.INDEX})      # (linked to nothing of the zone's input)
+        m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        g["links"] = [l for l in g["links"] if l["to"] != b]
+        g["links"] += [{"from": idx, "out": "index", "to": m, "socket": "src"}, {"from": m, "to": b, "socket": "src"}]
+        self.assertEqual(zones.body(g, a, b), {idx, m})
+        params = {**ng.default_params(g), a + ".count": 5, m + ".op": "相乘", m + ".value": 0.05, b + ".blend": "相加"}
+        out, errors = run(g, params)
+        self.assertEqual(errors, [])
+        self.assertAlmostEqual(out[4, 4, 0] / 255, 0.5, delta=0.01)          # (0 + 0.05 + 0.1 + 0.15 + 0.2, as from 第幾份)
+
     def test_zero_rounds_give_the_start(self):
         g, a, b = zone("repeat")
         params = {**ng.default_params(g), a + ".count": 0}

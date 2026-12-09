@@ -6,6 +6,7 @@
 // @param dispersion float 0 0 1 "色散"
 // @param jitter bool false "抖動取樣"
 // @param fit bool false "填滿畫面"
+// @param mirror bool false "延伸邊界"
 // @param range float 1 0.01 4 "範圍"
 // @param center vec2 0.5,0.5 0 1 "中心"
 
@@ -28,11 +29,13 @@ vec3 lin_to_srgb(vec3 c) { c = limit8(c); return mix(c * 12.92, 1.055 * pow(max(
 // linear, premultiplied, bilinear in linear light as Blender samples (the card would blend the sRGB values);
 // nothing outside the picture (Blender leaves it empty: the edge texels blend with nothing)
 vec4 texel(ivec2 i, ivec2 n) {
+    if (mirror) i = clamp(i, ivec2(0), n - 1);                      // (延伸邊界: the edge texels go on, see lin())
     if (i.x < 0 || i.y < 0 || i.x >= n.x || i.y >= n.y) return vec4(0.0);
     vec4 c = unpremultiply(texelFetch(source, i, 0));
     return vec4(srgb_to_lin(c.rgb) * c.a, c.a);
 }
 vec4 lin(vec2 p) {
+    if (mirror) p = 1.0 - abs(1.0 - mod(p, 2.0));                   // 延伸邊界: what is past the edge is the picture turned over it
     ivec2 n = textureSize(source, 0);
     vec2 t = p * vec2(n) - 0.5;
     ivec2 i = ivec2(floor(t));

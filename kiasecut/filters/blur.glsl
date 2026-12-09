@@ -8,6 +8,7 @@
 // @param link_xy bool true "XY 相同"
 // @param kind menu 高斯 "平坦|帳篷|二次|三次|高斯|快速高斯|Catrom|Mitch" "類型"
 // @param extend bool false "延伸邊界"
+// @param mirror bool false "鏡像邊界"
 // @param separable bool true "分離"
 // @param linear_light bool false "線性光"
 // @param full bool false "計算全圖"
@@ -66,7 +67,8 @@ vec3 to_enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 
 
 // (premultiplied) the picture at uv: nothing outside it when the bounds are extended
 vec4 tap(vec2 uv) {
-    if (extend && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) return vec4(0.0);
+    if (extend && !mirror && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) return vec4(0.0);
+    if (mirror) uv = 1.0 - abs(1.0 - mod(uv, 2.0));              // 鏡像邊界: past the edge is the picture turned over it
     vec4 c = src(uv);
     if (linear_light && c.a > 0.0) c.rgb = to_lin(c.rgb / c.a) * c.a;
     return c;

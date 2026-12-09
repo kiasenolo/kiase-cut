@@ -44,6 +44,7 @@ SPECS = {
     "builtin:spin_blur": [point("center"), angle("angle", "center", reach=0.3)],
     "builtin:lens_flare": [point("position")],
     "builtin:blender_glare": [dict(point("sun_position", up=True), when=("type", "Sun Beams"))],
+    "builtin:blender_lens_distortion": [{"kind": "lens", "param": "center", "label": ""}],
     "builtin:push_in": [point("from", label="起"), point("to", label="終")],
     "builtin:translate": [offset("offset")],
     "builtin:nodes/split": [point("position", up=True)],
@@ -348,7 +349,9 @@ def handles(e, t, bw, bh):
         if p is None or v is None:
             continue
         kind = item["kind"]
-        if kind == "point":
+        if kind == "lens":
+            out += lens_handles(e, d, t, bw, bh, v, p)
+        elif kind == "point":
             uv = _vec(v)
             if uv:
                 out.append({"kind": "point", "item": item, "param": item["param"], "label": item.get("label", ""),
@@ -374,6 +377,39 @@ def handles(e, t, bw, bh):
             out.append({"kind": "angle", "item": item, "param": item["param"], "centre": (cx, cy), "reach": reach * bh,
                         "local": (cx + math.cos(phi) * reach * bh, cy + math.sin(phi) * reach * bh), "value": float(v),
                         "range": (p.lo, p.hi)})
+    return out
+
+
+LENS_REACH = 0.4                            # the distortion handle at full: this many picture heights (times 範圍) from the centre
+LENS_DISPERSION_MIN = 0.15                  # the dispersion handle at 0: this part of that, so it does not sit on the centre
+
+
+def lens_handles(e, d, t, bw, bh, centre_value, centre_param):
+    """鏡頭變形 (radial): the centre, a handle to the right of it whose distance is the distortion (middle = 0, the centre = -1, the full
+    reach = 1) and one to the left whose distance is the dispersion. Nothing for 水平, which has no centre."""
+    if e["params"].get("mode") == "水平":
+        return []
+    uv = _vec(centre_value)
+    if not uv:
+        return []
+    cx, cy = local_of_uv(uv, False, bw, bh)
+    rng, _ = _value(e, d, "range", t)
+    reach = LENS_REACH * bh * max(float(rng if rng is not None else 1.0), 0.01)
+    dist, _ = _value(e, d, "distortion", t)
+    disp, _ = _value(e, d, "dispersion", t)
+    dist = _clamp(float(dist or 0.0), -1.0, 1.0)
+    disp = _clamp(float(disp or 0.0), 0.0, 1.0)
+    centre = (cx, cy)
+    out = [{"kind": "point", "item": {"kind": "point", "param": "center", "up": False, "label": ""}, "param": "center", "label": "",
+            "local": centre, "range": (centre_param.lo, centre_param.hi)}]
+
+    def far(pt):
+        return math.hypot(pt[0] - cx, pt[1] - cy) / reach
+    out.append(_custom("distortion", (cx + reach * (1.0 + dist) / 2.0, cy), "round", tr("變形"),
+                       lambda pt, st, snap: {"distortion": round(_clamp(2.0 * far(pt) - 1.0, -0.999, 1.0), 3)}, centre))
+    lo = LENS_DISPERSION_MIN
+    out.append(_custom("dispersion", (cx - reach * (lo + (1.0 - lo) * disp), cy), "round", tr("色散"),
+                       lambda pt, st, snap: {"dispersion": round(_clamp((far(pt) - lo) / (1.0 - lo), 0.0, 1.0), 3)}, centre))
     return out
 
 

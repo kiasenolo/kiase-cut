@@ -1,0 +1,121 @@
+# Builds KiaseCut-<version>-android-arm64.apk (packaging/android/build_apk.sh: buildozer + python-for-android, a debug APK).
+# The build expects its toolchain under /mnt/kstore (the paths are in buildozer.spec and the recipes), so the job makes
+# that folder. Three things are not built here but downloaded from the release "android-deps": the Qt for Python
+# wheels for Android (pyside6, shiboken6) and the programs libffmpeg.so / libffprobe.so / libwhisper-cli.so
+# (cross-compiled once on the developer's machine). Start it by hand (Actions > Android APK > Run workflow); a pushed
+# v* tag runs it too and, when a release of that tag exists, adds the APK to it.
+#
+# The APK is signed with the debug key. To update an APK installed from an earlier release in place, add that key as the
+# secret DEBUG_KEYSTORE_B64 (base64 of ~/.android/debug.keystore); without it each build has a key of its own.
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write          # (to add the APK to a release)
+
+env:
+  KSTORE: /mnt/kstore
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: System packages (python-for-android's, and the icons' tools)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool libtool-bin pkg-config libffi-dev libssl-dev zlib1g-dev \
+            libltdl-dev cmake unzip zip git patch librsvg2-bin imagemagick
+
+      - name: The build folder /mnt/kstore
+        run: |
+          sudo mkdir -p "$KSTORE"
+          sudo chown "$USER" "$KSTORE"
+          mkdir -p "$KSTORE/wheels" "$KSTORE/ffmpeg-build/out/arm64-v8a" "$KSTORE/gradle-home" "$KSTORE/pip-cache"
+
+      - name: Download the Android wheels and programs (release android-deps)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download android-deps --repo "${{ github.repository }}" --dir "$KSTORE/wheels" \
+            --pattern "pyside6-*.whl" --pattern "shiboken6-*.whl"
+          gh release download android-deps --repo "${{ github.repository }}" --dir "$KSTORE/ffmpeg-build/out/arm64-v8a" \
+            --pattern "lib*.so"
+          ls -la "$KSTORE/wheels" "$KSTORE/ffmpeg-build/out/arm64-v8a"
+
+      - name: Android SDK and NDK
+        run: |
+          SDKM="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          mkdir -p "$KSTORE/android-sdk"
+          yes | "$SDKM" --sdk_root="$KSTORE/android-sdk" --licenses >/dev/null || true
+          "$SDKM" --sdk_root="$KSTORE/android-sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          ls "$KSTORE/android-sdk/ndk"
+
+      - name: Build tools' Python environment
+        run: |
+          python -m venv "$KSTORE/venv-android"
+          "$KSTORE/venv-android/bin/python" -m pip install --upgrade pip
+          "$KSTORE/venv-android/bin/python" -m pip install -r packaging/android/requirements-ci.txt
+
+      - name: Debug key (to update installed APKs in place)
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            mkdir -p ~/.android
+            echo "$KEY" | base64 -d > ~/.android/debug.keystore
+            echo "Using the debug key from the secret."
+          else
+            echo "No DEBUG_KEYSTORE_B64 secret: this APK gets a new debug key."
+          fi
+
+      - name: Cache (Gradle, python-for-android's builds)
+        uses: actions/cache@v4
+        with:
+          path: |
+            /mnt/kstore/gradle-home
+            /mnt/kstore/kiasecut-android/.buildozer
+          key: android-${{ hashFiles('packaging/android/buildozer.spec', 'packaging/android/recipes/**', 'packaging/android/requirements-ci.txt') }}
+          restore-keys: android-
+
+      - name: Build the APK
+        run: bash packaging/android/build_apk.sh
+
+      - name: Name it
+        run: |
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' kiasecut/__init__.py)
+          mkdir -p dist
+          cp "$KSTORE"/kiasecut-android/kiasecut-*-arm64-v8a-debug.apk "dist/KiaseCut-$VERSION-android-arm64.apk"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KiaseCut-APK
+          path: dist/KiaseCut-*-android-arm64.apk
+          if-no-files-found: error
+
+      - name: Add it to the release of this tag (if there is one)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" dist/KiaseCut-*-android-arm64.apk --clobber
+          else
+            echo "No release for ${{ github.ref_name }}: the APK is only in this run's artifacts."
+          fi

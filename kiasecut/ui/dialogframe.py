@@ -5,7 +5,7 @@ install() watches for dialogs being made ready to show: each top-level QDialog t
 frameless, its contents moved down by the bar's height, and a Bar and an Outline laid over it as children (so nothing in the dialog's
 own layout changes).
 """
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt
+from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen, QPolygon, QPolygonF, QRegion
 from PySide6.QtWidgets import QApplication, QDialog, QLayout, QMessageBox, QWidget
 
@@ -17,6 +17,8 @@ SKEW = 0.5774            # tan 30 degrees: the button's left edge leans this far
 OUTLINE = 2
 ICON = 6                 # half the width of the ✕
 GRIP = 40                # the resize handle's side (a finger's size) at the bottom right
+STEP = 8                 # the size follows the finger in steps of this many pixels (fewer sizes to lay out)
+EVERY = 33               # ms: the dialog is resized at most this often while the handle is dragged (each size lays out all of its contents)
 
 
 class Bar(QWidget):
@@ -108,7 +110,11 @@ class Grip(QWidget):
         super().__init__(dialog)
         self.dialog = dialog
         self.drag = None                                       # (global press, dialog size) while it is dragged
-        self.last = None                                       # the finger's last reading
+        self.want = None                                       # the size the finger asks for, not yet given
+        self.clock = QElapsedTimer()
+        self.later = QTimer(self)
+        self.later.setSingleShot(True)
+        self.later.timeout.connect(self.apply)
         self.setFixedSize(GRIP, GRIP)
         self.setMask(QRegion(QPolygon([QPoint(GRIP, 0), QPoint(GRIP, GRIP), QPoint(0, GRIP)])))     # (only the corner's half takes touches: a button near it stays one)
         self.setCursor(Qt.SizeFDiagCursor)
@@ -126,20 +132,34 @@ class Grip(QWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
-            self.drag, self.last = (e.globalPosition().toPoint(), self.dialog.size()), None
+            self.drag, self.want = (e.globalPosition().toPoint(), self.dialog.size()), None
             self.update()
 
     def mouseMoveEvent(self, e):
         if self.drag is None:
             return
         start, size = self.drag
-        # (the same lag as the title bar's: the handle moves with the window, so its reading is the one before: two are averaged)
-        g = e.globalPosition()
-        seen, self.last = (g if self.last is None else (g + self.last) / 2), g
-        d = seen.toPoint() - start
-        self.dialog.resize(self.limit(QSize(size.width() + d.x(), size.height() + d.y())))
+        d = e.globalPosition().toPoint() - start               # (the dialog's top left stays put: the reading has no lag)
+        self.want = self.limit(QSize(round((size.width() + d.x()) / STEP) * STEP, round((size.height() + d.y()) / STEP) * STEP))
+        if self.later.isActive():
+            return
+        wait = EVERY - self.clock.elapsed() if self.clock.isValid() else 0
+        if wait <= 0:
+            self.apply()
+        else:
+            self.later.start(wait)
+
+    def apply(self):
+        """Give the dialog the size asked for (once per EVERY ms: laying out its contents is the cost)."""
+        want, self.want = self.want, None
+        if want is not None and want != self.dialog.size():
+            self.dialog.resize(want)
+            self.clock.restart()
 
     def mouseReleaseEvent(self, e):
+        self.later.stop()
+        if self.drag is not None:
+            self.apply()                                       # (where the finger ended)
         self.drag = None
         self.update()
 

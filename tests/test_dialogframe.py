@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QSize, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QVBoxLayout  # noqa: E402
 
@@ -116,6 +116,28 @@ class FrameTest(unittest.TestCase):
         QTest.qWait(30)
         self.assertFalse(box.findChild(dialogframe.Grip).isVisible())
         box.close()
+
+    def test_dragging_the_grip_lays_out_far_fewer_times_than_the_finger_moves(self):
+        d, _ = made()
+        grip = d.findChild(dialogframe.Grip)
+        sizes = []
+
+        class Count(QObject):
+            def eventFilter(self, obj, e):
+                if obj is d and e.type() == QEvent.Resize:
+                    sizes.append(d.size())
+                return False
+        watch = Count(d)
+        d.installEventFilter(watch)
+        at = QPoint(grip.width() - 8, grip.height() - 8)
+        QTest.mousePress(grip, Qt.LeftButton, Qt.NoModifier, at)
+        for i in range(1, 41):                                       # forty finger readings, one after the other
+            QTest.mouseMove(grip, at + QPoint(i * 2, i))
+        QTest.mouseRelease(grip, Qt.LeftButton, Qt.NoModifier, at + QPoint(80, 40))
+        self.assertLess(len(sizes), 20)
+        self.assertLessEqual(abs(d.size().width() - (300 + 80)), dialogframe.STEP)       # (where the finger ended, to a step)
+        self.assertLessEqual(abs(d.size().height() - (200 + 40)), dialogframe.STEP)
+        d.close()
 
 
 if __name__ == "__main__":

@@ -522,6 +522,15 @@ def through_reroutes(graph, nid):
 PICTURE_KINDS = ("image", "video", "compound", "track")      # source nodes whose picture goes into a vector node as a picture outline
 
 
+SWITCH_REFS = ("builtin:nodes/switch", "builtin:nodes/index_switch", "builtin:nodes/menu_switch")
+
+
+def is_switch(node):
+    """Whether node is a 切換 / 索引切換 / 選單切換: it passes on one of its inputs, so between path nodes it passes on outlines
+    (render.Renderer.switch_pick) as it passes on pictures and numbers."""
+    return node.get("type") == FILTER and node.get("ref") in SWITCH_REFS
+
+
 def gives_vector(node, source=None):
     """Whether the node's outline can go into a vector node: a built-in shape, a text, a vector node, an SVG picture (its outlines) or
     any other picture, video, compound or track (a rectangle filled with its picture, render.picture_layer; source: unused, kept for
@@ -1704,7 +1713,9 @@ def connect(graph, src, dst, socket, out=None):
     else:
         if out not in [o for o, _ in outputs(nodes[src])]:
             out = outputs(nodes[src])[0][0]
-        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and (number_output(nodes[src], out) or not (gives_vector(nodes[through_reroutes(graph, src)]) or is_path_graph(graph) and nodes[through_reroutes(graph, src)]["type"] == INPUT)):
+        origin = nodes[through_reroutes(graph, src)]
+        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and (number_output(nodes[src], out) or not (
+                gives_vector(origin) or is_switch(origin) or is_path_graph(graph) and origin["type"] == INPUT)):
             raise GraphError(tr("矢量節點只能接形狀、文字、圖片、影片、複合片段、軌道或別的矢量節點"))
         if is_curve_constant(nodes[src]):                 # (a curve goes into a curve socket and nowhere else)
             if p is None or p.type != "curve":

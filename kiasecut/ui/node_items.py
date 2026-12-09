@@ -378,6 +378,8 @@ class NodeItem(QGraphicsItem):
                 return type_color(r["p"]["type"])
             if t == ng.INPUT and ng.is_path_graph(self.editor.graph):      # (a 路徑效果's: the outline of the clip)
                 return SOCKET_COLORS["outline"]
+        if t == ng.FILTER and ng.is_switch(self.node) and ng.is_path_graph(self.editor.graph) and not out.startswith("sel_"):
+            return SOCKET_COLORS["outline"]                              # (a 路徑效果's switch passes on outlines)
         if t == ng.FILTER:
             return type_color(fx.for_node(self.node).socket_type("out", out))
         if ng.is_number_node(self.node):
@@ -424,6 +426,9 @@ class NodeItem(QGraphicsItem):
         if self.node["type"] == ng.OUTPUT and ng.is_path_graph(self.editor.graph):
             return SOCKET_COLORS["outline"]
         if ng.is_vecop(self.node) and (sock == GHOST_ITEM or sock in ng.vecop_sockets(self.node)):
+            return SOCKET_COLORS["outline"]
+        if ng.is_switch(self.node) and ng.is_path_graph(self.editor.graph) and not sock.startswith(ng.PARAM) \
+                and (sock == GHOST_ITEM or sock in fx.for_node(self.node).input_use):
             return SOCKET_COLORS["outline"]
         if self.node["type"] in ng.WORDS:
             return SOCKET_COLORS["string" if self.node["type"] == ng.STRING else "font"]

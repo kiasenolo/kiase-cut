@@ -215,6 +215,18 @@ class PathEffectTests(unittest.TestCase):
         self.assertIn({"from": "input", "to": "m", "socket": "param:value_a", "out": "k"}, g["links"])
         self.assertNotIn("r", g["nodes"])
 
+    def test_a_linked_parameter_can_change_its_kind(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["p"] = {"type": "params", "x": 0, "y": 0}
+        g["nodes"]["m"] = {"type": "filter", "ref": "builtin:nodes/math", "x": 0, "y": 0}
+        g["exposed"] = [{"name": "v", "label": "V", "type": "vec2", "default": [0.0, 0.0], "lo": -1000.0, "hi": 1000.0, "items": []}]
+        eff["params"]["expose.v"] = [0.0, 0.0]
+        g["links"].append({"from": "p", "to": "m", "socket": "param:value_a", "out": "v"})
+        ng.edit_exposed(g, eff["params"], "v", {"type": "float"})                    # (no longer refused: the link does not fit a float? it does)
+        self.assertEqual(g["exposed"][0]["type"], "float")
+        self.assertIn({"from": "p", "to": "m", "socket": "param:value_a", "out": "v"}, g["links"])
+
     def test_the_viewer_node_shows_what_flows_into_it(self):
         view, eff = build(self.scene)
         g = eff["graph"]

@@ -346,7 +346,6 @@ TEXTS = {
     "參數只能接到節點的參數插槽": "Parameters only connect to a node's parameter sockets",
     "不能新增這種參數": "This kind of parameter cannot be added",
     "找不到這個參數": "This parameter was not found",
-    "這個參數已經接在節點上，先斷開連線才能改種類": "This parameter is connected to a node: disconnect it before changing its kind",
     "這種參數不能改種類": "The kind of this parameter cannot be changed",
     "這個參數沒有範圍": "This parameter has no range",
     "這個節點不能放在連線上": "This node cannot be put on a wire",

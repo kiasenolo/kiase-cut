@@ -2008,12 +2008,17 @@ def edit_exposed(graph, params, name, fields):
         if number and fields["type"] in ("float", "int"):
             pass
         elif x["type"] in MANUAL_TYPES and fields["type"] in MANUAL_TYPES:
-            if any(l.get("out") == name for l in graph["links"]):
-                raise GraphError(tr("這個參數已經接在節點上，先斷開連線才能改種類"))
             _t, _d, lo, hi = MANUAL_TYPES[fields["type"]]
             default = manual_default(fields["type"])
+            was = [l for l in graph["links"] if l.get("out") == name]      # (its links: the ones that still fit the new kind stay, the rest are cut)
+            graph["links"] = [l for l in graph["links"] if l.get("out") != name]
             x.update({"type": fields.pop("type"), "default": copy.deepcopy(default), "lo": lo, "hi": hi})
             params[expose_key(name)] = copy.deepcopy(default)
+            for l in was:
+                try:
+                    connect(graph, l["from"], l["to"], l["socket"], name)
+                except GraphError:
+                    pass
             number = x["type"] in ("float", "int")
         else:
             raise GraphError(tr("這種參數不能改種類"))

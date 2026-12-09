@@ -49,8 +49,9 @@ class DataTest(unittest.TestCase):
         ng.edit_exposed(g, params, b, {"type": "int"})
         self.assertEqual([x["type"] for x in ng.exposed(g)], ["color", "int"])
         g["links"].append({"from": "x", "to": "y", "socket": "param:k", "out": b})
-        with self.assertRaises(ng.GraphError):
-            ng.edit_exposed(g, params, b, {"type": "bool"})
+        ng.edit_exposed(g, params, b, {"type": "bool"})                     # linked: the kind changes, a link that no longer fits is cut
+        self.assertEqual(ng.exposed(g)[1]["type"], "bool")
+        self.assertFalse([l for l in g["links"] if l.get("out") == b])
         with self.assertRaises(ng.GraphError):
             ng.add_exposed(g, params, "menu")
 

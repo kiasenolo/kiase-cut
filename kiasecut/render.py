@@ -444,7 +444,7 @@ class Renderer:
 
     # -- the 工具 nodes on the vector side (a 路徑效果, or numbers into a VFX graph's path nodes): worked out here as their shaders do -------
     NUMBER_FILTERS = tuple("builtin:nodes/" + n for n in ("integer", "boolean", "menu", "time", "clamp", "map_range", "float_curve", "mix",
-                                                         "switch", "index_switch", "menu_switch", "separate_xyz", "vector_math"))
+                                                         "switch", "index_switch", "menu_switch", "separate_xyz", "vector_math", "compare", "boolean_math"))
 
     class _NotHere(Exception):
         """A number linked into a node cannot be worked out on the CPU (a picture's brightness, a 電平…): neither can the node's."""
@@ -522,6 +522,15 @@ class Renderer:
         if name == "menu":
             q = nodegraph.menu_constant_param(graph, nid, d.params[0])
             return float(q.items.index(v["choice"])) if v["choice"] in q.items else 0.0
+        if name == "compare":
+            a, b, eps = given("src", float(v["value_a"])), given("b", float(v["value"])), float(v["epsilon"])
+            r = {"等於": abs(a - b) <= eps, "不等於": abs(a - b) > eps, "小於": a < b, "小於等於": a <= b, "大於": a > b}.get(v["op"], a >= b)
+            return 1.0 if r else 0.0
+        if name == "boolean_math":
+            a, b = bool(v["a"]), bool(v["b"])
+            r = {"且": a and b, "或": a or b, "非": not a, "不且": not (a and b), "不或": not (a or b), "互斥或": a != b, "互斥不或": a == b,
+                 "蘊含": (not a) or b}.get(v["op"], a and not b)
+            return 1.0 if r else 0.0
         if name == "clamp":
             a, lo, hi = given("src"), float(v["lo"]), float(v["hi"])
             return min(max(a, lo), hi) if v["mode"] == "最小最大" else min(max(a, min(lo, hi)), max(lo, hi))

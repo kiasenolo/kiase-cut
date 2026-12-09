@@ -114,7 +114,7 @@ WIDE = sysmem.scaled("f4", "f2")                            # (not on a tablet: 
 BIG_NUMBER = 256                                            # (past it 16-bit floats are a quarter apart or more)
 NUMBER_NODES = ("value", "integer", "vector", "integer_vector")                                  # (builtin:nodes/...) a number given by hand
 MEASURE_NODES = ("coordinate", "time", "image_info")                                             # numbers that get big, or need their fraction
-TOOL_NODES = ("math", "vector_math", "map_range", "clamp", "float_curve", "vector_curves", "mix", "combine", "combine_xyz",
+TOOL_NODES = ("math", "compare", "boolean_math", "vector_math", "map_range", "clamp", "float_curve", "vector_curves", "mix", "combine", "combine_xyz",
               "separate_xyz", "separate_color", "vector_rotate", "rgb_to_bw", "switch", "index_switch", "menu_switch",
               "flip", "crop", "rotate", "transform")        # nodes whose result is as big as what they are given
 FACTOR_PARAMS = ("fac",)                                    # (how much of which: it does not make the result big)

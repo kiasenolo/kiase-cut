@@ -112,7 +112,7 @@ TEXTURE = ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_curl", "nodes/tex_
 TRANSFORM = ["nodes/rotate", "scale", "nodes/transform", "translate", SEP, "nodes/crop", SEP, "nodes/flip", "nodes/map_uv", SEP, "blender_lens_distortion"]
 
 UTILITIES = [
-    menu("數學", ["nodes/clamp", "nodes/float_curve", "nodes/map_range", "nodes/math", "nodes/mix"]),
+    menu("數學", ["nodes/boolean_math", "nodes/clamp", "nodes/compare", "nodes/float_curve", "nodes/map_range", "nodes/math", "nodes/mix"]),
     menu("向量", ["nodes/combine_xyz", "nodes/map_range", "nodes/mix", "nodes/separate_xyz", SEP,
                   "nodes/vector_curves", "nodes/vector_math", "nodes/vector_rotate"]),
     SEP,
@@ -163,6 +163,8 @@ ALIASES = {
     "nodes/vector_rotate": "rotate euler axis 旋轉 歐拉",
     "nodes/map_range": "remap range rescale 重新映射 範圍 對應 重映射",
     "nodes/clamp": "limit min max 限制 夾住 範圍",
+    "nodes/compare": "compare equal not equal less greater 比較 等於 不等於 大於 小於 判斷 條件 if ===",
+    "nodes/boolean_math": "boolean and or not xor nand nor imply 布林 且 或 非 互斥 邏輯 條件",
     "nodes/float_curve": "curve 曲線",
     "nodes/vector_curves": "curve 曲線",
     "nodes/rgb_curves": "curves color 色彩曲線 曲線",

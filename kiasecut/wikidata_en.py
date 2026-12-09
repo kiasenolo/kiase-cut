@@ -147,6 +147,10 @@ USAGE = {
     "blender_lens_distortion": ("The barrel or pincushion distortion of a lens, and dispersion (color fringes at the edges). \"Horizontal\" is the left-right dispersion of a projector.", ["Picture → ＊ → Viewer"]),
     # -- utilities
     "nodes/clamp": ("Holds a value between the minimum and maximum, and outputs a grayscale picture.", ["Mask → ＊ → Viewer"]),
+    "nodes/compare": ("Compares A and B (equal, not equal, less than, less or equal, greater, greater or equal): 1 if true, 0 if not. Equal looks at whether the difference is within the Epsilon. Connect it to a Switch's switch and it is an if.",
+                      ["Scene Time (frame) → ＊ (equal 30) → Switch (switch): the other picture only on frame 30"]),
+    "nodes/boolean_math": ("Logic on two true/false values: and, or, not, nand, nor, xor, xnor, imply, nimply. A number above 0.5 counts as true, so Compare's result connects straight in.",
+                           ["Compare → ＊ (and) ← Compare → Switch (switch): switches only when both conditions hold"]),
     "nodes/float_curve": ("A value goes through a curve before it comes out; use it to change a mask's contrast, make steps or reverse it. Edit the curve in the panel at the right.", ["Mask → ＊ → Viewer"]),
     "nodes/map_range": ("Maps values from one range to another, such as a 0~1 mask to 0.2~0.8, or time to an angle. Float works on grayscale pictures; Vector maps each axis on its own.",
                         ["Scene Time (Clip progress) → ＊ (To range 0 to 360) → Rotate (Angle)"]),

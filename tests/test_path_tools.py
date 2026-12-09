@@ -182,6 +182,30 @@ class PathToolTests(unittest.TestCase):
         self.link(self.tool("tex_noise"), c, "src")
         self.assertIsNone(self.number(c))
 
+    def test_compare_and_boolean_math(self):
+        v = self.tool("value")
+        self.set(v, "value", 30.0)
+        c = self.tool("compare")
+        self.link(v, c, "src")
+        self.set(c, "value", 30.0)
+        self.assertEqual(self.number(c), 1.0)
+        self.set(c, "value", 31.0)
+        self.assertEqual(self.number(c), 0.0)
+        self.set(c, "op", "不等於")
+        self.assertEqual(self.number(c), 1.0)
+        self.set(c, "op", "小於")
+        self.assertEqual(self.number(c), 1.0)
+        self.set(c, "op", "大於等於")
+        self.assertEqual(self.number(c), 0.0)
+        b = self.tool("boolean_math")
+        self.link(c, b, ng.PARAM + "a")                    # (a 0 or 1 into a boolean)
+        self.assertEqual(self.number(b), 0.0)              # (0 and false)
+        self.set(b, "op", "非")
+        self.assertEqual(self.number(b), 1.0)
+        self.set(b, "op", "互斥或")
+        self.set(b, "b", True)
+        self.assertEqual(self.number(b), 1.0)
+
     def test_the_switches_are_in_the_path_menu(self):
         tools = next(it for it in nodemenu.PATH_ROOT if it[0] == "menu" and it[1] == "工具")[2]
         for name in ("nodes/switch", "nodes/index_switch", "nodes/menu_switch"):

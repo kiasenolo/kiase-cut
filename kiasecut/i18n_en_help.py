@@ -249,4 +249,6 @@ TEXTS = {
     "從一點噴出的火花：有重力和空氣阻力，沿著運動方向拉出拖尾，顏色從亮到暗；可以持續噴，也可以一次爆發（煙火）": "Sparks bursting from a point: with gravity and air drag, trails stretched along their motion, and colors going from bright to dark. They can spray continuously or burst once (fireworks)",
     "wiki|、": ", ",
     "wiki|；": "; ",
+    "節點用：照 Blender 的「比較」節點（浮點）：A 和 B 比一比，成立輸出 1（整張圖白），不成立輸出 0（黑）。輸入是數值（圖進來就是黑白的明度，透明處是 0），沒接線就用欄位裡的數字。「等於」「不等於」看兩邊差多少，差在「容許值」以內就算相等。結果可以接「切換」的開關、「布林」運算，或任何布林參數": "For nodes: Blender's Compare node (float): compares A and B, and outputs 1 (a white picture) if it holds or 0 (black) if not. Inputs are values (a picture going in is read as its brightness, 0 where it is transparent); unconnected ones use the fields' numbers. Equal and Not Equal look at how far apart the two are: within the Epsilon counts as equal. The result can go to a Switch's switch, to Boolean Math, or to any boolean parameter",
+    "節點用：照 Blender 的「布林運算」節點（Boolean Math）：A、B 兩個真假做且、或、非、互斥或…，結果是 1（白）或 0（黑）。A、B 可以接數字（大於 0.5 就是真，像 Blender 的數字轉布林）或布林節點，也可以在效果面板做成參數。「非」只看 A": "For nodes: Blender's Boolean Math node: logic on the true/false values A and B (and, or, not, xor...), and the result is 1 (white) or 0 (black). A and B can take a number (above 0.5 is true, like Blender's number to boolean) or a Boolean node, or be made into parameters in the Effects panel. Not looks at A only",
 }

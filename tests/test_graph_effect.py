@@ -118,8 +118,10 @@ class GraphEditTests(unittest.TestCase):
         with self.assertRaises(edit.EditError):                                        # (words are no picture, a picture no words)
             edit.connect_graph(self.p, "c1", self.e["id"], a, "output", "src")
         math = edit.add_graph_node(self.p, "c1", self.e["id"], {"type": "filter", "ref": "builtin:nodes/math"})
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(self.p, "c1", self.e["id"], math, t, "content")
+        edit.connect_graph(self.p, "c1", self.e["id"], math, t, "content")             # (a number is shown as the words)
+        blur = edit.add_graph_node(self.p, "c1", self.e["id"], {"type": "filter", "ref": "builtin:blur"})
+        with self.assertRaises(edit.EditError):                                        # (a picture is not)
+            edit.connect_graph(self.p, "c1", self.e["id"], blur, t, "content")
         with self.assertRaises(edit.EditError):
             edit.set_graph_string(self.p, "c1", self.e["id"], math, "x")
 
@@ -687,6 +689,24 @@ class GraphRenderTests(unittest.TestCase):
             img = r.render(view, 0, W, H)
             self.assertEqual(r.errors, [], type(r).__name__)
             self.assertEqual(rgb(img, W // 2, H // 2), WHITE, type(r).__name__)
+
+    def test_a_number_node_gives_the_text_node_its_words(self):
+        view, eff, nid = self.text_view()
+        g = eff["graph"]
+        vid = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/value"}, 0, 0)
+        ng.connect(g, vid, nid, ng.TEXT_SOCKET)
+        seen = []
+        for value in (1.0, 88.0):
+            eff["params"][vid + ".value"] = value
+            seen.append([r.render(view, 0, W, H).tobytes() if hasattr(r.render(view, 0, W, H), "tobytes") else bytes(r.render(view, 0, W, H).bits())
+                         for r in self.renderers])
+            for r in self.renderers:
+                self.assertEqual(r.errors, [], type(r).__name__)
+        self.assertNotEqual(seen[0], seen[1])
+        tid = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/time"}, 0, 0)        # (a number that moves: the words follow it)
+        ng.connect(g, tid, nid, ng.TEXT_SOCKET)
+        a, b = (bytes(self.renderers[0].render(view, t, W, H).bits()) for t in (0, 1_000_000))
+        self.assertNotEqual(a, b)
 
     def test_text_node_with_shadow_background_and_outline_renders(self):
         view, eff, nid = self.text_view(shadow_on=True, bg_on=True, bg_color=[1.0, 0.0, 0.0, 1.0], stroke_on=True,

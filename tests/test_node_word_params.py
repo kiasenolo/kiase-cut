@@ -47,6 +47,17 @@ class WordParamTests(unittest.TestCase):
         t = t or self.t
         return ng.text_of(self.g["nodes"][t], t, self.e["params"], at, ng.binds(self.g), self.e["sources"][t], self.g)
 
+    def test_a_number_into_the_text_nodes_words_shows_as_text(self):
+        v = self.add({"type": "filter", "ref": "builtin:nodes/value"})
+        ng.connect(self.g, v, self.t, ng.TEXT_SOCKET)
+        self.assertTrue(ng.words_given(self.g, self.t, ng.TEXT_SOCKET))
+        number = lambda n, o: 3.0 if n == v else None
+        for value, shown in ((3.0, "3"), (0.25, "0.25"), (-0.5, "-0.5"), (1 / 3, "0.3333")):
+            self.assertEqual(ng.text_of(self.g["nodes"][self.t], self.t, self.e["params"], 0, ng.binds(self.g), self.e["sources"][self.t], self.g,
+                                        lambda n, o, value=value: value)["content"], shown)
+        self.assertEqual(self.spec()["content"], "")                          # (no way to work it out given: nothing shown)
+        self.assertEqual(ng.number_text(-0.00001), "0")
+
     def test_the_inputs_empty_socket_makes_words_and_font_parameters(self):
         a, b = self.expose(self.t, "content"), self.expose(self.t, "font")
         self.assertEqual([(x["name"], x["type"], x["label"], x["default"]) for x in ng.exposed(self.g)],

@@ -764,11 +764,35 @@ def words_given(graph, nid, socket):
     return constant_into(graph, nid, socket) is not None or (bool(graph) and (nid, socket) in binds(graph))
 
 
-def constant_into(graph, nid, socket, params=None, bound=None, t=0):
+NUMBER_TEXT_REFS = ("value", "integer", "boolean", "time", "math", "compare", "boolean_math", "clamp", "map_range", "float_curve", "mix",
+                    "switch", "index_switch", "menu_switch", "separate_xyz", "vector_math", "random_value", "index", "loop_input")     # (builtin:nodes/<these>)
+
+
+def gives_number(node, out=""):
+    """Whether output `out` of node gives a number a text node can show as its words: a number node's (an LFO, a 路徑量測…), or a
+    constant / math / compare / time ... node, a bend in a link (the node behind it is checked when it is linked in)."""
+    if node.get("type") == REROUTE or number_output(node, out):
+        return True
+    return node.get("type") == FILTER and node.get("ref", "").startswith("builtin:nodes/") and node["ref"].rpartition("/")[2] in NUMBER_TEXT_REFS
+
+
+def number_text(v):
+    """A number as the words a text node shows: 3 for 3.0, 0.25 for 0.25 (at most four decimals, none left over)."""
+    if v is None or v != v or abs(v) == float("inf"):
+        return ""
+    s = f"{float(v):.4f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def constant_into(graph, nid, socket, params=None, bound=None, t=0, number=None):
     """The value of the string / font node linked into `socket` of text node nid (None: there is no such link). With params and
-    bound (binds(graph)): a node fed by an effect parameter gives that parameter's value at time t."""
+    bound (binds(graph)): a node fed by an effect parameter gives that parameter's value at time t. A number node linked into the
+    words gives number(node id, output) as text (number: None -> "", a number worked out elsewhere is not known here)."""
     graph = flatten(graph) if graph else graph
     for l in (graph or {}).get("links") or []:
+        src = (graph["nodes"].get(l["from"]) or {}) if l["to"] == nid and l["socket"] == socket == TEXT_SOCKET else None
+        if src and src.get("type") not in WORDS and src.get("type") != PARAMS and gives_number(src, l.get("out") or ""):
+            return number_text(number(l["from"], l.get("out") or "")) if number else ""
         if l["to"] == nid and l["socket"] == socket and WORDS.get((graph["nodes"].get(l["from"]) or {}).get("type")) == socket:
             name = (bound or {}).get((l["from"], WORD_VALUE))
             if name is not None and params is not None and expose_key(name) in params:
@@ -778,11 +802,11 @@ def constant_into(graph, nid, socket, params=None, bound=None, t=0):
     return None
 
 
-def text_of(node, nid, params, t, bound=None, src=None, graph=None):
+def text_of(node, nid, params, t, bound=None, src=None, graph=None, number=None):
     """The text spec (textlayout.render) of text node nid at clip time t: the words (a bound effect parameter's, a linked
     string node's, else the source's) and the font (likewise), the fields from the effect's params (bound: binds(graph), the parameters fed by the
     effect's own)."""
-    words, font = (constant_into(graph, nid, TEXT_SOCKET, params, bound, t), constant_into(graph, nid, FONT_SOCKET, params, bound, t))
+    words, font = (constant_into(graph, nid, TEXT_SOCKET, params, bound, t, number), constant_into(graph, nid, FONT_SOCKET, params, bound, t))
     out = {"content": (src or {}).get("content", TEXT_CONTENT) if words is None else words,
            "font_path": (src or {}).get("font_path") if font is None else font}
     for socket, key in ((TEXT_SOCKET, "content"), (FONT_SOCKET, "font_path")):
@@ -1690,6 +1714,11 @@ def connect(graph, src, dst, socket, out=None):
         graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
         graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
         return
+    if socket == TEXT_SOCKET and is_text(nodes[dst]) and not gives_params(nodes[src], out) and nodes[src]["type"] not in WORDS \
+            and gives_number(nodes[src], out):                  # (a number: shown as the words)
+        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
+        graph["links"].append({"from": src, "to": dst, "socket": socket, **({"out": out} if out else {})})
+        return
     if nodes[src]["type"] in WORDS or socket in WORDS.values():     # (words go from a string node or a string parameter to a text node's 文字, a font likewise to its 字體, and nowhere else)
         if gives_params(nodes[src], out):
             x = next((x for x in exposed(graph) if x["name"] == out), None)
@@ -1699,7 +1728,7 @@ def connect(graph, src, dst, socket, out=None):
             graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
             return
         if WORDS.get(nodes[src]["type"]) != socket or not is_text(nodes[dst]):
-            raise GraphError(tr("字串只能接到文字節點的「文字」，字體只能接到「字體」"))
+            raise GraphError(tr("字串和數字只能接到文字節點的「文字」，字體只能接到「字體」"))
         graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
         graph["links"].append({"from": src, "to": dst, "socket": socket})
         return

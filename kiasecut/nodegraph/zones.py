@@ -1,46 +1,43 @@
 """Zones, as Blender's geometry nodes have them: a pair of nodes (an input and an output) and the nodes between them, worked out
 again and again.
 
-重複區域 (Blender's Repeat Zone): what the nodes between make of the picture the input gives goes in again, `count` rounds.
-逐項區域 (For Each Element Zone): the nodes between are worked out `count` times over the same picture, every copy with its own
-index (and its own 隨機值), and the output stacks the copies into one picture.
+迴圈區域 (a loop): the nodes between are worked out `count` rounds. Every round the input node gives 輸入 (what is linked into it,
+the same every round), 上一次的輸出 (what the output got in the round before: nothing in the first) and 第幾次 (from 0); the output
+gives the last round's result. A 索引 node anywhere in the zone gives the round too, and a 隨機值 whose ID is not linked takes it
+as its ID. Old projects' path loops (迴圈起點 / 迴圈終點, "loop_in" / "loop_out": every round takes the result of the one before,
+the first the input) still run as they did, kind "repeat".
 
-The two nodes of a zone know each other: node["pair"] is the id of the other one (path zones of old projects have none: their
-迴圈終點 finds its 迴圈起點 as brackets pair up, bracket_start). The nodes in a zone, its body, are those that depend on its input
-(or on a 隨機值 whose ID is not linked: in Blender a Random Value is a field, worked out per element) and that its output depends on.
+The two nodes of a zone know each other: node["pair"] is the id of the other one (old path loops have none: their 迴圈終點 finds its
+迴圈起點 as brackets pair up, bracket_start). The nodes in a zone, its body, are those that depend on its input (or on a 隨機值 whose
+ID is not linked, or a 索引: in Blender those are fields, worked out per element) and that its output depends on.
 
-A picture zone is worked out by unrolling it (unroll): the body is copied once per round / copy before the graph runs, so the
-evaluator sees an ordinary graph (and fuse.py can draw many copies in one pass). Path zones are worked out by the renderer
-(render.run_loop / run_each)."""
+A picture zone is worked out by unrolling it (unroll): the body is copied once per round before the graph runs, so the evaluator
+sees an ordinary graph (and fuse.py can draw many copies in one pass). Path zones are worked out by the renderer (render.run_for,
+run_loop)."""
 from .graph import *
 from .graph import _MISSING
 
-REPEAT_IN, REPEAT_OUT = "builtin:nodes/repeat_input", "builtin:nodes/repeat_output"
-EACH_IN, EACH_OUT = "builtin:nodes/each_input", "builtin:nodes/each_output"
+LOOP_IN, LOOP_OUT = "builtin:nodes/loop_input", "builtin:nodes/loop_output"
 RANDOM = "builtin:nodes/random_value"
 INDEX = "builtin:nodes/index"                                        # (Blender's Index: the innermost zone's index, wherever it is in the zone)
-STACK = "builtin:_zone_stack"
-PAIRS = {REPEAT_IN: REPEAT_OUT, EACH_IN: EACH_OUT}                   # picture zones: input ref -> output ref
-PATH_PAIRS = {"loop_in": "loop_out", "each_in": "each_out"}          # path zones: input op -> output op
-BLENDS = ("一般", "相加", "濾色", "變亮", "變暗", "相乘")
+PAIRS = {LOOP_IN: LOOP_OUT}                                          # picture zones: input ref -> output ref
+PATH_PAIRS = {"for_in": "for_out", "loop_in": "loop_out"}            # path zones: input op -> output op (loop_*: old projects')
 MAX_NODES = 4000                                                     # (an unrolled graph has no more nodes than this: fewer rounds then)
 
 
 def zone_role(node):
-    """(kind, end) of a zone node - kind "repeat" | "each", end "in" | "out" - or None for any other node."""
+    """(kind, end) of a zone node - kind "loop" (迴圈區域) | "repeat" (an old project's path loop), end "in" | "out" - or None for any
+    other node."""
     if node is None:
         return None
     if node.get("type") == FILTER:
         ref = node.get("ref")
-        for i, (a, b) in enumerate(PAIRS.items()):
-            if ref in (a, b):
-                return ("repeat", "each")[i], "in" if ref == a else "out"
-        return None
+        return ("loop", "in" if ref == LOOP_IN else "out") if ref in (LOOP_IN, LOOP_OUT) else None
     if is_vecop(node):
         op = node.get("op")
-        for i, (a, b) in enumerate(PATH_PAIRS.items()):
+        for kind, (a, b) in zip(("loop", "repeat"), PATH_PAIRS.items()):
             if op in (a, b):
-                return ("repeat", "each")[i], "in" if op == a else "out"
+                return kind, "in" if op == a else "out"
     return None
 
 
@@ -197,13 +194,9 @@ def _set(params, given, key, value):
 def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned):
     zin, zout = zone
     nodes = dict(graph["nodes"])
-    repeat = nodes[zin]["ref"] == REPEAT_IN
-    n = count_of(graph, params, zin, t, bound, 5 if repeat else 10)
+    n = count_of(graph, params, zin, t, bound, 5)
     if members:
         n = min(n, max(1, MAX_NODES // max(1, len(members))))
-    blend = curves.value(params.get(param_key(zout, "blend"), BLENDS[0]), t)
-    blend = BLENDS.index(blend) if blend in BLENDS else 0
-    stack = not repeat or bool(curves.value(params.get(param_key(zout, "keep"), False), t))
     links = graph["links"]
     start = next(((l["from"], l.get("out") or "") for l in links if l["to"] == zin and l["socket"] == "src"), None)
     result = next(((l["from"], l.get("out") or "") for l in links if l["to"] == zout and l["socket"] == "src"), None)
@@ -236,17 +229,15 @@ def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned):
         return nid, ""
 
     def from_input(k, out):
-        """What copy k reads at output `out` of the zone's input."""
+        """What round k reads at output `out` of the zone's input: 輸入, 上一次的輸出 (None: nothing) or 第幾次."""
         if out == "index":
             return number(k, "index", k)
-        if out == "total":
-            return number(k, "total", n)
-        if repeat and k > 0:
-            return round_result(k - 1)
+        if out == "prev":
+            return round_result(k - 1) if k > 0 else None
         return start
 
     def round_result(k):
-        """What round / copy k gives the zone's output."""
+        """What round k gives the zone's output."""
         if result is None:
             return None
         a, out = result
@@ -295,31 +286,14 @@ def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned):
             if copies:
                 link(copies[-1][a], out, b, sock)
         elif a == zin:                                   # (the input read outside the zone: as the first round reads it)
-            src = from_input(0, out) if n else start if out not in ("index", "total") else number(0, out, 0 if out == "index" else n)
+            src = from_input(0, out) if out != "index" else number(0, out, 0)
             if src is not None:
                 link(src[0], src[1], b, sock)
         elif b == zin and sock != "src":
             continue                                     # (the zone's count: read above)
         else:
             new_links.append(l)
-    # (the zone's output: the last round, or every round / copy stacked)
-    final = None
-    if not stack:
-        final = round_result(n - 1) if n else start
-    else:
-        for k in range(n):
-            got = round_result(k)
-            if got is None:
-                continue
-            if final is None:
-                final = got
-                continue
-            sid = f"{zout}#stack.{k}"
-            nodes[sid] = {"type": FILTER, "ref": STACK}
-            _set(params, given, param_key(sid, "blend"), blend)
-            link(final[0], final[1], sid, "src")
-            link(got[0], got[1], sid, "b")
-            final = (sid, "")
+    final = round_result(n - 1) if n else None          # (the zone's output: the last round's; none at 0 rounds)
     nodes[zin] = {"type": REROUTE}
     nodes[zout] = {"type": REROUTE}
     new_links = [l for l in new_links if not (l["to"] == zin and l["socket"] != "src")]
@@ -343,7 +317,7 @@ def add_zone(graph, node, x=0.0, y=0.0):
     b = add_node(graph, {**other, **({"group": node["group"]} if node.get("group") else {})}, x + 360.0, y)
     graph["nodes"][a]["pair"], graph["nodes"][b]["pair"] = b, a
     sock = "src" if node.get("type") == FILTER else "v1"
-    graph["links"].append({"from": a, "to": b, "socket": sock, **({"out": "image"} if node.get("type") == FILTER else {})})
+    graph["links"].append({"from": a, "to": b, "socket": sock, **({"out": "element"} if node.get("type") == FILTER else {})})
     return a, b
 
 

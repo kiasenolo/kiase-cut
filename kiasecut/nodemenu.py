@@ -49,6 +49,8 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
               node("面積內取點（隨機撒點）", type=ng.SOURCE, kind="vector", op="scatter"),
               node("網格取點", type=ng.SOURCE, kind="vector", op="grid"),
               node("路徑的點（路徑自己的點）", type=ng.SOURCE, kind="vector", op="vertices"),
+              node("取第幾個點", type=ng.SOURCE, kind="vector", op="pick_point"),
+              node("取點數量（有幾個點）", type=ng.SOURCE, kind="vector", op="point_count"),
               node("放實例到點上", type=ng.SOURCE, kind="vector", op="instance"),
               node("取點連線", type=ng.SOURCE, kind="vector", op="connect")]),
           menu("外觀與輪廓", [node("設定外觀（填色、外框）", type=ng.SOURCE, kind="vector", op="appearance"),
@@ -70,8 +72,7 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           menu("逐項（文字、多個形狀）", [node("逐項動起來（一個字一個字進來）", type=ng.SOURCE, kind="vector", op="stagger"),
                                            node("隨機分組（每一項各自隨機）", type=ng.SOURCE, kind="vector", op="random")]),
           menu("重複", [node("陣列", type=ng.SOURCE, kind="vector", op="array"),
-              node("重複區域（結果接回去再做一次）", type=ng.SOURCE, kind="vector", op="loop_in"),
-              node("逐項區域（每一項各做一次）", type=ng.SOURCE, kind="vector", op="each_in"),
+              node("迴圈區域（中間的節點做好幾輪）", type=ng.SOURCE, kind="vector", op="for_in"),
               "nodes/index", "nodes/random_value",
               node("疊代（自己套自己，分形）", type=ng.SOURCE, kind="vector", op="iterate")])]
 
@@ -120,8 +121,7 @@ UTILITIES = [
     "nodes/split", "nodes/switch", "nodes/index_switch", "nodes/menu_switch",
     SEP,
     "nodes/index", "nodes/random_value",
-    node("重複區域（結果接回去再做一次）", type=ng.FILTER, ref="builtin:nodes/repeat_input"),
-    node("逐項區域（做好幾份再疊起來）", type=ng.FILTER, ref="builtin:nodes/each_input"),
+    node("迴圈區域（中間的節點做好幾輪）", type=ng.FILTER, ref="builtin:nodes/loop_input"),
 ]
 
 SOUND = [node("聲音來源", type=ng.SOUND_SOURCE), node("電平 → 數值", type=ng.SOUND_LEVEL),
@@ -260,7 +260,7 @@ def ref_of(item):
 
 def placed(items=None):
     """The filter refs the layout holds."""
-    out = set() if items is not None else {"builtin:nodes/repeat_output", "builtin:nodes/each_output"}   # (a zone's output comes with its input)
+    out = set() if items is not None else {"builtin:nodes/loop_output"}   # (a zone's output comes with its input)
     for it in (ROOT + AFTER if items is None else items):
         if isinstance(it, str):
             if it not in (SEP, SHAPES, PARTICLES):

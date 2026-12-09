@@ -691,84 +691,6 @@ class MoreNodeTests(unittest.TestCase):
         self.assertEqual(self.angle_of(out[0]), 0 + 1 + 2 + 3)
         self.assertEqual(ng.outputs(eff["graph"]["nodes"][start]), [("", "形狀"), ("index", "第幾次")])
 
-    def each(self, mid=("rotate",)):
-        """three rectangles -> 逐項輸入 -> mid nodes -> 逐項輸出."""
-        p = proj()
-        eff = edit.add_effect(p, "c1", fx.GRAPH)
-        add = lambda node: edit.add_graph_node(p, "c1", eff["id"], node)
-        shapes = []
-        for k in range(3):
-            s = add({"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
-            eff["sources"][s].update(cx=-0.5 + 0.5 * k, cy=0.0, w=0.1, h=0.1)
-            shapes.append(s)
-        both = add({"type": "source", "kind": "vector", "op": "add", "items": [{"sock": "v1"}, {"sock": "v2"}, {"sock": "v3"}]})
-        eff["graph"]["nodes"][both]["items"] = [{"sock": "v1"}, {"sock": "v2"}, {"sock": "v3"}]
-        for k, s in enumerate(shapes):
-            edit.connect_graph(p, "c1", eff["id"], s, both, f"v{k + 1}")
-        start = add({"type": "source", "kind": "vector", "op": "each_in"})
-        end = eff["graph"]["nodes"][start]["pair"]
-        nodes = [add({"type": "source", "kind": "vector", "op": op}) for op in mid]
-        chain = [both, start] + nodes + [end]
-        for a, b in zip(chain, chain[1:]):
-            edit.connect_graph(p, "c1", eff["id"], a, b, "v1")
-        return eff, start, end, nodes, p
-
-    def test_for_each_zone_works_every_piece_with_its_index(self):
-        eff, start, end, (rot,), p = self.each()
-        eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]
-        edit.connect_graph(p, "c1", eff["id"], start, rot, ng.PARAM + "angle", "index")
-        out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
-        self.assertEqual(sorted(self.angle_of(l) for l in out), [0, 1, 2])          # (piece 0 turned 0, piece 1 turned 1...)
-
-    def test_for_each_zone_goes_through_every_point(self):
-        p = proj()
-        eff = edit.add_effect(p, "c1", fx.GRAPH)
-        add = lambda node: edit.add_graph_node(p, "c1", eff["id"], node)
-        vec = lambda op: add({"type": "source", "kind": "vector", "op": op})
-        line, pts, inst = vec("line"), vec("points"), vec("instance")
-        sq = add({"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
-        eff["sources"][sq].update(cx=0.0, cy=0.0, w=0.01, h=0.01)
-        start = vec("each_in")
-        end = eff["graph"]["nodes"][start]["pair"]
-        eff["params"][ng.param_key(pts, "count")] = 5
-        eff["params"][ng.param_key(inst, "follow")] = False
-        link = lambda a, b, s, o=None: edit.connect_graph(p, "c1", eff["id"], a, b, s, o)
-        link(line, pts, "v1"), link(pts, start, "v1"), link(start, inst, "v1"), link(sq, inst, "v2"), link(inst, end, "v1")
-        link(start, inst, ng.PARAM + "rotate", "index")
-        self.assertEqual(eff["params"][ng.param_key(start, "split")], "自動")
-        r = render.Renderer()
-        marks = [pt for lay in r.vector_layers(eff, eff["graph"], pts, 0, (1920, 1080), 30) for pt in lay.points]
-        out = r.vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
-        self.assertEqual(len(out), 5)                                   # (one square per point: each round saw one point)
-        for lay, (x, y, _d, _f) in zip(out, marks):
-            c = lay.path.boundingRect().center()
-            self.assertAlmostEqual(c.x(), x, delta=0.5)
-            self.assertAlmostEqual(c.y(), y, delta=0.5)
-        self.assertEqual([self.angle_of(l) for l in out], [0, 1, 2, 3, 4])   # (第幾項 0, 1, 2... turned the square that many degrees)
-
-    def test_an_index_node_gives_the_innermost_zone_index(self):
-        eff, start, end, (rot,), p = self.each()
-        eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]
-        idx = edit.add_graph_node(p, "c1", eff["id"], {"type": ng.FILTER, "ref": ng.INDEX})
-        edit.connect_graph(p, "c1", eff["id"], idx, rot, ng.PARAM + "angle", "index")
-        r = render.Renderer()
-        out = r.vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
-        self.assertEqual(sorted(self.angle_of(l) for l in out), [0, 1, 2])
-        self.assertEqual(r.number_of(eff, eff["graph"], idx, 0, (1920, 1080), 30, "index"), 0.0)     # (outside a zone: 0)
-
-    def test_random_value_in_a_for_each_zone_differs_per_piece(self):
-        eff, start, end, (mv,), p = self.each(mid=("move",))
-        eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]
-        r = edit.add_graph_node(p, "c1", eff["id"], {"type": ng.FILTER, "ref": ng.RANDOM})
-        eff["params"][ng.param_key(r, "max_f")] = 100.0
-        edit.connect_graph(p, "c1", eff["id"], r, mv, ng.PARAM + "offset")
-        out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
-        shifts = sorted(round(l.path.boundingRect().center().y(), 3) for l in out)
-        want = sorted(round(100.0 * ng.random_float(0, k), 3) for k in range(3))
-        for a, b in zip(shifts, want):
-            self.assertAlmostEqual(a, b, delta=0.01)
-        self.assertEqual(len(set(shifts)), 3)
-
     def test_a_picture_goes_into_instance_on_points(self):
         import tempfile
         from PySide6.QtGui import QColor, QImage
@@ -796,6 +718,76 @@ class MoreNodeTests(unittest.TestCase):
         self.assertEqual(at(960 + first.x(), 540 + first.y()).red(), 255)     # (the picture is where the first point is)
         self.assertEqual(at(960 + first.x(), 540 + first.y()).green(), 0)
         self.assertEqual(at(960, 540 + 200).alpha(), 0)                       # (nothing off the line)
+
+    def walk(self, turn_from=None):
+        """line -> 5 points -> 迴圈區域 (次數 = 取點數量): every round 取第幾個點 (第幾次) -> 放實例到點上 (a square, turned by
+        turn_from: "zone" the round, "index" a 索引 node, None not at all) and 相加 with 上一次的輸出."""
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.GRAPH)
+        add = lambda node: edit.add_graph_node(p, "c1", eff["id"], node)
+        vec = lambda op: add({"type": "source", "kind": "vector", "op": op})
+        link = lambda a, b, sk, o=None: edit.connect_graph(p, "c1", eff["id"], a, b, sk, o)
+        line, pts, many, pick, inst, both = vec("line"), vec("points"), vec("point_count"), vec("pick_point"), vec("instance"), vec("add")
+        sq = add({"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
+        eff["sources"][sq].update(cx=0.0, cy=0.0, w=0.01, h=0.01)
+        start = vec("for_in")
+        end = eff["graph"]["nodes"][start]["pair"]
+        eff["params"][ng.param_key(pts, "count")] = 5
+        eff["params"][ng.param_key(inst, "follow")] = False
+        link(line, pts, "v1"), link(pts, many, "v1"), link(pts, start, "v1"), link(many, start, ng.PARAM + "count")
+        link(start, pick, "v1"), link(start, pick, ng.PARAM + "index", "index")
+        link(pick, inst, "v1"), link(sq, inst, "v2")
+        link(start, both, "v1", "prev"), link(inst, both, "v2"), link(both, end, "v1")
+        if turn_from == "zone":
+            link(start, inst, ng.PARAM + "rotate", "index")
+        elif turn_from == "index":
+            idx = add({"type": ng.FILTER, "ref": ng.INDEX})
+            link(idx, inst, ng.PARAM + "rotate", "index")
+        return eff, pts, inst, end, p
+
+    def test_a_loop_walks_every_point_with_pick_point(self):
+        eff, pts, inst, end, p = self.walk("zone")
+        r = render.Renderer()
+        marks = [pt for lay in r.vector_layers(eff, eff["graph"], pts, 0, (1920, 1080), 30) for pt in lay.points]
+        out = r.vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        self.assertEqual(len(out), 5)                                   # (5 rounds, 上一次的輸出 + this round's square)
+        for lay, (x, y, _d, _f) in zip(out, marks):
+            c = lay.path.boundingRect().center()
+            self.assertAlmostEqual(c.x(), x, delta=0.5)
+            self.assertAlmostEqual(c.y(), y, delta=0.5)
+        self.assertEqual([self.angle_of(l) for l in out], [0, 1, 2, 3, 4])
+
+    def test_an_index_node_gives_the_round(self):
+        eff, pts, inst, end, p = self.walk("index")
+        out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        self.assertEqual([self.angle_of(l) for l in out], [0, 1, 2, 3, 4])
+        idx = next(n for n, d in eff["graph"]["nodes"].items() if d.get("ref") == ng.INDEX)
+        self.assertEqual(render.Renderer().number_of(eff, eff["graph"], idx, 0, (1920, 1080), 30, "index"), 0.0)   # (outside: 0)
+
+    def test_random_value_in_a_loop_differs_per_round(self):
+        eff, pts, inst, end, p = self.walk()
+        r_ = edit.add_graph_node(p, "c1", eff["id"], {"type": ng.FILTER, "ref": ng.RANDOM})
+        eff["params"][ng.param_key(r_, "max_f")] = 90.0
+        edit.connect_graph(p, "c1", eff["id"], r_, inst, ng.PARAM + "rotate")
+        out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        got = [self.angle_of(l) for l in out]
+        self.assertEqual(got, [round(90.0 * ng.random_float(0, k)) % 360 for k in range(5)])
+
+    def test_pick_point_and_point_count(self):
+        eff, pts, inst, end, p = self.walk()
+        g, r = eff["graph"], render.Renderer()
+        pick = next(n for n, d in g["nodes"].items() if d.get("op") == "pick_point")
+        many = next(n for n, d in g["nodes"].items() if d.get("op") == "point_count")
+        self.assertEqual(r.number_of(eff, g, many, 0, (1920, 1080), 30), 5.0)
+        marks = [pt for lay in r.vector_layers(eff, g, pts, 0, (1920, 1080), 30) for pt in lay.points]
+        at = lambda: [tuple(round(v, 3) for v in l.points[0][:2]) for l in r.vector_layers(eff, g, pick, 0, (1920, 1080), 30)]
+        g["links"] = [l for l in g["links"] if not (l["to"] == pick and l["socket"] == ng.PARAM + "index")]
+        eff["params"][ng.param_key(pick, "index")] = -1                  # (its own number; -1 the last)
+        self.assertEqual(at(), [tuple(round(v, 3) for v in marks[-1][:2])])
+        eff["params"][ng.param_key(pick, "index")] = 7
+        self.assertEqual(at(), [])
+        eff["params"][ng.param_key(pick, "wrap")] = True
+        self.assertEqual(at(), [tuple(round(v, 3) for v in marks[2][:2])])
 
     def test_connect_node_needs_points(self):
         eff, node = self.graph("connect")

@@ -370,7 +370,10 @@ class Renderer:
             return lfo.safe(node.get("lfo") or lfo.make(), self.lfo_seconds(e, graph, nid, t, disp, fps))
         if node.get("op") == "iteration" and nodegraph.is_vecop(node):
             return float(self.loop_index)
-        if out in ("index", "total") and node.get("op") in ("loop_in", "each_in") and nodegraph.is_vecop(node):   # (a zone's 第幾次 / 第幾項)
+        if node.get("op") == "point_count" and nodegraph.is_vecop(node):                    # (取點數量: how many points come in)
+            link = self.vector_links(graph, nid).get("v1")
+            return float(sum(len(l.points or []) for l in self.vector_layers(e, graph, link, t, disp, fps))) if link else 0.0
+        if out in ("index", "total") and node.get("op") in ("loop_in", "for_in") and nodegraph.is_vecop(node):   # (a zone's 第幾次)
             at = self.loop_at.get(nid)
             return float(at[0 if out == "index" else 1]) if at else 0.0
         if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.INDEX:       # (索引: the innermost zone's, 0 outside one)
@@ -505,38 +508,45 @@ class Renderer:
             self.loop_over, self.loop_index, self.loop_at = saved
         return out if keep else now
 
-    def run_each(self, e, graph, nid, links, t, disp, fps, seen):
-        """逐項區域's output nid: the outlines the zone's input is given cut into pieces (its 拆成), what the nodes between make of each
-        piece (each knows its index: 第幾項), all together."""
+    PREV = "\0prev"                          # (a link from a 迴圈輸入's 上一次的輸出: the node id with this on it, see vector_links)
+    loop_prev = {}                            # {迴圈輸入: what the 迴圈輸出 got in the round before}
+
+    def vector_links(self, graph, nid):
+        """{socket: node id} of what is linked into node nid; a 迴圈輸入's 上一次的輸出 as "<its id>\0prev"."""
+        out = {}
+        for l in graph["links"]:
+            if l["to"] == nid:
+                out[l["socket"]] = l["from"] + (self.PREV if l.get("out") == "prev" else "")
+        return out
+
+    def run_for(self, e, graph, nid, links, t, disp, fps, seen):
+        """迴圈區域's output nid: what the nodes between make, `count` rounds; every round the zone's input gives the outlines linked into
+        it (輸入), what this output got the round before (上一次的輸出: nothing at first) and the round (第幾次). The last round's."""
         start = self.loop_start(graph, nid)
         body = links.get("v1")
         if start is None or body is None:
             return self.vector_layers(e, graph, body, t, disp, fps, seen) if body else []
-        first = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == start}.get("v1")
+        count = max(0, min(1000, int(round(self.zone_count(e, graph, start, nid, t, disp, fps, 5)))))
+        first = self.vector_links(graph, start).get("v1")
         given = self.vector_layers(e, graph, first, t, disp, fps, ()) if first else []
-        split = curves.value(self.pvalue(e, graph, start, t, disp, fps, "split", nodegraph.EACH_SPLITS[0]), t)
-        if split in nodegraph.EACH_SPLITS[:2] and (split == "每個點" or any(l.points for l in given)):
-            items = vector.point_pieces(given)               # (Blender's For Each Element over points: one round per point)
-        else:
-            items = vector.pieces(given, split if split in nodegraph.SPLITS else nodegraph.SPLITS[1])
-        if not items:                                    # (nothing linked in: as many empty pieces as 份數 asks for)
-            items = [None] * max(0, min(1000, int(round(self.zone_count(e, graph, start, nid, t, disp, fps, 0)))))
-        out = []
-        saved = self.loop_over, self.loop_index, self.loop_at
+        prev = []
+        saved = self.loop_over, self.loop_index, self.loop_at, self.loop_prev
         try:
-            for i, piece in enumerate(items):
-                self.loop_over, self.loop_index = {**saved[0], start: [piece] if piece is not None else []}, i
-                self.loop_at = {**saved[2], start: (i, len(items))}
-                out += self.vector_layers(e, graph, body, t, disp, fps, seen)
-                if len(out) > vector.MAX_COPIES:
+            for i in range(count):
+                self.loop_over, self.loop_index = {**saved[0], start: given}, i
+                self.loop_at, self.loop_prev = {**saved[2], start: (i, count)}, {**saved[3], start: prev}
+                prev = self.vector_layers(e, graph, body, t, disp, fps, seen)
+                if len(prev) > vector.MAX_COPIES:
                     break
         finally:
-            self.loop_over, self.loop_index, self.loop_at = saved
-        return out
+            self.loop_over, self.loop_index, self.loop_at, self.loop_prev = saved
+        return prev
 
     def vector_layers(self, e, graph, nid, t, disp, fps, seen=()):
         """The outlines (vector.Layer, canvas px centred on the clip's frame) node nid of effect e's graph gives at clip time t:
         a built-in shape's, a text's, an SVG picture's, or what a vector node makes of the nodes linked into it."""
+        if nid and nid.endswith(self.PREV):                                                 # (a 迴圈輸入's 上一次的輸出)
+            return list(self.loop_prev.get(nid[:-len(self.PREV)], []))
         node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid)
         if node is None or nid in seen:
             return []
@@ -549,15 +559,23 @@ class Renderer:
         src = (e.get("sources") or {}).get(nid) or {}
         bound = nodegraph.binds(e["graph"], e["params"])
         if nodegraph.is_vecop(node):
-            links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
-            if node.get("op") in ("loop_in", "each_in"):
+            links = self.vector_links(graph, nid)
+            if node.get("op") in ("loop_in", "for_in"):
                 if nid in self.loop_over:                                                  # (inside its zone: what the last round made / this piece)
                     return list(self.loop_over[nid])
                 return self.vector_layers(e, graph, links["v1"], t, disp, fps, seen) if "v1" in links else []
             if node.get("op") == "loop_out":
                 return self.run_loop(e, graph, nid, links, t, disp, fps, seen)
-            if node.get("op") == "each_out":
-                return self.run_each(e, graph, nid, links, t, disp, fps, seen)
+            if node.get("op") == "for_out":
+                return self.run_for(e, graph, nid, links, t, disp, fps, seen)
+            if node.get("op") == "pick_point":                                             # (取第幾個點: that one point, as 沿路徑取點 gives it)
+                pts = vector.point_pieces(self.vector_layers(e, graph, links["v1"], t, disp, fps, seen) if "v1" in links else [])
+                i = int(round(float(curves.value(self.pvalue(e, graph, nid, t, disp, fps, "index", 0), t))))
+                if pts and bool(curves.value(self.pvalue(e, graph, nid, t, disp, fps, "wrap", False), t)):
+                    i %= len(pts)
+                elif i < 0:
+                    i += len(pts)
+                return [pts[i]] if 0 <= i < len(pts) else []
             if node.get("op") == "line":                                                   # (no input: a straight line through the middle, turned)
                 val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
                 half, a = float(val("length", 400.0)) / 2, math.radians(float(val("angle", 0.0)))

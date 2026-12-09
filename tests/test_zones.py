@@ -1,4 +1,4 @@
-"""Zones (nodegraph/zones.py): Blender's Repeat and For Each Element zones for picture nodes, and the 隨機值 node."""
+"""Zones (nodegraph/zones.py): the 迴圈區域 for picture nodes, the 索引 and 隨機值 nodes."""
 import os
 import sys
 import unittest
@@ -35,10 +35,10 @@ def run(g, params, rgba=(0, 0, 0, 255)):
     return out, errors
 
 
-def zone(kind):
+def zone(kind="loop"):
     g = ng.new_graph()
     g["links"] = []
-    a, b = zones.add_zone(g, {"type": ng.FILTER, "ref": zones.REPEAT_IN if kind == "repeat" else zones.EACH_IN})
+    a, b = zones.add_zone(g, {"type": ng.FILTER, "ref": zones.LOOP_IN})
     g["links"].append({"from": "input", "to": a, "socket": "src"})
     g["links"].append({"from": b, "to": "output", "socket": "src"})
     return g, a, b
@@ -46,26 +46,26 @@ def zone(kind):
 
 class DataTest(unittest.TestCase):
     def test_add_zone_pairs_and_links(self):
-        g, a, b = zone("repeat")
+        g, a, b = zone()
         self.assertEqual(zones.partner(g, a), b)
         self.assertEqual(zones.partner(g, b), a)
         self.assertEqual(zones.zone_pairs(g), [(a, b)])
 
     def test_body_is_what_depends_on_the_input_and_feeds_the_output(self):
-        g, a, b = zone("repeat")
+        g, a, b = zone()
         m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
         v = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/value"})       # (feeds the zone, does not depend on it)
         g["links"] = [l for l in g["links"] if l["to"] != b]
-        g["links"] += [{"from": a, "out": "image", "to": m, "socket": "src"}, {"from": v, "to": m, "socket": "b"},
+        g["links"] += [{"from": a, "out": "element", "to": m, "socket": "src"}, {"from": v, "to": m, "socket": "b"},
                        {"from": m, "to": b, "socket": "src"}]
         self.assertEqual(zones.body(g, a, b), {m})
 
     def test_random_in_a_for_each_zone_takes_the_index_as_its_id(self):
-        g, a, b = zone("each")
+        g, a, b = zone()
         r = ng.add_node(g, {"type": ng.FILTER, "ref": zones.RANDOM})
         m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
         g["links"] = [l for l in g["links"] if l["to"] != b]
-        g["links"] += [{"from": a, "out": "image", "to": m, "socket": "src"}, {"from": r, "to": m, "socket": "b"},
+        g["links"] += [{"from": a, "out": "element", "to": m, "socket": "src"}, {"from": r, "to": m, "socket": "b"},
                        {"from": m, "to": b, "socket": "src"}]
         self.assertEqual(zones.body(g, a, b), {m, r})
         params = {a + ".count": 4}
@@ -88,7 +88,7 @@ class EditTest(unittest.TestCase):
 
     def test_adding_a_zone_input_brings_its_output_and_removing_one_removes_both(self):
         edit, p, eid, g = self.make()
-        for node in ({"type": ng.FILTER, "ref": zones.EACH_IN}, {"type": ng.SOURCE, "kind": "vector", "op": "loop_in"}):
+        for node in ({"type": ng.FILTER, "ref": zones.LOOP_IN}, {"type": ng.SOURCE, "kind": "vector", "op": "for_in"}):
             a = edit.add_graph_node(p, "c", eid, node)
             b = g()["nodes"][a]["pair"]
             self.assertEqual(zones.partner(g(), b), a)
@@ -99,7 +99,7 @@ class EditTest(unittest.TestCase):
 
     def test_duplicating_a_zone_makes_a_zone_of_its_own(self):
         edit, p, eid, g = self.make()
-        a = edit.add_graph_node(p, "c", eid, {"type": ng.FILTER, "ref": zones.REPEAT_IN})
+        a = edit.add_graph_node(p, "c", eid, {"type": ng.FILTER, "ref": zones.LOOP_IN})
         b = g()["nodes"][a]["pair"]
         a2, b2 = edit.duplicate_graph_nodes(p, "c", eid, [a, b])
         self.assertEqual((g()["nodes"][a2]["pair"], g()["nodes"][b2]["pair"]), (b2, a2))
@@ -109,44 +109,46 @@ class EditTest(unittest.TestCase):
 
 
 class RunTest(unittest.TestCase):
-    def test_repeat_zone_feeds_each_round_back(self):
-        g, a, b = zone("repeat")
-        m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
+    def add_then(self, g, a, b, index_from=None):
+        """Inside zone (a, b): 上一次的輸出 + 第幾次 x 0.05 (index_from: (node, output) giving the round instead of the zone input)."""
+        times = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        plus = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        src, out = index_from or (a, "index")
         g["links"] = [l for l in g["links"] if l["to"] != b]
-        g["links"] += [{"from": a, "out": "image", "to": m, "socket": "src"}, {"from": m, "to": b, "socket": "src"}]
-        params = {**ng.default_params(g), a + ".count": 5, m + ".op": "相加", m + ".value": 0.1}
-        out, errors = run(g, params)
-        self.assertEqual(errors, [])
-        self.assertAlmostEqual(out[4, 4, 0] / 255, 0.5, delta=0.01)          # (0 + 0.1 five times)
+        g["links"] += [{"from": src, "out": out, "to": times, "socket": "src"},
+                       {"from": a, "out": "prev", "to": plus, "socket": "src"}, {"from": times, "to": plus, "socket": "b"},
+                       {"from": plus, "to": b, "socket": "src"}]
+        return {times + ".op": "相乘", times + ".value": 0.05, plus + ".op": "相加", plus + ".value_a": 0.0}
 
-    def test_for_each_zone_stacks_every_copy_with_its_index(self):
-        g, a, b = zone("each")
-        m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
-        g["links"] = [l for l in g["links"] if l["to"] != b]
-        g["links"] += [{"from": a, "out": "index", "to": m, "socket": "src"}, {"from": m, "to": b, "socket": "src"}]
-        params = {**ng.default_params(g), a + ".count": 5, m + ".op": "相乘", m + ".value": 0.05, b + ".blend": "相加"}
+    def test_the_previous_output_and_the_round_add_up(self):
+        g, a, b = zone()
+        params = {**ng.default_params(g), a + ".count": 5, **self.add_then(g, a, b)}
         out, errors = run(g, params)
         self.assertEqual(errors, [])
         self.assertAlmostEqual(out[4, 4, 0] / 255, 0.5, delta=0.01)          # (0 + 0.05 + 0.1 + 0.15 + 0.2)
 
-    def test_an_index_node_anywhere_in_the_zone_says_the_copy(self):
-        g, a, b = zone("each")
+    def test_an_index_node_anywhere_in_the_zone_says_the_round(self):
+        g, a, b = zone()
         idx = ng.add_node(g, {"type": ng.FILTER, "ref": zones.INDEX})      # (linked to nothing of the zone's input)
-        m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
-        g["links"] = [l for l in g["links"] if l["to"] != b]
-        g["links"] += [{"from": idx, "out": "index", "to": m, "socket": "src"}, {"from": m, "to": b, "socket": "src"}]
-        self.assertEqual(zones.body(g, a, b), {idx, m})
-        params = {**ng.default_params(g), a + ".count": 5, m + ".op": "相乘", m + ".value": 0.05, b + ".blend": "相加"}
+        params = {**ng.default_params(g), a + ".count": 5, **self.add_then(g, a, b, (idx, "index"))}
+        self.assertIn(idx, zones.body(g, a, b))
         out, errors = run(g, params)
         self.assertEqual(errors, [])
-        self.assertAlmostEqual(out[4, 4, 0] / 255, 0.5, delta=0.01)          # (0 + 0.05 + 0.1 + 0.15 + 0.2, as from 第幾份)
+        self.assertAlmostEqual(out[4, 4, 0] / 255, 0.5, delta=0.01)
 
-    def test_zero_rounds_give_the_start(self):
-        g, a, b = zone("repeat")
-        params = {**ng.default_params(g), a + ".count": 0}
+    def test_the_input_is_the_same_every_round(self):
+        g, a, b = zone()                                                  # (輸入 straight to the output: the input, whatever the rounds)
+        params = {**ng.default_params(g), a + ".count": 7}
         out, errors = run(g, params, (200, 0, 0, 255))
         self.assertEqual(errors, [])
         self.assertEqual(int(out[4, 4, 0]), 200)
+
+    def test_zero_rounds_give_nothing(self):
+        g, a, b = zone()
+        params = {**ng.default_params(g), a + ".count": 0}
+        out, errors = run(g, params, (200, 0, 0, 255))
+        self.assertEqual(errors, [])
+        self.assertEqual(int(out[4, 4, 3]), 0)
 
     def test_random_value_matches_blender_hash(self):
         g = ng.new_graph()

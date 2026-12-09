@@ -3060,7 +3060,7 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
         oid = add_graph_node(proj, clip_id, effect_id, other, x + 360.0, y)
         g["nodes"][nid]["pair"], g["nodes"][oid]["pair"] = oid, nid
         vec = node["type"] == nodegraph.SOURCE
-        g["links"].append({"from": nid, "to": oid, "socket": "v1" if vec else "src", **({} if vec else {"out": "image"})})
+        g["links"].append({"from": nid, "to": oid, "socket": "v1" if vec else "src", **({} if vec else {"out": "element"})})
     return nid
 
 

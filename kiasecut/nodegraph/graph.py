@@ -313,21 +313,21 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("twist", "扭轉"), ("bulge", "膨脹／捏縮"), ("stagger", "逐項動起來"), ("random", "隨機分組"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("inked", "變化線"), ("bend", "沿路徑變形"),
           ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"),
-          ("loop_in", "重複輸入"), ("loop_out", "重複輸出"), ("iteration", "迴圈次數"), ("line", "線"),
-          ("each_in", "逐項輸入"), ("each_out", "逐項輸出"))
+          ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"), ("line", "線"),
+          ("for_in", "迴圈輸入"), ("for_out", "迴圈輸出"), ("pick_point", "取第幾個點"), ("point_count", "取點數量"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
               "wave", "noise", "twist", "bulge", "stagger", "random", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "inked", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration",
-              "each_in", "each_out")
+              "for_in", "for_out", "pick_point", "point_count")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
-SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果"), "each_in": N_("形狀"), "each_out": N_("這一項的結果")}
+SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果"), "for_in": N_("輸入"), "for_out": N_("結果"),
+                 "pick_point": N_("點"), "point_count": N_("點")}
 ZONE_OUTPUTS = {"loop_in": (("", N_("形狀")), ("index", N_("第幾次"))),
-                "each_in": (("", N_("這一項")), ("index", N_("第幾項")), ("total", N_("總項數")))}     # (path zone inputs: Blender's Iteration / Index)
+                "for_in": (("", N_("輸入")), ("prev", N_("上一次的輸出")), ("index", N_("第幾次")))}     # (path zone inputs)
 DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心", "錨點")          # (錨點: the anchor of the object the outlines came from)
 MEASURE_WHATS = ("長度", "面積", "寬", "高", "中心 X", "中心 Y", "點數", "輪廓數", "起點 X", "起點 Y", "終點 X", "終點 Y")
 SPLITS = ("照原本的各個輪廓", "每個字／形狀", "每個詞", "每一行")      # (逐項動起來's choices: vector.SPLITS the same)
-EACH_SPLITS = ("自動", "每個點") + SPLITS          # (逐項區域's: 自動 is 每個點 when what comes in has points (取點 nodes), else 每個字／形狀)
 KEEP_JOIN = "照原本的"
 JOINS = ("尖角", "圓角", "斜角")
 MIRROR_AXES = ("左右", "上下", "上下左右")
@@ -360,7 +360,7 @@ def is_vecop(node):
     return node.get("type") == SOURCE and node.get("kind") == VECTOR
 
 
-NUMBER_OPS = ("measure", "iteration")              # the vector nodes that give a number, not an outline
+NUMBER_OPS = ("measure", "iteration", "point_count")              # the vector nodes that give a number, not an outline
 NO_INPUT_OPS = ("iteration", "line")
 
 
@@ -471,8 +471,9 @@ def vecop_def(node):
                   "iterate": _iterate_params(),
                   "loop_in": [fx.Param("count", "int", 5, 0, 200, "次數")],
                   "loop_out": [fx.Param("keep", "bool", False, label="每一次都留著")],
-                  "each_in": [fx.Param("split", "menu", EACH_SPLITS[0], label="拆成", items=list(EACH_SPLITS)),
-                              fx.Param("count", "int", 0, 0, 1000, "份數（沒接形狀時）")],
+                  "for_in": [fx.Param("count", "int", 5, 0, 200, "次數")],
+                  "pick_point": [fx.Param("index", "int", 0, -100000, 100000, "第幾個（從 0 開始，負的從最後數）"),
+                                 fx.Param("wrap", "bool", False, label="超過就從頭再數")],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),

@@ -660,7 +660,7 @@ class GraphView(QGraphicsView):
             self.gizmoCommitted.emit(d["cid"], "fx:" + d["eid"], self._gizmo_keys(d))
         self.viewport().update()
 
-    ZONE_COLORS = {"repeat": QColor(150, 86, 86), "each": QColor(86, 108, 160)}    # (Blender's theme: Repeat Zone reddish, For Each blue)
+    ZONE_COLORS = {"loop": QColor(150, 86, 86), "repeat": QColor(150, 86, 86)}     # (Blender's theme: a Repeat Zone is reddish)
     ZONE_PAD = 24.0
     zones = ()                                   # [(kind, [node ids])] set by the editor's rebuild
 

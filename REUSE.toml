@@ -22,3 +22,9 @@ SPDX-License-Identifier = "CC-BY-NC-4.0"
 path = ["images/boot-up/02.png", "images/boot-up/small/02.png"]
 SPDX-FileCopyrightText = "2026 KIASENOLO (composition); spidermonkey20000 (artwork)"
 SPDX-License-Identifier = "CC-BY-NC-4.0"
+
+# The Windows installer's language files: Inno Setup's translations (jrsoftware/issrc, tag is-6_7_1, Files/Languages/Unofficial).
+[[annotations]]
+path = ["packaging/windows/languages/*.isl"]
+SPDX-FileCopyrightText = "Jordan Russell, Martijn Laan and the translators named in each file"
+SPDX-License-Identifier = "LicenseRef-InnoSetup"

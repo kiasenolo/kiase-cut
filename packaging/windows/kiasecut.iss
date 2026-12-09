@@ -1,4 +1,4 @@
-; Inno Setup script for KiaseCut. Built by build_installer.bat (which passes /DAppVersion=...);
+﻿; Inno Setup script for KiaseCut. Built by build_installer.bat (which passes /DAppVersion=...);
 ; it packs app-build-exec\kiasecut (build_exec.bat --bundle-mlt) into out\KiaseCut-Setup-<version>.exe
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -28,8 +28,19 @@ SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
 
+; (Windows' display language picks one; zh-HK/MO fall to 繁體中文, the first Chinese one listed. The language files are Inno
+; Setup's own translations, kept here because its installed copy has British English and older ones the Chinese only unofficially.)
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "englishbritish"; MessagesFile: "languages\EnglishBritish.isl"
+Name: "chinesetraditional"; MessagesFile: "languages\ChineseTraditional.isl"
+Name: "chinesesimplified"; MessagesFile: "languages\ChineseSimplified.isl"
+
+[CustomMessages]
+english.DeleteSettings=Also delete KiaseCut's settings (projects folder, panel layouts, recent projects, shortcuts)?%n%nYour projects and Library in Documents\KiaseCut are kept either way.
+englishbritish.DeleteSettings=Also delete KiaseCut's settings (projects folder, panel layouts, recent projects, shortcuts)?%n%nYour projects and Library in Documents\KiaseCut are kept either way.
+chinesetraditional.DeleteSettings=要一起刪掉 KiaseCut 的設定嗎？（專案資料夾、面板佈局、最近的專案、快速鍵）%n%n文件\KiaseCut 裡的專案和 Library 不管選哪個都會留著。
+chinesesimplified.DeleteSettings=要一起删除 KiaseCut 的设置吗？（项目文件夹、面板布局、最近的项目、快捷键）%n%n文档\KiaseCut 里的项目和 Library 无论选哪个都会保留。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -54,9 +65,7 @@ Filename: "{app}\kiasecut.exe"; Description: "{cm:LaunchProgram,KiaseCut}"; Flag
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
-    if MsgBox('Also delete KiaseCut''s settings (projects folder, panel layouts, recent projects, shortcuts)?' + #13#10#13#10 +
-              'Your projects and Library in Documents\KiaseCut are kept either way.',
-              mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if MsgBox(CustomMessage('DeleteSettings'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     begin
       RegDeleteKeyIncludingSubkeys(HKCU, 'Software\KiaseCut');
       RegDeleteKeyIncludingSubkeys(HKCU, 'Software\tesetoa');

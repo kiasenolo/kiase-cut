@@ -227,6 +227,20 @@ class PathEffectTests(unittest.TestCase):
         self.assertEqual(g["exposed"][0]["type"], "float")
         self.assertIn({"from": "p", "to": "m", "socket": "param:value_a", "out": "v"}, g["links"])
 
+    def test_a_parameter_on_a_reroute_that_feeds_nothing_yet(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["p"] = {"type": "params", "x": 0, "y": 0}
+        g["nodes"]["r"] = {"type": "reroute", "x": 0, "y": 0}
+        g["nodes"]["s"] = {"type": "source", "kind": "vector", "op": "scale", "x": 0, "y": 0}
+        name = ng.expose(g, eff["params"], "p", "r", "src")
+        self.assertEqual(g["exposed"][0]["type"], "float")
+        with self.assertRaises(ng.GraphError):                              # (a number does not fit 縮放's two numbers)
+            ng.connect(g, "r", "s", "param:factor")
+        ng.edit_exposed(g, eff["params"], name, {"type": "vec2"})
+        ng.connect(g, "r", "s", "param:factor")
+        self.assertEqual(ng.binds(g)[("s", "param:factor")], name)
+
     def test_the_viewer_node_shows_what_flows_into_it(self):
         view, eff = build(self.scene)
         g = eff["graph"]

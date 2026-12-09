@@ -1756,6 +1756,12 @@ def connect(graph, src, dst, socket, out=None):
         if pair:
             socket = PARAM + pair
     p = param_of(graph, dst, socket)
+    if nodes[src].get("type") == REROUTE and p is not None and nodes[dst].get("type") != REROUTE:      # (a reroute handing on a parameter: the kind must fit the socket)
+        carried = reroute_param(graph, src)
+        x = next((x for x in exposed(graph) if x["name"] == carried), None) if carried else None
+        if x is not None and (x["type"], x.get("items") or []) != (p.type, list(p.items)) and not (
+                is_path_graph(graph) and x["type"] in ("float", "int") and p.type in ("menu", "bool")):
+            raise GraphError(tr("參數的種類和這個插槽不一樣"))
     if nodes[dst].get("type") == REROUTE and gives_params(nodes[src], out):     # (a parameter into a reroute: it hands it on)
         if not any(x["name"] == out for x in exposed(graph)):
             raise GraphError(tr("參數只能接到節點的參數插槽"))
@@ -1902,8 +1908,11 @@ def expose(graph, params, src, dst, socket, sources=None):
                     elif param_of(graph, l["to"], l["socket"]) is not None:
                         dst, socket = l["to"], l["socket"]
                         break
-        if dst == reroute:
-            raise GraphError(tr("轉接點後面沒有接參數插槽，先把它接到一個節點的參數"))
+        if dst == reroute:                                  # (it feeds nothing yet: a number parameter, its kind can change later)
+            name = add_exposed(graph, params, "float")
+            graph["links"] = [l for l in graph["links"] if not (l["to"] == reroute and l["socket"] == "src")]
+            graph["links"].append({"from": src, "to": reroute, "socket": "src", "out": name})
+            return name
         kept = next(l for l in graph["links"] if l["to"] == dst and l["socket"] == socket)          # (the link from the reroute stays)
         name = expose(graph, params, src, dst, socket, sources)
         graph["links"] = [kept if (l["to"], l["socket"]) == (dst, socket) else l for l in graph["links"]

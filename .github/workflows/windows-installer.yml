@@ -1,0 +1,62 @@
+# Builds out\KiaseCut-Setup-<version>.exe on a Windows runner (build_installer.bat: PyInstaller, Kdenlive's MLT + ffmpeg,
+# Inno Setup). Start it by hand (Actions > Windows installer > Run workflow); a pushed v* tag runs it too and, when a
+# release of that tag exists, adds the installer to it.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write          # (to add the installer to a release)
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"      # (3.11–3.13: moderngl/glcontext have no wheels for newer ones)
+
+      - name: Install Kdenlive (its MLT and ffmpeg get built in) and Inno Setup
+        shell: pwsh
+        run: |
+          choco install kdenlive --no-progress -y
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+          $found = Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs" -Recurse -Filter libmlt-7.dll -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $found) {
+            Write-Host "libmlt-7.dll not found after installing Kdenlive. Folders named like it:"
+            Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs" -Directory -Filter "*denlive*" -ErrorAction SilentlyContinue | ForEach-Object FullName
+            exit 1
+          }
+          Write-Host "MLT: $($found.FullName)"
+          # (where build_exec.bat looks: KIASECUT_MLT first)
+          "KIASECUT_MLT=$(Split-Path (Split-Path $found.FullName))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build the installer
+        shell: cmd
+        run: build_installer.bat
+        env:
+          KIASECUT_NOPAUSE: "1"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KiaseCut-Setup
+          path: out/KiaseCut-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Add it to the release of this tag (if there is one)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ github.ref_name }}" *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload "${{ github.ref_name }}" (Get-ChildItem out\KiaseCut-Setup-*.exe).FullName --clobber }
+          else { Write-Host "No release for ${{ github.ref_name }}: the installer is only in this run's artifacts." }

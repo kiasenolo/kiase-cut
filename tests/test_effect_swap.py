@@ -38,7 +38,8 @@ class EffectSwapTests(unittest.TestCase):
         e.update(filter=os.path.join(self.dir, "gone", "Lens Distortion.glsl"), disabled=True,
                  mask={"kind": "circle"},
                  params={"IN_Type_m": "Radial", "IN_Distortion": {"keys": [[0, 0.1, 0, 0, 0, 0], [500000, 0.4, 0, 0, 0, 0]]},
-                         "IN_Dispersion": 0.25, "IN_Jitter_b": True, "IN_Fit_b": False})
+                         "IN_Dispersion": 0.25, "IN_Jitter_b": True, "IN_Fit_b": False,
+                         "IN_Mirror_b": False, "IN_Limit_b": False, "IN_Range": 1.0, "IN_Center": [0.5, 0.5]})
         self.eid = e["id"]
 
     def tearDown(self):
@@ -54,7 +55,7 @@ class EffectSwapTests(unittest.TestCase):
         self.assertTrue(edit.swap_filter(self.p, "c1", self.eid, LENS))
         e = effect_of(self.p, "c1")
         self.assertEqual((e["id"], e["filter"], e.get("disabled"), e["mask"]), (self.eid, LENS, True, {"kind": "circle"}))
-        self.assertEqual(list(e["params"]), ["mode", "distortion", "dispersion", "jitter", "fit"])
+        self.assertEqual(list(e["params"]), ["mode", "distortion", "dispersion", "jitter", "fit", "mirror", "limit", "range", "center"])
         self.assertEqual(e["params"]["distortion"]["keys"][1][1], 0.4)             # keyframes too
         self.assertEqual((e["params"]["dispersion"], e["params"]["jitter"], e["params"]["fit"]), (0.25, True, False))
         self.assertEqual(e["params"]["mode"], "放射")             # its file gone: a choice not in the new menu, the default

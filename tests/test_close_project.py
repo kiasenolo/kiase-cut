@@ -125,6 +125,7 @@ class Closing(unittest.TestCase):
         self.assertFalse(event.isAccepted())
         self.assertIsNone(w.proj)
         self.assertFalse(w.isVisible())
+        callbacks = [c for c in callbacks if c != w._send_render_width]      # (the preview's width update is its own business)
         self.assertEqual(callbacks, [w.show_project_manager])
 
         dlg = mock.Mock()

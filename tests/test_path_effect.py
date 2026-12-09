@@ -187,6 +187,23 @@ class PathEffectTests(unittest.TestCase):
         eff["params"]["expose.c"] = 0.0
         self.assertEqual(r.number_of(eff, g, "m", 0, (480, 270), 30.0), 5.5)
 
+    def test_a_parameter_goes_through_a_reroute(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["p"] = {"type": "params", "x": 0, "y": 0}
+        g["nodes"]["r"] = {"type": "reroute", "x": 0, "y": 0}
+        g["nodes"]["m"] = {"type": "filter", "ref": "builtin:nodes/math", "x": 0, "y": 0}
+        g["links"] += [{"from": "r", "to": "m", "socket": "param:value_a"}]
+        name = ng.expose(g, eff["params"], "p", "r", "src")                 # (the empty socket onto a reroute: what it feeds gives the type)
+        self.assertEqual(name, "value_a")
+        self.assertEqual(ng.binds(g)[("m", "param:value_a")], "value_a")
+        self.assertIn({"from": "r", "to": "m", "socket": "param:value_a"}, g["links"])
+        eff["params"]["expose.value_a"] = 7.0
+        self.assertEqual(render.Renderer().number_of(eff, g, "m", 0, (480, 270), 30.0), 7.5)
+        g["nodes"]["r2"] = {"type": "reroute", "x": 0, "y": 0}
+        ng.connect(g, "p", "r2", "src", "value_a")                          # (an existing one onto a reroute)
+        self.assertIn({"from": "p", "to": "r2", "socket": "src", "out": "value_a"}, g["links"])
+
     def test_the_viewer_node_shows_what_flows_into_it(self):
         view, eff = build(self.scene)
         g = eff["graph"]

@@ -1106,6 +1106,23 @@ class NodeEditorTests(unittest.TestCase):
         self.drag(ed, math.input_pos("param:value"), ghost)                                     # input -> the ghost: a new parameter
         self.assertEqual(made, [("e1", "params1", "math1", "param:value")])
 
+    def test_a_parameter_can_be_dropped_on_a_reroute(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.PARAMS}, -300, 150)
+            ng.add_node(e["graph"], {"type": ng.REROUTE}, 0, 150)
+            e["graph"]["exposed"] = [{"name": "k", "label": "強度", "type": "float", "default": 0.5, "lo": 0, "hi": 1, "items": []}]
+            e["params"]["expose.k"] = 0.5
+        ed = self.make(build)
+        got, made = [], []
+        ed.connectRequested.connect(lambda *a: got.append(a))
+        ed.exposeRequested.connect(lambda *a: made.append(a))
+        rr = ed.view.items_by_id["reroute1"]
+        outs = dict(ed.view.items_by_id["params1"].outputs())
+        self.drag(ed, outs["k"], rr.input_pos("src"))
+        self.assertEqual(got, [("e1", "params1", "reroute1", "src", "k")])
+        self.drag(ed, outs["\0ghost"], rr.input_pos("src"))
+        self.assertEqual(made, [("e1", "params1", "reroute1", "src")])
+
     def test_existing_parameter_output_links_with_its_name(self):
         def build(e):
             ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 300, 150)

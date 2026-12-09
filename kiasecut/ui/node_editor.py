@@ -1287,7 +1287,7 @@ class NodeEditor(QWidget):
         if into and ng.gives_params(self.node_of(src), out):       # (onto a number input of a node: its parameter takes it)
             it = self.view.items_by_id.get(into[1])
             r = it.row_of(into[2]) if it is not None else None
-            if r is not None and r["kind"] == "param" and r["p"] is not None and not r["socket"].startswith(ng.PARAM):
+            if r is not None and r.get("kind") == "param" and r.get("p") is not None and not r["socket"].startswith(ng.PARAM):
                 into = (into[0], into[1], ng.PARAM + r["p"].name)
         if into:
             if out == GHOST:

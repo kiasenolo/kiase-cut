@@ -962,6 +962,20 @@ def gives_params(node, out=""):
     return node["type"] == PARAMS or (node["type"] == INPUT and bool(out))
 
 
+def reroute_param(graph, nid):
+    """The effect parameter a reroute hands on (a 參數輸入 behind it, maybe through more reroutes), else None."""
+    nodes, seen = graph["nodes"], set()
+    while nid in nodes and nodes[nid].get("type") == REROUTE and nid not in seen:
+        seen.add(nid)
+        up = next((l for l in graph["links"] if l["to"] == nid), None)
+        if up is None or up["from"] not in nodes:
+            return None
+        if gives_params(nodes[up["from"]], up.get("out") or ""):
+            return up.get("out") or None
+        nid = up["from"]
+    return None
+
+
 def binds(graph, params=None):
     """{(node id, socket): exposed parameter name} of the parameters bound to the effect's own. With params, also the members'
     parameters fed by a number input of a group node that nothing outside is linked into but that holds a value of its own
@@ -969,6 +983,11 @@ def binds(graph, params=None):
     flat = flatten(graph)
     out = {(l["to"], l["socket"]): l["out"] for l in flat["links"]
            if l.get("out") and l["from"] in flat["nodes"] and gives_params(flat["nodes"][l["from"]], l["out"])}
+    for l in flat["links"]:                                  # (a parameter that goes through reroutes binds what they feed)
+        if l["from"] in flat["nodes"] and flat["nodes"][l["from"]].get("type") == REROUTE:
+            name = reroute_param(flat, l["from"])
+            if name is not None:
+                out[(l["to"], l["socket"])] = name
     if params:
         for key, name in group_binds(graph, params).items():
             out.setdefault(key, name)
@@ -1733,6 +1752,12 @@ def connect(graph, src, dst, socket, out=None):
         graph["links"].append({"from": src, "to": dst, "socket": socket})
         return
     p = param_of(graph, dst, socket)
+    if nodes[dst].get("type") == REROUTE and gives_params(nodes[src], out):     # (a parameter into a reroute: it hands it on)
+        if not any(x["name"] == out for x in exposed(graph)):
+            raise GraphError(tr("參數只能接到節點的參數插槽"))
+        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
+        graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
+        return
     if gives_params(nodes[src], out):
         x = next((x for x in exposed(graph) if x["name"] == out), None)
         if x is None or p is None:
@@ -1860,6 +1885,27 @@ def expose(graph, params, src, dst, socket, sources=None):
     參數輸入 node): it starts at the value the parameter had and takes its name, range and choices. Returns its
     name. (params: the effect's e["params"].)"""
     dnode = graph["nodes"].get(dst) or {}
+    if dnode.get("type") == REROUTE:                      # (onto a reroute: the parameter of the first socket it feeds, and the reroute hands it on)
+        reroute, seen, todo = dst, set(), [dst]
+        while todo and dst == reroute:
+            at = todo.pop(0)
+            seen.add(at)
+            for l in graph["links"]:
+                if l["from"] == at:
+                    if (graph["nodes"].get(l["to"]) or {}).get("type") == REROUTE:
+                        if l["to"] not in seen:
+                            todo.append(l["to"])
+                    elif param_of(graph, l["to"], l["socket"]) is not None:
+                        dst, socket = l["to"], l["socket"]
+                        break
+        if dst == reroute:
+            raise GraphError(tr("轉接點後面沒有接參數插槽，先把它接到一個節點的參數"))
+        kept = next(l for l in graph["links"] if l["to"] == dst and l["socket"] == socket)          # (the link from the reroute stays)
+        name = expose(graph, params, src, dst, socket, sources)
+        graph["links"] = [kept if (l["to"], l["socket"]) == (dst, socket) else l for l in graph["links"]
+                          if not (l["to"] == reroute and l["socket"] == "src")]
+        graph["links"].append({"from": src, "to": reroute, "socket": "src", "out": name})
+        return name
     own = dnode.get("type") in WORDS and socket == WORD_VALUE        # (a string / font node's own value)
     if own:
         socket = WORDS[dnode["type"]]

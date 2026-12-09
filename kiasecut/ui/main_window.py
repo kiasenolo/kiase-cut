@@ -2266,8 +2266,14 @@ class MainWindow(QMainWindow):
                 not self.settings().value("root_dir"):
             return old.replace("\\", "/")
         root = self.app_root()
+        fresh = not os.path.isdir(root)
         try:
             os.makedirs(root, exist_ok=True)                # (a fresh install has no Documents/KiaseCut yet: the manager and file dialogs need it)
+            if fresh:                                       # (its projects go in Documents/KiaseCut/Projects; remembered, so it stays so)
+                projects = os.path.join(root, "Projects").replace("\\", "/")
+                os.makedirs(projects, exist_ok=True)
+                self.settings().setValue("project_dir", projects)
+                return projects
         except OSError:
             pass
         return root

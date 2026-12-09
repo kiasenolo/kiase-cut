@@ -11,3 +11,6 @@ __pycache__/
 
 # scratch output (reference renders and the like)
 .tmp/
+
+# design notes and plans: kept locally, not in the repository
+/design/

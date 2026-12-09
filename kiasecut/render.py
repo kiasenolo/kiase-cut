@@ -399,7 +399,7 @@ class Renderer:
                     salt = (salt * 31 + i + 1) % 2147483647
             return float(nodegraph.random_value(vals, salt))
         if nodegraph.is_measure(node):
-            val = lambda name, d: curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t)
+            val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
             return vector.measure(self.vector_layers(e, graph, nid, t, disp, fps), val("what", nodegraph.MEASURE_WHATS[0]),
                                   val("split", nodegraph.SPLITS[0]), int(float(val("index", 0))))
         if node.get("type") == nodegraph.REROUTE:                                          # (a bend in a link)
@@ -436,10 +436,10 @@ class Renderer:
             return own(name) if v is None else v
         a, b, c = arg("src", "value_a"), arg("b", "value"), arg("c", "value3")
         try:
-            r = float(soundnumbers._MATH[curves.value(nodegraph.bound_value(e["params"], bound, nid, "op", "相加"), t)](a, b, c))
+            r = float(soundnumbers._MATH[curves.value(self.pvalue(e, graph, nid, t, disp, fps, "op", "相加"), t)](a, b, c))
         except (KeyError, ValueError, OverflowError, ZeroDivisionError, TypeError):
             return 0.0
-        if curves.value(nodegraph.bound_value(e["params"], bound, nid, "clamp_on", False), t):
+        if curves.value(self.pvalue(e, graph, nid, t, disp, fps, "clamp_on", False), t):
             r = min(max(r, 0.0), 1.0)
         return r if r == r and abs(r) != float("inf") else 0.0
 
@@ -709,7 +709,19 @@ class Renderer:
             if v is not None:                          # (kept inside the parameter's own range: a 面積 into 陣列's 份數 asks for millions)
                 node = graph["nodes"].get(nid) or {}
                 q = next((q for q in nodegraph.vecop_def(node).params if q.name == name), None) if nodegraph.is_vecop(node) else None
+                if isinstance(default, bool):
+                    return v > 0.5                       # (a tick: more than half is on)
                 return min(max(v, q.lo), q.hi) if q is not None and q.type in ("int", "float") else v
+        if isinstance(default, str):                       # (a number into a menu: the option it counts to, as a 切換 does)
+            link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
+            node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid) or {}
+            q = None
+            if link is not None:
+                params = nodegraph.vecop_def(node).params if nodegraph.is_vecop(node) else fx.for_node(node).params
+                q = next((q for q in params if q.name == name and q.type == "menu" and q.items), None)
+            n = self.number_of(e, graph, link["from"], t, disp, fps, link.get("out") or "") if q is not None else None
+            if n is not None:
+                return q.items[min(max(int(round(n)), 0), len(q.items) - 1)]
         return nodegraph.bound_value(e["params"], self.binds_of(e), nid, name, default)
 
     def hearing(self, e, t, disp, fps, start=0):
@@ -909,6 +921,8 @@ class Renderer:
                 return [vector.Layer(path, None, col, float(val("width", 8.0)))]
             groups = [self.vector_layers(e, graph, links[sock], t, disp, fps, seen) for sock in nodegraph.vecop_sockets(node) if sock in links]
             op = nodegraph.vecop_of(node, nid, e["params"], t, bound)
+            if node.get("op") == "boolean":                                                # (a number into 運算 picks the option)
+                op = dict(nodegraph.BOOLEAN_OPS).get(curves.value(self.pvalue(e, graph, nid, t, disp, fps, "operation", nodegraph.BOOLEAN_OPS[0][0]), t), "union")
             if op == "move":
                 off = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "offset", [0.0, 0.0]), t)
                 return vector.moved(vector.add(groups), float(off[0]), float(off[1]))

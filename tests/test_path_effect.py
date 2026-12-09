@@ -157,6 +157,21 @@ class PathEffectTests(unittest.TestCase):
         self.assertGreater(sizes[0], 100)
         self.assertAlmostEqual(sizes[1] / sizes[0], 3.0, delta=0.4)      # (three times as wide: three times the area)
 
+    def test_a_number_can_pick_the_option_of_a_path_node_or_math(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["v"] = {"type": "filter", "ref": "builtin:nodes/value", "x": 0, "y": 0}
+        g["nodes"]["bo"] = {"type": "source", "kind": "vector", "op": "boolean", "x": 0, "y": 0}
+        g["nodes"]["m"] = {"type": "filter", "ref": "builtin:nodes/math", "x": 0, "y": 0}
+        g["links"] = [{"from": "v", "to": "bo", "socket": "param:operation"}, {"from": "v", "to": "m", "socket": "param:clamp_on"}]
+        r = render.Renderer()
+        pv = lambda nid, name, d: r.pvalue(eff, g, nid, 0, (480, 270), 30.0, name, d)
+        eff["params"]["v.value"] = 1.0
+        self.assertEqual(pv("bo", "operation", "聯集"), "差集")             # (the second option)
+        self.assertIs(pv("m", "clamp_on", False), True)
+        eff["params"]["v.value"] = 0.3
+        self.assertIs(pv("m", "clamp_on", False), False)
+
     def test_the_viewer_node_shows_what_flows_into_it(self):
         view, eff = build(self.scene)
         g = eff["graph"]

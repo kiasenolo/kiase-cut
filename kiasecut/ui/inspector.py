@@ -952,8 +952,8 @@ class Inspector(QWidget):
             self._build_through(form)
         if project.is_static(c):
             live = QCheckBox(tr("讀取時間（動畫）"))
-            live.setToolTip(tr("靜態片段平常只畫第一幀，像圖片一樣：裡面讀取時間的效果（雜訊、閃爍……）不會動。\n"
-                            "開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），那些效果就會動起來。"))
+            live.setToolTip(tr("靜態片段平常只畫第一幀，像圖片一樣：裡面的 LFO 和讀取時間的效果（雜訊、閃爍……）不會動。\n"
+                            "開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），LFO 和那些效果就會動起來。"))
             live.clicked.connect(lambda v: self._emit_now(self.paramEdited, "clip", "static_live", bool(v)))
             self.widgets["static_live"] = live
             form.addRow("", live)

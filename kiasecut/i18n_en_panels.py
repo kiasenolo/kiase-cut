@@ -119,9 +119,9 @@ TEXTS = {
     "。穿透：群組裡的片段直接和群組下面的畫面混合（像 Photoshop 的群組；群組有特效時當作正常）":
         ". Pass through: the clips in the group blend straight with what is under the group (like a Photoshop group; Normal when the group has effects)",
     "讀取時間（動畫）": "Read time (animate)",
-    "靜態片段平常只畫第一幀，像圖片一樣：裡面讀取時間的效果（雜訊、閃爍……）不會動。\n開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），那些效果就會動起來。":
-        "A still clip normally draws only its first frame, like a picture, so effects inside that read the time (noise, flicker…) do not move.\n"
-        "When on, every frame is drawn at its own time (slower), and those effects move.",
+    "靜態片段平常只畫第一幀，像圖片一樣：裡面的 LFO 和讀取時間的效果（雜訊、閃爍……）不會動。\n開啟後這個片段每一格都照自己的時間重畫（會比較吃效能），LFO 和那些效果就會動起來。":
+        "A still clip normally draws only its first frame, like a picture, so LFOs and effects inside that read the time (noise, flicker…) do not move.\n"
+        "When on, every frame is drawn at its own time (slower), and the LFOs and those effects move.",
     "跟外層同一個（群組）": "Same as outside (group)",
     "自己的大小": "Its own size",
     "跟外層同一個：片段直接放在外面的畫布上，時間線上可以展開（Ctrl+G 建立的）\n自己的大小：有自己的畫布，雙擊進去編輯（Alt+G 建立的）。用到同一個複合片段的片段會一起改":

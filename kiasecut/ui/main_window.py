@@ -3757,7 +3757,7 @@ class MainWindow(QMainWindow):
         box.setIcon(QMessageBox.Question)
         box.setWindowTitle(tr("保留 LFO？"))
         box.setText(tr("這些片段上有 LFO。"))
-        box.setInformativeText(tr("靜態片段沒有關鍵幀，但 LFO 可以留著：把靜態片段放到時間軸上就會依片段的時間擺動"
+        box.setInformativeText(tr("靜態片段沒有關鍵幀，但 LFO 可以留著：片段的「讀取時間」打開時（保留 LFO 會幫你打開）就會依片段的時間擺動"
                                "（在靜態片段裡面編輯時，看到的是 LFO 起點的樣子）。\n\n"
                                "「烘焙」是把 LFO 換成現在這一刻的數值，之後不會動。"))
         keep = box.addButton(tr("保留 LFO"), QMessageBox.AcceptRole)

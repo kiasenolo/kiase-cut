@@ -788,7 +788,7 @@ TEXTS = {
     "有 {n} 個片段自己設定了這個元件的參數，{label}後這些設定會消失。要繼續嗎？": "{n} clips have set parameters of this component themselves. \"{label}\" will remove those settings. Continue?",
     "保留 LFO？": "Keep the LFOs?",
     "這些片段上有 LFO。": "These clips have LFOs.",
-    "靜態片段沒有關鍵幀，但 LFO 可以留著：把靜態片段放到時間軸上就會依片段的時間擺動（在靜態片段裡面編輯時，看到的是 LFO 起點的樣子）。\n\n「烘焙」是把 LFO 換成現在這一刻的數值，之後不會動。": "A still clip has no keyframes, but LFOs can be kept: with the still clip on the timeline they swing by the clip's time (while editing inside the still clip you see the LFO's starting state).\n\n\"Bake\" replaces each LFO with its value at this moment, which then does not move.",
+    "靜態片段沒有關鍵幀，但 LFO 可以留著：片段的「讀取時間」打開時（保留 LFO 會幫你打開）就會依片段的時間擺動（在靜態片段裡面編輯時，看到的是 LFO 起點的樣子）。\n\n「烘焙」是把 LFO 換成現在這一刻的數值，之後不會動。": "A still clip has no keyframes, but LFOs can be kept: with the clip's \"Read time\" on (keeping the LFOs turns it on) they swing by the clip's time (while editing inside the still clip you see the LFO's starting state).\n\n\"Bake\" replaces each LFO with its value at this moment, which then does not move.",
     "保留 LFO": "Keep LFOs",
     "烘焙成現在的值": "Bake the current values",
     "取消": "Cancel",

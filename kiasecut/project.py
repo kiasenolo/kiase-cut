@@ -127,7 +127,7 @@ from kiasecut.i18n import tr
 
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
-VERSION = 10                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）
+VERSION = 11                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）; 11: 靜態片段的 LFO 只在讀取時間打開時擺動
 DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
                                  "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
                                  "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -1097,8 +1097,15 @@ def normalize(p):
     if p.get("version", VERSION) < 9:
         for c in all_clips(p):
             _tighten_pivot(c)
+    lfo_moved = p.get("version", VERSION) < 11
     p["version"] = VERSION
-    return link(p)
+    p = link(p)
+    if lfo_moved:                                          # static clips' LFOs swung whatever 讀取時間 said: those that have any read the time
+        from . import components
+        for c in all_clips(p):
+            if is_static(c) and "static_live" not in c and components.swings(c["compound"]):
+                c["static_live"] = True
+    return p
 
 
 def keep_old_glare(e, graph=None):

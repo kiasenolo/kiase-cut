@@ -4968,7 +4968,7 @@ def make_compound(root, container, clip_ids, at_us=None, static=False, component
     static makes a static compound (靜態片段), which shows only its first frame, like a
     picture: the content is re-timed (freeze_at) so the moment at at_us (the playhead, kept
     inside the span) is that frame. component makes it a component (元件; with static a
-    靜態元件). A static one keeps the LFOs of its layers (lfo_mode "keep": they swing as the clip made from it plays,
+    靜態元件). A static one keeps the LFOs of its layers (lfo_mode "keep": they swing as the clip made from it plays, its 讀取時間 on,
     components.content) or has them worked out at that moment ("bake")."""
     picked = [find(container, cid) for cid in dict.fromkeys(clip_ids)]
     if not picked:
@@ -5005,6 +5005,8 @@ def make_compound(root, container, clip_ids, at_us=None, static=False, component
     clip = {"id": new_clip_id(), "type": "compound", "name": comp["name"], "start_us": int(s0),
             "duration_us": int(span), "source_start_us": 0, "compound_id": kid, "compound": comp,
             "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}
+    if static and lfo_mode == "keep" and components.swings(comp):      # (kept LFOs move only with 讀取時間 on)
+        clip["static_live"] = True
     top = next((t for t in reversed(used) if t["kind"] != "audio"), None)
     if top is None or free_range(top, s0, s0 + span) is None:
         at = container["tracks"].index(top) + 1 if top is not None else _visual_slot(container)
@@ -5048,6 +5050,10 @@ def to_static(root, kid, lfo_mode="keep"):
     if lfo_mode == "bake":
         bake_lfo(comp["tracks"], 0)
     comp["static"] = True
+    if lfo_mode == "keep" and components.swings(comp):          # (kept LFOs move only with 讀取時間 on)
+        for c in project.all_clips(root):
+            if project.ref_of(c) == kid:
+                c["static_live"] = True
 
 
 def new_static(root, container, at_us, track_id=None):

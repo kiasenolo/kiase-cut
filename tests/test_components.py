@@ -224,9 +224,33 @@ class ComponentTests(unittest.TestCase):
         c1["expr"] = {"transform.opacity": lfo.make("sine", unit="hz", rate=1.0, amp=50.0, offset=50.0, bipolar=True)}
         return c1
 
+    def test_a_static_clips_lfo_stays_at_its_start_with_read_time_off(self):
+        self.lfo_clip()
+        inst = edit.find(self.p, self.cid)[1]
+        inst.pop("static_live", None)
+        at = lambda t: components.layer_index(components.content(inst, t))["c1"][1]
+        for t in (0, 250_000, 750_000):
+            self.assertAlmostEqual(components.number_at(at(t), "transform.opacity", 0), 50.0, places=3, msg=t)
+        self.assertFalse(at(250_000).get("expr"))                                   # (the renderer must not swing it either)
+        fps = self.p["fps"]
+        for renderer in [render.Renderer()] + ([glrender.GLRenderer()] if HAVE_GL else []):
+            a, b = (self.colour(round(fps * x), renderer=renderer).red() for x in (0.25, 0.75))
+            self.assertLess(abs(a - b), 3, type(renderer).__name__)
+
+    def test_old_projects_static_clips_with_lfos_read_the_time(self):
+        self.lfo_clip()
+        inst = edit.find(self.p, self.cid)[1]
+        inst.pop("static_live", None)
+        stored = json.loads(project.dumps(self.p))
+        stored["version"] = 10                                                  # (before 讀取時間 decided it, the LFO swung)
+        self.assertTrue(edit.find(project.normalize(stored), self.cid)[1].get("static_live"))
+        stored = json.loads(project.dumps(self.p))                              # (a project of now: left off)
+        self.assertFalse(edit.find(project.normalize(stored), self.cid)[1].get("static_live"))
+
     def test_a_static_clips_lfo_swings_as_the_clip_made_from_it_plays(self):
         c1 = self.lfo_clip()
         inst = edit.find(self.p, self.cid)[1]
+        inst["static_live"] = True                                              # (讀取時間 on)
         self.assertTrue(edit.has_lfo([c1]))
         at = lambda t: components.layer_index(components.content(inst, t))["c1"][1]
         self.assertAlmostEqual(components.number_at(at(0), "transform.opacity", 0), 50.0, places=3)        # (the sine's 0)

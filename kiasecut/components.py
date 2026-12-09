@@ -407,18 +407,19 @@ def bound(comp):
 
 
 # -- an instance's picture --------------------------------------------------------------------------
-def content(c, t, dur=None):
+def content(c, t, dur=None, swing=None):
     """What compound clip c draws at clip time t: its compound, or for a component instance
     with values of its own a copy of the component with them put into its layers (only what
     they change is copied; the renderers key their stills on the content). A static compound's
-    layers that have an LFO get its value at clip time t: the picture is drawn afresh as the clip plays. Their fade-outs and
-    holds count back from the end of the clip showing it (dur: microseconds, a static clip inside is handed the outer one's)."""
+    layers that have an LFO get its value at clip time t when the clip reads the time (讀取時間, static_live), else at 0 (the
+    LFO stays at its start). Their fade-outs and holds count back from the end of the clip showing it (dur: microseconds).
+    A static clip inside is handed the outer one's time and dur, swing given: the outermost static clip decides for all of it."""
     comp = _content(c, t)
     if comp is not None and comp.get("static") and project.static_live(c):
         comp = dict(comp, tracks=_stretch(comp["tracks"], int(max(t, project.source_time(c, t))) + curves.US))   # (its layers last as long as the clip plays: past the frame it is drawn at, which is rounded)
     if comp is not None and comp.get("static"):
         over = {}
-        _lfo_over(comp["tracks"], t, over, dur or c.get("duration_us"))
+        _lfo_over(comp["tracks"], t if (project.static_live(c) if swing is None else swing) else 0, over, dur or c.get("duration_us"))
         if over:
             comp = dict(comp, tracks=_subst(comp["tracks"], over))
     return comp
@@ -578,7 +579,7 @@ def _put(c, prop, v):
     if prop == "place":
         return dict(c, place=v) if c["type"] == "image" else c
     if prop == LFO_INSIDE:
-        return dict(c, compound=content(c, v[0], v[1]))
+        return dict(c, compound=content(c, v[0], v[1], swing=True))         # (the time the outer one decided on)
     if prop == LFO_DONE:
         left = {k: x for k, x in (c.get("expr") or {}).items() if not lfo.is_lfo(x)}
         return dict(c, expr=left)

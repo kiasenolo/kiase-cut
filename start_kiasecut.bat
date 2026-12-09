@@ -11,6 +11,11 @@ if errorlevel 1 (
   call :install
   if errorlevel 1 exit /b 1
 )
+rem ffmpeg and MLT 7 (needed for export and video previews) both come with Kdenlive
+if not exist "C:\Program Files\Kdenlive\bin\libmlt-7.dll" if not exist "C:\Program Files\Shotcut\libmlt-7.dll" if "%KIASECUT_MLT%"=="" call :mlt
+rem a standalone ffmpeg on PATH as well (some PCs cannot use Kdenlive's copy)
+where ffmpeg >nul 2>nul
+if errorlevel 1 call :ffmpeg
 rem development: an icon exported into icon\ (Lunacy) is copied to where the program reads it (tools\sync_icons.py)
 if exist tools\sync_icons.py python tools\sync_icons.py
 python -m kiasecut
@@ -30,4 +35,29 @@ if errorlevel 1 (
   exit /b 1
 )
 python -m pip install PySide6 numpy Pillow moderngl
+exit /b 0
+
+:mlt
+echo ffmpeg and MLT not found ^(Kdenlive includes both^).
+where winget >nul 2>nul
+if errorlevel 1 (
+  echo Please install Kdenlive from kdenlive.org, or set KIASECUT_MLT.
+  exit /b 0
+)
+set /p ANS=Install Kdenlive now with winget? [Y/n] 
+if /i "%ANS%"=="n" exit /b 0
+winget install --id KDE.Kdenlive -e
+exit /b 0
+
+:ffmpeg
+where winget >nul 2>nul
+if errorlevel 1 (
+  echo ffmpeg not on PATH. Install it from ffmpeg.org and add it to PATH.
+  exit /b 0
+)
+echo ffmpeg not found on PATH.
+set /p ANS=Install ffmpeg now with winget? [Y/n] 
+if /i "%ANS%"=="n" exit /b 0
+winget install --id Gyan.FFmpeg -e
+echo ffmpeg installed. Close this window and run start_kiasecut.bat again so PATH is refreshed.
 exit /b 0

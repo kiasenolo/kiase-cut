@@ -29,10 +29,37 @@ if ! .venv/bin/python -c "import PySide6, numpy, PIL, moderngl" 2>/dev/null; the
     .venv/bin/python -m pip install PySide6 numpy Pillow moderngl || exit 1
 fi
 
-# needed for export and video previews: say so now rather than at the first export
-command -v ffmpeg >/dev/null 2>&1 || echo "Warning: ffmpeg not found (sudo apt install ffmpeg)"
-if [ -z "$KIASECUT_MLT" ] && ! ldconfig -p 2>/dev/null | grep -q "libmlt-7"; then
-    echo "Warning: MLT 7 not found (sudo apt install libmlt7 / melt, or set KIASECUT_MLT)"
+# ffmpeg and MLT 7 are needed for export and video previews: install what is missing (asks first)
+need=""
+command -v ffmpeg >/dev/null 2>&1 || need="$need ffmpeg"
+if [ -z "$KIASECUT_MLT" ] && ! ldconfig -p 2>/dev/null | grep -q "libmlt-7"; then need="$need mlt"; fi
+if [ -n "$need" ]; then
+    echo "Missing:$need"
+    SUDO=""; [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
+    if command -v apt-get >/dev/null 2>&1; then
+        INST="$SUDO apt-get install -y"; PKG_FFMPEG="ffmpeg"; PKG_MLT="melt"
+    elif command -v pacman >/dev/null 2>&1; then
+        INST="$SUDO pacman -S --needed --noconfirm"; PKG_FFMPEG="ffmpeg"; PKG_MLT="mlt"
+    elif command -v dnf >/dev/null 2>&1; then
+        INST="$SUDO dnf install -y"; PKG_FFMPEG="ffmpeg-free"; PKG_MLT="mlt"
+    elif command -v zypper >/dev/null 2>&1; then
+        INST="$SUDO zypper install -y"; PKG_FFMPEG="ffmpeg"; PKG_MLT="libmlt-7"
+    else
+        INST=""
+    fi
+    pkgs=""
+    case "$need" in *ffmpeg*) pkgs="$pkgs $PKG_FFMPEG";; esac
+    case "$need" in *mlt*) pkgs="$pkgs $PKG_MLT";; esac
+    if [ -n "$INST" ]; then
+        printf 'Install%s now? [Y/n] ' "$pkgs"
+        read -r ans
+        case "$ans" in
+            n|N) echo "Skipped: export and video previews will not work without them." ;;
+            *) $INST $pkgs || echo "Warning: install failed; export and video previews need ffmpeg and MLT 7 (or set KIASECUT_MLT)" ;;
+        esac
+    else
+        echo "Warning: please install$need yourself (or set KIASECUT_MLT)"
+    fi
 fi
 
 # Wayland taskbars show the icon of the desktop entry named like the program (kiasecut),

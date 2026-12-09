@@ -442,7 +442,8 @@ def vecop_def(node):
                              fx.Param("hue", "float", 0.0, 0.0, 360.0, "色相 ± °"), fx.Param("light", "float", 0.0, 0.0, 100.0, "明度 ± %")],
                   "vertices": [fx.Param("size", "float", 12.0, 0.1, 1000.0, "點大小 px"), fx.Param("handles", "bool", False, label="也取曲線的把手")],
                   "simplify": [fx.Param("tolerance", "float", 2.0, 0.0, 1000.0, "容許誤差 px")],
-                  "taper": [fx.Param("start", "float", 20.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("end", "float", 0.0, 0.0, 1000.0, "終點線寬 px")],
+                  "taper": [fx.Param("start", "float", 20.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("end", "float", 0.0, 0.0, 1000.0, "終點線寬 px"),
+                            fx.Param("profile", "curve", [0.33, 0.33, 0.67, 0.67], label="漸變曲線")],
                   "gradline": [fx.Param("color1", "color", [1.0, 0.5, 0.0, 1.0], label="起點色"), fx.Param("color2", "color", [0.0, 0.5, 1.0, 1.0], label="終點色"),
                                fx.Param("width", "float", 12.0, 0.1, 1000.0, "線寬 px"), fx.Param("steps", "int", 40, 1, 400, "分段數")],
                   "inked": [fx.Param("w0", "float", 2.0, 0.0, 1000.0, "起點線寬 px"), fx.Param("wmid", "float", 24.0, 0.0, 1000.0, "中間線寬 px"),
@@ -1532,6 +1533,12 @@ def socket_kind(graph, nid, socket):
 
 # -- the shape of a socket (Blender's): a circle holds one value (0-D), a diamond a value for every pixel (a field) -------------
 SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector", "menu", "curve")      # builtin:nodes/<these> give one value
+
+
+def is_constant(node):
+    """Whether node is a constant (builtin:nodes/value, integer, boolean, rgb, vector, menu, curve ...): it gives a value, it reads no picture."""
+    ref = node.get("ref", "")
+    return node["type"] == FILTER and ref.startswith("builtin:nodes/") and ref.rpartition("/")[2] in SINGLE_NODES
 
 
 def output_shape(graph, nid, out=""):

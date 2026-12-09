@@ -215,7 +215,10 @@ class GraphView(QGraphicsView):
         elif over and lone and list(moved) == [lone[0]]:
             _ln, a, b, sock, out = over
             x, y = moved[lone[0]]
+            pushed = self._pushed_by(lone[0], x, y, b)           # (worked out before the graph is drawn again)
             self.editor.insertRequested.emit(self.editor.eid, lone[0], x, y, a, b, sock, out)
+            if pushed:                                           # (Blender's: the nodes after it make room - a step of its own, so one undo takes it back)
+                self.editor.moveRequested.emit(self.editor.eid, pushed)
         elif moved:
             self.editor.moveRequested.emit(self.editor.eid, moved)
         self.editor.selection_changed()
@@ -678,13 +681,34 @@ class GraphView(QGraphicsView):
             painter.drawLines(lines)
         painter.setRenderHint(QPainter.Antialiasing, smooth)
 
+    PUSH_GAP = 40.0
+
+    def _pushed_by(self, nid, x, y, dst):
+        """{node: (x, y)} the nodes from `dst` on (everything its outputs lead to) moved right so that node nid, dropped at (x, y) on the
+        link into dst, does not sit on them: empty when there is room."""
+        it, goal = self.items_by_id.get(nid), self.items_by_id.get(dst)
+        if it is None or goal is None:
+            return {}
+        shift = x + it.w + self.PUSH_GAP - goal.pos().x()
+        if shift <= 0:
+            return {}
+        links = self.editor.graph["links"]
+        seen, todo = {dst}, [dst]
+        while todo:
+            n = todo.pop()
+            for l in links:
+                if l["from"] == n and l["to"] not in seen and l["to"] != nid:
+                    seen.add(l["to"])
+                    todo.append(l["to"])
+        return {i: (self.items_by_id[i].pos().x() + shift, self.items_by_id[i].pos().y()) for i in seen if i in self.items_by_id and not i.startswith("\0")}
+
     def _lone_node(self):
         """The one node being dragged if it has no links yet and could go in the middle of one: (id, item)."""
         sel = [(i, it) for i, it in self.items_by_id.items() if it.isSelected()]
         if len(sel) != 1:
             return None
         nid, it = sel[0]
-        if any(nid in (l["from"], l["to"]) for l in self.editor.graph["links"]) or not it.has_out:
+        if any(nid in (l["from"], l["to"]) for l in self.editor.graph["links"]) or not it.has_out or ng.is_constant(it.node):
             return None
         if not [s for s, _ in ng.sockets(it.node) if not s.startswith(ng.PARAM)] or it.node["type"] == ng.PARAMS:
             return None
@@ -810,7 +834,10 @@ class GraphView(QGraphicsView):
         if over and lone and list(moved) == [lone[0]]:
             _ln, a, b, sock, out = over
             x, y = moved[lone[0]]
+            pushed = self._pushed_by(lone[0], x, y, b)           # (worked out before the graph is drawn again)
             self.editor.insertRequested.emit(self.editor.eid, lone[0], x, y, a, b, sock, out)
+            if pushed:                                           # (Blender's: the nodes after it make room - a step of its own, so one undo takes it back)
+                self.editor.moveRequested.emit(self.editor.eid, pushed)
         elif moved:
             self.editor.moveRequested.emit(self.editor.eid, moved)
         self.editor.selection_changed()

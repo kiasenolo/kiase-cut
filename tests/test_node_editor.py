@@ -1581,7 +1581,30 @@ class NodeEditorTests(unittest.TestCase):
         self.drag(ed, grab, target)
         self.assertEqual(len(got), 1, got)
         self.assertEqual(got[0][0:2] + got[0][4:], ("e1", "math1", "input", "output", "src", ""))
-        self.assertEqual(moved, [])
+        self.assertEqual(len(moved), 1, moved)                           # (the nodes after it make room: a step of its own)
+        self.assertEqual(list(moved[0][1]), ["output"])
+        self.assertGreater(moved[0][1]["output"][0], ed.view.items_by_id["output"].pos().x())
+
+    def test_constant_has_no_picture_input_and_cannot_be_dropped_on_a_link(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/value"}, -60, 160)
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/math"}, -60, 300)
+        ed = self.make(build)
+        self.assertFalse([r for r in ed.view.items_by_id["value1"].rows if r["socket"] == "src"])
+        self.assertTrue([r for r in ed.view.items_by_id["math1"].rows if r["socket"] == "src"])
+
+    def test_curve_editor_follows_the_width_while_dragged(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/curve"}, -60, 160)
+        ed = self.make(build)
+        it = ed.view.items_by_id["curve1"]
+        self.assertTrue(it.proxies)
+        w0 = it.proxies[0][0].geometry().width()
+        it.sizing = (0.0, it.w)
+        ev = type("E", (), {"scenePos": lambda s: QPointF(60, 0), "modifiers": lambda s: Qt.NoModifier})()
+        it.mouseMoveEvent(ev)
+        self.assertGreater(it.w, w0 + 20)                                # (the grid may round it)
+        self.assertEqual(it.proxies[0][0].geometry().width(), it.w - 20)
 
     def test_link_let_go_in_the_empty_asks_for_a_node(self):
         ed = self.make()

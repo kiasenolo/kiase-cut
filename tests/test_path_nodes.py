@@ -198,6 +198,13 @@ class MoreGeometryTests(unittest.TestCase):
         self.assertEqual(out.elementCount(), 2)
         self.assertGreater(vector.simplified([vector.Layer(p)], 0.1)[0].path.elementCount(), 3)
 
+    def test_taper_profile_curve_decides_where_it_is_thick(self):
+        bulge = [0.0] * 64 + [1.0] * 64                       # (thin first half, thick second half)
+        out = vector.tapered([line(0, 200)], 0, 20, bulge)[0]
+        r = out.path.boundingRect()
+        self.assertAlmostEqual(r.height(), 20, delta=1)
+        self.assertLess(vector.tapered([line(0, 200)], 0, 20, bulge)[0].path.boundingRect().width(), 201)
+
     def test_taper_is_wide_at_the_start_and_thin_at_the_end(self):
         out = vector.tapered([line(0, 200)], 20, 0)[0]
         self.assertTrue(out.path.contains(QPointF(5, 8)))

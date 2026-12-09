@@ -969,9 +969,10 @@ def _normals(res, closed):
     return nrm / np.maximum(np.hypot(nrm[:, 0], nrm[:, 1]), 1e-9)[:, None]
 
 
-def tapered(layers, start, end):
+def tapered(layers, start, end, profile=None):
     """錐形線: every outline as a line whose width goes from `start` px at its beginning to `end` px at its end (a filled shape, in the
-    outline's colour; a closed outline comes out as a ring whose width jumps back where it started)."""
+    outline's colour; a closed outline comes out as a ring whose width jumps back where it started). profile: samples of a curve
+    (x = position along the line, y = how far from `start` to `end` the width is there; None: a straight line = even change)."""
     import numpy as np
     out = []
     for lay in layers:
@@ -982,7 +983,10 @@ def tapered(layers, start, end):
                 continue
             res, _w = _resampled(pts, closed, max(1.0, walk.length / 400.0))
             d = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(res, axis=0).T))))
-            half = (start + (end - start) * np.clip(d / max(d[-1], 1e-9), 0.0, 1.0)) / 2
+            f = np.clip(d / max(d[-1], 1e-9), 0.0, 1.0)
+            if profile is not None and len(profile) > 1:
+                f = np.interp(f, np.linspace(0.0, 1.0, len(profile)), profile)
+            half = np.maximum(start + (end - start) * f, 0.0) / 2
             nrm = _normals(res, closed)
             left, right = res + nrm * half[:, None], res - nrm * half[:, None]
             if closed:

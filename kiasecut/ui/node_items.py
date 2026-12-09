@@ -63,6 +63,7 @@ class NodeItem(QGraphicsItem):
         self.setAcceptHoverEvents(True)
         self._layout()
         self.inline = []                                    # [(parameter, CurveField)] the curves edited inside the node
+        self.proxies = []                                   # [(proxy, row, grow)] the widgets inside the node: they follow its width while it is dragged
         self._inline_curves()
         self.spectrum = None                                # (電平 → 數值: the spectrum its box is dragged on)
         self._inline_spectrum()
@@ -195,7 +196,7 @@ class NodeItem(QGraphicsItem):
             shown = lambda name: fx.shown(d, name, named)            # (@show: only the rows the settings use)
             if node["type"] == ng.FILTER:
                 pair = next((q for q in d.params if q.name == d.input_param.get("src")), None)
-                if shown("src"):
+                if shown("src") and not (ng.is_constant(node) and "src" not in self.linked):       # (a constant reads no picture: its input is only there while an old link uses it)
                     named_by_user = ng.is_dynamic(node)
                     first = d.src_label if named_by_user else self.say(d.src_label)
                     add("param", d.src_label, "src", pair, shown=first) if pair is not None else add("image", d.src_label, "src", shown=first)
@@ -272,6 +273,7 @@ class NodeItem(QGraphicsItem):
             proxy = QGraphicsProxyWidget(self)
             proxy.setWidget(w)
             proxy.setGeometry(box)
+            self.proxies.append((proxy, r, 0))
             w.set_value(self.editor.node_values(self.nid).get(q.name))
             w.live.connect(lambda keys, q=q: self.editor.curve_live(self.nid, q, keys))
             w.finished.connect(lambda keys, q=q: self.editor.curve_done(self.nid, q, keys))
@@ -282,6 +284,7 @@ class NodeItem(QGraphicsItem):
         proxy = QGraphicsProxyWidget(self)
         proxy.setWidget(w)
         proxy.setGeometry(box.adjusted(-4, 0, 4, 0))
+        self.proxies.append((proxy, r, 4))
         w.set_stops(fx.gradient_stops(self.editor.node_values(self.nid).get(q.name)))
         w.bar.sampler = self.ramp_sampler                  # (the bar shows the node's own interpolation)
         w.bar.changed.connect(lambda stops, q=q: self.editor.curve_live(self.nid, q, stops))      # (a drag: the node and the preview follow)
@@ -298,6 +301,7 @@ class NodeItem(QGraphicsItem):
         proxy = QGraphicsProxyWidget(self)
         proxy.setWidget(w)
         proxy.setGeometry(QRectF(10, r["y"] + 2, self.w - 20, r["h"] - 4))
+        self.proxies.append((proxy, r, 0))
         w.changed.connect(lambda box: self.editor.meter_live(self.nid, box))
         w.done.connect(lambda box: self.editor.meter_done(self.nid, box))
         self.spectrum = proxy
@@ -810,6 +814,9 @@ class NodeItem(QGraphicsItem):
                 if view.snapping(e.modifiers()):
                     w = round((self.pos().x() + w) / GRID) * GRID - self.pos().x()
             self.w = max(MIN_WIDTH, round(w))
+            for proxy, row, grow in self.proxies:          # (the curve / ramp editors follow while the edge is dragged, not after)
+                if shiboken6.isValid(proxy):
+                    proxy.setGeometry(self.field_rect(row).adjusted(-grow, 0, grow, 0))
             self.update()
             for view in self.scene().views():
                 view.reroute(self.nid)

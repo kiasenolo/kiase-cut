@@ -331,7 +331,8 @@ class Renderer:
         if op == "simplify":
             return vector.simplified(layers, num("tolerance", 2.0))
         if op == "taper":
-            return vector.tapered(layers, num("start", 20.0), num("end", 0.0))
+            prof = bound_value(e["params"], bound, nid, "profile", [0.33, 0.33, 0.67, 0.67])
+            return vector.tapered(layers, num("start", 20.0), num("end", 0.0), fx.curve_samples(prof))
         if op == "gradline":
             c = lambda name, d: tuple(float(x) for x in val(name, d))
             return vector.gradient_line(layers, c("color1", [1.0, 0.5, 0.0, 1.0]), c("color2", [0.0, 0.5, 1.0, 1.0]), num("width", 12.0), num("steps", 40))

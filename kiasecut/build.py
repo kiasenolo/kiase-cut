@@ -74,7 +74,8 @@ def find_ffmpeg():
     if not _ffmpeg:
         over = os.environ.get("KIASECUT_MLT")       # (Kdenlive's copy built in: build_exec.bat --bundle-mlt)
         for c in ("ffmpeg", *([os.path.join(over, "bin", "ffmpeg.exe")] if over else []),
-                  r"C:\Program Files\Kdenlive\bin\ffmpeg.exe", "/usr/bin/ffmpeg"):
+                  r"C:\Program Files\Kdenlive\bin\ffmpeg.exe",
+                  os.path.expandvars(r"%LOCALAPPDATA%\Programs\Kdenlive\bin\ffmpeg.exe"), "/usr/bin/ffmpeg"):
             if shutil.which(c) or os.path.exists(c):
                 _ffmpeg.append(shutil.which(c) or c)
                 break

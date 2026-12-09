@@ -37,19 +37,19 @@ python -m PyInstaller --noconfirm --clean --distpath "%OUT%" --workpath "%WORK%"
     packaging\kiasecut.spec || goto :fail
 move "%OUT%\kiasecut-engine" "%OUT%\kiasecut\engine" >nul || goto :fail
 
+set KDEN=
+for %%D in ("%KIASECUT_MLT%" "%ProgramFiles%\Kdenlive" "%LOCALAPPDATA%\Programs\Kdenlive" "%ProgramFiles%\Shotcut") do if not defined KDEN if exist "%%~D\bin\libmlt-7.dll" set "KDEN=%%~D"
 if /i "%~1"=="--bundle-mlt" (
-  if not exist "C:\Program Files\Kdenlive\bin\libmlt-7.dll" (
-    echo Kdenlive not found in C:\Program Files\Kdenlive: nothing to bundle.
+  if not defined KDEN (
+    echo Kdenlive not found ^(Program Files or %LOCALAPPDATA%\Programs^): nothing to bundle.
     goto :fail
   )
-  echo Copying Kdenlive's MLT and ffmpeg...
-  robocopy "C:\Program Files\Kdenlive\bin" "%OUT%\kiasecut\mlt\bin" /e /nfl /ndl /njh /njs >nul
-  robocopy "C:\Program Files\Kdenlive\lib\mlt" "%OUT%\kiasecut\mlt\lib\mlt" /e /nfl /ndl /njh /njs >nul
-  robocopy "C:\Program Files\Kdenlive\share\mlt" "%OUT%\kiasecut\mlt\share\mlt" /e /nfl /ndl /njh /njs >nul
+  echo Copying Kdenlive's MLT and ffmpeg from %KDEN% ...
+  robocopy "%KDEN%\bin" "%OUT%\kiasecut\mlt\bin" /e /nfl /ndl /njh /njs >nul
+  robocopy "%KDEN%\lib\mlt" "%OUT%\kiasecut\mlt\lib\mlt" /e /nfl /ndl /njh /njs >nul
+  robocopy "%KDEN%\share\mlt" "%OUT%\kiasecut\mlt\share\mlt" /e /nfl /ndl /njh /njs >nul
 ) else (
-  if not exist "C:\Program Files\Kdenlive\bin\libmlt-7.dll" if not exist "C:\Program Files\Shotcut\libmlt-7.dll" (
-    echo Warning: neither Kdenlive nor Shotcut found here ^(needed to run it^)
-  )
+  if not defined KDEN echo Warning: neither Kdenlive nor Shotcut found here ^(needed to run it^)
 )
 echo Built: %CD%\%OUT%\kiasecut\kiasecut.exe
 if not defined KIASECUT_NOPAUSE pause

@@ -21,7 +21,8 @@ def locate():
     over = os.environ.get("KIASECUT_MLT") or os.environ.get("TESETOA_MLT")   # (the old name still works)
     roots = [over] if over else []
     if sys.platform == "win32":
-        roots += [r"C:\Program Files\Kdenlive", r"C:\Program Files\Shotcut"]
+        roots += [r"C:\Program Files\Kdenlive", r"C:\Program Files\Shotcut",
+                  os.path.expandvars(r"%LOCALAPPDATA%\Programs\Kdenlive")]   # (winget may install per user)
         for root in roots:
             for lib in (os.path.join(root, "bin", "libmlt-7.dll"), os.path.join(root, "libmlt-7.dll")):
                 if os.path.exists(lib):

@@ -12,7 +12,7 @@ if errorlevel 1 (
   if errorlevel 1 exit /b 1
 )
 rem ffmpeg and MLT 7 (needed for export and video previews) both come with Kdenlive
-if not exist "C:\Program Files\Kdenlive\bin\libmlt-7.dll" if not exist "C:\Program Files\Shotcut\libmlt-7.dll" if "%KIASECUT_MLT%"=="" call :mlt
+if not exist "%LOCALAPPDATA%\Programs\Kdenlive\bin\libmlt-7.dll" if not exist "C:\Program Files\Kdenlive\bin\libmlt-7.dll" if not exist "C:\Program Files\Shotcut\libmlt-7.dll" if "%KIASECUT_MLT%"=="" call :mlt
 rem a standalone ffmpeg on PATH as well (some PCs cannot use Kdenlive's copy)
 where ffmpeg >nul 2>nul
 if errorlevel 1 call :ffmpeg

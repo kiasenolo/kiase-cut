@@ -1232,11 +1232,15 @@ class GLRenderer(render.Renderer):
                 if vis.isEmpty():
                     return
                 shown = vis
+                whole = False
                 if live and not through:                 # 讀取時間: the whole picture is drawn (a 滾動 loops over all of it), the effects only work out the part that shows
                     vis = full
+                elif not through and project.visual_effects(c, True):    # its own effects (a blur, a distortion...) work on the whole object: its edge is the object's, not the canvas's
+                    vis = full.united(vis)
+                    whole = True
                 lw, lh = vis.width() / fit * k, vis.height() / fit * k
                 cap = MAX_LAYER
-                if vis is full:
+                if vis is full or whole:
                     try:
                         cap = max(MAX_LAYER, int(gl.ctx.info["GL_MAX_TEXTURE_SIZE"]))
                     except Exception:

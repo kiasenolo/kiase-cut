@@ -1351,6 +1351,8 @@ class Renderer:
                     vis = vis.intersected(full)        # canvas still shows where the group takes it
                 if vis.isEmpty():
                     return
+                if under is None and project.visual_effects(c, True):       # its own effects work on the whole object (its edge is the object's, not the canvas's)
+                    vis = full.united(vis)
                 ux, uy = (vis.left() + bw / 2) / fit, (vis.top() + bh / 2) / fit      # compound units
                 layer = QImage(max(1, math.ceil(vis.width() / fit * k)), max(1, math.ceil(vis.height() / fit * k)),
                                QImage.Format_ARGB32_Premultiplied)

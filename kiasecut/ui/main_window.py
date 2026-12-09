@@ -9949,7 +9949,8 @@ def run(argv):
         splash.step(85, "Opening the window")
     if sys.platform == "android" and not androidfs.can_read():
         splash.finish(win)                           # (the picture stays on top: it would hide the message)
-        QMessageBox.information(win, tr("需要權限"), tr(androidfs.HOW_TO_ALLOW))
+        if not androidfs.request_all_files():        # (the settings page opens by itself; by hand only when it cannot)
+            QMessageBox.information(win, tr("需要權限"), tr(androidfs.HOW_TO_ALLOW))
 
     def go():                                        # (with 多欣賞幾秒 the window waits for the start-up picture)
         if startup_window:

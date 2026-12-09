@@ -54,3 +54,10 @@ class PlacesTest(unittest.TestCase):
         p = androidfiles.places()
         self.assertEqual(p[0] if sys.platform != "android" else os.path.expanduser("~"), os.path.expanduser("~"))
         self.assertEqual(len(p), len(set(p)))
+
+
+class RequestTest(unittest.TestCase):
+    def test_nothing_opens_off_android(self):
+        from kiasecut import androidfs
+        if sys.platform != "android":
+            self.assertFalse(androidfs.request_all_files())

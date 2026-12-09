@@ -118,11 +118,13 @@ class SearchBox:
         self.results.clear()
         text = text.strip().lower()
         for act in self.groups:
-            act.setVisible(not text)
-        self.shown_action.setVisible(False)
-        self.results.hide()                        # (the widget of a hidden action stays up, over the categories, when it is not hidden itself)
+            if act.isVisible() == bool(text):
+                act.setVisible(not text)
         if not text:
+            self.shown_action.setVisible(False)
+            self.results.hide()                    # (the widget of a hidden action stays up, over the categories, when it is not hidden itself)
             self.menu.adjustSize()
+            self._keep_focus()
             return
         ranked, seen = [], set()
         for i, (path, name, payload, words) in enumerate(self.entries):
@@ -151,9 +153,16 @@ class SearchBox:
             self.found.append((none, None))
         res.setUpdatesEnabled(True)
         res.setFixedHeight(min(len(self.found), ROWS) * res.sizeHintForRow(0) + 2 * res.frameWidth() + 2)
-        self.results.show()
-        self.shown_action.setVisible(True)         # (the menu lays itself out again when an action appears, not when a widget is resized)
+        if not self.shown_action.isVisible():      # (hidden and shown again at every key took the focus out of the box)
+            self.results.show()
+            self.shown_action.setVisible(True)     # (the menu lays itself out again when an action appears, not when a widget is resized)
         self.menu.adjustSize()
+        self._keep_focus()
+
+    def _keep_focus(self):
+        """The menu moves the focus when its actions change: the box keeps it, so typing goes on."""
+        if self.search.isVisible() and not self.search.hasFocus():
+            self.search.setFocus()
 
     def choose(self, item):
         payload = next((p for it, p in self.found if it is item), None)

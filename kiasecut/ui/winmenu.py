@@ -959,7 +959,7 @@ def install():
                 obj.hide()
                 bar = obj.parent() if isinstance(obj.parent(), QMenuBar) else None
                 act = next((a for a in bar.actions() if a.menu() is obj), None) if bar is not None else None
-                show(obj, pos, bar=bar, bar_action=act)
+                show(obj, pos, bar=bar, bar_action=act, blocking=bar is None)    # (blocking: the hide ends Qt's exec(), and its caller - a field's createStandardContextMenu - would delete the menu under the open panel; waiting here keeps exec() from returning until it is shut)
             QTimer.singleShot(0, swap)
         return False
 

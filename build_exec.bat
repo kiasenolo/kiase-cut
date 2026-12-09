@@ -14,6 +14,14 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+python -c "import sys; sys.exit(0 if (3,11) <= sys.version_info[:2] <= (3,13) else 1)" 2>nul
+if errorlevel 1 (
+  echo Your Python version is not supported: moderngl/glcontext have no prebuilt files for it.
+  echo Install Python 3.12 or 3.13, make a venv with it and run this from there:
+  echo   py -3.13 -m venv .venv ^&^& .venv\Scripts\activate ^&^& build_installer.bat
+  pause
+  exit /b 1
+)
 python -c "import PySide6,numpy,PIL,moderngl" 2>nul
 if errorlevel 1 python -m pip install PySide6 numpy Pillow moderngl || goto :fail
 python -c "import PyInstaller" 2>nul

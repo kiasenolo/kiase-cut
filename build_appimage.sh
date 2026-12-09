@@ -26,7 +26,13 @@ mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/i
 cp -a "$OUT/kiasecut" "$APPDIR/usr/lib/kiasecut"
 cp images/app-Icon.svg "$APPDIR/kiasecut.svg"
 cp images/app-Icon.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/kiasecut.svg"
-ln -s kiasecut.svg "$APPDIR/.DirIcon"
+# .DirIcon must be a PNG (appimagetool warns about anything else, and will refuse it later)
+if command -v rsvg-convert >/dev/null 2>&1; then
+    rsvg-convert -w 256 -h 256 images/app-Icon.svg -o "$APPDIR/.DirIcon"
+else
+    ln -s kiasecut.svg "$APPDIR/.DirIcon"
+    echo "Warning: rsvg-convert not found: .DirIcon is the svg (sudo apt install librsvg2-bin)"
+fi
 
 cat > "$APPDIR/kiasecut.desktop" <<'EOF'
 [Desktop Entry]

@@ -1,0 +1,63 @@
+# Builds app-build-exec/KiaseCut-<version>-x86_64.AppImage (build_appimage.sh: PyInstaller + appimagetool) on an
+# older Ubuntu, so it runs on distributions with an older glibc too. Start it by hand (Actions > Linux AppImage >
+# Run workflow); a pushed v* tag runs it too and, when a release of that tag exists, adds the AppImage to it.
+# MLT 7 and ffmpeg are not inside the AppImage: the machine running it needs them (start_kiasecut.sh says so).
+name: Linux AppImage
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write          # (to add the AppImage to a release)
+
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: System libraries PyInstaller's Qt hooks look for
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 \
+            libfontconfig1 libglib2.0-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+
+      - name: Python environment (build_exec.sh wants .venv)
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install PySide6 numpy Pillow moderngl pyinstaller
+
+      - name: appimagetool
+        run: |
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          echo "APPIMAGETOOL=$PWD/appimagetool" >> "$GITHUB_ENV"
+
+      - name: Build the AppImage
+        run: ./build_appimage.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KiaseCut-AppImage
+          path: app-build-exec/KiaseCut-*-x86_64.AppImage
+          if-no-files-found: error
+
+      - name: Add it to the release of this tag (if there is one)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" app-build-exec/KiaseCut-*-x86_64.AppImage --clobber
+          else
+            echo "No release for ${{ github.ref_name }}: the AppImage is only in this run's artifacts."
+          fi

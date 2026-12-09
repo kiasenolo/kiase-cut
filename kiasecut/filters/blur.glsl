@@ -9,6 +9,7 @@
 // @param kind menu 高斯 "平坦|帳篷|二次|三次|高斯|快速高斯|Catrom|Mitch" "類型"
 // @param extend bool false "延伸邊界"
 // @param mirror bool false "鏡像邊界"
+// @param limit bool false "限制範圍"
 // @param separable bool true "分離"
 // @param linear_light bool false "線性光"
 // @param full bool false "計算全圖"
@@ -132,9 +133,16 @@ vec4 box(vec2 uv, float sx, float sy) {
     return result(acc / total);
 }
 
-vec4 effect(vec2 uv) {
+vec4 blurred(vec2 uv) {
     float sx = max(radius, 0.0);
     float sy = link_xy ? sx : max(radius_y, 0.0);
     if (!separable) return pass_index == 0 ? src(uv) : box(uv, sx, sy);        // (all in the last pass)
     return pass_index == 0 ? line(uv, vec2(1.0, 0.0), sx) : line(uv, vec2(0.0, 1.0), sy);
+}
+
+// 限制範圍: only where the picture was (the blur does not spill past its edge)
+vec4 effect(vec2 uv) {
+    vec4 c = blurred(uv);
+    if (limit && pass_index == 1) c *= original(uv).a;
+    return c;
 }

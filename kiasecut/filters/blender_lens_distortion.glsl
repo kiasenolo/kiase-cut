@@ -7,6 +7,7 @@
 // @param jitter bool false "抖動取樣"
 // @param fit bool false "填滿畫面"
 // @param mirror bool false "延伸邊界"
+// @param limit bool false "限制範圍"
 // @param range float 1 0.01 4 "範圍"
 // @param center vec2 0.5,0.5 0 1 "中心"
 
@@ -121,7 +122,7 @@ vec4 integrate_distortion(int start, int end, float distance_squared, vec2 uv, i
     return accumulated_color;
 }
 
-vec4 effect(vec2 uv_in) {
+vec4 lens_(vec2 uv_in) {
     tex_size = vec2(textureSize(source, 0));
     if (mode == 1) {                          // 水平 (Blender's projector): red and blue 5 px apart per unit of dispersion
         float shift = 5.0 * clamp(dispersion, 0.0, 1.0) / tex_size.x;
@@ -153,4 +154,10 @@ vec4 effect(vec2 uv_in) {
     color += integrate_distortion(1, 2, distance_squared, uv, number_of_steps.b);
     color *= vec4(vec3(2.0), 1.0) / vec4(number_of_steps);
     return encode(color);
+}
+
+// 限制範圍: only where the picture was
+vec4 effect(vec2 uv_in) {
+    vec4 c = lens_(uv_in);
+    return limit ? c * original(uv_in).a : c;
 }

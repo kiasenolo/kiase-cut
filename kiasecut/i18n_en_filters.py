@@ -75,6 +75,8 @@ TEXTS = {
     "斜向星芒": "Diagonal star",
     "光源位置": "Light position",
     "計算全圖": "Use the whole picture",
+    "限制範圍": "Limit to the picture",
+    "鏡像邊界": "Mirror edges",
     "Blender 合成器的 Lens Distortion：鏡頭的桶狀／枕狀變形和色散（照 Blender 的做法，在線性光裡運算）；「水平」是投影機式的左右色散":
         "The Lens Distortion of Blender's compositor: barrel / pincushion distortion and dispersion (as Blender "
         "does it, in linear light). Horizontal is a projector's sideways dispersion",

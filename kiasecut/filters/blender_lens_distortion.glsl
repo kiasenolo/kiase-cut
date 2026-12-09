@@ -6,6 +6,8 @@
 // @param dispersion float 0 0 1 "色散"
 // @param jitter bool false "抖動取樣"
 // @param fit bool false "填滿畫面"
+// @param range float 1 0.01 4 "範圍"
+// @param center vec2 0.5,0.5 0 1 "中心"
 
 // Source: Blender's Lens Distortion compositor node, ported step by step for KiaseCut (checked against
 // Blender 5.2's own renders: the same up to 8-bit rounding, see tests/test_builtin_filters.py).
@@ -66,6 +68,7 @@ float hash_uint3_to_float(uint kx, uint ky, uint kz) { return float(hash_uint3(k
 // the integration steps are capped at STEPS_MAX per half (Blender's have no cap: a spread of 1000 px
 // or more is already past anything a picture shows)
 #define STEPS_MAX 1024
+float scale_ = 1.0;
 vec3 chromatic_distortion;                  // red, green, blue: the distortion times 4
 vec2 tex_size;
 ivec2 texel_px;                             // (Blender's rows count from the bottom)
@@ -76,7 +79,9 @@ float compute_distortion_scale(float distortion, float distance_squared) {
 vec3 compute_chromatic_distortion_scale(float distance_squared) {
     return 1.0 / (1.0 + sqrt(max(vec3(0.0), 1.0 - chromatic_distortion * distance_squared)));
 }
-vec2 compute_distorted_uv(vec2 uv, float uv_scale) { return (uv * uv_scale + 0.5) * tex_size; }
+vec2 lens_center_px;                        // the centre of the distortion, in pixels
+vec2 lens_radius_px;                        // what counts as 1 from the centre: half the picture times 範圍
+vec2 compute_distorted_uv(vec2 uv, float uv_scale) { return (uv * uv_scale * 2.0 * lens_radius_px) + lens_center_px; }
 
 int compute_number_of_integration_steps_heuristic(float distortion) {
     if (jitter)
@@ -127,11 +132,12 @@ vec4 effect(vec2 uv_in) {
     vec3 d3 = vec3(clamp(green_distortion + disp, -0.999, 1.0), green_distortion, clamp(green_distortion - disp, -0.999, 1.0));
     chromatic_distortion = d3 * 4.0;
     float maximum_distortion = max(d3.x, max(d3.y, d3.z));
-    float scale_ = (fit && maximum_distortion > 0.0) ? 1.0 / (1.0 + 2.0 * maximum_distortion) : 1.0 / (1.0 + maximum_distortion);
+    scale_ = (fit && maximum_distortion > 0.0) ? 1.0 / (1.0 + 2.0 * maximum_distortion) : 1.0 / (1.0 + maximum_distortion);
 
     texel_px = ivec2(floor(uv_in.x * tex_size.x), tex_size.y - 1.0 - floor(uv_in.y * tex_size.y));
-    vec2 center = tex_size / 2.0;
-    vec2 uv = scale_ * (floor(uv_in * tex_size) + vec2(0.5) - center) / center;
+    lens_center_px = center * tex_size;
+    lens_radius_px = tex_size / 2.0 * max(range, 0.01);
+    vec2 uv = scale_ * (floor(uv_in * tex_size) + vec2(0.5) - lens_center_px) / lens_radius_px;
     float distance_squared = dot(uv, uv);
 
     // if any of the colour channels gets distorted outside of the screen beyond what is possible: nothing

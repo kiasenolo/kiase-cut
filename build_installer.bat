@@ -14,7 +14,9 @@ if not defined ISCC (
   pause
   exit /b 1
 )
-for /f "delims=" %%V in ('python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"') do set VER=%%V
+for /f "tokens=2 delims==" %%V in ('findstr /b /c:"version = " pyproject.toml') do set VER=%%~V
+set VER=%VER: =%
+set VER=%VER:"=%
 if not defined VER (
   echo Could not read the version from pyproject.toml.
   pause

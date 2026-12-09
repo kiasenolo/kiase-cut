@@ -142,6 +142,21 @@ class PathEffectTests(unittest.TestCase):
         img = render.Renderer().render(view, 0, 480, 270)
         self.assertTrue(green(img.pixelColor(240, 90)))
 
+    def test_a_number_linked_into_a_shape_node_sets_its_size(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["v"] = {"type": "filter", "ref": "builtin:nodes/value", "x": 0, "y": 0}
+        g["nodes"]["sh"] = {"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "family": "rect"}, "x": 0, "y": 0}
+        eff.setdefault("sources", {})["sh"] = {"kind": "shape", "cx": 0.0, "cy": 0.0, "w": 0.5, "h": 0.5, "rotation": 0.0}
+        g["links"] = [{"from": "v", "to": "sh", "socket": "param:w"}, {"from": "sh", "to": "output", "socket": "src"}]
+        sizes = []
+        for w in (0.25, 0.75):
+            eff["params"]["v.value"] = w
+            img = render.Renderer().render(view, 0, 480, 270)
+            sizes.append(count(img, lambda c: c.red() > 150 and c.green() > 150 and c.blue() > 150))
+        self.assertGreater(sizes[0], 100)
+        self.assertAlmostEqual(sizes[1] / sizes[0], 3.0, delta=0.4)      # (three times as wide: three times the area)
+
     def test_the_viewer_node_shows_what_flows_into_it(self):
         view, eff = build(self.scene)
         g = eff["graph"]

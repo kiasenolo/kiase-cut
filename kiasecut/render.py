@@ -938,14 +938,22 @@ class Renderer:
                 about = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "about", nodegraph.ROTATE_ABOUT[0]), t)
                 return vector.rotated(vector.add(groups), angle, pivot_choice(about))
             return vector.add(groups) if op == "add" else vector.combine(op, groups)
-        src = nodegraph.placed_by(src, e["params"], bound, nid, t)
+        params = dict(e["params"])                          # (a number linked into a shape's / text's setting - 數值, 數學, 路徑量測… - is its value)
+        for l in graph["links"]:
+            if l["to"] == nid and l["socket"].startswith(nodegraph.PARAM):
+                n = self.number_of(e, graph, l["from"], t, disp, fps, l.get("out") or "")
+                if isinstance(n, (int, float)) and not isinstance(n, bool):
+                    params[nodegraph.param_key(nid, l["socket"][len(nodegraph.PARAM):])] = float(n)
+                    if bound:
+                        bound = {k: b for k, b in bound.items() if k != (nid, l["socket"])}
+        src = nodegraph.placed_by(src, params, bound, nid, t)
         v = lambda k, d=0.0: curves.value(src.get(k, d), t)
         def placing(w, h):                                  # (the frame of a w x h px object: its anchor at cx / cy)
             at = nodegraph.centred(src, w, h, disp, t)
             return QTransform().translate(curves.value(at.get("cx", 0.0), t) * disp[0] / 2,
                                           -curves.value(at.get("cy", 0.0), t) * disp[1] / 2).rotate(v("rotation"))
         if nodegraph.is_asset(node):
-            q = nodegraph.asset_of(node, nid, e["params"], t, bound)
+            q = nodegraph.asset_of(node, nid, params, t, bound)
             if q.get("family") not in self.OUTLINE_FAMILIES:
                 return []
             sw, sh = max(v("w", 1.0) * disp[0], 1.0), max(v("h", 1.0) * disp[1], 1.0)
@@ -954,7 +962,7 @@ class Renderer:
             local = placing(sw, sh)
             return vector.anchored([self.asset_outline(q, sw, sh).mapped(local)], local.map(QPointF(0, 0)))
         if nodegraph.is_text(node):
-            spec = textvars.spec_at(nodegraph.text_of(node, nid, e["params"], t, bound, src, e["graph"],
+            spec = textvars.spec_at(nodegraph.text_of(node, nid, params, t, bound, src, e["graph"],
                                                        lambda n, o: self.number_of(e, e["graph"], n, t, disp, fps, o)), t, TEXT_FIELDS, fps)
             layers = vector.text_layers(spec, self.canvas_h)
             local = placing(*textlayout.frame_size(spec, self.canvas_h))

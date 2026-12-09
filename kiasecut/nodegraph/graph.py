@@ -507,16 +507,18 @@ def through_reroutes(graph, nid):
     return nid
 
 
+PICTURE_KINDS = ("image", "video", "compound", "track")      # source nodes whose picture goes into a vector node as a picture outline
+
+
 def gives_vector(node, source=None):
-    """Whether the node's outline can go into a vector node: a built-in shape, a text, a vector node, or an SVG picture
-    (source: its entry of the effect's sources, which says the file)."""
+    """Whether the node's outline can go into a vector node: a built-in shape, a text, a vector node, an SVG picture (its outlines) or
+    any other picture, video, compound or track (a rectangle filled with its picture, render.picture_layer; source: unused, kept for
+    the callers)."""
     if is_vecop(node):
         return node.get("op") not in NUMBER_OPS              # (a 路徑量測 gives a number, not an outline)
     if is_asset(node) or is_text(node):
         return True
-    if node.get("type") == SOURCE and node.get("kind") == "image":
-        return source is None or str(source.get("image", "")).lower().endswith(".svg") or not source.get("image")
-    return False
+    return node.get("type") == SOURCE and node.get("kind") in PICTURE_KINDS
 
 
 # -- sound pictures: 波形, 頻譜 and 頻譜資料, source nodes drawn of the sound wired into them (soundpictures.py) ---------------------
@@ -1691,7 +1693,7 @@ def connect(graph, src, dst, socket, out=None):
         if out not in [o for o, _ in outputs(nodes[src])]:
             out = outputs(nodes[src])[0][0]
         if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and not (gives_vector(nodes[through_reroutes(graph, src)]) or is_path_graph(graph) and nodes[through_reroutes(graph, src)]["type"] == INPUT):
-            raise GraphError(tr("矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點"))
+            raise GraphError(tr("矢量節點只能接形狀、文字、圖片、影片、複合片段、軌道或別的矢量節點"))
         if is_curve_constant(nodes[src]):                 # (a curve goes into a curve socket and nowhere else)
             if p is None or p.type != "curve":
                 raise GraphError(tr("曲線只能接到曲線的插槽"))

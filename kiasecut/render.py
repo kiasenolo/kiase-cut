@@ -38,7 +38,7 @@ import os
 import numpy as np
 from PIL.ImageQt import ImageQt
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QTransform
+from PySide6.QtGui import QBrush, QColor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QTransform
 
 from . import assets, camera, components, curves, dashes, fonts, fx, lfo, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
 from .i18n import tr
@@ -620,7 +620,35 @@ class Renderer:
             fit = QTransform().scale(k, k).translate(-box.center().x(), -box.center().y())      # (the picture keeps its proportions in its frame)
             return vector.anchored([l.mapped(QTransform(fit.m11(), fit.m12(), fit.m21(), fit.m22(), fit.dx(), fit.dy()) * local) for l in layers],
                                    local.map(QPointF(0, 0)))
+        if node.get("type") == nodegraph.SOURCE and node.get("kind") in nodegraph.PICTURE_KINDS:
+            sw, sh = max(v("w", 1.0) * disp[0], 1.0), max(v("h", 1.0) * disp[1], 1.0)
+            local = placing(sw, sh)
+            lay = self.picture_layer(src, sw, sh, t, fps)
+            return vector.anchored([lay.mapped(local)], local.map(QPointF(0, 0))) if lay is not None else []
         return []
+
+    PICTURE_LAYER_MAX = 2048                  # (px: the longest side a picture outline's picture is drawn at)
+
+    def picture_layer(self, src, sw, sh, t, fps):
+        """A picture / video / compound / track source as an outline (vector.Layer): the sw x sh px rectangle round its middle, filled
+        with its picture at clip time t (a texture brush, so path nodes move, turn and copy it with the rectangle). None when it has no
+        picture."""
+        comp = self.matte_compound(src, t)
+        if comp is None or not comp.get("width") or not comp.get("height"):
+            return None
+        k = min(max(sw, sh), self.PICTURE_LAYER_MAX) / max(sw, sh) * sw / comp["width"]
+        try:
+            pic = self.matte_image(src, comp, t, k, fps)
+        except Exception:
+            return None
+        if pic is None or pic.isNull():
+            return None
+        pic = pic.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+        brush = QBrush(pic)
+        brush.setTransform(QTransform().translate(-sw / 2, -sh / 2).scale(sw / pic.width(), sh / pic.height()))
+        path = QPainterPath()
+        path.addRect(QRectF(-sw / 2, -sh / 2, sw, sh))
+        return vector.Layer(path, brush)
 
     def asset_outline(self, q, sw, sh):
         """The outline (vector.Layer) of a built-in shape q (assets.at) at sw x sh canvas px, centred on 0."""

@@ -85,7 +85,7 @@ TEXTS = {
     "找不到這個節點": "This node was not found",
     "輸出節點不能刪除": "The output node cannot be deleted",
     "延伸範圍要是自動、0、25、50 或 100": "The overscan must be Auto, 0, 25, 50 or 100",
-    "矢量節點只能接形狀、文字、SVG 圖片或別的矢量節點": "A vector node only takes shapes, text, SVG pictures or other vector nodes",
+    "矢量節點只能接形狀、文字、圖片、影片、複合片段、軌道或別的矢量節點": "A vector node only takes shapes, text, pictures, videos, compound clips, tracks or other vector nodes",
     "不知道這個動作": "Unknown action",
     "找不到這個 VFX Node": "This VFX Node was not found",
     "這已經是 VFX Node": "This is already a VFX Node",

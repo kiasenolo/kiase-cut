@@ -733,6 +733,34 @@ class MoreNodeTests(unittest.TestCase):
             self.assertAlmostEqual(a, b, delta=0.01)
         self.assertEqual(len(set(shifts)), 3)
 
+    def test_a_picture_goes_into_instance_on_points(self):
+        import tempfile
+        from PySide6.QtGui import QColor, QImage
+        path = os.path.join(tempfile.mkdtemp(), "red.png")
+        im = QImage(40, 20, QImage.Format_ARGB32)
+        im.fill(QColor(255, 0, 0))
+        im.save(path)
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.GRAPH)
+        add = lambda node: edit.add_graph_node(p, "c1", eff["id"], node)
+        pic = add({"type": "source", "kind": "image"})
+        eff["sources"][pic].update(kind="image", image=path, img_w=40, img_h=20, cx=0.0, cy=0.0, w=0.05, h=0.05)
+        line, pts, inst = (add({"type": "source", "kind": "vector", "op": op}) for op in ("line", "points", "instance"))
+        eff["params"][ng.param_key(pts, "count")] = 5
+        eff["params"][ng.param_key(inst, "follow")] = False
+        edit.connect_graph(p, "c1", eff["id"], line, pts, "v1")
+        edit.connect_graph(p, "c1", eff["id"], pts, inst, "v1")
+        edit.connect_graph(p, "c1", eff["id"], pic, inst, "v2")              # (a PNG: no outline of its own, a rectangle of its picture)
+        r = render.Renderer()
+        layers = r.vector_layers(eff, eff["graph"], inst, 0, (1920, 1080), 30)
+        self.assertEqual(len(layers), 5)
+        drawn, _placed = r.vector_source(eff, inst, eff["sources"].get(inst) or {}, 0, (1920, 1080))
+        at = lambda x, y: drawn.pixelColor(round(x * drawn.width() / 1920), round(y * drawn.height() / 1080))
+        first = layers[0].path.boundingRect().center()
+        self.assertEqual(at(960 + first.x(), 540 + first.y()).red(), 255)     # (the picture is where the first point is)
+        self.assertEqual(at(960 + first.x(), 540 + first.y()).green(), 0)
+        self.assertEqual(at(960, 540 + 200).alpha(), 0)                       # (nothing off the line)
+
     def test_connect_node_needs_points(self):
         eff, node = self.graph("connect")
         self.assertEqual(self.layers(eff, node), [])

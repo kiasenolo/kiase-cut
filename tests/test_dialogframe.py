@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QSize, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QVBoxLayout  # noqa: E402
 
@@ -80,6 +80,41 @@ class FrameTest(unittest.TestCase):
         self.assertIsNotNone(bar)
         yes = box.button(QMessageBox.Yes)
         self.assertGreaterEqual(yes.mapTo(box, QPoint(0, 0)).y(), dialogframe.BAR_H)
+        box.close()
+
+    def test_a_resizable_dialog_has_a_grip_that_resizes_it(self):
+        d, _ = made()
+        grip = d.findChild(dialogframe.Grip)
+        self.assertIsNotNone(grip)
+        self.assertTrue(grip.isVisible())
+        self.assertEqual((grip.x() + grip.width(), grip.y() + grip.height()), (d.width(), d.height()))
+        before = d.size()
+        at = QPoint(grip.width() - 8, grip.height() - 8)
+        QTest.mousePress(grip, Qt.LeftButton, Qt.NoModifier, at)
+        QTest.mouseMove(grip, at + QPoint(60, 40))
+        QTest.mouseRelease(grip, Qt.LeftButton, Qt.NoModifier, at + QPoint(60, 40))
+        self.assertGreater(d.width(), before.width())
+        self.assertGreater(d.height(), before.height())
+        d.close()
+
+    def test_the_grip_never_makes_it_smaller_than_its_contents_or_bigger_than_the_screen(self):
+        d, _ = made()
+        grip = d.findChild(dialogframe.Grip)
+        self.assertGreaterEqual(grip.limit(QSize(1, 1)).width(), d.minimumSizeHint().width())
+        self.assertLessEqual(grip.limit(QSize(99999, 99999)).width(), d.screen().availableGeometry().width())
+        d.close()
+
+    def test_a_fixed_size_dialog_and_a_message_box_have_no_grip(self):
+        d = QDialog()
+        d.setFixedSize(300, 200)
+        d.show()
+        QTest.qWait(30)
+        self.assertFalse(d.findChild(dialogframe.Grip).isVisible())
+        d.close()
+        box = QMessageBox(QMessageBox.Question, "刪除", "確定？", QMessageBox.Yes | QMessageBox.No)
+        box.show()
+        QTest.qWait(30)
+        self.assertFalse(box.findChild(dialogframe.Grip).isVisible())
         box.close()
 
 

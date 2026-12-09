@@ -5,9 +5,9 @@ install() watches for dialogs being made ready to show: each top-level QDialog t
 frameless, its contents moved down by the bar's height, and a Bar and an Outline laid over it as children (so nothing in the dialog's
 own layout changes).
 """
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen, QPolygonF
-from PySide6.QtWidgets import QApplication, QDialog, QWidget
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen, QPolygon, QPolygonF, QRegion
+from PySide6.QtWidgets import QApplication, QDialog, QLayout, QMessageBox, QWidget
 
 from . import appevents
 
@@ -16,6 +16,7 @@ BTN_W = 64               # the ✕ button's width at its top edge
 SKEW = 0.5774            # tan 30 degrees: the button's left edge leans this far per pixel of height
 OUTLINE = 2
 ICON = 6                 # half the width of the ✕
+GRIP = 40                # the resize handle's side (a finger's size) at the bottom right
 
 
 class Bar(QWidget):
@@ -99,6 +100,58 @@ class Bar(QWidget):
             self.dialog.reject()
 
 
+class Grip(QWidget):
+    """The handle at the bottom right of a dialog that can be resized (a finger has no window edge to take hold of): dragged, it
+    makes the dialog bigger or smaller, within what its contents need, what the dialog allows and the screen."""
+
+    def __init__(self, dialog):
+        super().__init__(dialog)
+        self.dialog = dialog
+        self.drag = None                                       # (global press, dialog size) while it is dragged
+        self.last = None                                       # the finger's last reading
+        self.setFixedSize(GRIP, GRIP)
+        self.setMask(QRegion(QPolygon([QPoint(GRIP, 0), QPoint(GRIP, GRIP), QPoint(0, GRIP)])))     # (only the corner's half takes touches: a button near it stays one)
+        self.setCursor(Qt.SizeFDiagCursor)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        hot = self.drag is not None
+        ink = QColor(self.palette().color(QPalette.WindowText))
+        ink.setAlpha(255 if hot else 150)
+        p.setPen(QPen(ink, 2, Qt.SolidLine, Qt.RoundCap))
+        w, h = self.width() - OUTLINE - 5, self.height() - OUTLINE - 5
+        for k in (6, 14, 22):                                  # three diagonal strokes, longest nearest the corner
+            p.drawLine(QPointF(w, h - k), QPointF(w - k, h))
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.drag, self.last = (e.globalPosition().toPoint(), self.dialog.size()), None
+            self.update()
+
+    def mouseMoveEvent(self, e):
+        if self.drag is None:
+            return
+        start, size = self.drag
+        # (the same lag as the title bar's: the handle moves with the window, so its reading is the one before: two are averaged)
+        g = e.globalPosition()
+        seen, self.last = (g if self.last is None else (g + self.last) / 2), g
+        d = seen.toPoint() - start
+        self.dialog.resize(self.limit(QSize(size.width() + d.x(), size.height() + d.y())))
+
+    def mouseReleaseEvent(self, e):
+        self.drag = None
+        self.update()
+
+    def limit(self, size):
+        """size inside what the dialog may be: not smaller than its contents need, not bigger than it allows or the screen."""
+        d = self.dialog
+        low = d.minimumSizeHint().expandedTo(d.minimumSize())
+        screen = d.screen().availableGeometry()
+        high = d.maximumSize().boundedTo(screen.size())
+        return size.expandedTo(low).boundedTo(high.expandedTo(low))
+
+
 class Outline(QWidget):
     """The dialog's border, drawn over its contents (the mouse goes through it)."""
 
@@ -116,7 +169,7 @@ class _Frame(QObject):
     def __init__(self, dialog):
         super().__init__(dialog)
         self.dialog = dialog
-        self.bar, self.outline = Bar(dialog), Outline(dialog)
+        self.bar, self.outline, self.grip = Bar(dialog), Outline(dialog), Grip(dialog)
         m = dialog.contentsMargins()
         dialog.setContentsMargins(m.left() + OUTLINE, m.top() + BAR_H, m.right() + OUTLINE, m.bottom() + OUTLINE)
         dialog.installEventFilter(self)
@@ -128,11 +181,22 @@ class _Frame(QObject):
         self.outline.setGeometry(0, 0, d.width(), d.height())
         self.outline.raise_()
         self.bar.raise_()
+        self.grip.setVisible(resizable(d))
+        self.grip.move(d.width() - GRIP, d.height() - GRIP)
+        self.grip.raise_()
 
     def eventFilter(self, obj, e):
         if obj is self.dialog and e.type() in (QEvent.Resize, QEvent.Show, QEvent.ChildAdded, QEvent.LayoutRequest):
             self.place()
         return False
+
+
+def resizable(dialog):
+    """Whether the dialog's size can change: not a fixed size, not a layout that fixes it, not a message box (those fit their text)."""
+    if isinstance(dialog, QMessageBox) or dialog.minimumSize() == dialog.maximumSize():
+        return False
+    lay = dialog.layout()
+    return lay is None or lay.sizeConstraint() != QLayout.SetFixedSize
 
 
 def frame(dialog):

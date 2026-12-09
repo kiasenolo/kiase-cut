@@ -277,13 +277,16 @@ class EffectsPanel(QWidget):
             if not self.path_presets:
                 mine.addAction(tr("（用效果框的「存成預設…」存一個）")).setEnabled(False)
             menu.addSeparator()
-            direct = [o for o in nodegraph.SINGLE_OPS if o not in ("measure", "iteration", "loop_in", "loop_out", "vertices")]
+            direct = [o for o in nodegraph.SINGLE_OPS if o not in ("measure", "iteration", "loop_in", "loop_out", "each_in", "each_out", "vertices")]
             for entry in nodemenu.VECTOR:
                 if not (isinstance(entry, tuple) and entry[0] == "menu"):
                     continue
                 _kind, label, items = entry
                 sub = menu.addMenu(tr(label))
-                for _k, name, spec in items:
+                for it in items:
+                    if not (isinstance(it, tuple) and it[0] == "node"):       # (a filter such as 隨機值: no path effect of its own)
+                        continue
+                    _k, name, spec = it
                     if spec.get("op") in direct:
                         ref = f"{fx.PATHFX}:{spec['op']}"
                         short = name.split("（")[0]

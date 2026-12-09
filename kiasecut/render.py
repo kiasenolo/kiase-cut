@@ -511,8 +511,11 @@ class Renderer:
             return self.vector_layers(e, graph, body, t, disp, fps, seen) if body else []
         first = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == start}.get("v1")
         given = self.vector_layers(e, graph, first, t, disp, fps, ()) if first else []
-        split = curves.value(self.pvalue(e, graph, start, t, disp, fps, "split", nodegraph.SPLITS[1]), t)
-        items = vector.pieces(given, split if split in nodegraph.SPLITS else nodegraph.SPLITS[1])
+        split = curves.value(self.pvalue(e, graph, start, t, disp, fps, "split", nodegraph.EACH_SPLITS[0]), t)
+        if split in nodegraph.EACH_SPLITS[:2] and (split == "每個點" or any(l.points for l in given)):
+            items = vector.point_pieces(given)               # (Blender's For Each Element over points: one round per point)
+        else:
+            items = vector.pieces(given, split if split in nodegraph.SPLITS else nodegraph.SPLITS[1])
         if not items:                                    # (nothing linked in: as many empty pieces as 份數 asks for)
             items = [None] * max(0, min(1000, int(round(self.zone_count(e, graph, start, nid, t, disp, fps, 0)))))
         out = []
@@ -659,7 +662,7 @@ class Renderer:
         return vector.Layer(path, fill, stroke, float(q.get("stroke", 0.0)) if stroke else 0.0, q.get("join", "miter"),
                             q.get("stroke_align", "inside"), dashes.of(q))
 
-    PATHFX_MAX = 4.0                  # (the picture of a shape under a 路徑效果 holds its outline: at most this many frames wide / high from the middle)
+    PATHFX_MAX = 4.0                  # (the picture of a shape under a 路徑效果 holds its outline: at most this many times its longer side (or the canvas height) from the middle)
 
     def pathfx_asset(self, c, q, bw, bh, tw, th, t, fps=30.0, size=None):
         """pathfx_picture of shape clip c (parameters q), or None when q is not an outline."""
@@ -718,8 +721,9 @@ class Renderer:
             layers = self.run_pathfx(e, layers, t, (bw, bh), fps, viewer=self.editing)
         box = vector.region(layers).boundingRect()
         margin = max([l.width for l in layers if l.stroke] + [0.0]) + 2.0
-        fw = 2 * min(max(bw / 2, abs(box.left()), abs(box.right())) + margin, bw * self.PATHFX_MAX)      # (it holds all the outline, however far a node sent it)
-        fh = 2 * min(max(bh / 2, abs(box.top()), abs(box.bottom())) + margin, bh * self.PATHFX_MAX)
+        reach = self.PATHFX_MAX * max(bw, bh, self.canvas_h or 0.0)     # (the same both ways: a thin shape - a line - sent up or down is not cut flat)
+        fw = 2 * min(max(bw / 2, abs(box.left()), abs(box.right())) + margin, reach)      # (it holds all the outline, however far a node sent it)
+        fh = 2 * min(max(bh / 2, abs(box.top()), abs(box.bottom())) + margin, reach)
         k = min(max(tw / max(bw, 1e-9), 1e-3), MAX_VECTOR_PX / max(fw, fh, 1.0))
         pw, ph = max(1, round(fw * k)), max(1, round(fh * k))
         key = ("pathfx", vector.signature(layers), pw, ph)

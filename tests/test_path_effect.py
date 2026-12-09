@@ -56,6 +56,24 @@ class PathEffectTests(unittest.TestCase):
         self.assertTrue(ng.is_path_graph(e["graph"]))
         self.assertIn(project.PATH_FILTER, project.PLACE_FILTERS)
 
+    def test_a_thin_shape_sent_far_up_or_down_is_not_cut(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QPainterPath
+        from kiasecut import vector
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.PATHFX)
+        mv = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "move"})
+        edit.connect_graph(p, "c1", eff["id"], "input", mv, "v1")
+        edit.connect_graph(p, "c1", eff["id"], mv, "output", "src")
+        eff["params"][ng.param_key(mv, "offset")] = [0.0, 300.0]
+
+        def line():
+            path = QPainterPath(QPointF(-400, 0))
+            path.lineTo(QPointF(400, 0))
+            return [vector.Layer(path, None, (1.0, 1.0, 1.0, 1.0), 8.0)]
+        _im, rect = render.Renderer().pathfx_picture({"id": "c1", "effects": [eff]}, line, 800, 8, 800, 0)   # (a line: 8 px high)
+        self.assertGreaterEqual(rect.bottom(), 300 + 4)
+
     def test_a_direct_effect_changes_the_outline(self):
         view, _ = build(self.scene)
         plain, _ = build(self.scene)

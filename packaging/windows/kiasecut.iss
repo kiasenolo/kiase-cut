@@ -46,3 +46,19 @@ Name: "{autodesktop}\KiaseCut"; Filename: "{app}\kiasecut.exe"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\kiasecut.exe"; Description: "{cm:LaunchProgram,KiaseCut}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// The settings (QSettings) live in the registry, not in the program's folder: uninstalling leaves them, and a later
+// install starts with the old projects folder and the old panel layouts. Ask whether to delete them too
+// (never in a silent uninstall; Documents\KiaseCut, with the user's projects and Library, is never touched).
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
+    if MsgBox('Also delete KiaseCut''s settings (projects folder, panel layouts, recent projects, shortcuts)?' + #13#10#13#10 +
+              'Your projects and Library in Documents\KiaseCut are kept either way.',
+              mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    begin
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\KiaseCut');
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\tesetoa');
+    end;
+end;

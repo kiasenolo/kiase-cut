@@ -1854,20 +1854,37 @@ def render(layers, w, h, k=1.0):
     return img
 
 
-def point_pieces(layers):
+def point_pieces(layers, split=None):
     """The points the layers know (沿路徑取點, 網格取點...), one piece each: the dot drawn there (its own subpath when the layer has one
-    per point, else a small circle), with that one point (x, y, direction, along) so 放實例到點上 inside a 逐項區域 puts it there."""
-    out = []
+    per point, else a small circle), with that one point (x, y, direction, along) so 放實例到點上 inside a 逐項區域 puts it there.
+    split: what cuts a path into its subpaths (_subpaths; a caller may keep them)."""
+    return [_point_piece(lay, i, split) for lay in layers for i in range(len(lay.points or []))]
+
+
+def point_piece(layers, i, wrap=False, split=None):
+    """[point i of point_pieces(layers)] (negative: from the last; wrap: past the end from the first again), [] when there is none -
+    without cutting the other layers up."""
+    total = sum(len(lay.points or []) for lay in layers)
+    if total and wrap:
+        i %= total
+    elif i < 0:
+        i += total
+    if not 0 <= i < total:
+        return []
     for lay in layers:
-        pts = lay.points or []
-        if not pts:
-            continue
-        subs = _subpaths(lay.path)
-        for i, pt in enumerate(pts):
-            if len(subs) == len(pts):
-                path = subs[i]
-            else:
-                path = QPainterPath()
-                path.addEllipse(QPointF(pt[0], pt[1]), 3.0, 3.0)
-            out.append(Layer(path, lay.fill, lay.stroke, lay.width, lay.join, lay.align, lay.dash, [tuple(pt)], lay.anchor))
-    return out
+        n = len(lay.points or [])
+        if i < n:
+            return [_point_piece(lay, i, split)]
+        i -= n
+    return []
+
+
+def _point_piece(lay, i, split=None):
+    pts, pt = lay.points, lay.points[i]
+    subs = (split or _subpaths)(lay.path)
+    if len(subs) == len(pts):
+        path = subs[i]
+    else:
+        path = QPainterPath()
+        path.addEllipse(QPointF(pt[0], pt[1]), 3.0, 3.0)
+    return Layer(path, lay.fill, lay.stroke, lay.width, lay.join, lay.align, lay.dash, [tuple(pt)], lay.anchor)

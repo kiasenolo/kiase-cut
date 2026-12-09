@@ -783,6 +783,24 @@ class MoreNodeTests(unittest.TestCase):
         with self.assertRaises(edit.EditError):                             # (no outline comes out of it)
             edit.connect_graph(p, "c1", eff["id"], start, inst, "v2", "index")
 
+    def test_what_is_the_same_every_round_is_worked_out_once(self):
+        eff, pts, inst, end, p = self.walk("zone")
+        r, calls = render.Renderer(), []
+        real = vector.dotted
+
+        def counted(*a, **k):
+            calls.append(1)
+            return real(*a, **k)
+        vector.dotted = counted
+        try:
+            out = r.vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        finally:
+            vector.dotted = real
+        self.assertEqual(len(out), 5)
+        self.assertEqual(len(calls), 1)                                 # (the 5 points: once, not once a round)
+        self.assertEqual([self.angle_of(l) for l in out], [0, 1, 2, 3, 4])      # (what changes every round still does)
+        self.assertIsNone(r.vmemo)
+
     def test_pick_point_and_point_count(self):
         eff, pts, inst, end, p = self.walk()
         g, r = eff["graph"], render.Renderer()

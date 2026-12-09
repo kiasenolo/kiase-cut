@@ -365,7 +365,7 @@ class Renderer:
         node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid)
         if node is None:
             return None
-        bound = nodegraph.binds(e["graph"], e["params"])
+        bound = self.binds_of(e)
         if node.get("type") == nodegraph.LFO:
             return lfo.safe(node.get("lfo") or lfo.make(), self.lfo_seconds(e, graph, nid, t, disp, fps))
         if node.get("op") == "iteration" and nodegraph.is_vecop(node):
@@ -451,7 +451,7 @@ class Renderer:
                 node = graph["nodes"].get(nid) or {}
                 q = next((q for q in nodegraph.vecop_def(node).params if q.name == name), None) if nodegraph.is_vecop(node) else None
                 return min(max(v, q.lo), q.hi) if q is not None and q.type in ("int", "float") else v
-        return nodegraph.bound_value(e["params"], nodegraph.binds(e["graph"], e["params"]), nid, name, default)
+        return nodegraph.bound_value(e["params"], self.binds_of(e), nid, name, default)
 
     def hearing(self, e, t, disp, fps, start=0):
         """nodegraph.evaluate's `heard` for node effect e: what a 電平 → 數值 node reads (soundmeter.hearing) and what a 路徑量測 node measures."""
@@ -480,7 +480,7 @@ class Renderer:
         """How many rounds / pieces zone (start, end) asks for: its input's 次數 (an old project's 迴圈終點 held it)."""
         key = nodegraph.param_key(start, "count")
         linked = any(l["to"] == start and l["socket"] == nodegraph.PARAM + "count" for l in graph["links"])
-        bound = (start, nodegraph.PARAM + "count") in nodegraph.binds(e["graph"], e["params"])
+        bound = (start, nodegraph.PARAM + "count") in self.binds_of(e)
         holder = start if key in e["params"] or linked or bound else end
         return float(curves.value(self.pvalue(e, graph, holder, t, disp, fps, "count", default), t))
 
@@ -544,9 +544,71 @@ class Renderer:
             self.loop_over, self.loop_index, self.loop_at, self.loop_prev = saved
         return prev
 
+    STILL_SEEDS = ("loop_in", "for_in", "iteration")      # (path nodes whose outlines / numbers change from one round of a zone to the next)
+    vmemo = None                              # ({key: outlines} while a vector_layers call runs: see there)
+
+    def still_nodes(self, graph):
+        """The nodes of graph whose outlines are the same every round of every zone: none of what they are made of (through any link)
+        is a zone's input, a 迴圈次數, a 索引 or a 隨機值."""
+        nodes = graph["nodes"]
+        moving = [n for n, d in nodes.items() if nodegraph.is_vecop(d) and d.get("op") in self.STILL_SEEDS
+                  or d.get("type") == nodegraph.FILTER and d.get("ref") in (nodegraph.INDEX, nodegraph.RANDOM)]
+        outof = {}
+        for l in graph["links"]:
+            outof.setdefault(l["from"], []).append(l["to"])
+        seen = set()
+        while moving:
+            n = moving.pop()
+            if n not in seen:
+                seen.add(n)
+                moving += outof.get(n, ())
+        return set(nodes) - seen
+
+    def binds_of(self, e):
+        """nodegraph.binds of effect e, kept while a vector_layers call runs (every node of every round asks)."""
+        if self.vmemo is None:
+            return nodegraph.binds(e["graph"], e["params"])
+        key = ("binds", id(e))
+        got = self.vmemo.get(key)
+        if got is None:
+            got = self.vmemo[key] = (e, nodegraph.binds(e["graph"], e["params"]))
+        return got[1]
+
+    def subpaths(self, path):
+        """vector._subpaths(path), kept while a vector_layers call runs (取第幾個點 takes one point of the same dots every round)."""
+        if self.vmemo is None:
+            return vector._subpaths(path)
+        key = ("subpaths", id(path))
+        got = self.vmemo.get(key)
+        if got is None:
+            got = self.vmemo[key] = (path, vector._subpaths(path))
+        return got[1]
+
     def vector_layers(self, e, graph, nid, t, disp, fps, seen=()):
         """The outlines (vector.Layer, canvas px centred on the clip's frame) node nid of effect e's graph gives at clip time t:
-        a built-in shape's, a text's, an SVG picture's, or what a vector node makes of the nodes linked into it."""
+        a built-in shape's, a text's, an SVG picture's, or what a vector node makes of the nodes linked into it.
+        While it runs, what a node that is the same every round of a zone (still_nodes) gives is worked out once, not every round."""
+        top = self.vmemo is None
+        if top:
+            self.vmemo = {}
+        try:
+            memo = self.vmemo
+            if nid and not nid.endswith(self.PREV):
+                still = memo.get(("still", id(graph)))
+                if still is None:
+                    still = memo[("still", id(graph))] = (graph, self.still_nodes(graph))
+                if nid in still[1]:
+                    key = (id(e), id(graph), nid, t, tuple(disp), fps, id(self.path_in))
+                    got = memo.get(key)
+                    if got is None:
+                        got = memo[key] = (self.path_in, self._vector_layers(e, graph, nid, t, disp, fps, seen))
+                    return list(got[1])
+            return self._vector_layers(e, graph, nid, t, disp, fps, seen)
+        finally:
+            if top:
+                self.vmemo = None
+
+    def _vector_layers(self, e, graph, nid, t, disp, fps, seen=()):
         if nid and nid.endswith(self.PREV):                                                 # (a 迴圈輸入's 上一次的輸出)
             return list(self.loop_prev.get(nid[:-len(self.PREV)], []))
         node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid)
@@ -559,7 +621,7 @@ class Renderer:
         if node.get("type") == nodegraph.INPUT and nodegraph.is_path_graph(e["graph"]):      # (a 路徑效果: the outline of the clip)
             return list(self.path_in or [])
         src = (e.get("sources") or {}).get(nid) or {}
-        bound = nodegraph.binds(e["graph"], e["params"])
+        bound = self.binds_of(e)
         if nodegraph.is_vecop(node):
             links = self.vector_links(graph, nid)
             if node.get("op") in ("loop_in", "for_in"):
@@ -571,13 +633,10 @@ class Renderer:
             if node.get("op") == "for_out":
                 return self.run_for(e, graph, nid, links, t, disp, fps, seen)
             if node.get("op") == "pick_point":                                             # (取第幾個點: that one point, as 沿路徑取點 gives it)
-                pts = vector.point_pieces(self.vector_layers(e, graph, links["v1"], t, disp, fps, seen) if "v1" in links else [])
                 i = int(round(float(curves.value(self.pvalue(e, graph, nid, t, disp, fps, "index", 0), t))))
-                if pts and bool(curves.value(self.pvalue(e, graph, nid, t, disp, fps, "wrap", False), t)):
-                    i %= len(pts)
-                elif i < 0:
-                    i += len(pts)
-                return [pts[i]] if 0 <= i < len(pts) else []
+                wrap = bool(curves.value(self.pvalue(e, graph, nid, t, disp, fps, "wrap", False), t))
+                return vector.point_piece(self.vector_layers(e, graph, links["v1"], t, disp, fps, seen) if "v1" in links else [], i, wrap,
+                                          self.subpaths)
             if node.get("op") == "line":                                                   # (no input: a straight line through the middle, turned)
                 val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
                 half, a = float(val("length", 400.0)) / 2, math.radians(float(val("angle", 0.0)))

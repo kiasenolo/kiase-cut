@@ -313,12 +313,16 @@ VECOPS = (("add", "相加"), ("boolean", "布林運算"), ("rotate", "旋轉"), 
           ("mirror", "鏡像"), ("array", "陣列"), ("wave", "波浪"), ("noise", "雜訊位移"), ("twist", "扭轉"), ("bulge", "膨脹／捏縮"), ("stagger", "逐項動起來"), ("random", "隨機分組"), ("connect", "取點連線"), ("vertices", "路徑的點"), ("movepoints", "移動點"),
           ("simplify", "簡化路徑"), ("taper", "錐形線"), ("gradline", "漸變描邊"), ("inked", "變化線"), ("bend", "沿路徑變形"),
           ("scatter", "面積內取點"), ("grid", "網格取點"), ("ripple", "多重輪廓"), ("measure", "路徑量測"), ("iterate", "疊代"),
-          ("loop_in", "迴圈起點"), ("loop_out", "迴圈終點"), ("iteration", "迴圈次數"), ("line", "線"))
+          ("loop_in", "重複輸入"), ("loop_out", "重複輸出"), ("iteration", "迴圈次數"), ("line", "線"),
+          ("each_in", "逐項輸入"), ("each_out", "逐項輸出"))
 SINGLE_OPS = ("rotate", "move", "scale", "trim", "points", "appearance", "offset", "outline", "round", "reverse", "mirror", "array",
-              "wave", "noise", "twist", "bulge", "stagger", "random", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "inked", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration")
+              "wave", "noise", "twist", "bulge", "stagger", "random", "connect", "vertices", "movepoints", "simplify", "taper", "gradline", "inked", "scatter", "grid", "ripple", "measure", "iterate", "loop_in", "loop_out", "iteration",
+              "each_in", "each_out")
 MORE_OPS = SINGLE_OPS[5:]                                    # (the path nodes after 修剪路徑 / 沿路徑取點: render.path_effect)
 DUAL_OPS = ("instance", "bend")
-SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果")}
+SINGLE_LABELS = {"loop_in": N_("起始"), "loop_out": N_("每一次做完的結果"), "each_in": N_("形狀"), "each_out": N_("這一項的結果")}
+ZONE_OUTPUTS = {"loop_in": (("", N_("形狀")), ("index", N_("第幾次"))),
+                "each_in": (("", N_("這一項")), ("index", N_("第幾項")), ("total", N_("總項數")))}     # (path zone inputs: Blender's Iteration / Index)
 DUAL_LABELS = {"instance": (N_("取到的點"), N_("形狀")), "bend": (N_("形狀"), N_("路徑"))}                                    # the vector nodes with two inputs of their own: the points, the shape                    # the vector nodes that change one vector (the others take many)
 ROTATE_ABOUT = ("自己的中心", "畫面中心", "錨點")          # (錨點: the anchor of the object the outlines came from)
 MEASURE_WHATS = ("長度", "面積", "寬", "高", "中心 X", "中心 Y", "點數", "輪廓數", "起點 X", "起點 Y", "終點 X", "終點 Y")
@@ -464,7 +468,10 @@ def vecop_def(node):
                               fx.Param("split", "menu", SPLITS[0], label="拆成", items=list(SPLITS)),
                               fx.Param("index", "int", 0, 0, 100000, "第幾項（0：全部加起來）")],
                   "iterate": _iterate_params(),
-                  "loop_out": [fx.Param("count", "int", 5, 0, 200, "次數"), fx.Param("keep", "bool", False, label="每一次都留著")],
+                  "loop_in": [fx.Param("count", "int", 5, 0, 200, "次數")],
+                  "loop_out": [fx.Param("keep", "bool", False, label="每一次都留著")],
+                  "each_in": [fx.Param("split", "menu", SPLITS[1], label="拆成", items=list(SPLITS)),
+                              fx.Param("count", "int", 0, 0, 1000, "份數（沒接形狀時）")],
                   "connect": [fx.Param("closed", "bool", False, label="封閉（接回第一點）"), fx.Param("width", "float", 4.0, 0.1, 1000.0, "線寬 px"),
                               fx.Param("smooth", "float", 0.0, 0.0, 100.0, "平滑 %（0：直線）"), fx.Param("fill", "bool", False, label="填滿")],
                   "movepoints": [fx.Param("offset", "vec2", [0.0, 0.0], -10000.0, 10000.0, "位移（px）"),
@@ -1053,6 +1060,8 @@ def outputs(node):
         return [("", "字串" if node["type"] == STRING else "字體")]
     if is_number_node(node):
         return [("", "數值")]
+    if is_vecop(node) and node.get("op") in ZONE_OUTPUTS:
+        return list(ZONE_OUTPUTS[node["op"]])
     if node["type"] in (SOUND_SOURCE, SOUND_LEVEL):
         return [("", "聲音" if node["type"] == SOUND_SOURCE else "數值")]
     return [("", "圖像")]
@@ -1542,7 +1551,7 @@ def socket_kind(graph, nid, socket):
 
 
 # -- the shape of a socket (Blender's): a circle holds one value (0-D), a diamond a value for every pixel (a field) -------------
-SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector", "menu", "curve")      # builtin:nodes/<these> give one value
+SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector", "menu", "curve", "random_value")      # builtin:nodes/<these> give one value
 
 
 def is_constant(node):
@@ -2048,6 +2057,12 @@ def migrate(graph):
     """Make every link leave an output its node has: one made before the filter had @output pictures (or from a
     picture it no longer gives) names none, and is the filter's first (what the editor draws and the renderer reads)."""
     nodes = graph.get("nodes") or {}
+    from .zones import bracket_start
+    for nid, n in nodes.items():                         # (an old 迴圈終點 finds its 迴圈起點 and they become one zone)
+        if is_vecop(n) and n.get("op") == "loop_out" and n.get("pair") is None:
+            start = bracket_start(graph, nid)
+            if start is not None and nodes[start].get("pair") is None:
+                n["pair"], nodes[start]["pair"] = start, nid
     for l in graph.get("links") or []:
         src = nodes.get(l["from"])
         if src is None or src["type"] != FILTER:

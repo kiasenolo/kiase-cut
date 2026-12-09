@@ -270,7 +270,8 @@ class Renderer:
 
     # -- vector nodes (vector.py) -------------------------------------------------------------------
     bake = baked = None                       # (bake_vector)
-    loop_over, loop_index = {}, 0             # (a loop: the outlines the 迴圈起點 gives while its body is worked out, and which round it is)
+    loop_over, loop_index = {}, 0             # (a zone: the outlines its input gives while its body is worked out, and which round it is)
+    loop_at = {}                              # ... {zone input: (round / piece, how many)}
     OUTLINE_FAMILIES = assets.OUTLINE_FAMILIES
 
     @staticmethod
@@ -357,7 +358,7 @@ class Renderer:
                                        sel(False)[:2], val("edits", []))
         return layers
 
-    def number_of(self, e, graph, nid, t, disp, fps):
+    def number_of(self, e, graph, nid, t, disp, fps, out=""):
         """The number node nid of graph gives at clip time t, worked out here (a vector node cannot wait for the picture graph): a 路徑量測,
         a 數值 constant, or a 數學 node of those. None for any other node."""
         from . import soundnumbers
@@ -369,6 +370,25 @@ class Renderer:
             return lfo.safe(node.get("lfo") or lfo.make(), self.lfo_seconds(e, graph, nid, t, disp, fps))
         if node.get("op") == "iteration" and nodegraph.is_vecop(node):
             return float(self.loop_index)
+        if out in ("index", "total") and node.get("op") in ("loop_in", "each_in") and nodegraph.is_vecop(node):   # (a zone's 第幾次 / 第幾項)
+            at = self.loop_at.get(nid)
+            return float(at[0 if out == "index" else 1]) if at else 0.0
+        if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.RANDOM:      # (隨機值: in a zone, its ID is the index)
+            d = fx.for_node(node)
+            vals = {q.name: curves.value(nodegraph.bound_value(e["params"], bound, nid, q.name, q.default), t) for q in d.params}
+            links = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
+            for name in ("id", "seed", "min_f", "max_f", "min_i", "max_i", "probability"):
+                if nodegraph.PARAM + name in links:
+                    v = self.number_of(e, graph, links[nodegraph.PARAM + name]["from"], t, disp, fps, links[nodegraph.PARAM + name].get("out") or "")
+                    if v is not None:
+                        vals[name] = v
+            salt = 0
+            if nodegraph.PARAM + "id" not in links and (nid, nodegraph.PARAM + "id") not in bound and self.loop_at:
+                *outer, inner = list(self.loop_at.values())              # (the innermost zone's index; the outer ones' mixed in)
+                vals["id"] = inner[0]
+                for i, _n in outer:
+                    salt = (salt * 31 + i + 1) % 2147483647
+            return float(nodegraph.random_value(vals, salt))
         if nodegraph.is_measure(node):
             val = lambda name, d: curves.value(nodegraph.bound_value(e["params"], bound, nid, name, d), t)
             return vector.measure(self.vector_layers(e, graph, nid, t, disp, fps), val("what", nodegraph.MEASURE_WHATS[0]),
@@ -380,9 +400,9 @@ class Renderer:
         own = lambda name: float(curves.value(nodegraph.bound_value(e["params"], bound, nid, name, next(q.default for q in d.params if q.name == name)), t))
         if ref.endswith("value"):
             return own("value")
-        links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
+        links = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
         def arg(sock, name):
-            v = self.number_of(e, graph, links[sock], t, disp, fps) if sock in links else None
+            v = self.number_of(e, graph, links[sock]["from"], t, disp, fps, links[sock].get("out") or "") if sock in links else None
             return own(name) if v is None else v
         a, b, c = arg("src", "value_a"), arg("b", "value"), arg("c", "value3")
         try:
@@ -413,12 +433,12 @@ class Renderer:
         vec = isinstance(default, (list, tuple)) and 1 < len(default) <= 4 and all(isinstance(x, (int, float)) for x in default)
         if vec:                                          # (a number linked into a vector socket (縮放, 移動…) goes to every component)
             link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
-            v = self.number_of(e, graph, link["from"], t, disp, fps) if link else None
+            v = self.number_of(e, graph, link["from"], t, disp, fps, link.get("out") or "") if link else None
             if v is not None:
                 return [float(v)] * len(default)
         if isinstance(default, (int, float)):
             link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
-            v = self.number_of(e, graph, link["from"], t, disp, fps) if link else None
+            v = self.number_of(e, graph, link["from"], t, disp, fps, link.get("out") or "") if link else None
             if v is not None:                          # (kept inside the parameter's own range: a 面積 into 陣列's 份數 asks for millions)
                 node = graph["nodes"].get(nid) or {}
                 q = next((q for q in nodegraph.vecop_def(node).params if q.name == name), None) if nodegraph.is_vecop(node) else None
@@ -444,58 +464,69 @@ class Renderer:
 
     @staticmethod
     def loop_start(graph, end):
-        """The 迴圈起點 node that goes with 迴圈終點 `end`: the first one found going back up its inputs that no other 迴圈終點 on the way
-        has taken (loops inside loops pair up as brackets do). None when there is none."""
-        into = {}
-        for l in graph["links"]:
-            into.setdefault(l["to"], []).append(l["from"])
-        nodes = graph["nodes"]
+        """The input (迴圈起點 / 逐項起點) of the zone whose output is `end` (nodegraph.partner: its "pair", or, in an old project, the
+        迴圈起點 found as brackets pair up). None when there is none."""
+        return nodegraph.partner(graph, end)
 
-        def find(nid, depth, seen):
-            if nid in seen or nid not in nodes:
-                return None
-            op = nodes[nid].get("op") if nodegraph.is_vecop(nodes[nid]) else None
-            if op == "loop_in":
-                if depth == 0:
-                    return nid
-                depth -= 1
-            elif op == "loop_out":
-                depth += 1
-            for up in into.get(nid, ()):
-                got = find(up, depth, seen + (nid,))
-                if got:
-                    return got
-            return None
-        for up in into.get(end, ()):
-            got = find(up, 0, (end,))
-            if got:
-                return got
-        return None
+    def zone_count(self, e, graph, start, end, t, disp, fps, default):
+        """How many rounds / pieces zone (start, end) asks for: its input's 次數 (an old project's 迴圈終點 held it)."""
+        key = nodegraph.param_key(start, "count")
+        linked = any(l["to"] == start and l["socket"] == nodegraph.PARAM + "count" for l in graph["links"])
+        bound = (start, nodegraph.PARAM + "count") in nodegraph.binds(e["graph"], e["params"])
+        holder = start if key in e["params"] or linked or bound else end
+        return float(curves.value(self.pvalue(e, graph, holder, t, disp, fps, "count", default), t))
 
     def run_loop(self, e, graph, nid, links, t, disp, fps, seen):
-        """迴圈終點 nid: what its input makes of what the 迴圈起點 before it gives, `count` rounds one after another (every round's result
-        goes in again); `keep`: the outlines of every round together, not just the last."""
-        node = graph["nodes"][nid]
+        """重複區域's output nid: what its input makes of what the zone's input (迴圈起點) is given, `count` rounds one after another
+        (every round's result goes in again); `keep`: the outlines of every round together, not just the last."""
         start = self.loop_start(graph, nid)
-        count = max(0, min(200, int(round(float(self.pvalue(e, graph, nid, t, disp, fps, "count", 5))))))
-        keep = bool(self.pvalue(e, graph, nid, t, disp, fps, "keep", False))
         body = links.get("v1")
         if start is None or body is None:
             return self.vector_layers(e, graph, body, t, disp, fps, seen) if body else []
-        now = self.vector_layers(e, graph, start, t, disp, fps, ())
+        count = max(0, min(200, int(round(self.zone_count(e, graph, start, nid, t, disp, fps, 5)))))
+        keep = bool(self.pvalue(e, graph, nid, t, disp, fps, "keep", False))
+        first = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == start}.get("v1")
+        now = self.vector_layers(e, graph, first, t, disp, fps, ()) if first else []
         out = list(now) if keep else None
-        saved = self.loop_over, self.loop_index
+        saved = self.loop_over, self.loop_index, self.loop_at
         try:
             for i in range(count):
                 self.loop_over, self.loop_index = {**saved[0], start: now}, i
+                self.loop_at = {**saved[2], start: (i, count)}
                 now = self.vector_layers(e, graph, body, t, disp, fps, seen)
                 if keep:
                     out += now
                 if len(now) > vector.MAX_COPIES or (out is not None and len(out) > vector.MAX_COPIES):
                     break
         finally:
-            self.loop_over, self.loop_index = saved
+            self.loop_over, self.loop_index, self.loop_at = saved
         return out if keep else now
+
+    def run_each(self, e, graph, nid, links, t, disp, fps, seen):
+        """逐項區域's output nid: the outlines the zone's input is given cut into pieces (its 拆成), what the nodes between make of each
+        piece (each knows its index: 第幾項), all together."""
+        start = self.loop_start(graph, nid)
+        body = links.get("v1")
+        if start is None or body is None:
+            return self.vector_layers(e, graph, body, t, disp, fps, seen) if body else []
+        first = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == start}.get("v1")
+        given = self.vector_layers(e, graph, first, t, disp, fps, ()) if first else []
+        split = curves.value(self.pvalue(e, graph, start, t, disp, fps, "split", nodegraph.SPLITS[1]), t)
+        items = vector.pieces(given, split if split in nodegraph.SPLITS else nodegraph.SPLITS[1])
+        if not items:                                    # (nothing linked in: as many empty pieces as 份數 asks for)
+            items = [None] * max(0, min(1000, int(round(self.zone_count(e, graph, start, nid, t, disp, fps, 0)))))
+        out = []
+        saved = self.loop_over, self.loop_index, self.loop_at
+        try:
+            for i, piece in enumerate(items):
+                self.loop_over, self.loop_index = {**saved[0], start: [piece] if piece is not None else []}, i
+                self.loop_at = {**saved[2], start: (i, len(items))}
+                out += self.vector_layers(e, graph, body, t, disp, fps, seen)
+                if len(out) > vector.MAX_COPIES:
+                    break
+        finally:
+            self.loop_over, self.loop_index, self.loop_at = saved
+        return out
 
     def vector_layers(self, e, graph, nid, t, disp, fps, seen=()):
         """The outlines (vector.Layer, canvas px centred on the clip's frame) node nid of effect e's graph gives at clip time t:
@@ -513,10 +544,14 @@ class Renderer:
         bound = nodegraph.binds(e["graph"], e["params"])
         if nodegraph.is_vecop(node):
             links = {l["socket"]: l["from"] for l in graph["links"] if l["to"] == nid}
-            if node.get("op") == "loop_in" and nid in self.loop_over:                      # (inside a loop: what the last round made)
-                return list(self.loop_over[nid])
+            if node.get("op") in ("loop_in", "each_in"):
+                if nid in self.loop_over:                                                  # (inside its zone: what the last round made / this piece)
+                    return list(self.loop_over[nid])
+                return self.vector_layers(e, graph, links["v1"], t, disp, fps, seen) if "v1" in links else []
             if node.get("op") == "loop_out":
                 return self.run_loop(e, graph, nid, links, t, disp, fps, seen)
+            if node.get("op") == "each_out":
+                return self.run_each(e, graph, nid, links, t, disp, fps, seen)
             if node.get("op") == "line":                                                   # (no input: a straight line through the middle, turned)
                 val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
                 half, a = float(val("length", 400.0)) / 2, math.radians(float(val("angle", 0.0)))

@@ -588,11 +588,13 @@ class MoreNodeTests(unittest.TestCase):
         shape = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
         eff["sources"][shape].update(cx=0.0, cy=0.0, w=0.1, h=0.1)
         add = lambda op: edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": op})
-        start, nodes, end = add("loop_in"), [add(op) for op in mid], add("loop_out")
+        start = add("loop_in")                                         # (its 重複輸出 comes with it, linked)
+        end = eff["graph"]["nodes"][start]["pair"]
+        nodes = [add(op) for op in mid]
         chain = [shape, start] + nodes + [end]
         for a, b in zip(chain, chain[1:]):
             edit.connect_graph(p, "c1", eff["id"], a, b, "v1")
-        eff["params"][ng.param_key(end, "count")] = count
+        eff["params"][ng.param_key(start, "count")] = count
         eff["params"][ng.param_key(end, "keep")] = keep
         return eff, end, nodes, start, p
 
@@ -611,7 +613,7 @@ class MoreNodeTests(unittest.TestCase):
         eff["params"][ng.param_key(end, "keep")] = True
         out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
         self.assertEqual([self.angle_of(l) for l in out], [0, 10, 20, 30])
-        eff["params"][ng.param_key(end, "count")] = 0
+        eff["params"][ng.param_key(start, "count")] = 0
         self.assertEqual(len(render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)), 1)
 
     def test_loop_round_number_changes_every_round(self):
@@ -630,10 +632,10 @@ class MoreNodeTests(unittest.TestCase):
         eff["params"][ng.param_key(rot, "angle")] = 5.0
         # between the rotate and the outer end: a loop of its own that doubles the copies with 相加 of itself is overkill; use move twice
         inner_in = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "loop_in"})
-        inner_out = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "loop_out"})
+        inner_out = eff["graph"]["nodes"][inner_in]["pair"]
         mv = edit.add_graph_node(p, "c1", eff["id"], {"type": "source", "kind": "vector", "op": "move"})
         eff["params"][ng.param_key(mv, "offset")] = [10.0, 0.0]
-        eff["params"][ng.param_key(inner_out, "count")] = 3
+        eff["params"][ng.param_key(inner_in, "count")] = 3
         edit.connect_graph(p, "c1", eff["id"], rot, inner_in, "v1")
         edit.connect_graph(p, "c1", eff["id"], inner_in, mv, "v1")
         edit.connect_graph(p, "c1", eff["id"], mv, inner_out, "v1")
@@ -658,7 +660,7 @@ class MoreNodeTests(unittest.TestCase):
         items = ed.view.items_by_id
         labels = lambda nid: [r.get("shown") for r in items[nid].rows if r["kind"] == "image"]
         self.assertEqual(labels(start), ["起始"])
-        self.assertIn("次數", [r["p"].label for r in items[end].rows if r["kind"] == "param"])
+        self.assertIn("次數", [r["p"].label for r in items[start].rows if r["kind"] == "param"])
         self.assertEqual([r["kind"] for r in items[it].rows if r["kind"] == "out"], ["out"])         # (a number out, no inputs)
         self.assertEqual([r for r in items[it].rows if r["kind"] == "image"], [])
         ed.close()
@@ -666,8 +668,70 @@ class MoreNodeTests(unittest.TestCase):
     def test_loop_nodes_alone_pass_the_input_on(self):
         eff, end, nodes, start, p = self.loop(mid=())
         self.assertEqual(len(render.Renderer().vector_layers(eff, eff["graph"], start, 0, (1920, 1080), 30)), 1)
-        eff["params"][ng.param_key(end, "count")] = 200
+        eff["params"][ng.param_key(start, "count")] = 200
         self.assertEqual(len(render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)), 1)
+
+    def test_an_old_loop_without_a_pair_still_runs_and_pairs_up_on_load(self):
+        eff, end, (rot,), start, p = self.loop(count=3)
+        g = eff["graph"]
+        for n in (start, end):
+            g["nodes"][n].pop("pair")
+        eff["params"][ng.param_key(end, "count")] = 2                   # (an old project kept 次數 on the 迴圈終點)
+        del eff["params"][ng.param_key(start, "count")]
+        eff["params"][ng.param_key(rot, "angle")] = 10.0
+        out = render.Renderer().vector_layers(eff, g, end, 0, (1920, 1080), 30)
+        self.assertEqual(self.angle_of(out[0]), 20)
+        ng.migrate(g)
+        self.assertEqual((g["nodes"][start]["pair"], g["nodes"][end]["pair"]), (end, start))
+
+    def test_the_zone_input_gives_its_round_number(self):
+        eff, end, (rot,), start, p = self.loop(count=4)
+        edit.connect_graph(p, "c1", eff["id"], start, rot, ng.PARAM + "angle", "index")
+        out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        self.assertEqual(self.angle_of(out[0]), 0 + 1 + 2 + 3)
+        self.assertEqual(ng.outputs(eff["graph"]["nodes"][start]), [("", "形狀"), ("index", "第幾次")])
+
+    def each(self, mid=("rotate",)):
+        """three rectangles -> 逐項輸入 -> mid nodes -> 逐項輸出."""
+        p = proj()
+        eff = edit.add_effect(p, "c1", fx.GRAPH)
+        add = lambda node: edit.add_graph_node(p, "c1", eff["id"], node)
+        shapes = []
+        for k in range(3):
+            s = add({"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
+            eff["sources"][s].update(cx=-0.5 + 0.5 * k, cy=0.0, w=0.1, h=0.1)
+            shapes.append(s)
+        both = add({"type": "source", "kind": "vector", "op": "add", "items": [{"sock": "v1"}, {"sock": "v2"}, {"sock": "v3"}]})
+        eff["graph"]["nodes"][both]["items"] = [{"sock": "v1"}, {"sock": "v2"}, {"sock": "v3"}]
+        for k, s in enumerate(shapes):
+            edit.connect_graph(p, "c1", eff["id"], s, both, f"v{k + 1}")
+        start = add({"type": "source", "kind": "vector", "op": "each_in"})
+        end = eff["graph"]["nodes"][start]["pair"]
+        nodes = [add({"type": "source", "kind": "vector", "op": op}) for op in mid]
+        chain = [both, start] + nodes + [end]
+        for a, b in zip(chain, chain[1:]):
+            edit.connect_graph(p, "c1", eff["id"], a, b, "v1")
+        return eff, start, end, nodes, p
+
+    def test_for_each_zone_works_every_piece_with_its_index(self):
+        eff, start, end, (rot,), p = self.each()
+        eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]
+        edit.connect_graph(p, "c1", eff["id"], start, rot, ng.PARAM + "angle", "index")
+        out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        self.assertEqual(sorted(self.angle_of(l) for l in out), [0, 1, 2])          # (piece 0 turned 0, piece 1 turned 1...)
+
+    def test_random_value_in_a_for_each_zone_differs_per_piece(self):
+        eff, start, end, (mv,), p = self.each(mid=("move",))
+        eff["params"][ng.param_key(start, "split")] = ng.SPLITS[0]
+        r = edit.add_graph_node(p, "c1", eff["id"], {"type": ng.FILTER, "ref": ng.RANDOM})
+        eff["params"][ng.param_key(r, "max_f")] = 100.0
+        edit.connect_graph(p, "c1", eff["id"], r, mv, ng.PARAM + "offset")
+        out = render.Renderer().vector_layers(eff, eff["graph"], end, 0, (1920, 1080), 30)
+        shifts = sorted(round(l.path.boundingRect().center().y(), 3) for l in out)
+        want = sorted(round(100.0 * ng.random_float(0, k), 3) for k in range(3))
+        for a, b in zip(shifts, want):
+            self.assertAlmostEqual(a, b, delta=0.01)
+        self.assertEqual(len(set(shifts)), 3)
 
     def test_connect_node_needs_points(self):
         eff, node = self.graph("connect")

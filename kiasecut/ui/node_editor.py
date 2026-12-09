@@ -796,6 +796,8 @@ class NodeEditor(QWidget):
             v.link_items.append((ln, a_id, b_id, socket, out))
         v.index_links()
         v.colour_links()
+        flat = {"nodes": here, "links": [l for l in self.graph["links"] if l["from"] in here and l["to"] in here]}
+        v.zones = sorted(((ng.zone_role(here[a])[0], [a, b, *ng.body(flat, a, b)]) for a, b in ng.zone_pairs(flat)), key=lambda z: -len(z[1]))     # (outer zones under inner ones)
         self.here.setText((tr("位置：根 › ") + (nodes[self.level].get("label") or tr("群組"))) if self.level else "")
         self.leave_btn.setVisible(bool(self.level))
         r = sc.itemsBoundingRect()

@@ -81,8 +81,10 @@ SPECIAL = {
     (ng.SOURCE, "vector", "trim"): N_("路徑：取每條輪廓的一段（從幾 % 到幾 %），變成一條線。"),
     (ng.SOURCE, "vector", "points"): N_("路徑：沿著輪廓平均取幾個點，每個點畫成一個圓點。"),
     (ng.SOURCE, "vector", "instance"): N_("路徑：在「沿路徑取點」的每個點上放一份形狀，可以跟著路徑的方向轉。"),
-    (ng.SOURCE, "vector", "loop_in"): N_("路徑：迴圈的起點，和後面的「迴圈終點」之間的節點會被重複做。"),
-    (ng.SOURCE, "vector", "loop_out"): N_("路徑：迴圈的終點，把起點到這裡之間的節點重複做幾次，每一次的結果接回起點。"),
+    (ng.SOURCE, "vector", "loop_in"): N_("路徑：重複區域的輸入，和「重複輸出」之間的節點會被重複做「次數」次。"),
+    (ng.SOURCE, "vector", "loop_out"): N_("路徑：重複區域的輸出，每一次的結果接回重複輸入再做一次。"),
+    (ng.SOURCE, "vector", "each_in"): N_("路徑：逐項區域的輸入，把形狀拆成一項一項，每一項各自經過中間的節點。"),
+    (ng.SOURCE, "vector", "each_out"): N_("路徑：逐項區域的輸出，把每一項的結果合在一起。"),
     (ng.SOURCE, "vector", "line"): N_("路徑：一條直線，可以設定長度、旋轉、顏色和寬度。"),
     (ng.SOURCE, "vector", "iteration"): N_("路徑：迴圈裡現在是第幾次（從 0 開始），輸出一個數值。"),
     (ng.SOURCE, "vector", "iterate"): N_("路徑：把形狀一次次複製成好幾份縮小的自己（複製再複製），做出分形。"),
@@ -221,7 +223,13 @@ def categories():
                 if nodemenu.ref_of(it) in known:
                     entries.append(("node", nodemenu.ref_of(it), ng.short_name(fx.get(nodemenu.ref_of(it)).name)))
             elif it[0] == "node":
-                entries.append(("node", node_key(it[2]), it[1]))
+                ref = it[2].get("ref") if it[2].get("type") == ng.FILTER else None
+                entries.append(("node", ref if ref in known else node_key(it[2]), it[1]))
+                other = ng.pair_of(it[2])
+                if other is not None:                    # (a zone: its output, added with it, has a page too)
+                    oref = other.get("ref")
+                    entries.append(("node", oref if oref in known else node_key(other),
+                                    ng.short_name(fx.get(oref).name) if oref in known else dict(ng.VECOPS)[other["op"]]))
             else:
                 entries.append(("sub", it[1]))
                 walk(it[2], entries, it[1])

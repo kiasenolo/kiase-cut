@@ -530,6 +530,7 @@ class GraphView(QGraphicsView):
         """The grid the nodes snap to: fine lines every GRID, stronger every five, fading out as the view zooms away."""
         super().drawBackground(painter, rect)
         self._draw_grid(painter, rect)
+        self._draw_zones(painter)
         size = self.backdrop_size()                      # (the picture over the grid, opaque, the nodes over it)
         if size is not None:
             z = max(self.transform().m11(), 1e-6)
@@ -658,6 +659,39 @@ class GraphView(QGraphicsView):
         if d["moved"]:
             self.gizmoCommitted.emit(d["cid"], "fx:" + d["eid"], self._gizmo_keys(d))
         self.viewport().update()
+
+    ZONE_COLORS = {"repeat": QColor(150, 86, 86), "each": QColor(86, 108, 160)}    # (Blender's theme: Repeat Zone reddish, For Each blue)
+    ZONE_PAD = 24.0
+    zones = ()                                   # [(kind, [node ids])] set by the editor's rebuild
+
+    def _draw_zones(self, painter):
+        """Blender's zones: a tinted shape round the two ends of each zone and the nodes between (the hull of their boxes, padded)."""
+        if not self.zones:
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        for kind, ids in self.zones:
+            pts = []
+            for i in ids:
+                it = self.items_by_id.get(i)
+                if it is None:
+                    continue
+                r = it.sceneBoundingRect().adjusted(-self.ZONE_PAD, -self.ZONE_PAD, self.ZONE_PAD, self.ZONE_PAD)
+                pts += [r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()]
+            hull = _hull(pts)
+            if len(hull) < 3:
+                continue
+            path = QPainterPath(hull[0])
+            for q in hull[1:]:
+                path.lineTo(q)
+            path.closeSubpath()
+            col = self.ZONE_COLORS.get(kind, self.ZONE_COLORS["repeat"])
+            fill = QColor(col)
+            fill.setAlpha(60)
+            painter.setBrush(fill)
+            painter.setPen(QPen(col.lighter(125), 0))
+            painter.drawPath(path)
+        painter.restore()
 
     def _draw_grid(self, painter, rect):
         z = self.transform().m11()
@@ -1072,3 +1106,23 @@ def drop_proxy(proxy):
     """Take a field's proxy out of its scene a turn after it was let go (the scene may have been rebuilt, and the proxy with it)."""
     if shiboken6.isValid(proxy) and proxy.scene() is not None:
         proxy.scene().removeItem(proxy)
+
+
+def _hull(pts):
+    """The convex hull of points pts (QPointF), going round (Andrew's monotone chain)."""
+    p = sorted({(q.x(), q.y()) for q in pts})
+    if len(p) < 3:
+        return [QPointF(*q) for q in p]
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for q in p:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
+            lower.pop()
+        lower.append(q)
+    for q in reversed(p):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
+            upper.pop()
+        upper.append(q)
+    return [QPointF(*q) for q in lower[:-1] + upper[:-1]]

@@ -8,6 +8,7 @@ from .. import assets, curves, dashes, dynamic, fuse, fx, gpusync, sysmem
 from ..i18n import tr
 from .graph import *
 from .graph import _MISSING, _bare, _copyable, _measured
+from . import zones as _zones
 
 
 def check(graph):
@@ -416,6 +417,13 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     texture is src_tex itself, or the cache's); (None, None) when the graph has no output. Node errors go to errors."""
     errors = errors if errors is not None else []
     raw, graph = graph, _measured(flatten(graph), params, heard, _given)
+    bound = binds(raw, params)
+    origin = {}
+    if any(n["type"] == FILTER and n.get("ref") in _zones.PAIRS for n in graph["nodes"].values()):   # (a zone: its rounds / copies)
+        graph, origin = _zones.unroll(graph, params, t, bound, _given)
+        if origin:
+            orig = lambda f: (lambda n, *a: f(origin.get(n, n), *a)) if f is not None else None
+            picture, stamp, tap = orig(picture), orig(stamp), orig(tap)
     nodes, links = graph["nodes"], graph["links"]
     out = next((i for i, n in nodes.items() if n["type"] == OUTPUT), None)
     if out is None:
@@ -426,7 +434,6 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     view = viewed(graph) if viewer else None
     if view and (view[0] not in nodes or nodes[view[0]]["type"] in (PARAMS, FRAME, OUTPUT, VIEWER)):
         view = None
-    bound = binds(raw, params)
     ctrl = {}                                                 # (node, parameter) -> what a picture linked into its tick / menu socket says
     reach, todo = set(), [view[0] if view else out]
     feeds_of = {}                                             # consumer -> the pictures that feed it

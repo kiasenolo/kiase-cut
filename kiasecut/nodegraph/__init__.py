@@ -24,8 +24,8 @@ carries a picture (premultiplied RGBA, the size of the layer): colours, numbers 
 pictures too. Each filter node is drawn once (Engine.run_tex) into a texture of its own; the costly ones that do not read the
 picture the effect was given keep it from one evaluation to the next (Cache), so a frame that changes nothing they depend on draws none of them.
 """
-from . import evaluate, graph
+from . import evaluate, graph, zones
 
-for _m in (graph, evaluate):
+for _m in (graph, zones, evaluate):
     globals().update({k: v for k, v in vars(_m).items() if not k.startswith("__")})
 del _m

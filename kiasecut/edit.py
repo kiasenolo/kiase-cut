@@ -3053,10 +3053,24 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
             made = assets.make(assets.get(asset["key"]), "#ffffff", "#000000", 1920, 1080)
             src = e["sources"][nid]
             src["h"] = round(min(1.0, src["w"] * made["h"] / max(made["w"], 1)), 4)
+    other = nodegraph.pair_of(node)
+    if other is not None:                                # (a zone's input: its output comes with it, as Blender adds a zone)
+        if inside:
+            other["group"] = inside
+        oid = add_graph_node(proj, clip_id, effect_id, other, x + 360.0, y)
+        g["nodes"][nid]["pair"], g["nodes"][oid]["pair"] = oid, nid
+        vec = node["type"] == nodegraph.SOURCE
+        g["links"].append({"from": nid, "to": oid, "socket": "v1" if vec else "src", **({} if vec else {"out": "image"})})
     return nid
 
 
-def remove_graph_node(proj, clip_id, effect_id, nid):
+def graph_of(proj, clip_id, effect_id):
+    """The node graph of effect effect_id of clip clip_id."""
+    _, c = find(proj, clip_id)
+    return _graph(c, effect_id)[1]
+
+
+def remove_graph_node(proj, clip_id, effect_id, nid, _pair=True):
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
     node = g["nodes"].get(nid)
@@ -3064,6 +3078,9 @@ def remove_graph_node(proj, clip_id, effect_id, nid):
         raise EditError(tr("找不到這個節點"))
     if node["type"] == nodegraph.OUTPUT:
         raise EditError(tr("輸出節點不能刪除"))
+    other = nodegraph.partner(g, nid) if _pair else None
+    if other is not None and other in g["nodes"]:        # (a zone goes as a whole: its other end with it)
+        remove_graph_node(proj, clip_id, effect_id, other, False)
     gone = {nid}                                         # (a group goes with its members, at any depth)
     todo = [nid]
     while todo:
@@ -3615,6 +3632,7 @@ def duplicate_graph_nodes(proj, clip_id, effect_id, ids, dx=40.0, dy=40.0):
     _, c = find(proj, clip_id)
     e, g = _graph(c, effect_id)
     made = nodegraph.duplicate(g, ids, dx, dy)
+    nodegraph.repair_pairs(g, made)
     for old, new in made.items():
         for k in [k for k in e["params"] if k.startswith(old + ".")]:
             e["params"][new + k[len(old):]] = copy.deepcopy(e["params"][k])
@@ -3647,6 +3665,7 @@ def paste_graph_nodes(proj, clip_id, effect_id, data, x=0.0, y=0.0, group=None):
     here = group if (g["nodes"].get(group) or {}).get("type") == nodegraph.GROUP else None
     data = _adopt_trees(_root(proj), e, g, data, here)
     made = nodegraph.paste(g, data, x, y, here)
+    nodegraph.repair_pairs(g, made)
     for old, new in made.items():
         for k, v in data["params"].items():
             if k.startswith(old + "."):

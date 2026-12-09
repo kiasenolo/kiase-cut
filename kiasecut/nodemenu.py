@@ -70,9 +70,9 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           menu("逐項（文字、多個形狀）", [node("逐項動起來（一個字一個字進來）", type=ng.SOURCE, kind="vector", op="stagger"),
                                            node("隨機分組（每一項各自隨機）", type=ng.SOURCE, kind="vector", op="random")]),
           menu("重複", [node("陣列", type=ng.SOURCE, kind="vector", op="array"),
-              node("迴圈起點（和迴圈終點之間重複做）", type=ng.SOURCE, kind="vector", op="loop_in"),
-              node("迴圈終點（重複幾次）", type=ng.SOURCE, kind="vector", op="loop_out"),
-              node("迴圈次數（現在第幾次）", type=ng.SOURCE, kind="vector", op="iteration"),
+              node("重複區域（結果接回去再做一次）", type=ng.SOURCE, kind="vector", op="loop_in"),
+              node("逐項區域（每一項各做一次）", type=ng.SOURCE, kind="vector", op="each_in"),
+              "nodes/random_value",
               node("疊代（自己套自己，分形）", type=ng.SOURCE, kind="vector", op="iterate")])]
 
 OUTPUT = [node("預覽（編輯器的預覽看這裡）", type=ng.VIEWER)]
@@ -118,6 +118,10 @@ UTILITIES = [
     "nodes/normalize",
     SEP,
     "nodes/split", "nodes/switch", "nodes/index_switch", "nodes/menu_switch",
+    SEP,
+    "nodes/random_value",
+    node("重複區域（結果接回去再做一次）", type=ng.FILTER, ref="builtin:nodes/repeat_input"),
+    node("逐項區域（做好幾份再疊起來）", type=ng.FILTER, ref="builtin:nodes/each_input"),
 ]
 
 SOUND = [node("聲音來源", type=ng.SOUND_SOURCE), node("電平 → 數值", type=ng.SOUND_LEVEL),
@@ -140,7 +144,7 @@ ROOT = [
 PATH_ROOT = [
     menu("輸入", [INPUT[0], SEP, node("輸入（片段的輪廓）", type=ng.INPUT), node("參數輸入（效果自己的參數）", type=ng.PARAMS), SEP, INPUT[-1]]),
     menu("路徑", VECTOR),
-    menu("工具", UTILITIES[:2] + [node("LFO", type=ng.LFO)]),
+    menu("工具", UTILITIES[:2] + [node("LFO", type=ng.LFO), "nodes/random_value"]),
     menu("聲音", [node("電平 → 數值", type=ng.SOUND_LEVEL)]),
     menu("佈局", [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FRAME)]),
 ]
@@ -151,6 +155,7 @@ AFTER = [menu("聲音", SOUND), menu("佈局", LAYOUT)]            # (after Kias
 # one would type for what it does ("add" finds 混合 and 數學, "bloom" the 眩光). Keyed by the filter's name in the layout above.
 ALIASES = {
     "nodes/mix": "add subtract multiply divide blend color mix 加 加法 相加 減 乘 除 混合 色彩混合",
+    "nodes/random_value": "random rand seed 隨機 亂數 種子",
     "nodes/math": "add subtract multiply divide math 加 減 乘 除 運算 計算 數學",
     "nodes/vector_math": "add subtract multiply divide vector math 加 減 乘 除 向量運算",
     "nodes/vector_rotate": "rotate euler axis 旋轉 歐拉",
@@ -254,11 +259,13 @@ def ref_of(item):
 
 def placed(items=None):
     """The filter refs the layout holds."""
-    out = set()
+    out = set() if items is not None else {"builtin:nodes/repeat_output", "builtin:nodes/each_output"}   # (a zone's output comes with its input)
     for it in (ROOT + AFTER if items is None else items):
         if isinstance(it, str):
             if it not in (SEP, SHAPES, PARTICLES):
                 out.add(ref_of(it))
         elif it[0] == "menu":
             out |= placed(it[2])
+        elif it[0] == "node" and it[2].get("ref"):
+            out.add(it[2]["ref"])
     return out

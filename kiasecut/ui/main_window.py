@@ -8924,12 +8924,14 @@ class MainWindow(QMainWindow):
             made = []
             self.apply("新增節點", lambda lvl: made.append(edit.add_graph_node(lvl, cid, eid, node, x, y)))
             if made:
-                self.nodes.carry(made)                         # (stuck to the pointer till a click, as Blender's)
+                pair = (self.nodes.graph or {}).get("nodes", {}).get(made[-1], {}).get("pair")
+                self.nodes.carry(made + ([pair] if pair else []))      # (stuck to the pointer till a click, as Blender's; a zone's two ends together)
 
     def on_node_remove(self, eid, ids):
         cid = self.node_clip()
         if cid:
-            self.apply("刪除節點", lambda lvl: [edit.remove_graph_node(lvl, cid, eid, n) for n in ids])
+            self.apply("刪除節點", lambda lvl: [edit.remove_graph_node(lvl, cid, eid, n) for n in ids
+                                               if n in edit.graph_of(lvl, cid, eid)["nodes"]])     # (a zone's other end may be gone with it)
 
     def on_node_connect(self, eid, src, dst, socket, out=""):
         cid = self.node_clip()

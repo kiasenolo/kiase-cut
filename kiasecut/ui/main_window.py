@@ -1760,7 +1760,11 @@ class MainWindow(QMainWindow):
                 self.open_tls.append(self.proj["active_timeline"])
             many = len(self.open_tls) > 1
             current = self.current_tab()
-            for key in self.open_tls:
+            shown = self.open_tls
+            if self.retouch_open:                        # (the 製圖 page: only pictures, i.e. static compounds)
+                shown = [t for t in shown if t.startswith(OPEN_PREFIX) and comps[t[len(OPEN_PREFIX):]].get("static")]
+            many = len(shown) > 1
+            for key in shown:
                 if key.startswith(BLANK_PREFIX):
                     name, tip = tr("新分頁"), tr("關閉這個分頁")
                 elif key.startswith(OPEN_PREFIX):
@@ -1891,6 +1895,8 @@ class MainWindow(QMainWindow):
         tabs = [t for t in (self.open_tls or []) if not t.startswith(BLANK_PREFIX)]
         if tabs:
             out["tabs"] = tabs
+        if cur.startswith(OPEN_PREFIX):                  # (a compound edited in a tab of its own: the one to come back to)
+            out["current"] = cur
         if self.fps != self.proj["fps"]:
             out["edit_fps"] = self.fps
         tbs = {k: dict(tb) for k, tb in self.timebases.items() if tb != timebase_of(None)}
@@ -2906,6 +2912,9 @@ class MainWindow(QMainWindow):
             self._update_timeline_tabs()
         if isinstance(views.get(proj["active_timeline"]), dict):
             self.open_view(views[proj["active_timeline"]])
+        cur_tab = saved.get("current")
+        if isinstance(cur_tab, str) and cur_tab.startswith(OPEN_PREFIX) and cur_tab in (self.open_tls or []):
+            self.open_tab(cur_tab)                       # (the compound that was being edited)
         self.restore_workspace(saved.get("workspace"))
         self._last_tick = time.monotonic()
         self.watch_media()
@@ -6551,6 +6560,7 @@ class MainWindow(QMainWindow):
         self.layout_tabs.setVisible(not on)
         self.layout_plus.setVisible(not on)
         self._layers_shown = False
+        self._update_timeline_tabs()
         self._update_layers()                            # (the layers: a panel here, the timeline's place on the 剪輯 page)
 
     def set_audio_page(self, on):

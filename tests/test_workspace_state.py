@@ -111,6 +111,27 @@ class WorkspaceRoundTripTests(unittest.TestCase):
         win.restore_workspace({})                          # (a project left without one: back to the whole layout)
         self.assertIsNone(win.panels.maximized_key())
 
+    def test_edited_compound_tab_comes_back_and_page_lists_only_pictures(self):
+        from kiasecut.ui.main_window import MainWindow, OPEN_PREFIX
+        win = MainWindow()
+        self.addCleanup(win.close)
+        win.show()
+        win.relink = lambda pr: True
+        p = proj()
+        k1 = edit.make_compound(p, p, ["c1"])["compound_id"]
+        win.set_project(p)
+        win.open_in_tab(k1)
+        APP.processEvents()
+        view = json.loads(json.dumps(win.view_state()))
+        self.assertEqual(view["current"], OPEN_PREFIX + k1)
+        win.open_tab(win.proj["active_timeline"])
+        self.assertNotIn("current", win.view_state())
+        win.open_tab(view["current"])
+        win.set_page(2)
+        names = [win.tl_tabs.tabData(i) for i in range(win.tl_tabs.count())]
+        self.assertEqual(names, [])                      # (the only open compound is not static)
+        win.set_page(0)
+
     def test_audio_page_comes_back(self):
         from kiasecut.ui.main_window import MainWindow
         win = MainWindow()

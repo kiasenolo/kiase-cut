@@ -290,6 +290,22 @@ class SourcesInAZoneTest(unittest.TestCase):
         self.link(e, self.out, "src")
         self.assertEqual(self.columns(), [(91, 100), (106, 115), (121, 130)])
 
+    def test_a_bend_keeps_the_previous_output_of_a_path_zone(self):
+        vec = lambda op: self.add({"type": "source", "kind": "vector", "op": op})
+        s = vec("for_in")
+        e = self.eff["graph"]["nodes"][s]["pair"]
+        mv, both, bend = vec("move"), vec("add"), self.add({"type": ng.REROUTE})
+        self.eff["params"][ng.param_key(s, "count")] = 3
+        self.link(self.square(), s, "v1")
+        self.link(s, mv, "v1")
+        self.link(self.times(150.0, s, "index"), mv, ng.PARAM + "offset")
+        self.link(s, bend, "src", "prev")                                           # (the previous output, through a bend)
+        self.link(bend, both, "v1")
+        self.link(mv, both, "v2")
+        self.link(both, e, "v1")
+        self.link(e, self.out, "src")
+        self.assertEqual(self.columns(), [(91, 100), (106, 115), (121, 130)])
+
 
 if __name__ == "__main__":
     unittest.main()

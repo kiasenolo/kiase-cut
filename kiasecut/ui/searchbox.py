@@ -62,6 +62,8 @@ class Steer(QObject):
         self.box = box
 
     def eventFilter(self, _o, ev):
+        if ev.type() == QEvent.FocusOut and ev.reason() not in (Qt.PopupFocusReason, Qt.ActiveWindowFocusReason):
+            QTimer.singleShot(0, self.box.take_focus)       # (the menu moved the focus off the box, to its list or itself: back at once)
         if ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Up, Qt.Key_Down) and self.box.shown.isVisible():
             res = self.box.results
             row = res.currentRow() + (1 if ev.key() == Qt.Key_Down else -1)
@@ -161,8 +163,13 @@ class SearchBox:
 
     def _keep_focus(self):
         """The menu moves the focus when its actions change: the box keeps it, so typing goes on."""
-        if self.search.isVisible() and not self.search.hasFocus():
-            self.search.setFocus()
+        self.take_focus()
+        QTimer.singleShot(0, self.take_focus)
+
+    def take_focus(self):
+        if shiboken6.isValid(self.search) and self.menu.isVisible() and not self.search.hasFocus():
+            self.menu.setActiveAction(self.box)
+            self.search.setFocus(Qt.OtherFocusReason)
 
     def choose(self, item):
         payload = next((p for it, p in self.found if it is item), None)

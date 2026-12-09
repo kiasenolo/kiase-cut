@@ -602,6 +602,7 @@ TEXT_SCRIPTS = (("一般", "none"), ("上標", "super"), ("下標", "sub"))
 TEXT_CONTENT = "輸入文字"
 TEXT_SOCKET = "content"                                     # (where a string node is linked into a text node)
 FONT_SOCKET = "font"                                        # (and a font node)
+WORD_VALUE = "value"                                        # (the input of a string / font node: a string / font effect parameter feeds it, which makes the node's value one)
 WORDS = {STRING: TEXT_SOCKET, FONT: FONT_SOCKET}            # the constants that are no picture: their node type -> the socket of a text node they go into
 # name, type, label, default, lo, hi (menus: the choices instead), panel
 TEXT_FIELDS = (
@@ -733,11 +734,16 @@ def words_given(graph, nid, socket):
     return constant_into(graph, nid, socket) is not None or (bool(graph) and (nid, socket) in binds(graph))
 
 
-def constant_into(graph, nid, socket):
-    """The value of the string / font node linked into `socket` of text node nid (None: there is no such link)."""
+def constant_into(graph, nid, socket, params=None, bound=None, t=0):
+    """The value of the string / font node linked into `socket` of text node nid (None: there is no such link). With params and
+    bound (binds(graph)): a node fed by an effect parameter gives that parameter's value at time t."""
     graph = flatten(graph) if graph else graph
     for l in (graph or {}).get("links") or []:
         if l["to"] == nid and l["socket"] == socket and WORDS.get((graph["nodes"].get(l["from"]) or {}).get("type")) == socket:
+            name = (bound or {}).get((l["from"], WORD_VALUE))
+            if name is not None and params is not None and expose_key(name) in params:
+                v = curves.value(params[expose_key(name)], t)
+                return str(v) if v is not None else ""
             return str(graph["nodes"][l["from"]].get("value", ""))
     return None
 
@@ -746,7 +752,7 @@ def text_of(node, nid, params, t, bound=None, src=None, graph=None):
     """The text spec (textlayout.render) of text node nid at clip time t: the words (a bound effect parameter's, a linked
     string node's, else the source's) and the font (likewise), the fields from the effect's params (bound: binds(graph), the parameters fed by the
     effect's own)."""
-    words, font = constant_into(graph, nid, TEXT_SOCKET), constant_into(graph, nid, FONT_SOCKET)
+    words, font = (constant_into(graph, nid, TEXT_SOCKET, params, bound, t), constant_into(graph, nid, FONT_SOCKET, params, bound, t))
     out = {"content": (src or {}).get("content", TEXT_CONTENT) if words is None else words,
            "font_path": (src or {}).get("font_path") if font is None else font}
     for socket, key in ((TEXT_SOCKET, "content"), (FONT_SOCKET, "font_path")):
@@ -1014,6 +1020,8 @@ def sockets(node):
         return [(SOUND_PICK, "來源")]
     if node["type"] == GROUP:
         return [(i["name"], i["label"]) for i in node.get("inputs") or []]
+    if node["type"] in WORDS:
+        return [(WORD_VALUE, "字串" if node["type"] == STRING else "字體")]
     if is_asset(node):                                   # (a built-in shape: pictures to paint its fill and outline with, then every value)
         return ([(sock, label) for _p, sock, label in ASSET_PAINTS] +
                 [(PARAM + q.name, q.label) for q in asset_def(node).params + place_params() if has_socket(q)])
@@ -1490,6 +1498,8 @@ def takes_picture(graph, nid, socket):
         return False
     if socket in WORDS.values():
         return is_text(node)
+    if node["type"] in WORDS:
+        return False
     if node["type"] == SOUND_SOURCE or (socket == SOUND_SOCKET and hears(node)):
         return False
     p = param_of(graph, nid, socket)
@@ -1560,7 +1570,7 @@ def input_shape(graph, nid, socket):
     picture read at every pixel) or "single" (a whole number, switch, choice or vector: a picture linked in is read once, at its
     middle)."""
     node = (graph or {}).get("nodes", {}).get(nid)
-    if node is None or socket in WORDS.values() or node["type"] in (SOUND_SOURCE, SOUND_LEVEL, LFO) or (socket == SOUND_SOCKET and is_soundpic(node)):
+    if node is None or socket in WORDS.values() or node["type"] in WORDS or node["type"] in (SOUND_SOURCE, SOUND_LEVEL, LFO) or (socket == SOUND_SOCKET and is_soundpic(node)):
         return "single" if node is not None else "field"
     if not socket.startswith(PARAM):
         if node["type"] == FILTER:
@@ -1638,6 +1648,13 @@ def connect(graph, src, dst, socket, out=None):
     if nodes[dst]["type"] == SOUND_SOURCE or given is not None and given["type"] == "sound":     # (which sound a source hears: a parameter of its own type)
         if not (nodes[dst]["type"] == SOUND_SOURCE and given is not None and given["type"] == "sound"):
             raise GraphError(tr("「聲音來源」節點的插槽只能接「聲音來源」種類的效果參數（參數輸入節點）"))
+        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
+        graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
+        return
+    if nodes[dst]["type"] in WORDS:                       # (a string / font node: only an effect parameter of its kind goes in)
+        x = next((x for x in exposed(graph) if x["name"] == out), None) if gives_params(nodes[src], out) else None
+        if x is None or socket != WORD_VALUE or x["type"] != word_param(WORDS[nodes[dst]["type"]]).type:
+            raise GraphError(tr("字串節點只能接字串種類的效果參數，字體節點只能接字體種類的（參數輸入節點）"))
         graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
         graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
         return
@@ -1778,7 +1795,11 @@ def expose(graph, params, src, dst, socket, sources=None):
     """Make a new effect parameter out of parameter socket of node dst and bind it (a link from node src, a
     參數輸入 node): it starts at the value the parameter had and takes its name, range and choices. Returns its
     name. (params: the effect's e["params"].)"""
-    words = socket in WORDS.values() and is_text(graph["nodes"].get(dst) or {})
+    dnode = graph["nodes"].get(dst) or {}
+    own = dnode.get("type") in WORDS and socket == WORD_VALUE        # (a string / font node's own value)
+    if own:
+        socket = WORDS[dnode["type"]]
+    words = own or socket in WORDS.values() and is_text(dnode)
     pick = socket == SOUND_PICK and (graph["nodes"].get(dst) or {}).get("type") == SOUND_SOURCE
     p = word_param(socket) if words else fx.Param(SOUND_PICK, "sound", "", label="聲音來源") if pick else param_of(graph, dst, socket)
     if p is None or graph["nodes"].get(src, {}).get("type") not in (PARAMS, INPUT):
@@ -1792,8 +1813,8 @@ def expose(graph, params, src, dst, socket, sources=None):
     key = param_key(dst, p.name)
     label = p.label
     if words:                                           # (it starts as what the node shows now: its own, a string / font node's or another parameter's)
-        was = binds(graph).get((dst, socket))
-        value = copy.deepcopy(params.get(expose_key(was))) if was else constant_into(graph, dst, socket)
+        was = binds(graph).get((dst, WORD_VALUE if own else socket))
+        value = copy.deepcopy(params.get(expose_key(was))) if was else dnode.get("value") if own else constant_into(graph, dst, socket)
         if value is None:
             value = copy.deepcopy(((sources or {}).get(dst) or {}).get("content" if socket == TEXT_SOCKET else "font_path"))
         if value is None:
@@ -1815,7 +1836,7 @@ def expose(graph, params, src, dst, socket, sources=None):
     graph.setdefault("exposed", []).append({"name": name, "label": label, "type": p.type, "default": copy.deepcopy(p.default),
                                             "lo": p.lo, "hi": p.hi, "items": list(p.items)})
     params[expose_key(name)] = value
-    connect(graph, src, dst, socket, name)
+    connect(graph, src, dst, WORD_VALUE if own else socket, name)
     return name
 
 

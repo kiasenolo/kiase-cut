@@ -62,6 +62,22 @@ class WordParamTests(unittest.TestCase):
         self.assertEqual(self.spec()["content"], "自己的字")
         self.assertFalse(ng.words_given(self.g, self.t, ng.TEXT_SOCKET))
 
+    def test_a_string_node_and_a_font_node_can_be_made_a_parameter(self):
+        st = self.add({"type": ng.STRING, "value": "字串的"})
+        ft = self.add({"type": ng.FONT, "value": "/x/node.ttf"})
+        edit.connect_graph(self.p, "c1", self.e["id"], st, self.t, "content")
+        edit.connect_graph(self.p, "c1", self.e["id"], ft, self.t, "font")
+        a, b = self.expose(st, ng.WORD_VALUE), self.expose(ft, ng.WORD_VALUE)
+        self.assertEqual([(x["type"], x["default"]) for x in ng.exposed(self.g)], [("string", "字串的"), ("font", "/x/node.ttf")])
+        self.assertIsNone(ng.check(self.g))
+        self.assertEqual((self.spec()["content"], self.spec()["font_path"]), ("字串的", "/x/node.ttf"))
+        self.e["params"]["expose." + a], self.e["params"]["expose." + b] = "換了", "/x/b.ttf"
+        self.assertEqual((self.spec()["content"], self.spec()["font_path"]), ("換了", "/x/b.ttf"))
+        with self.assertRaises(edit.EditError):                            # (a font parameter does not go into a string node)
+            edit.connect_graph(self.p, "c1", self.e["id"], "input", st, ng.WORD_VALUE, b)
+        with self.assertRaises(edit.EditError):                            # (and a picture goes into neither)
+            edit.connect_graph(self.p, "c1", self.e["id"], "input", st, ng.WORD_VALUE)
+
     def test_one_parameter_feeds_several_texts_and_each_new_one_has_a_name_of_its_own(self):
         other = self.add({"type": "source", "kind": "text"})
         a = self.expose(self.t, "content")

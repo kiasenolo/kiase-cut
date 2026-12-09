@@ -1593,6 +1593,17 @@ class NodeEditorTests(unittest.TestCase):
         self.assertFalse([r for r in ed.view.items_by_id["value1"].rows if r["socket"] == "src"])
         self.assertTrue([r for r in ed.view.items_by_id["math1"].rows if r["socket"] == "src"])
 
+    def test_string_and_font_nodes_take_a_parameter_at_their_own_socket(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.STRING, "value": "x"}, -60, 160)
+            ng.add_node(e["graph"], {"type": ng.FONT, "value": ""}, -60, 300)
+        ed = self.make(build)
+        for nid in ("string1", "font1"):
+            it = ed.view.items_by_id[nid]
+            self.assertEqual([r["socket"] for r in it.rows if r["socket"]], [ng.WORD_VALUE])
+            self.assertIn(ng.WORD_VALUE, dict(it.sockets()))
+            self.assertEqual(it.in_shape(ng.WORD_VALUE), "single")
+
     def test_curve_editor_follows_the_width_while_dragged(self):
         def build(e):
             ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/curve"}, -60, 160)

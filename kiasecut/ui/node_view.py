@@ -708,7 +708,7 @@ class GraphView(QGraphicsView):
         if len(sel) != 1:
             return None
         nid, it = sel[0]
-        if any(nid in (l["from"], l["to"]) for l in self.editor.graph["links"]) or not it.has_out or ng.is_constant(it.node):
+        if any(nid in (l["from"], l["to"]) for l in self.editor.graph["links"]) or not it.has_out or ng.is_constant(it.node) or it.node["type"] in ng.WORDS:
             return None
         if not [s for s, _ in ng.sockets(it.node) if not s.startswith(ng.PARAM)] or it.node["type"] == ng.PARAMS:
             return None

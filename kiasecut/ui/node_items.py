@@ -241,9 +241,13 @@ class NodeItem(QGraphicsItem):
                     for p in (q for q in d.params if q.panel == name and shown(q.name) and q.name not in paired):
                         add("param", p.label, socket(p), p, shown=self.say(p.label))
         elif node["type"] == ng.STRING:                                  # (Blender's String constant: its output above, the words here)
-            add("string", "", h=ROW * self.lines())                      # (its box as many lines tall as it was dragged to)
+            add("image", N_("字串"), ng.WORD_VALUE)                      # (the socket an effect parameter feeds; the box goes while one does)
+            if ng.WORD_VALUE not in self.linked:
+                add("string", "", h=ROW * self.lines())                  # (its box as many lines tall as it was dragged to)
         elif node["type"] == ng.FONT:                                    # (Blender's Font constant: its output above, the font here)
-            add("fontvalue", "")
+            add("image", N_("字體"), ng.WORD_VALUE)
+            if ng.WORD_VALUE not in self.linked:
+                add("fontvalue", "")
         elif node["type"] == ng.SOURCE and node.get("kind") == "shape":
             add("shape", N_("形狀"))
             add("shapecolor", N_("顏色"))
@@ -419,6 +423,8 @@ class NodeItem(QGraphicsItem):
             return SOCKET_COLORS["outline"]
         if ng.is_vecop(self.node) and (sock == GHOST_ITEM or sock in ng.vecop_sockets(self.node)):
             return SOCKET_COLORS["outline"]
+        if self.node["type"] in ng.WORDS:
+            return SOCKET_COLORS["string" if self.node["type"] == ng.STRING else "font"]
         r = self.row_of(sock)
         if not r:
             return SOCKET_COLORS["image"]

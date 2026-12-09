@@ -1650,7 +1650,7 @@ class NodeEditor(QWidget):
         if sock in ng.WORDS.values():
             kind = next(t for t, s_ in ng.WORDS.items() if s_ == sock)
             options = [(N_("字串") if kind == ng.STRING else N_("字體"), {"type": kind}), (N_("參數輸入（效果自己的參數）"), {"type": ng.PARAMS})]
-        elif ng.param_of(self.graph, nid, sock) is not None or node["type"] == ng.SOUND_SOURCE:
+        elif ng.param_of(self.graph, nid, sock) is not None or node["type"] == ng.SOUND_SOURCE or node["type"] in ng.WORDS:
             options = [(N_("參數輸入（效果自己的參數）"), {"type": ng.PARAMS})]
         else:
             return

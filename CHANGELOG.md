@@ -1,5 +1,9 @@
 # 版本紀錄
 
+## Beta 0.4.1b1 （2026 12 09）
+### Windows 有安裝程式了、文字動畫器、視窗內選單 Linux / Windows / Android 都有
+### 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.4.1b1)
+
 ## Beta 0.4.0b1 （2026 12 08）
 ### 這次只有 Linux 的版本 Windows 版晚一點補上 Android 一樣還沒有
 ### 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.4.0b1)

@@ -5,7 +5,7 @@ rem engine\; copy the whole folder). What goes in: packaging\kiasecut.spec.
 rem MLT and ffmpeg are not built in: the machine running it needs Kdenlive (or Shotcut)
 rem installed, as when run from source - unless built with --bundle-mlt, which copies
 rem Kdenlive's bin, lib\mlt and share\mlt into app-build-exec\kiasecut\mlt (several hundred MB).
-rem   build_exec.bat [--bundle-mlt]
+rem   build_exec.bat [--bundle-mlt]      (set KIASECUT_NOPAUSE=1 to skip the pauses: build_installer.bat does)
 setlocal
 cd /d "%~dp0"
 where python >nul 2>nul
@@ -44,10 +44,10 @@ if /i "%~1"=="--bundle-mlt" (
   )
 )
 echo Built: %CD%\%OUT%\kiasecut\kiasecut.exe
-pause
+if not defined KIASECUT_NOPAUSE pause
 exit /b 0
 
 :fail
 echo Build failed (see above).
-pause
+if not defined KIASECUT_NOPAUSE pause
 exit /b 1

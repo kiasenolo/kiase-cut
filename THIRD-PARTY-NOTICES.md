@@ -58,6 +58,6 @@ as they are; their own licenses apply to them.
 | FFmpeg (`ffmpeg`) | export, video previews | LGPL-2.1+ or GPL, by build |
 | Kdenlive / Shotcut | on Windows, the usual source of MLT and FFmpeg | GPL |
 
-An executable built with `build_exec.bat --bundle-mlt` also carries Kdenlive's MLT, Qt and
+The Windows installer (`build_installer.bat`) is built with `--bundle-mlt`, so it carries them. An executable built with `build_exec.bat --bundle-mlt` also carries Kdenlive's MLT, Qt and
 FFmpeg: its licenses (Kdenlive's `share/` folder) must go with it, and if that FFmpeg is a GPL
 build, the whole download is GPL (KiaseCut already is).

@@ -65,6 +65,10 @@ jobs:
           yes | "$SDKM" --sdk_root="$KSTORE/android-sdk" --licenses >/dev/null || true
           "$SDKM" --sdk_root="$KSTORE/android-sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
           ls "$KSTORE/android-sdk/ndk"
+          # buildozer 1.6.0 looks for the legacy <sdk>/tools/bin/sdkmanager: a shim that reports what is installed
+          mkdir -p "$KSTORE/android-sdk/tools/bin"
+          cp packaging/android/sdkmanager-shim.sh "$KSTORE/android-sdk/tools/bin/sdkmanager"
+          chmod +x "$KSTORE/android-sdk/tools/bin/sdkmanager"
 
       - name: Build tools' Python environment
         run: |

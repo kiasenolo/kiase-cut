@@ -593,6 +593,8 @@ class Session(QObject):
         menu = self.menu
         menu.aboutToShow.emit()
         self.drag = bool(QApplication.mouseButtons() & (Qt.LeftButton | Qt.RightButton))
+        self.t0 = time.monotonic()                     # (a click - down and up at once, on the spot - leaves the menu open; only a hold or a slide chooses)
+        self.p0 = QCursor.pos()
         root = MenuPanel(self.host, menu, 0)
         root.hint_w = max(root.hint_w, self.min_width)
         p = self.host.mapFromGlobal(pos)
@@ -722,6 +724,8 @@ class Session(QObject):
         """The opening press was let go: over an item that chooses it; over the title it came from the menu stays open; elsewhere it closes."""
         self.drag = False
         p = self._panel_at(gp)
+        if time.monotonic() - self.t0 < 0.4 and (gp - self.p0).manhattanLength() < 6:
+            return True                                    # (a click, not a hold: the menu stays up for the next click)
         if p is not None:
             i = p.row_at(p.mapFromGlobal(gp))
             if i >= 0 and p.rows[i].kind == "item" and p.rows[i].selectable:

@@ -204,6 +204,17 @@ class PathEffectTests(unittest.TestCase):
         ng.connect(g, "p", "r2", "src", "value_a")                          # (an existing one onto a reroute)
         self.assertIn({"from": "p", "to": "r2", "socket": "src", "out": "value_a"}, g["links"])
 
+    def test_deleting_a_reroute_with_ctrl_x_keeps_the_parameter_linked(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["r"] = {"type": "reroute", "x": 0, "y": 0}
+        g["nodes"]["m"] = {"type": "filter", "ref": "builtin:nodes/math", "x": 0, "y": 0}
+        g["exposed"] = [{"name": "k", "label": "k", "type": "float", "default": 1.0, "lo": 0, "hi": 9, "items": []}]
+        g["links"] += [{"from": "input", "to": "r", "socket": "src", "out": "k"}, {"from": "r", "to": "m", "socket": "src"}]
+        ng.dissolve(g, "r")
+        self.assertIn({"from": "input", "to": "m", "socket": "param:value_a", "out": "k"}, g["links"])
+        self.assertNotIn("r", g["nodes"])
+
     def test_the_viewer_node_shows_what_flows_into_it(self):
         view, eff = build(self.scene)
         g = eff["graph"]

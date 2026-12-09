@@ -1751,6 +1751,10 @@ def connect(graph, src, dst, socket, out=None):
         graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
         graph["links"].append({"from": src, "to": dst, "socket": socket})
         return
+    if gives_params(nodes[src], out) and nodes[dst].get("type") == FILTER and not socket.startswith(PARAM):
+        pair = fx.for_node(nodes[dst]).input_param.get(socket)             # (a number input's own parameter: 數學's A is "src", its value_a)
+        if pair:
+            socket = PARAM + pair
     p = param_of(graph, dst, socket)
     if nodes[dst].get("type") == REROUTE and gives_params(nodes[src], out):     # (a parameter into a reroute: it hands it on)
         if not any(x["name"] == out for x in exposed(graph)):

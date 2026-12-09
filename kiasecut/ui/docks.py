@@ -699,6 +699,70 @@ class DropOverlay(QWidget):
             p.drawPixmap(r.topLeft(), self.picture(zone))
 
 
+class Junctions(QObject):
+    """Where lines between panels meet (a T, a cross) one drag moves all of them: a press on a line near another line takes both."""
+    TOL = SASH + 2
+
+    def __init__(self, panels):
+        super().__init__(panels)
+        self.panels = panels
+        self.drag = None                      # [(splitter, index, start pos), ...], the press' global point
+
+    def watch(self, sp):
+        for i in range(1, sp.count()):
+            h = sp.handle(i)
+            if not h.property("junctions"):
+                h.setProperty("junctions", True)
+                h.setMouseTracking(True)
+                h.installEventFilter(self)
+
+    def near(self, h, g):
+        """The other lines within reach of the global point g, (handle, splitter, index)."""
+        out = []
+        for sp in self.panels.splitw.values():
+            if not shiboken6.isValid(sp) or not sp.isVisible():
+                continue
+            for i in range(1, sp.count()):
+                o = sp.handle(i)
+                if o is h or not o.isVisible():
+                    continue
+                r = QRect(o.mapToGlobal(QPoint(0, 0)), o.size()).adjusted(-self.TOL, -self.TOL, self.TOL, self.TOL)
+                if r.contains(g):
+                    out.append((o, sp, i))
+        return out
+
+    def eventFilter(self, h, e):
+        t = e.type()
+        if t not in (QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.MouseButtonRelease) or not shiboken6.isValid(h):
+            return False
+        sp = h.splitter()
+        horiz = sp.orientation() == Qt.Horizontal
+        g = e.globalPosition().toPoint()
+        if t == QEvent.MouseMove and self.drag is None:
+            junction = any(o.splitter().orientation() != sp.orientation() for o, _s, _i in self.near(h, g))
+            h.setCursor(Qt.SizeAllCursor if junction else (Qt.SplitHCursor if horiz else Qt.SplitVCursor))
+            return False
+        if t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
+            others = self.near(h, g)
+            if not any(o.splitter().orientation() != sp.orientation() for o, _s, _i in others):
+                return False
+            self.drag = (g, [(s, i, (s.handle(i).x() if s.orientation() == Qt.Horizontal else s.handle(i).y()))
+                             for s, i in [(sp, next(i for i in range(1, sp.count()) if sp.handle(i) is h))] + [(s, i) for _o, s, i in others]])
+            return True
+        if self.drag is None:
+            return False
+        if t == QEvent.MouseMove:
+            d = g - self.drag[0]
+            for s, i, p0 in self.drag[1]:
+                if shiboken6.isValid(s):
+                    s.moveSplitter(p0 + (d.x() if s.orientation() == Qt.Horizontal else d.y()), i)
+            return True
+        if t == QEvent.MouseButtonRelease:
+            self.drag = None
+            return True
+        return False
+
+
 class Panels(QObject):
     """The panels of a QMainWindow (see the module notes)."""
     activeChanged = Signal(str)               # the side panel used last
@@ -719,6 +783,7 @@ class Panels(QObject):
         self.windows = {}                     # dockmodel.Float -> FloatWindow
         self.groupw = {}                      # dockmodel.Group -> GroupWidget
         self.splitw = {}                      # dockmodel.Split -> QSplitter
+        self.junctions = Junctions(self)
         self.drag = None                      # (keys, overlay, ghost, source) while panels are dragged
         self.dnd = None                       # {"keys", "overlays", "to"} while panels are dragged out of a floating window
         self.drag_timer = QTimer(self, interval=150)
@@ -912,6 +977,7 @@ class Panels(QObject):
             if i >= sp.count() or sp.widget(i) is not k:
                 sp.insertWidget(i, k)
         sp.setSizes([max(1, round(x * 100000)) for x in node.sizes])
+        self.junctions.watch(sp)
         return sp
 
     def _adopt(self, node):

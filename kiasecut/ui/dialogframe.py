@@ -16,7 +16,7 @@ BTN_W = 64               # the ✕ button's width at its top edge
 SKEW = 0.5774            # tan 30 degrees: the button's left edge leans this far per pixel of height
 OUTLINE = 2
 ICON = 6                 # half the width of the ✕
-GRIP = 40                # the resize handle's side (a finger's size) at the bottom right
+GRIP = 26                # the resize handle's side at the bottom right
 STEP = 8                 # the size follows the finger in steps of this many pixels (fewer sizes to lay out)
 EVERY = 33               # ms: the dialog is resized at most this often while the handle is dragged (each size lays out all of its contents)
 
@@ -125,10 +125,10 @@ class Grip(QWidget):
         hot = self.drag is not None
         ink = QColor(self.palette().color(QPalette.WindowText))
         ink.setAlpha(255 if hot else 150)
-        p.setPen(QPen(ink, 2, Qt.SolidLine, Qt.RoundCap))
-        w, h = self.width() - OUTLINE - 5, self.height() - OUTLINE - 5
-        for k in (6, 14, 22):                                  # three diagonal strokes, longest nearest the corner
-            p.drawLine(QPointF(w, h - k), QPointF(w - k, h))
+        p.setPen(Qt.NoPen)
+        p.setBrush(ink)
+        e = GRIP - OUTLINE                                     # (inside the outline)
+        p.drawPolygon(QPolygonF([QPointF(e, 2), QPointF(e, e), QPointF(2, e)]))      # a filled triangle in the corner
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:

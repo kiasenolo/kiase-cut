@@ -9,7 +9,7 @@ import json
 
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtWidgets import QAbstractItemView, QFrame, QLineEdit, QListWidget, QListWidgetItem, QWidgetAction
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QFrame, QLineEdit, QListWidget, QListWidgetItem, QWidgetAction
 
 from .. import nodemenu
 from ..i18n import N_, tr
@@ -62,8 +62,15 @@ class Steer(QObject):
         self.box = box
 
     def eventFilter(self, _o, ev):
-        if ev.type() == QEvent.FocusOut and ev.reason() not in (Qt.PopupFocusReason, Qt.ActiveWindowFocusReason):
+        if ev.type() == QEvent.FocusOut:
             QTimer.singleShot(0, self.box.take_focus)       # (the menu moved the focus off the box, to its list or itself: back at once)
+        if _o is self.box.menu:                             # a key the menu got because the focus was elsewhere: the box takes it
+            if ev.type() == QEvent.KeyPress and ev.key() not in (Qt.Key_Escape, Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Left, Qt.Key_Right) \
+                    and not ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier) and not self.box.search.hasFocus():
+                self.box.take_focus()
+                QApplication.sendEvent(self.box.search, ev)
+                return True
+            return False
         if ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Up, Qt.Key_Down) and self.box.shown.isVisible():
             res = self.box.results
             row = res.currentRow() + (1 if ev.key() == Qt.Key_Down else -1)
@@ -100,7 +107,10 @@ class SearchBox:
         menu.addAction(self.shown_action)
         self.search.textChanged.connect(self.refresh)
         self.search.returnPressed.connect(self.first)
-        self.search.installEventFilter(Steer(self))
+        steer = Steer(self)
+        self.search.installEventFilter(steer)
+        menu.installEventFilter(steer)
+        self._steer = steer
 
     def add(self, path, name, payload, words=None, also=None):
         """words: what this entry alone is found by (its name's words in other languages); None: its name, its path and its payload's.

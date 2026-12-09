@@ -172,6 +172,21 @@ class PathEffectTests(unittest.TestCase):
         eff["params"]["v.value"] = 0.3
         self.assertIs(pv("m", "clamp_on", False), False)
 
+    def test_an_effect_parameter_feeds_math_and_menus_of_path_nodes(self):
+        view, eff = build(self.scene)
+        g = eff["graph"]
+        g["nodes"]["p"] = {"type": "params", "x": 0, "y": 0}
+        g["nodes"]["m"] = {"type": "filter", "ref": "builtin:nodes/math", "x": 0, "y": 0}
+        g["exposed"] = [{"name": "a", "type": "float", "label": "A", "default": 2.0}, {"name": "c", "type": "float", "label": "C", "default": 0.0}]
+        ng.connect(g, "p", "m", "param:value_a", "a")
+        ng.connect(g, "p", "m", "param:clamp_on", "c")                  # (a number into a tick)
+        r = render.Renderer()
+        eff["params"]["expose.a"] = 5.0
+        eff["params"]["expose.c"] = 1.0
+        self.assertEqual(r.number_of(eff, g, "m", 0, (480, 270), 30.0), 1.0)
+        eff["params"]["expose.c"] = 0.0
+        self.assertEqual(r.number_of(eff, g, "m", 0, (480, 270), 30.0), 5.5)
+
     def test_the_viewer_node_shows_what_flows_into_it(self):
         view, eff = build(self.scene)
         g = eff["graph"]

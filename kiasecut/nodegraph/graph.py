@@ -1737,7 +1737,8 @@ def connect(graph, src, dst, socket, out=None):
         x = next((x for x in exposed(graph) if x["name"] == out), None)
         if x is None or p is None:
             raise GraphError(tr("參數只能接到節點的參數插槽"))
-        if (x["type"], x.get("items") or []) != (p.type, list(p.items)):
+        counts = is_path_graph(graph) and x["type"] in ("float", "int") and p.type in ("menu", "bool")      # (a 路徑效果: a number picks the option, as a number node does)
+        if not counts and (x["type"], x.get("items") or []) != (p.type, list(p.items)):
             raise GraphError(tr("參數的種類和這個插槽不一樣"))
     else:
         if out not in [o for o, _ in outputs(nodes[src])]:

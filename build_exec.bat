@@ -48,6 +48,10 @@ if /i "%~1"=="--bundle-mlt" (
   robocopy "%KDEN%\bin" "%OUT%\kiasecut\mlt\bin" /e /nfl /ndl /njh /njs >nul
   robocopy "%KDEN%\lib\mlt" "%OUT%\kiasecut\mlt\lib\mlt" /e /nfl /ndl /njh /njs >nul
   robocopy "%KDEN%\share\mlt" "%OUT%\kiasecut\mlt\share\mlt" /e /nfl /ndl /njh /njs >nul
+  rem Kdenlive's own interface translations (~100 languages) are not used: keep zh-TW/CN and en-US/GB
+  if exist "%OUT%\kiasecut\mlt\bin\data\locale" for /d %%L in ("%OUT%\kiasecut\mlt\bin\data\locale\*") do (
+    echo %%~nxL|findstr /x /i "zh_TW zh_CN en_US en_GB en" >nul || rmdir /s /q "%%L"
+  )
 ) else (
   if not defined KDEN echo Warning: neither Kdenlive nor Shotcut found here ^(needed to run it^)
 )

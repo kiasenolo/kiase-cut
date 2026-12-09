@@ -7,6 +7,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from kiasecut import fx, nodegraph as ng  # noqa: E402
 from kiasecut.nodegraph import zones  # noqa: E402
@@ -150,6 +152,28 @@ class RunTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(int(out[4, 4, 3]), 0)
 
+    def test_an_old_loop_end_is_paired_quickly_however_the_links_branch(self):
+        g = {"nodes": {"s": {"type": ng.SOURCE, "kind": "vector", "op": "line"}}, "links": []}
+        prev = "s"
+        for i in range(40):                                               # (2 ** 40 ways up: each node looked at once)
+            a, b, c = f"a{i}", f"b{i}", f"c{i}"
+            for n in (a, b, c):
+                g["nodes"][n] = {"type": ng.SOURCE, "kind": "vector", "op": "add"}
+            g["links"] += [{"from": prev, "to": a, "socket": "v1"}, {"from": prev, "to": b, "socket": "v1"},
+                           {"from": a, "to": c, "socket": "v1"}, {"from": b, "to": c, "socket": "v2"}]
+            prev = c
+        g["nodes"]["end"] = {"type": ng.SOURCE, "kind": "vector", "op": "loop_out"}
+        g["links"].append({"from": prev, "to": "end", "socket": "v1"})
+        self.assertIsNone(zones.bracket_start(g, "end"))
+        g["nodes"]["s"]["op"] = "loop_in"
+        self.assertEqual(zones.bracket_start(g, "end"), "s")
+
+    def test_many_rounds_of_the_previous_output_alone(self):
+        g, a, b = zone()                                                  # (上一次的輸出 straight to the output: nothing, however many)
+        g["links"] = [l for l in g["links"] if l["to"] != b] + [{"from": a, "out": "prev", "to": b, "socket": "src"}]
+        flat, origin = zones.unroll(g, {**ng.default_params(g), a + ".count": 10 ** 7}, 0, {})
+        self.assertFalse([l for l in flat["links"] if l["to"] == b])
+
     def test_random_value_matches_blender_hash(self):
         g = ng.new_graph()
         r = ng.add_node(g, {"type": ng.FILTER, "ref": zones.RANDOM})
@@ -158,6 +182,113 @@ class RunTest(unittest.TestCase):
         out, errors = run(g, params)
         self.assertEqual(errors, [])
         self.assertAlmostEqual(out[4, 4, 0] / 255, zones.random_float(7, 3), delta=0.01)
+
+
+class SourcesInAZoneTest(unittest.TestCase):
+    """What the renderer draws for a source node inside a picture zone - a path node, a shape - is the copy's: its rounds and the
+    values read into its parameters (zones.as_copy), not the same picture every round."""
+
+    def setUp(self):
+        from PySide6.QtWidgets import QApplication
+        self.app = QApplication.instance() or QApplication([])
+        from kiasecut import edit, render
+        from test_edit import proj
+        self.edit, self.render = edit, render
+        self.p = proj()
+        self.eff = edit.add_effect(self.p, "c1", fx.GRAPH)
+        self.out = next(n for n, d in self.eff["graph"]["nodes"].items() if d["type"] == ng.OUTPUT)
+        self.eff["graph"]["links"] = []
+
+    def add(self, node):
+        return self.edit.add_graph_node(self.p, "c1", self.eff["id"], node)
+
+    def link(self, a, b, sock, out=None):
+        self.edit.connect_graph(self.p, "c1", self.eff["id"], a, b, sock, out)
+
+    def square(self):
+        sq = self.add({"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
+        self.eff["sources"][sq].update(cx=0.0, cy=0.0, w=0.05, h=0.05)
+        return sq
+
+    def times(self, value, src, out=None):
+        m = self.add({"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        self.eff["params"][ng.param_key(m, "op")] = "相乘"
+        self.eff["params"][ng.param_key(m, "value")] = value
+        self.link(src, m, "src", out)
+        return m
+
+    def zone_of(self, inner, count=3):
+        """A 3-round zone: inner (a source) over 上一次的輸出, to the output."""
+        a = self.add({"type": ng.FILTER, "ref": zones.LOOP_IN})
+        b = self.eff["graph"]["nodes"][a]["pair"]
+        self.eff["params"][ng.param_key(a, "count")] = count
+        self.eff["graph"]["links"] = [l for l in self.eff["graph"]["links"] if l["to"] != b]
+        ov = self.add({"type": ng.FILTER, "ref": "builtin:nodes/alpha_over"})
+        self.link(a, ov, "src", "prev")
+        self.link(inner, ov, ng.sockets(self.eff["graph"]["nodes"][ov])[1][0])
+        self.link(ov, b, "src")
+        self.link(b, self.out, "src")
+        return a
+
+    def columns(self):
+        """The x ranges (of a 192 x 108 picture of the 1920 x 1080 frame) with something drawn."""
+        from PySide6.QtGui import QTransform
+        r = self.render.Renderer()
+        eng = r.engine()
+        if eng is None:
+            raise unittest.SkipTest("no GPU engine")
+        got = r.graph_effect(eng, self.eff, np.zeros((108, 192, 4), np.uint8), 0, 1000000, 30.0, (1920, 1080),
+                             QTransform(0.1, 0, 0, 0.1, 96, 54), 0.1)
+        self.assertEqual(r.errors, [])
+        xs = np.nonzero((got[..., 3] > 128).any(axis=0))[0]
+        runs = []
+        for x in xs:
+            if runs and x == runs[-1][1] + 1:
+                runs[-1][1] = int(x)
+            else:
+                runs.append([int(x), int(x)])
+        return [tuple(r) for r in runs]
+
+    def path_move(self, by):
+        mv = self.add({"type": "source", "kind": "vector", "op": "move"})
+        self.link(self.square(), mv, "v1")
+        self.link(by, mv, ng.PARAM + "offset")
+        return mv
+
+    def test_a_path_node_reads_the_index_of_the_round(self):
+        idx = self.add({"type": ng.FILTER, "ref": zones.INDEX})
+        self.zone_of(self.path_move(self.times(150.0, idx, "index")))
+        self.assertEqual(self.columns(), [(91, 100), (106, 115), (121, 130)])       # (moved 0, 150, 300 px)
+
+    def test_a_path_node_reads_the_zone_inputs_round(self):
+        mv = self.add({"type": "source", "kind": "vector", "op": "move"})
+        a = self.zone_of(mv)
+        self.link(self.square(), mv, "v1")
+        self.link(self.times(150.0, a, "index"), mv, ng.PARAM + "offset")
+        self.assertEqual(self.columns(), [(91, 100), (106, 115), (121, 130)])
+
+    def test_a_shape_reads_the_index_of_the_round(self):
+        sq = self.square()
+        idx = self.add({"type": ng.FILTER, "ref": zones.INDEX})
+        self.link(self.times(0.2, idx, "index"), sq, ng.PARAM + "cx")
+        self.zone_of(sq)
+        cols = self.columns()
+        self.assertEqual(len(cols), 3, cols)                                        # (three squares, apart)
+
+    def test_a_path_zone_inside_a_node_effect(self):
+        vec = lambda op: self.add({"type": "source", "kind": "vector", "op": op})
+        s = vec("for_in")
+        e = self.eff["graph"]["nodes"][s]["pair"]
+        mv, both = vec("move"), vec("add")
+        self.eff["params"][ng.param_key(s, "count")] = 3
+        self.link(self.square(), s, "v1")
+        self.link(s, mv, "v1")
+        self.link(self.times(150.0, s, "index"), mv, ng.PARAM + "offset")
+        self.link(s, both, "v1", "prev")
+        self.link(mv, both, "v2")
+        self.link(both, e, "v1")
+        self.link(e, self.out, "src")
+        self.assertEqual(self.columns(), [(91, 100), (106, 115), (121, 130)])
 
 
 if __name__ == "__main__":

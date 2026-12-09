@@ -373,11 +373,13 @@ class Renderer:
         if node.get("op") == "point_count" and nodegraph.is_vecop(node):                    # (取點數量: how many points come in)
             link = self.vector_links(graph, nid).get("v1")
             return float(sum(len(l.points or []) for l in self.vector_layers(e, graph, link, t, disp, fps))) if link else 0.0
-        if out in ("index", "total") and node.get("op") in ("loop_in", "for_in") and nodegraph.is_vecop(node):   # (a zone's 第幾次)
-            at = self.loop_at.get(nid)
+        zoned = {**nodegraph.zones.active_rounds(), **self.loop_at}   # (the picture zones the copy being drawn is in, then the path zones)
+        if out in ("index", "total") and (node.get("op") in ("loop_in", "for_in") and nodegraph.is_vecop(node)
+                                          or node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.zones.LOOP_IN):
+            at = zoned.get(nid)                                                              # (a zone's 第幾次 / 總數)
             return float(at[0 if out == "index" else 1]) if at else 0.0
         if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.INDEX:       # (索引: the innermost zone's, 0 outside one)
-            at = list(self.loop_at.values())[-1] if self.loop_at else (0, 0)
+            at = list(zoned.values())[-1] if zoned else (0, 0)
             return float(at[1] if out == "total" else at[0])
         if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.RANDOM:      # (隨機值: in a zone, its ID is the index)
             d = fx.for_node(node)
@@ -389,8 +391,8 @@ class Renderer:
                     if v is not None:
                         vals[name] = v
             salt = 0
-            if nodegraph.PARAM + "id" not in links and (nid, nodegraph.PARAM + "id") not in bound and self.loop_at:
-                *outer, inner = list(self.loop_at.values())              # (the innermost zone's index; the outer ones' mixed in)
+            if nodegraph.PARAM + "id" not in links and (nid, nodegraph.PARAM + "id") not in bound and zoned:
+                *outer, inner = list(zoned.values())                     # (the innermost zone's index; the outer ones' mixed in)
                 vals["id"] = inner[0]
                 for i, _n in outer:
                     salt = (salt * 31 + i + 1) % 2147483647

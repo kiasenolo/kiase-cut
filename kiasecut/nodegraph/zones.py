@@ -14,6 +14,9 @@ ID is not linked, or a 索引: in Blender those are fields, worked out per eleme
 A picture zone is worked out by unrolling it (unroll): the body is copied once per round before the graph runs, so the evaluator
 sees an ordinary graph (and fuse.py can draw many copies in one pass). Path zones are worked out by the renderer (render.run_for,
 run_loop)."""
+import contextlib
+import threading
+
 from .graph import *
 from .graph import _MISSING
 
@@ -22,6 +25,7 @@ RANDOM = "builtin:nodes/random_value"
 INDEX = "builtin:nodes/index"                                        # (Blender's Index: the innermost zone's index, wherever it is in the zone)
 PAIRS = {LOOP_IN: LOOP_OUT}                                          # picture zones: input ref -> output ref
 PATH_PAIRS = {"for_in": "for_out", "loop_in": "loop_out"}            # path zones: input op -> output op (loop_*: old projects')
+MAX_ROUNDS = 1000                                                    # (as many rounds as a path zone runs at most: render.run_for)
 MAX_NODES = 4000                                                     # (an unrolled graph has no more nodes than this: fewer rounds then)
 
 
@@ -62,27 +66,28 @@ def bracket_start(graph, end):
     other 迴圈終點 on the way has taken (loops inside loops pair up as brackets do). None when there is none."""
     into = _into(graph)
     nodes = graph["nodes"]
+    memo, on_way = {}, {end}                             # (what (node, depth) found: each looked at once, not once per path to it)
 
-    def find(nid, depth, seen):
-        if nid in seen or nid not in nodes:
+    def find(nid, depth):
+        if nid in on_way or nid not in nodes:
             return None
+        if (nid, depth) in memo:
+            return memo[(nid, depth)]
         op = nodes[nid].get("op") if is_vecop(nodes[nid]) else None
+        got, below = None, depth
         if op == "loop_in":
             if depth == 0:
-                return nid
-            depth -= 1
+                got = nid
+            below = depth - 1
         elif op == "loop_out":
-            depth += 1
-        for l in into.get(nid, ()):
-            got = find(l["from"], depth, seen + (nid,))
-            if got:
-                return got
-        return None
-    for l in into.get(end, ()):
-        got = find(l["from"], 0, (end,))
-        if got:
-            return got
-    return None
+            below = depth + 1
+        if got is None:
+            on_way.add(nid)
+            got = next((g for g in (find(l["from"], below) for l in into.get(nid, ())) if g), None)
+            on_way.discard(nid)
+        memo[(nid, depth)] = got
+        return got
+    return next((g for g in (find(l["from"], 0) for l in into.get(end, ())) if g), None)
 
 
 def partner(graph, nid):
@@ -168,10 +173,12 @@ def count_of(graph, params, nid, t, bound, default):
         return default
 
 
-def unroll(graph, params, t, bound, given=None):
+def unroll(graph, params, t, bound, given=None, rounds=None):
     """(graph, {copy id: the id it is a copy of}): graph with its picture zones unrolled (innermost first). The copies' parameters are
-    put into params (given: what to put back after, as _evaluate_given does); a zone's input and output become reroutes."""
+    put into params (given: what to put back after, as _evaluate_given does); a zone's input and output become reroutes.
+    rounds: filled with {copy id: ((zone input, round, rounds), ...)} of the zones it is in, outermost first (see as_copy)."""
     origin = {}
+    rounds = rounds if rounds is not None else {}
     zoned = set()                                        # (隨機值 copies that took a zone's index as their ID already)
     for _ in range(64):
         pairs = [(a, b) for a, b in zone_pairs(graph) if graph["nodes"][a].get("type") == FILTER]
@@ -181,7 +188,7 @@ def unroll(graph, params, t, bound, given=None):
         bodies = {p: body(graph, *p, into) for p in pairs}
         ends = {n for p in pairs for n in p}
         inner = next((p for p in pairs if not (bodies[p] & ends)), pairs[0])
-        graph = _unroll_one(graph, params, t, bound, given, inner, bodies[inner], origin, zoned)
+        graph = _unroll_one(graph, params, t, bound, given, inner, bodies[inner], origin, zoned, rounds)
     return graph, origin
 
 
@@ -191,10 +198,10 @@ def _set(params, given, key, value):
     params[key] = value
 
 
-def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned):
+def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned, rounds):
     zin, zout = zone
     nodes = dict(graph["nodes"])
-    n = count_of(graph, params, zin, t, bound, 5)
+    n = min(count_of(graph, params, zin, t, bound, 5), MAX_ROUNDS)
     if members:
         n = min(n, max(1, MAX_NODES // max(1, len(members))))
     links = graph["links"]
@@ -237,21 +244,25 @@ def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned):
         return start
 
     def round_result(k):
-        """What round k gives the zone's output."""
-        if result is None:
-            return None
-        a, out = result
-        if a in members:
-            return copies[k][a], out
-        if a == zin:
-            return from_input(k, out)
-        return result
+        """What round k gives the zone's output (上一次的輸出 linked straight to it: the round before's, and so on - not
+        recursively, rounds can be many)."""
+        while result is not None and k >= 0:
+            a, out = result
+            if a in members:
+                return copies[k][a], out
+            if a != zin:
+                return result
+            if out != "prev":
+                return from_input(k, out)
+            k -= 1
+        return None
     # (the copies: their nodes, their parameters, their links)
     for k, cp in enumerate(copies):
         for m, c in cp.items():
             nodes[c] = dict(graph["nodes"][m])
             nodes[c].pop("x", None)
             origin[c] = origin.get(m, m)
+            rounds[c] = ((origin.get(zin, zin), k, n),) + rounds.get(m, ())
             for key in own[m]:
                 _set(params, given, c + key[len(m):], params[key])
             if is_random(nodes[c]):
@@ -306,6 +317,36 @@ def _unroll_one(graph, params, t, bound, given, zone, members, origin, zoned):
         if l["from"] == zin:
             l.pop("out", None)
     return {**graph, "nodes": nodes, "links": new_links}
+
+
+_active = threading.local()
+
+
+def active_rounds():
+    """{zone input: (round, rounds)} of the picture zones the copy being drawn now is in, outermost first (empty: none): what a path
+    node inside a picture zone reads as its 索引 / 第幾次 (render.Renderer.number_of)."""
+    return getattr(_active, "rounds", None) or {}
+
+
+@contextlib.contextmanager
+def as_copy(params, copy, orig, its_rounds):
+    """While the source node copy (an unrolled zone's copy of node orig) is drawn by the renderer, which knows orig only: orig's
+    parameters are the copy's (what the evaluator read into it), and active_rounds() says the copy's rounds."""
+    pre = copy + "."
+    swap = {orig + "." + k[len(pre):]: v for k, v in params.items() if k.startswith(pre)}
+    old = {k: params.get(k, _MISSING) for k in swap}
+    was = getattr(_active, "rounds", None)
+    params.update(swap)
+    _active.rounds = {z: (k, n) for z, k, n in its_rounds}
+    try:
+        yield
+    finally:
+        _active.rounds = was
+        for k, v in old.items():
+            if v is _MISSING:
+                params.pop(k, None)
+            else:
+                params[k] = v
 
 
 def add_zone(graph, node, x=0.0, y=0.0):

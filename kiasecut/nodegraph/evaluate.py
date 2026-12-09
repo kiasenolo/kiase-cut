@@ -420,10 +420,22 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     bound = binds(raw, params)
     origin = {}
     if any(n["type"] == FILTER and n.get("ref") in _zones.PAIRS for n in graph["nodes"].values()):   # (a zone: its rounds / copies)
-        graph, origin = _zones.unroll(graph, params, t, bound, _given)
+        rounds = {}
+        graph, origin = _zones.unroll(graph, params, t, bound, _given, rounds)
         if origin:
-            orig = lambda f: (lambda n, *a: f(origin.get(n, n), *a)) if f is not None else None
-            picture, stamp, tap = orig(picture), orig(stamp), orig(tap)
+            def orig(f, own=False):
+                """f for the original node of a copy (own: drawn as the copy, its parameters and its rounds, see zones.as_copy)."""
+                if f is None:
+                    return None
+
+                def call(n, *a):
+                    o = origin.get(n, n)
+                    if not own or o == n:
+                        return f(o, *a)
+                    with _zones.as_copy(params, n, o, rounds.get(n, ())):
+                        return f(o, *a)
+                return call
+            picture, stamp, tap = orig(picture, True), orig(stamp, True), orig(tap)
     nodes, links = graph["nodes"], graph["links"]
     out = next((i for i, n in nodes.items() if n["type"] == OUTPUT), None)
     if out is None:

@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
                                QVBoxLayout,
                                QWidget)
 
-from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, i18n, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery,
+from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, i18n, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery, winjob,
                mapping, nodegraph, rack, racklinks, relink, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import keysets, liveedit, shortcuts, theme
 from ..client import EngineClient
@@ -8086,7 +8086,7 @@ class MainWindow(QMainWindow):
         args = ["-m", "kiasecut"] + ([self.path] if self.path and os.path.exists(self.path) else [])
         self.close()
         if self.closing:                                 # (closed: the new program starts when this one is gone)
-            QProcess.startDetached(sys.executable, args)
+            winjob.start_detached(sys.executable, args)
 
     def change_library_root(self, new, copy):
         old = self.ulib.root if self.ulib else None

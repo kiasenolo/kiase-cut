@@ -4,11 +4,15 @@ import sys
 
 
 def main():
+    from . import winjob
+    winjob.kill_children_on_exit()                   # (Windows: the programs started from here end with this one)
     from . import cli
     if len(sys.argv) > 1 and sys.argv[1] in cli.COMMANDS:
         sys.exit(cli.main(sys.argv[1:]))
     from .ui.main_window import run
-    sys.exit(run(sys.argv))
+    code = run(sys.argv)
+    winjob.exit_watchdog()                           # (Windows: a thread that never ends must not keep the process)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

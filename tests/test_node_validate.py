@@ -141,12 +141,13 @@ class WholeGraphTests(Graph):
         got = validate.errors(self.g)
         self.assertEqual([(p.node, p.link) for p in got], [("output", None)])
 
-    def test_a_loop_marks_its_links_only(self):
-        a, b, c = self.add("math"), self.add("math"), self.add("math")
+    def test_a_loop_marks_its_links_and_its_nodes_only(self):
+        a, b, c, d = self.add("math"), self.add("math"), self.add("math"), self.add("math")
         ng.connect(self.g, a, b, "src"), ng.connect(self.g, b, c, "src"), ng.connect(self.g, c, a, "src")
+        ng.connect(self.g, c, d, "src")                                     # (out of the loop: not part of it)
         links, nodes = validate.bad_links(self.g)
         self.assertEqual(set(links), {(a, "", b, "src"), (b, "", c, "src"), (c, "", a, "src")})
-        self.assertEqual(nodes, {})
+        self.assertEqual(set(nodes), {a, b, c})
 
     def test_a_long_chain_is_checked_without_recursion(self):
         prev = "input"
@@ -198,6 +199,78 @@ class NotRenderedTests(Graph):
         self.assertEqual(len(r.errors), 1)                                     # (said once)
         ng.disconnect(self.g, move, "param:offset")
         self.assertEqual(left(), 500)
+
+
+class EditorTests(unittest.TestCase):
+    """The node editor shows what is wrong: a red link with its reason, a red head, and an error of its own is not dropped silently."""
+
+    def editor(self, build):
+        os.environ.setdefault("KIASECUT_NODE_GL", "0")
+        from kiasecut import fx
+        from kiasecut.ui.node_editor import NodeEditor
+        e = fx.new_effect(fx.GRAPH, "e1")
+        build(e["graph"])
+        e["params"] = ng.default_params(e["graph"])
+        ed = NodeEditor()
+        ed.resize(900, 600)
+        ed.show_clip({"id": "c1", "type": "image", "effects": [e]})
+        return ed, e["graph"]
+
+    def test_a_wrong_link_is_red_with_its_reason_and_the_others_are_not(self):
+        def build(g):
+            blur = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:blur"}, 0, 0)
+            s = ng.add_node(g, {"type": ng.STRING, "value": "x"}, -200, 100)
+            ng.connect(g, "input", blur, "src"), ng.connect(g, blur, "output", "src")
+            ng.connect(g, s, blur, "param:kind")                              # (a string into a menu)
+            ng.connect(g, s, blur, "param:radius")                            # (a string into a number: read as one)
+        ed, g = self.editor(build)
+        said = {(a, b, sock): ln.problem for ln, a, b, sock, _o in ed.view.link_items}
+        self.assertEqual(said[("string1", "builtin_blur1", "param:kind")], "字串不能接到選單")
+        self.assertIsNone(said[("string1", "builtin_blur1", "param:radius")])
+        self.assertIsNone(said[("input", "builtin_blur1", "src")])
+        ng.disconnect(g, "builtin_blur1", "param:kind")
+        ed.rebuild()
+        self.assertEqual([ln.problem for ln, *_ in ed.view.link_items if ln.problem], [])
+
+    def test_the_nodes_of_a_loop_have_a_red_head_that_says_why(self):
+        def build(g):
+            a = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 200)
+            b = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 200, 200)
+            ng.connect(g, a, b, "src"), ng.connect(g, b, a, "b")
+        ed, g = self.editor(build)
+        items = ed.view.items_by_id
+        self.assertEqual((items["math1"].error, items["math2"].error), ("節點連成了迴圈", "節點連成了迴圈"))
+        self.assertEqual(items["math1"].toolTip(), "節點連成了迴圈")
+        self.assertIsNone(items["input"].error)
+        ed.grab()                                                             # (it paints)
+
+    def test_output_shapes_follow_what_is_linked(self):
+        def build(g):
+            v = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/value"}, -200, 200)
+            m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 200)
+            m2 = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 400)
+            ng.connect(g, v, m, "src"), ng.connect(g, "input", m2, "src")
+        ed, g = self.editor(build)
+        items = ed.view.items_by_id
+        self.assertEqual((items["math1"].out_shape(), items["math2"].out_shape()), ("single", "field"))
+
+    def test_an_error_in_an_event_handler_is_said_not_dropped(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        ed, g = self.editor(lambda g: None)
+        said, hooked = [], []
+        ed.failed.connect(said.append)
+        old, sys.excepthook = sys.excepthook, lambda *a: hooked.append(a[0].__name__)
+        boom = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("壞了"))
+        ed.view.socket_at = boom
+        ed.view.itemAt = boom
+        try:
+            QTest.mousePress(ed.view.viewport(), Qt.LeftButton, Qt.NoModifier, QPoint(50, 50))
+            QTest.mouseRelease(ed.view.viewport(), Qt.LeftButton, Qt.NoModifier, QPoint(50, 50))
+        finally:
+            sys.excepthook = old
+        self.assertTrue(said and "壞了" in said[0], said)
+        self.assertIn("RuntimeError", hooked)
 
 
 if __name__ == "__main__":

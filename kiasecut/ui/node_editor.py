@@ -65,6 +65,7 @@ class NodeEditor(QWidget):
     removeRequested = Signal(str, list)                     # effect id, node ids
     relinkRequested = Signal(str, str, str, str, str, str, str)   # effect id, from node, to node, socket, the output, and the (node, socket) it was picked up from: moved, not copied
     connectRequested = Signal(str, str, str, str, str)      # effect id, from node, to node, socket, the output (a parameter's name; "": picture)
+    failed = Signal(str)                                    # something in the editor went wrong handling the mouse or a key (node_view.guarded): what
     exposeRequested = Signal(str, str, str, str)            # effect id, 參數輸入 node, to node, socket: make a parameter of it
     disconnectManyRequested = Signal(str, list)             # effect id, [(to node, socket)]: links cut with Ctrl + right drag
     insertRequested = Signal(str, str, float, float, str, str, str, str)   # effect id, node, x, y, then the link it was dropped on

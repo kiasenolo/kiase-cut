@@ -624,6 +624,7 @@ class MainWindow(QMainWindow):
         nd.tabRenameRequested.connect(self.rename_vfx_tab)
         nd.removeRequested.connect(self.on_node_remove)
         nd.connectRequested.connect(self.on_node_connect)
+        nd.failed.connect(lambda why: self.statusBar().showMessage(tr("節點編輯器出錯了（已記錄）：{why}").format(why=why), 10000))
         nd.relinkRequested.connect(self.on_node_relink)
         nd.exposeRequested.connect(self.on_node_expose)
         nd.itemRequested.connect(self.on_node_item)

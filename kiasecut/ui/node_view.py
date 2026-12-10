@@ -1,5 +1,7 @@
 """Node editor: the graph view (mouse, drag, zoom, link drag, preview backdrop) (split from node_editor.py)."""
+import functools
 import math
+import sys
 import shiboken6
 from PySide6.QtCore import QLineF, QEvent, QPointF, QRectF, QSizeF, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen, QTransform
@@ -13,9 +15,27 @@ from .wheel import pinch as wheel_pinch
 from .wrapdrag import WrapDrag
 from .zoomglide import ZoomGlide
 from .node_items import FrameItem, Link, NodeItem, RerouteItem
-from .node_style import CANVAS, DRAG_W, GHOST, GHOST_ITEM, GLIDE_SCALE, GRID, HEAD, HIT_R, NODE_KEYS, PORT_IN, PORT_OUT, SELECT, SNAP_R, SOCKET_COLORS, SOCKET_R, ZOOM_MAX, ZOOM_MIN
+from .node_style import FAR, CANVAS, DRAG_W, GHOST, GHOST_ITEM, GLIDE_SCALE, GRID, HEAD, HIT_R, NODE_KEYS, PORT_IN, PORT_OUT, SELECT, SNAP_R, SOCKET_COLORS, SOCKET_R, ZOOM_MAX, ZOOM_MIN
 
 theme.bind(__name__, CANVAS="ne_canvas", SELECT="text")
+
+
+def guarded(handler):
+    """An event handler of the graph view whose failure is told: Qt drops an exception raised inside an override, so a drag that
+    went wrong just did nothing. The traceback goes where every uncaught one goes (sys.excepthook: the crash report), and the
+    editor says what failed (NodeEditor.failed: the window shows it)."""
+    @functools.wraps(handler)
+    def run(self, *args, **kw):
+        try:
+            return handler(self, *args, **kw)
+        except Exception as exc:
+            sys.excepthook(type(exc), exc, exc.__traceback__)
+            try:
+                self.editor.failed.emit(f"{type(exc).__name__}: {exc}")
+            except Exception:
+                pass
+            return None
+    return run
 
 
 class DragButton(QPushButton):
@@ -113,6 +133,7 @@ class GraphView(QGraphicsView):
         from .timeline import MEDIA_MIME
         return md.hasFormat(MEDIA_MIME) or md.hasUrls()
 
+    @guarded
     def dragEnterEvent(self, e):
         if self.editor.eid and self._takes(e.mimeData()):
             e.setDropAction(Qt.CopyAction)
@@ -120,6 +141,7 @@ class GraphView(QGraphicsView):
         else:
             super().dragEnterEvent(e)
 
+    @guarded
     def dragMoveEvent(self, e):
         if self.editor.eid and self._takes(e.mimeData()):
             e.setDropAction(Qt.CopyAction)
@@ -127,6 +149,7 @@ class GraphView(QGraphicsView):
         else:
             super().dragMoveEvent(e)
 
+    @guarded
     def dropEvent(self, e):
         from .timeline import MEDIA_MIME
         md = e.mimeData()
@@ -228,6 +251,7 @@ class GraphView(QGraphicsView):
         self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - dx)
         self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dy)
 
+    @guarded
     def mousePressEvent(self, e):
         if self.carrying:                                  # (the click that puts the nodes down; the release after it is not a drag)
             self._put_down(e.button() != Qt.LeftButton)
@@ -346,14 +370,20 @@ class GraphView(QGraphicsView):
     def colour_links(self):
         """Colour the reroutes and the links by their sockets' types, and dash the links where a value for every pixel goes
         into a socket that holds one (it is read once, at the middle of the picture: Blender's implicit conversion)."""
+        graph = self.editor.graph
+        self.reader = ng.validate.reader(graph) if graph else None       # (what every output gives - one value or a picture - by what is linked in)
+        bad_links, bad_nodes = ng.validate.bad_links(graph) if graph else ({}, {})
         for nid, it in self.items_by_id.items():
             if isinstance(it, RerouteItem):
                 it.colour = self.colour_up(nid)
                 it.sock_shape = self.shape_up(nid)
                 it.update()
+            elif isinstance(it, NodeItem):
+                it.set_error(bad_nodes.get(nid))                     # (a red head, the reason on hover)
         for ln, a, b, sock, out in self.link_items:
             ln.style(self.colour_up(a, out), self.items_by_id[b].in_colour(sock))
             ln.dashed(self.shape_up(a, out) == "field" and self.items_by_id[b].in_shape(sock) == "single")
+            ln.wrong(bad_links.get((a, out, b, ng.canonical(graph, b, sock))) if graph else None)     # (a red outline, the reason at its middle)
 
     def index_links(self):
         """Which links touch each node (reroute draws only those of the node that moved: a graph of hundreds of nodes
@@ -436,6 +466,7 @@ class GraphView(QGraphicsView):
             self.snap_ring = None
         return hit
 
+    @guarded
     def mouseMoveEvent(self, e):
         if self.source_drag is not None:
             self._source_forward(e, QEvent.MouseMove)
@@ -541,6 +572,10 @@ class GraphView(QGraphicsView):
     def drawForeground(self, painter, rect):
         """The handles of the selected node (編輯控制點) over the preview picture behind the nodes."""
         super().drawForeground(painter, rect)
+        if self.transform().m11() >= FAR:                # (why a link is wrong, at its middle - over the nodes, so it can be read)
+            for ln, *_ in self.link_items:
+                if ln.problem and ln.isVisible():
+                    ln.paint_reason(painter)
         src = self._source_frame()
         if src is not None:                              # (a shape, picture... node: the frame of its object, as the preview shows it)
             preview, box = src
@@ -767,6 +802,7 @@ class GraphView(QGraphicsView):
                 over[0].light(DRAG_W)
             self.over = over
 
+    @guarded
     def mouseReleaseEvent(self, e):
         if self.source_drag is not None and e.button() == Qt.LeftButton:
             self._source_forward(e, QEvent.MouseButtonRelease)
@@ -996,6 +1032,7 @@ class GraphView(QGraphicsView):
         """Alt + the middle button moves the preview picture: middledrag.py leaves that press to this view."""
         return bool(e.modifiers() & Qt.AltModifier)
 
+    @guarded
     def wheelEvent(self, e):
         """The wheel zooms (towards the pointer), as Blender's 2D views; Shift+wheel scrolls sideways, as on the timeline and in
         the curve editor, and Ctrl+wheel up / down; a touchpad's two fingers scroll both ways (Ctrl zooms them)."""
@@ -1048,6 +1085,7 @@ class GraphView(QGraphicsView):
             return mods == Qt.NoModifier
         return any(shortcuts.matches(cid, key, mods) for cid in NODE_KEYS)
 
+    @guarded
     def keyPressEvent(self, e):
         key, mods = e.key(), e.modifiers()
         if isinstance(self.scene().focusItem(), QGraphicsProxyWidget):

@@ -336,6 +336,7 @@ TEXTS = {
     "節點不在這個群組裡": "The node is not in this group",
     "這個節點沒有這個輸入": "This node has no such input",
     "{a}不能接到{b}": "A {a} cannot go into a {b}",
+    "節點編輯器出錯了（已記錄）：{why}": "The node editor ran into an error (recorded): {why}",
     "每個像素都不一樣的值不能接到只收一個值的插槽": "A value that differs at every pixel cannot go into a socket that holds one value",
     "輸出節點沒有接任何東西": "Nothing is connected to the output node",
     "迴圈區域的起點和終點要成對": "A loop zone needs both its start and its end",

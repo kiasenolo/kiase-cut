@@ -1,7 +1,7 @@
 """Node editor: the boxes, reroutes, frames and links drawn on the graph (split from node_editor.py)."""
 import shiboken6
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QStyle, QStyleOptionButton, QGraphicsItem, QGraphicsProxyWidget, QGraphicsPathItem
 
 from .. import fx, nodegraph as ng, soundmeter
@@ -9,7 +9,7 @@ from .. import theme
 from ..i18n import N_, tr
 from . import motion, touch
 from .wrapdrag import WrapDrag
-from .node_style import GRIP, DASH, EDGE, FAR, FIELD_BG, FIELD_HOT, FIELD_LINE, GHOST, GHOST_IN, GHOST_ITEM, GRID, HEAD, INK, LABEL, LABEL_W, LINK_BORDER, LINK_COLOR, LINK_W, MAX_LINES, MIN_WIDTH, NODE_BODY, NODE_HEAD, PAD, PLOT_H, RAMP_INTERP, ROW, SELECT, SOCKET_COLORS, SOCKET_R, THUMB_H, WIDTH, head_colour, number_text, type_color
+from .node_style import GRIP, DASH, EDGE, FAR, FIELD_BG, FIELD_HOT, FIELD_LINE, GHOST, GHOST_IN, GHOST_ITEM, GRID, HEAD, INK, LABEL, LABEL_W, LINK_BORDER, LINK_COLOR, LINK_W, MAX_LINES, MIN_WIDTH, NODE_BODY, NODE_HEAD, PAD, PLOT_H, RAMP_INTERP, ROW, SELECT, SOCKET_COLORS, SOCKET_R, THUMB_H, WIDTH, WRONG, WRONG_FONT_PX, head_colour, number_text, type_color
 
 theme.bind(__name__, DASH="handle", FIELD_BG="ne_field", FIELD_HOT="handle", FIELD_LINE="groove", INK="text", LABEL="text", LINK_COLOR="ne_link", NODE_BODY="ne_body", NODE_HEAD="ne_head", SELECT="text")
 
@@ -49,6 +49,7 @@ class NodeItem(QGraphicsItem):
         super().__init__()
         self.nid, self.node, self.editor = nid, node, editor
         self.has_out = node["type"] != "groupout" and ng.has_output(node)
+        self.error = None                                   # what is wrong with the node (nodegraph.validate): a red head, the reason on hover
         self.rows = []
         self.linked = {l["socket"] for l in editor.graph["links"] if l["to"] == nid}
         if node["type"] == ng.FILTER:                       # (a number input is fed through its parameter too)
@@ -496,7 +497,7 @@ class NodeItem(QGraphicsItem):
     def paint(self, p, option, widget=None):
         lod = option.levelOfDetailFromTransform(p.worldTransform())
         if lod < FAR:                                       # (zoomed far out: a box in the node's colour, its rows are too small to read)
-            col = head_colour(self.node)
+            col = QColor(WRONG) if self.error else head_colour(self.node)
             p.fillRect(QRectF(0, 0, self.w, self.h), QColor(NODE_BODY))
             p.fillRect(QRectF(0, 0, self.w, min(self.h, HEAD * 2 if lod < FAR / 2 else HEAD)), col.darker(160) if self.node.get("mute") else col)
             if self.isSelected():
@@ -513,9 +514,9 @@ class NodeItem(QGraphicsItem):
         head = QPainterPath()
         head.addRect(QRectF(0, 0, self.w, HEAD))
         muted = bool(self.node.get("mute"))
-        col = head_colour(self.node)
+        col = QColor(WRONG) if self.error else head_colour(self.node)                # (red: something is wrong with the node)
         p.fillPath(head.intersected(body), col.darker(160) if muted else col)       # (the head is filled with the node's colour)
-        p.setPen(QPen(QColor(SELECT) if self.isSelected() else QColor("#000000"), 2 if self.isSelected() else 1))
+        p.setPen(QPen(QColor(SELECT) if self.isSelected() else QColor(WRONG) if self.error else QColor("#000000"), 2 if self.isSelected() or self.error else 1))
         p.drawPath(body)
         f = QFont(p.font())
         f.setBold(True)
@@ -734,8 +735,19 @@ class NodeItem(QGraphicsItem):
         p.drawRect(box.adjusted(0.5, 0.5, -0.5, -0.5))
 
     def out_shape(self, out=""):
-        """"single" (a circle: one value) or "field" (a diamond: a value for every pixel) - ng.output_shape."""
+        """"single" (a circle: one value) or "field" (a diamond: a value for every pixel): by what is linked into the node, as
+        Blender works it out (a 數學 of numbers gives a number, of a picture a picture) - the view's reader (colour_links)."""
+        reader = getattr(self.editor.view, "reader", None)
+        if reader is not None and self.nid in reader.nodes:
+            return "single" if reader.single(self.nid, out or "") else "field"
         return ng.output_shape(self.editor.graph, self.nid, out)
+
+    def set_error(self, message):
+        """What is wrong with the node (None: nothing): its head goes red and says why when the pointer is over it."""
+        if message != self.error:
+            self.error = message
+            self.setToolTip(message or "")
+            self.update()
 
     def in_shape(self, sock):
         """"single", "field" or "either" (a diamond with a dot: one value or a picture) - ng.input_shape."""
@@ -1124,7 +1136,25 @@ class Link(QGraphicsPathItem):
         self.setZValue(0)
         self.width, self.cols, self.lit, self.dash = width, None, False, False
         self.ends = (QPointF(), QPointF())
+        self.problem = None                                 # why the link is wrong (nodegraph.validate): a red outline, the reason at its middle
         self.normal()
+
+    def wrong(self, message):
+        """What is wrong with the link (None: nothing)."""
+        if message != self.problem:
+            self.prepareGeometryChange()
+            self.problem = message
+            self.setToolTip(message or "")
+            self.update()
+
+    def _label_rect(self):
+        """Where the reason is written: round the middle of the link."""
+        f = QFont()
+        f.setPixelSize(WRONG_FONT_PX)
+        m = QFontMetricsF(f)
+        w, h = m.horizontalAdvance(self.problem) + 12, m.height() + 4
+        c = self.path().pointAtPercent(0.5) if not self.path().isEmpty() else QPointF()
+        return QRectF(c.x() - w / 2, c.y() - h / 2, w, h), f
 
     def style(self, a, b):
         """The colours (hex) at its output end and at its input end."""
@@ -1158,11 +1188,29 @@ class Link(QGraphicsPathItem):
         self.setPen(QPen(QColor("#ffffff"), width))
 
     def boundingRect(self):
-        return super().boundingRect().adjusted(-LINK_BORDER, -LINK_BORDER, LINK_BORDER, LINK_BORDER)
+        r = super().boundingRect().adjusted(-LINK_BORDER - 1, -LINK_BORDER - 1, LINK_BORDER + 1, LINK_BORDER + 1)
+        return r.united(self._label_rect()[0].adjusted(-1, -1, 1, 1)) if self.problem else r
 
     def paint(self, p, option, widget=None):
-        draw_border(p, self.path(), self.pen().widthF())
+        if self.problem:                                    # (Blender's invalid link: a red outline)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(QPen(QColor(WRONG), self.pen().widthF() + 2 * LINK_BORDER + 2, Qt.SolidLine, Qt.RoundCap))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(self.path())
+        else:
+            draw_border(p, self.path(), self.pen().widthF())
         super().paint(p, option, widget)
+
+    def paint_reason(self, p):
+        """Why the link is wrong, written at its middle (the view draws it over the nodes: drawForeground)."""
+        box, f = self._label_rect()
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(QColor(WRONG), 1))
+        p.setBrush(QColor(20, 20, 20, 235))
+        p.drawRoundedRect(box, 4, 4)
+        p.setFont(f)
+        p.setPen(QColor("#ffffff"))
+        p.drawText(box, Qt.AlignCenter, self.problem)
 
     def route(self, a, b):
         path = QPainterPath(a)

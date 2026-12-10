@@ -170,6 +170,12 @@ def _value_node(node):
     return ref.startswith(values.NODES) and (ref[len(values.NODES):] in values.FILTERS or ref in (Z.RANDOM, Z.INDEX))
 
 
+def reader(graph):
+    """What reads graph for the editor: .single(node, output) says whether an output gives one value (a circle) or a value for
+    every pixel (a diamond), kept as it is asked."""
+    return _Reader(graph)
+
+
 def output_shape(graph, nid, out=""):
     """"single" or "field": what output `out` of node nid gives in this graph, by what is linked into it."""
     return NT.SINGLE if _Reader(graph).single(nid, out or "") else NT.FIELD
@@ -268,6 +274,8 @@ def problems(graph, sources=None, files=None):
     loop = _cycle_links(graph)
     for l in loop:
         out.append(Problem(tr("節點連成了迴圈"), link=link_key(l)))
+    for nid in sorted({n for l in loop for n in (l["from"], l["to"])}):
+        out.append(Problem(tr("節點連成了迴圈"), node=nid))
     rd = _Reader(graph)
     for l in graph["links"]:
         if l["from"] not in nodes or l["to"] not in nodes:

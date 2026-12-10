@@ -1078,59 +1078,14 @@ def fill_group_values(graph, params):
 
 
 def sockets(node):
-    """[(socket, label)] a node takes pictures in at."""
-    if node["type"] == OUTPUT:
-        return [("src", "結果")]
-    if node["type"] == VIEWER:
-        return [("src", "圖像")]
-    if node["type"] == REROUTE:
-        return [("src", "")]
-    if node["type"] == SOUND_LEVEL:
-        return [(SOUND_SOCKET, "聲音")]
-    if node["type"] == LFO:
-        return [(LFO_TIME, "時間")]
-    if node["type"] == SOUND_SOURCE:
-        return [(SOUND_PICK, "來源")]
-    if node["type"] == GROUP:
-        return [(i["name"], i["label"]) for i in node.get("inputs") or []]
-    if node["type"] in WORDS:
-        return [(WORD_VALUE, "字串" if node["type"] == STRING else "字體")]
-    if is_asset(node):                                   # (a built-in shape: pictures to paint its fill and outline with, then every value)
-        return ([(sock, label) for _p, sock, label in ASSET_PAINTS] +
-                [(PARAM + q.name, q.label) for q in asset_def(node).params + place_params() if has_socket(q)])
-    if is_vecop(node):                                   # (its outlines, then the operation)
-        return ([(sock, SINGLE_LABELS[node["op"]] if node.get("op") in SINGLE_LABELS else f"矢量 {i + 1}" if node.get("op") not in DUAL_OPS else DUAL_LABELS[node["op"]][i] if i < 2 else f"矢量 {i + 1}")
-                 for i, sock in enumerate(vecop_sockets(node))] +
-                [(PARAM + q.name, q.label) for q in vecop_def(node).params if has_socket(q)])
-    if is_soundpic(node):                                # (the sound it draws, then every value)
-        return [(SOUND_SOCKET, "聲音")] + [(PARAM + q.name, q.label) for q in soundpic_def(node).params + soundpic_place_params(node) if has_socket(q)]
-    if is_text(node):                                    # (a text: its words from a string node, then every value)
-        return [(TEXT_SOCKET, "文字"), (FONT_SOCKET, "字體")] + [(PARAM + q.name, q.label) for q in text_def(node).params + text_place_params() if has_socket(q)]
-    if node["type"] != FILTER:
-        return []
-    d = fx.for_node(node)
-    return ([("src", d.src_label)] + [(n, lab) for n, lab in d.inputs] +
-            [(PARAM + p.name, p.label) for p in d.params if has_socket(p)])
+    """[(socket, label)] a node takes values in at (nodetypes: the typed sockets)."""
+    return [(k.name, k.label) for k in _nt.of(node).inputs(node)]
 
 
 def outputs(node):
-    """[(output name, label)] a node gives pictures at: one unnamed ("") for most, the @output ones of a filter."""
-    if node["type"] == FILTER:
-        d = fx.for_node(node)
-        if d.outputs:
-            return list(d.outputs)
-        return [("", d.out_label)]
-    if node["type"] == GROUP:
-        return [(o["name"], o["label"]) for o in node.get("outputs") or []]
-    if node["type"] in WORDS:
-        return [("", "字串" if node["type"] == STRING else "字體")]
-    if is_number_node(node):
-        return [("", "數值")]
-    if is_vecop(node) and node.get("op") in ZONE_OUTPUTS:
-        return list(ZONE_OUTPUTS[node["op"]])
-    if node["type"] in (SOUND_SOURCE, SOUND_LEVEL):
-        return [("", "聲音" if node["type"] == SOUND_SOURCE else "數值")]
-    return [("", "圖像")]
+    """[(output name, label)] a node gives values at: one unnamed ("") for most, the @output ones of a filter. (The rows of a
+    參數輸入 are the effect's parameters: nodetypes.outputs(graph, nid) lists them.)"""
+    return [(k.name, k.label) for k in _nt.of(node).outputs(node)]
 
 
 def short_name(name):
@@ -1140,14 +1095,7 @@ def short_name(name):
 
 
 def title(node):
-    if node["type"] == FILTER:
-        return short_name(fx.for_node(node).name)
-    if node["type"] == GROUP:
-        return node.get("label") or "群組"
-    if is_asset(node) or is_vecop(node):
-        return node_def(node).name
-    return {SOUND_SOURCE: "聲音來源", SOUND_LEVEL: "電平 → 數值", LFO: "LFO", "groupin": "群組輸入", "groupout": "群組輸出", STRING: "字串", FONT: "字體", FRAME: "框架", REROUTE: "繞線", PARAMS: "參數輸入", INPUT: "輸入", OUTPUT: "輸出", VIEWER: "預覽", SOURCE: {"image": "圖片", "video": "影片", "compound": "複合片段", "shape": "形狀", "text": "文字", "vector": "矢量", **SOUND_PICTURE_NAMES,
-                                                  "track": "時間線（軌道）"}.get(node.get("kind"), "來源")}[node["type"]]
+    return _nt.of(node).title(node)
 
 
 def shown_title(node):
@@ -1375,10 +1323,7 @@ _defs = {}
 
 def node_def(node):
     """FilterDef whose parameters node has: a filter's, or a shape made from a built-in one; else None."""
-    if node["type"] == FILTER:
-        return fx.for_node(node)
-    return asset_def(node) if is_asset(node) else text_def(node) if is_text(node) else vecop_def(node) if is_vecop(node) else \
-        soundpic_def(node) if is_soundpic(node) else None
+    return _nt.of(node).definition(node)
 
 
 def programs_needed(proj):
@@ -1508,22 +1453,12 @@ def has_output(node):
 
 
 def param_of(graph, nid, socket):
-    """The Param a socket "param:<name>" of filter node nid stands for (None: it is not one)."""
+    """The Param a socket "param:<name>" of node nid stands for (None: it is not one)."""
     node = graph["nodes"].get(nid)
     if node is None or not socket.startswith(PARAM):
         return None
-    if is_asset(node):
-        return next((p for p in asset_def(node).params + place_params() if p.name == socket[len(PARAM):]), None)
-    if is_text(node):
-        return next((p for p in text_def(node).params + text_place_params() if p.name == socket[len(PARAM):]), None)
-    if is_soundpic(node):
-        return next((p for p in soundpic_def(node).params + soundpic_place_params(node) if p.name == socket[len(PARAM):]), None)
-    if is_vecop(node):
-        return next((p for p in vecop_def(node).params if p.name == socket[len(PARAM):]), None)
-    if node["type"] != FILTER:
-        return None
-    q = next((p for p in fx.for_node(node).params if p.name == socket[len(PARAM):]), None)
-    return menu_constant_param(graph, nid, q) if q is not None else None
+    k = next((k for k in _nt.of(node).inputs(node, graph, nid) if k.name == socket), None)
+    return k.param if k is not None else None
 
 
 def is_menu_constant(node):
@@ -1590,30 +1525,20 @@ CONSTANTS = {"menu": MENU_REF, "curve": CURVE_REF, "float": "builtin:nodes/value
              "color": "builtin:nodes/rgb", "vector": "builtin:nodes/vector"}       # (the constant node for a kind of socket)
 
 
+_SHOWN_KIND = {"image": "color", "outline": "color", "string": "color", "font": "color", "vec2": "vector", "vec3": "vector",
+               "curve": "color", "gradient": "color", "any": "color"}
+
+
 def socket_kind(graph, nid, socket):
-    """What input `socket` of node nid takes: "float", "int", "bool", "color", "vector" or "menu" (a picture: "color"),
-    or "sound"."""
+    """What input `socket` of node nid takes, as the editor colours it: "float", "int", "bool", "color", "vector" or "menu" (a
+    picture: "color"), "sound", or "soundpick" (a 聲音來源's own). The socket's real kind is nodetypes.input_socket(...).kind."""
     node = graph["nodes"].get(nid)
-    if node is not None and socket == SOUND_SOCKET and hears(node):
-        return "sound"
-    if node is not None and node["type"] == SOUND_SOURCE:
+    if node is None:
+        return "color"
+    if node["type"] == SOUND_SOURCE:
         return "soundpick"
-    if node is not None and node["type"] == LFO:
-        return "float"
-    if node is not None and is_drawn(node):                  # (a shape's or a text's field: its own type)
-        p = param_of(graph, nid, socket)
-        return "color" if p is None else "vector" if p.type in ("vec2", "vec3") else p.type if p.type in ("float", "int", "bool", "menu") else "color"
-    if node is None or node["type"] != FILTER:
-        return "color"
-    d = fx.for_node(node)
-    if ("in", socket) in d.socket_types:
-        kind = d.socket_types[("in", socket)]
-        return "color" if kind == "image" else kind
-    name = socket[len(PARAM):] if socket.startswith(PARAM) else d.input_param.get(socket)
-    p = param_of(graph, nid, PARAM + name) if name else None
-    if p is None:
-        return "color"
-    return "vector" if p.type in ("vec2", "vec3") else p.type if p.type in ("float", "int", "bool", "menu") else "color"
+    k = _nt.input_socket(graph, nid, socket)
+    return "color" if k is None else _SHOWN_KIND.get(k.kind, k.kind)
 
 
 # -- the shape of a socket (Blender's): a circle holds one value (0-D), a diamond a value for every pixel (a field) -------------
@@ -1629,41 +1554,16 @@ def is_constant(node):
 def output_shape(graph, nid, out=""):
     """What output `out` of node nid gives: "single" (one number, colour or switch: a constant, a parameter of the effect)
     or "field" (a picture - or a number that changes over the picture)."""
-    node = (graph or {}).get("nodes", {}).get(nid)
-    if node is None:
-        return "field"
-    t = node["type"]
-    if t in WORDS or t in (PARAMS, SOUND_SOURCE, SOUND_LEVEL) or number_output(node, out):
-        return "single"
-    if t == FILTER and node.get("ref", "").rpartition("/")[2] in SINGLE_NODES and node.get("ref", "").startswith("builtin:nodes/"):
-        return "single"
-    return "field"
+    k = _nt.output_socket(graph or {}, nid, out)
+    return k.shape if k is not None else "field"
 
 
 def input_shape(graph, nid, socket):
     """What input `socket` of node nid takes: "field" (a picture), "either" (a number or colour that may be one value or a
     picture read at every pixel) or "single" (a whole number, switch, choice or vector: a picture linked in is read once, at its
     middle)."""
-    node = (graph or {}).get("nodes", {}).get(nid)
-    if node is None or socket in WORDS.values() or node["type"] in WORDS or node["type"] in (SOUND_SOURCE, SOUND_LEVEL, LFO) or (socket == SOUND_SOCKET and is_soundpic(node)):
-        return "single" if node is not None else "field"
-    if not socket.startswith(PARAM):
-        if node["type"] == FILTER:
-            d = fx.for_node(node)
-            name = d.input_param.get(socket)
-            if name is None:
-                kind = d.socket_types.get(("in", socket), "image")
-                return "field" if kind == "image" else "either" if kind in ("float", "color") else "single"
-            p = param_of(graph, nid, PARAM + name)
-            if p is not None:
-                return "either" if p.type in fx.SOURCE_TYPES else "single"
-        return "field"
-    p = param_of(graph, nid, socket)
-    if p is None:
-        return "field"
-    if is_drawn(node):                                       # (a shape's or a text's values are read once)
-        return "single"
-    return "either" if p.type in fx.SOURCE_TYPES else "single"
+    k = _nt.input_socket(graph or {}, nid, socket)
+    return k.shape if k is not None else "field"
 
 
 def socket_value(graph, params, nid, socket):
@@ -2192,3 +2092,6 @@ def migrate(graph):
 
 
 _MISSING = object()
+
+
+from . import nodetypes as _nt  # noqa: E402  (at the end: nodetypes reads this module's names)

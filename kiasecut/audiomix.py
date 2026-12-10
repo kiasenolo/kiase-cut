@@ -318,7 +318,7 @@ class Mixer:
                         for o in self.sources:
                             if o.dkey() == s.dkey():
                                 o.pcm, o.offset = pcm, offset
-                    normalize.remember(s.key(), pcm)
+                    normalize.remember(s.key(), pcm, s.clip)
                     continue
                 pcm, offset = self._decode(s)
             except Exception:                           # silent for now; the next set_view tries again...
@@ -331,7 +331,7 @@ class Mixer:
                         if o.pcm is None and o.dkey() == s.dkey():
                             o.pcm, o.offset = np.zeros((0, CHANNELS), np.int16), 0
                 continue
-            normalize.remember(s.key(), pcm)
+            normalize.remember(s.key(), pcm, s.clip)
             if s.pitched:                               # 保持音高: stretched to the clip's pace once
                 sp = project.speed(s.clip)
                 pcm, offset = stretch.stretch_all(pcm, sp), round(offset / sp)
@@ -369,7 +369,7 @@ def mix_window(srcs, n, t_us, master=1.0):
         t = (t_frame - s.start_us) * s.rate         # time into the clip
         g = curves.value(c.get("volume", 1.0), t) * s.gain
         if normalize.target(c) is not None:         # 標準化: on top of 音量
-            g *= normalize.gain_of(c, normalize.peak(s.key(), s.pcm))
+            g *= normalize.clip_gain(c, s.key(), s.pcm)
         fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
         if fi and t < fi:
             g *= max(0.0, t / fi)

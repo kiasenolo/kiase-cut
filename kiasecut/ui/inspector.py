@@ -38,7 +38,7 @@ import os
 import re
 
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QSpinBox,
-                               QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QVBoxLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout,
                                QWidget)
 
 from .. import theme
@@ -591,7 +591,7 @@ class Inspector(QWidget):
     groupMatteChosen = Signal(list, dict)           # group ids, {on / show / invert / body: bool} that changed
     groupAnchorChosen = Signal(list, bool)          # group ids, 中心點跟隨最下層物件 on
     throughChosen = Signal(list, bool)              # compound clip ids, 效果穿透 on
-    normalizeChosen = Signal(list, object)          # clip ids, 標準化's peak in dBFS or None (off)
+    normalizeChosen = Signal(list, object)          # clip ids, 標準化's (level, mode "peak" / "lufs" or None: as it is) or None (off)
     channelsChosen = Signal(list, str)              # clip ids, 聲道 mode (soundfx.CHANNEL_MODES)
     eqChosen = Signal(list, dict)                   # clip ids, 內建 EQ: {"values": {..}, "enabled": bool, "reset": True}
     freezeChosen = Signal(list, bool, object)       # clip ids, frozen, frame (clip time us) or None: keep it
@@ -977,20 +977,35 @@ class Inspector(QWidget):
             lay = QHBoxLayout(row)
             lay.setContentsMargins(0, 0, 0, 0)
             on = QCheckBox(tr("啟用"))
-            on.setToolTip(tr("把這個片段用到的那一段聲音調到最大聲的地方剛好是目標峰值（只看片段裡有的部分）；\n"
-                          "音量照常調整，會乘在標準化之後"))
+            on.setToolTip(tr("把這個片段用到的那一段聲音調到目標（只看片段裡有的部分）：峰值是最大聲的地方，\n"
+                          "響度是整段聽起來多大聲（LUFS，真峰值不超過 −1 dBTP）；音量照常調整，會乘在標準化之後"))
+            how = ComboBox()
+            for key, name in normalize.MODES:
+                how.addItem(tr(name), key)
             level = SpinBox()
             level.set_limits(-60.0, 0.0)
             level.setDecimals(1)
             level.setSingleStep(0.5)
-            level.setSuffix(" dB")
             level.setKeyboardTracking(False)
-            level.setToolTip(tr("目標峰值（dBFS）"))
-            on.clicked.connect(lambda v: self._emit_now(self.normalizeChosen, level.value() if v else None))
-            level.edited.connect(lambda v: self._emit_now(self.normalizeChosen, float(v)))
+            presets = QToolButton()
+            presets.setText("▾")
+            presets.setToolTip(tr("響度的常用目標"))
+            presets.setPopupMode(QToolButton.InstantPopup)
+            menu = QMenu(presets)
+            for name, lufs in normalize.PRESETS:
+                menu.addAction(tr("{name}（{lufs:g} LUFS）").format(name=tr(name), lufs=lufs),
+                               lambda lufs=lufs: self._emit_now(self.normalizeChosen, (lufs, "lufs")))
+            presets.setMenu(menu)
+            on.clicked.connect(lambda v: self._emit_now(self.normalizeChosen, (level.value(), how.currentData()) if v else None))
+            level.edited.connect(lambda v: self._emit_now(self.normalizeChosen, (float(v), None)))
+            how.activated.connect(lambda i: self._emit_now(self.normalizeChosen, (
+                normalize.TARGET_LUFS if how.itemData(i) == "lufs" else normalize.TARGET_DB, how.itemData(i))))
             self.widgets["normalize_on"], self.widgets["normalize_db"] = on, level
+            self.widgets["normalize_mode"], self.widgets["normalize_presets"] = how, presets
             lay.addWidget(on)
+            lay.addWidget(how)
             lay.addWidget(level, 1)
+            lay.addWidget(presets)
             form.addRow(tr("標準化"), row)
             chan = ComboBox()
             for key, label in soundfx.CHANNEL_MODES:
@@ -3094,10 +3109,18 @@ class Inspector(QWidget):
             w["normalize_on"].setCheckState(Qt.PartiallyChecked if len({t is None for t in targets}) > 1 else
                                             Qt.Unchecked if None in targets else Qt.Checked)
             known = sorted(t for t in targets if t is not None)
+            modes = {normalize.mode(k) for k in clips if k.get("normalize") is not None}
+            lufs = modes == {"lufs"}
             w["normalize_db"].blockSignals(True)
             w["normalize_db"].setValue(known[0] if known else normalize.TARGET_DB)
+            w["normalize_db"].setSuffix(" LUFS" if lufs else " dB")
+            w["normalize_db"].setToolTip(tr("目標響度（LUFS）") if lufs else tr("目標峰值（dBFS）"))
             w["normalize_db"].blockSignals(False)
             w["normalize_db"].setEnabled(bool(known))
+            w["normalize_mode"].blockSignals(True)
+            w["normalize_mode"].setCurrentIndex(1 if lufs else 0)
+            w["normalize_mode"].blockSignals(False)
+            w["normalize_mode"].setEnabled(bool(known))
         if "channels" in w:
             now = {soundfx.channels_of(k) for k in clips}
             self._set_combo(w["channels"], now.pop() if len(now) == 1 else "--")

@@ -76,3 +76,18 @@ double kc_biquad_gain(const kc_coef *c, double sr, double hz) {
     double dr = 1.0 + c->a1 * c1 + c->a2 * c2, di = -(c->a1 * s1 + c->a2 * s2);
     return sqrt((nr * nr + ni * ni) / (dr * dr + di * di + 1e-30));
 }
+
+/* Stereo data (frames of L, R; in place) through `stages` biquads of given coefficients, one after another,
+ * from silence: coefs holds b0, b1, b2, a1, a2 of each (a0 = 1). For what needs exact coefficients (the
+ * K-weighting of loudness, ITU-R BS.1770). */
+KC_API void kc_biquads(const double *coefs, int stages, float *data, int frames) {
+    for (int k = 0; k < stages; k++) {
+        kc_coef c = {coefs[5 * k], coefs[5 * k + 1], coefs[5 * k + 2], coefs[5 * k + 3], coefs[5 * k + 4]};
+        kc_bqstate s;
+        memset(&s, 0, sizeof s);
+        for (int i = 0; i < frames; i += KC_MAXBLOCK) {
+            int n = frames - i < KC_MAXBLOCK ? frames - i : KC_MAXBLOCK;
+            kc_biquad_run(&s, &c, &c, data + 2 * i, data + 2 * i, n);
+        }
+    }
+}

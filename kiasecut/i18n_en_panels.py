@@ -155,9 +155,13 @@ TEXTS = {
     "音軌": "Audio track",
     "音軌 {n}": "Track {n}",
     "{n} 聲道": "{n} ch",
-    "把這個片段用到的那一段聲音調到最大聲的地方剛好是目標峰值（只看片段裡有的部分）；\n音量照常調整，會乘在標準化之後":
-        "Set the level so the loudest point of the sound this clip uses is exactly the target peak (only the part in the clip).\n"
-        "Volume works as usual, applied after normalizing",
+    "把這個片段用到的那一段聲音調到目標（只看片段裡有的部分）：峰值是最大聲的地方，\n響度是整段聽起來多大聲（LUFS，真峰值不超過 −1 dBTP）；音量照常調整，會乘在標準化之後": "Brings the part of the sound this clip uses to the target (only what is in the clip): Peak is its loudest sample,\nLoudness how loud all of it sounds (LUFS, the true peak kept under −1 dBTP); Volume still works, multiplied after normalizing",
+    "目標響度（LUFS）": "Target loudness (LUFS)",
+    "響度的常用目標": "Common loudness targets",
+    "{name}（{lufs:g} LUFS）": "{name} ({lufs:g} LUFS)",
+    "不認得的標準化方式": "Unknown way of normalizing",
+    "響度（LUFS）": "Loudness (LUFS)",
+    "廣播（EBU R128）": "Broadcast (EBU R128)",
     "目標峰值（dBFS）": "Target peak (dBFS)",
     "標準化": "Normalize",
 

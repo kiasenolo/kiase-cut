@@ -24,7 +24,7 @@ import threading
 import numpy as np
 from ..i18n import tr
 
-ABI = 3
+ABI = 4
 RATE = 48000
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "src")
@@ -153,6 +153,7 @@ def _bind(lib):
                             ("kc_meters", None, [fp, c.c_void_p, c.c_int]),
                             ("kc_response", None, [fp, c.c_int, c.c_void_p, c.c_void_p, c.c_int]),
                             ("kc_load", c.c_int, [fp, c.c_void_p, c.c_int]),
+                            ("kc_biquads", None, [c.c_void_p, c.c_int, c.c_void_p, c.c_int]),
                             ("kc_xo_new", fp, [c.c_double]), ("kc_xo_free", None, [fp]), ("kc_xo_reset", None, [fp]),
                             ("kc_xo_process", None, [fp, c.c_void_p, c.c_void_p, c.c_void_p, c.c_void_p, c.c_int,
                                                      c.c_double, c.c_double])):
@@ -318,3 +319,14 @@ class Crossover:
 
     def __del__(self):
         self.close()
+
+
+def biquads(data, coefs):
+    """Stereo data (float [frames, 2]) through biquads of exact coefficients [(b0, b1, b2, a1, a2), ...] (a0 = 1),
+    one after another, from silence: a new array."""
+    lib = load()
+    out = np.array(_block(data), np.float32, copy=True)
+    c = np.ascontiguousarray(np.asarray(coefs, np.float64).reshape(-1))
+    if len(out) and len(c):
+        lib.kc_biquads(_ptr(c), len(c) // 5, _ptr(out), len(out))
+    return out

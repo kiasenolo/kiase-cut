@@ -2285,16 +2285,23 @@ def _set_speed(proj, clip_id, value):
     return c
 
 
-def set_normalize(proj, clip_id, target_db):
-    """標準化: the clip's sound brought to a peak of target_db (dBFS) over the part it plays, on
-    top of its 音量 (normalize.py); None turns it off."""
+def set_normalize(proj, clip_id, target_db, mode=None):
+    """標準化: the clip's sound brought to target_db over the part it plays, on top of its 音量 (normalize.py): its
+    peak in dBFS, or in mode "lufs" its loudness in LUFS (mode None: as it was). None turns it off."""
     _, c = find(proj, clip_id)
     if "volume" not in c and c["type"] not in ("audio", "video"):
         raise EditError(tr("這個片段沒有聲音"))
     if target_db is None:
         c.pop("normalize", None)
-    else:
-        c["normalize"] = round(min(0.0, max(-60.0, float(target_db))), 2)
+        return c
+    if mode is not None:
+        if mode not in ("peak", "lufs"):
+            raise EditError(tr("不認得的標準化方式"))
+        if mode == "lufs":
+            c["normalize_mode"] = "lufs"
+        else:
+            c.pop("normalize_mode", None)
+    c["normalize"] = round(min(0.0, max(-60.0, float(target_db))), 2)
     return c
 
 

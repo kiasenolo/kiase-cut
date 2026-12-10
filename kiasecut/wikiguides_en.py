@@ -415,6 +415,7 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <li>On the EQ you can drag bands right on the curve (the wheel changes Q, double-click turns a band on or off, right-click chooses its type); on the dynamics graphs you can drag the threshold and ratio.</li>
 <li><b>Side-chain</b>: the "Side-chain" of the compressor, gate, expander, de-esser and dynamic EQ can be another track or bus. For example, put a compressor on the music track with the voice as its side-chain, and the music gets quieter whenever someone speaks.</li>
 <li>When a reverb, convolution reverb or delay (ping-pong too) is on a clip, its tail keeps ringing after the clip ends.</li>
+<li><b>Normalize</b> (Properties panel ▸ Sound): brings the part of the sound a clip uses to a target, Volume still applied after it. "Peak" is how many dB its loudest point reaches; "Loudness (LUFS)" is how loud all of it sounds (measured as ITU-R BS.1770 / EBU R128 do: quiet parts do not count), and it keeps the true peak under −1 dBTP by itself. ▾ has common targets: YouTube / Spotify −14, Podcast −16, broadcast −23 LUFS. A real-time effect cannot know how loud a whole clip is, so this is a property of the clip, not an effect.</li>
 <li>"Presets" saves the whole effect chain to the Library, or applies one to another clip, track, bus or the Master (added after the effects already there).</li>
 </ul>
 <h3>Sound node effects</h3>

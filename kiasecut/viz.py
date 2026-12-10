@@ -209,7 +209,7 @@ class Probe:
             if dk not in self.decoded:
                 try:
                     pcm, offset = audiomix.decode(self.cache_dir, s.key())
-                    normalize.remember(s.key(), pcm)
+                    normalize.remember(s.key(), pcm, s.clip)
                     if s.pitched:
                         sp = project.speed(s.clip)
                         pcm, offset = stretch.stretch_all(pcm, sp), round(offset / sp)

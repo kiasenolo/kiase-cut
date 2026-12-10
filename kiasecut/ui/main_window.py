@@ -570,8 +570,9 @@ class MainWindow(QMainWindow):
         ins.keepPitchChosen.connect(lambda ids, on: self.apply_each("保持音高" if on else "取消保持音高",
                                                                     edit.set_keep_pitch, ids, on))
         ins.freezeChosen.connect(self.on_freeze)
-        ins.normalizeChosen.connect(lambda ids, db: self.apply_each("標準化" if db is not None else "取消標準化",
-                                                                    edit.set_normalize, ids, db))
+        ins.normalizeChosen.connect(lambda ids, v: self.apply_each("標準化" if v is not None else "取消標準化",
+                                                                   edit.set_normalize, ids,
+                                                                   *(v if isinstance(v, tuple) else (v,))))
         ins.channelsChosen.connect(lambda ids, m: self.apply_each("聲道", edit.set_channels, ids, m))
         ins.eqChosen.connect(lambda ids, d: self.apply_each("等化器", lambda lvl, cid: edit.set_eq(lvl, cid, **d), ids))
         ins.audioStreamChosen.connect(lambda ids, n: self.apply_each("音軌", edit.set_audio_stream, ids, n))

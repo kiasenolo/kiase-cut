@@ -45,6 +45,7 @@ _ROWS = (
     ("file.import_media", N_("匯入素材…"), FILE, ("Ctrl+Shift+I",)),
     ("file.export", N_("匯出影片…"), FILE, ("Ctrl+E",)),
     ("file.export_still", N_("匯出目前畫面…"), FILE, ("Ctrl+Shift+E",)),
+    ("file.export_nodes", N_("匯出節點圖…"), FILE, ()),
 
     ("edit.undo", N_("復原"), EDIT, ("Ctrl+Z",)),
     ("edit.redo", N_("重做"), EDIT, ("Ctrl+Y", "Ctrl+Shift+Z")),

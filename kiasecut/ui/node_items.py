@@ -529,12 +529,14 @@ class NodeItem(QGraphicsItem):
         return None
 
     def paint(self, p, option, widget=None):
-        lod = option.levelOfDetailFromTransform(p.worldTransform())
+        ex = exporting(self)
+        lod = 1.0 if ex else option.levelOfDetailFromTransform(p.worldTransform())      # (匯出節點圖: always every detail)
+        selected, error = shown_selected(self), shown_error(self)
         if lod < FAR:                                       # (zoomed far out: a box in the node's colour, its rows are too small to read)
-            col = QColor(WRONG) if self.error else head_colour(self.node)
+            col = QColor(WRONG) if error else head_colour(self.node)
             p.fillRect(QRectF(0, 0, self.w, self.h), QColor(NODE_BODY))
             p.fillRect(QRectF(0, 0, self.w, min(self.h, HEAD * 2 if lod < FAR / 2 else HEAD)), col.darker(160) if self.node.get("mute") else col)
-            if self.isSelected():
+            if selected:
                 p.setPen(QPen(QColor(SELECT), 2 / max(lod, 0.05)))
                 p.setBrush(Qt.NoBrush)
                 p.drawRect(QRectF(0, 0, self.w, self.h))
@@ -548,9 +550,9 @@ class NodeItem(QGraphicsItem):
         head = QPainterPath()
         head.addRect(QRectF(0, 0, self.w, HEAD))
         muted = bool(self.node.get("mute"))
-        col = QColor(WRONG) if self.error else head_colour(self.node)                # (red: something is wrong with the node)
+        col = QColor(WRONG) if error else head_colour(self.node)                # (red: something is wrong with the node)
         p.fillPath(head.intersected(body), col.darker(160) if muted else col)       # (the head is filled with the node's colour)
-        p.setPen(QPen(QColor(SELECT) if self.isSelected() else QColor(WRONG) if self.error else QColor("#000000"), 2 if self.isSelected() or self.error else 1))
+        p.setPen(QPen(QColor(SELECT) if selected else QColor(WRONG) if error else QColor("#000000"), 2 if selected or error else 1))
         p.drawPath(body)
         f = QFont(p.font())
         f.setBold(True)
@@ -614,6 +616,8 @@ class NodeItem(QGraphicsItem):
                 p.drawText(row, Qt.AlignVCenter | Qt.AlignLeft, ("▾ " if r["panel"] else "▸ ") + r["shown"])
                 continue
             if kind == "thumb":
+                if ex and not ex.get("thumbs", True):
+                    continue
                 self._thumb(p, QRectF(10, y + 2, self.w - 20, r["h"] - 4), self.editor.thumb_image(self.nid, r["p"]))
                 continue
             ghost = r["socket"] == GHOST_ITEM
@@ -1032,7 +1036,8 @@ class RerouteItem(QGraphicsItem):
         body = QPainterPath()
         body.addRoundedRect(QRectF(0, 0, self.W, self.H), self.H / 2, self.H / 2)
         p.fillPath(body, QColor(NODE_HEAD))
-        p.setPen(QPen(QColor(SELECT) if self.isSelected() else QColor("#000000"), 2 if self.isSelected() else 1))
+        selected = shown_selected(self)
+        p.setPen(QPen(QColor(SELECT) if selected else QColor("#000000"), 2 if selected else 1))
         p.drawPath(body)
         NodeItem._socket(p, QPointF(0, self.H / 2), self.colour, self.sock_shape)
         NodeItem._socket(p, QPointF(self.W, self.H / 2), self.colour, self.sock_shape)
@@ -1136,7 +1141,8 @@ class FrameItem(QGraphicsItem):
         fill = QColor(col)
         fill.setAlpha(70)
         p.setBrush(fill)
-        p.setPen(QPen(QColor(SELECT) if self.isSelected() else col.lighter(130), 2 if self.isSelected() else 1))
+        selected = shown_selected(self)
+        p.setPen(QPen(QColor(SELECT) if selected else col.lighter(130), 2 if selected else 1))
         p.drawRect(box)
         p.setPen(QColor("white"))
         f = QFont(p.font())
@@ -1153,6 +1159,22 @@ class FrameItem(QGraphicsItem):
         tri.lineTo(self.w - 2, self.h - 2)
         tri.lineTo(self.w - self.GRIP + 4, self.h - 2)
         p.fillPath(tri, col.lighter(160))
+
+
+def exporting(item):
+    """The options of the 匯出節點圖 being drawn (node_export.py), None while drawn on screen."""
+    return getattr(item.editor, "exporting", None)
+
+
+def shown_selected(item):
+    """Whether the item is drawn with the selection's outline (an export draws it only when asked to)."""
+    ex = exporting(item)
+    return item.isSelected() and (not ex or ex.get("selection", False))
+
+
+def shown_error(item):
+    ex = exporting(item)
+    return item.error if not ex or ex.get("errors", True) else None
 
 
 def fm_elide(p, text, width):

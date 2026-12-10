@@ -626,6 +626,7 @@ class MainWindow(QMainWindow):
         nd.connectRequested.connect(self.on_node_connect)
         nd.failed.connect(lambda why: self.statusBar().showMessage(tr("節點編輯器出錯了（已記錄）：{why}").format(why=why), 10000))
         nd.relinkRequested.connect(self.on_node_relink)
+        nd.exportRequested.connect(self.export_node_graph)
         nd.exposeRequested.connect(self.on_node_expose)
         nd.itemRequested.connect(self.on_node_item)
         nd.bakeRequested.connect(self.bake_vector_node)
@@ -1326,6 +1327,11 @@ class MainWindow(QMainWindow):
         add(m, N_("匯入素材…"), lambda: self.import_media(self.library.current_folder()))
         add(m, N_("匯出影片…"), self.export)
         add(m, N_("匯出目前畫面…"), self.export_still)
+        sub = m.addMenu(tr("匯出"))
+        a = QAction(tr("節點圖…"), self)
+        shortcuts.bind("file.export_nodes", a)           # (its key: 匯出節點圖… in 快速鍵, none at first)
+        a.triggered.connect(self.export_node_graph)
+        sub.addAction(a)
         m = keyed(self.menuBar().addMenu(tr("編輯(&E)")))
         add(m, N_("復原"), self.do_undo)
         add(m, N_("重做"), self.do_redo)
@@ -7866,6 +7872,46 @@ class MainWindow(QMainWindow):
         self.run_task(work, done, lambda m: QMessageBox.warning(self, dlg.title, m), show_progress)
 
     # -- settings ---------------------------------------------------------------------------------
+    def export_node_graph(self):
+        """匯出節點圖: the graph open in the node editor as an SVG or PNG file (node_export.py), drawn in tiles."""
+        from . import node_export
+        from .node_export_dialog import NodeExportDialog
+        ed = self.nodes
+        if not ed.eid or not ed.view.items_by_id:
+            self.statusBar().showMessage(tr("節點編輯器沒有打開的節點圖"), 4000)
+            return
+        name = (ed.tab_names.get(ed.tab_key) if ed.tab_key is not None else "") or tr("節點圖")
+        name = re.sub(r'[\\/:*?"<>|\n]+', "_", name).strip() or "nodes"
+        folder = (self.default_export_dir() or workspace.exports_dir(self.root)) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
+        try:
+            last = json.loads(self.settings().value("node_export_spec", "") or "{}")
+        except (TypeError, ValueError):
+            last = {}
+        dlg = NodeExportDialog(self, ed, os.path.join(folder, name), last)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        opts = dlg.options()
+        out = opts.pop("path")
+        if not out:
+            return
+        if os.path.exists(out) and QMessageBox.question(self, dlg.title, tr("「{name}」已經存在，要覆蓋嗎？").format(name=os.path.basename(out)),
+                                                        QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        self.settings().setValue("node_export_spec", json.dumps(dlg.remembered()))
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            done = node_export.export(ed, out, opts, title=name)
+        except Exception as exc:                          # (a full disk, a folder it may not write in...)
+            self.statusBar().showMessage(tr("匯出節點圖失敗：{exc}").format(exc=exc), 8000)
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        if done is None:
+            self.statusBar().showMessage(tr("節點編輯器沒有打開的節點圖"), 4000)
+            return
+        self.statusBar().showMessage(tr("已匯出節點圖：{out}").format(out=out), 8000)
+
     def export_still(self):
         """截取並匯出當下幀: the frame at the playhead (of the open level) as a picture file."""
         if not self.proj:

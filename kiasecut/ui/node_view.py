@@ -338,7 +338,7 @@ class GraphView(QGraphicsView):
             if on is not None:                           # (a node: its own menu; the empty canvas: the nodes to add)
                 self.editor.node_menu(on.nid, e.globalPosition().toPoint())
                 return
-            self.editor.add_menu(pos, e.globalPosition().toPoint())
+            self.editor.add_menu(pos, e.globalPosition().toPoint(), canvas=True)
             return
         super().mousePressEvent(e)
 

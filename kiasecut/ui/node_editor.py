@@ -119,6 +119,7 @@ class NodeEditor(QWidget):
     mediaChosen = Signal(str, str, str)                     # effect id, picture / video / compound / track node, file or id ("": browse)
     liveToggled = Signal(str, str, bool)                    # effect id, compound node, 讀取時間 on or off
     shapeEdited = Signal(str, str, object, object)          # effect id, shape node, shape id or None, colour or None
+    exportRequested = Signal()                              # 匯出節點圖… (the right-click menu of the empty canvas)
     stringEdited = Signal(str, str, str)                    # effect id, string node, its new words
     fontEdited = Signal(str, str, str)                      # effect id, font node, its new font file
     textEdited = Signal(str, str, object, object)           # effect id, text node, its words or None, its font file or None
@@ -217,6 +218,7 @@ class NodeEditor(QWidget):
         bar.addWidget(group)
         self.show_thumbs = False
         self.thumbs = {}                                    # {node id: {output: QImage}} of the last frame drawn
+        self.exporting = None                               # while 匯出節點圖 draws the graph: its options (node_export.py)
         thumb = QPushButton(tr("縮圖"))
         thumb.setCheckable(True)
         thumb.setToolTip(tr("每個節點下面顯示它輸出的圖（預覽目前這一格的結果）"))
@@ -1669,9 +1671,10 @@ class NodeEditor(QWidget):
                 self.eid, dict(n, **({"group": self.level} if self.level else {})), scene_pos.x(), scene_pos.y(), nid, sock))
         self.popup(menu, global_pos)
 
-    def add_menu(self, scene_pos, global_pos, link=None, feed=None):
+    def add_menu(self, scene_pos, global_pos, link=None, feed=None, canvas=False):
         """The menu of nodes to add at scene_pos; link (node id, output): a link let go in the empty - the new
-        node takes it; feed (node id, input): a link dragged out of that input - the new node's output goes into it."""
+        node takes it; feed (node id, input): a link dragged out of that input - the new node's output goes into it.
+        canvas: right-clicked on the empty canvas (匯出節點圖… at its end)."""
         if not self.eid:
             return
 
@@ -1746,8 +1749,13 @@ class NodeEditor(QWidget):
                     fill(sub, it[2], (path + " ▸ " if path else "") + tr(it[1], "node"), zh=(zh + " ▸ " if zh else "") + it[1])
                     if sub.isEmpty():                           # (nothing in it takes the link dropped)
                         sub.menuAction().setVisible(False)
+        def export_item():
+            if canvas:
+                groups.append(menu.addSeparator())
+                groups.append(menu.addAction(tr("匯出節點圖…"), self.exportRequested.emit))
         if ng.is_path_graph(self.graph):                  # (a 路徑效果: only the nodes that work on outlines)
             fill(menu, nodemenu.PATH_ROOT, "", True)
+            export_item()
             menu.search, menu.results = box.search, box.results
             menu.setActiveAction(box.box)
             QTimer.singleShot(0, box.search.setFocus)
@@ -1786,6 +1794,7 @@ class NodeEditor(QWidget):
                 entries.add(tr("我的效果"), name, node, also=("我的效果", name))
         menu.addSeparator()
         fill(menu, nodemenu.AFTER, "", True)
+        export_item()
         menu.search, menu.results = box.search, box.results       # (for the tests)
         menu.setActiveAction(box.box)
         QTimer.singleShot(0, box.search.setFocus)

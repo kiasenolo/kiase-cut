@@ -77,8 +77,9 @@ def sheet(rows, path):
 
 def main(argv):
     out = None
-    if argv[:1] == ["--sheet"]:
-        out, argv = argv[1], argv[2:]
+    if "--sheet" in argv[:-1]:                            # (anywhere: tools/make_wiki_demos.py puts --force first)
+        i = argv.index("--sheet")
+        out, argv = argv[i + 1], argv[:i] + argv[i + 2:]
     force = "--force" in argv
     refs = [a for a in argv if a != "--force"]
     if not (force or refs or out) and wikidemo.current():

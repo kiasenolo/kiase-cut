@@ -41,6 +41,7 @@ TEXTS = {
     "參數等化器 (EQ)": "Parametric EQ",
     "多模式濾波器": "Multi-mode filter",
     "頻譜分析器": "Spectrum analyzer",
+    "DC 偏移移除": "DC offset removal",
     "壓縮器": "Compressor",
     "限制器": "Limiter",
     "噪音閘": "Noise gate",

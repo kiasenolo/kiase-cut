@@ -89,6 +89,7 @@ EFFECTS = {
                "params": [C("mode", "模式", FILTER_MODES, 1), P("freq", "頻率", 20.0, 20000.0, 2000.0, "Hz", log=True),
                           P("res", "共振", 0.71, 32.0, 0.7071, log=True)]},
     "analyzer": {"title": "頻譜分析器", "visual": "spectrum", "params": []},
+    "dcblock": {"title": "DC 偏移移除", "params": [P("f", "截止頻率", 1.0, 40.0, 5.0, "Hz", log=True)]},
     "compressor": {"title": "壓縮器", "visual": "dynamics", "side": True, "params": [
         _pre(), P("thr", "閾值", -60.0, 0.0, -18.0, "dB"), P("ratio", "壓縮比", 1.0, 20.0, 4.0, ": 1"),
         _ms("at", "啟音", 0.1, 2000.0, 20.0), _ms("rt", "釋音", 1.0, 5000.0, 100.0),
@@ -148,7 +149,7 @@ EFFECTS = {
         P("in", "輸入增益", -24.0, 24.0, 0.0, "dB"), P("bits", "位元數", 1.0, 16.0, 8.0, "bit"),
         P("samples", "取樣降低", 1.0, 250.0, 1.0, "×", log=True), P("morph", "Morph", 0.0, 1.0, 0.5)]},
 }
-CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "analyzer"]),
+CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
               ("動態", ["compressor", "limiter", "gate", "expander", "clip"]),
               ("空間與聲道", ["reverb", "delay", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
@@ -203,6 +204,7 @@ def preset_chain(chain):
 
 KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "低通 high cut", "eq": "equalizer 等化 均衡",
             "filter": "濾波 lowpass highpass bandpass 帶通 帶阻", "analyzer": "spectrum 頻譜 meter",
+            "dcblock": "dc offset 直流 偏移 dc blocker",
             "compressor": "壓縮 dynamics 側鏈 sidechain ducking", "limiter": "限制器 限幅 loudness", "gate": "噪音閘 noise",
             "expander": "擴展 downward", "clip": "clipper 削波", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
@@ -266,7 +268,7 @@ def new_effect(kind, effect_id):
     return {"id": effect_id, "effect": kind, "params": {p["name"]: p["default"] for p in EFFECTS[kind]["params"]}}
 
 
-SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer",
+SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
          "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip",
          "reverb": "Reverb", "delay": "Delay", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",

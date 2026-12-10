@@ -1,4 +1,4 @@
-/* 增益, 高通, 低通. */
+/* 增益, 高通, 低通, DC 偏移移除. */
 #include "kcdsp.h"
 
 /* -- gain -------------------------------------------------------------------------------------- */
@@ -76,3 +76,47 @@ const kc_type kc_highpass_type = {"highpass", 2, filt_params, highpass_defaults,
                                   highpass_process, 0, filt_tail, 0, highpass_response};
 const kc_type kc_lowpass_type = {"lowpass", 2, filt_params, lowpass_defaults, sizeof(filt_state), 0, filt_reset,
                                  lowpass_process, 0, filt_tail, 0, lowpass_response};
+
+/* -- DC offset removal: a one-pole high pass, y = x - x1 + R * y1 ------------------------------- */
+typedef struct { double x1[2], y1[2], r; } dc_state;
+static const char *const dc_params[] = {"f"};
+static const double dc_defaults[] = {5.0};
+
+static double dc_r(const kc_fx *f) { return exp(-2.0 * KC_PI * kc_clamp(f->p[0], 0.5, 200.0) / f->sr); }
+
+static void dc_process(kc_fx *f, const float *in, const float *side, float *out, int n, int64_t pos) {
+    dc_state *s = f->state;
+    double to = dc_r(f);
+    (void)side; (void)pos;
+    if (f->fresh)
+        s->r = to;
+    double r = s->r, d = n > 0 ? (to - r) / n : 0.0;
+    for (int i = 0; i < n; i++) {
+        r += d;
+        for (int c = 0; c < 2; c++) {
+            double x = in[2 * i + c], y = x - s->x1[c] + r * s->y1[c];
+            s->x1[c] = x;
+            s->y1[c] = y;
+            out[2 * i + c] = (float)y;
+        }
+    }
+    for (int c = 0; c < 2; c++)
+        s->y1[c] = kc_flush(s->y1[c]);
+    s->r = to;
+}
+
+static void dc_reset(kc_fx *f) { memset(f->state, 0, sizeof(dc_state)); }
+
+/* what is left of an offset that stops falls 60 dB */
+static double dc_tail(const kc_fx *f) { return 6.9 / (2.0 * KC_PI * kc_clamp(f->p[0], 0.5, 200.0)); }
+
+static double dc_response(const kc_fx *f, int part, double hz) {
+    double r = dc_r(f), w = 2.0 * KC_PI * hz / f->sr;
+    (void)part;
+    /* |1 - e^-jw| / |1 - r e^-jw| */
+    double num = 2.0 - 2.0 * cos(w), den = 1.0 + r * r - 2.0 * r * cos(w);
+    return kc_lin_db(sqrt(num / (den + 1e-30)));
+}
+
+const kc_type kc_dcblock_type = {"dcblock", 1, dc_params, dc_defaults, sizeof(dc_state), 0, dc_reset, dc_process, 0,
+                                 dc_tail, 0, dc_response};

@@ -375,6 +375,9 @@ class NodeItem(QGraphicsItem):
     def out_colour(self, out=""):
         """The colour of the output `out`: Blender's socket types - a picture, a string, a font, or what a parameter holds."""
         t = self.node["type"]
+        zone = self._zone_colour(out=out)
+        if zone is not None:
+            return zone
         if t in ng.WORDS:
             return SOCKET_COLORS["string" if t == ng.STRING else "font"]
         if t in SOUND_NODES:
@@ -396,6 +399,28 @@ class NodeItem(QGraphicsItem):
         if ng.is_asset(self.node) or ng.is_text(self.node) or ng.is_vecop(self.node) or (t == ng.SOURCE and self.node.get("kind") == "image"):
             return SOCKET_COLORS["outline"]
         return SOCKET_COLORS["image"]
+
+    def _zone_colour(self, out=None, sock=None):
+        """The colour of output `out` / input `sock` of a 迴圈區域's end, which carries whatever is linked in: that of what really
+        comes there (the view's reader); a picture's - in a 路徑效果 an outline's - with nothing linked yet. None for any other
+        node or socket."""
+        node = self.node
+        if node["type"] != ng.FILTER or node.get("ref") not in (ng.LOOP_IN, ng.LOOP_OUT):
+            return None
+        if (sock is not None and sock != "src") or out in ("index", "total"):
+            return None
+        reader = getattr(self.editor.view, "reader", None)
+        got = None
+        if reader is not None and self.nid in reader.nodes:
+            if sock is not None:
+                up = reader.feed.get((self.nid, "src"))
+                got = reader.source(*up) if up else None
+            else:
+                got = reader.source(self.nid, out or "")
+        if got is None:
+            return SOCKET_COLORS["outline" if ng.is_path_graph(self.editor.graph) else "image"]
+        kind = got[1].kind
+        return SOCKET_COLORS["outline"] if kind == "outline" or got[1].outline and ng.is_path_graph(self.editor.graph) else type_color(kind)
 
     def _paint_lfo(self, p, box):
         """An LFO node's wave over two seconds from the clip's start (the playhead a line on it), as the LFO dialog draws it."""
@@ -426,6 +451,9 @@ class NodeItem(QGraphicsItem):
 
     def in_colour(self, sock):
         """The colour of input `sock`."""
+        zone = self._zone_colour(sock=sock)
+        if zone is not None:
+            return zone
         if self.node["type"] == ng.LFO:
             return SOCKET_COLORS["float"]
         if self.node["type"] in SOUND_NODES or (sock == ng.SOUND_SOCKET and ng.is_soundpic(self.node)):

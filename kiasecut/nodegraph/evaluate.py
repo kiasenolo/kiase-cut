@@ -399,6 +399,12 @@ def _evaluate_given(eng, graph, params, src_tex, w, h, alloc, free, *args, **kw)
 
 
 
+def _outline_zone(node):
+    """Whether node is the output of a 迴圈區域 left in the graph being drawn: one that outlines go round in (zones.unroll turns
+    the others into plain nodes). Its picture is the renderer's, drawn from its outlines."""
+    return node["type"] == FILTER and node.get("ref") == _zones.LOOP_OUT
+
+
 def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, fps=30.0, unit=1.0, picture=None, errors=None, viewer=False, tap=None,
               stamp=None, cache=None, scope=None, input_stamp=None, heard=None, sound=None, sources=None, start=0, _given=None):
     """Work out graph's output (params: the effect's e["params"]) for the w x h texture src_tex (the effect's input)
@@ -490,6 +496,10 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
             and nodes[l["from"]]["type"] != SOUND_SOURCE and not is_cpu_only(nodes[l["from"]])     # (the node and the output it gives; words, sounds and values worked out on the CPU are no picture,
             and not (nodes[l["from"]]["type"] == REROUTE and nodes[l["to"]]["type"] != REROUTE     # nor is an effect parameter a 繞線 hands on)
                      and vals.from_parameter((l["from"], "")))}
+    if zoned:                                                 # (a 迴圈區域 of outlines was not unrolled: its output is drawn from the
+        for n, node in nodes.items():                         # outlines the renderer works out, as a path node is - _outline_zone)
+            if _outline_zone(node):
+                feed.pop((n, "src"), None)
     view = viewed(graph) if viewer else None
     if view and (view[0] not in nodes or nodes[view[0]]["type"] in (PARAMS, FRAME, OUTPUT, VIEWER)):
         view = None
@@ -794,7 +804,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
                 made[(n, "")] = (empty(), None)
             else:
                 made[(n, "")] = made[f] if f in made else (src_tex, None)
-        elif kind == SOURCE:
+        elif kind == SOURCE or _outline_zone(node):
             def draw(pic, dest):
                 ptex, pmap, give = pic[:3]
                 try:
@@ -851,7 +861,7 @@ def _plan_fusion(nodes, feed, order, needed, miss, users, final, cached, fx_, ct
     one pass (fuse.py). A group is a pointwise node and the pointwise nodes before it whose picture only it reads."""
     def fusable(n):
         node = nodes[n]
-        if node["type"] != FILTER or node.get("mute") or n not in needed:
+        if node["type"] != FILTER or node.get("mute") or n not in needed or _outline_zone(node):
             return None
         d = fx_.for_node(node)
         if not fuse.can_fuse(d) or any((n, PARAM + p.name) in feed for p in d.params):
@@ -913,6 +923,10 @@ def _sign(n, node, feed, sigs, values, w, h, unit, time, prog, frame, stamp, inp
                     return
                 parts.append((part, mask, s))
         sigs[(n, "")] = _digest(*parts)
+    elif _outline_zone(node):
+        what = stamp(n) if stamp is not None else None
+        if what is not None:
+            sigs[(n, "")] = _digest("zone", what, w, h, unit)
     elif kind == FILTER:
         d = fx.for_node(node)
         names = [o for o, _ in outputs(node)]

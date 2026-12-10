@@ -1510,7 +1510,7 @@ class GLRenderer(render.Renderer):
 
         def picture(nid, paint=None, linked=()):
             src = sources.get(nid)
-            if src and src.get("kind") == nodegraph.VECTOR:
+            if self.draws_outlines(e, nid, src):
                 pic, placed = self.vector_source(e, nid, src, t, disp, ppu, fps)
                 tex, _straight = gl.picture(pic)
                 return tex, render.source_map(placed, t, disp, world, cur.w, cur.h), None
@@ -1533,7 +1533,7 @@ class GLRenderer(render.Renderer):
         def stamp(nid, paint=None, linked=()):
             """What picture(nid, ...) gives, as something that is the same while the picture is (None: not known)."""
             src = sources.get(nid)
-            if src and src.get("kind") == nodegraph.VECTOR:
+            if self.draws_outlines(e, nid, src):
                 pic, placed = self.vector_source(e, nid, src, t, disp, ppu, fps)
                 return pic.cacheKey(), render.source_map(placed, t, disp, world, cur.w, cur.h)
             if src and src.get("kind") in nodegraph.SOUND_PICTURES:

@@ -73,7 +73,7 @@ VECTOR = [SHAPES, node("文字", type=ng.SOURCE, kind="text"), node("SVG 圖片"
           menu("逐項（文字、多個形狀）", [node("逐項動起來（一個字一個字進來）", type=ng.SOURCE, kind="vector", op="stagger"),
                                            node("隨機分組（每一項各自隨機）", type=ng.SOURCE, kind="vector", op="random")]),
           menu("重複", [node("陣列", type=ng.SOURCE, kind="vector", op="array"),
-              node("迴圈區域（中間的節點做好幾輪）", type=ng.SOURCE, kind="vector", op="for_in"),
+              node("迴圈區域（中間的節點做好幾輪）", type=ng.FILTER, ref="builtin:nodes/loop_input"),   # (the same zone as the VFX nodes': it carries whatever is linked in)
               "nodes/index", "nodes/random_value",
               node("疊代（自己套自己，分形）", type=ng.SOURCE, kind="vector", op="iterate")])]
 

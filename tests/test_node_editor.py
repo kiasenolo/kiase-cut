@@ -1645,6 +1645,23 @@ class NodeEditorTests(unittest.TestCase):
         QTest.mouseRelease(v.viewport(), Qt.LeftButton, Qt.NoModifier, v.mapFromScene(target))
         self.assertEqual(got, [])
 
+    def test_a_loop_zones_sockets_take_the_colour_of_what_is_linked_in(self):
+        from kiasecut.ui.node_style import SOCKET_COLORS
+        made = {}
+
+        def build(e):
+            g = e["graph"]
+            made["a"], made["b"] = ng.add_zone(g, {"type": ng.FILTER, "ref": ng.LOOP_IN}, 0, 200)
+            made["s"] = ng.add_node(g, {"type": ng.STRING, "value": "x"}, -200, 200)
+        ed = self.make(build)
+        a, b = ed.view.items_by_id[made["a"]], ed.view.items_by_id[made["b"]]
+        self.assertEqual([a.in_colour("src"), a.out_colour("element"), b.out_colour("")], [SOCKET_COLORS["image"]] * 3)
+        ng.connect(ed.graph, made["s"], made["a"], "src")
+        ed.view.colour_links()
+        self.assertEqual([a.in_colour("src"), a.out_colour("element"), a.out_colour("prev"), b.in_colour("src"), b.out_colour("")],
+                         [SOCKET_COLORS["string"]] * 5)
+        self.assertEqual(a.out_colour("index"), SOCKET_COLORS["int"])
+
     def test_constant_has_no_picture_input_and_cannot_be_dropped_on_a_link(self):
         def build(e):
             ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/value"}, -60, 160)

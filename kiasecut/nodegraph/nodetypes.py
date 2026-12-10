@@ -358,8 +358,14 @@ def _filter_sockets(d):
     for o, label in (d.outputs or [("", d.out_label)]):
         single = one or (d.ref in ("builtin:nodes/loop_input", "builtin:nodes/index") and o in ("index", "total"))
         outs.append(Socket(o, label, K.of_param_type(d.socket_types.get(("out", o), "image")), SINGLE if single else FIELD))
+    if d.ref in ZONE_REFS:                                   # (a 迴圈區域 carries whatever is linked in - a picture, outlines, a number, words, a list)
+        ins = [Socket(s.name, s.label, ANY, s.shape, s.param) if s.name == "src" else s for s in ins]
+        outs = [s if s.name in ("index", "total") else Socket(s.name, s.label, ANY, s.shape) for s in outs]
     d._sockets = (ins, outs)
     return d._sockets
+
+
+ZONE_REFS = ("builtin:nodes/loop_input", "builtin:nodes/loop_output")
 
 
 @register(by_type(G.FILTER))

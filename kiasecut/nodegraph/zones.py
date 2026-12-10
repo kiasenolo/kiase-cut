@@ -182,6 +182,10 @@ def unroll(graph, params, t, bound, given=None, rounds=None):
     zoned = set()                                        # (隨機值 copies that took a zone's index as their ID already)
     for _ in range(64):
         pairs = [(a, b) for a, b in zone_pairs(graph) if graph["nodes"][a].get("type") == FILTER]
+        if pairs:                                        # (a zone of outlines stays as it is: the renderer runs it)
+            from . import validate
+            rd = validate.reader(graph)
+            pairs = [(a, b) for a, b in pairs if not carries_outlines(graph, b, rd)]
         if not pairs:
             break
         into = _into(graph)
@@ -347,6 +351,43 @@ def as_copy(params, copy, orig, its_rounds):
                 params.pop(k, None)
             else:
                 params[k] = v
+
+
+_cpu = threading.local()
+
+
+def cpu_rounds():
+    """{zone input: (round, rounds)} of the zones being worked out round by round on the CPU now (values.Values: a zone that carries
+    a number, words, a list), outermost first."""
+    return getattr(_cpu, "rounds", None) or {}
+
+
+def cpu_prev(zin):
+    """(whether zone input zin is past its first round now, what its output got the round before)."""
+    at = cpu_rounds().get(zin)
+    return (True, (getattr(_cpu, "prev", None) or {}).get(zin)) if at and at[0] > 0 else (False, None)
+
+
+@contextlib.contextmanager
+def cpu_round(zin, k, n, prev):
+    """While round k of n of the zone whose input is zin is worked out: prev is what its output got the round before."""
+    was = getattr(_cpu, "rounds", None), getattr(_cpu, "prev", None)
+    _cpu.rounds, _cpu.prev = {**(was[0] or {}), zin: (k, n)}, {**(was[1] or {}), zin: prev}
+    try:
+        yield
+    finally:
+        _cpu.rounds, _cpu.prev = was
+
+
+def carries_outlines(graph, zout, reader=None):
+    """Whether the zone whose output is zout hands on outlines (a path node's): such a zone is worked out by the renderer round by
+    round (render.run_for), not unrolled."""
+    from . import kinds, validate
+    link = next((l for l in graph["links"] if l["to"] == zout and l["socket"] == "src"), None)
+    if link is None:
+        return False
+    got = (reader or validate.reader(graph)).source(link["from"], link.get("out") or "")
+    return got is not None and got[1].kind == kinds.OUTLINE
 
 
 def add_zone(graph, node, x=0.0, y=0.0):

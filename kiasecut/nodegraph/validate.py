@@ -79,6 +79,9 @@ class _Reader:
         if node["type"] == G.GROUP:
             o = next((o for o in node.get("outputs") or [] if o["name"] == out), None)
             return self.source(o["from"], o.get("out") or "", seen) if o else None
+        up = self._zone_up(nid, out, node)                         # (a 迴圈區域's ends hand on what is linked in)
+        if up is not False:
+            return self.source(up[0], up[1], seen) if up else None
         if G.is_switch(node) and not out.startswith("sel_"):       # (a switch hands on one of its inputs: outlines when they all are;
             ins = [self.feed[(nid, s)] for s, _ in G.sockets(node) if not s.startswith(G.PARAM) and (nid, s) in self.feed]      # with none yet, anything)
             got = [g for g in (self.source(a, o, seen) for a, o in ins) if g is not None]
@@ -91,6 +94,17 @@ class _Reader:
         if sock is None:
             sock = outs[0] if outs and not G.gives_params(node, out) else None
         return (nid, sock) if sock is not None else None
+
+    def _zone_up(self, nid, out, node):
+        """What an end of a 迴圈區域 hands on at `out`: the link (from, output) it comes from - its 輸入 what is linked into the zone's
+        input, 上一次的輸出 and the zone's output what is linked into the zone's output - None with no such link; False for any
+        other output."""
+        if node["type"] != G.FILTER or node.get("ref") not in (Z.LOOP_IN, Z.LOOP_OUT) or out in ("index", "total"):
+            return False
+        end = nid
+        if node["ref"] == Z.LOOP_IN and out == "prev":
+            end = Z.partner(self.graph, nid)
+        return self.feed.get((end, "src")) if end is not None else None
 
     def sinks(self, nid, socket, seen=()):
         """[(node id, Socket)] the inputs that really take what goes into `socket` of node nid: a group's members behind its socket.
@@ -127,6 +141,9 @@ class _Reader:
             return [(o["from"], o.get("out") or "")] if o else False
         if G.gives_params(node, out) or t in G.WORDS or t in (G.SOUND_SOURCE, G.SOUND_LEVEL, G.LFO) or G.number_output(node, out):
             return True
+        up = self._zone_up(nid, out, node)
+        if up is not False:                                        # (上一次的輸出 is what the zone's own nodes make of it: it decides nothing itself)
+            return [up] if up and out != "prev" else True
         if t == G.FILTER and _value_node(node):
             return self.into.get(nid) or True
         return False

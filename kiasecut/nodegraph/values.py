@@ -92,7 +92,14 @@ class Values:
         """The link into `socket` of node nid: (from, output) or None."""
         if self._feed is None:
             self._feed = self._links()
-        return self._feed.get((nid, socket))
+        got = self._feed.get((nid, socket))
+        if got is not None and got[1] == "prev" and not Z.cpu_prev(got[0])[0] and self._is_zone_in(got[0]):
+            return None                      # (a 迴圈區域's 上一次的輸出 in its first round: nothing is linked in, the socket holds its own value)
+        return got
+
+    def _is_zone_in(self, nid):
+        node = self.node(nid)
+        return node is not None and node.get("type") == G.FILTER and node.get("ref") == Z.LOOP_IN
 
     def link_into(self, nid, sock):
         """The link that feeds socket `sock` (a nodetypes.Socket) of node nid: at its own name, or - a number input that stands for
@@ -464,7 +471,32 @@ class Values:
 
     # -- every node's value ------------------------------------------------------------------------------------------------------
     def _zoned(self):
-        return {**Z.active_rounds(), **getattr(self.host, "loop_at", {})}     # (the picture zones the copy being drawn is in, then the path zones)
+        return {**Z.active_rounds(), **getattr(self.host, "loop_at", {}), **Z.cpu_rounds()}     # (the picture zones the copy being drawn is in, the path zones, the zones of values)
+
+    def _zone(self, zout):
+        """What a 迴圈區域's output gives when what goes round in it is a value (a number, words, a list...): the nodes between
+        worked out again every round, each round reading the one before at the input's 上一次的輸出. (Pictures are unrolled by
+        the evaluator of pictures, outlines run by the renderer: neither comes here.)"""
+        zin = Z.partner(self.graph, zout)
+        if zin is None:
+            back = self.feed(zout, "src")
+            return self.out(*back) if back else None
+        try:
+            n = min(max(0, int(round(float(self.at(zin, "count", 5))))), Z.MAX_ROUNDS)
+        except (TypeError, ValueError):
+            n = 5
+        memo, self._memo = self._memo, None                        # (what a node gives changes from round to round)
+        got = None
+        try:
+            for k in range(n):
+                with Z.cpu_round(zin, k, n, got):
+                    back = self.feed(zout, "src")
+                    got = self.out(*back) if back else None
+                if got is None:                                    # (nothing known here: a picture, or nothing linked)
+                    break
+        finally:
+            self._memo = memo
+        return got
 
     def _out(self, nid, out):
         node = self.node(nid)
@@ -500,6 +532,13 @@ class Values:
         if ref == Z.LOOP_IN and out in ("index", "total"):
             at = self._zoned().get(nid)
             return K.INT, (int(at[0 if out == "index" else 1]) if at else 0)
+        if ref == Z.LOOP_IN:                                       # (輸入: what is linked in, every round; 上一次的輸出: the round before's)
+            if out == "prev":
+                return Z.cpu_prev(nid)[1]
+            back = self.feed(nid, "src")
+            return self.out(*back) if back else None
+        if ref == Z.LOOP_OUT:
+            return self._zone(nid)
         if ref == Z.INDEX:                                         # (索引: the innermost zone's, 0 outside one)
             zoned = self._zoned()
             if not zoned:                                          # (an unrolled copy of a picture zone holds its round itself)

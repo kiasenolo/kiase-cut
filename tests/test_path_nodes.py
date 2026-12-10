@@ -722,7 +722,7 @@ class MoreNodeTests(unittest.TestCase):
         self.assertEqual(at(960 + first.x(), 540 + first.y()).green(), 0)
         self.assertEqual(at(960, 540 + 200).alpha(), 0)                       # (nothing off the line)
 
-    def walk(self, turn_from=None):
+    def walk(self, turn_from=None, zone="for_in"):
         """line -> 5 points -> 迴圈區域 (次數 = 取點數量): every round 取第幾個點 (第幾次) -> 放實例到點上 (a square, turned by
         turn_from: "zone" the round, "index" a 索引 node, None not at all) and 相加 with 上一次的輸出."""
         p = proj()
@@ -733,20 +733,30 @@ class MoreNodeTests(unittest.TestCase):
         line, pts, many, pick, inst, both = vec("line"), vec("points"), vec("point_count"), vec("pick_point"), vec("instance"), vec("add")
         sq = add({"type": "source", "kind": "shape", "asset": {"key": "shape.rect", "colors": ("#ffffff", "#000000")}})
         eff["sources"][sq].update(cx=0.0, cy=0.0, w=0.01, h=0.01)
-        start = vec("for_in")
+        one = zone != "for_in"                                              # (the 迴圈區域 every kind of node shares, or an older project's path zone)
+        start = add({"type": ng.FILTER, "ref": ng.LOOP_IN}) if one else vec("for_in")
         end = eff["graph"]["nodes"][start]["pair"]
+        sock, given = ("src", "element") if one else ("v1", None)
         eff["params"][ng.param_key(pts, "count")] = 5
         eff["params"][ng.param_key(inst, "follow")] = False
-        link(line, pts, "v1"), link(pts, many, "v1"), link(pts, start, "v1"), link(many, start, ng.PARAM + "count")
-        link(start, pick, "v1"), link(start, pick, ng.PARAM + "index", "index")
+        link(line, pts, "v1"), link(pts, many, "v1"), link(pts, start, sock), link(many, start, ng.PARAM + "count")
+        link(start, pick, "v1", given), link(start, pick, ng.PARAM + "index", "index")
         link(pick, inst, "v1"), link(sq, inst, "v2")
-        link(start, both, "v1", "prev"), link(inst, both, "v2"), link(both, end, "v1")
+        link(start, both, "v1", "prev"), link(inst, both, "v2"), link(both, end, sock)
         if turn_from == "zone":
             link(start, inst, ng.PARAM + "rotate", "index")
         elif turn_from == "index":
             idx = add({"type": ng.FILTER, "ref": ng.INDEX})
             link(idx, inst, ng.PARAM + "rotate", "index")
         return eff, pts, inst, end, p
+
+    def test_the_zone_of_every_kind_walks_the_points_as_the_path_zone_does(self):
+        r = render.Renderer()
+        old, new = self.walk("zone"), self.walk("zone", zone="loop")
+        boxes = lambda w: [lay.path.boundingRect() for lay in r.vector_layers(w[0], w[0]["graph"], w[3], 0, (1920, 1080), 30)]
+        self.assertEqual(len(boxes(new)), 5)
+        self.assertEqual(boxes(new), boxes(old))
+        self.assertEqual(ng.validate.errors(new[0]["graph"]), [])
 
     def test_a_loop_walks_every_point_with_pick_point(self):
         eff, pts, inst, end, p = self.walk("zone")

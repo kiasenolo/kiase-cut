@@ -500,11 +500,12 @@ class Renderer:
         """迴圈區域's output nid: what the nodes between make, `count` rounds; every round the zone's input gives the outlines linked into
         it (輸入), what this output got the round before (上一次的輸出: nothing at first) and the round (第幾次). The last round's."""
         start = self.loop_start(graph, nid)
-        body = links.get("v1")
+        sock = "v1" if nodegraph.is_vecop(graph["nodes"].get(nid) or {}) else "src"      # (a 迴圈區域 of any kind takes it at 結果)
+        body = links.get(sock)
         if start is None or body is None:
             return self.vector_layers(e, graph, body, t, disp, fps, seen) if body else []
         count = max(0, min(1000, int(round(self.zone_count(e, graph, start, nid, t, disp, fps, 5)))))
-        first = self.vector_links(graph, start).get("v1")
+        first = self.vector_links(graph, start).get(sock)
         given = self.vector_layers(e, graph, first, t, disp, fps, ()) if first else []
         prev = []
         saved = self.loop_over, self.loop_index, self.loop_at, self.loop_prev
@@ -527,7 +528,7 @@ class Renderer:
         is a zone's input, a 迴圈次數, a 索引 or a 隨機值."""
         nodes = graph["nodes"]
         moving = [n for n, d in nodes.items() if nodegraph.is_vecop(d) and d.get("op") in self.STILL_SEEDS
-                  or d.get("type") == nodegraph.FILTER and d.get("ref") in (nodegraph.INDEX, nodegraph.RANDOM)]
+                  or d.get("type") == nodegraph.FILTER and d.get("ref") in (nodegraph.INDEX, nodegraph.RANDOM, nodegraph.LOOP_IN)]
         outof = {}
         for l in graph["links"]:
             outof.setdefault(l["from"], []).append(l["to"])
@@ -589,6 +590,13 @@ class Renderer:
             sock = self.switch_pick(e, graph, nid, node, t, disp, fps)
             back = self.vector_links(graph, nid).get(sock) if sock else None
             return self.vector_layers(e, graph, back, t, disp, fps, seen) if back else []
+        if node.get("type") == nodegraph.FILTER and node.get("ref") in (nodegraph.LOOP_IN, nodegraph.LOOP_OUT):
+            links = self.vector_links(graph, nid)                                          # (a 迴圈區域 that outlines go round in)
+            if node["ref"] == nodegraph.LOOP_OUT:
+                return self.run_for(e, graph, nid, links, t, disp, fps, seen)
+            if nid in self.loop_over:                                                      # (inside its zone: what it was given)
+                return list(self.loop_over[nid])
+            return self.vector_layers(e, graph, links["src"], t, disp, fps, seen) if "src" in links else []
         src = (e.get("sources") or {}).get(nid) or {}
         vals = self.values(e, graph, t, disp, fps)
         if nodegraph.is_vecop(node):
@@ -808,6 +816,15 @@ class Renderer:
             return self.vector_layers(e, graph, link, t, disp, fps)
         finally:
             self.path_in = saved
+
+    @staticmethod
+    def draws_outlines(e, nid, src):
+        """Whether node nid of node effect e is drawn from outlines (vector_source): a path node, or the output of a 迴圈區域 that
+        outlines go round in (the evaluator of pictures leaves it as it is: nodegraph.zones.unroll)."""
+        if src:
+            return src.get("kind") == nodegraph.VECTOR
+        node = e["graph"]["nodes"].get(nid) or nodegraph.flatten(e["graph"])["nodes"].get(nid)
+        return node is not None and node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.LOOP_OUT
 
     def vector_source(self, e, nid, src, t, disp, unit=1.0, fps=30.0):
         """(picture, the source to place it by) of a vector node of a node effect: its outlines drawn over the whole clip at `unit`
@@ -1654,7 +1671,7 @@ class Renderer:
 
             def picture(nid, paint=None, linked=()):
                 src = sources.get(nid)
-                if src and src.get("kind") == nodegraph.VECTOR:
+                if self.draws_outlines(e, nid, src):
                     pic, placed = self.vector_source(e, nid, src, t, disp, unit, fps)
                     return upload(image_to_array(pic)), source_map(placed, t, disp, wt, w, h), None
                 if src and src.get("kind") in nodegraph.SOUND_PICTURES:

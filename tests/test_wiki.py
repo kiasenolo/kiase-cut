@@ -116,6 +116,8 @@ class WikiTests(unittest.TestCase):
     def test_every_guide_has_one_level(self):
         data = wiki.wikidata
         for pid in data.GUIDES:
+            if pid in data.SECTIONS[data.REFERENCE][2]:
+                continue                        # (我想要… and 常見問題 are for looking up, at no level)
             with self.subTest(guide=pid):
                 self.assertEqual(sum(pid in data.SECTIONS[sec][2] for sec in data.LEVELS), 1)
                 self.assertIn(data.SECTIONS[data.LEVEL_OF[pid]][0], wiki.render(pid)[1])
@@ -131,14 +133,27 @@ class WikiTests(unittest.TestCase):
                     self.assertLess(order.index(first), order.index(pid))       # (no level sends you to a later one)
                     self.assertIn(wiki.quote(first, safe=":"), wiki.render(pid)[1])
 
+    def test_each_level_page_leads_to_the_next(self):
+        order = wiki.reading_order()
+        for here, there in zip(order, order[1:]):
+            with self.subTest(page=here):
+                self.assertTrue(wiki.render(here)[1].rstrip().endswith(
+                    wiki.next_line(here) if here != "format" else ")" + wiki.next_step(here)[2]))
+                self.assertEqual(wiki.next_step(here)[1], there)
+        self.assertEqual(wiki.next_step(order[-1])[1], wiki.wikidata.REFERENCE)
+        self.assertIsNone(wiki.next_step("guide:faq"))
+        for pid in order:                   # (written by hand nowhere: the line under the page says it)
+            if pid in wiki.wikidata.GUIDES:
+                self.assertNotRegex(wiki.wikidata.GUIDES[pid][1], r"<p>(下一篇|下一頁)：")
+
     def test_the_tree_is_the_levels_then_the_reference(self):
         data = wiki.wikidata
         top = [pid for pid, _, _ in wiki.tree()]
         self.assertEqual(top, ["home", *data.LEVELS, data.REFERENCE])
         reference = next(kids for pid, _, kids in wiki.tree() if pid == data.REFERENCE)
-        self.assertEqual([pid for pid, _, _ in reference], ["sec:edit", "sec:fx", "sec:nodes"])
+        self.assertEqual([pid for pid, _, _ in reference], ["guide:want", "guide:faq", "sec:edit", "sec:fx", "sec:nodes"])
         linked = {wiki.page_of(url) for url in re.findall(r'href="([^"]+)"', wiki.render("home")[1])}
-        for sec in data.LEVELS + ("sec:edit", "sec:fx", "sec:nodes"):
+        for sec in data.LEVELS + ("sec:edit", "sec:fx", "sec:nodes", "guide:want", "guide:faq"):
             self.assertIn(sec, linked)
 
     def test_the_screenshots_of_the_pages_are_drawn(self):

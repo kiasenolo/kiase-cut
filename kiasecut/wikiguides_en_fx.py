@@ -90,8 +90,7 @@ GUIDES_FX = {
 <li>Make a picture grow from scale 0 to 1 (its own size).</li>
 <li>Make the text fade out over its last second (Opacity % in the Look tab).</li>
 <li>Drag the second diamond on the timeline to the left and watch the animation get faster.</li>
-</ol>
-<p>Next: [[guide:transitions|Making transitions]].</p>"""),
+</ol>"""),
 
     "guide:driven": ("LFOs and global parameters", """<h1>LFOs and global parameters</h1>
 <h3>LFO</h3>
@@ -221,8 +220,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <li>In between: the nodes you wire in.</li>
 <li>The "<b>Output</b>" node: the graph's result, which is how the clip looks in the end.</li>
 </ul>
-<p>A new node effect only has Input wired straight to Output and changes nothing. Add nodes in between and the picture starts to change.</p>
-<p>Next page: [[guide:first|Your first node effect]].</p>"""),
+<p>A new node effect only has Input wired straight to Output and changes nothing. Add nodes in between and the picture starts to change.</p>"""),
 
     "guide:pathfx": ("Path effects: changing the outline", """<h1>Path effects: changing the outline</h1>
 <p>A <b>path effect</b> is a node effect that holds path nodes only: it changes the <b>outline</b> of the clip, not the pixels of its picture. Shape, pen path, text and SVG picture clips have one; pictures and videos have no outline, so they do not show it.</p>

@@ -84,7 +84,7 @@ GUIDES_MID = {
 <p align="center"><img src="shot:mid_text_adv"></p>
 <h3>Text variables</h3>
 <p>Variable on the Parameter tab adds a named value (a whole number, a number, a colour, a time, text); write <code>{name}</code> in the text to show it. Variables keyframe: numbers count up step by step, so "{score} points" counting from 0 to 100, or a countdown, is easy. A time has a format such as <code>mm:ss</code>, a number its decimal places.</p>
-<p>Text animators, which move every letter on its own (flying in by letter, waves), are in Advanced.</p>"""),
+<p>[[guide:text_anim|Text animators]], which move every letter on its own (flying in by letter, waves), are in Advanced.</p>"""),
 
     "guide:curves": ("Keyframe curves and the Keyframes panel", """<h1>Keyframe curves and the Keyframes panel</h1>
 <p>How does a value get from one keyframe to the next? At one steady speed (linear), or starting and stopping slowly (ease in and out)? This "how" decides whether an animation looks natural. There are three places to set it.</p>

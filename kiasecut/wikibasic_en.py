@@ -31,7 +31,7 @@ GUIDES_BASIC = {
 <li>Save it as My title.</li>
 <li>Add another text clip and give it the same look with Apply to the selected text.</li>
 </ol>
-<p>Next: [[guide:subtitles|Subtitles]]. More typesetting (letter and line spacing, text boxes) comes in Intermediate.</p>"""),
+<p>More typesetting (letter and line spacing, text boxes) comes in Intermediate, in [[guide:text_layout|Typesetting text]].</p>"""),
 
     "guide:transitions": ("Making transitions", """<h1>Making transitions</h1>
 <p>A <b>transition</b> is how one clip turns into the next: a slow cross-fade, a push, a flash. KiaseCut has <b>no</b> list of transitions to drop between two clips yet; you make them yourself with keyframes and effects. It is not hard, and any look you want can be made.</p>
@@ -69,8 +69,7 @@ GUIDES_BASIC = {
 <li>Make a 1 second cross-fade between two pictures.</li>
 <li>Push a third picture in from the right.</li>
 <li>Fade the end of the video out to black over 2 seconds.</li>
-</ol>
-<p>Next: [[guide:speed|Speed]].</p>"""),
+</ol>"""),
 
     "guide:speed": ("Speed", """<h1>Speed</h1>
 <p>Fast forward, slow motion, holding one frame: select a video (or sound, or compound) clip and pick the <b>Time</b> tab at the top of the Properties panel.</p>
@@ -102,8 +101,7 @@ GUIDES_BASIC = {
 <li>Make a video exactly 5 seconds long with Length.</li>
 <li>Make a speed curve that is slow in the middle.</li>
 <li>Hold the last frame of a video for 2 seconds (split + freeze frame).</li>
-</ol>
-<p>Next: [[guide:sound_basic|Sound: detach, normalize, noise reduction]].</p>"""),
+</ol>"""),
 
     "guide:subtitles": ("Subtitles", """<h1>Subtitles</h1>
 <p>In KiaseCut, subtitles are <b>a row of text clips on one track</b>, one per line. The Subtitles panel changes the words of all of them at once.</p>
@@ -131,8 +129,7 @@ GUIDES_BASIC = {
 <ol>
 <li>Make one subtitle and Shift+D two more.</li>
 <li>In the Subtitles panel change all three to your own lines and press Ctrl+Enter.</li>
-</ol>
-<p>Next: [[guide:compound|Compounds and groups]].</p>"""),
+</ol>"""),
 
     "guide:smooth": ("A choppy preview: proxies and preview quality", """<h1>A choppy preview: proxies and preview quality</h1>
 <p>With big footage (4K, very long videos) or many effects, the preview may stutter. These settings only make the <b>preview</b> smoother; <b>the export looks the same</b>.</p>
@@ -161,8 +158,7 @@ GUIDES_BASIC = {
 <ol>
 <li>Set the preview quality to 1/2× and play the same part again: is it smoother?</li>
 <li>Play a part with effects twice and watch the green line under the ruler.</li>
-</ol>
-<p>This is the end of Basics. Next: [[sec:mid|Intermediate]].</p>"""),
+</ol>"""),
 
     "guide:sound_basic": ("Sound: detach, normalize, noise reduction", """<h1>Sound: detach, normalize, noise reduction</h1>
 <p>The three things you do with sound most often: take a video's sound out, make every clip equally loud, and remove a hiss in the background. All of it works on the Edit page.</p>
@@ -195,6 +191,5 @@ GUIDES_BASIC = {
 <li>Detach a video's sound, then shorten the video and keep the sound.</li>
 <li>Normalize two recordings of different loudness to −16 LUFS and listen: are they equally loud now?</li>
 <li>Put noise reduction on a recording with a hiss and compare it on and off (the switch beside the effect).</li>
-</ol>
-<p>Next: [[guide:smooth|A choppy preview: proxies and preview quality]].</p>"""),
+</ol>"""),
 }

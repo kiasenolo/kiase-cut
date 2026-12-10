@@ -132,6 +132,7 @@ SPECIAL = {
 }
 HOME = """<h1>離線維基</h1>
 <p><b>第一次用 KiaseCut、或從來沒剪過片：從 <a href="wiki:sec%3Astart">入門</a> 開始。</b></p>
+<p>知道想做什麼、不知道功能叫什麼：<a href="wiki:guide%3Awant">我想要…</a>。出問題了：<a href="wiki:guide%3Afaq">常見問題</a>。</p>
 <h3>照程度學</h3>
 <p>四個程度由淺到深，每一篇最上面寫著它的程度和「先看」哪幾篇。</p>
 <ul>
@@ -145,6 +146,7 @@ HOME = """<h1>離線維基</h1>
 節點和效果的頁面是從程式自己的資料產生的，和你現在用的版本一致。</p>"""
 HOME_EN = """<h1>Offline Wiki</h1>
 <p><b>New to KiaseCut, or never edited a video before? Start with <a href="wiki:sec%3Astart">Getting started</a>.</b></p>
+<p>Know what you want to do but not what it is called: <a href="wiki:guide%3Awant">I want to…</a>. Something went wrong: <a href="wiki:guide%3Afaq">Common problems</a>.</p>
 <h3>Learn by level</h3>
 <p>Four levels from easy to deep; the top of every page says its level and which pages to read first.</p>
 <ul>
@@ -523,11 +525,42 @@ def level_line(pid):
     return f"<p>{text}</p>"
 
 
+def reading_order():
+    """Every page of the four levels, in the order they are meant to be read."""
+    return [pid for sec in wikidata.LEVELS for pid in wikidata.SECTIONS[sec][2]]
+
+
+def next_step(pid):
+    """(text before, page, text after) of the line at the foot of a level's page: the next page to read; None at the very
+    end; ('', None, ...) on pages not in a level."""
+    order = reading_order()
+    if pid not in order:
+        return None
+    at = order.index(pid)
+    if at + 1 == len(order):
+        return tr("四個程度到這裡全部結束。之後要找什麼，用搜尋或看", "wiki"), "sec:ref", tr("。", "wiki")
+    nxt = order[at + 1]
+    if wikidata.LEVEL_OF[nxt] == wikidata.LEVEL_OF[pid]:
+        return tr("下一篇：", "wiki"), nxt, tr("。", "wiki")
+    level, then = page_title(wikidata.LEVEL_OF[pid]), page_title(wikidata.LEVEL_OF[nxt])
+    return (tr("{level}到這裡結束。下一篇：", "wiki").format(level=level), nxt,
+            tr("（{level}的第一篇）。", "wiki").format(level=then))
+
+
+def next_line(pid):
+    """The 下一篇 line under a level's page, as HTML ('' for a page outside the levels)."""
+    step = next_step(pid)
+    if step is None:
+        return ""
+    before, page, after = step
+    return f"<p>{esc(before)}{link(page, page_title(page))}{esc(after)}</p>"
+
+
 def guide_page(pid):
     body = expand(words_of().GUIDES[pid][1])
     line = level_line(pid)
     at = body.find("</h1>")
-    return body[:at + 5] + line + body[at + 5:] if at >= 0 else line + body
+    return (body[:at + 5] + line + body[at + 5:] if at >= 0 else line + body) + next_line(pid)
 
 
 def section_page(sec):
@@ -627,7 +660,9 @@ def render(page):
     data = words_of()
     home = HOME_EN if language() == "en" else HOME
     if page == "format":
-        return "markdown", format_page()
+        step = next_step(page)
+        foot = f"\n\n{step[0]}[{page_title(step[1])}]({SCHEME}{quote(step[1], safe=':')}){step[2]}\n" if step else ""
+        return "markdown", format_page() + foot
     if page == "home" or not page:
         return "html", home
     if page in data.SECTIONS:
@@ -635,11 +670,11 @@ def render(page):
     if page in data.GUIDES:
         return "html", guide_page(page)
     if page == "types":
-        return "html", types_page()
+        return "html", types_page() + next_line(page)
     if page == "keys":
         return "html", keys_page()
     if page == "rules":
-        return "html", expand(data.RULES)
+        return "html", expand(data.RULES) + next_line(page)
     if page == "nodes":
         intro = tr("每個節點的用法、接法、插槽和參數，照 Blender 5.2 合成器 Add 選單的順序。")
         return "html", f"<h1>{esc(tr('節點目錄'))}</h1><p>{esc(intro)}</p>" + "".join(

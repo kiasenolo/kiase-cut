@@ -55,8 +55,7 @@ GUIDES_EDIT = {
 <li>Drag the Effects panel out to float, then put it back.</li>
 <li>With the pointer over the preview press Ctrl+Space, then press it again.</li>
 <li>Arrange the panels the way you like and save it as a new layout.</li>
-</ol>
-<p>Next: [[guide:controls|Controls at a glance: mouse and shortcuts]].</p>"""),
+</ol>"""),
 
     "guide:controls": ("Controls at a glance: mouse and shortcuts", """<h1>Controls at a glance: mouse and shortcuts</h1>
 <p>Most of KiaseCut's habits are Blender's: <b>the left button does things, the middle button moves the view, the right button opens menus, and the wheel zooms or scrolls</b>; Ctrl, Shift and Alt change what these mean. Remember these and they work in almost every view.</p>
@@ -110,11 +109,10 @@ GUIDES_EDIT = {
 </table>
 <h3>Common shortcuts</h3>
 <p>Each command in the menus shows its key; all of them are listed in [[keys|All shortcuts]]. When and why to use a key is told on the page that uses it; the editing keys are in [[guide:editing|Timeline basics]]. Every key can be changed: see [[guide:settings|Settings]].</p>
-<p>Space (play / pause), Ctrl+S, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z), F (fullscreen preview) and F1 work everywhere in the program, including floating panels and the fullscreen preview. Only when the text being typed in a field has an undo of its own does Ctrl+Z go to that field first.</p>
-<p>Next page: [[guide:project|Projects and media]].</p>"""),
+<p>Space (play / pause), Ctrl+S, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z), F (fullscreen preview) and F1 work everywhere in the program, including floating panels and the fullscreen preview. Only when the text being typed in a field has an undo of its own does Ctrl+Z go to that field first.</p>"""),
 
     "guide:settings": ("Settings", """<h1>Settings</h1>
-<p>File ▸ Settings… (Ctrl+,) fits KiaseCut to your own habits. This page covers the four things most often changed: shortcuts, theme, graphics card and glide.</p>
+<p>File ▸ Settings… (Ctrl+,) fits KiaseCut to your own habits. This page goes through the settings most often changed, tab by tab, then shortcuts, theme, graphics card and glide.</p>
 <h3>General</h3>
 <ul>
 <li><b>Language</b>: Chinese or English, after a restart.</li>
@@ -205,7 +203,7 @@ GUIDES_EDIT = {
 <li>Right-drag on the timeline to select a stretch of time: playback starts there and loops inside it, and you can export just that stretch. Alt+X clears it; with no clips selected, Ctrl+D clears it too.</li>
 <li>M puts a marker at the playhead; click it to jump there, drag to move it, double-click to rename it.</li>
 <li>"Precision" sets how many steps a second has while editing (the playhead, ← → and keyframes follow it); by default it follows the project's frame rate. When it is finer than the project, the playhead and keyframes can sit between two frames, while clips still start and end on the project's frames.</li>
-<li>With the time base set to BPM, the ruler shows bars and beats, and dragging and the playhead snap to the beat lines (like FL's grid), more finely the further you zoom in; hold Ctrl to stop snapping for now.</li>
+<li>With the time base set to BPM (see [[guide:beats|Beat alignment]]), the ruler shows bars and beats, and dragging and the playhead snap to the beat lines (like FL's grid), more finely the further you zoom in; hold Ctrl to stop snapping for now.</li>
 </ul>"""),
 
     "guide:project": ("Projects and media", """<h1>Projects and media</h1>
@@ -348,7 +346,7 @@ With two or more selected, "Space evenly" makes the gaps between neighboring cli
 <p>Select a shape or path, Ctrl+click the clips to cut, and use Edit ▸ Use path / shape as mask (or right-click). Those clips are masked by it, and the path itself becomes "mask only": it is not drawn, is dimmed on the timeline and marked "Mask only", while other clips on its track show as usual. To make it appear again, right-click it on the timeline or preview ▸ Show this clip.</p>
 <h3>Path animation</h3>
 <ul>
-<li><b>Moving a clip along a path</b>: select the clip, then Properties ▸ Transform ▸ Follow path, and pick a shape or path clip. "Path progress", 0–100%, goes from the start of the path to its end; keyframe it with ◆ or drive it with a curve or LFO. Position X / Y become offsets from the path. When the path clip moves or rotates, the clips following it go with it. A following clip cannot be dragged directly in the preview. "Distance from path" makes the clip travel beside the path (positive is above a path running to the right); "↻ Turn with path" turns it the way it is going; "Loop" brings progress past 100% or under 0% round from the other end; "Reverse" goes backwards. In a 3D scene, when the path clip has a Z position or an X / Y turn, its followers go along it in space (their depth too). A camera object following a path stands on it, and with ↻ Follow rotation on it looks the way it goes; a camera's Look at keeps it looking at one object (as Blender's Track To), before the way it goes.</li>
+<li><b>Moving a clip along a path</b>: select the clip, then Properties ▸ Transform ▸ Follow path, and pick a shape or path clip. "Path progress", 0–100%, goes from the start of the path to its end; keyframe it with ◆ or drive it with a curve or [[guide:driven|LFO]]. Position X / Y become offsets from the path. When the path clip moves or rotates, the clips following it go with it. A following clip cannot be dragged directly in the preview. "Distance from path" makes the clip travel beside the path (positive is above a path running to the right); "↻ Turn with path" turns it the way it is going; "Loop" brings progress past 100% or under 0% round from the other end; "Reverse" goes backwards. In a 3D scene, when the path clip has a Z position or an X / Y turn, its followers go along it in space (their depth too). A camera object following a path stands on it, and with ↻ Follow rotation on it looks the way it goes; a camera's Look at keeps it looking at one object (as Blender's Track To), before the way it goes.</li>
 <li><b>Laying text along a path</b>: select a text clip and pick a path under "Text on path" in Properties; each character sits on the path and turns to its direction. Keyframe "Text start" to slide the text; left, center or right alignment decides which end of the text the start refers to. Position X / Y become offsets from the center of the path.
 <ul>
 <li><b>Letter shape</b>: Turn with path, Stay upright, Bend (the letter shapes bend with the path), Skew (the baseline slopes with the path while upright strokes stay upright), Radial (feet to the path's center). "Letter angle" turns each letter further (not used by Bend).</li>
@@ -426,7 +424,7 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <li><b>De-esser</b>: turns sharp "s" and "ts" sounds down only while they sound. It listens to the level around the "Frequency" (the lower the "Q", the wider), turns down as far as it goes over the "Threshold", at most the "Max reduction". In "Split band" mode only that band is turned down, in "Wideband" the whole sound. Tick "Listen to the detected band" to hear what it hears, to find the frequency (usually 4–9 kHz).</li>
 <li><b>Transient shaper</b>: changes how loud the start and the tail of each sound are. It does not depend on how loud the sound is, so there is no threshold. Turn "Attack" up for more punch from drums and plucked strings, down to soften them; turn "Sustain" up to bring out the ring and room, down for a drier, tighter sound.</li>
 <li><b>Ping-pong delay</b>: the echoes bounce between left and right. At 100 % "Bounce" the first echo is on the left, the second on the right and so on; at 0 % they are all in the middle. "Darker echoes" is a low-pass each bounce goes through: the lower it is, the duller the later echoes.</li>
-<li><b>Dynamic EQ</b>: one bell EQ band that only acts when that band gets too loud. It listens to the level around the "Frequency"; over the "Threshold" it changes the gain as a compressor of that "Ratio" would, up to the "Range": negative cuts (for example a resonance, only while it rings), positive boosts. The curve shows the most it will do. It takes a side-chain too: for example cut the music's mids only while someone speaks.</li>
+<li><b>Dynamic EQ</b>: one bell EQ band that only acts when that band gets too loud. It listens to the level around the "Frequency"; over the "Threshold" it changes the gain as a compressor of that "Ratio" would, up to the "Range": negative cuts (for example a resonance, only while it rings), positive boosts. The curve shows the most it will do. It takes a [[guide:sound_routing|side-chain]] too: for example cut the music's mids only while someone speaks.</li>
 <li><b>Multiband compressor</b>: splits the sound at two "Crossover" points into low, mid and high bands, compresses each on its own and adds them back, for example to hold down a boomy low end without touching the voice. Each band has its own threshold, ratio and make-up gain; "solo" lets you hear only that band (several can be soloed at once), "bypass" lets it through as it is. With all three bypassed the sound comes out exactly as loud as it went in.</li>
 <li><b>Pitch shift</b>: raises or lowers the pitch by "Semitones" (up to 24 either way), "Fine tune" going on in hundredths of a semitone, without changing the speed. The sound comes out about 0.025 s late, which the engine lines up by itself. It is simple and has little delay, but it is not studio grade: shifted sound gets a little rough, and some frequencies come out quieter (by up to about 3 dB).</li>
 <li><b>Noise reduction</b>: finds the noise that is always there (hiss, air conditioning, hum) by itself and turns it down by up to "Reduction". No need to record a piece of noise first: at each frequency it takes the quietest of about the last 1.5 s as the noise, so it is still looking for the first second or two. The higher the "Sensitivity", the more it takes away (too high and voices get thin); the higher the "Smoothing", the less what is left of the noise twinkles. Note: a sound held quite unchanged for longer than 1.5 s (a long note, a drone) is taken for noise too. The sound comes out about 0.04 s late, which the engine lines up by itself.</li>
@@ -438,7 +436,7 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <h3>Making values move</h3>
 <ul>
 <li>The ◇ beside a parameter adds a keyframe at the playhead. For a clip's effects, the curve can also be seen and edited in "Keyframe curves" on the Edit page. Keyframes on tracks, buses and the Master use the timeline's time.</li>
-<li>Right-click a parameter (on a node too) to <b>bind it to a global parameter</b> (through a mapping) or write a custom expression; bound fields have a frame around them.</li>
+<li>Right-click a parameter (on a node too) to <b>bind it to a global parameter</b> (through a mapping) or write a custom [[guide:expr|expression]]; bound fields have a frame around them.</li>
 </ul>"""),
 
     "guide:sound_routing": ("Routing, side-chains and sound nodes", """<h1>Routing, side-chains and sound nodes</h1>

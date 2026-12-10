@@ -25,7 +25,7 @@ GUIDES_START = {
 <li>Take a video from a phone and guess its frame rate and resolution (the camera's settings usually show them, for example "1080p 30fps").</li>
 <li>Think of a short video you want to make: which media, what to cut out, what text and music to add. The next pages follow it step by step.</li>
 </ol>
-<p>Next: [[guide:start_screen|The screen]]. Words you do not know are in the [[guide:words|Glossary]].</p>"""),
+<p>Words you do not know are in the [[guide:words|Glossary]].</p>"""),
 
     "guide:start_screen": ("The screen", """<h1>The screen</h1>
 <p>KiaseCut's window is made of several parts called <b>panels</b>. At first you only need the five below; the others come when they are needed.</p>
@@ -49,8 +49,7 @@ GUIDES_START = {
 <li>Move the mouse over each panel and find the five places above.</li>
 <li>Close the "Properties" panel and open it again from the "Window" menu.</li>
 <li>Press F1 to open the help and search for "playhead".</li>
-</ol>
-<p>Next: [[guide:start_project|Your first project]].</p>"""),
+</ol>"""),
 
     "guide:start_project": ("Your first project", """<h1>Your first project</h1>
 <p>Each video is a <b>project</b> in KiaseCut: it remembers which media you used, how they are arranged and what you added. On this page you make one and save it.</p>
@@ -82,8 +81,7 @@ GUIDES_START = {
 <li>Make a 1920 × 1080, 30 fps project and save it as "My first video".</li>
 <li>Look inside it with "File ▸ Open project folder".</li>
 <li>Close KiaseCut, open it again and open the project from the Project manager.</li>
-</ol>
-<p>Next: [[guide:start_media|Bringing in media]].</p>"""),
+</ol>"""),
 
     "guide:start_media": ("Bringing in media", """<h1>Bringing in media</h1>
 <p>To edit, first bring videos, photos and music into the project, then arrange them on the timeline.</p>
@@ -116,8 +114,7 @@ GUIDES_START = {
 <li>Import a video and a photo.</li>
 <li>Drag the video to the start of the timeline and put the photo after it.</li>
 <li>Drag a shape from "Basic objects" onto the track above the video and see it cover the video in the preview.</li>
-</ol>
-<p>Next: [[guide:start_cut|Cutting: split, delete, ripple trim]].</p>"""),
+</ol>"""),
 
     "guide:start_cut": ("Cutting: split, delete, ripple trim", """<h1>Cutting: split, delete, ripple trim</h1>
 <p>This is the heart of editing: taking out what you do not want. First how to look and move around, then three ways to cut.</p>
@@ -175,8 +172,7 @@ GUIDES_START = {
 <li>Put a video on the timeline, cut it in the middle with Ctrl+B, delete the second half and look at the gap. Undo with Ctrl+Z.</li>
 <li>With Ctrl+B and Q, cut two seconds out of the middle of the video and check that the rest joins up with no gap.</li>
 <li>Cut the second clip to half its length, once with Shift+W and once with W, and compare whether the clips after it moved.</li>
-</ol>
-<p>Next: [[guide:start_text|Adding text]].</p>"""),
+</ol>"""),
 
     "guide:start_text": ("Adding text", """<h1>Adding text</h1>
 <p>Titles, captions, title cards: text on the picture is a clip on the timeline too, which you lengthen, shorten and move like any other.</p>
@@ -208,8 +204,7 @@ GUIDES_START = {
 <li>Add a title at the start of your video, in a font and colour you like, a third of the way down the picture.</li>
 <li>Make the title clip 5 seconds long.</li>
 <li>Add "Thanks for watching" at the very end.</li>
-</ol>
-<p>Next: [[guide:start_music|Music and volume]].</p>"""),
+</ol>"""),
 
     "guide:start_music": ("Music and volume", """<h1>Music and volume</h1>
 <p>Music and recordings go on sound tracks. On this page you add some music, set how loud it is, and let it come in and go out slowly.</p>
@@ -242,8 +237,7 @@ GUIDES_START = {
 <li>Put in some music and cut it to the length of the video.</li>
 <li>Set the music to 30 %.</li>
 <li>Make a 1-second fade-in and a 3-second fade-out.</li>
-</ol>
-<p>Next: [[guide:start_export|Exporting a video]].</p>"""),
+</ol>"""),
 
     "guide:start_export": ("Exporting a video", """<h1>Exporting a video</h1>
 <p>Done editing: to make a video file you can share or upload, you <b>export</b>. Exporting does not change the project; you can edit more and export again later.</p>
@@ -273,8 +267,7 @@ GUIDES_START = {
 <ol>
 <li>Export your video with the default settings, find it in Exports and open it in a player.</li>
 <li>Export it once more at 0.5× and compare the two files' sizes.</li>
-</ol>
-<p>Next: [[guide:start_trouble|When something goes wrong]]. On a tablet, read [[guide:start_android|The Android version]] first.</p>"""),
+</ol>"""),
 
     "guide:start_android": ("The Android version", """<h1>The Android version</h1>
 <p>KiaseCut also comes for Android, for a tablet or a phone. It is the same program with the same screen as on a computer, used with your fingers.</p>
@@ -314,8 +307,7 @@ GUIDES_START = {
 <li>Install it, turn on the permission and make a project.</li>
 <li>Import a video from DCIM; hold it still, then drag it onto the timeline.</li>
 <li>Spread two fingers on the timeline to zoom in, then cut the video with "Edit ▸ Split".</li>
-</ol>
-<p>Next: [[guide:start_trouble|When something goes wrong]].</p>"""),
+</ol>"""),
 
     "guide:start_trouble": ("When something goes wrong", """<h1>When something goes wrong</h1>
 <p>The things that most often happen while editing, and what to do.</p>
@@ -348,7 +340,7 @@ GUIDES_START = {
 <li>Import a picture, put it on the timeline and save; close KiaseCut and rename that picture in its folder (if it is not in the project folder).</li>
 <li>Open the project again and link it back with "Locate…".</li>
 </ol>
-<p>That is all of Getting started. Words you do not know are in the [[guide:words|Glossary]]; to edit faster and better, go on to [[sec:basic|Basics]].</p>"""),
+<p>That is all the lessons of Getting started. The Glossary after it is there to come back to any time.</p>"""),
 
     "guide:words": ("Glossary", """<h1>Glossary</h1>
 <p>Words this help uses a lot, in the order "editing, then the picture, then effects".</p>
@@ -376,6 +368,10 @@ GUIDES_START = {
 <tr><td>Effect</td><td>Something done to a clip: colour grading, blur, distortion…</td></tr>
 <tr><td>Transition</td><td>How one clip changes into the next, for example by blending slowly.</td></tr>
 <tr><td>Compound clip</td><td>Several clips wrapped into one clip, which can be used again in several places.</td></tr>
+<tr><td>Group</td><td>A few clips tied together to move and take effects together, while staying on the timeline they are on (see [[guide:compound|Compounds and groups]]).</td></tr>
+<tr><td>Mask</td><td>A shape that decides which parts of a clip are seen and which are cut away (see [[guide:masks|Masks]]).</td></tr>
+<tr><td>Proxy</td><td>A small copy of a piece of media, only to make the preview smoother; exporting still uses the original (see [[guide:smooth|A choppy preview]]).</td></tr>
+<tr><td>Node</td><td>A box in the node editor that does one thing; wire several together to make an effect of your own (see [[guide:nodes|What are nodes]]).</td></tr>
 <tr><td>Layout</td><td>How the panels are arranged.</td></tr>
 </table>
 <p>Read in order from [[guide:start_what|What editing is]] and you meet these words one at a time.</p>"""),

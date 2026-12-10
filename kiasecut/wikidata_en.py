@@ -6,6 +6,7 @@ from .wikistart_en import GUIDES_START
 from .wikibasic_en import GUIDES_BASIC
 from .wikimid_en import GUIDES_MID
 from .wikiadv_en import GUIDES_ADV
+from .wikiref_en import GUIDES_REF
 
 RULES = """<h1>Wiring rules</h1>
 <p>Nodes are joined by wires: drag from one node's <b>output</b> to another node's <b>input</b>.</p>
@@ -311,7 +312,7 @@ USAGE = {
         ["List → ＊ → Item of List"]),
 }
 
-GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES_ADV, **GUIDES_EDIT, **GUIDES_FX}
+GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES_ADV, **GUIDES_REF, **GUIDES_EDIT, **GUIDES_FX}
 
 SECTIONS = {
     "sec:start": ("Getting started", "Never edited a video before? No problem: what editing is, what is on the screen, and your first video step by step.",
@@ -330,7 +331,7 @@ SECTIONS = {
                  "rules", "guide:nodes_data", "guide:loop_zone", "guide:pathfx", "guide:sound_routing", "guide:sound_nodes",
                  "guide:objects3d", "format", "guide:blender"]),
     "sec:ref": ("Reference", "The complete reference by subject: look here when you know what you are after.",
-                ["sec:edit", "sec:fx", "sec:nodes"]),
+                ["guide:want", "guide:faq", "sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("Editing", "Arrange media on the timeline, place it in the preview and cut it the way you want. You need nothing about effects or nodes for this section.",
                  ["guide:controls", "keys", "guide:settings", "guide:project", "guide:library", "guide:import", "guide:editing",
                   "guide:preview", "guide:smooth", "guide:text_style", "guide:text_layout", "guide:subtitles", "guide:transitions",

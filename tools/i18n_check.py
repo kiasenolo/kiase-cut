@@ -139,7 +139,7 @@ def sound_and_asset_texts():
         for p in soundnumbers.SPECS.get(kind, []):
             texts += [p["label"], *p.get("choices", ())]
         texts += soundnumbers.OUTPUTS.get(kind, ())
-    for node in [{"type": kind} for kind in ("in", "out", "merge", "level")] + [{"type": "fx", "effect": "compressor"}]:
+    for node in [{"type": kind} for kind in ("in", "out", "merge", "ms_merge", "level")] + [{"type": "fx", "effect": "compressor"}]:
         texts += [label for label, _kind in soundnodes.inputs(node)]
     for kind in soundnodes.TITLES:                                          # (every node's outputs)
         if kind not in ("params", "frame") and kind not in soundnumbers.TYPES:

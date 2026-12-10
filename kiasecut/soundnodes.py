@@ -8,6 +8,8 @@ A node is {"type", "x", "y", optional "w", "mute"} and by type:
                     out of its fader - to take apart what a bus is sent, or as a side-chain
     split, merge    分離聲道 / 合併聲道: stereo into L and R and back; a lone side goes down
                     both channels
+    ms_split,       M/S 分離 / 合併: stereo into its middle M = (L + R) / 2 and side S = (L - R) / 2 (each
+    ms_merge        the same in both channels) and back, L = M + S, R = M - S
     mix             混音: "inputs" sounds added, each with its volume (params g1, g2... dB)
     crossover       分頻器: stereo into a low, a mid and a high band (params x1, x2: where it cuts),
                     Linkwitz-Riley 24 dB / octave; the three add up to the sound in level
@@ -40,6 +42,7 @@ SOUNDLESS = ("level", "frame") + tuple(soundnumbers.TYPES)     # (nodes that giv
 FIXED = ("in", "out")                   # the two nodes a graph always has, and only once
 MIX_MAX = 8
 TITLES = {"in": "輸入", "out": "輸出", "ext": "外部輸入", "split": "分離聲道", "merge": "合併聲道", "mix": "混音", "crossover": "分頻器",
+          "ms_split": "M/S 分離", "ms_merge": "M/S 合併",
           "reroute": "繞線", "frame": "框架", **soundnumbers.TITLES}
 PARAM = "param:"
 
@@ -66,9 +69,11 @@ def inputs(node):
         return [("輸入", "stereo")]
     if t == "merge":
         return [("L", "l"), ("R", "r")]
+    if t == "ms_merge":
+        return [("M", "stereo"), ("S", "stereo")]
     if t == "mix":
         return [(f"輸入 {i + 1}", "stereo") for i in range(node.get("inputs", 2))]
-    if t in ("out", "split", "reroute"):
+    if t in ("out", "split", "reroute", "ms_split"):
         return [("輸入" if t != "reroute" else "", "stereo")]
     return []
 
@@ -83,6 +88,8 @@ def outputs(node):
         return [("L", "l"), ("R", "r")]
     if t == "crossover":
         return [("低頻", "stereo"), ("中頻", "stereo"), ("高頻", "stereo")]
+    if t == "ms_split":
+        return [("M", "stereo"), ("S", "stereo")]
     if t in ("out", "frame"):
         return []
     return [("" if t == "reroute" else "輸出", "stereo")]
@@ -435,6 +442,18 @@ class GraphFx:
             elif kind == "merge":
                 sides = [(s if s is not None else quiet).mean(axis=1) for s in ins]
                 result = [np.stack(sides, axis=1)]
+            elif kind == "ms_split":
+                if node.get("mute"):
+                    result = [first, quiet]
+                else:
+                    mid, side = (first[:, :1] + first[:, 1:]) * 0.5, (first[:, :1] - first[:, 1:]) * 0.5
+                    result = [np.repeat(mid, 2, axis=1), np.repeat(side, 2, axis=1)]
+            elif kind == "ms_merge":
+                if node.get("mute"):
+                    result = [first]
+                else:
+                    mid, side = [(s if s is not None else quiet).mean(axis=1) for s in ins]
+                    result = [np.stack([mid + side, mid - side], axis=1)]
             elif kind == "mix":
                 total = quiet
                 if node.get("mute"):

@@ -105,5 +105,42 @@ class CrossoverLibraryTests(unittest.TestCase):
         self.assertTrue(all(np.isfinite(b).all() for b in xo.process(x * 1e6, 20000.0, 10.0)))
 
 
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class MidSideTests(GraphSound):
+    def ms(self, wires, mute=None):
+        """in -> M/S 分離 -> (wires: [(its output, M/S 合併's input)]) -> M/S 合併 -> out."""
+        def build(g):
+            a, b = self.add(g, "ms_split"), self.add(g, "ms_merge")
+            soundnodes.connect(g, "in", 0, a, 0)
+            for out, into in wires:
+                soundnodes.connect(g, a, out, b, into)
+            soundnodes.connect(g, b, 0, "out", 0)
+            if mute:
+                g["nodes"][a if mute == "split" else b]["mute"] = True
+        return self.graph(build)
+
+    def test_sockets(self):
+        self.assertEqual(soundnodes.outputs({"type": "ms_split"}), [("M", "stereo"), ("S", "stereo")])
+        self.assertEqual(soundnodes.inputs({"type": "ms_merge"}), [("M", "stereo"), ("S", "stereo")])
+
+    def test_apart_and_together_again_is_the_sound(self):
+        self.assertAlmostEqual(rms(self.run_track(self.ms([(0, 0), (1, 1)]))), REF, delta=0.003)
+
+    def test_the_side_of_a_middle_sound_is_silent(self):
+        self.assertLess(rms(self.run_track(self.ms([(1, 1)]))), 1e-4)           # (the tone is the same on both sides)
+        self.assertAlmostEqual(rms(self.run_track(self.ms([(0, 0)]))), REF, delta=0.003)
+
+    def test_a_middle_as_the_side_is_out_of_phase(self):
+        y = self.sound(self.view([{"clips": [self.clip("a", self.low)], "sound_effects": [self.ms([(0, 1)])]}]))
+        np.testing.assert_allclose(y[:, 0], -y[:, 1], atol=1e-6)
+        self.assertAlmostEqual(rms(y[:, 0]), REF, delta=0.003)
+
+    def test_muted(self):
+        self.assertAlmostEqual(rms(self.run_track(self.ms([(0, 0)], mute="split"))), REF, delta=0.003)
+        self.assertLess(rms(self.run_track(self.ms([(1, 0)], mute="split"))), 1e-4)
+        self.assertAlmostEqual(rms(self.run_track(self.ms([(0, 0)], mute="merge"))), REF, delta=0.003)   # (its M input as it is)
+
+
 if __name__ == "__main__":
     unittest.main()

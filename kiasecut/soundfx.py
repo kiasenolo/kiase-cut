@@ -248,6 +248,8 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "expander": "擴展 downward", "clip": "clipper 削波",
             "transient": "transient shaper 瞬態 起音 打擊 punch attack sustain",
             "dyneq": "dynamic eq 動態等化 等化器 均衡 resonance 共鳴 側鏈",
+            "ms_split": "mid side split m/s 中側 分離 立體聲",
+            "ms_merge": "mid side merge m/s 中側 合併 立體聲",
             "crossover": "crossover band split 分頻 三段 低頻 中頻 高頻 linkwitz",
             "multiband": "multiband compressor 多頻段 分頻 壓縮 mastering 母帶 crossover",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",

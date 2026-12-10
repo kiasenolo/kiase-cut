@@ -419,6 +419,7 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 You can process the left and right channels apart and merge them again, add several paths together with "Mix", and bring in another track or bus with the "External input" node (into a compressor's side-chain socket). It works like the picture node editor.</p>
 <ul>
 <li><b>Crossover</b>: one sound in, three out (low, mid, high), cut at the "Crossover" points (24 dB per octave). Put effects on each and add them back with "Mix" to build your own multiband processing; added back with nothing in between, the sound is exactly as loud as before. The crossover points can be wired to numbers.</li>
+<li><b>M/S split, M/S merge</b>: split stereo into the middle (M, what both sides share) and the sides (S, where left and right differ), process each and merge them again. For example add reverb only to S to widen the sound, or compress only the voice in M. Split and merged straight back, it is the sound as it was.</li>
 </ul>
 <h3>Passing values between nodes</h3>
 <p>Each number and menu parameter of a sound node has a small gray dot on its left. Drag the output of a <b>value node</b> onto it (or let go anywhere on that row), and the parameter becomes the number coming in:</p>

@@ -302,9 +302,46 @@ def shot_start_missing(ctx):
     dlg.close()
 
 
+def inspector_page(ctx, key, cat, at_s, name):
+    """The 屬性 panel on one of its pages (category cat) with clip `key` selected."""
+    win = ctx.win
+    ctx.select(key, at_s)
+    win.inspector.set_category(cat, remember=False)
+    wait(ctx.app, 0.5)
+    save(name, ctx.lang, panel(win.inspector, win), width=360)
+
+
+def shot_basic_text_look(ctx):
+    inspector_page(ctx, "text", "look", 1.0, "basic_text_look")
+
+
+def shot_basic_speed(ctx):
+    inspector_page(ctx, "music", "time", 1.0, "basic_speed")
+
+
+def shot_basic_keyframes(ctx):
+    """The title sliding in from the left: halfway, in the preview and the 屬性's 形變 page; then the timeline with its keyframes."""
+    from . import edit
+    win, s = ctx.win, 1_000_000
+    win.apply("關鍵幀", edit.set_keys, ctx.ids["text"], "transform", "x", [[0, -2.0, 0, 0, 0, 0], [2 * s, 0.0, 0, 0, 0, 0]])
+    ctx.select("text", 1.0)
+    win.inspector.set_category("transform", remember=False)
+    wait(ctx.app, 0.5)
+    rect = span(win, panel(win.preview, win), panel(win.inspector, win))
+    save("basic_keyframes", ctx.lang, win, rect=rect, width=680, raster=True)
+    ctx.narrow()
+    ctx.select("text", 1.0)
+    tl = win.timeline
+    save("basic_keyframes_timeline", ctx.lang, tl, rect=ctx.rows(tl), width=640)
+    ctx.narrow(None)
+    win.do_undo()
+
+
 SHOTS = {"start_screen": shot_start_screen, "start_new_project": shot_start_new_project, "start_tracks": shot_start_tracks,
          "start_ripple_before": shot_start_ripple, "start_ripple_after": shot_start_ripple, "start_text": shot_start_text,
-         "start_volume": shot_start_volume, "start_export": shot_start_export, "start_missing": shot_start_missing}
+         "start_volume": shot_start_volume, "start_export": shot_start_export, "start_missing": shot_start_missing,
+         "basic_text_look": shot_basic_text_look, "basic_speed": shot_basic_speed, "basic_keyframes": shot_basic_keyframes,
+         "basic_keyframes_timeline": shot_basic_keyframes}
 
 
 class Context:

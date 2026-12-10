@@ -171,6 +171,13 @@ TEXTS = {
     "預乘透明度的 RGBA 圖：所有連線其實都是它，下面幾種只是對這張圖的不同解讀": "A premultiplied RGBA picture: every wire is really one, and the kinds below are only different ways of reading it",
     "顏色：一張圖，或顏色常數": "Color: a picture, or a color constant",
     "首頁": "Home",
+    "快速鍵一覽": "All shortcuts",
+    "wiki|指令": "Command",
+    "wiki|鍵": "Keys",
+    "KiaseCut 每一個有快速鍵的指令，照類別列出；顯示的是現在用的鍵，改過的也照改過的列。預覽、時間線、節點編輯器這些類別的鍵，只在滑鼠停在那個地方時有用。鍵可以在 設定 ▸ 快速鍵 改。":
+        "Every KiaseCut command that has a shortcut, by group; the keys shown are the ones in use, changed ones as changed. "
+        "The keys of groups such as Preview, Timeline and Node editor only work while the pointer is over that place. "
+        "Keys are changed in Settings ▸ Shortcuts.",
     "點的形狀": "Dot shapes",
     "（{n}）": " ({n})",
     "（也可以當圖片用）": " (can also be used as a picture)",

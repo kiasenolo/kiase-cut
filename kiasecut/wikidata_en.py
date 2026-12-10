@@ -3,6 +3,7 @@ change it here too. The interface's words (menus, panels, nodes, parameters) are
 from .wikiguides_en import GUIDES_EDIT
 from .wikiguides_en_fx import GUIDES_FX
 from .wikistart_en import GUIDES_START
+from .wikibasic_en import GUIDES_BASIC
 
 RULES = """<h1>Wiring rules</h1>
 <p>Nodes are joined by wires: drag from one node's <b>output</b> to another node's <b>input</b>.</p>
@@ -308,27 +309,29 @@ USAGE = {
         ["List → ＊ → Item of List"]),
 }
 
-GUIDES = {**GUIDES_START, **GUIDES_EDIT, **GUIDES_FX}
+GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_EDIT, **GUIDES_FX}
 
 SECTIONS = {
     "sec:start": ("Getting started", "Never edited a video before? No problem: what editing is, what is on the screen, and your first video step by step.",
                   ["guide:start_what", "guide:start_screen", "guide:start_project", "guide:start_media", "guide:start_cut", "guide:start_text",
                    "guide:start_music", "guide:start_export", "guide:start_android", "guide:start_trouble", "guide:words"]),
-    "sec:basic": ("Basics", "After a video or two: the timeline at your fingertips, text styles, adding effects, simple keyframe animation.",
-                  ["guide:overview", "guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:compound", "guide:effects",
-                   "guide:keyframes"]),
-    "sec:mid": ("Intermediate", "Effects and motion: the design tools, the pen and paths, the sound page and the mixer.",
-                ["guide:design", "guide:pen", "guide:sound"]),
-    "sec:adv": ("Advanced", "Build your own effects and make values move by themselves: nodes, global parameters, LFOs, expressions, writing filters.",
-                ["guide:nodes", "guide:first", "guide:editor", "types", "rules", "guide:sound_nodes", "guide:pathfx", "guide:driven",
-                 "guide:expr", "format", "guide:blender"]),
+    "sec:basic": ("Basics", "After a video or two: the timeline and the preview at your fingertips, text styles and subtitles, effects, keyframe animation and transitions, speed, everyday sound work.",
+                  ["guide:overview", "guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:text_style",
+                   "guide:subtitles", "guide:compound", "guide:effects", "guide:keyframes", "guide:transitions", "guide:speed",
+                   "guide:sound_basic", "guide:smooth"]),
+    "sec:mid": ("Intermediate", "Effects and motion: the design tools, the pen and paths, the Library, components, importing from other programs, effect clips, the sound page and the mixer.",
+                ["guide:design", "guide:pen", "guide:library", "guide:components", "guide:import", "guide:effects_more", "guide:sound"]),
+    "sec:adv": ("Advanced", "Build your own effects and make values move by themselves: settings, nodes, sound routing, global parameters, LFOs, expressions, writing filters.",
+                ["guide:settings", "guide:nodes", "guide:first", "guide:editor", "types", "rules", "guide:sound_routing",
+                 "guide:sound_nodes", "guide:pathfx", "guide:driven", "guide:expr", "format", "guide:blender"]),
     "sec:ref": ("Reference", "The complete reference by subject: look here when you know what you are after.",
                 ["sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("Editing", "Arrange media on the timeline, place it in the preview and cut it the way you want. You need nothing about effects or nodes for this section.",
-                 ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:design", "guide:pen", "guide:compound",
-                  "guide:sound"]),
+                 ["guide:controls", "keys", "guide:settings", "guide:project", "guide:library", "guide:import", "guide:editing",
+                  "guide:preview", "guide:smooth", "guide:text_style", "guide:subtitles", "guide:transitions", "guide:speed", "guide:design",
+                  "guide:pen", "guide:compound", "guide:components", "guide:sound_basic", "guide:sound", "guide:sound_routing"]),
     "sec:fx": ("Effects", "Add grading, blur, distortion and the like to clips, make them change over time, and even write new ones. You need nothing about nodes for this section.",
-               ["guide:effects", "guide:keyframes", "guide:driven", "guide:expr", "fx", "format"]),
+               ["guide:effects", "guide:effects_more", "guide:keyframes", "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("Nodes", "Build effects piece by piece with nodes. Start with \"What are nodes\" and read in order; after that come the data types, the wiring rules and a description of every node, to look things up.",
                   ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
 }

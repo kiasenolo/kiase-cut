@@ -1,7 +1,7 @@
 """English of the guides of the 效果 and 節點 sections (wikidata.GUIDES); wikidata_en.py puts them together with the others."""
 
 GUIDES_FX = {
-    "guide:effects": ("What effects are and how to add them", """<h1>What effects are and how to add them</h1>
+    "guide:effects": ("Adding an effect", """<h1>Adding an effect</h1>
 <p>An <b>effect</b> is processing applied to the picture: grading, blur, distortion, grain, vignette, glitches and so on. One clip can have many effects stacked on it. Each has its own parameters, which you can adjust and keyframe.</p>
 <h3>Adding one</h3>
 <ul>
@@ -12,6 +12,17 @@ GUIDES_FX = {
 </ul>
 <h3>Adjusting</h3>
 <p>With a clip selected, the Effects panel lists its effects and their parameters. Fields with a "◆" can be keyframed (see "[[guide:keyframes|Keyframes]]"). Some color fields can take a picture or video as their source instead, and some number fields have "Use mask", where the brightness of a picture decides the value at each pixel.</p>
+<h3>Turning off, reordering, removing</h3>
+<ul>
+<li>The tick box before the effect's name: turns the effect off for now (its settings stay), to compare with and without it.</li>
+<li>↑ / ↓: change the order. Effects work one after another from the top down, and a different order may give a different result.</li>
+<li>✕: removes the effect.</li>
+</ul>
+<h3>What effects there are</h3>
+<p>The "[[fx|list of effects]]" shows every built-in effect and its parameters by category. Those whose names carry [KILO] were made by the author in Blender and converted.</p>"""),
+
+    "guide:effects_more": ("Effect clips and making your own effects", """<h1>Effect clips and making your own effects</h1>
+<p>Besides working on one clip, an effect can work on several tracks together; and when the built-in effects are not enough, you can make your own.</p>
 <h3>Where it applies, and how strongly</h3>
 <ul>
 <li><b>On a clip</b>: only processes what that clip draws.</li>
@@ -19,8 +30,6 @@ GUIDES_FX = {
 <li>Both can have a mask, and outside the mask things stay as they were. A filter clip's "Opacity" is the strength of the filter.</li>
 <li>Every effect has an effect mix (0~100%, can be keyframed): its result is mixed with the original in that proportion, and 0% is the same as not applying it.</li>
 </ul>
-<h3>What effects there are</h3>
-<p>The "[[fx|list of effects]]" shows every built-in effect and its parameters by category. Those whose names carry [KILO] were made by the author in Blender and converted.</p>
 <h3>Making your own</h3>
 <ul>
 <li>If you know a little GLSL: write a filter file and put it in the Library, and it appears in the list of effects. See "[[format|How to write a filter]]".</li>
@@ -28,14 +37,25 @@ GUIDES_FX = {
 <li>Make a node group in Blender's compositor and convert it into a filter file to bring it in (see the last part of "[[format|How to write a filter]]").</li>
 </ul>"""),
 
-    "guide:keyframes": ("Keyframes", """<h1>Keyframes</h1>
-<p>Keyframes make a value change over time: set a value at each of two times, and the picture in between changes gradually by itself. Position, scale, rotation, opacity, the number parameters and colors of effects, and the size and color of built-in objects: most can be keyframed.</p>
-<h3>Adding keyframes</h3>
+    "guide:keyframes": ("Your first animation: keyframes", """<h1>Your first animation: keyframes</h1>
+<p>Keyframes make a value change over time: set a value at two moments and the frames in between change gradually by themselves. Position, scale, rotation, opacity, effects' number settings, colours, and the size and colours of built-in assets can mostly all be keyframed.</p>
+<h3>A first animation: text sliding in from the left</h3>
 <ol>
-<li>Select a clip and put the playhead at the time you want.</li>
-<li>Press the <b>◆</b> beside a value to record the current value at that time.</li>
-<li>Move the playhead to another time, change the value and press ◆ again. The value changes gradually between the two keyframes.</li>
+<li>Press Ctrl+T to add text, double-click it in the preview and change the words to Hello. New text starts at the playhead, so the playhead is at its start now.</li>
+<li>In the Properties panel's Transform tab set Position X to −2 (0 is the middle of the picture, −1 its left edge, so −2 is outside it) and press the <b>◆</b> beside it. An orange diamond appears on the clip in the timeline: that is the keyframe.</li>
+<li>Press Shift+→ twice to move the playhead 2 seconds on.</li>
+<li>Set Position X to 0. A value that already has keyframes gets a new one at the playhead by itself when changed; no need to press ◆.</li>
+<li>Press Home to go back to the start and Space to play: the text slides from the left into the middle.</li>
 </ol>
+<p align="center"><img src="shot:basic_keyframes"></p>
+<p align="center"><img src="shot:basic_keyframes_timeline"></p>
+<p>Dragging the clip in the preview works the same way: for keyframed values, dragging adds or changes the keyframe at the playhead.</p>
+<h3>What the ◆ shows</h3>
+<ul>
+<li>◆ filled: the playhead is on one of this value's keyframes; pressing it now <b>removes</b> that keyframe.</li>
+<li>Not filled: pressing it adds a keyframe at the playhead with the value as it is.</li>
+<li>Changing a value without keyframes changes it for the whole clip; it only starts changing over time after the first ◆.</li>
+</ul>
 <h3>Seeing and moving them on the timeline</h3>
 <ul>
 <li>The selected clip's keyframes show as orange diamonds. Drag them left and right to change their time (keyframes at the same time move together, and they snap to frames, the playhead, other clips' starts and ends and keyframes); click one to jump there.</li>
@@ -53,7 +73,14 @@ GUIDES_FX = {
 <li>With several clips selected, changing a value or adding a keyframe applies to all of them.</li>
 <li>Effect parameters work the same way: number and color fields in the Effects panel have a ◆. Curve and gradient fields themselves cannot be keyframed.</li>
 <li>The Global parameters panel holds parameters you define yourself, which can be bound to the parameters of several clips and adjusted together.</li>
-</ul>"""),
+</ul>
+<h3>Try it yourself</h3>
+<ol>
+<li>Make a picture grow from scale 0 to 1 (its own size).</li>
+<li>Make the text fade out over its last second (Opacity % in the Look tab).</li>
+<li>Drag the second diamond on the timeline to the left and watch the animation get faster.</li>
+</ol>
+<p>Next: [[guide:transitions|Making transitions]].</p>"""),
 
     "guide:driven": ("Beats, LFOs and global parameters", """<h1>Beats, LFOs and global parameters</h1>
 <h3>The alignment editor (beats)</h3>

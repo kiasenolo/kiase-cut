@@ -136,12 +136,12 @@ HOME = """<h1>離線維基</h1>
 <p>四個程度由淺到深，每一篇最上面寫著它的程度和「先看」哪幾篇。</p>
 <ul>
 <li><a href="wiki:sec%3Astart">入門</a>：剪片是什麼、認識畫面，做出第一支影片</li>
-<li><a href="wiki:sec%3Abasic">初階</a>：熟練時間線、文字樣式、加效果、簡單的關鍵幀動畫</li>
-<li><a href="wiki:sec%3Amid">中階</a>：設計工具、鋼筆與路徑、聲音頁和混音台</li>
-<li><a href="wiki:sec%3Aadv">進階</a>：節點、全局參數、LFO、表達式、自己寫效果</li>
+<li><a href="wiki:sec%3Abasic">初階</a>：時間線和預覽、文字樣式和字幕、效果、關鍵幀動畫和轉場、速度、常用的聲音處理</li>
+<li><a href="wiki:sec%3Amid">中階</a>：設計工具、鋼筆與路徑、Library、元件、匯入其他軟體、效果片段、聲音頁和混音台</li>
+<li><a href="wiki:sec%3Aadv">進階</a>：自訂設定、節點、聲音接線、全局參數、LFO、表達式、自己寫效果</li>
 </ul>
 <h3>查詢</h3>
-<p>知道要找什麼時：<a href="wiki:sec%3Aedit">剪輯</a>、<a href="wiki:sec%3Afx">效果</a>、<a href="wiki:sec%3Anodes">節點</a>，或用左邊的搜尋欄找節點、參數和說明。
+<p>知道要找什麼時：<a href="wiki:sec%3Aedit">剪輯</a>、<a href="wiki:sec%3Afx">效果</a>、<a href="wiki:sec%3Anodes">節點</a>、<a href="wiki:keys">快速鍵一覽</a>，或用左邊的搜尋欄找節點、參數和說明。
 節點和效果的頁面是從程式自己的資料產生的，和你現在用的版本一致。</p>"""
 HOME_EN = """<h1>Offline Wiki</h1>
 <p><b>New to KiaseCut, or never edited a video before? Start with <a href="wiki:sec%3Astart">Getting started</a>.</b></p>
@@ -149,12 +149,12 @@ HOME_EN = """<h1>Offline Wiki</h1>
 <p>Four levels from easy to deep; the top of every page says its level and which pages to read first.</p>
 <ul>
 <li><a href="wiki:sec%3Astart">Getting started</a>: what editing is, the screen, your first video</li>
-<li><a href="wiki:sec%3Abasic">Basics</a>: the timeline at your fingertips, text styles, adding effects, simple keyframe animation</li>
-<li><a href="wiki:sec%3Amid">Intermediate</a>: the design tools, the pen and paths, the sound page and the mixer</li>
-<li><a href="wiki:sec%3Aadv">Advanced</a>: nodes, global parameters, LFOs, expressions, writing your own filters</li>
+<li><a href="wiki:sec%3Abasic">Basics</a>: the timeline and the preview, text styles and subtitles, effects, keyframe animation and transitions, speed, everyday sound work</li>
+<li><a href="wiki:sec%3Amid">Intermediate</a>: the design tools, the pen and paths, the Library, components, importing from other programs, effect clips, the sound page and the mixer</li>
+<li><a href="wiki:sec%3Aadv">Advanced</a>: settings, nodes, sound routing, global parameters, LFOs, expressions, writing your own filters</li>
 </ul>
 <h3>Reference</h3>
-<p>When you know what you are after: <a href="wiki:sec%3Aedit">Editing</a>, <a href="wiki:sec%3Afx">Effects</a>, <a href="wiki:sec%3Anodes">Nodes</a>, or the search field on the left for nodes, parameters and help.
+<p>When you know what you are after: <a href="wiki:sec%3Aedit">Editing</a>, <a href="wiki:sec%3Afx">Effects</a>, <a href="wiki:sec%3Anodes">Nodes</a>, <a href="wiki:keys">All shortcuts</a>, or the search field on the left for nodes, parameters and help.
 The node and effect pages are made from what the program knows about itself, so they match the version you are using.</p>"""
 
 
@@ -503,7 +503,8 @@ def legend_row():
 
 
 def page_title(pid):
-    titles = {"nodes": N_("節點目錄"), "fx": N_("效果清單"), "format": N_("效果寫法"), "types": N_("資料類型"), "rules": N_("連線規則")}
+    titles = {"nodes": N_("節點目錄"), "fx": N_("效果清單"), "format": N_("效果寫法"), "types": N_("資料類型"), "rules": N_("連線規則"),
+              "keys": N_("快速鍵一覽")}
     if pid in titles:
         return tr(titles[pid])
     data = words_of()
@@ -596,6 +597,23 @@ def effects_page(cat=None):
         f"<p>{link('node:' + ref, entry_name(ref, name))}<br><small>{esc(_summary(ref))}</small></p>" for ref, name in items)
 
 
+def keys_page():
+    """Every command that has a key, by group, with the keys in use now (the shortcut set chosen in the settings)."""
+    from . import shortcuts                   # (it needs Qt for the key names: only when the page is opened)
+    intro = tr("KiaseCut 每一個有快速鍵的指令，照類別列出；顯示的是現在用的鍵，改過的也照改過的列。"
+               "預覽、時間線、節點編輯器這些類別的鍵，只在滑鼠停在那個地方時有用。鍵可以在 設定 ▸ 快速鍵 改。")
+    groups = {}
+    for c in shortcuts.COMMANDS:
+        keys = shortcuts.text(c.id)
+        if keys:
+            groups.setdefault(c.group, []).append((tr(c.label), keys))
+    head = f'<tr><th>{esc(tr("指令", "wiki"))}</th><th>{esc(tr("鍵", "wiki"))}</th></tr>'
+    body = "".join(f"<h3>{esc(tr(g))}</h3>" + '<table border="1" cellspacing="0" cellpadding="4">' + head
+                   + "".join(f"<tr><td>{esc(label)}</td><td>{esc(keys)}</td></tr>" for label, keys in rows) + "</table>"
+                   for g, rows in groups.items())
+    return f"<h1>{esc(tr('快速鍵一覽'))}</h1><p>{esc(intro)}</p>" + body
+
+
 def format_page():
     try:
         with open(fx.doc_path(), encoding="utf-8") as fh:
@@ -618,6 +636,8 @@ def render(page):
         return "html", guide_page(page)
     if page == "types":
         return "html", types_page()
+    if page == "keys":
+        return "html", keys_page()
     if page == "rules":
         return "html", expand(data.RULES)
     if page == "nodes":

@@ -1,33 +1,46 @@
 """English of the guides of the 剪輯 section and the overview (wikidata.GUIDES); wikidata_en.py puts them together with the others."""
 
 GUIDES_EDIT = {
-    "guide:overview": ("Getting to know KiaseCut", """<h1>Getting to know KiaseCut</h1>
-<p>KiaseCut is a video editor: you arrange videos, pictures, sound and text on the <b>timeline</b>, place them in the <b>preview</b>, add <b>effects</b>, and finally <b>export</b> a video.
-Here is what each part does, to give you the whole picture first; the details are on the other pages.</p>
-<h3>Projects</h3>
-<ul>
-<li>When KiaseCut starts without a project, you see the <b>project manager</b> first: each project is a card, and you can search, sort them into folders, duplicate, move and delete them. It is also in the File menu (Ctrl+Shift+O).</li>
-<li>Each project is in its own project folder; Ctrl+S saves.</li>
-<li>A project can have <b>several timelines</b> (the tabs above the timeline); they share the same media and compounds.</li>
-</ul>
-<h3>The panels on screen</h3>
-<p>Every panel can be dragged around or floated as a window of its own (double-click its title), and a closed one can be opened again from the Window menu. An arrangement is called a <b>layout</b>; the tabs at the right of the menu bar switch between them, and "+" saves the current arrangement as a new one.</p>
+    "guide:overview": ("Panels and layouts", """<h1>Panels and layouts</h1>
+<p>KiaseCut's window is made of <b>panels</b>. [[guide:start_screen|The screen]] in Getting started showed the five most important ones; this page covers all of them, and how to arrange them your way.</p>
+<h3>Pages</h3>
+<p>At the bottom of the window, in the middle, are three pages: Edit is where you usually edit; Sound holds the mixer and the sound effects ([[guide:sound|The Sound page and the mixer]]); Design is for making one picture (like Photoshop), with a tool bar and layers. Changing pages does not change the project, only the set of panels.</p>
+<h3>All the panels</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Panel</th><th>What it does</th></tr>
-<tr><td colspan="2">The panels you browse are divided by <b>kind</b>, and at the top of each you can switch between "This project / My Library / Built-in": This project is what is in this project, My Library is your own folder (usable in every project), and Built-in is what comes with KiaseCut.</td></tr>
-<tr><td>Media</td><td>Videos, pictures and sound. This project: imported files (can be put in folders); My Library: the videos, pictures and sound effects you keep in the Library. Drag onto the timeline, or double-click to add at the playhead.</td></tr>
-<tr><td>Basic objects</td><td>Built-in: solid colors, gradients, shapes, text styles, Audio Visualizers and particles; My Library: the text styles you saved.</td></tr>
-<tr><td>VFX</td><td>Effects. Built-in: the list of effects; This project: shared node effects (VFX Nodes); My Library: your own filters (.glsl) and effect presets. Drag one onto a clip to add it.</td></tr>
-<tr><td>Compound</td><td>The compounds and timelines of the project; the panel only appears when there are some.</td></tr>
+<tr><td colspan="2">The panels for browsing are split by <b>kind</b>, and each has Project / My Library / Built-in at its top: Project is what is in this project, My Library your own folder (usable in every project), Built-in what comes with KiaseCut.</td></tr>
+<tr><td>Media</td><td>Videos, pictures, sound. Project: the imported files (in folders if you like); My Library: the videos, pictures and sounds you keep in the Library. Drag them onto the timeline, or double-click to add at the playhead.</td></tr>
+<tr><td>Basic objects</td><td>Built-in: solid colours, gradients, shapes, text styles, Audio Visualizers, particles; My Library: the text styles you saved.</td></tr>
+<tr><td>VFX</td><td>Effects. Built-in: the effects list; Project: shared node effects (VFX Nodes); My Library: your own effects (.glsl) and effect presets. Drag one onto a clip to add it.</td></tr>
+<tr><td>Compound</td><td>The project's compounds and timelines.</td></tr>
+<tr><td>Sound effect presets</td><td>Ready-made sound effects (noise reduction and more); drag one onto a clip with sound.</td></tr>
 <tr><td>Preview</td><td>Shows the result. Click, drag, scale and rotate clips right here.</td></tr>
-<tr><td>Properties</td><td>Every value of the selected clip: position, scale, opacity, blend mode and so on. Each has a ◆ beside it for keyframes.</td></tr>
-<tr><td>Effects</td><td>The effects on the selected clip and their parameters.</td></tr>
-<tr><td>Mask, Beats, Subtitles</td><td>Only there for the clips they apply to: masks, beat alignment and editing subtitles in batch.</td></tr>
-<tr><td>Keyframe curves</td><td>Adjust how values change between keyframes with a curve editor.</td></tr>
-<tr><td>Global parameters</td><td>Parameters you define yourself (numbers, colors, text, fonts and so on) that can be bound to clips' parameters and adjusted in one place. See "[[guide:driven|Beats, LFOs and global parameters]]".</td></tr>
-<tr><td>Nodes</td><td>The node editor: build your own effects from nodes. See "[[sec:nodes|Nodes]]".</td></tr>
+<tr><td>Properties</td><td>Every value of the selected clip: position, scale, opacity, blend mode…, each with a ◆ beside it for keyframes.</td></tr>
+<tr><td>Effects</td><td>The effects on the selected clip and their settings.</td></tr>
+<tr><td>Mask, Beats, Subtitles</td><td>Usable when a clip they suit is selected: masks, beat alignment, editing subtitles all at once ([[guide:subtitles|Subtitles]]).</td></tr>
+<tr><td>Keyframe curves</td><td>A curve editor for how keyframes change in between (ease in and out, bounce…).</td></tr>
+<tr><td>Keyframes</td><td>The selected clips' keyframes in a sheet, to select, move and scale many at once.</td></tr>
+<tr><td>Global parameters</td><td>Parameters of your own (numbers, colours, text, fonts…) that can be bound to clips' settings and adjusted all together. See [[guide:driven|Beats, LFOs and global parameters]].</td></tr>
+<tr><td>Nodes</td><td>The node editor: build your own effects from nodes. See [[sec:nodes|Nodes]].</td></tr>
+<tr><td>Utilities, Layers</td><td>The Design page's tool bar and list of layers (while editing a still clip). The tool bar can be opened on the Edit page too, from the Window menu.</td></tr>
 <tr><td>Timeline</td><td>Tracks and clips.</td></tr>
 </table>
+<h3>Moving, floating and enlarging panels</h3>
+<ul>
+<li><b>Drag a panel's title bar or tab</b>: the places it can go light up (a cross in the middle of a panel, the edges of panels and of the window); let go to move it there; on a tab bar it joins that group as a tab.</li>
+<li>Let go where nothing lights up and the panel <b>floats</b> in a small window of its own, which can go to another screen. The float button on a panel's title bar (or a double-click on the title) floats it too; again, and it docks back.</li>
+<li>Drag the lines between panels to resize them.</li>
+<li><b>Ctrl+Space</b>: the panel under the pointer fills the whole window for now; press it again to go back. Handy for a close look at the preview or the timeline.</li>
+<li>A panel's ✕ closes it; the Window menu lists every panel, ticked when open, and reopens closed ones.</li>
+</ul>
+<h3>Layouts</h3>
+<p>How the panels are arranged is a <b>layout</b>, picked under Window ▸ Layouts. Each layout keeps the arrangement you left it in, so switching away and back finds it as you arranged it.</p>
+<ul>
+<li>Window ▸ Save as new layout…: keeps the arrangement as a layout with a name.</li>
+<li>Window ▸ Save current layout: overwrites your own layout (a built-in one is saved as a new one instead).</li>
+<li>Window ▸ Reset current layout: back to how it was made, when things got messy.</li>
+<li>Ctrl+PgDn / Ctrl+PgUp: the next / previous layout.</li>
+</ul>
 <h3>Words to tell apart</h3>
 <ul>
 <li><b>Clip</b>: a block on the timeline; it can be a video, picture, sound, text, built-in object or compound.</li>
@@ -37,14 +50,13 @@ Here is what each part does, to give you the whole picture first; the details ar
 <li><b>Effect</b>: processing applied to a clip, such as blur or grading. Each effect is really a small GPU program (a filter); a <b>node effect</b> is one built from nodes.</li>
 <li><b>VFX Node</b>: one node effect shared by several clips. The project's VFX Node list can have folders (right-click ▸ New folder; drag into one, or right-click ▸ Move to folder).</li>
 </ul>
-<h3>Where to start</h3>
-<ul>
-<li>[[guide:controls|Controls at a glance]]: the middle button, the wheel, Ctrl / Shift / Alt and the common shortcuts. These habits work in every view, so reading this page first saves the most time.</li>
-<li>[[sec:edit|Editing]]: projects and media, the timeline, the preview and compounds.</li>
-<li>[[sec:fx|Effects]]: adding effects, keyframes, the list of effects and writing your own filters.</li>
-<li>[[sec:nodes|Nodes]]: building your own effects from nodes.</li>
-</ul>
-<p>Each of the three sections starts from the beginning, so read whichever you want to learn first.</p>"""),
+<h3>Try it yourself</h3>
+<ol>
+<li>Drag the Effects panel out to float, then put it back.</li>
+<li>With the pointer over the preview press Ctrl+Space, then press it again.</li>
+<li>Arrange the panels the way you like and save it as a new layout.</li>
+</ol>
+<p>Next: [[guide:controls|Controls at a glance: mouse and shortcuts]].</p>"""),
 
     "guide:controls": ("Controls at a glance: mouse and shortcuts", """<h1>Controls at a glance: mouse and shortcuts</h1>
 <p>Most of KiaseCut's habits are Blender's: <b>the left button does things, the middle button moves the view, the right button opens menus, and the wheel zooms or scrolls</b>; Ctrl, Shift and Alt change what these mean. Remember these and they work in almost every view.</p>
@@ -89,13 +101,6 @@ Here is what each part does, to give you the whole picture first; the details ar
 <li>The wheel does not change number fields, so scrolling a panel never changes a value by accident.</li>
 <li>The ◆ beside a field is for keyframes (see "[[guide:keyframes|Keyframes]]").</li>
 </ul>
-<h3>Glide</h3>
-<p>After scrolling or zooming with the wheel, or letting go of a middle-drag, the view does not stop dead but <b>glides a little further</b> (a touchpad already follows your fingers, so nothing is added there). How long it glides can be changed in File ▸ Settings (Ctrl+,), under "Glide settings".</p>
-<ul>
-<li>The value is a percentage: <b>100%</b> is the default (one wheel notch settles in about 0.2 s); <b>0%</b> is no glide and everything arrives at once; larger glides longer (up to 400%).</li>
-<li>"Global" sets one value for everything; "Separate" lets you set each on its own: general scrolling (panels, lists), timeline scrolling, timeline zoom (the Keyframes panel's time follows these two as well), preview zoom, node editor zoom and releasing a middle-drag.</li>
-<li>If zooming or scrolling feels floaty, turn it down; for Blender's crisp notch-by-notch feel, set 0%.</li>
-</ul>
 <h3>What Ctrl, Shift and Alt do</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Hold</th><th>While dragging or scaling</th><th>While clicking</th></tr>
@@ -104,46 +109,25 @@ Here is what each part does, to give you the whole picture first; the details ar
 <tr><td>Alt</td><td>Dragging a clip duplicates it; scaling is about the center</td><td>—</td></tr>
 </table>
 <h3>Common shortcuts</h3>
-<p>These are the most used ones. Each command in the menus also shows its key; look there when you cannot find one.</p>
-<p>All of these keys can be changed: Settings (Ctrl+,) ▸ Shortcuts, modelled on Premiere's Keyboard Shortcuts window. The list shows every command by group (the menus', and the keys of the preview, the timeline and the node editor), and can be searched by command name or by key. Pick a command, press "Add shortcut" and then the combination you want; a command can have several keys, "Remove" takes one away and "Reset to default" goes back to the default keys. If the key is already another command's in the same place you are asked whether to reassign it (the old command then loses it). The built-in "Default" set cannot be changed: the first change asks which set of your own to save it in. Sets can be saved as, duplicated, renamed and deleted, and exported to a file or imported from one (commands the file has that this program does not know are skipped). OK applies them at once, and the menus show the new keys. Esc / Enter while dragging, X / Y and typed numbers during a grab (G), and mouse actions with a modifier are not changed here.</p>
-<p>The colours of the whole program can be changed too: Settings ▸ Theme. The list shows every colour by area (backgrounds, text, accent and status, timeline, node editor, preview); pick one and press "Pick a colour…" (alpha is allowed), and the whole program changes at once; Cancel puts everything back. "Reset to default" puts the colour back to its default value, and the accent also has "Use the system's". The built-in "Default" cannot be changed: the first change asks for the name of a theme of your own to make from it. Themes can be saved as new ones, duplicated, renamed and deleted, and exported to a file or imported from one (colours it does not know are skipped; a malformed file is refused with the reason). The colours of clips and tracks, the data-type colours of nodes, the meter and the waveforms carry meaning and are not part of a theme.</p>
-<p>To see whether the graphics card is used: Settings ▸ System lists, under "In use", the card the preview and the filters and export really draw on (the OpenGL name, vendor and version; shown once the preview has drawn, or after pressing Test), and the hardware encoders ffmpeg offers (NVENC, QSV, VAAPI, AMF). A name like llvmpipe or Microsoft Basic Render Driver means the CPU draws, and an orange warning appears (common reasons: no graphics driver, a remote desktop, a virtual machine). On a laptop with two cards, Windows often gives programs it has no setting for the built-in card; use the "Graphics card" list on the same page: on Linux choose, press OK and open the program again (it uses the PRIME environment variables; variables you set yourself win); on Windows choose, press "Apply to Windows" - this writes the Graphics settings preference of this program (python.exe or kiasecut.exe) - and open the program again (or add it yourself in Windows Settings ▸ System ▸ Display ▸ Graphics). "Auto" changes nothing at all.</p>
+<p>Each command in the menus shows its key; all of them are listed in [[keys|All shortcuts]]. When and why to use a key is told on the page that uses it; the editing keys are in [[guide:editing|Timeline basics]]. Every key can be changed: see [[guide:settings|Settings]].</p>
 <p>Space (play / pause), Ctrl+S, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z), F (fullscreen preview) and F1 work everywhere in the program, including floating panels and the fullscreen preview. Only when the text being typed in a field has an undo of its own does Ctrl+Z go to that field first.</p>
-<table border="1" cellspacing="0" cellpadding="4">
-<tr><th>Group</th><th>Keys</th><th>What they do</th></tr>
-<tr><td rowspan="5">File</td><td>Ctrl+N / Ctrl+O</td><td>New project / open project</td></tr>
-<tr><td>Ctrl+S / Ctrl+Shift+S</td><td>Save / save as</td></tr>
-<tr><td>Ctrl+Shift+O</td><td>Project manager</td></tr>
-<tr><td>Ctrl+Shift+I</td><td>Import media</td></tr>
-<tr><td>Ctrl+E / Ctrl+Shift+E</td><td>Export video / export the current frame</td></tr>
-<tr><td rowspan="9">Edit</td><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo (touch: tap with two fingers to undo, three to redo)</td></tr>
-<tr><td>Ctrl+C / Ctrl+X / Ctrl+V</td><td>Copy / cut / paste</td></tr>
-<tr><td>Ctrl+Shift+V</td><td>Paste linked: the pasted group shares its content with the original (in the static compound editor a plain paste makes an independent one). When the clipboard holds an SVG, Ctrl+V asks "plain text or vector picture" (tick Don't ask again to keep the choice); after that Ctrl+V pastes the kept kind and Ctrl+Shift+V the other; the Edit menu also has Paste vector and Paste as text, which ask nothing</td></tr>
-<tr><td>Shift+D</td><td>Duplicate</td></tr>
-<tr><td>Delete (or X)</td><td>Delete; with Shift, ripple delete (later clips close the gap)</td></tr>
-<tr><td>Ctrl+B</td><td>Split at the playhead</td></tr>
-<tr><td>Q / W</td><td>Ripple trim: delete the part before / after the playhead and close the gap in later clips</td></tr>
-<tr><td>Shift+Q / Shift+W</td><td>Trim the part before / after the playhead without closing gaps</td></tr>
-<tr><td>Ctrl+↑ / Ctrl+↓</td><td>Move the selected clips to the track above / below</td></tr>
-<tr><td>Ctrl+G / Ctrl+Shift+G / Alt+G</td><td>Group / ungroup / make a compound</td></tr>
-<tr><td rowspan="6">Playing and moving</td><td>Space</td><td>Play / pause</td></tr>
-<tr><td>← / → (Shift: one second)</td><td>Back / forward one frame</td></tr>
-<tr><td>↑ / ↓</td><td>Previous / next edit point</td></tr>
-<tr><td>Alt+← / Alt+→</td><td>Previous / next keyframe</td></tr>
-<tr><td>I / O / Alt+X</td><td>Mark in point / out point / clear them (a right-drag also sets in and out points)</td></tr>
-<tr><td>M</td><td>Put a timeline marker at the playhead</td></tr>
-<tr><td rowspan="6">View</td><td>N</td><td>Auto snap on / off</td></tr>
-<tr><td>Ctrl++ / Ctrl+- / Shift+Z</td><td>Zoom the timeline in / out / to fit</td></tr>
-<tr><td>F</td><td>Fullscreen preview</td></tr>
-<tr><td>Esc</td><td>Leave the current compound and go up one level</td></tr>
-<tr><td>Tab</td><td>With the mouse over the timeline or preview: enter the selected compound; for a group, expand / collapse it; with nothing selected, go up</td></tr>
-<tr><td>Ctrl+PgUp / Ctrl+PgDn</td><td>Previous / next layout</td></tr>
-<tr><td rowspan="3">Other</td><td>F1</td><td>This help</td></tr>
-<tr><td>F2</td><td>Rename</td></tr>
-<tr><td>Ctrl+,</td><td>Settings</td></tr>
-<tr><td>Node editor</td><td colspan="2">It has a set of its own (Shift+A adds a node, G grabs, Ctrl+G groups and so on); see "[[guide:editor|Using the node editor]]"</td></tr>
-</table>
 <p>Next page: [[guide:project|Projects and media]].</p>"""),
+
+    "guide:settings": ("Settings", """<h1>Settings</h1>
+<p>File ▸ Settings… (Ctrl+,) fits KiaseCut to your own habits. This page covers the four things most often changed: shortcuts, theme, graphics card and glide.</p>
+<h3>Shortcuts</h3>
+<p>Every shortcut can be changed: Settings (Ctrl+,) ▸ Shortcuts, modelled on Premiere's Keyboard Shortcuts window. The list shows every command by group (the menus', and the keys of the preview, the timeline and the node editor), and can be searched by command name or by key. Pick a command, press "Add shortcut" and then the combination you want; a command can have several keys, "Remove" takes one away and "Reset to default" goes back to the default keys. If the key is already another command's in the same place you are asked whether to reassign it (the old command then loses it). The built-in "Default" set cannot be changed: the first change asks which set of your own to save it in. Sets can be saved as, duplicated, renamed and deleted, and exported to a file or imported from one (commands the file has that this program does not know are skipped). OK applies them at once, and the menus show the new keys. Esc / Enter while dragging, X / Y and typed numbers during a grab (G), and mouse actions with a modifier are not changed here.</p>
+<h3>Theme</h3>
+<p>The colours of the whole program can be changed too: Settings ▸ Theme. The list shows every colour by area (backgrounds, text, accent and status, timeline, node editor, preview); pick one and press "Pick a colour…" (alpha is allowed), and the whole program changes at once; Cancel puts everything back. "Reset to default" puts the colour back to its default value, and the accent also has "Use the system's". The built-in "Default" cannot be changed: the first change asks for the name of a theme of your own to make from it. Themes can be saved as new ones, duplicated, renamed and deleted, and exported to a file or imported from one (colours it does not know are skipped; a malformed file is refused with the reason). The colours of clips and tracks, the data-type colours of nodes, the meter and the waveforms carry meaning and are not part of a theme.</p>
+<h3>Graphics card</h3>
+<p>To see whether the graphics card is used: Settings ▸ System lists, under "In use", the card the preview and the filters and export really draw on (the OpenGL name, vendor and version; shown once the preview has drawn, or after pressing Test), and the hardware encoders ffmpeg offers (NVENC, QSV, VAAPI, AMF). A name like llvmpipe or Microsoft Basic Render Driver means the CPU draws, and an orange warning appears (common reasons: no graphics driver, a remote desktop, a virtual machine). On a laptop with two cards, Windows often gives programs it has no setting for the built-in card; use the "Graphics card" list on the same page: on Linux choose, press OK and open the program again (it uses the PRIME environment variables; variables you set yourself win); on Windows choose, press "Apply to Windows" - this writes the Graphics settings preference of this program (python.exe or kiasecut.exe) - and open the program again (or add it yourself in Windows Settings ▸ System ▸ Display ▸ Graphics). "Auto" changes nothing at all.</p>
+<h3>Glide</h3>
+<p>After scrolling or zooming with the wheel, or letting go of a middle-drag, the view does not stop dead but <b>glides a little further</b> (a touchpad already follows your fingers, so nothing is added there). How long it glides can be changed in File ▸ Settings (Ctrl+,), under "Glide settings".</p>
+<ul>
+<li>The value is a percentage: <b>100%</b> is the default (one wheel notch settles in about 0.2 s); <b>0%</b> is no glide and everything arrives at once; larger glides longer (up to 400%).</li>
+<li>"Global" sets one value for everything; "Separate" lets you set each on its own: general scrolling (panels, lists), timeline scrolling, timeline zoom (the Keyframes panel's time follows these two as well), preview zoom, node editor zoom and releasing a middle-drag.</li>
+<li>If zooming or scrolling feels floaty, turn it down; for Blender's crisp notch-by-notch feel, set 0%.</li>
+</ul>"""),
 
     "guide:editing": ("Timeline basics", """<h1>Timeline basics</h1>
 <h3>Putting media on it</h3>
@@ -154,36 +138,36 @@ Here is what each part does, to give you the whole picture first; the details ar
 <li>Ctrl+B splits the selected clips at the playhead (with none selected, every clip under the playhead); Delete deletes.</li>
 </ul>
 <h3>Common keys</h3>
-<p>All the shortcuts and mouse actions are in "[[guide:controls|Controls at a glance]]".</p>
+<p>The keys used most while editing, and when to use them. Every key is in the menus too, and all of them are in [[keys|All shortcuts]]. H, Alt+L, R, and M with tracks chosen, work on the chosen tracks: click the track's name first (or select clips on that track).</p>
 <table border="1" cellspacing="0" cellpadding="4">
-<tr><th>Key</th><th>What it does</th></tr>
-<tr><td>Space</td><td>Play / pause</td></tr>
-<tr><td>← →</td><td>Forward and back one frame; Home / End jump to the start and end</td></tr>
-<tr><td>Ctrl+B</td><td>Split</td></tr>
-<tr><td>Delete</td><td>Delete the selected clips</td></tr>
-<tr><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo</td></tr>
-<tr><td>Ctrl+S / Ctrl+E</td><td>Save / export</td></tr>
-<tr><td>Ctrl+T</td><td>Add text</td></tr>
-<tr><td>N</td><td>Snapping on / off</td></tr>
-<tr><td>I / O</td><td>Mark the in and out points at the playhead; right-dragging on the timeline also selects a stretch of time, and playback loops there</td></tr>
-<tr><td>M</td><td>Put a marker at the playhead</td></tr>
-<tr><td>Ctrl+A / Ctrl+D</td><td>Select all / deselect (with nothing selected: clear the in and out points)</td></tr>
-<tr><td>Shift+D</td><td>Duplicate the selected clips</td></tr>
-<tr><td>Ctrl+G</td><td>Group the selected picture clips (Ctrl+Shift+G ungroups)</td></tr>
-<tr><td>G</td><td>Grab and move, as in Blender (works on the timeline, preview and node editor)</td></tr>
-<tr><td>P</td><td>(Mouse over the preview) Pen tool: click for a corner point, drag for a smooth point, click the first point to close, Enter to finish; double-click a path clip to edit its points</td></tr>
-<tr><td>Properties › Follow path / Text on path</td><td>Pick a shape or pen path clip for the clip to follow; Path progress, 0–100%, can be keyframed, with a distance from the path, Loop and Reverse. A text clip is instead laid out along the path, keyframing Text start slides the text, and there are modes for letter shape, spacing, what is past the ends and line position (the path clip can be put on a reference track so it is not shown)</td></tr>
-<tr><td>Right-click on the preview</td><td>Convert to path (shapes, text), edit path, path operations, use path as mask, flip, and switches for the pen, rulers and grid lines</td></tr>
-<tr><td>Edit › Path operations / Use path as mask</td><td>See "[[guide:pen|The pen and paths]]": select two or more shapes or pen paths to union, subtract, intersect or exclude them into a new path; or select a path plus the clips to cut and use the path as their mask</td></tr>
-<tr><td>Arrow keys / Shift+arrow keys</td><td>(Mouse over the preview) Move the selected clips 1 / 10 pixels</td></tr>
-<tr><td>Shift+H / Shift+V</td><td>(Mouse over the preview) Flip left to right / top to bottom</td></tr>
-<tr><td>Alt+Shift+R</td><td>(Mouse over the preview) Open the Random transform window: the selected clips are moved, rotated and distorted at random, with ranges and a seed you set (with several clips you can force spacing), previewed live</td></tr>
-<tr><td>Ctrl+R</td><td>Rulers (drag guides out of a ruler; the View menu also has grid lines and snapping); hold Alt and point at another clip to see the distance</td></tr>
-<tr><td>F</td><td>Fullscreen preview</td></tr>
-<tr><td>Home</td><td>After zooming or moving the preview, fit it to the window again (when zoomed in, the current percentage shows at the top left)</td></tr>
-<tr><td>Shift+B</td><td>Zoom to a box: then drag out the area to enlarge on the preview; Esc cancels</td></tr>
-<tr><td>F2</td><td>Rename</td></tr>
+<tr><th>Key</th><th>What it does</th><th>When to use it</th></tr>
+<tr><td>Space</td><td>Play / pause</td><td>Any time</td></tr>
+<tr><td>← / →, Shift+← / →</td><td>Back or on by one frame / one second</td><td>Finding the frame to cut at: a second at a time first, then frame by frame</td></tr>
+<tr><td>Home / End</td><td>Go to the start / end</td><td>Watching from the start</td></tr>
+<tr><td>↑ / ↓</td><td>Previous / next edit point (where clips start and end)</td><td>Putting the playhead on a clip's edge, to add or cut there</td></tr>
+<tr><td>J / K / L</td><td>Slow the preview down / pause / speed it up (0.25 × to 4 ×)</td><td>Skimming long footage; J does not play backwards</td></tr>
+<tr><td>Ctrl+B</td><td>Split at the playhead</td><td>Cutting one clip into two</td></tr>
+<tr><td>Q / W, Shift+Q / W</td><td>Remove the part before / after the playhead</td><td>See [[guide:start_cut|Cutting: split, delete, ripple trim]]</td></tr>
+<tr><td>Delete (or X), Shift+Delete</td><td>Delete; ripple delete (the clips after close the gap)</td><td>A whole clip is not wanted</td></tr>
+<tr><td>Ctrl+C / Ctrl+X / Ctrl+V</td><td>Copy, cut, paste; pasted clips start at the playhead, back on their own tracks where they fit</td><td>Moving clips far away, or to another timeline</td></tr>
+<tr><td>Shift+D (or Alt+D, Ctrl+Shift+C)</td><td>Duplicate, placed after the original</td><td>Using the same clip again (subtitles, titles)</td></tr>
+<tr><td>Ctrl+↑ / Ctrl+↓</td><td>Move the selected clips to the track above / below</td><td>Changing what covers what</td></tr>
+<tr><td>G</td><td>Grab: the selected clips follow the pointer; a click or Enter puts them down, Esc or the right button puts them back</td><td>Moving without holding the mouse button</td></tr>
+<tr><td>Ctrl+A / Ctrl+D</td><td>Select all / deselect (with nothing selected: clear the in and out points)</td><td>Moving everything at once</td></tr>
+<tr><td>F2</td><td>Rename</td><td>Finding clips once there are many</td></tr>
+<tr><td>I / O, Alt+X</td><td>Mark the in point, the out point; clear them</td><td>Watching, playing or exporting only one part (right-dragging on the timeline works too)</td></tr>
+<tr><td>Ctrl+Alt+P</td><td>Play from the in to the out point</td><td>Checking a short part again and again</td></tr>
+<tr><td>M</td><td>Put a marker at the playhead (with tracks chosen: mute them)</td><td>Noting a place to come back to, or the beats of the music</td></tr>
+<tr><td>H</td><td>Hide / show the chosen tracks</td><td>Seeing the layer underneath for a moment</td></tr>
+<tr><td>Alt+L</td><td>Lock / unlock the chosen tracks</td><td>Keeping finished tracks safe from accidental changes</td></tr>
+<tr><td>R</td><td>Make / stop being a reference track: seen and heard only while editing, never exported</td><td>Original footage or music to compare with</td></tr>
+<tr><td>N</td><td>Snapping on / off</td><td>Turn it off to place things between snap points (or hold Ctrl while dragging)</td></tr>
+<tr><td>Ctrl+= / Ctrl+−, Shift+Z (or Ctrl+0)</td><td>Zoom time in / out; zoom to the whole project</td><td>Zoom in for details, out to find things</td></tr>
+<tr><td>Tab / Esc</td><td>Go into the selected compound (a group: open or fold it) / go back up</td><td>Changing what is inside a compound</td></tr>
+<tr><td>Ctrl+W</td><td>Close the current timeline tab</td><td>Too many tabs open</td></tr>
+<tr><td>F</td><td>Full-screen preview</td><td>Watching the result from start to end</td></tr>
 </table>
+<p>While the Follow playhead button above the timeline (also in the Playback menu) is on, the timeline keeps scrolling during playback, with the playhead about a third of the way in from the left; dragging or scrolling the timeline while playing turns it off.</p>
 <h3>Selecting and viewing</h3>
 <ul>
 <li>Ctrl or Shift+click adds to or removes from the selection; drag a box from empty space to select every clip in it.</li>
@@ -217,6 +201,11 @@ Here is what each part does, to give you the whole picture first; the details ar
 </ul>
 <h3>Saving and exporting</h3>
 <p>Ctrl+S saves and Ctrl+E exports a video. A project is saved in its own project folder.</p>
+<ul>
+<li>Ctrl+N makes a new project, Ctrl+O opens a project file (one missing from the project manager's list too).</li>
+<li>Ctrl+Shift+S saves as: keeps it as another project, to try a new cut on a copy without touching the original, for example.</li>
+<li>F11 shows the project info: title, author, comments, and when the project was started, how long it has been edited and how many times it was opened.</li>
+</ul>
 <h3>Media</h3>
 <ul>
 <li>The Media panel on the left (This project) holds imported files (Ctrl+Shift+I imports); organize them with folders and move them by dragging.</li>
@@ -229,10 +218,13 @@ Drag one onto the timeline or double-click to add it. With it selected, "Object 
 <h3>Dashed outlines</h3>
 <p>The outline of shapes and pen paths and the outline of text both have a line style: solid, dashed, dotted or dash-dot. Dashes have a length, a gap,
 an offset and ends (round or flat); a dot is as large as the outline is wide. A closed outline takes a whole number of repeats, so it shows no seam. Keyframe the offset and the dashes flow along the edge.</p>
+<h3>Replacing media</h3>
+<p>Hold Alt and drag other media onto a clip on the timeline: the clip lights up with "Replace media", and letting go swaps in the new media. Position, length, transform, masks, effects and keyframes are all kept. With several clips selected, dropping onto one of them replaces them all.</p>"""),
+
+    "guide:library": ("My Library and font replacement", """<h1>My Library and font replacement</h1>
+<p>What every project may use is kept in the Library; fonts missing on another computer or system are made up for with font replacement.</p>
 <h3>My Library</h3>
 <p>The Library is a folder for things <b>every project can use</b>: videos, pictures, sound effects, text styles, your own filters, effect presets and compounds. They are shown in the matching panels; press "My Library" on a panel (Media, Basic objects, VFX, Compound) to see them. Above are the Library's location and "Settings…".</p>
-<h3>Replacing media</h3>
-<p>Hold Alt and drag other media onto a clip on the timeline: the clip lights up with "Replace media", and letting go swaps in the new media. Position, length, transform, masks, effects and keyframes are all kept. With several clips selected, dropping onto one of them replaces them all.</p>
 <h3>Font replacement</h3>
 <p>Text uses font files. When a project moves between Windows and Linux, the other system may not have a font, so opening the project shows a window where you choose a replacement for each missing one (the program suggests one first). You can open it again later from Edit ▸ Font replacement….</p>"""),
 
@@ -247,6 +239,8 @@ an offset and ends (round or flat); a dot is as large as the outline is wide. A 
 <li>Shift or Ctrl+click adds to or removes from the selection; drag a box from empty space to select what it touches; several selected clips move together.</li>
 <li>For clips arranged in a row, column or grid, pink bars appear when you point at them; drag one to make all the gaps equal.</li>
 <li>With the mouse over the preview, the arrow keys move the selected clips 1 pixel (Shift+arrow keys 10); Shift+H / Shift+V flip left to right and top to bottom.</li>
+<li>For a closer look: the wheel zooms the preview around the pointer and a middle-drag moves the picture; Shift+B then dragging a box zooms to that box (Esc cancels); Home fits the whole picture again. While zoomed in, the top left corner shows the percentage. This only changes how big you see it, not the clips.</li>
+<li>Alt+Shift+R opens the Random transform window: the selected clips are moved, turned and changed at random, within ranges and from a seed you set (with several clips, Force spacing can be ticked too), with the result shown as you adjust. For scattering a pile of clips.</li>
 <li>Pictures, videos and compounds have a dot inside each corner; drag it inwards to round the corners (Shift: all four together). Double-click a dot to type that corner's value (Shift+double-click for all four).</li>
 <li>Right-clicking the preview gives common actions: convert to path, edit path, path operations, flip, and rulers and grid lines on and off.</li>
 <li>To adjust a mask in the preview, press "Edit mask" in the Mask panel (or Shift+M). While it is on, dragging moves the mask, its squares scale it, the dot rotates it and the arrow changes the feather, and the clip itself does not move. Press it again, select another clip or close the Mask panel to return to normal dragging. With the panel open but the button off, dragging still moves the clip.</li>
@@ -345,7 +339,7 @@ With two or more selected, "Space evenly" makes the gaps between neighboring cli
 </ul>
 <p>If you only want the path itself not to show, without using it as a mask, make its track a reference track (R): you see it while editing, and it is left out of exports.</p>"""),
 
-    "guide:compound": ("Compounds, groups and components", """<h1>Compounds, groups and components</h1>
+    "guide:compound": ("Compounds and groups", """<h1>Compounds and groups</h1>
 <p>When there are many clips, you can pack them into one. However you do it, what you get is a <b>compound</b>: a piece of content (with its own tracks and time) that is stored once in the project and can be used in several places. The only difference is its <b>canvas</b> (Properties ▸ Canvas, changeable at any time):</p>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th></th><th>Canvas</th><th>How to make it</th><th>When to use it</th></tr>
@@ -368,20 +362,32 @@ A group's effects, mask and blend mode act on the whole group.
 <li>The Compound panel (This project) lists every timeline and compound in the project; drag one onto the timeline to use it again. Press "My Library" to see those saved in the Library.</li>
 <li>Right-click ▸ Save to Library to use it in other projects (good for transitions, titles and lower thirds).</li>
 <li>Timelines are compounds too: the tabs above are the open ones, and "+" adds one. Any compound can be opened in a tab of its own (right-click ▸ Open in a new tab) or dragged into another. "Export" exports the tab you are looking at.</li>
-</ul>
+</ul>"""),
+
+    "guide:components": ("Still clips and components", """<h1>Still clips and components</h1>
+<p>Still clips and components are compounds too (see [[guide:compound|Compounds and groups]]): a still clip is one picture made of layers, a component a compound you can fill with different content each time.</p>
 <h3>Still clips</h3>
 <p>Right-click selected picture clips ▸ Make still clip to freeze how they look at the playhead into one picture; or right-click empty space on a picture track ▸ Add blank still clip (at playhead).
 Double-click to edit it: the timeline's place is taken by a <b>list of layers</b>, one picture clip per layer, with the top one in front. Drag to reorder, hide or lock them, and add layers with "Text" and "Shape".
 To save still clips as picture files: select one or several on the timeline ▸ right-click ▸ Export still clip pictures (Ctrl / Shift selection in the Compounds panel works too), then pick a folder and a format. Each picture is saved at the size of its own canvas and named after the clip; the clip's own position, effects and mask are not part of it.</p>
 <h3>Components</h3>
 <p>Turn a compound or still clip into a component (right-click ▸ Make component / Turn into component), then inside it make texts, colors, pictures and visibility <b>parameters</b> (right-click ▸ Make a component parameter).
-From then on every clip that uses the component has its own values under "Component parameters" in Properties, which can be keyframed; the ones you have not changed follow the component itself.</p>
+From then on every clip that uses the component has its own values under "Component parameters" in Properties, which can be keyframed; the ones you have not changed follow the component itself.</p>"""),
+
+    "guide:import": ("Importing from other programs: CapCut, Lunacy", """<h1>Importing from other programs: CapCut, Lunacy</h1>
+<p>Work begun in another program can come into KiaseCut to be finished.</p>
+<h3>CapCut (Jianying) drafts</h3>
+<p>File ▸ Import CapCut / Jianying draft… (Ctrl+I) and pick the <b>decrypted</b> draft_content.json in the draft's folder (newer versions encrypt it, and an encrypted one cannot be read). Then pick a name and place as for a new project, and KiaseCut makes a new project; the media the draft uses stay where they are.</p>
+<ul>
+<li>What comes over: video, picture, sound and text clips, their position, scale, rotation, opacity, volume and the keyframes of these, masks, blend modes, speed, some colour adjustments and effects, and sound fades.</li>
+<li>What does not is listed after the import under "Some content could not be imported", HSL adjustments and some animations and effects for example. Transitions are not imported and not listed; make them again in KiaseCut (see [[guide:transitions|Making transitions]]).</li>
+</ul>
 <h3>Importing from Lunacy</h3>
 <p>File ▸ Import Lunacy design…, pick a .free file: every top-level frame of its pages becomes a <b>static component</b> in the Compounds panel, ready to drag onto the timeline. It is not one picture but KiaseCut's own layers: rectangles become shapes, paths and triangles become paths, a combined Shape becomes one path (smaller outlines inside are holes), texts become texts (the font found by its PostScript name; one not installed is listed among the missing fonts), groups and Lunacy's components are laid out as layers, and the frame's background colour is a plain colour at the bottom. So it stays sharp at any size and no big picture file is kept.
 What cannot be a layer (masks, gradients, unusual borders…) is drawn as one SVG of the group it is in, in the project's Media/Lunacy folder; a frame not even an SVG can draw is not imported. Frames bigger than the project's picture are scaled down to fit it.</p>
 <p>Importing a CapCut / Jianying draft does this by itself too: a picture the draft uses whose file name (without an "@2x" style ending) and shape are those of a frame of a .free file in the draft's folder or in the .SRC beside it becomes that frame's static component, with the same place, timing and effects; what cannot be drawn keeps its picture. Limits: curved paths are not supported yet, and text is laid out KiaseCut's way (line and letter spacing are converted, so a different font looks a little different).</p>"""),
 
-    "guide:sound": ("Working with sound", """<h1>Working with sound</h1>
+    "guide:sound": ("The Sound page and the mixer", """<h1>The Sound page and the mixer</h1>
 <p>Switch to "Sound" at the right of the menu bar and the whole window becomes the sound page ("Edit" switches back). At the top left is the timeline's waveform, at the top right the effects of the selected channel, and below are the mixer, the Master and the output spectrum.</p>
 <h3>The path sound takes</h3>
 <p>Clip (volume, fades) → <b>the clip's effects</b> → added to the other clips on the same track (and sound routed in from elsewhere) → <b>the track's effects</b> → pan and fader → along the routing to the Master, a bus or another track → <b>the Master's effects</b> → master volume.
@@ -392,16 +398,6 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <li>The large "+" button adds a bus. Drag the divider between the Master and the spectrum to widen the spectrum; its place is remembered.</li>
 <li><b>Selecting several</b>: Ctrl+click adds or removes, Shift+click selects a range. Dragging one fader or pan changes the others by the same amount; M, S, adding effects and applying presets apply to all of them too (each gets its own copy of an effect).</li>
 <li><b>Order and color</b>: drag names left and right to reorder (this only changes the mixer, not the tracks on the timeline). Right-click a name to change its color, rename it, or delete the selected buses at once.</li>
-</ul>
-<h3>Routing</h3>
-<p>As in FL Studio, each channel can send to any number of others, and tracks and buses can receive sound from others. With no routing of its own, a channel goes to the Master.</p>
-<ul>
-<li>Select one channel (or several): the lines under the mixer show where its sound goes.</li>
-<li>The <b>▲</b> at the bottom of every other strip: press to connect or disconnect. A filled ▲ means connected; a dashed outline means only some of the selected channels are. One that cannot be pressed would make a loop.</li>
-<li>Once connected, the knob beside it is the <b>send level</b>: drag up and down (Shift for fine steps), double-click for 0 dB.</li>
-<li>Right-click a ▲ or knob for "Connect only to this one" (removes the other routes), pre-fader send and send level keyframes.</li>
-<li>"Send to a new bus" in a name's right-click menu makes a bus and reroutes the selected channels to it, so you can process them together.</li>
-<li>When you solo a channel, you hear what it sends to; you also hear what is sent into it (only the part that goes through it).</li>
 </ul>
 <h3>Effects</h3>
 <ul>
@@ -417,10 +413,30 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <li><b>Noise reduction</b>: finds the noise that is always there (hiss, air conditioning, hum) by itself and turns it down by up to "Reduction". No need to record a piece of noise first: at each frequency it takes the quietest of about the last 1.5 s as the noise, so it is still looking for the first second or two. The higher the "Sensitivity", the more it takes away (too high and voices get thin); the higher the "Smoothing", the less what is left of the noise twinkles. Note: a sound held quite unchanged for longer than 1.5 s (a long note, a drone) is taken for noise too. The sound comes out about 0.04 s late, which the engine lines up by itself.</li>
 <li><b>Convolution reverb</b>: puts the sound into a space through an "impulse response" (the ring of a clap or a pop recorded in a real room). For the "Impulse response" pick the built-in small room, big hall or church, or "Own file" and then a sound file under "File" (wav, flac, mp3…; up to its first 10 s are used). "Wet" and "Dry" are how loud the reverb and the original are, "Pre-delay" starts the reverb a little later, "Wet low cut" and "Wet high cut" shape its frequencies. The impulse response file goes with the project like video media: saved as a relative place, listed in the missing files window when it cannot be found, copied in when media is collected. The sound comes out about 0.01 s late, which the engine lines up by itself.</li>
 <li>On the EQ you can drag bands right on the curve (the wheel changes Q, double-click turns a band on or off, right-click chooses its type); on the dynamics graphs you can drag the threshold and ratio.</li>
-<li><b>Side-chain</b>: the "Side-chain" of the compressor, gate, expander, de-esser and dynamic EQ can be another track or bus. For example, put a compressor on the music track with the voice as its side-chain, and the music gets quieter whenever someone speaks.</li>
 <li>When a reverb, convolution reverb or delay (ping-pong too) is on a clip, its tail keeps ringing after the clip ends.</li>
-<li><b>Normalize</b> (Properties panel ▸ Sound): brings the part of the sound a clip uses to a target, Volume still applied after it. "Peak" is how many dB its loudest point reaches; "Loudness (LUFS)" is how loud all of it sounds (measured as ITU-R BS.1770 / EBU R128 do: quiet parts do not count), and it keeps the true peak under −1 dBTP by itself. ▾ has common targets: YouTube / Spotify −14, Podcast −16, broadcast −23 LUFS. A real-time effect cannot know how loud a whole clip is, so this is a property of the clip, not an effect.</li>
 <li>"Presets" saves the whole effect chain to the Library, or applies one to another clip, track, bus or the Master (added after the effects already there).</li>
+</ul>
+<h3>Making values move</h3>
+<ul>
+<li>The ◇ beside a parameter adds a keyframe at the playhead. For a clip's effects, the curve can also be seen and edited in "Keyframe curves" on the Edit page. Keyframes on tracks, buses and the Master use the timeline's time.</li>
+<li>Right-click a parameter (on a node too) to <b>bind it to a global parameter</b> (through a mapping) or write a custom expression; bound fields have a frame around them.</li>
+</ul>"""),
+
+    "guide:sound_routing": ("Routing, side-chains and sound nodes", """<h1>Routing, side-chains and sound nodes</h1>
+<p>Sound on the mixer can be sent anywhere, the loudness of one sound can drive an effect on another, and sound effects can be wired from nodes. Read [[guide:sound|The Sound page and the mixer]] first.</p>
+<h3>Routing</h3>
+<p>As in FL Studio, each channel can send to any number of others, and tracks and buses can receive sound from others. With no routing of its own, a channel goes to the Master.</p>
+<ul>
+<li>Select one channel (or several): the lines under the mixer show where its sound goes.</li>
+<li>The <b>▲</b> at the bottom of every other strip: press to connect or disconnect. A filled ▲ means connected; a dashed outline means only some of the selected channels are. One that cannot be pressed would make a loop.</li>
+<li>Once connected, the knob beside it is the <b>send level</b>: drag up and down (Shift for fine steps), double-click for 0 dB.</li>
+<li>Right-click a ▲ or knob for "Connect only to this one" (removes the other routes), pre-fader send and send level keyframes.</li>
+<li>"Send to a new bus" in a name's right-click menu makes a bus and reroutes the selected channels to it, so you can process them together.</li>
+<li>When you solo a channel, you hear what it sends to; you also hear what is sent into it (only the part that goes through it).</li>
+</ul>
+<h3>Side-chains</h3>
+<ul>
+<li><b>Side-chain</b>: the "Side-chain" of the compressor, gate, expander, de-esser and dynamic EQ can be another track or bus. For example, put a compressor on the music track with the voice as its side-chain, and the music gets quieter whenever someone speaks.</li>
 </ul>
 <h3>Sound node effects</h3>
 <p>"Sound node effect" under Add effect is another way to make effects: wire them yourself in a node graph. Press Shift+A on the graph to add a node, drag from sockets to wire, and drag a node onto a wire to insert it.
@@ -454,10 +470,5 @@ You can process the left and right channels apart and merge them again, add seve
 <tr><td>Index Switch</td><td>Gives one of the numbers by index (from 0); out of range gives 0. "Count" is at most 8</td></tr>
 <tr><td>Menu Switch</td><td>Picks a number with a menu; right-click an option to rename it. The menu can be wired or bound to a global parameter</td></tr>
 </table>
-<p>The box of <b>Level → value</b> works like the ♪ of global parameters: left to right is the band, the bottom edge is 0 and the top is 1, dragged right inside the node; "Attack" and "Release" are how long the value takes to rise and fall. To use another track's sound (a side-chain), connect "External input" to it. It measures while playing, so the node only shows values during playback, about 0.01 s later than ♪, and its values can only be used within this node graph. For pictures, use a global parameter's ♪, or a Sound source in a picture node graph. When the sound is measured after an effect with a delay, such as a limiter, the connected parameter is lined up in time automatically.</p>
-<h3>Making values move</h3>
-<ul>
-<li>The ◇ beside a parameter adds a keyframe at the playhead. For a clip's effects, the curve can also be seen and edited in "Keyframe curves" on the Edit page. Keyframes on tracks, buses and the Master use the timeline's time.</li>
-<li>Right-click a parameter (on a node too) to <b>bind it to a global parameter</b> (through a mapping) or write a custom expression; bound fields have a frame around them.</li>
-</ul>"""),
+<p>The box of <b>Level → value</b> works like the ♪ of global parameters: left to right is the band, the bottom edge is 0 and the top is 1, dragged right inside the node; "Attack" and "Release" are how long the value takes to rise and fall. To use another track's sound (a side-chain), connect "External input" to it. It measures while playing, so the node only shows values during playback, about 0.01 s later than ♪, and its values can only be used within this node graph. For pictures, use a global parameter's ♪, or a Sound source in a picture node graph. When the sound is measured after an effect with a delay, such as a limiter, the connected parameter is lined up in time automatically.</p>"""),
 }

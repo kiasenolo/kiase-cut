@@ -21,6 +21,28 @@ def titles(tree):
         yield from titles(children)
 
 
+# the keys a guide names, written as Qt writes them: "Ctrl+↑" is Ctrl+Up; "Ctrl+C／Ctrl+X／V" and "Shift+Q／W" name Ctrl+V and
+# Shift+W too (a key after ／ with no modifier of its own takes the ones before it)
+KEY_WORDS = (("↑", "Up"), ("↓", "Down"), ("←", "Left"), ("→", "Right"), ("＝", "="), ("＋", "+"), ("－", "-"), ("−", "-"), ("／", "/"),
+             ("Delete", "Del"), ("PgDn", "PgDown"), ("（", "("), ("）", ")"))
+KEY = re.compile(r"(?:Ctrl\+|Shift\+|Alt\+)*(?:F\d+|PgUp|PgDown|Up|Down|Left|Right|Del|Backspace|Home|End|Esc|Tab|Space|[A-Z0-9=,'\-+])(?![a-z])")
+KEY_RUN = re.compile(r"((?:Ctrl\+|Shift\+|Alt\+)+)([^\s/、，,()]+)((?:/[^\s/、，,()]+)+)")
+# shortcuts no guide teaches yet, by the stage of the wiki plan that will (design/wiki-levels-plan.md)
+KEYS_LATER = {
+    "edit.snap_beats", "edit.toggle_beat", "edit.shuffle",      # 中階: 節拍對齊
+    "curve.up10", "curve.down10",                               # 中階: 關鍵幀曲線
+}
+
+
+def keys_named(text):
+    for a, b in KEY_WORDS:
+        text = text.replace(a, b)
+    found = set(KEY.findall(text))
+    for m in KEY_RUN.finditer(text):
+        found.update(m.group(1) + k for k in m.group(3).split("/")[1:])
+    return found
+
+
 class WikiTests(unittest.TestCase):
     def test_every_page_renders(self):
         for pid in pages(wiki.tree()):
@@ -232,6 +254,28 @@ class WikiTests(unittest.TestCase):
         for key, _, _ in wiki.TYPES:
             self.assertIn(key, SOCKET_COLORS)
             self.assertIn(SOCKET_COLORS[key].lstrip("#"), wiki.dot(key))
+
+    def test_every_shortcut_is_taught(self):
+        """Each command with a key has it named in some guide (when to use it is the guide's job), but the ones of KEYS_LATER."""
+        from kiasecut import shortcuts
+        named = keys_named("".join(html for _, html in wikidata.GUIDES.values()))
+        missing = sorted(c.id for c in shortcuts.COMMANDS if c.keys and c.id not in KEYS_LATER and not set(c.keys) & named)
+        self.assertEqual(missing, [])
+        self.assertEqual(sorted(KEYS_LATER - set(shortcuts.BY_ID)), [])      # (no command left behind under an old id)
+
+    def test_keys_page(self):
+        """快速鍵一覽 lists every command with a key, in both languages."""
+        from kiasecut import shortcuts
+        for lang in ("zh", "en"):
+            i18n.set_language(lang)
+            try:
+                text = wiki.render("keys")[1]
+                for c in shortcuts.COMMANDS:
+                    if shortcuts.keys(c.id):
+                        self.assertIn(wiki.esc(i18n.tr(c.label)), text)
+                self.assertIn("Ctrl+B", text)
+            finally:
+                i18n.set_language("zh")
 
     def test_links_round_trip(self):
         ref = "node:builtin:nodes/mix"

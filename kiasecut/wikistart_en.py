@@ -231,7 +231,7 @@ GUIDES_START = {
 <ol>
 <li>Select the music clip and put the playhead where it should start getting quieter (say 2 seconds before the end).</li>
 <li>Press the ◆ beside "Volume %" in "Properties ▸ Sound": this marks "here it is the volume it is now".</li>
-<li>Move the playhead to the end of the music clip, set the volume to 0 and press ◆ again.</li>
+<li>Move the playhead to the last frame of the music clip and set the volume to 0. A value that already has keyframes gets a new keyframe at the playhead by itself as soon as you change it (the ◆ fills in), so there is no need to press ◆; pressing it again would remove that keyframe.</li>
 <li>Play it: the last 2 seconds get quieter and quieter.</li>
 </ol>
 <p align="center"><img src="shot:start_volume"></p>

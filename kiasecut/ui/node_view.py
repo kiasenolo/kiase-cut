@@ -383,7 +383,13 @@ class GraphView(QGraphicsView):
         for ln, a, b, sock, out in self.link_items:
             ln.style(self.colour_up(a, out), self.items_by_id[b].in_colour(sock))
             ln.dashed(self.shape_up(a, out) == "field" and self.items_by_id[b].in_shape(sock) == "single")
-            ln.wrong(bad_links.get((a, out, b, ng.canonical(graph, b, sock))) if graph else None)     # (a red outline, the reason at its middle)
+            why = bad_links.get((a, out, b, ng.canonical(graph, b, sock))) if graph else None
+            if why is None and bad_links and PORT_IN in (a,) or why is None and bad_links and PORT_OUT in (b,):
+                # (inside a group: the line from / to the group's own socket is wrong when the link outside the group at that socket is)
+                level = getattr(self.editor, "level", "")
+                why = next((m for (fa, fo, tb, ts), m in bad_links.items()
+                            if (a == PORT_IN and (tb, ts) == (level, out)) or (b == PORT_OUT and (fa, fo) == (level, sock))), None)
+            ln.wrong(why)                                           # (a red outline, the reason at its middle)
 
     def index_links(self):
         """Which links touch each node (reroute draws only those of the node that moved: a graph of hundreds of nodes

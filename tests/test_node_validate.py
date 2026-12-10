@@ -245,6 +245,23 @@ class EditorTests(unittest.TestCase):
         self.assertIsNone(items["input"].error)
         ed.grab()                                                             # (it paints)
 
+    def test_inside_a_group_the_line_from_its_socket_is_red_when_the_link_outside_is_wrong(self):
+        made = {}
+
+        def build(g):
+            blur = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:blur"}, 0, 0)
+            s = ng.add_node(g, {"type": ng.STRING, "value": "x"}, -200, 100)
+            gid = ng.make_group(g, [blur])
+            name = ng.group_input(g, gid, blur, "src")
+            ng.connect(g, s, gid, name)                                   # (words into the picture input of the blur inside)
+            made.update(gid=gid, blur=blur, s=s, name=name)
+        ed, g = self.editor(build)
+        outside = {(a, b): ln.problem for ln, a, b, _s, _o in ed.view.link_items}
+        self.assertIsNotNone(outside[(made["s"], made["gid"])])
+        ed.enter(made["gid"])
+        inside = [ln.problem for ln, a, b, _s, _o in ed.view.link_items if b == made["blur"]]
+        self.assertEqual(inside, [outside[(made["s"], made["gid"])]])
+
     def test_output_shapes_follow_what_is_linked(self):
         def build(g):
             v = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/value"}, -200, 200)

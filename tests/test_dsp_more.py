@@ -12,6 +12,7 @@ SR = dsp.RATE
 NEW = {
     "dcblock": {"f": 20.0},
     "deesser": {"thr": -50.0, "mode": 0.0},
+    "transient": {"attack": 80.0, "sustain": -60.0, "out": -3.0},
 }
 
 
@@ -154,6 +155,47 @@ class DeEsser(unittest.TestCase):
         y = made("deesser", listen=1).process(sine(300, 1.0, 0.3) + sine(6000, 1.0, 0.3))
         self.assertLess(tone_db(y, 300), -40.0)
         self.assertAlmostEqual(tone_db(y, 6000), tone_db(sine(6000, 1.0, 0.3), 6000), delta=0.5)
+
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class TransientShaper(unittest.TestCase):
+    def hits(self, amp=0.5):
+        """A drum: a 200 Hz tone that starts four times a second and dies away."""
+        t = np.arange(SR * 2) / SR
+        since = t % 0.25
+        x = (amp * np.sin(2 * np.pi * 200 * t) * np.exp(-since / 0.06)).astype(np.float32)
+        return np.stack([x, x], axis=1)
+
+    def start_and_end(self, y):
+        """The level (dB) of the first 5 ms and of 100-200 ms after each hit, past the first one."""
+        q = SR // 4
+        heads = np.concatenate([y[k * q:k * q + SR // 200, 0] for k in range(1, 8)])
+        tails = np.concatenate([y[k * q + SR // 10:k * q + SR // 5, 0] for k in range(1, 8)])
+        return rms_db(heads), rms_db(tails)
+
+    def test_at_rest_it_changes_nothing(self):
+        x = self.hits()
+        np.testing.assert_allclose(made("transient").process(x), x, atol=1e-6)
+        np.testing.assert_allclose(made("transient", out=-6.0206).process(x), x * 0.5, atol=1e-6)
+
+    def test_attack_and_sustain_shape_the_hits(self):
+        x = self.hits()
+        head, tail = self.start_and_end(x)
+        h, t = self.start_and_end(made("transient", attack=100.0).process(x))
+        self.assertGreater(h - head, 3.0)
+        self.assertLess(abs(t - tail), 1.5)
+        h, t = self.start_and_end(made("transient", attack=-100.0).process(x))
+        self.assertLess(h - head, -3.0)
+        h, t = self.start_and_end(made("transient", sustain=100.0).process(x))
+        self.assertGreater(t - tail, 3.0)
+        h, t = self.start_and_end(made("transient", sustain=-100.0).process(x))
+        self.assertLess(t - tail, -3.0)
+
+    def test_does_not_hang_on_how_loud(self):
+        loud = made("transient", attack=70.0, sustain=40.0).process(self.hits(0.5))
+        quiet = made("transient", attack=70.0, sustain=40.0).process(self.hits(0.05))
+        np.testing.assert_allclose(quiet[SR // 4:] * 10, loud[SR // 4:], atol=2e-3)     # (out of silence: its floor)
 
 
 if __name__ == "__main__":

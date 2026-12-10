@@ -109,6 +109,9 @@ EFFECTS = {
         P("thr", "閾值", -60.0, 0.0, -30.0, "dB"), P("red", "最大衰減", 0.0, 24.0, 12.0, "dB"),
         P("freq", "頻率", 3000.0, 12000.0, 6000.0, "Hz", log=True), P("q", "Q", 0.3, 6.0, 1.5),
         C("mode", "模式", ["寬頻", "分頻"], 1), switch("listen", "只聽偵測頻段")]},
+    "transient": {"title": "瞬態塑形", "params": [
+        P("attack", "起音", -100.0, 100.0, 0.0, "%"), P("sustain", "尾音", -100.0, 100.0, 0.0, "%"),
+        P("out", "輸出增益", -24.0, 24.0, 0.0, "dB")]},
     "clip": {"title": "硬限幅 (Clip)", "visual": "dynamics",
              "params": [P("ceil", "上限", -30.0, 0.0, -1.0, "dB")]},
     "reverb": {"title": "混響", "params": [
@@ -154,7 +157,7 @@ EFFECTS = {
         P("samples", "取樣降低", 1.0, 250.0, 1.0, "×", log=True), P("morph", "Morph", 0.0, 1.0, 0.5)]},
 }
 CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
-              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser"]),
+              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser", "transient"]),
               ("空間與聲道", ["reverb", "delay", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
@@ -211,6 +214,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "dcblock": "dc offset 直流 偏移 dc blocker",
             "compressor": "壓縮 dynamics 側鏈 sidechain ducking", "limiter": "限制器 限幅 loudness", "gate": "噪音閘 noise",
             "expander": "擴展 downward", "clip": "clipper 削波",
+            "transient": "transient shaper 瞬態 起音 打擊 punch attack sustain",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
             "invert": "phase 反相 polarity", "mono": "單聲道 downmix", "chorus": "合唱", "flanger": "鑲邊", "phaser": "相位",
@@ -274,7 +278,7 @@ def new_effect(kind, effect_id):
 
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
-         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient",
          "reverb": "Reverb", "delay": "Delay", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",

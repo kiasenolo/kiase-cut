@@ -48,6 +48,7 @@ TEXTS = {
     "擴展器": "Expander",
     "硬限幅 (Clip)": "Hard clipper",
     "齒音消除 (De-esser)": "De-esser",
+    "瞬態塑形": "Transient shaper",
     "混響": "Reverb",
     "延遲": "Delay",
     "立體寬度": "Stereo width",
@@ -124,6 +125,8 @@ TEXTS = {
     "取樣降低": "Downsampling",
     "最大衰減": "Max reduction",
     "只聽偵測頻段": "Listen to the detected band",
+    "起音": "Attack",
+    "尾音": "Sustain",
 
     # -- their choices ------------------------------------------------------------------------------------
     "關": "Off",

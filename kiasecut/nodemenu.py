@@ -128,8 +128,8 @@ UTILITIES = [
 STRINGS = ["nodes/str_join", "nodes/str_slice", "nodes/str_replace", "nodes/str_length", "nodes/str_find", "nodes/str_match", SEP,
            "nodes/str_split", "nodes/str_line", "nodes/str_lines", SEP,
            "nodes/str_case", "nodes/str_trim", "nodes/str_reverse", "nodes/str_repeat", SEP,
-           "nodes/str_typewriter", SEP,
-           "nodes/str_number", "nodes/str_time"]
+           "nodes/str_typewriter", "nodes/str_scramble", SEP,
+           "nodes/str_number", "nodes/str_time", "nodes/str_date"]
 
 # 列表: lists of numbers (valuenodes.py), worked out on the CPU
 LISTS = ["nodes/list_value", "nodes/list_range", SEP, "nodes/list_item", "nodes/list_length", "nodes/list_stat", SEP,

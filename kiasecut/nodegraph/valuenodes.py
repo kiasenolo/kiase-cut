@@ -7,6 +7,8 @@ filter as one value, as an effect parameter does.
 
     define("str_length", "長度", "字串", "…", [Param("text", "string", "", label="字串")], [("", "int", "長度")], lambda s, out: len(s["text"]))
 """
+import math
+
 from .. import fx
 from ..i18n import N_
 from . import kinds as K
@@ -281,7 +283,82 @@ define("list_slice", N_("擷取列表"), N_("節點用：從第幾項開始取�
 define("list_reverse", N_("反轉列表"), N_("節點用：把列表倒過來"),
        [numbers()], [("", "list", N_("列表"))], lambda s, out: list(s["items"])[::-1], category=LISTS)
 
+# -- 亂碼→解碼: the string comes out of scrambled characters one by one ------------------------------------------------------------
+SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@$?"
+
+
+def _scrambled(s, amount, chars, seed, phase):
+    """s with its first part as written - as much as amount (0 none, 1 all) says - and every character after it one of `chars`,
+    picked by the seed, its place, how many are out already and the phase (so it changes as the amount goes on, and with the
+    phase when something moves that). Spaces and line breaks stay; with no chars the rest is left as written."""
+    from . import zones
+    k = min(max(float(amount), 0.0), 1.0)
+    n = int(round(k * len(s)))
+    chars = [c for c in str(chars) if not c.isspace()]
+    if not chars:
+        return s
+    step = int(math.floor(float(phase)))
+    out = list(s[:n])
+    for i in range(n, len(s)):
+        ch = s[i]
+        out.append(ch if ch.isspace() else chars[int(zones.random_float(int(seed) * 7919 + step * 104729 + n, i) * len(chars)) % len(chars)])
+    return "".join(out)
+
+
+define("str_scramble", N_("亂碼解碼"), N_("節點用：字串從亂碼裡一個字一個字解出來：進度 0 全是亂碼，1 是整個字串。亂碼用「亂碼用字」裡的字，空白和換行不變；進度每前進一個字亂碼就換一次，「亂碼相位」接場景時間的影格就會一直閃"),
+       [text(), fx.Param("amount", "float", 1.0, 0.0, 1.0, N_("進度")), text("chars", N_("亂碼用字"), SCRAMBLE_CHARS), whole("seed", N_("種子"), 0, 0, 1000000),
+        fx.Param("phase", "float", 0.0, -1e9, 1e9, N_("亂碼相位"))], [("", "string", N_("字串"))],
+       lambda s, out: _scrambled(s["text"], s["amount"], s["chars"], s["seed"], s["phase"]))
+
+# -- 日期時間: a start typed in, running with the clip's time ------------------------------------------------------------------------
+DATE_STYLES = (N_("年-月-日 時:分:秒"), N_("VHS（DEC. 10 2026 PM 9:30）"), N_("時:分:秒"), N_("年/月/日"))
+DATE_START = "2026-01-01 00:00:00"
+_MONTHS = ("JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC.")
+
+
+def parse_date(words):
+    """The date and time `words` say ("2026-12-10 21:30:00"; / for -, the seconds or the whole time may be left out); None: none."""
+    import datetime
+    w = " ".join(str(words).replace("/", "-").replace("T", " ").split())
+    for form in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.datetime.strptime(w, form)
+        except ValueError:
+            pass
+    return None
+
+
+def _date(start, seconds, style):
+    import datetime
+    at = parse_date(start) or parse_date(DATE_START)
+    try:
+        at = at + datetime.timedelta(seconds=float(seconds))
+    except (OverflowError, ValueError):
+        pass
+    if style == DATE_STYLES[1]:
+        return f"{_MONTHS[at.month - 1]} {at.day} {at.year} {'AM' if at.hour < 12 else 'PM'} {at.hour % 12 or 12}:{at.minute:02d}"
+    if style == DATE_STYLES[2]:
+        return f"{at.hour:02d}:{at.minute:02d}:{at.second:02d}"
+    if style == DATE_STYLES[3]:
+        return f"{at.year}/{at.month:02d}/{at.day:02d}"
+    return f"{at.year}-{at.month:02d}-{at.day:02d} {at.hour:02d}:{at.minute:02d}:{at.second:02d}"
+
+
+def _define_date():
+    d = define("str_date", N_("日期時間"), N_("節點用：從「開始」的日期時間（打成 2026-12-10 21:30:00）起，跟著片段的時間一秒一秒往前走，像錄影機、監視器畫面上的時間。「加秒數」可以再往前或往後推，樣式從選單選"),
+               [text("start", N_("開始"), DATE_START), fx.Param("add", "float", 0.0, -1e10, 1e10, N_("加秒數")),
+                fx.Param("style", "menu", DATE_STYLES[0], label=N_("樣式"), items=list(DATE_STYLES))],
+               [("", "string", N_("字串"))], lambda s, out: "")
+
+    def run(v, nid, node, out):                                    # (it runs with the clip's time: the evaluator's)
+        s = v.filter_values(nid, d, strict=True)
+        return K.STRING, _date(s["start"], v.t / 1_000_000 + float(s["add"]), s["style"])
+    values.FILTERS["str_date"] = run
+
+
+_define_date()
+
 LIST_REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("list_value", "list_range", "list_item", "list_length", "list_stat", "list_sort", "list_join",
                                                       "list_slice", "list_reverse"))
 REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("str_join", "str_length", "str_slice", "str_replace", "str_find", "str_match", "str_split", "str_line",
-                                                 "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter", "str_number", "str_time"))
+                                                 "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter", "str_number", "str_time", "str_scramble", "str_date"))

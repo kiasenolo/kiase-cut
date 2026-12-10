@@ -133,6 +133,36 @@ class WrittenOutTests(Graph):
         self.assertEqual((at(0), at(1_500_000), at(61_000_000)), ("00:00:00:00", "00:00:01:12", "00:01:01:00"))
 
 
+class ScrambleAndDateTests(Graph):
+    def test_scramble_decodes_character_by_character(self):
+        say = lambda **kw: self.got("str_scramble", **{"text": "HELLO 世界\nOK", "seed": 1, **kw})[1]
+        self.assertEqual(say(amount=1.0), "HELLO 世界\nOK")
+        half = say(amount=0.5)
+        self.assertEqual((half[:6], len(half)), ("HELLO ", 11))
+        none = say(amount=0.0)
+        self.assertEqual((none[5], none[8]), (" ", "\n"))                        # (spaces and line breaks stay)
+        self.assertTrue(all(c in valuenodes.SCRAMBLE_CHARS for c in none if not c.isspace()))
+        self.assertEqual(none, say(amount=0.0))                                   # (the same every time it is asked)
+        self.assertNotEqual(none, say(amount=0.0, seed=2))
+        self.assertNotEqual(none, say(amount=0.0, phase=1.0))                     # (the phase makes it flicker)
+        self.assertEqual(none, say(amount=0.0, phase=0.9))                        # (a whole step of it)
+        self.assertEqual(set(say(amount=0.0, chars="01")) - set(" \n"), {"0", "1"})
+        self.assertEqual(say(amount=0.0, chars=""), "HELLO 世界\nOK")
+
+    def test_date_runs_with_the_time_of_the_clip(self):
+        n = self.node("str_date", start="2026-12-10 21:30:00")
+        at = lambda us: values.Values(self.r, self.e, ng.flatten(self.g), us, (1920, 1080), 30.0).out(n)[1]
+        self.assertEqual((at(0), at(5_000_000), at(3_605_000_000)), ("2026-12-10 21:30:00", "2026-12-10 21:30:05", "2026-12-10 22:30:05"))
+        self.e["params"][ng.param_key(n, "add")] = 86400.0
+        self.assertEqual(at(0), "2026-12-11 21:30:00")
+        self.e["params"][ng.param_key(n, "add")] = 0.0
+        for style, want in (("VHS（DEC. 10 2026 PM 9:30）", "DEC. 10 2026 PM 9:30"), ("時:分:秒", "21:30:00"), ("年/月/日", "2026/12/10")):
+            self.e["params"][ng.param_key(n, "style")] = style
+            self.assertEqual(at(0), want)
+        self.assertEqual(valuenodes._date("2026/12/31 23:59", 90, valuenodes.DATE_STYLES[0]), "2027-01-01 00:00:30")
+        self.assertEqual(valuenodes._date("不是日期", 0, valuenodes.DATE_STYLES[0]), "2026-01-01 00:00:00")
+
+
 class WiringTests(Graph):
     def test_numbers_colours_and_ticks_are_written_out_into_a_string_input(self):
         v, rgb, b, join = self.node("value", value=12.5), self.node("rgb", color=[1.0, 0.0, 0.0, 1.0]), self.node("boolean", value=True), self.add("str_join")

@@ -1152,4 +1152,12 @@ TEXTS = {
     "位元非": "Bitwise Not",
     "左移": "Shift Left",
     "右移": "Shift Right",
+    "亂碼解碼": "Scramble Decode",
+    "亂碼用字": "Scramble characters",
+    "亂碼相位": "Scramble phase",
+    "日期時間": "Date and Time",
+    "加秒數": "Add seconds",
+    "年-月-日 時:分:秒": "Y-M-D h:m:s",
+    "VHS（DEC. 10 2026 PM 9:30）": "VHS (DEC. 10 2026 PM 9:30)",
+    "年/月/日": "Y/M/D",
 }

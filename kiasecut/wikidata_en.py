@@ -270,6 +270,10 @@ USAGE = {
         ["Math → ＊ (0 decimals, at least 3 digits) → Text (Text): 007, 008, 009…"]),
     "nodes/str_time": ("Writes seconds as a time: 00:01:23, 1:23.45, or the timecode 00:01:23:15 (its last part is the frame of that second, at the frame rate of the project).",
         ["Scene Time (seconds) → ＊ (timecode) → Text (Text): a running timecode on the picture"]),
+    "nodes/str_scramble": ("The string comes out of scrambled characters one by one: at 0 it is all scramble, at 1 the whole string. You type which characters it scrambles with; the scramble changes each time the progress moves on one character, and all the time with the Scene Time's frame linked into the scramble phase.",
+        ["String → ＊ (progress keyframed; scramble phase from the Scene Time's frame) → Text (Text): a decoding effect"]),
+    "nodes/str_date": ("From the start date and time on, it runs with the time of the clip, like the time on a camcorder's or a CCTV picture. Type the start as \"2026-12-10 21:30:00\" and choose the style in the menu.",
+        ["＊ (style VHS) → Text (Text): a running date in the corner of the picture"]),
     # -- 列表 (nodegraph/valuenodes.py)
     "nodes/list_value": ("A row of numbers, typed into the field with commas between them. Into a number socket it is its first number, into a string it is written \"1, 2, 3\", into a vector it is its first two or three.",
         ["＊ (10, 40, 25) → Item of List → a number of another node"]),

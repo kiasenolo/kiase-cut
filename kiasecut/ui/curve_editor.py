@@ -102,7 +102,7 @@ def choice_rows(c):
             out.append((g, k, tr(label), 1, edit.DISCRETE_DEFAULTS.get(k, [])))
     if c.get("asset"):
         out += [("asset", f, tr("素材{name}").format(name=tr(assets.FIELD_INFO[f][0], "node")), 1, assets.clean(f, None))
-                for f in assets.fields_of(c["asset"].get("family")) if assets.FIELD_INFO[f][1] not in ("number", "stops")]
+                for f in assets.fields_of(c["asset"].get("family")) if assets.FIELD_INFO[f][1] not in ("number", "stops", "geo")]
     for e in c.get("effects") or []:
         d = fx.def_of(e)
         name = fx.words(d, d.name)

@@ -304,8 +304,10 @@ class StressTest(unittest.TestCase):
         gpu.enabled = False
         self.addCleanup(setattr, gpu, "enabled", self.was)
 
-    def build(self, layers_, size=(200, 100), fill="0"):
-        page = {"id": "pg", "layers": [{"_t": "FRAME", "id": "f", "name": "T", "size": list(size), "fill": fill, "layers": layers_}]}
+    def build(self, layers_, size=(200, 100), fill="0", fills=None):
+        frame = {"_t": "FRAME", "id": "f", "name": "T", "size": list(size), "layers": layers_}
+        frame.update({"fills": fills} if fills else {"fill": fill})
+        page = {"id": "pg", "layers": [frame]}
         path = os.path.join(self.dir, "T.free")
         with zipfile.ZipFile(path, "w") as z:
             for name, data in {"document.json": {"id": "d", "pages": ["pg"]}, "meta.json": {}, "pages/pg.json": page}.items():
@@ -416,6 +418,52 @@ class StressTest(unittest.TestCase):
         self.assertAlmostEqual(spec["size"] * 11.13 * 100 / 1080, 20, places=2)
         self.assertAlmostEqual(spec["box_w"], 150 * 1080 / 100, places=1)  # (1.5 x, its left edge kept)
         self.assertAlmostEqual(c["transform"]["x"], (75 - 100) / 100)
+
+
+    def test_linear_gradient_is_native(self):
+        """A linear gradient: KiaseCut's own at the angle from Lunacy's start to its end, the stops moved to where those fall
+        across the box (past the last one: its colour)."""
+        ramp = {"type": 1, "gradient": {"from": [0, 0.5], "to": [0.5, 0.5], "stops": [{"color": "F00"}, {"pos": 1, "color": "00F"}]}}
+        root, kid = self.build([{"_t": "RECT", "id": "r", "transform": [50, 0], "size": [100, 100], "fills": [ramp]}])
+        (_bg, c) = layers(root, kid)
+        a = c["asset"]
+        self.assertEqual((a["fill_type"], a["fill_gtype"], a["fill_angle"]), ("gradient", "linear", 0))
+        self.assertEqual([(round(x, 6), col) for x, col in a["fill_stops"]],
+                         [(0, [1, 0, 0, 1]), (0.5, [0, 0, 1, 1])])
+        im = self.draw(root, kid)
+        self.assertEqual(im.getpixel((140, 50))[:3], (0, 0, 255))
+        r, _g, b, _a = im.getpixel((75, 50))
+        self.assertLess(abs(r - b), 30)                                     # (half way)
+        self.assertGreater(im.getpixel((51, 50))[0], 240)
+
+    def test_radial_gradient_keeps_its_ellipse(self):
+        """A radial gradient whose two axes differ (to, side): the same ellipse, not a circle."""
+        glow = {"type": 1, "gradient": {"type": 1, "from": [0.5, 0.5], "to": [1, 0.5], "side": [0.5, 0.6],
+                                        "stops": [{"color": "F"}, {"pos": 1, "color": "0"}]}}
+        root, kid = self.build([{"_t": "RECT", "id": "r", "transform": [50, 0], "size": [100, 100], "fills": [glow]}])
+        (_bg, c) = layers(root, kid)
+        self.assertEqual((c["asset"]["fill_gtype"], c["asset"]["fill_ggeo"]), ("radial", [0.5, 0.5, 1, 0.5, 0.5, 0.6]))
+        im = self.draw(root, kid)
+        across, down = im.getpixel((140, 50))[0], im.getpixel((100, 58))[0]  # (0.8 of each axis)
+        self.assertLess(abs(across - down), 12)
+        self.assertLess(abs(across - 51), 15)
+        self.assertLess(im.getpixel((100, 70))[0], 3)                       # (past the short axis)
+
+    def test_gradient_background_and_border(self):
+        ramp = {"type": 1, "gradient": {"from": [0.5, 0], "to": [0.5, 1], "stops": [{"color": "F"}, {"pos": 1, "color": "0"}]}}
+        line = {"_t": "RECT", "id": "r", "transform": [50, 25], "size": [100, 50], "borders": [dict(ramp, thickness=4)]}
+        root, kid = self.build([line], fills=[ramp])
+        bg, r = layers(root, kid)
+        self.assertEqual((bg["asset"]["family"], bg["asset"]["fill_type"], bg["asset"]["fill_angle"]), ("rect", "gradient", 90))
+        self.assertEqual((r["asset"]["fill"], r["asset"]["stroke_type"], r["asset"]["stroke_gtype"]), (False, "gradient", "linear"))
+        im = self.draw(root, kid)
+        self.assertGreater(im.getpixel((10, 2))[0], 240)
+        self.assertLess(im.getpixel((10, 97))[0], 15)
+
+    def test_stops_held_to_the_box(self):
+        red, blue = [1, 0, 0, 1], [0, 0, 1, 1]
+        self.assertEqual(lunacy._in_range([(-1, red), (1, blue)]), [[0.0, [0.5, 0, 0.5, 1]], [1, blue]])
+        self.assertEqual(lunacy._in_range([(1.5, red), (2, blue)]), [[0.0, red], [1.0, red]])
 
 
 if __name__ == "__main__":

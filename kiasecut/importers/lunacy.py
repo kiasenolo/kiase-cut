@@ -28,7 +28,9 @@ How each kind arrives:
   a picture fill     an image clip (covering, fitted or stretched) cut to the layer's outline by a 路徑 mask
   a blur             a 模糊 effect: a layer's on it, a background blur on what is under it (套用至背景)
   SHAPE of a TEXT    the text; with other layers, combined by their boolOp (text as outlines: vector.text_layers)
-What cannot be a layer of KiaseCut's (a gradient, a border not plain, a hue / colour blend...) is drawn as one SVG picture
+  a gradient        a linear or radial gradient fill / border (the only one): KiaseCut's own (assets: a linear one at an angle, its
+                     stops moved to Lunacy's ends; a radial one with its own ellipse, fill_ggeo)
+What cannot be a layer of KiaseCut's (gradients over other fills, an angular gradient, a border not plain, a hue / colour blend...) is drawn as one SVG picture
 (the group it is in, written to the project's Media/Lunacy folder); what even the SVG cannot draw stops the frame
 (Unsupported), and the 剪映 import then keeps the exported picture.
 
@@ -104,6 +106,56 @@ def rgba(text):
     if len(s) != 8:
         return [0.0, 0.0, 0.0, 1.0]
     return [int(s[i:i + 2], 16) / 255 for i in (2, 4, 6, 0)]          # (alpha first: AARRGGBB, ARGB)
+
+
+# -- gradients ------------------------------------------------------------------------------------------------------
+def gradient_params(pre, g, lw, lh, frac, w, h):
+    """The fill ("fill") / outline ("stroke") parameters of an asset w x h px painted with Lunacy gradient g (Builder.gradient: in
+    the layer's lw x lh box; frac(x, y) a point of that box as fractions of the asset's). A linear one is KiaseCut's own at an
+    angle, its stops moved to where Lunacy's ends fall on it (still editable as any); a radial one keeps its own shape (*_ggeo)."""
+    (fx, fy), (tx, ty) = frac(g["from"][0] * lw, g["from"][1] * lh), frac(g["to"][0] * lw, g["to"][1] * lh)
+    stops = g["stops"]
+    out = {pre + "_type": "gradient", ("color" if pre == "fill" else "stroke_color"): stops[0][1]}
+    if g["radial"]:
+        if g["side"] is not None:
+            sx, sy = frac(g["side"][0] * lw, g["side"][1] * lh)
+        else:                            # (a circle: the second axis as long as the first, square to it in px)
+            ax, ay = (g["to"][0] - g["from"][0]) * lw, (g["to"][1] - g["from"][1]) * lh
+            sx, sy = frac(g["from"][0] * lw - ay, g["from"][1] * lh + ax)
+        out.update({pre + "_gtype": "radial", pre + "_ggeo": [fx, fy, tx, ty, sx, sy],
+                    pre + "_stops": [[x, c] for x, c in stops]})
+        return out
+    dx, dy = (tx - fx) * w, (ty - fy) * h
+    length = math.hypot(dx, dy)
+    if length < 1e-9:                    # (no length: the last colour everywhere)
+        return {pre + "_type": "solid", ("color" if pre == "fill" else "stroke_color"): stops[-1][1]}
+    ux, uy = dx / length, dy / length
+    half = (abs(ux) * w + abs(uy) * h) / 2               # (assets._grad_def: the gradient spans the box along its angle)
+    base = (fx * w - (w / 2 - ux * half)) * ux + (fy * h - (h / 2 - uy * half)) * uy
+    out.update({pre + "_gtype": "linear", pre + "_angle": math.degrees(math.atan2(dy, dx)),
+                pre + "_stops": _in_range([((base + x * length) / (2 * half), c) for x, c in stops])})
+    return out
+
+
+def _in_range(stops):
+    """Stops [(position, colour)] in order held to 0 - 1 as the gradient looks: past an end, the colour there takes its place."""
+    def at(u):
+        if u <= stops[0][0]:
+            return list(stops[0][1])
+        for (a, ca), (b, cb) in zip(stops, stops[1:]):
+            if u <= b:
+                k = (u - a) / (b - a) if b > a else 1.0
+                return [p + (q - p) * k for p, q in zip(ca, cb)]
+        return list(stops[-1][1])
+    out = [[x, list(c)] for x, c in stops if 0.0 <= x <= 1.0]
+    if stops[0][0] < 0.0:
+        out.insert(0, [0.0, at(0.0)])
+    if stops[-1][0] > 1.0:
+        out.append([1.0, at(1.0)])
+    if len(out) < 2:                     # (all of it past one end)
+        c = out[0][1] if out else at(0.0 if stops[0][0] > 1.0 else 1.0)
+        out = [[0.0, c], [1.0, list(c)]]
+    return out
 
 
 # -- matrices: [a, b, x, c, d, y] ----------------------------------------------------------------------------------
@@ -465,20 +517,52 @@ class Builder:
         return c
 
     def fill(self, l):
-        """The colour of a layer's (topmost shown) plain fill, None when it has none; Unsupported for a gradient or picture."""
+        """The paint of a layer's (topmost shown) fill: a colour, a gradient (gradient()) when it is the only fill, None when it has
+        none; Unsupported for a picture or a gradient over other fills."""
         shown = [f for f in fills_of(l) if f.get("enabled", True) is not False and f.get("visible", True) is not False]
+        if len(shown) == 1 and "gradient" in shown[0]:
+            return self.gradient(shown[0])
         if any("gradient" in f or "image" in f or f.get("type") not in (None, 0) for f in shown):
             raise Unsupported("fill")
         return self.colour(shown[-1]) if shown else None
+
+    def gradient(self, f):
+        """Fill / border f's linear or radial gradient: {"radial": bool, "from", "to", "side" (fractions of the layer's box; side
+        None: a circle), "stops": [(position, colour)]} - a colour when it has one stop."""
+        g = f["gradient"]
+        if g.get("type", 0) not in (0, 1):
+            raise Unsupported("gradient")
+        a = float(f["opacity"]) if f.get("opacity") is not None else 1.0
+        stops = []
+        for st in g.get("stops") or []:
+            c = self.colour(st)
+            c[3] *= a
+            stops.append((float(st.get("pos", 0)), c))
+        stops.sort(key=lambda q: q[0])
+        if not stops:
+            raise Unsupported("gradient")
+        if len(stops) == 1:
+            return stops[0][1]
+        pt = lambda v, d: (float(v[0]), float(v[1])) if isinstance(v, list) and len(v) == 2 else d
+        return {"radial": g.get("type", 0) == 1, "from": pt(g.get("from"), (0.5, 0.0)), "to": pt(g.get("to"), (0.5, 1.0)),
+                "side": pt(g.get("side"), None), "stops": stops}
+
+    def painted(self, p, lw, lh, frac):
+        """Asset parameters p with their gradient paints (gradient(), in "color" / "stroke_color") as the asset's own: lw x lh the
+        layer's box, frac(x, y) a point of it (layer px) as fractions of the asset's w x h box."""
+        for pre, col in (("fill", "color"), ("stroke", "stroke_color")):
+            if isinstance(p.get(col), dict):
+                p.update(gradient_params(pre, p.pop(col), lw, lh, frac, p["w"], p["h"]))
+        return p
 
     def border(self, l):
         shown = [b for b in borders_of(l) if b.get("enabled", True) is not False]
         if not shown:
             return None
         b = shown[-1]
-        if len(shown) > 1 or "gradient" in b or b.get("dash") or b.get("type") not in (None, 0):
+        if len(shown) > 1 or b.get("dash") or b.get("type") not in (None, 0) and "gradient" not in b:
             raise Unsupported("border")
-        return {"stroke_on": True, "stroke_color": self.colour(b), "stroke": float(b.get("thickness", 1)) * self.k,
+        return {"stroke_on": True, "stroke_color": self.gradient(b) if "gradient" in b else self.colour(b), "stroke": float(b.get("thickness", 1)) * self.k,
                 "stroke_align": BORDER_POS.get(b.get("pos", 0), "center")}
 
     # clips
@@ -504,7 +588,11 @@ class Builder:
         except Unsupported:
             self.warnings.append(tr("「{name}」的背景不是純色，沒有匯入").format(name=frame_name(f)))
             return
-        if col and col[3] > 0:
+        if isinstance(col, dict):       # (a gradient: a 矩形 over the whole canvas)
+            fw, fh = (float(v) or 1.0 for v in f.get("size") or (1, 1))
+            p = {"key": "shape.rect", "family": "rect", "w": self.cw, "h": self.ch, "fill": True, "color": col, "radius": 0}
+            self.place(self.asset_clip(self.painted(p, fw, fh, lambda x, y: (x / fw, y / fh)), tr("背景")), self.cw / 2, self.ch / 2)
+        elif col and col[3] > 0:
             p = assets.make(assets.get("solid.custom"), assets.hex_of(col), None, self.cw, self.ch)
             self.place(self.asset_clip(p, tr("背景")), self.cw / 2, self.ch / 2)
 
@@ -534,6 +622,12 @@ class Builder:
         p.update(fill=fill is not None and closed, color=fill or [1.0, 1.0, 1.0, 1.0], stroke_on=False, stroke_align="center")
         if border:
             p.update(border)
+        x0, y0, lw, lh = cx - p["w"] / 2, cy - p["h"] / 2, *(float(v) for v in l.get("size") or (1, 1))
+
+        def frac(x, y):
+            X, Y = apply(m, x, y)
+            return (X - x0) / p["w"], (Y - y0) / p["h"]
+        self.painted(p, lw or 1.0, lh or 1.0, frac)
         self.place(self.asset_clip(p, name), cx, cy)
 
     def layer(self, l, parent, as_group=False):
@@ -765,6 +859,7 @@ class Builder:
              "color": fill or [1.0, 1.0, 1.0, 1.0], "radius": float(l.get("radius") or 0) * self.k}
         if border:
             p.update(border)
+        self.painted(p, w or 1.0, h or 1.0, lambda x, y: (x / (w or 1.0), y / (h or 1.0)))
         cx, cy = apply(m, w / 2, h / 2)
         self.place(self.asset_clip(p, name), cx, cy, rot, flip_v=sy < 0, opacity=opacity)
 
@@ -932,9 +1027,11 @@ class SvgWriter:
                             f'stop-opacity="{self.b.colour(s)[3]:.4f}"/>' for s in g.get("stops", []))
             fx, fy = g.get("from", [0.5, 0]); tx, ty = g.get("to", [0.5, 1])
             if g.get("type", 0) == 1:
-                r = math.hypot((tx - fx) * w, (ty - fy) * h)
-                defs.append(f'<radialGradient id="{gid}" gradientUnits="userSpaceOnUse" cx="{fx * w}" cy="{fy * h}" r="{r}">'
-                            f'{stops}</radialGradient>')
+                ax, ay = (tx - fx) * w, (ty - fy) * h
+                sx, sy = g.get("side") or (fx - ay / w, fy + ax / h)
+                bx, by = (sx - fx) * w, (sy - fy) * h
+                defs.append(f'<radialGradient id="{gid}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" '
+                            f'gradientTransform="matrix({ax} {ay} {bx} {by} {fx * w} {fy * h})">{stops}</radialGradient>')
             elif g.get("type", 0) == 0:
                 defs.append(f'<linearGradient id="{gid}" gradientUnits="userSpaceOnUse" x1="{fx * w}" y1="{fy * h}" '
                             f'x2="{tx * w}" y2="{ty * h}">{stops}</linearGradient>')

@@ -970,6 +970,8 @@ TEXTS = {
     "填充材質位置": "Fill tex. pos.",
     "填充材質比例": "Fill tex. size",
     "填充漸變": "Fill ramp",
+    "填充放射漸變形狀": "Fill radial ramp shape",
+    "外框放射漸變形狀": "Line radial ramp shape",
     "填充漸變角度 °": "Fill angle °",
     "填充顏色 2": "Fill color 2",
     "填充類型": "Fill type",

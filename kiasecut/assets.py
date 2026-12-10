@@ -14,7 +14,7 @@ clip["asset"] = {key, family, w, h, color, ...}   key: the preset it came from; 
 Shapes have a fill (fill: on / off, in color) and an outline (stroke_on, in stroke_color,
 stroke px wide - 0 draws none; stroke_dash...: dashes.py) that can be on together. Each is painted with fill_type /
 stroke_type: a plain colour, a gradient (to fill_color2 / stroke_color2, linear at fill_angle
-or radial; across the shape's w x h box) or a picture (fill_image / stroke_image: a file,
+or radial; across the shape's w x h box - a radial one can have its own shape, fill_ggeo / stroke_ggeo, from Lunacy) or a picture (fill_image / stroke_image: a file,
 covering the box) or one of Blender's textures (textures.py, in the two colours, at *_scale and
 moved by *_seed and *_z, a third direction the 3D patterns change smoothly along). stroke_align puts the outline inside
 the shape's edge, on it or outside it; join shapes its corners (miter, round, bevel). An
@@ -106,6 +106,7 @@ FIELD_INFO = {
     "fill_color2": ("填充顏色 2", "color"),
     "fill_gtype": ("填充漸變", "choice", GRADIENT_TYPES),
     "fill_angle": ("填充漸變角度 °", "number", -360, 360, 1, 0),
+    "fill_ggeo": ("填充放射漸變形狀", "geo"),
     "fill_image": ("填充圖片", "image"),
     "fill_scale": ("填充材質比例", "number", 0.1, 100, 0.1, 2),
     "fill_seed": ("填充材質位置", "number", -1000, 1000, 0.1, 2),
@@ -116,6 +117,7 @@ FIELD_INFO = {
     "stroke_color2": ("外框顏色 2", "color"),
     "stroke_gtype": ("外框漸變", "choice", GRADIENT_TYPES),
     "stroke_angle": ("外框漸變角度 °", "number", -360, 360, 1, 0),
+    "stroke_ggeo": ("外框放射漸變形狀", "geo"),
     "stroke_image": ("外框圖片", "image"),
     "stroke_scale": ("外框材質比例", "number", 0.1, 100, 0.1, 2),
     "stroke_seed": ("外框材質位置", "number", -1000, 1000, 0.1, 2),
@@ -146,9 +148,9 @@ def hard_range(f):
     return HARD.get(f, (info[2], info[3]))
 
 
-FILL_PAINT = ("fill_type", "fill_color2", "fill_stops", "fill_gtype", "fill_angle", "fill_image", "fill_scale", "fill_seed", "fill_z")    # (beside color)
+FILL_PAINT = ("fill_type", "fill_color2", "fill_stops", "fill_gtype", "fill_angle", "fill_ggeo", "fill_image", "fill_scale", "fill_seed", "fill_z")    # (beside color)
 STROKE = ("fade", "fill", "stroke_on", "stroke_type", "stroke_color", "stroke_color2", "stroke_stops", "stroke_gtype", "stroke_angle",
-          "stroke_image", "stroke_scale", "stroke_seed", "stroke_z", "stroke", "stroke_align",
+          "stroke_ggeo", "stroke_image", "stroke_scale", "stroke_seed", "stroke_z", "stroke", "stroke_align",
           "stroke_dash", "stroke_dash_len", "stroke_dash_gap", "stroke_dash_offset", "stroke_cap", "join") + FILL_PAINT
 FIELDS = {                                 # what each family has besides w, h and color
     "solid": (),
@@ -310,6 +312,8 @@ def clean(f, v):
                        else (1.0, 1.0, 1.0, 1.0))
     if info[1] == "stops":
         return _stops(v)
+    if info[1] == "geo":
+        return _geo(v)
     if info[1] == "image":
         return v.replace("\\", "/") if isinstance(v, str) else ""
     if info[1] == "toggle":
@@ -341,6 +345,16 @@ def _paths(v):
     except (TypeError, ValueError, KeyError, AttributeError):
         return []
     return out[:200]
+
+
+def _geo(v):
+    """A radial gradient's own shape [from x, y, to x, y, side x, y] (fractions of the w x h box: its centre and the ends of its
+    two axes, as Lunacy / Sketch keep it), or None (the plain one: from the centre to the corners)."""
+    try:
+        g = [float(x) for x in v]
+    except (TypeError, ValueError):
+        return None
+    return g if len(g) == 6 and all(math.isfinite(x) for x in g) else None
 
 
 def _stops(v):
@@ -431,9 +445,9 @@ _DEFAULTS = {"stroke_dash": "solid", "stroke_dash_len": 24, "stroke_dash_gap": 1
              "gcols": 16, "grows": 9, "gratio": 0, "gline": 4, "gleft": True, "gright": True, "gtop": True, "gbottom": True,
              "armx": 100, "army": 100, "ctl": True, "ctr": True, "cbl": True, "cbr": True,
              "gtype": "linear", "w": SHAPE_PX, "h": SHAPE_PX, "paths": [],
-             "fill_type": "solid", "fill_color2": "#000000", "fill_gtype": "linear", "fill_angle": 0, "fill_image": "",
+             "fill_type": "solid", "fill_color2": "#000000", "fill_gtype": "linear", "fill_angle": 0, "fill_ggeo": None, "fill_image": "",
              "stroke_type": "solid", "stroke_color2": "#ffffff", "stroke_gtype": "linear", "stroke_angle": 0,
-             "stroke_image": "",
+             "stroke_ggeo": None, "stroke_image": "",
              "fill_stops": [], "stroke_stops": [], "stops": [],
              "fill_scale": 5, "fill_seed": 0, "stroke_scale": 5, "stroke_seed": 0, "fill_z": 0, "stroke_z": 0}
 
@@ -679,11 +693,17 @@ if "particles" in FIELDS:
 
 
 
-def _grad_def(gid, a, b, gtype, angle, w, h, stops=None):
+def _grad_def(gid, a, b, gtype, angle, w, h, stops=None, geo=None):
     """The SVG gradient element gid from colour a to b across the w x h box - or along stops
-    [(position, colour)] when it has its own."""
+    [(position, colour)] when it has its own. geo: a radial one's own shape (_geo)."""
     if gtype == "radial":                 # from the centre to the corners; the middle third holds colour 1
         body = ("".join(_stop(x, c) for x, c in stops) if stops else f"{_stop(0.35, a)}{_stop(1, b)}")
+        if geo:                           # (the unit circle carried onto the ellipse whose axes end at to and side)
+            fx, fy, tx, ty, sx, sy = geo
+            m = ((tx - fx) * w, (ty - fy) * h, (sx - fx) * w, (sy - fy) * h, fx * w, fy * h)
+            if abs(m[0] * m[3] - m[1] * m[2]) > 1e-9:
+                return (f'<radialGradient id="{gid}" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" '
+                        f'gradientTransform="matrix({" ".join(f"{v:.4f}" for v in m)})">{body}</radialGradient>')
         return (f'<radialGradient id="{gid}" cx="{w / 2:g}" cy="{h / 2:g}" r="{math.hypot(w, h) / 2:.1f}" '
                 f'gradientUnits="userSpaceOnUse">{body}</radialGradient>')
     r = math.radians(angle)               # 0° left to right, 90° top to bottom, across the whole box
@@ -764,7 +784,7 @@ def _paint(p, pre, w, h):
     if kind == "gradient":
         gid = "g" + pre[0]
         return kind, f"url(#{gid})", _grad_def(gid, c, p.get(pre + "_color2", "#000000"), p.get(pre + "_gtype", "linear"),
-                                               p.get(pre + "_angle", 0), w, h, p.get(pre + "_stops") or None)
+                                               p.get(pre + "_angle", 0), w, h, p.get(pre + "_stops") or None, p.get(pre + "_ggeo"))
     if kind in textures.KINDS:
         uri = _texture(kind, w, h, p.get(pre + "_scale", 5), p.get(pre + "_seed", 0), p.get(pre + "_z", 0), c,
                        p.get(pre + "_color2", "#000000"))

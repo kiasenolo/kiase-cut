@@ -275,7 +275,7 @@ def _habits(dlg):
     form.addRow(tr("　固定在"), dlg.zoom_at)
     form.addRow("", _note(tr("Ctrl+滾輪、觸控板縮放和 Ctrl+中鍵拖曳都會照這裡。0% 是軌道區的最左邊：影片開頭在畫面上時，縮放時它不會跑掉。")))
     dlg.zoom_preview = ZoomPreview()
-    form.addRow("", dlg.zoom_preview)
+    form.addRow(dlg.zoom_preview)                   # (the page's whole width)
 
     def changed():
         fixed = dlg.zoom_anchor.currentData() == habits.FIXED

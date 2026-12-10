@@ -153,17 +153,45 @@ class ZoomCentreTests(unittest.TestCase):
         self.assertAlmostEqual(self.tl._sec(AT.x()), at, places=6)
 
     def test_the_preview_on_the_settings_page(self):
+        """A real timeline of clips without names: it zooms around the page's choice (before OK), only the dashed line moves the
+        fixed place, the middle button pans as on the timeline, and nothing in it is edited."""
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QMouseEvent
         from kiasecut.ui.zoom_preview import ZoomPreview
+
+        def mouse(kind, x, button=Qt.LeftButton, buttons=None):
+            pos = QPointF(x, 60)
+            e = QMouseEvent(kind, pos, pv.mapToGlobal(pos), button, button if buttons is None else buttons, NONE)
+            {QEvent.MouseButtonPress: pv.mousePressEvent, QEvent.MouseMove: pv.mouseMoveEvent,
+             QEvent.MouseButtonRelease: pv.mouseReleaseEvent}[kind](e)
+
         pv = ZoomPreview()
-        pv.resize(402, 84)
-        pv.set_mode(self.habits.FIXED, 0)
-        send(pv, (0, 120))
+        pv.resize(1000, pv.height())
+        pv.px_per_s, pv.scroll_s = 100.0, 0.0
+        self.assertEqual(self.habits.state["zoom_anchor"], self.was["zoom_anchor"])
+        pv.set_mode(self.habits.FIXED, 0)                                  # (the page's choice, not the program's)
+        send(pv, (0, 120), mods=Qt.ControlModifier)
+        glided(pv)
+        self.assertAlmostEqual(pv.px_per_s, 125.0, places=6)
         self.assertEqual(pv.scroll_s, 0.0)
-        self.assertGreater(pv.px_per_s, 20.0)
+        self.assertEqual(pv.clip_label(pv.rows[0]["clips"][0]), "")
         got = []
         pv.atChanged.connect(got.append)
-        pv._set_at(201)                                                     # (a drag to the middle)
+        middle = pv.header_w + (pv.width() - pv.header_w) / 2
+        mouse(QEvent.MouseButtonPress, middle)                             # away from the line: nothing
+        mouse(QEvent.MouseMove, middle + 50, Qt.NoButton, Qt.LeftButton)
+        mouse(QEvent.MouseButtonRelease, middle + 50)
+        self.assertEqual(got, [])
+        self.assertEqual(pv.selected_ids, set())
+        mouse(QEvent.MouseButtonPress, pv.header_w + 3)                    # on the line: it follows
+        mouse(QEvent.MouseMove, middle, Qt.NoButton, Qt.LeftButton)
+        mouse(QEvent.MouseButtonRelease, middle)
         self.assertEqual(got, [50])
+        pv.px_per_s, pv.scroll_s = 100.0, 5.0
+        mouse(QEvent.MouseButtonPress, 600, Qt.MiddleButton)               # the middle button pans
+        mouse(QEvent.MouseMove, 500, Qt.NoButton, Qt.MiddleButton)
+        mouse(QEvent.MouseButtonRelease, 500, Qt.MiddleButton, Qt.NoButton)
+        self.assertGreater(pv.scroll_s, 5.0)
 
 
 class _Empty:

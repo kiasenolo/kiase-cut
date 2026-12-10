@@ -11,11 +11,13 @@ ZOOM_ANCHORS = ((POINTER, N_("跟著滑鼠游標")), (FIXED, N_("固定位置"))
 state = {"zoom_anchor": POINTER, "zoom_at": 0}
 
 
-def zoom_x(pointer_x, left, right):
-    """The x the time zooms around: the pointer's, or the fixed place between left and right (the time area)."""
-    if state["zoom_anchor"] != FIXED:
+def zoom_x(pointer_x, left, right, own=None):
+    """The x the time zooms around: the pointer's, or the fixed place between left and right (the time area). own: a
+    state to ask instead (the settings page's preview, before OK)."""
+    st = own or state
+    if st["zoom_anchor"] != FIXED:
         return pointer_x
-    return left + (right - left) * state["zoom_at"] / 100.0
+    return left + (right - left) * st["zoom_at"] / 100.0
 
 
 def load(settings):

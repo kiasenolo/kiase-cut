@@ -549,16 +549,24 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
             ctrl[(to, p.name)] = v > 0.5 if p.type == "bool" else v         # (a whole number: rounded where it is used)
     order, state = [], {}
 
-    def visit(n):
-        if state.get(n) == 2:
-            return
-        if state.get(n) == 1:
-            raise GraphError(tr("節點連成了迴圈"))
-        state[n] = 1
-        for f in feeds_of.get(n, ()):
-            visit(f[0])
-        state[n] = 2
-        order.append(n)
+    def visit(first):
+        """order: every node the result comes from, each after the ones that feed it (no recursion: a chain of nodes can be long)."""
+        stack = [(first, iter(feeds_of.get(first, ())))]
+        state[first] = 1
+        while stack:
+            n, feeds = stack[-1]
+            for f in feeds:
+                m = f[0]
+                if state.get(m) == 1:
+                    raise GraphError(tr("節點連成了迴圈"))
+                if state.get(m) != 2:
+                    state[m] = 1
+                    stack.append((m, iter(feeds_of.get(m, ()))))
+                    break
+            else:
+                state[n] = 2
+                order.append(n)
+                stack.pop()
 
     visit(view[0] if view else out)                           # (a viewed node: the picture at it, not the output)
     final = view or feed.get((out, "src"))

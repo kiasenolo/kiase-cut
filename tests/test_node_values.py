@@ -199,6 +199,27 @@ class ValuesTest(unittest.TestCase):
         self.link(a, b, "src"), self.link(b, a, "src")
         self.assertIsNone(self.vals().number(a))
 
+    def test_a_very_long_chain_does_not_crash(self):
+        prev = self.add("value")
+        self.set(prev, "value", 1.0)
+        for _ in range(60):                                         # (followed all the way)
+            m = self.add("math")
+            self.link(prev, m, "src")
+            prev = m
+        self.assertEqual(self.vals().number(prev), 1.0 + 60 * 0.5)
+        for _ in range(900):                                        # (too long to follow here: not known, no error)
+            m = ng.add_node(self.g, {"type": ng.FILTER, "ref": N + "math"})
+            self.link(prev, m, "src")
+            prev = m
+        got = self.vals().number(prev)
+        self.assertTrue(got is None or got == 1.0 + 960 * 0.5)
+        bends = prev
+        for _ in range(3000):                                       # (bends cost nothing)
+            b = ng.add_node(self.g, {"type": ng.REROUTE})
+            self.g["links"].append({"from": bends, "to": b, "socket": "src"})
+            bends = b
+        self.assertEqual(self.vals().number(bends), got)
+
     def test_keyframed_values_are_read_at_the_time(self):
         v, m = self.add("value"), self.add("math")
         self.set(v, "value", {"keys": [[0, 0.0, 0, 0, 0, 0], [ng.US, 10.0, 0, 0, 0, 0]]})

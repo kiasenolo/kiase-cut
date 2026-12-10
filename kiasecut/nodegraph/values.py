@@ -74,6 +74,8 @@ class Values:
                 kept = memo[key] = (e, graph, self._links(), self.group_binds(), {})
             self._feed, self._binds, self._socks = kept[2], kept[3], kept[4]
         self.problems = []                   # (the links found to carry nothing: no row in the table)
+        self._memo = {} if host is None else None     # (the evaluator of pictures asks once per frame: what a node gives is kept. The renderer's
+                                                      # own asks are not: the round of a zone changes between them)
         self._busy = set()                   # (the outputs being worked out: a loop of links gives None, it does not recurse for ever)
 
     # -- the graph -----------------------------------------------------------------------------------------------------------
@@ -129,15 +131,22 @@ class Values:
             walked.add(nid)
             nid, out = back
         key = (nid, out)
+        if self._memo is not None and key in self._memo:
+            return self._memo[key]
         if key in self._busy:
             return None
         self._busy.add(key)
         try:
-            return self._out(nid, out or "")
+            got = self._out(nid, out or "")
         except NotHere:
-            return None
+            got = None
+        except RecursionError:                                     # (a chain of value nodes too long to follow here: as a picture's
+            got = None                                             # number, it is read where the pictures are worked out)
         finally:
             self._busy.discard(key)
+        if self._memo is not None:
+            self._memo[key] = got
+        return got
 
     def items_of(self, nid, out=""):
         """The options of the menu output `out` of node nid gives (a 選單 constant's, a menu parameter's)."""

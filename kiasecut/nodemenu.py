@@ -203,7 +203,7 @@ ALIASES = {
     "nodes/separate_xyz": "separate split vector 分離 拆開 向量",
     "nodes/blackbody": "temperature kelvin color 色溫 黑體 溫度",
     "nodes/rgb_to_bw": "grayscale grey gray desaturate black white 灰階 灰度 黑白 去色",
-    "invert": "negative inverse 反相 反色 負片",
+    "invert": "invert color negative inverse 反相 反色 負片",
     "blender_color_ramp": "gradient colorramp color ramp 色彩漸變 色階 漸變 漸層",
     "nodes/tex_gradient": "gradient ramp 漸變 漸層",
     "nodes/tex_noise": "noise perlin fbm cloud 雜訊 噪訊 噪點 雲",
@@ -213,7 +213,7 @@ ALIASES = {
     "nodes/tex_ae_fractal": "after effects ae fractal noise turbulent evolution loop block spline 分形雜訊 碎形 湍流 演化 循環 雜訊 噪聲",
     "nodes/tex_loop_noise": "loop loopable seamless tileable simplex 4d animated noise 循環 無縫 拼貼 動態 雜訊 噪聲",
     "nodes/tex_wavelet": "wavelet sparse convolution band limited noise 小波 稀疏卷積 雜訊 噪聲",
-    "nodes/tex_cells": "cell noise block mosaic pixel tiles grid random 方塊 馬賽克 像素 磁磚 格子 雜訊 噪聲",
+    "nodes/tex_cells": "cell pattern cell noise block mosaic pixel tiles grid random 方塊 馬賽克 像素 磁磚 格子 雜訊 噪聲",
     "nodes/tex_hex": "hexagon hex triangle honeycomb grid low poly tiles 六角 六角形 蜂巢 三角 三角形 低多邊形 磁磚",
     "nodes/tex_worley": "worley cellular voronoi f1 f2 crackle cracks cells 細胞 龜裂 碎裂 裂紋 雜訊 噪聲",
     "nodes/tex_truchet": "truchet maze 10 print tiles arcs 迷宮 拼貼 弧線 管線",
@@ -264,10 +264,90 @@ ALIASES = {
     "dot_matrix": "halftone dots 點陣 網點",
     "posterize": "levels reduce colors 色調分離 色階",
     "chroma_key": "green screen blue screen keying remove background 綠幕 藍幕 去背 摳圖 色鍵",
-    "value_key": "luma key luminance brightness remove background 亮度 去背 摳圖 明度鍵",
+    "value_key": "luma key luminance key brightness remove background 亮度 去背 摳圖 明度鍵",
     "scale": "resize zoom bigger smaller 縮放 放大 縮小 尺寸",
     "translate": "move position offset 位移 移動 平移 位置",
+    "nodes/loop_input": "repeat zone for each loop iteration 迴圈 重複 疊代",
+    "nodes/str_number": "value to string number to text 數字 轉 字串",
+    "nodes/str_case": "lowercase uppercase lower upper title case capitalize 大寫 小寫",
+    "nodes/str_trim": "strip whitespace spaces 空白",
 }
+
+
+# The same for the nodes that are no filter (a node of the layout's ("node", label, node)): keyed by node_key.
+NODE_ALIASES = {
+    "params": "group input parameters 群組輸入 參數",
+    "input": "group input render layers image 群組輸入 畫面",
+    "viewer": "viewer preview composite output 預覽 輸出",
+    "reroute": "reroute dot 繞線",
+    "frame": "frame note comment 框架 註解",
+    "string": "string text words 字串 文字",
+    "font": "font typeface 字體 字型",
+    "lfo": "lfo oscillator wave sine wiggle 振盪 波",
+    "soundsrc": "sound audio source track bus 聲音 音訊",
+    "soundlevel": "level meter amplitude volume loudness audio to value audio amplitude 電平 音量",
+    "source/image": "image picture photo file 圖片 照片",
+    "source/svg": "svg vector image 矢量 圖片",
+    "source/video": "movie clip video footage 影片",
+    "source/compound": "compound precomp nested 複合",
+    "source/track": "timeline track layer 時間線 軌道",
+    "source/text": "text words title 文字",
+    "source/waveform": "audio waveform wave 波形",
+    "source/spectrum": "audio spectrum frequency 頻譜",
+    "source/spectrumdata": "spectrum data fft frequency audio 頻譜",
+    # 路徑 (Blender's Geometry Nodes' and After Effects' names for the same)
+    "vector/line": "line curve line 線",
+    "vector/add": "join geometry merge paths combine 合併",
+    "vector/boolean": "mesh boolean curve boolean merge paths union difference intersect exclude 聯集 差集 交集",
+    "vector/move": "translate set position transform move 移動",
+    "vector/rotate": "transform rotate 旋轉",
+    "vector/scale": "transform scale resize 縮放",
+    "vector/mirror": "flip mirror 翻轉",
+    "vector/trim": "trim curve trim paths 修剪",
+    "vector/points": "curve to points resample curve sample points 取點",
+    "vector/measure": "curve length length area perimeter 長度 面積",
+    "vector/scatter": "distribute points scatter random points 撒點",
+    "vector/grid": "grid points 網格",
+    "vector/vertices": "curve to points vertices control points 頂點",
+    "vector/pick_point": "sample curve sample index point at index 取點",
+    "vector/point_count": "domain size count number of points 數量",
+    "vector/instance": "instance on points copy to points clone 實例",
+    "vector/connect": "connect points curve line polyline 連線",
+    "vector/appearance": "set material fill stroke color 填色 外框",
+    "vector/gradline": "gradient stroke 漸層",
+    "vector/inked": "variable width stroke 粗細",
+    "vector/taper": "taper width tapered stroke 錐形",
+    "vector/offset": "offset path inset outset grow shrink 偏移",
+    "vector/outline": "stroke to shape outline curve to mesh 輪廓",
+    "vector/simplify": "simplify decimate reduce points 簡化",
+    "vector/round": "fillet curve round corners 圓角",
+    "vector/reverse": "reverse curve reverse path 反向",
+    "vector/ripple": "offset copies contour lines ripple 輪廓 波紋",
+    "vector/movepoints": "set position move points 移動",
+    "vector/wave": "zig zag wave 波浪",
+    "vector/noise": "roughen wiggle noise displace jitter 雜訊",
+    "vector/twist": "twist 扭轉",
+    "vector/bulge": "pucker bloat inflate pinch 膨脹 捏縮",
+    "vector/bend": "curve deform bend along path 彎曲",
+    "vector/stagger": "stagger text animator per character 逐字",
+    "vector/random": "random per item 隨機",
+    "vector/array": "repeater array duplicate copies 陣列 重複",
+    "vector/iterate": "iterate fractal recursive 疊代 分形",
+}
+
+
+def node_key(node):
+    """A node that is no filter as NODE_ALIASES names it: its type, a source's "source/kind", a vector node's "vector/op"."""
+    if node.get("type") == ng.SOURCE:
+        if node.get("kind") == "vector":
+            return "vector/" + str(node.get("op", ""))
+        return "source/" + ("svg" if node.get("svg") else str(node.get("kind", "")))
+    return str(node.get("type", ""))
+
+
+def node_aliases(node):
+    """The search words of a node that is no filter (a dict as the layout adds it), or ""."""
+    return NODE_ALIASES.get(node_key(node), "")
 
 
 # The choices of a menu parameter that the search lists one by one (as Blender's does: Math > Floor), the node made with that choice

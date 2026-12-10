@@ -6,6 +6,7 @@ the categories (hundreds of menu actions made a menu taller than the screen and 
     box.groups.append(action)               # what is hidden while a search is typed (the categories, the separators)
 pick(payload) hears a choice (click, Enter on the highlighted one); Up / Down in the box move along the matches."""
 import json
+import re
 
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
@@ -13,46 +14,85 @@ from PySide6.QtWidgets import QAbstractItemView, QApplication, QFrame, QLineEdit
 
 from .. import nodemenu
 from . import winmenu
+from .. import i18n
 from ..i18n import N_, tr
 
 ROWS = 12                                          # the list shows this many matches at a time
 
+
+# how much lower an English name's match is in the Chinese interface: after what the Chinese finds ("mul": 數學 ▸ 相乘 before Multiple outlines)
+ENGLISH_LATER = 1.5
 
 # an item's data with what it is also found by: its own (Chinese) word, when what is shown is a translation
 ALSO_ROLE = Qt.UserRole + 7
 
 
 def key_of(payload):
-    """What of a payload is searched besides its name: a node's filter ref (or shape), a ref given as it is, and the words nodemenu.ALIASES gives it."""
+    """What of a payload is searched besides its name: a node's filter ref (or shape), a ref given as it is, and the words nodemenu.ALIASES
+    gives it (a node that is no filter: only the words nodemenu.node_aliases gives it)."""
     ref = str(payload.get("ref", payload.get("shape", ""))) if isinstance(payload, dict) else str(payload)
+    if isinstance(payload, dict) and not ref:
+        return (" " + nodemenu.node_aliases(payload)).lower()
     return (ref + " " + nodemenu.aliases_of(ref)).lower()
+
+
+def squash(text):
+    """text without its spaces and marks: "brightness/contrast" is "Brightness / Contrast", "colorramp" "Color Ramp"."""
+    return re.sub(r"[\W_]+", "", text)
 
 
 def score(text, path, name, payload, words):
     """How well an entry fits what is typed, lower is better (None: not at all). An entry with its own words (a choice of a menu: 數學 ▸
-    向下取整) goes by those: a word that is it, or starts with it, comes first. A node: its name first, then its file name, then the
-    words it is also called by, then its menu."""
+    向下取整) goes by those: a word that is it, or starts with it, comes first. A node: what is typed being its whole name, its file
+    name or a word it is also called by first; then its name's start (spaces and marks aside too), its file name's, a part of its name,
+    the words it is also called by, its menu; last, every word typed somewhere in all of these."""
     if words is not None:
         w = words.lower()
         parts = w.split()
-        return 1.0 if text in parts else 1.2 if any(x.startswith(text) for x in parts) else 2.0 if text in w else None
+        if text in parts:
+            return 1.0
+        if any(x.startswith(text) for x in parts):
+            return 1.2
+        if text in w:
+            return 2.0
+        return 5.0 if every_word(text, w + " " + name.lower()) else None
     n = name.lower()
     ref = key_of(payload)
     own = ref.split(" ", 1)[0]                                    # (the filter's file name, before its added words)
     extra = ref[len(own):]
+    if n == text:
+        return -1.0
+    if own.rsplit("/", 1)[-1] == text:                            # (Blender's RGB is the constant, before RGB Curves)
+        return -0.6
+    if text in extra.split():                                     # (a word it is called by, whole: Blender's Image is the 圖片 node)
+        return -0.3
     if n.startswith(text):
         return 0.0
+    tight, tight_n = squash(text), squash(n)
+    if tight and tight_n.startswith(tight):
+        return 0.1
     if own.rsplit("/", 1)[-1].startswith(text):
         return 0.5
     if text in n:
         return 1.5
+    if tight and tight in tight_n:
+        return 1.6
     if text in own:
         return 2.5
     if any(x.startswith(text) for x in extra.split()):
         return 3.0
     if text in extra:
         return 3.5
-    return 4.0 if text in path.lower() else None
+    if text in path.lower():
+        return 4.0
+    return 5.0 if every_word(text, f"{n} {ref} {path.lower()}") else None
+
+
+def every_word(text, where):
+    """Whether what is typed is several words, each the start of a word of where ("mix color": 混合, in 色彩; "item 5" not Item 15)."""
+    parts = [p for p in re.split(r"[\W_]+", text) if p]
+    words = [w for w in re.split(r"[\W_]+", where) if w]
+    return len(parts) > 1 and all(any(w.startswith(p) for w in words) for p in parts)
 
 
 class Steer(QObject):
@@ -85,6 +125,7 @@ class SearchBox:
         self.menu, self.pick = menu, pick
         self.entries, self.groups, self.found = [], [], []
         self.also = {}                          # {entry: (path, name) it is found by as well}
+        self.english = {}                       # {entry: (path, name) in English}: the Chinese interface finds the English names too
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr(placeholder))
         self.search.setClearButtonEnabled(True)
@@ -118,6 +159,10 @@ class SearchBox:
         also: (path, name) it is found by as well - as written in Chinese, when the menu shows a translation."""
         if also and tuple(also) != (path, name):
             self.also[len(self.entries)] = tuple(also)
+        if also and i18n.language() == i18n.SOURCE:          # (the Chinese interface: found by the English name too, as one would type Blender's)
+            said = (i18n.english(also[0]), i18n.english(also[1]))
+            if said != tuple(also):
+                self.english[len(self.entries)] = said
         self.entries.append((path, name, payload, words))
 
     def reset(self, focus=False):
@@ -142,9 +187,11 @@ class SearchBox:
         ranked, seen = [], set()
         for i, (path, name, payload, words) in enumerate(self.entries):
             at = score(text, path, name, payload, words)
-            if i in self.also:
-                other = score(text, *self.also[i], payload, words)
-                at = other if at is None else at if other is None else min(at, other)
+            for other, later in ((self.also, 0.0), (self.english, ENGLISH_LATER)):
+                if i in other:
+                    there = score(text, *other[i], payload, words)
+                    there = None if there is None else there + later
+                    at = there if at is None else at if there is None else min(at, there)
             if at is None:
                 continue
             same = json.dumps(payload, sort_keys=True, default=str)       # (a node in several menus is one match: the first)

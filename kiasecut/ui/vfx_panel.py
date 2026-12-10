@@ -12,7 +12,7 @@ from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from .. import fx, fxthumbs
+from .. import fx, fxthumbs, i18n
 from ..i18n import N_, tr
 from . import searchbox
 from .menukeys import Menu
@@ -339,7 +339,8 @@ class VfxPanel(QWidget):
         for head, lst in self.cats:
             for i in range(lst.count()):
                 it = lst.item(i)
-                words = (it.text(), it.data(searchbox.ALSO_ROLE) or "", head.text(), head.property("kcAlso") or "")
+                also, cat = it.data(searchbox.ALSO_ROLE) or "", head.property("kcAlso") or ""
+                words = (it.text(), also, head.text(), cat, i18n.english(also), i18n.english(cat))      # (the English names in the Chinese interface too)
                 it.setHidden(bool(text) and not any(text in w.lower() for w in words))
             head.setHidden(lst.shown() == 0)
             lst.setHidden(lst.shown() == 0)

@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyW
                                QPushButton, QVBoxLayout, QWidget)
 
 from .. import theme
-from .. import curves, edit, fx, lfo, project, rack, soundedit, soundfx, soundnodes, soundnumbers
+from .. import curves, edit, fx, i18n, lfo, project, rack, soundedit, soundfx, soundnodes, soundnumbers
 from ..i18n import N_, tr
 from . import sound_follow, touch, viewglide, wheel
 from .wheel import pinch as wheel_pinch
@@ -1483,7 +1483,7 @@ class SoundNodeEditor(QWidget):
                 name = soundfx.EFFECTS[kind]["title"] if kind in soundfx.EFFECTS else soundnodes.TITLES[kind]
                 sub.addAction(tr(name), lambda kind=kind: pick(kind))
                 words = soundnumbers.KEYWORDS.get(kind) or soundfx.KEYWORDS.get(kind, kind)
-                found_by = f"{words} {name}" + ("" if tr(name) == name else f" {tr(name).lower()}")
+                found_by = f"{words} {name} {i18n.english(name).lower()}" + ("" if tr(name) == name else f" {tr(name).lower()}")      # (the English name in the Chinese interface too)
                 box.add(tr(title), tr(name), kind, found_by)
         if SoundNodeEditor.clipboard:
             sep = menu.addSeparator()

@@ -131,23 +131,31 @@ SPECIAL = {
     (ng.FRAME, "", ""): N_("框架／註解：圈起一群節點並寫上說明，不影響結果。"),
 }
 HOME = """<h1>離線維基</h1>
-<p>這裡的頁面大多是從程式自己的資料產生的：節點的說明、插槽、參數都和你現在用的版本一致。</p>
+<p><b>第一次用 KiaseCut、或從來沒剪過片：從 <a href="wiki:sec%3Astart">入門</a> 開始。</b></p>
+<h3>照程度學</h3>
+<p>四個程度由淺到深，每一篇最上面寫著它的程度和「先看」哪幾篇。</p>
 <ul>
-<li><a href="wiki:guide%3Aoverview">認識 KiaseCut</a>：第一次用，先看這篇</li>
-<li><a href="wiki:sec%3Aedit">剪輯</a>：專案與素材、時間線、預覽與屬性、複合片段</li>
-<li><a href="wiki:sec%3Afx">效果</a>：加效果、關鍵幀、效果清單、自己寫效果</li>
-<li><a href="wiki:sec%3Anodes">節點</a>：節點是什麼、做第一個節點效果、編輯器操作，以及資料類型、連線規則和每個節點的說明</li>
+<li><a href="wiki:sec%3Astart">入門</a>：剪片是什麼、認識畫面，做出第一支影片</li>
+<li><a href="wiki:sec%3Abasic">初階</a>：熟練時間線、文字樣式、加效果、簡單的關鍵幀動畫</li>
+<li><a href="wiki:sec%3Amid">中階</a>：設計工具、鋼筆與路徑、聲音頁和混音台</li>
+<li><a href="wiki:sec%3Aadv">進階</a>：節點、全局參數、LFO、表達式、自己寫效果</li>
 </ul>
-<p>左邊的搜尋欄可以找節點、參數和說明。</p>"""
+<h3>查詢</h3>
+<p>知道要找什麼時：<a href="wiki:sec%3Aedit">剪輯</a>、<a href="wiki:sec%3Afx">效果</a>、<a href="wiki:sec%3Anodes">節點</a>，或用左邊的搜尋欄找節點、參數和說明。
+節點和效果的頁面是從程式自己的資料產生的，和你現在用的版本一致。</p>"""
 HOME_EN = """<h1>Offline Wiki</h1>
-<p>Most pages here are made from what the program knows about itself: the nodes' descriptions, sockets and parameters match the version you are using.</p>
+<p><b>New to KiaseCut, or never edited a video before? Start with <a href="wiki:sec%3Astart">Getting started</a>.</b></p>
+<h3>Learn by level</h3>
+<p>Four levels from easy to deep; the top of every page says its level and which pages to read first.</p>
 <ul>
-<li><a href="wiki:guide%3Aoverview">Getting to know KiaseCut</a>: read this first if you are new</li>
-<li><a href="wiki:sec%3Aedit">Editing</a>: projects and media, the timeline, the preview and properties, compounds</li>
-<li><a href="wiki:sec%3Afx">Effects</a>: adding effects, keyframes, the list of effects, writing your own filters</li>
-<li><a href="wiki:sec%3Anodes">Nodes</a>: what nodes are, your first node effect, using the editor, the data types, the wiring rules and a description of every node</li>
+<li><a href="wiki:sec%3Astart">Getting started</a>: what editing is, the screen, your first video</li>
+<li><a href="wiki:sec%3Abasic">Basics</a>: the timeline at your fingertips, text styles, adding effects, simple keyframe animation</li>
+<li><a href="wiki:sec%3Amid">Intermediate</a>: the design tools, the pen and paths, the sound page and the mixer</li>
+<li><a href="wiki:sec%3Aadv">Advanced</a>: nodes, global parameters, LFOs, expressions, writing your own filters</li>
 </ul>
-<p>The search field on the left finds nodes, parameters and help.</p>"""
+<h3>Reference</h3>
+<p>When you know what you are after: <a href="wiki:sec%3Aedit">Editing</a>, <a href="wiki:sec%3Afx">Effects</a>, <a href="wiki:sec%3Anodes">Nodes</a>, or the search field on the left for nodes, parameters and help.
+The node and effect pages are made from what the program knows about itself, so they match the version you are using.</p>"""
 
 
 def link(page, text):
@@ -262,11 +270,11 @@ def tree():
     effects = [("fxcat:" + cat, category_name(cat), [("node:" + ref, entry_name(ref, name), []) for ref, name in items])
                for cat, items in effect_categories()]
     children_of = {"nodes": nodes, "fx": effects}
-    out = [("home", tr("首頁"), []), ("guide:overview", data.GUIDES["guide:overview"][0], [])]
-    for sec, (title, _, pages) in data.SECTIONS.items():
-        kids = [(pid, page_title(pid), children_of.get(pid, [])) for pid in pages]
-        out.append((sec, title, kids))
-    return out
+
+    def section(sec):
+        title, _, pages = data.SECTIONS[sec]
+        return (sec, title, [section(pid) if pid in data.SECTIONS else (pid, page_title(pid), children_of.get(pid, [])) for pid in pages])
+    return [("home", tr("首頁"), [])] + [section(sec) for sec in wikidata.LEVELS + (wikidata.REFERENCE,)]
 
 
 def entry_name(key, name):
@@ -486,7 +494,29 @@ def legend_row():
 
 def page_title(pid):
     titles = {"nodes": N_("節點目錄"), "fx": N_("效果清單"), "format": N_("效果寫法"), "types": N_("資料類型"), "rules": N_("連線規則")}
-    return tr(titles[pid]) if pid in titles else words_of().GUIDES[pid][0]
+    if pid in titles:
+        return tr(titles[pid])
+    data = words_of()
+    return data.SECTIONS[pid][0] if pid in data.SECTIONS else data.GUIDES[pid][0]
+
+
+def level_line(pid):
+    """The line under a guide's title: its level, and the pages to read first."""
+    sec = wikidata.LEVEL_OF.get(pid)
+    if sec is None:
+        return ""
+    text = f'<b>{link(sec, words_of().SECTIONS[sec][0])}</b>'
+    before = wikidata.BEFORE.get(pid)
+    if before:
+        text += esc(tr("　先看：", "wiki")) + listed([link(p, page_title(p)) for p in before])
+    return f"<p>{text}</p>"
+
+
+def guide_page(pid):
+    body = expand(words_of().GUIDES[pid][1])
+    line = level_line(pid)
+    at = body.find("</h1>")
+    return body[:at + 5] + line + body[at + 5:] if at >= 0 else line + body
 
 
 def section_page(sec):
@@ -575,7 +605,7 @@ def render(page):
     if page in data.SECTIONS:
         return "html", section_page(page)
     if page in data.GUIDES:
-        return "html", expand(data.GUIDES[page][1])
+        return "html", guide_page(page)
     if page == "types":
         return "html", types_page()
     if page == "rules":
@@ -615,7 +645,8 @@ def search(text, limit=60):
     for pid, (title, body) in data.GUIDES.items():
         plain = re.sub(r"<[^>]+>", "", body)
         if text in title.lower() or text in plain.lower():
-            out.append((pid, tr("{title}　（入門）").format(title=title), ""))
+            level = data.SECTIONS[wikidata.LEVEL_OF[pid]][0] if pid in wikidata.LEVEL_OF else tr("說明", "wiki")
+            out.append((pid, tr("{title}　（{level}）").format(title=title, level=level), ""))
     for key, original, where in found:
         name = entry_name(key, original)
         hay = [name, original, key]

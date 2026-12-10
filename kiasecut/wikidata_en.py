@@ -310,6 +310,18 @@ USAGE = {
 GUIDES = {**GUIDES_EDIT, **GUIDES_FX}
 
 SECTIONS = {
+    "sec:start": ("Getting started", "Never edited a video before? No problem: what editing is, what is on the screen, and your first video step by step.",
+                  ["guide:overview"]),
+    "sec:basic": ("Basics", "After a video or two: the timeline at your fingertips, text styles, adding effects, simple keyframe animation.",
+                  ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:compound", "guide:effects",
+                   "guide:keyframes"]),
+    "sec:mid": ("Intermediate", "Effects and motion: the design tools, the pen and paths, the sound page and the mixer.",
+                ["guide:design", "guide:pen", "guide:sound"]),
+    "sec:adv": ("Advanced", "Build your own effects and make values move by themselves: nodes, global parameters, LFOs, expressions, writing filters.",
+                ["guide:nodes", "guide:first", "guide:editor", "types", "rules", "guide:sound_nodes", "guide:pathfx", "guide:driven",
+                 "guide:expr", "format", "guide:blender"]),
+    "sec:ref": ("Reference", "The complete reference by subject: look here when you know what you are after.",
+                ["sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("Editing", "Arrange media on the timeline, place it in the preview and cut it the way you want. You need nothing about effects or nodes for this section.",
                  ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:design", "guide:pen", "guide:compound",
                   "guide:sound"]),

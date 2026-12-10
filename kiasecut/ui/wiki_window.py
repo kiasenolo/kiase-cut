@@ -199,9 +199,9 @@ class WikiWindow(QWidget):
             self.items.setdefault(pid, item)
             self._fill(item, children)
         if parent is self.tree.invisibleRootItem():
-            for sec in wikidata.SECTIONS:
+            for sec in wikidata.LEVELS + (wikidata.REFERENCE,):           # (the levels open; the reference's subjects closed)
                 self.items[sec].setExpanded(True)
-            for pid in ("nodes", "fx"):
+            for pid in wikidata.SECTIONS[wikidata.REFERENCE][2] + ["nodes", "fx"]:
                 self.items[pid].setExpanded(False)
 
     def show_page(self, pid, remember=True):

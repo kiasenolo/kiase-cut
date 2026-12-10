@@ -94,6 +94,39 @@ class WikiTests(unittest.TestCase):
                 self.assertIn(pid, listed)
                 self.assertIn(wiki.quote(pid, safe=":"), text)
 
+    def test_every_guide_has_one_level(self):
+        data = wiki.wikidata
+        for pid in data.GUIDES:
+            with self.subTest(guide=pid):
+                self.assertEqual(sum(pid in data.SECTIONS[sec][2] for sec in data.LEVELS), 1)
+                self.assertIn(data.SECTIONS[data.LEVEL_OF[pid]][0], wiki.render(pid)[1])
+
+    def test_a_guide_is_read_after_what_it_needs(self):
+        data = wiki.wikidata
+        order = [pid for sec in data.LEVELS for pid in data.SECTIONS[sec][2]]
+        for pid, before in data.BEFORE.items():
+            self.assertIn(pid, data.GUIDES)
+            for first in before:
+                with self.subTest(guide=pid, before=first):
+                    self.assertIn(first, data.GUIDES)
+                    self.assertLess(order.index(first), order.index(pid))       # (no level sends you to a later one)
+                    self.assertIn(wiki.quote(first, safe=":"), wiki.render(pid)[1])
+
+    def test_the_tree_is_the_levels_then_the_reference(self):
+        data = wiki.wikidata
+        top = [pid for pid, _, _ in wiki.tree()]
+        self.assertEqual(top, ["home", *data.LEVELS, data.REFERENCE])
+        reference = next(kids for pid, _, kids in wiki.tree() if pid == data.REFERENCE)
+        self.assertEqual([pid for pid, _, _ in reference], ["sec:edit", "sec:fx", "sec:nodes"])
+        linked = {wiki.page_of(url) for url in re.findall(r'href="([^"]+)"', wiki.render("home")[1])}
+        for sec in data.LEVELS + ("sec:edit", "sec:fx", "sec:nodes"):
+            self.assertIn(sec, linked)
+
+    def test_search_shows_a_guides_level(self):
+        found = [title for pid, title, _ in wiki.search("節點效果") if pid == "guide:first"]
+        self.assertTrue(found)
+        self.assertIn("進階", found[0])
+
     def test_search_finds_guides(self):
         self.assertTrue(any(p.startswith("guide:") for p, _, _ in wiki.search("節點效果")))
 

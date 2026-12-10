@@ -765,8 +765,24 @@ DIAGRAMS = {
 }
 
 
-# -- the sections: 剪輯, 效果 and 節點 each teach their own thing from the start -------------------------------------------------------
+# -- the sections ---------------------------------------------------------------------------------------------------------------
+# The four levels (入門 / 初階 / 中階 / 進階) are the way to learn, in order (LEVELS); every guide is in exactly one of them, which is
+# its level (LEVEL_OF, shown under its title). 查詢 holds 剪輯, 效果 and 節點: the same guides again, by subject, to look things up.
+LEVELS = ("sec:start", "sec:basic", "sec:mid", "sec:adv")
+REFERENCE = "sec:ref"
 SECTIONS = {
+    "sec:start": ("入門", "從來沒剪過片也沒關係：剪片在做什麼、畫面上有什麼，一步步做出第一支影片。",
+                  ["guide:overview"]),
+    "sec:basic": ("初階", "剪過一兩支以後：熟練時間線、文字樣式、加效果、簡單的關鍵幀動畫。",
+                  ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:compound", "guide:effects",
+                   "guide:keyframes"]),
+    "sec:mid": ("中階", "想做出效果和動態：設計工具、鋼筆與路徑、聲音頁和混音台。",
+                ["guide:design", "guide:pen", "guide:sound"]),
+    "sec:adv": ("進階", "自己組效果、讓數值自己動：節點、全局參數、LFO、表達式、自己寫效果。",
+                ["guide:nodes", "guide:first", "guide:editor", "types", "rules", "guide:sound_nodes", "guide:pathfx", "guide:driven",
+                 "guide:expr", "format", "guide:blender"]),
+    "sec:ref": ("查詢", "照主題分的完整參考：知道要找什麼時從這裡找。",
+                ["sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("剪輯", "把素材排到時間線上、在預覽裡擺好位置、剪成想要的樣子。這一區不需要先懂效果或節點。",
                  ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:design", "guide:pen", "guide:compound",
                   "guide:sound"]),
@@ -775,7 +791,28 @@ SECTIONS = {
     "sec:nodes": ("節點", "用節點把效果一塊塊接出來。從「節點是什麼」開始，照順序看；後面是查詢用的資料類型、連線規則和每個節點的說明。",
                   ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
 }
-SECTION_OF = {pid: sec for sec, (_, _, pages) in SECTIONS.items() for pid in pages}
+LEVEL_OF = {pid: sec for sec in LEVELS for pid in SECTIONS[sec][2]}
+# 先看: the pages to read before a guide (shown under its title with its level)
+BEFORE = {
+    "guide:controls": ["guide:overview"],
+    "guide:project": ["guide:overview"],
+    "guide:editing": ["guide:project"],
+    "guide:preview": ["guide:editing"],
+    "guide:compound": ["guide:editing", "guide:preview"],
+    "guide:effects": ["guide:preview"],
+    "guide:keyframes": ["guide:preview"],
+    "guide:design": ["guide:preview"],
+    "guide:pen": ["guide:preview"],
+    "guide:sound": ["guide:editing", "guide:effects"],
+    "guide:nodes": ["guide:effects"],
+    "guide:first": ["guide:nodes"],
+    "guide:editor": ["guide:first"],
+    "guide:sound_nodes": ["guide:first", "guide:sound"],
+    "guide:pathfx": ["guide:first", "guide:pen"],
+    "guide:driven": ["guide:keyframes"],
+    "guide:expr": ["guide:driven"],
+    "guide:blender": ["guide:nodes"],
+}
 
 GUIDES.update({
     "guide:pathfx": ("路徑效果：改輪廓", """<h1>路徑效果：改輪廓</h1>

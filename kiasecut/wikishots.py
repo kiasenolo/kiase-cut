@@ -306,6 +306,7 @@ def inspector_page(ctx, key, cat, at_s, name):
     """The 屬性 panel on one of its pages (category cat) with clip `key` selected."""
     win = ctx.win
     ctx.select(key, at_s)
+    win.panels.show("inspector")
     win.inspector.set_category(cat, remember=False)
     wait(ctx.app, 0.5)
     save(name, ctx.lang, panel(win.inspector, win), width=360)
@@ -337,11 +338,65 @@ def shot_basic_keyframes(ctx):
     win.do_undo()
 
 
+def shot_mid_masks(ctx):
+    """The city picture with a soft round mask: the preview and the 遮罩 panel."""
+    from . import edit
+    win = ctx.win
+    cid = ctx.ids["city"]
+    win.apply("遮罩", edit.set_mask, cid, "circle")
+    win.apply("羽化", edit.set_param, cid, "mask", "feather", 0.3)
+    win.apply("大小", edit.set_param, cid, "mask", "w", 0.6)
+    ctx.select("city", 1.0)
+    win.panels.show("mask")
+    wait(ctx.app, 1.0)
+    rect = span(win, panel(win.preview, win), panel(win.mask_panel, win))
+    save("mid_masks", ctx.lang, win, rect=rect, width=680, raster=True)
+    for _ in range(3):
+        win.do_undo()
+
+
+def shot_mid_keysheet(ctx):
+    """The 關鍵幀 panel with the title's keyframes (position X, and opacity)."""
+    from . import edit
+    win, s = ctx.win, 1_000_000
+    tid = ctx.ids["text"]
+    win.apply("關鍵幀", edit.set_keys, tid, "transform", "x", [[0, -2.0, 0, 0, 0, 0], [2 * s, 0.0, 0, 0, 0, 0]])
+    win.apply("關鍵幀", edit.set_keys, tid, "transform", "opacity", [[0, 0.0, 0, 0, 0, 0], [1 * s, 1.0, 0, 0, 0, 0],
+                                                                    [3 * s, 1.0, 0, 0, 0, 0], [4 * s - 1, 0.0, 0, 0, 0, 0]])
+    ctx.narrow()
+    ctx.select("text", 1.0)
+    win.panels.show("keysheet")
+    wait(ctx.app, 1.5)
+    save("mid_keysheet", ctx.lang, panel(win.keysheet, win), width=640, raster=True)
+    ctx.narrow(None)
+    win.do_undo()
+    win.do_undo()
+
+
+def shot_mid_text_adv(ctx):
+    inspector_page(ctx, "text", "textadv", 1.0, "mid_text_adv")
+
+
+def shot_mid_export_more(ctx):
+    from .ui.export_dialog import ExportDialog
+    win = ctx.win
+    path = "/".join(("~", "Documents", "KiaseCut", ctx.words["title"], "Exports", ctx.words["title"] + ".mp4"))
+    dlg = ExportDialog(win, path, win.fps, win.length, None, None, 1920, 1080)
+    dlg.more.setChecked(True)
+    dlg.show()
+    wait(ctx.app, 0.5)
+    dlg.adjustSize()
+    wait(ctx.app, 0.3)
+    save("mid_export_more", ctx.lang, dlg, width=min(560, dlg.width()))
+    dlg.close()
+
+
 SHOTS = {"start_screen": shot_start_screen, "start_new_project": shot_start_new_project, "start_tracks": shot_start_tracks,
          "start_ripple_before": shot_start_ripple, "start_ripple_after": shot_start_ripple, "start_text": shot_start_text,
          "start_volume": shot_start_volume, "start_export": shot_start_export, "start_missing": shot_start_missing,
          "basic_text_look": shot_basic_text_look, "basic_speed": shot_basic_speed, "basic_keyframes": shot_basic_keyframes,
-         "basic_keyframes_timeline": shot_basic_keyframes}
+         "basic_keyframes_timeline": shot_basic_keyframes, "mid_masks": shot_mid_masks, "mid_keysheet": shot_mid_keysheet,
+         "mid_text_adv": shot_mid_text_adv, "mid_export_more": shot_mid_export_more}
 
 
 class Context:

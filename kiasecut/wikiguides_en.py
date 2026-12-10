@@ -20,7 +20,7 @@ GUIDES_EDIT = {
 <tr><td>Mask, Beats, Subtitles</td><td>Usable when a clip they suit is selected: masks, beat alignment, editing subtitles all at once ([[guide:subtitles|Subtitles]]).</td></tr>
 <tr><td>Keyframe curves</td><td>A curve editor for how keyframes change in between (ease in and out, bounce…).</td></tr>
 <tr><td>Keyframes</td><td>The selected clips' keyframes in a sheet, to select, move and scale many at once.</td></tr>
-<tr><td>Global parameters</td><td>Parameters of your own (numbers, colours, text, fonts…) that can be bound to clips' settings and adjusted all together. See [[guide:driven|Beats, LFOs and global parameters]].</td></tr>
+<tr><td>Global parameters</td><td>Parameters of your own (numbers, colours, text, fonts…) that can be bound to clips' settings and adjusted all together. See [[guide:driven|LFOs and global parameters]].</td></tr>
 <tr><td>Nodes</td><td>The node editor: build your own effects from nodes. See [[sec:nodes|Nodes]].</td></tr>
 <tr><td>Utilities, Layers</td><td>The Design page's tool bar and list of layers (while editing a still clip). The tool bar can be opened on the Edit page too, from the Window menu.</td></tr>
 <tr><td>Timeline</td><td>Tracks and clips.</td></tr>
@@ -226,7 +226,9 @@ an offset and ends (round or flat); a dot is as large as the outline is wide. A 
 <h3>My Library</h3>
 <p>The Library is a folder for things <b>every project can use</b>: videos, pictures, sound effects, text styles, your own filters, effect presets and compounds. They are shown in the matching panels; press "My Library" on a panel (Media, Basic objects, VFX, Compound) to see them. Above are the Library's location and "Settings…".</p>
 <h3>Font replacement</h3>
-<p>Text uses font files. When a project moves between Windows and Linux, the other system may not have a font, so opening the project shows a window where you choose a replacement for each missing one (the program suggests one first). You can open it again later from Edit ▸ Font replacement….</p>"""),
+<p>Text uses font files. When a project moves between Windows and Linux, the other system may not have a font, so opening the project shows a window where you choose a replacement for each missing one (the program suggests one first). You can open it again later from Edit ▸ Font replacement….</p>
+<h3>Color palette</h3>
+<p>Tools ▸ Color palette: keep the colours you use as cards, each with a name, a note and its colours (the eyedropper picks them off the screen). The colour picker shows the cards too, so a series of videos keeps its colours. Cards can be exported as text and imported, to share them.</p>"""),
 
     "guide:preview": ("Preview and properties", """<h1>Preview and properties</h1>
 <p>The preview shows the result of the current frame and is the most direct place to arrange clips. The Properties panel lists every value of the selected clip.</p>
@@ -337,7 +339,9 @@ With two or more selected, "Space evenly" makes the gaps between neighboring cli
 <li><b>Line position, Distance from path, Reverse</b>: the text sits above the line, has the line through its middle or hangs below it, then can be pushed further off; Reverse sets the text from the end of the path backwards.</li>
 </ul></li>
 </ul>
-<p>If you only want the path itself not to show, without using it as a mask, make its track a reference track (R): you see it while editing, and it is left out of exports.</p>"""),
+<p>If you only want the path itself not to show, without using it as a mask, make its track a reference track (R): you see it while editing, and it is left out of exports.</p>
+<h3>Pasting SVG</h3>
+<p>Vector art copied from programs such as Figma or Illustrator is SVG on the clipboard. Pressing Ctrl+V in KiaseCut asks whether to paste it as plain text or as a vector (tick don't ask again to keep the choice); after that Ctrl+V pastes the kept kind and Ctrl+Shift+V the other. The Edit menu also has Paste vector and Paste as text. A vector paste becomes a path clip, edited as this page shows.</p>"""),
 
     "guide:compound": ("Compounds and groups", """<h1>Compounds and groups</h1>
 <p>When there are many clips, you can pack them into one. However you do it, what you get is a <b>compound</b>: a piece of content (with its own tracks and time) that is stored once in the project and can be used in several places. The only difference is its <b>canvas</b> (Properties ▸ Canvas, changeable at any time):</p>
@@ -364,12 +368,8 @@ A group's effects, mask and blend mode act on the whole group.
 <li>Timelines are compounds too: the tabs above are the open ones, and "+" adds one. Any compound can be opened in a tab of its own (right-click ▸ Open in a new tab) or dragged into another. "Export" exports the tab you are looking at.</li>
 </ul>"""),
 
-    "guide:components": ("Still clips and components", """<h1>Still clips and components</h1>
-<p>Still clips and components are compounds too (see [[guide:compound|Compounds and groups]]): a still clip is one picture made of layers, a component a compound you can fill with different content each time.</p>
-<h3>Still clips</h3>
-<p>Right-click selected picture clips ▸ Make still clip to freeze how they look at the playhead into one picture; or right-click empty space on a picture track ▸ Add blank still clip (at playhead).
-Double-click to edit it: the timeline's place is taken by a <b>list of layers</b>, one picture clip per layer, with the top one in front. Drag to reorder, hide or lock them, and add layers with "Text" and "Shape".
-To save still clips as picture files: select one or several on the timeline ▸ right-click ▸ Export still clip pictures (Ctrl / Shift selection in the Compounds panel works too), then pick a folder and a format. Each picture is saved at the size of its own canvas and named after the clip; the clip's own position, effects and mask are not part of it.</p>
+    "guide:components": ("Components", """<h1>Components</h1>
+<p>A component is a compound you can fill with different content each time (see [[guide:compound|Compounds and groups]]): make a title, caption bar or transition once, and from then on change only its words, colours and pictures. Plain compounds and still clips (see [[guide:retouch|The Design page and still clips]]) can both become components.</p>
 <h3>Components</h3>
 <p>Turn a compound or still clip into a component (right-click ▸ Make component / Turn into component), then inside it make texts, colors, pictures and visibility <b>parameters</b> (right-click ▸ Make a component parameter).
 From then on every clip that uses the component has its own values under "Component parameters" in Properties, which can be keyframed; the ones you have not changed follow the component itself.</p>"""),
@@ -399,6 +399,7 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <li><b>Selecting several</b>: Ctrl+click adds or removes, Shift+click selects a range. Dragging one fader or pan changes the others by the same amount; M, S, adding effects and applying presets apply to all of them too (each gets its own copy of an effect).</li>
 <li><b>Order and color</b>: drag names left and right to reorder (this only changes the mixer, not the tracks on the timeline). Right-click a name to change its color, rename it, or delete the selected buses at once.</li>
 </ul>
+<p>A track's volume can be set on the timeline too: right-click the track's name ▸ Track volume… and type it in dB (−60 or lower is silent).</p>
 <h3>Effects</h3>
 <ul>
 <li>"+ Add effect" adds to the end of the effect chain, which is processed from top to bottom; ↑↓ change the order.</li>

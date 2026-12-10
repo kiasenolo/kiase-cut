@@ -21,14 +21,25 @@ GUIDES_FX = {
 <h3>What effects there are</h3>
 <p>The "[[fx|list of effects]]" shows every built-in effect and its parameters by category. Those whose names carry [KILO] were made by the author in Blender and converted.</p>"""),
 
-    "guide:effects_more": ("Effect clips and making your own effects", """<h1>Effect clips and making your own effects</h1>
-<p>Besides working on one clip, an effect can work on several tracks together; and when the built-in effects are not enough, you can make your own.</p>
+    "guide:effects_more": ("More about effects", """<h1>More about effects</h1>
+<p>Effect clips, effects on the backdrop, effect presets, adjusting effects in the preview, values set by a picture, and making your own when the built-in effects are not enough.</p>
 <h3>Where it applies, and how strongly</h3>
 <ul>
 <li><b>On a clip</b>: only processes what that clip draws.</li>
 <li><b>As a filter clip of its own</b> on the timeline: processes the combined picture of <b>all the tracks below it</b>, for as long as the clip lasts.</li>
 <li>Both can have a mask, and outside the mask things stay as they were. A filter clip's "Opacity" is the strength of the filter.</li>
 <li>Every effect has an effect mix (0~100%, can be keyframed): its result is mixed with the original in that proportion, and 0% is the same as not applying it.</li>
+</ul>
+<h3>Apply to backdrop</h3>
+<p>Apply to backdrop under an effect's title: the effect works not on the clip itself but on the picture <b>below</b> it, only within the clip's shape, like frosted glass. Tick Hide the clip itself too and only the effect is left.</p>
+<h3>Effect presets</h3>
+<p>A set of effects (with their settings and keyframes) can be kept for use again: select the clip, switch the VFX panel to My Library ▸ effect presets and press Save selected clip's effects. Then drag a preset onto a clip, double-click it or right-click it to put all its effects on at once. A new Library already has some: Retro videotape, Cinematic, Dreamy glow, Old TV, Old black and white film.</p>
+<h3>Adjusting effects in the preview</h3>
+<p>Effects with a centre, a size or an angle (Fisheye, Swirl, Zoom blur, Lens flare, for example) have Edit handles under their title: press it and drag the effect's centre, range, angle or offset right in the preview.</p>
+<h3>Values set by a picture</h3>
+<ul>
+<li>Some number fields have Use mask beside them: the brightness of a picture, a video or a compound sets the value at each place (the number × brightness: white is the number itself, black is 0). To make a blur stronger only in the lower half of the picture, for example.</li>
+<li>Some colour fields can take their colour from a picture, a video or a compound instead of one fixed colour: each place uses that picture's colour there.</li>
 </ul>
 <h3>Making your own</h3>
 <ul>
@@ -82,13 +93,7 @@ GUIDES_FX = {
 </ol>
 <p>Next: [[guide:transitions|Making transitions]].</p>"""),
 
-    "guide:driven": ("Beats, LFOs and global parameters", """<h1>Beats, LFOs and global parameters</h1>
-<h3>The alignment editor (beats)</h3>
-<p>Edit ▸ Advanced alignment editor (Alt+Shift+B). Above is the sound's waveform, and the small picture below is the whole of the sound: the bright part is what the clip uses, and the blue box is the range seen above; click or drag to move it.</p>
-<ul>
-<li>Wheel: scroll sideways. Ctrl+wheel: zoom. Middle-drag: move the view (Ctrl+middle: zoom).</li>
-<li>Speed points and tempo change points: double-click or right-click the waveform to add one, drag to adjust (hold Alt for no snapping). With one selected, change its numbers at the top; Delete removes it.</li>
-</ul>
+    "guide:driven": ("LFOs and global parameters", """<h1>LFOs and global parameters</h1>
 <h3>LFO</h3>
 <p>Right-click a number field ▸ LFO… to make it swing back and forth following a waveform. You can set several clips at once:</p>
 <ul>
@@ -188,7 +193,7 @@ GUIDES_FX = {
 <li><code>progress &lt; 0.5 ? 0 : 100</code>: appears halfway through the clip.</li>
 <li><code>lerp(lo, hi, cubicBezier(0.42, 0, 0.58, 1, t))</code>: in a mapping, goes from lo to hi along an easing curve.</li>
 </ul>
-<p>For how to use global parameters, mappings and LFOs, see "[[guide:driven|Beats, LFOs and global parameters]]".</p>"""),
+<p>For how to use global parameters, mappings and LFOs, see "[[guide:driven|LFOs and global parameters]]".</p>"""),
 
     "guide:nodes": ("What are nodes", """<h1>What are nodes</h1>
 <p>A node effect is a kind of effect: instead of picking a ready-made one from the list, you build it from nodes yourself. (For what effects are, see "[[sec:fx|Effects]]".)</p>
@@ -282,7 +287,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 
     "guide:sound_nodes": ("Make pictures follow sound", """<h1>Make pictures follow sound</h1>
 <p>A node effect can use a track's sound directly: make the picture flash with the kick drum, draw the waveform or spectrum, or have other nodes act on the spectrum. Read "[[guide:first|Your first node effect]]" before this page.</p>
-<p>To make things <b>outside a node graph</b> follow sound (a clip's position or opacity, ordinary filters, sound effects), use the ♪ of global parameters; see "[[guide:driven|Beats, LFOs and global parameters]]".</p>
+<p>To make things <b>outside a node graph</b> follow sound (a clip's position or opacity, ordinary filters, sound effects), use the ♪ of global parameters; see "[[guide:driven|LFOs and global parameters]]".</p>
 <h3>The sound nodes</h3>
 <p>They are all under "Sound" in the add node menu. A sound wire only goes from a Sound source into the Sound socket of the nodes below (possibly through Reroutes); it cannot go into a picture or number socket. Pull a sound wire into empty space and the menu lists only the nodes it can connect to.</p>
 <table border="1" cellspacing="0" cellpadding="4">

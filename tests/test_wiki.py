@@ -28,10 +28,7 @@ KEY_WORDS = (("↑", "Up"), ("↓", "Down"), ("←", "Left"), ("→", "Right"), 
 KEY = re.compile(r"(?:Ctrl\+|Shift\+|Alt\+)*(?:F\d+|PgUp|PgDown|Up|Down|Left|Right|Del|Backspace|Home|End|Esc|Tab|Space|[A-Z0-9=,'\-+])(?![a-z])")
 KEY_RUN = re.compile(r"((?:Ctrl\+|Shift\+|Alt\+)+)([^\s/、，,()]+)((?:/[^\s/、，,()]+)+)")
 # shortcuts no guide teaches yet, by the stage of the wiki plan that will (design/wiki-levels-plan.md)
-KEYS_LATER = {
-    "edit.snap_beats", "edit.toggle_beat", "edit.shuffle",      # 中階: 節拍對齊
-    "curve.up10", "curve.down10",                               # 中階: 關鍵幀曲線
-}
+KEYS_LATER = set()
 
 
 def keys_named(text):

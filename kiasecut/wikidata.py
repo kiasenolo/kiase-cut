@@ -331,7 +331,7 @@ GUIDES = {
 <tr><td>遮罩、節拍、字幕</td><td>選到用得上的片段時才能用：遮罩、節拍對齊、字幕一次改（[[guide:subtitles|字幕]]）。</td></tr>
 <tr><td>關鍵幀曲線</td><td>用曲線編輯器調關鍵幀之間怎麼變化（快進慢出、彈跳…）。</td></tr>
 <tr><td>關鍵幀</td><td>選取的片段的關鍵幀排成一張表，一次選、移動、縮放好幾個。</td></tr>
-<tr><td>全局參數架</td><td>自己定義的參數（數字、顏色、文字、字體…），可以綁定到片段的參數上，統一調整。見「[[guide:driven|節拍、LFO 與全局參數]]」。</td></tr>
+<tr><td>全局參數架</td><td>自己定義的參數（數字、顏色、文字、字體…），可以綁定到片段的參數上，統一調整。見「[[guide:driven|LFO 與全局參數]]」。</td></tr>
 <tr><td>節點</td><td>節點編輯器：用節點組出自己的效果。見「[[sec:nodes|節點]]」。</td></tr>
 <tr><td>工具、圖層</td><td>製圖頁的工具列和圖層列表（編輯靜態片段時）。工具列在剪輯頁也可以從「視窗」選單打開。</td></tr>
 <tr><td>時間線</td><td>軌道和片段。</td></tr>
@@ -521,14 +521,25 @@ GUIDES = {
 <h3>有哪些效果</h3>
 <p>「[[fx|效果清單]]」按類別列出所有內建效果和它們的參數。名字帶 [KILO] 的是作者用 Blender 做好再轉進來的。</p>"""),
 
-    "guide:effects_more": ("效果片段和自己做效果", """<h1>效果片段和自己做效果</h1>
-<p>效果除了套在一個片段上，也可以處理好幾條軌道合起來的畫面；內建的不夠用時，可以自己做。</p>
+    "guide:effects_more": ("效果進階", """<h1>效果進階</h1>
+<p>效果片段、背景效果、效果預設、在預覽上調效果、用一張圖決定數值，還有內建的不夠用時怎麼自己做。</p>
 <h3>套在哪裡、作用多強</h3>
 <ul>
 <li><b>套在片段上</b>：只處理那個片段畫出來的內容。</li>
 <li><b>當成獨立的效果片段</b>放在時間線上：處理它<b>下面所有軌道</b>合起來的畫面，作用的時間就是片段的長度。</li>
 <li>兩種都可以加遮罩，遮罩以外的地方保持原樣；效果片段的「不透明度」就是效果的強度。</li>
 <li>每個效果都有「混合程度」（0~100%，可以打關鍵幀）：效果的結果和原本的畫面照這個比例混合，0% 等於沒套用。</li>
+</ul>
+<h3>套用至背景</h3>
+<p>效果標題下的「套用至背景」：效果不處理片段自己，而是處理片段<b>下面</b>的畫面，只在片段的形狀範圍內，像毛玻璃。再勾「隱藏本體」就只留下效果，看不到片段本身。</p>
+<h3>效果預設</h3>
+<p>一組效果（連同設定、關鍵幀）可以存起來重複用：選取片段，在「VFX」面板切到「我的 Library」▸ 效果預設，按「存選取片段的效果」。之後把預設拖到片段上、雙擊或按右鍵，就一次套用全部的效果。新的 Library 裡已經有幾個做好的：復古錄影帶、電影感、夢幻光暈、老電視、黑白老片。</p>
+<h3>在預覽上調效果</h3>
+<p>有中心、範圍或角度的效果（例如魚眼、漩渦、放射模糊、鏡頭光斑），效果的標題下有「編輯控制點」：按下去之後，直接在預覽上拖曳效果的中心點、範圍、角度或位移。</p>
+<h3>用一張圖決定數值</h3>
+<ul>
+<li>有些數字欄旁邊有「使用遮罩」：用一張圖片、一段影片或一個複合片段的明度決定每個位置的值（數字 × 明度，白色是數字本身、黑色是 0）。例如讓模糊只在畫面下半部變強。</li>
+<li>有些顏色欄可以把來源從固定的顏色換成圖片、影片或複合片段，每個位置用那個畫面在那裡的顏色。</li>
 </ul>
 <h3>自己做效果</h3>
 <ul>
@@ -608,7 +619,7 @@ GUIDES = {
 
     "guide:sound_nodes": ("讓畫面跟著聲音", """<h1>讓畫面跟著聲音</h1>
 <p>節點效果可以直接拿一條軌道的聲音來用：讓畫面隨大鼓閃一下、把波形或頻譜畫出來，或讓別的節點照著頻譜做事。看這頁之前先看過「[[guide:first|做第一個節點效果]]」。</p>
-<p>要讓<b>節點圖以外</b>的東西跟著聲音（片段的位置、不透明度、一般的效果、聲音效果），用全局參數的 ♪，見「[[guide:driven|節拍、LFO 與全局參數]]」。</p>
+<p>要讓<b>節點圖以外</b>的東西跟著聲音（片段的位置、不透明度、一般的效果、聲音效果），用全局參數的 ♪，見「[[guide:driven|LFO 與全局參數]]」。</p>
 <h3>聲音節點有哪些</h3>
 <p>都在新增節點選單的「聲音」裡。聲音線只從「聲音來源」接到下面這些節點的「聲音」插槽（中間可以經過繞線點），不能接到圖片或數值插槽。把聲音線拉出來放在空白處，選單只列出接得上的節點。</p>
 <table border="1" cellspacing="0" cellpadding="4">
@@ -771,8 +782,10 @@ SECTIONS = {
                   ["guide:overview", "guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:text_style",
                    "guide:subtitles", "guide:compound", "guide:effects", "guide:keyframes", "guide:transitions", "guide:speed",
                    "guide:sound_basic", "guide:smooth"]),
-    "sec:mid": ("中階", "想做出效果和動態：設計工具、鋼筆與路徑、Library、元件、匯入其他軟體、效果片段、聲音頁和混音台。",
-                ["guide:design", "guide:pen", "guide:library", "guide:components", "guide:import", "guide:effects_more", "guide:sound"]),
+    "sec:mid": ("中階", "想做出效果和動態：設計工具、鋼筆、遮罩、製圖頁、元件、文字排版、關鍵幀曲線、效果進階、動態模糊、粒子、3D 場景、節拍對齊、混音台、Library、匯入和匯出進階。",
+                ["guide:design", "guide:pen", "guide:masks", "guide:retouch", "guide:components", "guide:text_layout", "guide:curves",
+                 "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:scene3d", "guide:beats", "guide:sound",
+                 "guide:library", "guide:import", "guide:export_more"]),
     "sec:adv": ("進階", "自己組效果、讓數值自己動：自訂設定、節點、聲音接線、全局參數、LFO、表達式、自己寫效果。",
                 ["guide:settings", "guide:nodes", "guide:first", "guide:editor", "types", "rules", "guide:sound_routing",
                  "guide:sound_nodes", "guide:pathfx", "guide:driven", "guide:expr", "format", "guide:blender"]),
@@ -780,10 +793,12 @@ SECTIONS = {
                 ["sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("剪輯", "把素材排到時間線上、在預覽裡擺好位置、剪成想要的樣子。這一區不需要先懂效果或節點。",
                  ["guide:controls", "keys", "guide:settings", "guide:project", "guide:library", "guide:import", "guide:editing",
-                  "guide:preview", "guide:smooth", "guide:text_style", "guide:subtitles", "guide:transitions", "guide:speed", "guide:design",
-                  "guide:pen", "guide:compound", "guide:components", "guide:sound_basic", "guide:sound", "guide:sound_routing"]),
+                  "guide:preview", "guide:smooth", "guide:text_style", "guide:text_layout", "guide:subtitles", "guide:transitions",
+                  "guide:speed", "guide:design", "guide:pen", "guide:masks", "guide:compound", "guide:components", "guide:retouch",
+                  "guide:scene3d", "guide:beats", "guide:sound_basic", "guide:sound", "guide:sound_routing", "guide:export_more"]),
     "sec:fx": ("效果", "在片段上加調色、模糊、扭曲這類處理，讓它隨時間變化，還可以自己寫新的。這一區不需要先懂節點。",
-               ["guide:effects", "guide:effects_more", "guide:keyframes", "guide:driven", "guide:expr", "fx", "format"]),
+               ["guide:effects", "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:keyframes", "guide:curves",
+                "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("節點", "用節點把效果一塊塊接出來。從「節點是什麼」開始，照順序看；後面是查詢用的資料類型、連線規則和每個節點的說明。",
                   ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
 }
@@ -819,6 +834,15 @@ BEFORE = {
     "guide:effects_more": ["guide:effects"],
     "guide:settings": ["guide:controls"],
     "guide:sound_routing": ["guide:sound"],
+    "guide:masks": ["guide:preview"],
+    "guide:retouch": ["guide:compound"],
+    "guide:text_layout": ["guide:text_style"],
+    "guide:curves": ["guide:keyframes"],
+    "guide:motion_blur": ["guide:effects", "guide:keyframes"],
+    "guide:particles": ["guide:keyframes"],
+    "guide:scene3d": ["guide:compound", "guide:keyframes"],
+    "guide:beats": ["guide:editing"],
+    "guide:export_more": ["guide:start_export"],
     "guide:design": ["guide:preview"],
     "guide:pen": ["guide:preview"],
     "guide:sound": ["guide:editing", "guide:effects"],
@@ -890,7 +914,9 @@ GUIDES.update({
 <h3>我的 Library</h3>
 <p>Library 是一個放<b>每個專案都能用</b>的東西的資料夾：影片、圖片、音效、文字樣式、自己寫的效果、效果預設、複合片段。它們分在對應的面板裡，按面板上的「我的 Library」就看得到（素材、基礎物件、VFX、複合片段）；上面有 Library 的位置和「設定…」。</p>
 <h3>字體對應</h3>
-<p>文字用到的是字體檔。在 Windows 和 Linux 之間搬專案時，另一個系統可能沒有那個字體，開啟專案會跳出視窗讓你為每個缺的字體選一個替代（程式會先建議一個）。之後可以從「編輯」▸ 字體對應… 再打開。</p>"""),
+<p>文字用到的是字體檔。在 Windows 和 Linux 之間搬專案時，另一個系統可能沒有那個字體，開啟專案會跳出視窗讓你為每個缺的字體選一個替代（程式會先建議一個）。之後可以從「編輯」▸ 字體對應… 再打開。</p>
+<h3>調色盤</h3>
+<p>工具 ▸ 調色盤：把常用的顏色整理成一張張色卡，每張有名字、說明和幾個顏色（可以用滴管從畫面上取色）。選顏色的視窗裡也看得到這些色卡，做一系列影片時顏色就能保持一致。色卡可以匯入、匯出成文字，給別人用。</p>"""),
 
     "guide:preview": ("預覽與屬性", """<h1>預覽與屬性</h1>
 <p>「預覽」顯示現在這一格的結果，也是擺放片段最直接的地方。「屬性」面板列出選取的片段的所有數值。</p>
@@ -1001,7 +1027,9 @@ GUIDES.update({
 <li><b>貼線位置、離路徑距離、反向</b>：字在線上方、線穿過字中間或字在線下方，再往外推一段距離；反向讓文字從路徑終點往回排。</li>
 </ul></li>
 </ul>
-<p>只想讓路徑本身不顯示、不拿來當遮罩，把它所在的軌道設成參考軌道（R）：剪輯時看得到，匯出時不會有。</p>"""),
+<p>只想讓路徑本身不顯示、不拿來當遮罩，把它所在的軌道設成參考軌道（R）：剪輯時看得到，匯出時不會有。</p>
+<h3>貼上 SVG</h3>
+<p>從 Figma、Illustrator 這類軟體複製的向量圖，剪貼簿裡是 SVG。在 KiaseCut 按 Ctrl+V 時會問要貼成純文字還是向量圖（勾「不再詢問」就記住）；之後 Ctrl+V 貼記住的那種，Ctrl+Shift+V 貼另一種。編輯選單也有「貼上向量」「貼上為文字」。貼成向量圖的是路徑片段，可以照這篇的方法編輯。</p>"""),
 
     "guide:compound": ("複合片段與群組", """<h1>複合片段與群組</h1>
 <p>片段變多以後，可以把它們收成一個。不管怎麼收，收起來的都是<b>複合片段</b>：一段內容（自己的軌道和時間），專案裡只存一份，可以用在好幾個地方。差別只在它的<b>畫布</b>（「屬性」▸ 畫布，隨時可以改）：</p>
@@ -1028,12 +1056,8 @@ GUIDES.update({
 <li>時間線也是複合片段：上方的分頁是打開著的那幾個，「＋」新增一個；任何複合片段都可以在自己的分頁打開（右鍵 ▸ 在新的分頁開啟），也可以拖進另一個裡面使用。「匯出」匯出的是現在看的那個分頁。</li>
 </ul>"""),
 
-    "guide:components": ("靜態片段與元件", """<h1>靜態片段與元件</h1>
-<p>靜態片段和元件都是複合片段（見 [[guide:compound|複合片段與群組]]）：靜態片段是用圖層做出來的一張圖，元件是可以每次填不同內容的複合片段。</p>
-<h3>靜態片段</h3>
-<p>右鍵選取的圖片片段 ▸ 建立靜態片段，把它們在播放頭那一格的樣子凍成一張圖；或在圖片軌道的空白處右鍵 ▸ 新增空白靜態片段。
-雙擊進去編輯：這時時間線的位置換成<b>圖層列表</b>，一個圖片片段是一層，最上面的在最前面，可以拖曳排序、隱藏、鎖定，用「文字」「形狀」新增圖層。
-要把靜態片段存成圖片檔：在時間線上選取一個或多個 ▸ 右鍵 ▸ 匯出靜態片段圖片（「複合片段」面板裡 Ctrl／Shift 多選也可以），選資料夾和格式；每張照自己畫布的大小存、檔名跟隨片段名稱，片段本身的位置、效果和遮罩不算在內。</p>
+    "guide:components": ("元件", """<h1>元件</h1>
+<p>元件是可以每次填不同內容的複合片段（見 [[guide:compound|複合片段與群組]]）：做一次標題、字幕條或轉場，之後每次用只改字、顏色、圖片。一般的複合片段和靜態片段（見 [[guide:retouch|製圖頁與靜態片段]]）都能變成元件。</p>
 <h3>元件</h3>
 <p>把複合片段或靜態片段轉成元件（右鍵 ▸ 建立元件／轉為元件），然後在裡面把文字、顏色、圖片、顯示與否<b>設為參數</b>（右鍵 ▸ 設為參數）。
 之後每個用到這個元件的片段，在「屬性」的「元件參數」都有自己的值，也能打關鍵幀；沒改過的跟著元件本身走。</p>"""),
@@ -1063,6 +1087,7 @@ GUIDES.update({
 <li><b>多選</b>：Ctrl＋點加選或取消，Shift＋點選一整段。拖其中一條的推桿或聲像，其他的跟著加減一樣多；M、S、新增效果、套用預設也一起做（效果是每條各加一份）。</li>
 <li><b>排列和顏色</b>：左右拖名稱調整順序（只改混音台，時間線的軌道不動）。右鍵名稱可以改顏色、改名，或一次刪掉選取的 bus。</li>
 </ul>
+<p>軌道的音量也可以在時間線上改：在軌道名稱上按右鍵 ▸ 軌道音量…，用 dB 打（-60 以下是靜音）。</p>
 <h3>效果</h3>
 <ul>
 <li>「＋ 新增效果」加在這條效果鏈的最後，由上往下處理；↑↓ 換順序。</li>
@@ -1136,13 +1161,7 @@ GUIDES.update({
 </table>
 <p><b>電平 → 數值</b>的框和全局參數的 ♪ 一樣：左右是頻段，下緣是 0、上緣是 1，直接在節點裡拖；「啟音」「釋音」是數值上升和下降要花的時間。要用別條軌道的聲音（側鏈），把「外部輸入」接進它。它邊播邊量，所以播放時節點上才有數值，反應比 ♪ 晚大約 0.01 秒；只在這個節點圖裡用得到；要給畫面用，請用全局參數的 ♪，或畫面節點圖裡的「聲音來源」。聲音經過限制器這類會延遲的效果後再量，接到的參數會自動對齊時間。</p>"""),
 
-    "guide:driven": ("節拍、LFO 與全局參數", """<h1>節拍、LFO 與全局參數</h1>
-<h3>進階對齊編輯器（節拍）</h3>
-<p>選單「編輯」▸ 進階對齊編輯器（Alt+Shift+B）。上方是聲音的波形，下方的小圖是整份聲音：亮的部分是片段用到的，藍框是上面看到的範圍，點一下或拖動可以移動。</p>
-<ul>
-<li>滾輪：左右捲動。Ctrl＋滾輪：縮放。中鍵拖動：移動畫面（Ctrl＋中鍵：縮放）。</li>
-<li>變速點、變拍點：在波形上雙擊或右鍵新增，拖動調整（按住 Alt 不吸附）。選中後在上方改數字，Delete 刪除。</li>
-</ul>
+    "guide:driven": ("LFO 與全局參數", """<h1>LFO 與全局參數</h1>
 <h3>LFO</h3>
 <p>右鍵一個數字的欄位 ▸ LFO…，讓它依波形自己來回變動。可以一次選好幾個片段來設定：</p>
 <ul>
@@ -1242,7 +1261,7 @@ GUIDES.update({
 <li><code>progress &lt; 0.5 ? 0 : 100</code>：片段播到一半才出現。</li>
 <li><code>lerp(lo, hi, cubicBezier(0.42, 0, 0.58, 1, t))</code>：映射裡用緩動曲線從 lo 走到 hi。</li>
 </ul>
-<p>全局參數、映射和 LFO 的用法見「[[guide:driven|節拍、LFO 與全局參數]]」。</p>"""),
+<p>全局參數、映射和 LFO 的用法見「[[guide:driven|LFO 與全局參數]]」。</p>"""),
 
     "guide:keyframes": ("第一個動畫：關鍵幀", """<h1>第一個動畫：關鍵幀</h1>
 <p>關鍵幀讓一個數值隨時間改變：在兩個時間點各設一個值，中間的畫面自動漸變。位置、縮放、旋轉、不透明度、效果的數字參數、顏色、內建素材的大小和顏色，大多都能打關鍵幀。</p>
@@ -1292,4 +1311,5 @@ GUIDES.update({
 
 from .wikistart import GUIDES_START  # noqa: E402  (入門: a file of its own)
 from .wikibasic import GUIDES_BASIC  # noqa: E402  (初階's new pages)
-GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES}
+from .wikimid import GUIDES_MID  # noqa: E402  (中階's new pages)
+GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES}

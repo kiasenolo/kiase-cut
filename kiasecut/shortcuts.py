@@ -42,6 +42,7 @@ _ROWS = (
     ("file.clear_cache", N_("清除專案緩存…"), FILE, ()),
     ("file.settings", N_("設定…"), FILE, ("Ctrl+,",)),
     ("file.import_draft", N_("匯入剪映草稿…"), FILE, ("Ctrl+I",)),
+    ("file.import_lunacy", N_("匯入 Lunacy 設計檔…"), FILE, ()),
     ("file.import_media", N_("匯入素材…"), FILE, ("Ctrl+Shift+I",)),
     ("file.export", N_("匯出影片…"), FILE, ("Ctrl+E",)),
     ("file.export_still", N_("匯出目前畫面…"), FILE, ("Ctrl+Shift+E",)),

@@ -327,6 +327,13 @@ class Importer:
         return project.normalize(p)
 
 
+def lunacy_roots(folder):
+    """The folders a draft's pictures may have been exported to from Lunacy designs (.free) in: the draft's own and the
+    .SRC beside the drafts' folder (lunacy.swap_pictures)."""
+    folder = os.path.abspath(folder)
+    return [d for d in (folder, os.path.join(os.path.dirname(folder), ".SRC")) if os.path.isdir(d)]
+
+
 def import_draft(path, remap=(), folder=None):
     """(project, warnings) of the decrypted draft at path; folder: the draft's own folder, when path is a copy
     kept elsewhere."""

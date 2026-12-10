@@ -16,6 +16,7 @@ import pickle
 import re
 import shutil
 import subprocess
+import zipfile
 import sys
 import threading
 import time
@@ -36,7 +37,7 @@ from .. import (androidfs, assets, build, soundmeter, camera, components, curves
 from .. import keysets, liveedit, shortcuts, theme
 from ..client import EngineClient
 from ..i18n import N_, tr
-from ..importers import jianying
+from ..importers import jianying, lunacy
 from .audio_page import AudioPage
 from .clip_sound import ClipSound, EffectsHost
 from .assets_panel import AssetsPanel
@@ -1326,6 +1327,7 @@ class MainWindow(QMainWindow):
         add(m, N_("設定…"), self.open_settings)
         m.addSeparator()
         add(m, N_("匯入剪映草稿…"), self.import_draft)
+        add(m, N_("匯入 Lunacy 設計檔…"), self.import_lunacy)
         add(m, N_("匯入素材…"), lambda: self.import_media(self.library.current_folder()))
         add(m, N_("匯出影片…"), self.export)
         add(m, N_("匯出目前畫面…"), self.export_still)
@@ -2695,11 +2697,34 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, tr("無法建立專案"), str(exc))
             return
+        # pictures exported from a Lunacy design beside the draft become its frames' 靜態元件
+        n, more = lunacy.swap_pictures(proj, workspace.media_dir(workspace.root_of(path)),
+                                       jianying.lunacy_roots(os.path.dirname(os.path.abspath(fn))))
+        warnings = list(warnings) + more
+        if n:
+            workspace.save(proj, path, backup=False)
         if not self.open_loaded(proj, path):
             return
         if warnings:
             QMessageBox.information(self, tr("匯入完成"), tr("部分內容無法匯入：\n") + "\n".join(sorted(set(warnings))))
         # the draft's media stay where they are: the library's copy button brings them in
+
+    def import_lunacy(self):
+        """匯入 Lunacy 設計檔: every frame of a .free file as a 靜態元件 of the project (the 複合片段 tab lists them)."""
+        fn, _ = QFileDialog.getOpenFileName(self, tr("匯入 Lunacy 設計檔"), "", "Lunacy (*.free)")
+        if not fn:
+            return
+        try:
+            doc = lunacy.read(fn)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+            QMessageBox.critical(self, tr("匯入失敗"), str(exc))
+            return
+        media = self.asset_media_dir()
+        got = self.apply_root("匯入 Lunacy 設計檔", lambda root: lunacy.import_file(root, doc, media))
+        ids, warnings = got or ([], [])
+        self.statusBar().showMessage(tr("已匯入 {n} 個靜態元件").format(n=len(ids)), 4000)
+        if warnings:
+            QMessageBox.information(self, tr("匯入完成"), tr("部分內容無法匯入：\n") + "\n".join(sorted(set(warnings))))
 
     def open_project(self):
         if not self.maybe_save():

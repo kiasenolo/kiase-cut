@@ -432,6 +432,25 @@ class LiveWhileDragging(unittest.TestCase):
         self.wait(0.1)
         return at
 
+    def test_v_is_the_select_tool(self):
+        """V over the preview (快速鍵 preview.select, as the tool strip's 選取) ends the pen; the key is the user's."""
+        from unittest import mock
+        from kiasecut import shortcuts
+        pv = self.win.preview
+        self.assertIsNotNone(pv.pen)
+        with mock.patch.object(pv, "underMouse", return_value=True), mock.patch.object(pv, "isVisible", return_value=True), \
+                mock.patch.object(pv, "_typing", return_value=False):
+            act = pv._view_key(QKeyEvent(QEvent.KeyPress, Qt.Key_V, Qt.NoModifier))
+            self.assertIsNotNone(act)
+            act()
+            self.wait(0.1)
+            self.assertIsNone(pv.pen)
+            try:
+                shortcuts.set_changes({"preview.select": ("Shift+F6",)})
+                self.assertNotEqual(pv._view_key(QKeyEvent(QEvent.KeyPress, Qt.Key_V, Qt.NoModifier)), pv.selectToolRequested.emit)
+            finally:
+                shortcuts.set_changes({})
+
     def test_the_clip_follows_and_one_edit_is_made(self):
         w, pv, before = self.win, self.win.preview, self.before
         at = self.drag()

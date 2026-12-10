@@ -301,6 +301,7 @@ TEXTS = {
     "放大背景圖": "Zoom the backdrop in",
     "新增節點選單": "Add-node menu",
     "鋼筆（畫路徑）": "Pen (draw a path)",
+    "選取工具（結束鋼筆、形狀和遮罩編輯）": "Select tool (ends pen, shape and mask editing)",
     "畫面適合視窗": "Fit the picture to the view",
     "移動（抓取）": "Move (grab)",
     "旋轉（抓取）": "Rotate (grab)",

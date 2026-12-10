@@ -21,6 +21,6 @@ rsvg-convert -w 225 "$ROOT/images/app-Icon.svg" -b none | "${MAGICK[@]}" png:- -
 rsvg-convert -w 432 -h 432 "$ROOT/images/app-Icon-bg.svg" -o "$BUILD/src/Icon-bg.png"
 # p4a's qt bootstrap has no mipmap-anydpi-v26 folder for the adaptive icon's xml: an (empty) added resource makes it
 mkdir -p "$BUILD/res-anydpi"
-(cd "$ROOT" && find kiasecut -type f \( -name '*.py' -o -name '*.glsl' -o -name '*.svg' -o -name '*.md' \) -not -path '*/__pycache__/*' |
+(cd "$ROOT" && find kiasecut -type f \( -name '*.py' -o -name '*.glsl' -o -name '*.svg' -o -name '*.svgz' -o -name '*.md' \) -not -path '*/__pycache__/*' |
     tar -cf - -T -) | tar -xf - -C "$BUILD/src"
 echo "staged $(find "$BUILD/src" -type f | wc -l) files in $BUILD/src"

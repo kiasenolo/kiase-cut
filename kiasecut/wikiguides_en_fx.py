@@ -1,7 +1,7 @@
 """English of the guides of the 效果 and 節點 sections (wikidata.GUIDES); wikidata_en.py puts them together with the others."""
 
 GUIDES_FX = {
-    "guide:effects": ("What effects are and how to add them", """<h1>What effects are and how to add them</h1>
+    "guide:effects": ("Adding an effect", """<h1>Adding an effect</h1>
 <p>An <b>effect</b> is processing applied to the picture: grading, blur, distortion, grain, vignette, glitches and so on. One clip can have many effects stacked on it. Each has its own parameters, which you can adjust and keyframe.</p>
 <h3>Adding one</h3>
 <ul>
@@ -12,6 +12,17 @@ GUIDES_FX = {
 </ul>
 <h3>Adjusting</h3>
 <p>With a clip selected, the Effects panel lists its effects and their parameters. Fields with a "◆" can be keyframed (see "[[guide:keyframes|Keyframes]]"). Some color fields can take a picture or video as their source instead, and some number fields have "Use mask", where the brightness of a picture decides the value at each pixel.</p>
+<h3>Turning off, reordering, removing</h3>
+<ul>
+<li>The tick box before the effect's name: turns the effect off for now (its settings stay), to compare with and without it.</li>
+<li>↑ / ↓: change the order. Effects work one after another from the top down, and a different order may give a different result.</li>
+<li>✕: removes the effect.</li>
+</ul>
+<h3>What effects there are</h3>
+<p>The "[[fx|list of effects]]" shows every built-in effect and its parameters by category. Those whose names carry [KILO] were made by the author in Blender and converted.</p>"""),
+
+    "guide:effects_more": ("More about effects", """<h1>More about effects</h1>
+<p>Effect clips, effects on the backdrop, effect presets, adjusting effects in the preview, values set by a picture, and making your own when the built-in effects are not enough.</p>
 <h3>Where it applies, and how strongly</h3>
 <ul>
 <li><b>On a clip</b>: only processes what that clip draws.</li>
@@ -19,8 +30,17 @@ GUIDES_FX = {
 <li>Both can have a mask, and outside the mask things stay as they were. A filter clip's "Opacity" is the strength of the filter.</li>
 <li>Every effect has an effect mix (0~100%, can be keyframed): its result is mixed with the original in that proportion, and 0% is the same as not applying it.</li>
 </ul>
-<h3>What effects there are</h3>
-<p>The "[[fx|list of effects]]" shows every built-in effect and its parameters by category. Those whose names carry [KILO] were made by the author in Blender and converted.</p>
+<h3>Apply to backdrop</h3>
+<p>Apply to backdrop under an effect's title: the effect works not on the clip itself but on the picture <b>below</b> it, only within the clip's shape, like frosted glass. Tick Hide the clip itself too and only the effect is left.</p>
+<h3>Effect presets</h3>
+<p>A set of effects (with their settings and keyframes) can be kept for use again: select the clip, switch the VFX panel to My Library ▸ effect presets and press Save selected clip's effects. Then drag a preset onto a clip, double-click it or right-click it to put all its effects on at once. A new Library already has some: Retro videotape, Cinematic, Dreamy glow, Old TV, Old black and white film.</p>
+<h3>Adjusting effects in the preview</h3>
+<p>Effects with a centre, a size or an angle (Fisheye, Swirl, Zoom blur, Lens flare, for example) have Edit handles under their title: press it and drag the effect's centre, range, angle or offset right in the preview.</p>
+<h3>Values set by a picture</h3>
+<ul>
+<li>Some number fields have Use mask beside them: the brightness of a picture, a video or a compound sets the value at each place (the number × brightness: white is the number itself, black is 0). To make a blur stronger only in the lower half of the picture, for example.</li>
+<li>Some colour fields can take their colour from a picture, a video or a compound instead of one fixed colour: each place uses that picture's colour there.</li>
+</ul>
 <h3>Making your own</h3>
 <ul>
 <li>If you know a little GLSL: write a filter file and put it in the Library, and it appears in the list of effects. See "[[format|How to write a filter]]".</li>
@@ -28,18 +48,29 @@ GUIDES_FX = {
 <li>Make a node group in Blender's compositor and convert it into a filter file to bring it in (see the last part of "[[format|How to write a filter]]").</li>
 </ul>"""),
 
-    "guide:keyframes": ("Keyframes", """<h1>Keyframes</h1>
-<p>Keyframes make a value change over time: set a value at each of two times, and the picture in between changes gradually by itself. Position, scale, rotation, opacity, the number parameters and colors of effects, and the size and color of built-in objects: most can be keyframed.</p>
-<h3>Adding keyframes</h3>
+    "guide:keyframes": ("Your first animation: keyframes", """<h1>Your first animation: keyframes</h1>
+<p>Keyframes make a value change over time: set a value at two moments and the frames in between change gradually by themselves. Position, scale, rotation, opacity, effects' number settings, colours, and the size and colours of built-in assets can mostly all be keyframed.</p>
+<h3>A first animation: text sliding in from the left</h3>
 <ol>
-<li>Select a clip and put the playhead at the time you want.</li>
-<li>Press the <b>◆</b> beside a value to record the current value at that time.</li>
-<li>Move the playhead to another time, change the value and press ◆ again. The value changes gradually between the two keyframes.</li>
+<li>Press {{key:edit.text|Ctrl+T}} to add text, double-click it in the preview and change the words to Hello. New text starts at the playhead, so the playhead is at its start now.</li>
+<li>In the Properties panel's Transform tab set Position X to −2 (0 is the middle of the picture, −1 its left edge, so −2 is outside it) and press the <b>◆</b> beside it. An orange diamond appears on the clip in the timeline: that is the keyframe.</li>
+<li>Press {{key:play.forward_second|Shift+→}} twice to move the playhead 2 seconds on.</li>
+<li>Set Position X to 0. A value that already has keyframes gets a new one at the playhead by itself when changed; no need to press ◆.</li>
+<li>Press {{key:play.start|Home}} to go back to the start and {{key:play.toggle|Space}} to play: the text slides from the left into the middle.</li>
 </ol>
+<p align="center"><img src="shot:basic_keyframes"></p>
+<p align="center"><img src="shot:basic_keyframes_timeline"></p>
+<p>Dragging the clip in the preview works the same way: for keyframed values, dragging adds or changes the keyframe at the playhead.</p>
+<h3>What the ◆ shows</h3>
+<ul>
+<li>◆ filled: the playhead is on one of this value's keyframes; pressing it now <b>removes</b> that keyframe.</li>
+<li>Not filled: pressing it adds a keyframe at the playhead with the value as it is.</li>
+<li>Changing a value without keyframes changes it for the whole clip; it only starts changing over time after the first ◆.</li>
+</ul>
 <h3>Seeing and moving them on the timeline</h3>
 <ul>
 <li>The selected clip's keyframes show as orange diamonds. Drag them left and right to change their time (keyframes at the same time move together, and they snap to frames, the playhead, other clips' starts and ends and keyframes); click one to jump there.</li>
-<li>Alt+← / Alt+→ jump to the previous or next keyframe.</li>
+<li>{{key:play.prev_key|Alt+←}} / {{key:play.next_key|Alt+→}} jump to the previous or next keyframe.</li>
 <li>The volume line of a sound clip is keyframes too: drag its points to change the volume or time; Alt+drag the line to raise or lower the whole of it.</li>
 </ul>
 <h3>How values change in between</h3>
@@ -53,22 +84,22 @@ GUIDES_FX = {
 <li>With several clips selected, changing a value or adding a keyframe applies to all of them.</li>
 <li>Effect parameters work the same way: number and color fields in the Effects panel have a ◆. Curve and gradient fields themselves cannot be keyframed.</li>
 <li>The Global parameters panel holds parameters you define yourself, which can be bound to the parameters of several clips and adjusted together.</li>
-</ul>"""),
-
-    "guide:driven": ("Beats, LFOs and global parameters", """<h1>Beats, LFOs and global parameters</h1>
-<h3>The alignment editor (beats)</h3>
-<p>Edit ▸ Advanced alignment editor (Alt+Shift+B). Above is the sound's waveform, and the small picture below is the whole of the sound: the bright part is what the clip uses, and the blue box is the range seen above; click or drag to move it.</p>
-<ul>
-<li>Wheel: scroll sideways. Ctrl+wheel: zoom. Middle-drag: move the view (Ctrl+middle: zoom).</li>
-<li>Speed points and tempo change points: double-click or right-click the waveform to add one, drag to adjust (hold Alt for no snapping). With one selected, change its numbers at the top; Delete removes it.</li>
 </ul>
+<h3>Try it yourself</h3>
+<ol>
+<li>Make a picture grow from scale 0 to 1 (its own size).</li>
+<li>Make the text fade out over its last second (Opacity % in the Look tab).</li>
+<li>Drag the second diamond on the timeline to the left and watch the animation get faster.</li>
+</ol>"""),
+
+    "guide:driven": ("LFOs and global parameters", """<h1>LFOs and global parameters</h1>
 <h3>LFO</h3>
 <p>Right-click a number field ▸ LFO… to make it swing back and forth following a waveform. You can set several clips at once:</p>
 <ul>
 <li>"--" in the window means the selected clips differ in that item.</li>
 <li>Items you have not touched keep each clip's own value.</li>
 <li>"Fade in" makes the size of the swing grow gradually to full; "Time fade in" speeds the swing up gradually from the "Starting speed" to full speed.</li>
-<li>The preview at the bottom of the window works like the timeline: the wheel moves sideways, Ctrl+wheel (or Ctrl+middle-drag) zooms time, middle-drag moves (it glides a little after you let go, following the glide settings in Settings), and double-click returns to the default.</li>
+<li>The preview at the bottom of the window works like the timeline: the wheel moves sideways, Ctrl+wheel (or Ctrl+middle-drag) zooms time, middle-drag moves (it glides a little after you let go, following the [[set:general/inertia_mode|glide settings in Settings]]), and double-click returns to the default.</li>
 </ul>
 <h3>Global parameters</h3>
 <p>In the Global parameters panel (Tools menu ▸ Global parameters), press "+ Add parameter", choose a type and give it a name. Every type can be keyframed on the timeline with ◆; switches, menus, text and fonts change at the next keyframe, and the others change gradually. Numbers and integers can also use expressions and LFOs.</p>
@@ -161,7 +192,7 @@ GUIDES_FX = {
 <li><code>progress &lt; 0.5 ? 0 : 100</code>: appears halfway through the clip.</li>
 <li><code>lerp(lo, hi, cubicBezier(0.42, 0, 0.58, 1, t))</code>: in a mapping, goes from lo to hi along an easing curve.</li>
 </ul>
-<p>For how to use global parameters, mappings and LFOs, see "[[guide:driven|Beats, LFOs and global parameters]]".</p>"""),
+<p>For how to use global parameters, mappings and LFOs, see "[[guide:driven|LFOs and global parameters]]".</p>"""),
 
     "guide:nodes": ("What are nodes", """<h1>What are nodes</h1>
 <p>A node effect is a kind of effect: instead of picking a ready-made one from the list, you build it from nodes yourself. (For what effects are, see "[[sec:fx|Effects]]".)</p>
@@ -189,8 +220,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <li>In between: the nodes you wire in.</li>
 <li>The "<b>Output</b>" node: the graph's result, which is how the clip looks in the end.</li>
 </ul>
-<p>A new node effect only has Input wired straight to Output and changes nothing. Add nodes in between and the picture starts to change.</p>
-<p>Next page: [[guide:first|Your first node effect]].</p>"""),
+<p>A new node effect only has Input wired straight to Output and changes nothing. Add nodes in between and the picture starts to change.</p>"""),
 
     "guide:pathfx": ("Path effects: changing the outline", """<h1>Path effects: changing the outline</h1>
 <p>A <b>path effect</b> is a node effect that holds path nodes only: it changes the <b>outline</b> of the clip, not the pixels of its picture. Shape, pen path, text and SVG picture clips have one; pictures and videos have no outline, so they do not show it.</p>
@@ -206,6 +236,18 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <li>A path effect changes the clip's own outline; the clip stays a shape (visual effects and masks still apply).</li>
 <li>Each outline keeps its own colours; the clip's fill and stroke are used only where an outline has none.</li>
 </ul>
+<h3>Which path nodes there are</h3>
+<table border="1" cellspacing="0" cellpadding="4">
+<tr><th>Add node menu ▸ Path</th><th>For example</th></tr>
+<tr><td>Combine</td><td>Add (stack several outlines), Boolean</td></tr>
+<tr><td>Transform</td><td>Move, Rotate, Scale, Mirror</td></tr>
+<tr><td>Points and measuring</td><td>Trim path (take a stretch, for "drawing on" animation), Points along path, Measure path (length, area as numbers), Points in area, Instance on points</td></tr>
+<tr><td>Look and outline</td><td>Set look, Gradient line, Taper, Offset path, Outline to shape, Round corners, Multiple outlines</td></tr>
+<tr><td>Deform</td><td>Move points, Wave, Noise displace, Twist, Bulge / pinch, Bend along path</td></tr>
+<tr><td>Per piece</td><td>Stagger (text coming in letter by letter), Random per piece</td></tr>
+<tr><td>Repeat</td><td>Array, loop zones (see [[guide:loop_zone|Loop zones]]), Iterate (copies of copies, fractals)</td></tr>
+</table>
+<p>Each node's use and sockets are under Path in the [[nodes|Node reference]].</p>
 <h3>More</h3>
 <ul>
 <li>With a Move points node selected, every point of the outline has a handle to drag in the preview.</li>
@@ -223,7 +265,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 </ol>
 <h3>2. Add a blur</h3>
 <ol>
-<li><b>Right-click</b> empty space (or press Shift+A) for the add node menu and choose Filter ▸ Blur ▸ [[node:blur|Blur]]. There is a search field at the top, so you can also just type.</li>
+<li><b>Right-click</b> empty space (or press {{key:node.add_menu|Shift+A}}) for the add node menu and choose Filter ▸ Blur ▸ [[node:blur|Blur]]. There is a search field at the top, so you can also just type.</li>
 <li>Drag the node onto the wire between Input and Output and let go: it inserts itself into the wire.</li>
 <li>Change the blur's size and the preview shows it at once.</li>
 </ol>
@@ -243,7 +285,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <p>To adjust and keyframe the blur size in the Effects panel without going into the node editor each time:</p>
 <ol>
 <li>Drag from the empty socket of the "Parameter input" node beside Input (add one if there is none) to the socket of Blur's size field.</li>
-<li>The field becomes a parameter of the effect itself, shown in the Effects panel. Press N to open the parameter panel on the right, where you can change its name, range and default.</li>
+<li>The field becomes a parameter of the effect itself, shown in the Effects panel. Press {{key:node.panel|N}} to open the parameter panel on the right, where you can change its name, range and default.</li>
 </ol>
 <h3>6. Save it</h3>
 <ul>
@@ -255,7 +297,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 
     "guide:sound_nodes": ("Make pictures follow sound", """<h1>Make pictures follow sound</h1>
 <p>A node effect can use a track's sound directly: make the picture flash with the kick drum, draw the waveform or spectrum, or have other nodes act on the spectrum. Read "[[guide:first|Your first node effect]]" before this page.</p>
-<p>To make things <b>outside a node graph</b> follow sound (a clip's position or opacity, ordinary filters, sound effects), use the ♪ of global parameters; see "[[guide:driven|Beats, LFOs and global parameters]]".</p>
+<p>To make things <b>outside a node graph</b> follow sound (a clip's position or opacity, ordinary filters, sound effects), use the ♪ of global parameters; see "[[guide:driven|LFOs and global parameters]]".</p>
 <h3>The sound nodes</h3>
 <p>They are all under "Sound" in the add node menu. A sound wire only goes from a Sound source into the Sound socket of the nodes below (possibly through Reroutes); it cannot go into a picture or number socket. Pull a sound wire into empty space and the menu lists only the nodes it can connect to.</p>
 <table border="1" cellspacing="0" cellpadding="4">
@@ -312,7 +354,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <h3>Mouse</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Action</th><th>Result</th></tr>
-<tr><td>Right-click (empty space)</td><td>The add node menu, with a search field; Shift+A works too</td></tr>
+<tr><td>Right-click (empty space)</td><td>The add node menu, with a search field; {{key:node.add_menu|Shift+A}} works too</td></tr>
 <tr><td>Right-click (on a node)</td><td>The node menu: rename, duplicate, disable, group, add frame, delete… (a node already in the selection acts on the whole selection)</td></tr>
 <tr><td>Double-click a node's title</td><td>Renames it in place (Enter keeps, Esc cancels); double-click elsewhere on a group to enter it</td></tr>
 <tr><td>Drag from an output dot to an input dot</td><td>Wires them; you can also drag from the input to the output</td></tr>
@@ -329,37 +371,39 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <h3>Keyboard</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Key</th><th>Result</th></tr>
-<tr><td>A</td><td>Select all</td></tr>
-<tr><td>Ctrl+D, Esc</td><td>Deselect (Esc: while pulling a wire it cancels that wire; with nothing selected it leaves the current group)</td></tr>
-<tr><td>X, Delete</td><td>Delete the selected nodes</td></tr>
-<tr><td>Ctrl+X</td><td>Delete but join the wires before and after (dissolve)</td></tr>
-<tr><td>Shift+D</td><td>Duplicate the selected nodes</td></tr>
-<tr><td>Ctrl+C, Ctrl+V</td><td>Copy, paste</td></tr>
-<tr><td>G</td><td>Grab: the selected nodes follow the cursor; click or Enter to drop, Esc to cancel</td></tr>
-<tr><td>M</td><td>Mute (filter nodes only): the node is not computed, and the picture on its main input passes through</td></tr>
-<tr><td>Ctrl+J</td><td>Put a frame / note around the selected nodes</td></tr>
-<tr><td>Ctrl+G, Ctrl+Alt+G</td><td>Group, ungroup</td></tr>
-<tr><td>F2</td><td>Rename the selected node (a frame too); the name is kept on the node and goes with copies, pastes and saves; empty brings back its own name</td></tr>
-<tr><td>Tab</td><td>Enter or leave a group</td></tr>
-<tr><td>N</td><td>Show or hide the parameter panel on the right</td></tr>
-<tr><td>Home</td><td>Fit all nodes in view</td></tr>
-<tr><td>V, Alt+V</td><td>Shrink or enlarge the preview picture behind the node editor (Alt+middle-drag moves it)</td></tr>
+<tr><td>{{key:node.select_all|A}}</td><td>Select all</td></tr>
+<tr><td>{{key:node.deselect|Ctrl+D}}, Esc</td><td>Deselect (Esc: while pulling a wire it cancels that wire; with nothing selected it leaves the current group)</td></tr>
+<tr><td>{{key:node.delete|X}}, {{key:node.delete|Delete}}</td><td>Delete the selected nodes</td></tr>
+<tr><td>{{key:node.dissolve|Ctrl+X}}</td><td>Delete but join the wires before and after (dissolve)</td></tr>
+<tr><td>{{key:node.duplicate|Shift+D}}</td><td>Duplicate the selected nodes</td></tr>
+<tr><td>{{key:node.copy|Ctrl+C}}, {{key:node.paste|Ctrl+V}}</td><td>Copy, paste</td></tr>
+<tr><td>{{key:node.grab|G}}</td><td>Grab: the selected nodes follow the cursor; click or Enter to drop, Esc to cancel</td></tr>
+<tr><td>{{key:node.mute|M}}</td><td>Mute (filter nodes only): the node is not computed, and the picture on its main input passes through</td></tr>
+<tr><td>{{key:node.frame|Ctrl+J}}</td><td>Put a frame / note around the selected nodes</td></tr>
+<tr><td>{{key:node.group|Ctrl+G}}, {{key:node.ungroup|Ctrl+Alt+G}}</td><td>Group, ungroup</td></tr>
+<tr><td>{{key:node.rename|F2}}</td><td>Rename the selected node (a frame too); the name is kept on the node and goes with copies, pastes and saves; empty brings back its own name</td></tr>
+<tr><td>{{key:node.tab|Tab}}</td><td>Enter or leave a group</td></tr>
+<tr><td>{{key:node.panel|N}}</td><td>Show or hide the parameter panel on the right</td></tr>
+<tr><td>{{key:node.fit|Home}}</td><td>Fit all nodes in view</td></tr>
+<tr><td>{{key:node.backdrop_out|V}}, {{key:node.backdrop_in|Alt+V}}</td><td>Shrink or enlarge the preview picture behind the node editor (Alt+middle-drag moves it)</td></tr>
 </table>
 <h3>Toolbar</h3>
 <ul>
 <li><b>Thumbnails</b>: each node shows its output picture under it.</li>
 <li><b>Snap to grid</b>: dragged nodes line up with the grid (hold Ctrl to switch it the other way for the moment).</li>
 <li><b>Tidy</b>: align, distribute or automatically arrange the selected nodes.</li>
-<li><b>Group (Ctrl+G)</b>: wraps the selected nodes into a group node.</li>
+<li><b>Group ({{key:node.group|Ctrl+G}})</b>: wraps the selected nodes into a group node.</li>
 <li><b>Save as preset</b>: saves into the Library's effect presets.</li>
 <li><b>Make local</b>: this clip stops sharing the VFX Node and uses a copy of its own.</li>
 </ul>
 <h3>Groups</h3>
-<p>When there are too many nodes, select some and press Ctrl+G to wrap them into a group node; double-click it (or select it and press Tab) to look inside. Inside are two blocks, "Group input" and "Group output"; pull a wire from their empty socket to add an input or output to the group. Ctrl+Alt+G takes it apart. On the group node a number input has a field of its own (its value is used while nothing is linked into it). Inside a group, N opens the <b>group interface</b>: rename, move up or down and delete sockets, and set a number input's minimum, maximum and default (a group node placed later starts at the default; ones already there keep their values).</p>
-<p><b>A group is a VFX Node</b> (modeled on Blender's node-group data-block): the node graph inside a group made with Ctrl+G is a VFX Node of the project (it appears in the VFX list), and the group node only remembers its ID. <b>Copying a group node</b> (Ctrl+C/V, Shift+D, copying a clip or an effect) gives <b>another user of the same</b> VFX Node: a change made inside any of them shows in every place that uses it (any clip, any effect), and the number at the right of the group node's title is the user count. Right-click ▸ <b>Make unique (no longer shared)</b> (Blender's Make Single User) makes a copy for that group node only (named with .001) so editing it no longer touches the others; groups nested inside stay shared. The parameters fed from the group's inputs have their own value in each group node; every other setting inside the group is shared. Deleting the last user leaves the VFX Node in the list until you delete it there; deleting it from the list leaves its users with the nodes inside, as plain groups. A VFX Node cannot be put inside itself (not even through another VFX Node). Old projects convert when opened: each old group becomes a VFX Node named after the group (one way: saving writes the new format).</p>"""),
+<p>When there are too many nodes, select some and press {{key:node.group|Ctrl+G}} to wrap them into a group node; double-click it (or select it and press {{key:node.tab|Tab}}) to look inside. Inside are two blocks, "Group input" and "Group output"; pull a wire from their empty socket to add an input or output to the group. {{key:node.ungroup|Ctrl+Alt+G}} takes it apart. On the group node a number input has a field of its own (its value is used while nothing is linked into it). Inside a group, {{key:node.panel|N}} opens the <b>group interface</b>: rename, move up or down and delete sockets, and set a number input's minimum, maximum and default (a group node placed later starts at the default; ones already there keep their values).</p>
+<p><b>A group is a VFX Node</b> (modeled on Blender's node-group data-block): the node graph inside a group made with {{key:node.group|Ctrl+G}} is a VFX Node of the project (it appears in the VFX list), and the group node only remembers its ID. <b>Copying a group node</b> ({{key:node.copy|Ctrl+C}}/{{key:node.paste|V|Ctrl+V}}, {{key:node.duplicate|Shift+D}}, copying a clip or an effect) gives <b>another user of the same</b> VFX Node: a change made inside any of them shows in every place that uses it (any clip, any effect), and the number at the right of the group node's title is the user count. Right-click ▸ <b>Make unique (no longer shared)</b> (Blender's Make Single User) makes a copy for that group node only (named with .001) so editing it no longer touches the others; groups nested inside stay shared. The parameters fed from the group's inputs have their own value in each group node; every other setting inside the group is shared. Deleting the last user leaves the VFX Node in the list until you delete it there; deleting it from the list leaves its users with the nodes inside, as plain groups. A VFX Node cannot be put inside itself (not even through another VFX Node). Old projects convert when opened: each old group becomes a VFX Node named after the group (one way: saving writes the new format).</p>
+<h3>Exporting a node graph</h3>
+<p>File ▸ Export ▸ Node graph…: saves the graph in the node editor as an SVG or a PNG, the selected nodes only if you like, and a PNG at a scale you choose. For documentation, or to show someone when asking a question.</p>"""),
 
     "guide:blender": ("For Blender users", """<h1>For Blender users</h1>
-<p>The node editor is modeled on Blender's compositor: the categories and order of the Add menu, and the nodes' names, sockets, parameters and methods, follow Blender 5.2 as closely as possible (many nodes have been compared one by one with Blender's output). Working with it is similar too: Shift+A, G, X, M, Ctrl+G, Tab, Shift+D, Ctrl+right-drag to cut wires. So most of your habits carry straight over.</p>
+<p>The node editor is modeled on Blender's compositor: the categories and order of the Add menu, and the nodes' names, sockets, parameters and methods, follow Blender 5.2 as closely as possible (many nodes have been compared one by one with Blender's output). Working with it is similar too: {{key:node.add_menu|Shift+A}}, {{key:node.grab|G}}, {{key:node.delete|X}}, {{key:node.mute|M}}, {{key:node.group|Ctrl+G}}, {{key:node.tab|Tab}}, {{key:node.duplicate|Shift+D}}, Ctrl+right-drag to cut wires. So most of your habits carry straight over.</p>
 <h3>The main differences</h3>
 <ul>
 <li><b>Everything on a wire is a picture</b>: Blender has separate float, vector and color sockets; here they are all pictures, and only the way they are read differs (see "[[types|Data types]]" and "[[rules|Wiring rules]]"). A number is a grayscale picture, so any picture can be used as a number.</li>

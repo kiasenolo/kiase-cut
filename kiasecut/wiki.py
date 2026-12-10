@@ -131,23 +131,43 @@ SPECIAL = {
     (ng.FRAME, "", ""): N_("框架／註解：圈起一群節點並寫上說明，不影響結果。"),
 }
 HOME = """<h1>離線維基</h1>
-<p>這裡的頁面大多是從程式自己的資料產生的：節點的說明、插槽、參數都和你現在用的版本一致。</p>
+<p><b>第一次用 KiaseCut、或從來沒剪過片：從 <a href="wiki:sec%3Astart">入門</a> 開始。</b></p>
+<p>知道想做什麼、不知道功能叫什麼：<a href="wiki:guide%3Awant">我想要…</a>。出問題了：<a href="wiki:guide%3Afaq">常見問題</a>。</p>
+<h3>照程度學</h3>
+<p>四個程度由淺到深，每一篇最上面寫著它的程度和「先看」哪幾篇。</p>
 <ul>
-<li><a href="wiki:guide%3Aoverview">認識 KiaseCut</a>：第一次用，先看這篇</li>
-<li><a href="wiki:sec%3Aedit">剪輯</a>：專案與素材、時間線、預覽與屬性、複合片段</li>
-<li><a href="wiki:sec%3Afx">效果</a>：加效果、關鍵幀、效果清單、自己寫效果</li>
-<li><a href="wiki:sec%3Anodes">節點</a>：節點是什麼、做第一個節點效果、編輯器操作，以及資料類型、連線規則和每個節點的說明</li>
+<li><a href="wiki:sec%3Astart">入門</a>：剪片是什麼、認識畫面，做出第一支影片</li>
+<li><a href="wiki:sec%3Abasic">初階</a>：時間線和預覽、文字樣式和字幕、效果、關鍵幀動畫和轉場、速度、常用的聲音處理</li>
+<li><a href="wiki:sec%3Amid">中階</a>：遮罩、製圖頁、文字排版、關鍵幀曲線、效果進階、粒子、3D 場景、節拍對齊、混音台、匯出進階</li>
+<li><a href="wiki:sec%3Aadv">進階</a>：自訂設定、文字動畫器、LFO、表達式、節點、迴圈區域、路徑效果、聲音接線、3D 物件和燈光、自己寫效果</li>
 </ul>
-<p>左邊的搜尋欄可以找節點、參數和說明。</p>"""
+<h3>查詢</h3>
+<p>知道要找什麼時：<a href="wiki:sec%3Aedit">剪輯</a>、<a href="wiki:sec%3Afx">效果</a>、<a href="wiki:sec%3Anodes">節點</a>、<a href="wiki:keys">快速鍵一覽</a>，或用左邊的搜尋欄找節點、參數和說明。
+節點和效果的頁面是從程式自己的資料產生的，和你現在用的版本一致。</p>"""
 HOME_EN = """<h1>Offline Wiki</h1>
-<p>Most pages here are made from what the program knows about itself: the nodes' descriptions, sockets and parameters match the version you are using.</p>
+<p><b>New to KiaseCut, or never edited a video before? Start with <a href="wiki:sec%3Astart">Getting started</a>.</b></p>
+<p>Know what you want to do but not what it is called: <a href="wiki:guide%3Awant">I want to…</a>. Something went wrong: <a href="wiki:guide%3Afaq">Common problems</a>.</p>
+<h3>Learn by level</h3>
+<p>Four levels from easy to deep; the top of every page says its level and which pages to read first.</p>
 <ul>
-<li><a href="wiki:guide%3Aoverview">Getting to know KiaseCut</a>: read this first if you are new</li>
-<li><a href="wiki:sec%3Aedit">Editing</a>: projects and media, the timeline, the preview and properties, compounds</li>
-<li><a href="wiki:sec%3Afx">Effects</a>: adding effects, keyframes, the list of effects, writing your own filters</li>
-<li><a href="wiki:sec%3Anodes">Nodes</a>: what nodes are, your first node effect, using the editor, the data types, the wiring rules and a description of every node</li>
+<li><a href="wiki:sec%3Astart">Getting started</a>: what editing is, the screen, your first video</li>
+<li><a href="wiki:sec%3Abasic">Basics</a>: the timeline and the preview, text styles and subtitles, effects, keyframe animation and transitions, speed, everyday sound work</li>
+<li><a href="wiki:sec%3Amid">Intermediate</a>: masks, the Design page, typesetting, keyframe curves, more about effects, particles, 3D scenes, beat alignment, the mixer, more export options</li>
+<li><a href="wiki:sec%3Aadv">Advanced</a>: settings, text animators, LFOs, expressions, nodes, loop zones, path effects, sound routing, 3D objects and lights, writing your own filters</li>
 </ul>
-<p>The search field on the left finds nodes, parameters and help.</p>"""
+<h3>Reference</h3>
+<p>When you know what you are after: <a href="wiki:sec%3Aedit">Editing</a>, <a href="wiki:sec%3Afx">Effects</a>, <a href="wiki:sec%3Anodes">Nodes</a>, <a href="wiki:keys">All shortcuts</a>, or the search field on the left for nodes, parameters and help.
+The node and effect pages are made from what the program knows about itself, so they match the version you are using.</p>"""
+
+
+SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wikishots")       # (wikishots.py draws them, one folder a language)
+SHOT = re.compile(r'src="shot:(\w+)"')
+
+
+def shot_file(name, lang=None):
+    """The screenshot `name` of the pages in the language (the interface's), or None when it is not drawn."""
+    path = os.path.join(SHOTS, lang or ("en" if language() == "en" else "zh"), name + ".svgz")
+    return path if os.path.exists(path) else None
 
 
 def link(page, text):
@@ -157,14 +177,141 @@ def link(page, text):
 LINK = re.compile(r"\[\[([^|\]]+)\|([^\]]+)\]\]")
 
 
+SET_LINK = "set:"           # [[set:<page>/<field>|text]]: opens 設定 at that page (settings_dialog's @page key), pointing at the
+                            # dialog's widget <field> (WikiWindow.open_settings); drawn with a ⚙ in front
+SETTING = re.compile(r"\{\{setting:(\w+)(?:\|([^}]*))?\}\}")
+
+
+def setting_target(pid):
+    """(page, field) of a [[set:page/field|..]] link."""
+    page, _, field = pid[len(SET_LINK):].partition("/")
+    return page, field
+
+
+def _settings():
+    from PySide6.QtCore import QSettings
+    return QSettings("KiaseCut", "KiaseCut")            # (MainWindow.SETTINGS)
+
+
+def _number(key, default):
+    return lambda s: int(s.value(key, default))
+
+
+def _on(key, default=True):
+    return lambda s: str(s.value(key, default)).lower() not in ("false", "0")
+
+
+def _autosave_dir(s):
+    from . import recovery
+    if s.value("autosave_dir"):
+        return str(s.value("autosave_dir"))
+    return recovery.folder_in(str(s.value("root_dir"))) if s.value("root_dir") else None
+
+
+# {{setting:<name>|what the page says by default}}: the default as written, or, when the user's 設定 differs, the default and what
+# it is now. name: (where in 設定, read(QSettings) -> value (None: as made), the value as made, the value as words)
+SETTING_VALUES = {
+    "autosave_min": ("set:folders/autosave", _number("autosave_min", 5), 5, lambda v: tr("每 {n} 分鐘", "wiki").format(n=v)),
+    "autosave_limit": ("set:folders/autosave_limit", _number("autosave_limit", 30), 30, lambda v: tr("{n} 份", "wiki").format(n=v)),
+    "autosave_dir": ("set:folders/autosave_dir", _autosave_dir, None, str),
+    "export_dir": ("set:project/export_dir", lambda s: str(s.value("export_dir") or "") or None, None, str),
+    "preview_proxy": ("set:system/preview_proxy", _on("preview_proxy"), True, lambda v: tr("開著", "wiki") if v else tr("關著", "wiki")),
+    "inertia_all": ("set:general/inertia_all", _number("inertia_all", 100), 100, lambda v: f"{v}%"),
+}
+
+
+def setting_words(name, said="", store=None):
+    """What {{setting:name|said}} becomes: `said` while the setting is as made; else `said` marked as the default, and what it is
+    now (with a link into 設定)."""
+    where, read, made, words = SETTING_VALUES[name]
+    try:
+        now = read(store if store is not None else _settings())
+    except Exception:                                   # (no Qt, a value that is not a number: as made)
+        now = made
+    if now is None or now == made:
+        return said
+    settings = link(where, tr("設定", "wiki"))
+    if said and (said.startswith("預設") or "by default" in said):          # (a page that already says it is the default)
+        return esc(tr("{said}（{settings}改過，目前是{now}）", "wiki")).replace("{said}", said).replace(
+            "{settings}", settings).replace("{now}", esc(words(now)))
+    if said:
+        return esc(tr("預設{said}（{settings}改過，目前是{now}）", "wiki")).replace("{said}", said).replace(
+            "{settings}", settings).replace("{now}", esc(words(now)))
+    return esc(tr("（{settings}改過，目前是{now}）", "wiki")).replace("{settings}", settings).replace("{now}", esc(words(now)))
+
+
+KEY_LINK = "key:"           # a key's link: opens 設定 ▸ 快速鍵 with its command picked
+KEY_TOKEN = re.compile(r"\{\{key:([\w.]+)\|([^|}]*)(?:\|([^}]*))?\}\}")
+# {{key:<command id>|<the key as the page writes it>[|<the key it is, when the page leaves part of it out: "W" of "Shift+Q／W">]}}
+_PORTABLE = (("＋", "+"), (" ", ""), ("←", "Left"), ("→", "Right"), ("↑", "Up"), ("↓", "Down"), ("Delete", "Del"), ("PgDn", "PgDown"),
+             ("＝", "="), ("－", "-"), ("−", "-"))
+_SHOWN = (("PgDown", "PgDn"), ("Left", "←"), ("Right", "→"), ("Up", "↑"), ("Down", "↓"))
+
+
+def key_portable(written):
+    """"Shift＋←" → "Shift+Left": a key as shortcuts.py keeps it."""
+    for a, b in _PORTABLE:
+        written = written.replace(a, b)
+    return written
+
+
+def key_shown(portable):
+    """"Shift+Left" → "Shift+←", "Del" → "Delete": a key as the pages write it."""
+    parts = portable.split("+") if portable != "+" else ["+"]
+    *mods, base = parts if not portable.endswith("++") else (portable[:-2].split("+") + ["+"])
+    for a, b in _SHOWN:
+        if base == a:
+            base = b
+    if base == "Del":
+        base = "Delete"
+    return "+".join(mods + [base])
+
+
+def key_link(cid, text):
+    return f'<a class="key" href="{SCHEME}{quote(KEY_LINK + cid, safe=":")}">{text}</a>'
+
+
+def key_words(cid, written, portable=""):
+    """What {{key:..}} becomes: the key as written while it is the user's; else the user's key and, small, the default; with no key
+    at all the menu item (window commands) and that there is none. Each is a link into 設定 ▸ 快速鍵."""
+    portable = portable or key_portable(written)
+    try:
+        from . import shortcuts
+        cmd = shortcuts.BY_ID[cid]
+        now = list(shortcuts.keys(cid))
+    except Exception:                                   # (no Qt, an id that is gone: as written)
+        return key_link(cid, esc(written))
+    if portable in now:
+        return key_link(cid, esc(written))
+    default = key_shown(portable)
+    if now:
+        at = list(cmd.keys).index(portable) if portable in cmd.keys else 0
+        return key_link(cid, esc(key_shown(now[min(at, len(now) - 1)]))) + \
+            f"<small>{esc(tr('（預設 {key}）', 'wiki').format(key=default))}</small>"
+    none = tr("（預設 {key}，你目前沒有設定鍵）", "wiki").format(key=default)
+    if cmd.scope == "main":
+        menu = re.sub(r"\(&\w\)", "", tr(cmd.group)) + " ▸ " + tr(cmd.label)
+        return key_link(cid, esc(menu)) + f"<small>{esc(none)}</small>"
+    return key_link(cid, f"<small>{esc(none)}</small>")
+
+
+def plain_keys(text):
+    """The keys of a page's source as it writes them (for searching the text)."""
+    return KEY_TOKEN.sub(lambda m: m.group(2), SETTING.sub(lambda m: m.group(2) or "", text))
+
+
 def expand(text):
-    """[[page|text]] of the guides as links; [[node:blur|..]] is the page of builtin:blur."""
+    """[[page|text]] of the guides as links; [[node:blur|..]] is the page of builtin:blur; [[set:..|..]] opens 設定 (with a ⚙);
+    {{setting:..}} says what a setting is now (setting_words)."""
     def one(m):
         page = m.group(1)
         if page.startswith("node:") and not page.startswith(("node:builtin:", "node:special:")):
             page = "node:builtin:" + page[len("node:"):]
+        if page.startswith(SET_LINK):
+            return link(page, "⚙ " + m.group(2))
         return link(page, m.group(2))
-    return LINK.sub(one, text)
+    text = KEY_TOKEN.sub(lambda m: key_words(m.group(1), m.group(2), m.group(3) or ""), text)
+    return LINK.sub(one, SETTING.sub(lambda m: setting_words(m.group(1), m.group(2) or ""), text))
 
 
 def page_of(url):
@@ -262,11 +409,11 @@ def tree():
     effects = [("fxcat:" + cat, category_name(cat), [("node:" + ref, entry_name(ref, name), []) for ref, name in items])
                for cat, items in effect_categories()]
     children_of = {"nodes": nodes, "fx": effects}
-    out = [("home", tr("首頁"), []), ("guide:overview", data.GUIDES["guide:overview"][0], [])]
-    for sec, (title, _, pages) in data.SECTIONS.items():
-        kids = [(pid, page_title(pid), children_of.get(pid, [])) for pid in pages]
-        out.append((sec, title, kids))
-    return out
+
+    def section(sec):
+        title, _, pages = data.SECTIONS[sec]
+        return (sec, title, [section(pid) if pid in data.SECTIONS else (pid, page_title(pid), children_of.get(pid, [])) for pid in pages])
+    return [("home", tr("首頁"), [])] + [section(sec) for sec in wikidata.LEVELS + (wikidata.REFERENCE,)]
 
 
 def entry_name(key, name):
@@ -485,8 +632,62 @@ def legend_row():
 
 
 def page_title(pid):
-    titles = {"nodes": N_("節點目錄"), "fx": N_("效果清單"), "format": N_("效果寫法"), "types": N_("資料類型"), "rules": N_("連線規則")}
-    return tr(titles[pid]) if pid in titles else words_of().GUIDES[pid][0]
+    titles = {"nodes": N_("節點目錄"), "fx": N_("效果清單"), "format": N_("效果寫法"), "types": N_("資料類型"), "rules": N_("連線規則"),
+              "keys": N_("快速鍵一覽")}
+    if pid in titles:
+        return tr(titles[pid])
+    data = words_of()
+    return data.SECTIONS[pid][0] if pid in data.SECTIONS else data.GUIDES[pid][0]
+
+
+def level_line(pid):
+    """The line under a guide's title: its level, and the pages to read first."""
+    sec = wikidata.LEVEL_OF.get(pid)
+    if sec is None:
+        return ""
+    text = f'<b>{link(sec, words_of().SECTIONS[sec][0])}</b>'
+    before = wikidata.BEFORE.get(pid)
+    if before:
+        text += esc(tr("　先看：", "wiki")) + listed([link(p, page_title(p)) for p in before])
+    return f"<p>{text}</p>"
+
+
+def reading_order():
+    """Every page of the four levels, in the order they are meant to be read."""
+    return [pid for sec in wikidata.LEVELS for pid in wikidata.SECTIONS[sec][2]]
+
+
+def next_step(pid):
+    """(text before, page, text after) of the line at the foot of a level's page: the next page to read; None at the very
+    end; ('', None, ...) on pages not in a level."""
+    order = reading_order()
+    if pid not in order:
+        return None
+    at = order.index(pid)
+    if at + 1 == len(order):
+        return tr("四個程度到這裡全部結束。之後要找什麼，用搜尋或看", "wiki"), "sec:ref", tr("。", "wiki")
+    nxt = order[at + 1]
+    if wikidata.LEVEL_OF[nxt] == wikidata.LEVEL_OF[pid]:
+        return tr("下一篇：", "wiki"), nxt, tr("。", "wiki")
+    level, then = page_title(wikidata.LEVEL_OF[pid]), page_title(wikidata.LEVEL_OF[nxt])
+    return (tr("{level}到這裡結束。下一篇：", "wiki").format(level=level), nxt,
+            tr("（{level}的第一篇）。", "wiki").format(level=then))
+
+
+def next_line(pid):
+    """The 下一篇 line under a level's page, as HTML ('' for a page outside the levels)."""
+    step = next_step(pid)
+    if step is None:
+        return ""
+    before, page, after = step
+    return f"<p>{esc(before)}{link(page, page_title(page))}{esc(after)}</p>"
+
+
+def guide_page(pid):
+    body = expand(words_of().GUIDES[pid][1])
+    line = level_line(pid)
+    at = body.find("</h1>")
+    return (body[:at + 5] + line + body[at + 5:] if at >= 0 else line + body) + next_line(pid)
 
 
 def section_page(sec):
@@ -556,6 +757,23 @@ def effects_page(cat=None):
         f"<p>{link('node:' + ref, entry_name(ref, name))}<br><small>{esc(_summary(ref))}</small></p>" for ref, name in items)
 
 
+def keys_page():
+    """Every command that has a key, by group, with the keys in use now (the shortcut set chosen in the settings)."""
+    from . import shortcuts                   # (it needs Qt for the key names: only when the page is opened)
+    intro = tr("KiaseCut 每一個有快速鍵的指令，照類別列出；顯示的是現在用的鍵，改過的也照改過的列。"
+               "預覽、時間線、節點編輯器這些類別的鍵，只在滑鼠停在那個地方時有用。鍵可以在 設定 ▸ 快速鍵 改。")
+    groups = {}
+    for c in shortcuts.COMMANDS:
+        keys = shortcuts.text(c.id)
+        if keys:
+            groups.setdefault(c.group, []).append((tr(c.label), keys))
+    head = f'<tr><th>{esc(tr("指令", "wiki"))}</th><th>{esc(tr("鍵", "wiki"))}</th></tr>'
+    body = "".join(f"<h3>{esc(tr(g))}</h3>" + '<table border="1" cellspacing="0" cellpadding="4">' + head
+                   + "".join(f"<tr><td>{esc(label)}</td><td>{esc(keys)}</td></tr>" for label, keys in rows) + "</table>"
+                   for g, rows in groups.items())
+    return f"<h1>{esc(tr('快速鍵一覽'))}</h1><p>{esc(intro)}</p>" + body
+
+
 def format_page():
     try:
         with open(fx.doc_path(), encoding="utf-8") as fh:
@@ -569,17 +787,21 @@ def render(page):
     data = words_of()
     home = HOME_EN if language() == "en" else HOME
     if page == "format":
-        return "markdown", format_page()
+        step = next_step(page)
+        foot = f"\n\n{step[0]}[{page_title(step[1])}]({SCHEME}{quote(step[1], safe=':')}){step[2]}\n" if step else ""
+        return "markdown", format_page() + foot
     if page == "home" or not page:
         return "html", home
     if page in data.SECTIONS:
         return "html", section_page(page)
     if page in data.GUIDES:
-        return "html", expand(data.GUIDES[page][1])
+        return "html", guide_page(page)
     if page == "types":
-        return "html", types_page()
+        return "html", types_page() + next_line(page)
+    if page == "keys":
+        return "html", keys_page()
     if page == "rules":
-        return "html", expand(data.RULES)
+        return "html", expand(data.RULES) + next_line(page)
     if page == "nodes":
         intro = tr("每個節點的用法、接法、插槽和參數，照 Blender 5.2 合成器 Add 選單的順序。")
         return "html", f"<h1>{esc(tr('節點目錄'))}</h1><p>{esc(intro)}</p>" + "".join(
@@ -613,9 +835,10 @@ def search(text, limit=60):
         found += [(ref, name, tr("KiaseCut 效果 ▸ {category}").format(category=category_name(cat))) for ref, name in items]
     out = []
     for pid, (title, body) in data.GUIDES.items():
-        plain = re.sub(r"<[^>]+>", "", body)
+        plain = re.sub(r"<[^>]+>", "", plain_keys(body))
         if text in title.lower() or text in plain.lower():
-            out.append((pid, tr("{title}　（入門）").format(title=title), ""))
+            level = data.SECTIONS[wikidata.LEVEL_OF[pid]][0] if pid in wikidata.LEVEL_OF else tr("說明", "wiki")
+            out.append((pid, tr("{title}　（{level}）").format(title=title, level=level), ""))
     for key, original, where in found:
         name = entry_name(key, original)
         hay = [name, original, key]

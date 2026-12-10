@@ -287,9 +287,7 @@ class SaveLoadAll(unittest.TestCase):
             with self.subTest(layer=name):
                 path = userlib.save_compound(lib, os.path.join(lib, "compounds"), name or "層", p, inst["compound_id"])
                 q = project.new(W, H, 30)
-                kid = edit.add_library_compound(q, userlib.load_compound(path))
-                assets.restore(project.walk_clips(q["compounds"][kid]["tracks"]), os.path.join(other, "Media"))
-                placed = edit.place_compound(q, q, kid, None, inst["start_us"])
+                placed = edit.place_library_compound(q, q, userlib.load_compound(path), None, inst["start_us"], os.path.join(other, "Media"))
                 project.refresh_duration(q)
                 alone = copy.deepcopy(p)
                 for u in alone["tracks"]:
@@ -307,6 +305,64 @@ class SaveLoadAll(unittest.TestCase):
                     del self.gl.errors[:]
                     self.assertEqual(eb, ea, f"frame {f}")
                     self.assertEqual(int((np.abs(a - b).max(axis=2) > 2).sum()), 0, f"frame {f}: another picture")
+
+
+    def library(self):
+        lib = os.path.join(self.dir, "Library")
+        self.addCleanup(setattr, project, "LIBRARY_ROOT", project.LIBRARY_ROOT)
+        project.LIBRARY_ROOT = lib
+        return lib
+
+    def test_a_3d_scene_kept_in_the_library_keeps_its_camera(self):
+        """A 3D 場景 saved to the Library by itself (its camera is its clip's, not its compound's) comes back a 3D 場景 with that
+        camera, drawn the same - saved from the 複合片段 tab (no clip: the camera of a clip showing it) or from its clip."""
+        from kiasecut import userlib
+        p = project.new(W, H, 30)
+        scene = edit.new_scene(p, p, 0)
+        inside = project.timeline(p, scene["compound_id"])
+        empty = assets.make(assets.get("empty.small"), "#ffffff", "#000000", W, H)
+        epath = assets.store(os.path.join(self.folder, "Media"), empty)
+        edit.new_light(inside, "sun", copy.deepcopy(empty), epath, 0)
+        cube = edit.new_primitive(inside, "cube", copy.deepcopy(empty), epath, 0, color="#ff0000")
+        cube["duration_us"] = scene["duration_us"] = 3 * US
+        scene["camera"]["fov"] = 55.0
+        project.refresh_duration(p)
+        lib = self.library()
+        for clip in (None, scene):
+            path = userlib.save_compound(lib, os.path.join(lib, "compounds"), "場景", p, scene["compound_id"], clip)
+            q = project.new(W, H, 30)
+            placed = edit.place_library_compound(q, q, userlib.load_compound(path), None, 0, os.path.join(self.dir, "q", "Media"))
+            self.assertEqual(placed["camera"], scene["camera"])
+            project.refresh_duration(q)
+            for f in FRAMES[:4]:
+                a, b = pixels(self.gl.render(copy.deepcopy(p), f, W, H)), pixels(self.gl.render(copy.deepcopy(q), f, W, H))
+                self.assertEqual(self.gl.errors, [])
+                self.assertEqual(int((np.abs(a - b).max(axis=2) > 2).sum()), 0, f"frame {f}: another picture")
+        plain = edit.new_compound(p, p, 0)                                   # (a compound that is no scene: no camera)
+        path = userlib.save_compound(lib, os.path.join(lib, "compounds"), "平面", p, plain["compound_id"])
+        self.assertNotIn("camera", userlib.load_compound(path))
+
+    def test_a_group_kept_in_the_library_before_gets_the_project_s_canvas(self):
+        """A group saved to the Library (before groups left the compound list) comes back a compound of the project's size: drawn,
+        not an error."""
+        from kiasecut import userlib
+        p = project.new(W, H, 30)
+        a, b = self.asset(p, "shape.circle"), self.asset(p, "shape.rect", US // 2)
+        g = edit.make_group(p, p, [a["id"], b["id"]])
+        project.refresh_duration(p)
+        lib = self.library()
+        path = userlib.save_compound(lib, os.path.join(lib, "compounds"), "群組", p, g["compound_id"])
+        self.assertEqual(userlib.load_compound(path)["compounds"][g["compound_id"]].get("canvas"), "parent")
+        q = project.new(W, H, 30)
+        placed = edit.place_library_compound(q, q, userlib.load_compound(path), None, 0, os.path.join(self.dir, "q", "Media"))
+        comp = q["compounds"][placed["compound_id"]]
+        self.assertNotIn("canvas", comp)
+        self.assertEqual((comp["width"], comp["height"]), (W, H))
+        project.refresh_duration(q)
+        for f in FRAMES[:4]:
+            a, b = pixels(self.gl.render(copy.deepcopy(p), f, W, H)), pixels(self.gl.render(copy.deepcopy(q), f, W, H))
+            self.assertEqual(self.gl.errors, [])
+            self.assertEqual(int((np.abs(a - b).max(axis=2) > 2).sum()), 0, f"frame {f}: another picture")
 
 
 class EveryNodeSavedAndLoaded(every.Nodes):

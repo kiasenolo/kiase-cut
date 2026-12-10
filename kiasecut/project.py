@@ -1259,6 +1259,13 @@ def static_groups(p):
     return out
 
 
+def group_compounds(p):
+    """The ids of the groups' compounds (Ctrl+G, canvas "parent": no canvas of their own, they draw on the one of the level they
+    are on): not in the compound lists (the 複合片段 tab, a blank tab's picker, a compound mask's) - shown by a compound clip,
+    used as a mask or saved to the Library, one would have no canvas to draw on. The static groups (static_groups) are among them."""
+    return {k for k, comp in (p.get("compounds") or {}).items() if comp.get("canvas") == "parent"}
+
+
 def holders_of(p, inner_id):
     """The ids of every compound and timeline that contains() inner_id (itself too), found in one pass over the project
     (contains() of each compound walks what it shows again for every one asked about)."""

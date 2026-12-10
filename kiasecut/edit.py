@@ -4817,11 +4817,30 @@ def add_library_compound(root, pack):
                 p["exprs"] = {components.expr_key(renamed.get(k.split(":", 1)[0], k.split(":", 1)[0]), k.split(":", 1)[1]): x
                               for k, x in p["exprs"].items()}
         comps[ids[old]] = comp
-    comps[ids[pack["root"]]]["library_source"] = pack["source"]
+    top = comps[ids[pack["root"]]]
+    top["library_source"] = pack["source"]
     if pack.get("name"):                                 # named as it was saved
-        comps[ids[pack["root"]]]["name"] = pack["name"]
+        top["name"] = pack["name"]
+    if top.get("canvas") == "parent":                    # a group's (saved before they were left out of the compound list): it has no
+        for k in ("canvas", "matte", "anchor"):          # canvas of its own to be shown by a compound clip with - the project's
+            top.pop(k, None)
+        top["width"], top["height"] = root.get("width", 1920), root.get("height", 1080)
     project.link(root)
     return ids[pack["root"]]
+
+
+def place_library_compound(root, container, pack, track_id, start_us, media_dir=None):
+    """A compound saved in the Library (userlib.load_compound) into the project (add_library_compound) and onto container as a
+    compound clip (place_compound), its built-in assets' pictures drawn again into media_dir; a 3D 場景 with its camera.
+    Returns the clip."""
+    kid = add_library_compound(root, pack)
+    if media_dir:
+        from . import assets
+        assets.restore(project.walk_clips(root["compounds"][kid]["tracks"]), media_dir)
+    c = place_compound(root, container, kid, track_id, start_us)
+    if pack.get("camera"):
+        c["camera"] = copy.deepcopy(pack["camera"])
+    return c
 
 
 def place_compound(root, container, ref, track_id, start_us):

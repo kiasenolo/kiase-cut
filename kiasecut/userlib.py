@@ -313,10 +313,20 @@ def compound_deps(proj, kid):
     return out
 
 
-def save_compound(root, folder, name, proj, kid):
+def scene_camera(proj, kid, clip=None):
+    """The camera of a 3D 場景 that compound kid is: clip's (the clip it is saved from), else the first clip's that shows it with
+    one on - a scene's camera is its clip's (c["camera"]), not its compound's. None: no camera."""
+    import copy
+    uses = [clip] if clip is not None else [c for _tl, _path, c in project.compound_uses(proj).get(kid, ())]
+    cam = next((c["camera"] for c in uses if (c.get("camera") or {}).get("on")), None)
+    return copy.deepcopy(cam) if cam else None
+
+
+def save_compound(root, folder, name, proj, kid, clip=None):
     """Save compound kid of proj (with the compounds it shows) as a .kccomp file in folder of
     the Library's compounds. Files it uses that are not in the Library are copied into
-    compounds/.media, so it works in any project and on another computer with the Library."""
+    compounds/.media, so it works in any project and on another computer with the Library.
+    A 3D 場景 keeps its camera (scene_camera; clip: the clip it is saved from): the clip it is put back with gets it."""
     import hashlib
     root = library.norm(root)
     stored = project.inline_vfx(json.loads(project.dumps(proj))["compounds"], proj)
@@ -345,6 +355,9 @@ def save_compound(root, folder, name, proj, kid):
         p = library.norm(p)
         return project.LIB_TAG + p[len(root) + 1:] if library.within(p, root) else p
     pack = {"format": "kiasecut-compound", "version": project.VERSION, "root": kid, "name": name, "compounds": comps}
+    camera = scene_camera(proj, kid, clip)
+    if camera:
+        pack["camera"] = camera
     project._map_paths(pack, lambda p: portable(keep(p)))
     name = workspace.safe_name(name, "複合片段")
     os.makedirs(folder, exist_ok=True)

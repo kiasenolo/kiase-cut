@@ -1733,7 +1733,7 @@ class MainWindow(QMainWindow):
             it = QListWidgetItem("🎬 " + (tl.get("name") or tr("時間線")))
             it.setData(Qt.UserRole, k)
             self.blank_list.addItem(it)
-        hidden = project.static_groups(self.proj)
+        hidden = project.group_compounds(self.proj)
         comps = sorted(((k, v) for k, v in (self.proj.get("compounds") or {}).items()
                         if k not in hidden and not v.get("fit")),
                        key=lambda kv: kv[1].get("name") or "")
@@ -5794,7 +5794,7 @@ class MainWindow(QMainWindow):
         elif action == "open_tab":
             self.open_in_tab(project.ref_of(c))
         elif action == "save_library":
-            self.save_compound_to_library(c.get("compound_id"))
+            self.save_compound_to_library(c.get("compound_id"), clip=c)
         elif action == "rename":                             # a multi-selection: all get the one name
             sel = self.timeline.selected_ids
             ids = sorted(sel) if cid in sel else [cid]
@@ -6031,14 +6031,12 @@ class MainWindow(QMainWindow):
             return
 
         def fn(root):
-            kid = edit.add_library_compound(root, pack)
-            assets.restore(project.walk_clips(root["compounds"][kid]["tracks"]), self.asset_media_dir())   # (drawn again for this project)
-            return edit.place_compound(root, self.container(root), kid, track_id or None, start_us)
+            return edit.place_library_compound(root, self.container(root), pack, track_id or None, start_us, self.asset_media_dir())
         self.apply_root("加入複合片段", fn, select=lambda c: c["id"])
 
-    def save_compound_to_library(self, kid, folder=None):
+    def save_compound_to_library(self, kid, folder=None, clip=None):
         """存到 Library: compound kid (with what it shows) as a file in the Library's 複合片段,
-        to use in any project."""
+        to use in any project. clip: the clip it was saved from (a 3D 場景's camera is that clip's)."""
         if not self.proj or not self.ulib or kid not in self.proj.get("compounds", {}):
             return
         comp = self.proj["compounds"][kid]
@@ -6047,7 +6045,7 @@ class MainWindow(QMainWindow):
             return
         base = library.folder_dir(self.ulib.proj("compounds"), self.ulib.mirror("compounds"), folder)
         try:
-            userlib.save_compound(self.ulib.root, base, name.strip(), self.proj, kid)
+            userlib.save_compound(self.ulib.root, base, name.strip(), self.proj, kid, clip)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, tr("存到 Library"), str(exc))
             return
@@ -6058,11 +6056,11 @@ class MainWindow(QMainWindow):
 
     def save_selected_compound(self, folder):
         """The Library's 存選取的複合片段: the compound the selected compound clip shows."""
-        c = next((k for k in self.timeline.selected_clips_primary_first() if k.get("compound_id")), None)
+        c = next((k for k in self.timeline.selected_clips_primary_first() if k.get("type") == "compound" and k.get("compound_id")), None)
         if c is None:
             self.statusBar().showMessage(tr("先在時間軸選一個複合片段（或在「複合片段」分頁按右鍵 > 存到 Library）"), 5000)
             return
-        self.save_compound_to_library(c["compound_id"], folder)
+        self.save_compound_to_library(c["compound_id"], folder, c)
 
     def place_compound(self, kid, track_id, start_us):
         if not self.proj:
@@ -6816,7 +6814,7 @@ class MainWindow(QMainWindow):
         that shows this level (it would cut with itself)."""
         steps = walk_path(self.proj, self.path_ids)      # (the open level: the last compound's content)
         here = steps[-1][2] if steps else self.proj["active_timeline"]
-        around = project.holders_of(self.proj, here)
+        around = project.holders_of(self.proj, here) | project.group_compounds(self.proj)     # (nor a group: no canvas of its own)
         return [(kid, ("◧ " if comp.get("static") else "") + (comp.get("name") or kid))
                 for kid, comp in self.proj.get("compounds", {}).items() if kid not in around]
 

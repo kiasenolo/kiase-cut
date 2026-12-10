@@ -138,9 +138,9 @@ class GroupTests(unittest.TestCase):
 
 
 class StaticGroupListTests(unittest.TestCase):
-    def test_a_static_compounds_groups_are_not_in_the_compound_list(self):
-        """Ctrl+G inside a 靜態片段: the group is part of its picture, not a compound of its own in the list (groups on a
-        timeline still are), nor are groups inside that group."""
+    def test_groups_are_not_in_the_compound_list(self):
+        """No group is a compound of its own in the list: Ctrl+G inside a 靜態片段 (the group is part of its picture), groups inside
+        that group, nor groups on a timeline (they have no canvas of their own: shown by a compound clip they would draw nothing)."""
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication
@@ -159,8 +159,9 @@ class StaticGroupListTests(unittest.TestCase):
         panel.set_project(p)
         listed = {it.data(0, Qt.UserRole)[1] for it in panel._items() if it.data(0, Qt.UserRole)[0] == "def"}
         self.assertIn(kid, listed)
-        self.assertIn(outer["compound_id"], listed)
+        self.assertNotIn(outer["compound_id"], listed)
         self.assertFalse(listed & project.static_groups(p))
+        self.assertEqual(project.group_compounds(p), {inner["compound_id"], deeper["compound_id"], outer["compound_id"]})
 
 
 class CanvasTests(unittest.TestCase):

@@ -4,6 +4,7 @@
 // @param speed_x float 0 -5000 5000 "水平速度 px/秒"
 // @param speed_y float 0 -5000 5000 "垂直速度 px/秒"
 // @param loop bool true "循環"
+// @px speed_x speed_y
 vec4 effect(vec2 uv) {
     vec2 p = uv - vec2(speed_x, speed_y) * time / resolution;
     if (loop) return src(fract(p));

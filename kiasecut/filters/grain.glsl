@@ -3,6 +3,7 @@
 // @description 底片雜訊，每一格都不一樣
 // @param amount float 0.25 0 1 "強度"
 // @param size float 1.5 1 8 "顆粒大小"
+// @px size
 vec4 effect(vec2 uv) {
     vec4 c = src(uv);
     vec2 cell = floor(uv * resolution / size);

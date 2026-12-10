@@ -3811,7 +3811,7 @@ class MainWindow(QMainWindow):
             return
         _name, size = dlg.result()
         if tuple(size) != (comp.get("width"), comp.get("height")):
-            self.apply_root("解析度", edit.resize_compound, kid, size)
+            self.apply_root("解析度", edit.resize_compound, kid, size, dlg.scale_fx.isChecked())
 
     def component_kind(self, kid, on):
         """Make a compound a component (元件), or a component a plain compound again (asking

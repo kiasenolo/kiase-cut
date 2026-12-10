@@ -5,6 +5,7 @@
 // @param angle float 45 0 90 "角度"
 // @param colored bool true "彩色網點"
 // @param paper color #ffffff "紙的顏色"
+// @px size
 vec4 effect(vec2 uv) {
     float s = size;
     float a = radians(angle);

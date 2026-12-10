@@ -6,6 +6,7 @@
 // @param IN_Y float 10 -10000 10000 "Y"
 // @param IN_X_Offset vec3 1,0,-1 -10000 10000 "X 位移比例"
 // @param IN_Y_Offset vec3 1,0,-1 -10000 10000 "Y 位移比例"
+// @px IN_X IN_Y
 
 // Made by KIASENOLO in Blender's compositor (a node group) and exported with
 // tools/converters/compositor_to_hyprshade.py; built in as it came out.

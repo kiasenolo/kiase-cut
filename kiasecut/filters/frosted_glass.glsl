@@ -3,6 +3,7 @@
 // @description 像隔著磨砂玻璃看：每一點都被打散到附近
 // @param amount float 8 0 50 "散開距離"
 // @param softness float 0.5 0 1 "柔化"
+// @px amount
 vec4 effect(vec2 uv) {
     if (amount <= 0.0) return src(uv);
     vec2 p = floor(uv * resolution);                 // the same scatter every frame

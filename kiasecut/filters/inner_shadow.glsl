@@ -6,6 +6,7 @@
 // @param size int 6 -60 60 "大小"
 // @param blur vec2 2,2 0 20 "模糊"
 // @param offset vec2 0,0 -1000 1000 "位移"
+// @px size blur offset
 
 // Passes: 0-1 the distance (canvas px) to the nearest see-through pixel, rows then columns, which
 // makes the band exact for any size at about 2 x size reads a pixel; 2-3 the blur, rows then

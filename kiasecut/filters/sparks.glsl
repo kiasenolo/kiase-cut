@@ -30,6 +30,7 @@
 // @param flicker float 0.5 0 1 "閃爍"
 // @param seed float 0 0 100 "種子"
 // @step 10 radius speed gravity wind
+// @px radius speed gravity wind size
 
 // Nothing is kept from one frame to the next: where a spark is follows from its number, the time and the settings, so any
 // frame (a jump on the timeline, the export) is drawn on its own. Spark i is a slot that is born again every `life` seconds

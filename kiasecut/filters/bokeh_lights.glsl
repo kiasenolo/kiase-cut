@@ -27,6 +27,7 @@
 // @param blur float 0.8 0 1 "失焦柔化"
 // @param seed float 0 0 100 "種子"
 // @step 10 drift sway
+// @px drift sway size
 
 // Stateless (see sparks.glsl): spot i is a slot born again every `life` seconds, staggered by i / count, each time somewhere
 // else on the picture; it drifts, fades in and out. Each has a depth z (0 far, 1 near): near ones are bigger and faster, and

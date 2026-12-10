@@ -2869,13 +2869,93 @@ def _fit(w, h, W, H):
     return min(W / max(w, 1e-9), H / max(h, 1e-9))
 
 
-def resize_compound(root, kid, size):
+def _px_times(v, a, whole=False):
+    """A px value times a: a number, a vector (each part), {"value": ...} or a curve (every key and its handles' values); text,
+    true / false and the like stay. whole: rounded to a whole number (an int parameter)."""
+    if abs(a - 1) < 1e-9:
+        return v
+    if curves.is_animated(v):
+        return dict(v, keys=[[k[0], _px_times(k[1], a, whole)] + [_px_times(h, a) if i in (1, 3) else h for i, h in enumerate(k[2:])]
+                             for k in v["keys"]])
+    if isinstance(v, dict) and "value" in v:
+        return dict(v, value=_px_times(v["value"], a, whole))
+    if isinstance(v, list):
+        return [_px_times(x, a, whole) for x in v]
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return int(round(v * a)) if whole else round(v * a, 6)
+    return v
+
+
+def scale_effect_px(e, s, s1080):
+    """The px numbers of effect e (its filter's @px parameters, fx.py) times s - s1080 for those in px of a 1080-high canvas -
+    fixed values and keyframes; in a node effect its nodes' own, and the effect parameters a 參數輸入 gives into them.
+    Expressions are left as they are. Returns how many numbers were changed."""
+    params = e.get("params")
+    if not isinstance(params, dict):
+        return 0
+    n = 0
+    g = e.get("graph")
+    if g:
+        defs = {}
+        for nid, node in g.get("nodes", {}).items():
+            try:
+                d = nodegraph.node_def(node)
+            except Exception:                                # (a node whose filter file is gone)
+                d = None
+            defs[nid] = {q.name: q for q in d.params} if d is not None else {}
+        for key in list(params):
+            nid, _, name = key.rpartition(".")
+            q = defs.get(nid, {}).get(name)
+            if q is not None and q.px:
+                params[key] = _px_times(params[key], s if q.px == "canvas" else s1080, q.type == "int")
+                n += 1
+        flat = nodegraph.flatten(g)
+        fnodes, done = flat.get("nodes", {}), set()
+        for l in flat.get("links", []):                      # an effect parameter a 參數輸入 (or the 輸入) gives into a px one
+            src, out = fnodes.get(l["from"]), l.get("out")
+            if not out or src is None or not nodegraph.gives_params(src, out) or out in done:
+                continue
+            sock = l["socket"]
+            q = defs.get(l["to"], {}).get(sock[len(nodegraph.PARAM):] if sock.startswith(nodegraph.PARAM) else sock)
+            k = nodegraph.expose_key(out)
+            if q is not None and q.px and k in params:
+                params[k] = _px_times(params[k], s if q.px == "canvas" else s1080, q.type == "int")
+                done.add(out)
+                n += 1
+        return n
+    try:
+        d = fx.get(e.get("filter", ""))
+    except Exception:
+        return 0
+    for q in d.params:
+        if q.px and q.name in params:
+            params[q.name] = _px_times(params[q.name], s if q.px == "canvas" else s1080, q.type == "int")
+            n += 1
+    return n
+
+
+def _scale_camera(cam, ax, ay):
+    """A camera's numbers (camera.py) for 解析度: its target and focus in half-canvas units; its lens so that it shows the content
+    ay times as big as the new canvas's height has it (focal px = H / 2 / tan(fov / 2)); its depth of field's blur (光圈: of a 50th
+    of the picture's height) the same."""
+    for k, a in (("x", ax), ("tx", ax), ("y", ay), ("ty", ay), ("z", ay), ("tz", ay), ("focus", ay), ("aperture", ay)):
+        if k in cam:
+            cam[k] = _times(cam[k], a)
+    if "fov" in cam and abs(ay - 1) > 1e-9:
+        lens = lambda f: round(math.degrees(2 * math.atan(math.tan(math.radians(min(max(float(f), 1.0), 170.0)) / 2) / ay)), 6)
+        if curves.is_animated(cam["fov"]) or isinstance(cam["fov"], (int, float)):
+            cam["fov"] = _map_value(cam["fov"], lens)
+
+
+def resize_compound(root, kid, size, effects=True):
     """解析度: compound kid (a plain, static or component one - not a timeline, nor a group's) becomes size (width, height), looking
     the same: its content is scaled as a whole by s = how much bigger it gets (the smaller of the two ways) and stays in the middle; when
     the proportions change, what is left over is empty, or cut off. Clips showing it fit it into their level as before (by its new
     proportions); compound masks made of it take them too. Positions, 中心點 and 錨點 are in half-canvas units and a text's size in px of
     a 1080-high canvas, a picture fits the canvas, a shape's size is in canvas px - each is set so that it comes out s times its old
-    size in px. Effects' own px numbers (a blur's size...) are not changed. Returns the compound."""
+    size in px; 3D depths (z), cameras and 沿路徑's 偏移 too. effects (同時縮放): the effects' own px numbers (a blur's size, a
+    glow's radius... their filters' @px parameters, fx.py) are scaled the same way, so they look the same; expressions are not
+    changed. Returns the compound."""
     comp = (root.get("compounds") or {}).get(kid)
     if comp is None:
         raise EditError(tr("沒有這個複合片段"))
@@ -2888,7 +2968,8 @@ def resize_compound(root, kid, size):
     if (W0, H0) == (W1, H1):
         return comp
     s = min(W1 / W0, H1 / H0)
-    ax, ay = s * W0 / W1, s * H0 / H1                      # half-canvas units: x, y and the pivots
+    ax, ay = s * W0 / W1, s * H0 / H1                      # half-canvas units: x, y and the pivots; ay: also z (half-heights) and
+                                                           # px of a 1080-high canvas (a shadow's, 沿路徑's 偏移, particles')
     comps = root["compounds"]
 
     def grows(c):
@@ -2926,12 +3007,25 @@ def resize_compound(root, kid, size):
                     for k in project.CORNERS:
                         if k in tf:
                             tf[k] = _times(tf[k], 1 / gone)
-                for k in ("shadow_x", "shadow_y", "shadow_blur", "shadow_spread"):    # 陰影: canvas px
+                for k in ("shadow_x", "shadow_y", "shadow_blur", "shadow_spread", "path_shift"):    # 陰影, 沿路徑's 偏移: px of a 1080-high canvas
                     if k in tf:
-                        tf[k] = _times(tf[k], s)
+                        tf[k] = _times(tf[k], ay)
+                if "z" in tf:                              # (3D: half-heights, as y)
+                    tf["z"] = _times(tf["z"], ay / rp)
+            if isinstance(c.get("camera"), dict) and (camera.is_clip(c) or project.is_group(c)):
+                _scale_camera(c["camera"], ax, ay)         # (a compound clip's camera looks at its own compound: not this one)
+            if effects:
+                for e in c.get("effects") or ():
+                    scale_effect_px(e, s, ay)
             if project.is_group(c) and "tracks" in c:
                 level(c["tracks"])
+        if effects:                                        # filter clips: no transform, their effects work on the canvas
+            for c in (c for t in tracks for c in t["clips"] if c.get("type") == "filter"):
+                for e in c.get("effects") or ():
+                    scale_effect_px(e, s, ay)
     level(comp["tracks"])
+    if isinstance(comp.get("camera"), dict):
+        _scale_camera(comp["camera"], ax, ay)
     comp["width"], comp["height"] = W1, H1
     for k in comps.values():                               # compound masks made of it: its new proportions, fitted into the clip
         for c in project.walk_clips(k.get("tracks") or []):

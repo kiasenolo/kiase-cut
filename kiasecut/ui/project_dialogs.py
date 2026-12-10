@@ -5,7 +5,7 @@ from math import gcd
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import (QWidget, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout)
 
 from .. import theme
@@ -94,6 +94,11 @@ class CompoundSizeDialog(QDialog):
         cl.addWidget(self.ch)
         cl.addStretch(1)
         form.addRow(tr("自訂大小"), self.custom)
+        self.scale_fx = QCheckBox(tr("同時縮放"))
+        self.scale_fx.setChecked(True)
+        self.scale_fx.setToolTip(tr("效果裡以像素為單位的數字（模糊大小、發光半徑…）也跟著內容一起縮放，看起來才一樣；表達式不會改"))
+        if current is not None:
+            form.addRow("", self.scale_fx)
         show_custom = lambda: form.setRowVisible(self.custom, self.preset.currentData() is None)     # (its label too)
         show_custom()
         self.preset.currentIndexChanged.connect(lambda _i: show_custom())

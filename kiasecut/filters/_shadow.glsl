@@ -8,6 +8,7 @@
 // @param y float 6 -500 500 "Y"
 // @param blur float 8 0 200 "模糊"
 // @param spread float 0 0 64 "擴張"
+// @px 1080 x y blur spread
 
 // Passes: 0-1 the shape grown by spread (the distance to the nearest solid pixel - alpha above 4% - along rows, then
 // columns, as Inner Shadow does: exact and round for any size); 2-3 its alpha blurred, rows then columns (a Gaussian of

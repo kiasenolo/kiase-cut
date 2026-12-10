@@ -5,6 +5,7 @@
 // @param rotation float 1.5 0 45 "旋轉幅度"
 // @param speed float 8 0 60 "速度"
 // @param zoom float 1.05 1 2 "放大"
+// @px amount
 float wobble(float x, float seed) {
     float i = floor(x), f = fract(x);
     f = f * f * (3.0 - 2.0 * f);

@@ -64,7 +64,8 @@ class TableTests(Graph):
             for b, (dst, socket) in socks.items():
                 was = [dict(l) for l in self.g["links"]]
                 ng.connect(self.g, pin, dst, socket, name)                  # (never refused)
-                self.assertEqual(self.why(pin, dst, socket, name) is None, K.can_convert(a, b), (a, b, self.why(pin, dst, socket, name)))
+                fits = K.can_convert(a, b) and not (a == K.SOUND and b != K.SOUND and not validate.SOUND_AS_NUMBER)     # (a sound as a number: not measured yet)
+                self.assertEqual(self.why(pin, dst, socket, name) is None, fits, (a, b, self.why(pin, dst, socket, name)))
                 self.g["links"][:] = was
 
     def test_the_reason_names_the_two_kinds(self):

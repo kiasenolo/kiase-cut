@@ -20,6 +20,9 @@ PICTURE_LIKE = (K.INT, K.FLOAT, K.BOOL, K.MENU, K.VEC2, K.VEC3, K.COLOR)     # t
 # effects that render today.
 FIELD_INTO_SINGLE = False        # a value for every pixel into a socket that holds one: an error (Blender); today it is read at the picture's middle
 MISSING_FILES = False            # a source node whose file is gone: an error; today the "not found" picture is drawn
+# And one row of the table is not worked out yet: a sound as a number is "its level now", but which level is still to be said, and
+# nothing measures such a link. Until it does the link is wrong - said so, not a silent 0.
+SOUND_AS_NUMBER = False
 
 
 class Problem:
@@ -197,6 +200,8 @@ def mismatch(src, dst, single=True):
         a = K.FLOAT
     if b == K.SOUND and a != K.SOUND:
         return tr("聲音線只能從「聲音來源」接到分析節點的「聲音」（可以經過繞線點）")
+    if a == K.SOUND and b not in (K.SOUND, K.IMAGE) and K.can_convert(a, b) and not SOUND_AS_NUMBER:
+        return tr("聲音還不能直接當成數字或文字：先接到「電平 → 數值」節點")
     if a in K.OWN_KINDS or b in K.OWN_KINDS:
         if a == b:
             return None

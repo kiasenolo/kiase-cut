@@ -594,6 +594,8 @@ def register(d):
     alone (valuenodes.py: the string nodes…): it is found by get(), listed by builtin_refs(nodes=True), and never compiled or drawn."""
     d.cpu_only = True
     d.nodes_only = True
+    if not d.code:
+        d.code = DEFAULT_EFFECT                           # (should anything draw it all the same: the picture as it came)
     _registered[d.ref] = d
     return d
 
@@ -1108,7 +1110,7 @@ def _declarations(d, sampled=(), baked=()):
     decl = "\n".join((f"uniform float {p.name}_p[{GRADIENT_N}];\nuniform vec4 {p.name}_c[{GRADIENT_N}];\nuniform int {p.name}_n;"
                       if p.type == "gradient" else
                       f"uniform {GLSL_TYPES[p.type]} {p.name}" + (f"[{CURVE_N}]" if p.type == "curve" else "") + ";")
-                     for p in d.params if p.name not in sampled and p.name not in consts)
+                     for p in d.params if p.name not in sampled and p.name not in consts and p.type not in VALUE_TYPES)     # (words are no uniform: a value node's own, never drawn)
     for p in d.params:
         if p.name in consts:
             decl += f"\nconst {GLSL_TYPES[p.type]} {p.name} = " + ("true" if consts[p.name] else "false") * (p.type == "bool") + \

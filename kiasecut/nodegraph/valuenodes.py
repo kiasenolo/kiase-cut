@@ -15,6 +15,7 @@ from . import values
 CATEGORY = N_("字串")
 MATCH = (N_("包含"), N_("開頭是"), N_("等於"))
 CASES = (N_("全部大寫"), N_("全部小寫"), N_("每字首大寫"))
+_GLSL_WORDS = ("sign", "length", "mix", "min", "max", "mod", "step", "floor", "round", "input", "output", "float", "int", "bool", "sample", "filter", "common", "texture")
 MAX_TEXT = 100000                            # (no string a node makes is longer than this: 重複 a million times is cut here)
 
 
@@ -22,6 +23,8 @@ def define(name, title, description, params, outputs, work, category=CATEGORY):
     """Register value node builtin:nodes/<name>. params: [fx.Param] - its inputs, each a socket with its field; outputs:
     [(output name ("" the only / main one), kind, label)]; work(s, out) -> the value of output `out`, s = {parameter: value now}
     (what is linked in already converted to the parameter's kind)."""
+    taken = [p.name for p in params if p.name in fx.RESERVED or p.name in _GLSL_WORDS]
+    assert not taken, f"{name}: {taken} are names of the shader's own"     # (it is a filter like any other: its parameters would be uniforms)
     d = fx.FilterDef(fx.BUILTIN + "nodes/" + name, title, "", params, category, description)
     d.outputs = [(o, label) for o, _kind, label in outputs] if len(outputs) > 1 else []
     d.out_label = outputs[0][2]
@@ -133,8 +136,8 @@ define("str_repeat", N_("重複字串"), N_("節點用：把字串重複幾次�
        else (s["text"] * (MAX_TEXT // max(1, len(s["text"])) + 1))[:MAX_TEXT])
 # -- animating -----------------------------------------------------------------------------------------------------------------
 define("str_typewriter", N_("打字機"), N_("節點用：照進度一個字一個字打出來：進度 0 是空的，1 是整個字串。進度自己打關鍵幀或接 LFO、場景時間"),
-       [text(), fx.Param("progress", "float", 1.0, 0.0, 1.0, N_("進度"))], [("", "string", N_("字串"))],
-       lambda s, out: _typed(s["text"], s["progress"]))
+       [text(), fx.Param("amount", "float", 1.0, 0.0, 1.0, N_("進度"))], [("", "string", N_("字串"))],
+       lambda s, out: _typed(s["text"], s["amount"]))
 
 # -- numbers and times written out -------------------------------------------------------------------------------------------------
 TIME_STYLES = (N_("時:分:秒"), N_("分:秒.百分秒"), N_("時間碼（時:分:秒:格）"))
@@ -186,8 +189,8 @@ def _time(seconds, style, fps):
 
 define("str_number", N_("數字轉文字"), N_("節點用：把數字寫成字，可以指定小數幾位、整數至少幾位（前面補 0）、要不要千分位的逗號、正數要不要寫 +。直接把數字接到字串也行，那樣是原樣寫出（最多四位小數）"),
        [fx.Param("value", "float", 0.0, -1e12, 1e12, N_("數值")), whole("decimals", N_("小數位數"), 0, 0, 12), whole("digits", N_("整數至少幾位"), 1, 1, 32),
-        fx.Param("thousands", "bool", False, label=N_("千分位逗號")), fx.Param("sign", "bool", False, label=N_("正數寫 +"))],
-       [("", "string", N_("字串"))], lambda s, out: _number(s["value"], s["decimals"], s["digits"], s["thousands"], s["sign"]))
+        fx.Param("thousands", "bool", False, label=N_("千分位逗號")), fx.Param("plus", "bool", False, label=N_("正數寫 +"))],
+       [("", "string", N_("字串"))], lambda s, out: _number(s["value"], s["decimals"], s["digits"], s["thousands"], s["plus"]))
 
 
 def _define_time():

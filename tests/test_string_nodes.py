@@ -101,7 +101,7 @@ class EachNodeTests(Graph):
 
     def test_typewriter(self):
         for progress, want in ((0.0, ""), (0.5, "ab"), (1.0, "abcd"), (7.0, "abcd"), (-1.0, "")):
-            self.assertEqual(self.got("str_typewriter", text="abcd", progress=progress), (K.STRING, want), progress)
+            self.assertEqual(self.got("str_typewriter", text="abcd", amount=progress), (K.STRING, want), progress)
 
 
 class WrittenOutTests(Graph):
@@ -109,8 +109,8 @@ class WrittenOutTests(Graph):
         say = lambda value, **kw: self.got("str_number", value=value, **kw)[1]
         self.assertEqual(say(1234567.891, decimals=2, thousands=True), "1,234,567.89")
         self.assertEqual(say(5, digits=3), "005")
-        self.assertEqual(say(7.26, decimals=1, sign=True), "+7.3")
-        self.assertEqual(say(-7.26, decimals=1, sign=True), "-7.3")
+        self.assertEqual(say(7.26, decimals=1, plus=True), "+7.3")
+        self.assertEqual(say(-7.26, decimals=1, plus=True), "-7.3")
         self.assertEqual(say(-0.004, decimals=2), "0.00")                   # (no -0.00)
         self.assertEqual(say(1234, digits=8, thousands=True), "00,001,234")
         self.assertEqual(say(999.999, decimals=2, thousands=True), "1,000.00")

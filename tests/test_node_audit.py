@@ -122,7 +122,7 @@ SINKS = {
     "LFO 時間": node_socket(lambda g: ng.add_node(g, {"type": ng.LFO}), ng.LFO_TIME),
     "繞線": node_socket(lambda g: ng.add_node(g, {"type": ng.REROUTE}), "src"),
     "預覽": node_socket(lambda g: ng.add_node(g, {"type": ng.VIEWER}), "src"),
-    "接合字串 A": node_socket(lambda g: filt(g, "str_join"), "param:a"), "打字機 進度": node_socket(lambda g: filt(g, "str_typewriter"), "param:progress"),
+    "接合字串 A": node_socket(lambda g: filt(g, "str_join"), "param:a"), "打字機 進度": node_socket(lambda g: filt(g, "str_typewriter"), "param:amount"),
     "擷取字串 位置": node_socket(lambda g: filt(g, "str_slice"), "param:start"), "比對字串 方式": node_socket(lambda g: filt(g, "str_match"), "param:mode"),
 }
 PATH_SOURCES = ("輸入", "參數 float", "參數 int", "參數 bool", "參數 color", "參數 vec2", "參數 string", "參數 menu", "數值", "整數", "布林", "顏色", "向量",

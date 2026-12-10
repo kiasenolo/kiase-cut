@@ -73,7 +73,9 @@ class LunacyTest(unittest.TestCase):
         self.assertEqual(lunacy.rgba("F00"), [1, 0, 0, 1])
         self.assertEqual(lunacy.rgba("0000"), [0, 0, 0, 0])
         self.assertEqual(lunacy.rgba("FF4D4D")[:3], [1, 0x4d / 255, 0x4d / 255])
-        self.assertEqual(lunacy.rgba("FF000080")[3], 128 / 255)
+        self.assertEqual(lunacy.rgba("80FF0000"), [1, 0, 0, 128 / 255])       # (alpha first, as Lunacy writes it)
+        self.assertEqual(lunacy.rgba("7FFFFFFF"), [1, 1, 1, 127 / 255])
+        self.assertEqual(lunacy.rgba("6000"), [0, 0, 0, 0x66 / 255])
 
     def test_frames_become_static_components(self):
         root = project.new(1920, 1080, 30.0)
@@ -105,16 +107,34 @@ class LunacyTest(unittest.TestCase):
         self.assertAlmostEqual(tx["size"] * 11.13 * 100 / 1080, 16, places=3)               # 16 px on a 100-high canvas
         self.assertAlmostEqual(text["transform"]["y"], -0.6)                                 # (y 70 - 90: middle 80)
 
-    def test_masked_group_is_an_svg(self):
-        root = project.new(1920, 1080, 30.0)
+    def test_mask_is_a_group(self):
+        """A Lunacy mask: a group clip whose 遮罩 is the mask's shape (opaque, not shown), the mask's own fill drawn under it."""
+        root = project.new(200, 100, 30.0)
         ids, _ = lunacy.import_file(root, self.file, self.media)
-        (pic,) = layers(root, ids[2])
+        shown, group = layers(root, ids[2])
+        self.assertEqual((shown["asset"]["family"], shown["asset"]["color"]), ("rect", [1, 1, 1, 1]))
+        self.assertEqual((group["type"], group["matte"]["on"], group["matte"]["show"]), ("group", True, False))
+        mask, blue = [t["clips"][0] for t in group["tracks"]]
+        self.assertEqual((mask["asset"]["color"][3], blue["asset"]["color"]), (1.0, [0, 0, 1, 1]))
+        view, t = renderexport.static_view(root, root["compounds"][ids[2]])
+        out = os.path.join(self.dir, "masked.png")
+        renderexport.still(view, t, (200, 100), out)
+        with Image.open(out) as im:
+            im = im.convert("RGBA")
+            self.assertEqual(im.getpixel((50, 50))[:3], (0, 0, 255))
+            self.assertLess(im.getpixel((150, 50))[3], 10)                  # (cut off by the mask)
+
+    def test_what_kiasecut_cannot_draw_is_an_svg(self):
+        odd = {"_t": "RECT", "id": "b", "size": [100, 100], "blendMode": 2, "fill": "F00"}
+        page = {"id": "pg", "layers": [{"_t": "FRAME", "id": "f", "name": "Odd", "size": [100, 100], "layers": [odd]}]}
+        path = os.path.join(self.dir, "Odd.free")
+        write(path, {"document.json": {"id": "d", "pages": ["pg"]}, "meta.json": {}, "pages/pg.json": page})
+        root = project.new(100, 100, 30.0)
+        ids, _ = lunacy.import_file(root, path, self.media)
+        (pic,) = layers(root, ids[0])
         self.assertEqual(os.path.dirname(pic["media"]["path"]), self.media.replace("\\", "/") + "/" + lunacy.SVG_FOLDER)
-        with open(pic["media"]["path"], encoding="utf-8") as fh:
-            self.assertIn("clipPath", fh.read())
-        # without a folder for the SVG the frame cannot be made
-        with self.assertRaises(lunacy.Unsupported):
-            lunacy.add_component(project.new(1920, 1080, 30.0), lunacy.read(self.file), lunacy.read(self.file)["frames"][2])
+        with self.assertRaises(lunacy.Unsupported):                           # (without a folder for the SVG)
+            lunacy.add_component(project.new(100, 100, 30.0), lunacy.read(path), lunacy.read(path)["frames"][0])
 
     def test_big_frames_are_scaled_to_the_canvas(self):
         root = project.new(100, 100, 30.0)
@@ -260,6 +280,109 @@ class CurveTest(unittest.TestCase):
         self.assertGreater((alpha > 128).mean(), 0.1)
         self.assertLess(np.abs(got - alpha).mean(), 2.0)
         self.assertLess((np.abs(got - alpha) > 64).mean(), 0.002)
+
+
+
+def picture_png():
+    """A 40 x 20 picture: red on the left half, blue on the right."""
+    import io
+    im = Image.new("RGB", (40, 20), (255, 0, 0))
+    im.paste((0, 0, 255), (20, 0, 40, 20))
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
+class StressTest(unittest.TestCase):
+    """What real designs (a Discord and a Terminal mock-up) use: pictures, blurs, ovals, texts in shapes, styled text."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.media = os.path.join(self.dir, "Media")
+        self.was = gpu.enabled
+        gpu.enabled = False
+        self.addCleanup(setattr, gpu, "enabled", self.was)
+
+    def build(self, layers_, size=(200, 100), fill="0"):
+        page = {"id": "pg", "layers": [{"_t": "FRAME", "id": "f", "name": "T", "size": list(size), "fill": fill, "layers": layers_}]}
+        path = os.path.join(self.dir, "T.free")
+        with zipfile.ZipFile(path, "w") as z:
+            for name, data in {"document.json": {"id": "d", "pages": ["pg"]}, "meta.json": {}, "pages/pg.json": page}.items():
+                z.writestr(name, json.dumps(data))
+            z.writestr("images/p.png", picture_png())
+        root = project.new(*size, 30.0)
+        ids, warnings = lunacy.import_file(root, path, self.media)
+        self.assertEqual(warnings, [])
+        return root, ids[0]
+
+    def draw(self, root, kid, size=(200, 100)):
+        view, t = renderexport.static_view(root, root["compounds"][kid])
+        out = os.path.join(self.dir, "out.png")
+        renderexport.still(view, t, size, out)
+        with Image.open(out) as im:
+            return im.convert("RGBA")
+
+    def test_picture_fill_covers_and_is_cut_to_its_box(self):
+        pic = {"_t": "RECT", "id": "p", "transform": [50, 0], "size": [100, 100],
+               "fills": [{"type": 4, "color": "80", "pattern": {"type": 1, "image": "p.png"}}]}
+        root, kid = self.build([pic])
+        (bg, c) = layers(root, kid)
+        self.assertEqual((c["type"], c["media"]["width"], c["media"]["height"]), ("image", 40, 20))
+        self.assertAlmostEqual(c["transform"]["scale"], 1.0)                   # (100 high: 5 x - as much as fitting the canvas)
+        self.assertEqual(c["mask"]["kind"], "path")
+        im = self.draw(root, kid)
+        self.assertEqual(im.getpixel((60, 50))[:3], (255, 0, 0))
+        self.assertEqual(im.getpixel((140, 50))[:3], (0, 0, 255))
+        self.assertEqual(im.getpixel((20, 50))[:3], (0, 0, 0))               # (the picture is 200 wide: cut to the box)
+
+    def test_blurs(self):
+        """A layer's blur: a 模糊 on it; a background blur: a 模糊 on what is under it (套用至背景), the layer drawn over it."""
+        soft = {"_t": "RECT", "id": "a", "size": [50, 50], "fill": "F", "blur": {"radius": 8}}
+        glass = {"_t": "RECT", "id": "b", "transform": [100, 0], "size": [100, 100], "fill": "40000000",
+                 "blur": {"type": 3, "radius": 20}}
+        group = {"_t": "GROUP", "id": "g", "size": [50, 50], "opacity": 0.5, "blur": {"radius": 4}, "layers": [
+            {"_t": "RECT", "id": "c", "size": [10, 10], "fill": "F00"}, {"_t": "OVAL", "id": "d", "size": [10, 10], "fill": "0F0"}]}
+        root, kid = self.build([soft, glass, group])
+        _bg, a, b, g = layers(root, kid)
+        self.assertEqual((a["effects"][0]["filter"], a["effects"][0]["params"]["radius"], a.get("backdrop")), ("builtin:blur", 8, None))
+        self.assertEqual((b["effects"][0]["params"]["radius"], b["backdrop"]), (20, {"on": True, "hide": False}))
+        self.assertEqual((g["type"], g["transform"]["opacity"], g["effects"][0]["params"]["radius"]), ("group", 0.5, 4))
+        self.assertEqual(len(g["tracks"]), 2)
+
+    def test_oval_is_a_path(self):
+        root, kid = self.build([{"_t": "OVAL", "id": "o", "transform": [50, 0], "size": [100, 100], "fill": "F"}])
+        (_bg, o) = layers(root, kid)
+        self.assertEqual((o["asset"]["family"], len(o["asset"]["paths"][0]["nodes"])), ("path", 4))
+        im = self.draw(root, kid)
+        self.assertEqual(im.getpixel((100, 50))[:3], (255, 255, 255))
+        self.assertEqual(im.getpixel((55, 5))[:3], (0, 0, 0))
+
+    def test_text_in_a_shape(self):
+        """A SHAPE of one TEXT is that text; with a layer cut out of it, one path of the words' outlines."""
+        text = {"_t": "TEXT", "id": "t", "size": [200, 50], "text": "Hi", "fontSize": 40, "fills": [{"color": "F"}]}
+        alone = {"_t": "SHAPE", "id": "s1", "size": [200, 50], "fill": "F00", "layers": [text]}
+        cut = {"_t": "SHAPE", "id": "s2", "transform": [0, 50], "size": [200, 50], "fill": "F", "layers": [
+            text, {"_t": "RECT", "id": "r", "boolOp": 1, "size": [200, 25]}]}
+        root, kid = self.build([alone, cut])
+        _bg, t, p = layers(root, kid)
+        self.assertEqual((t["type"], t["text"]["content"], t["text"]["color"]), ("text", "Hi", [1, 0, 0]))
+        self.assertEqual(p["asset"]["family"], "path")
+        self.assertGreater(p["asset"]["paths"][0]["nodes"][0][1], 0)       # (its top half cut away)
+
+    def test_styled_text(self):
+        """A text whose size and colours are in its styles ("inlines": fontSize, fill / fills, ranges up to and with their last
+        letter); one that grows with its words gets room so it wraps nowhere."""
+        t = {"_t": "TEXT", "id": "t", "size": [100, 30], "text": "ab cd", "inlines": [
+            {"range": [0, 1], "fontSize": 20, "fills": [{"color": "F"}]}, {"range": [2, 4], "fontSize": 20, "fill": "F00"}]}
+        root, kid = self.build([t])
+        (_bg, c) = layers(root, kid)
+        spec = c["text"]
+        self.assertEqual([s["range"] for s in spec["styles"]], [[0, 2], [2, 5]])
+        self.assertEqual([s["color"] for s in spec["styles"]], [[1, 1, 1], [1, 0, 0]])
+        self.assertAlmostEqual(spec["size"] * 11.13 * 100 / 1080, 20, places=2)
+        self.assertAlmostEqual(spec["box_w"], 150 * 1080 / 100, places=1)  # (1.5 x, its left edge kept)
+        self.assertAlmostEqual(c["transform"]["x"], (75 - 100) / 100)
 
 
 if __name__ == "__main__":

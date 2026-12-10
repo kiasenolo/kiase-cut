@@ -4,7 +4,7 @@ KiaseCut's own - 內建素材 shapes and paths, text - so a picture drawn in Lun
 A .free file is a zip: document.json (pages, colour variables), pages/<id>.json (the layers) and a preview. A layer is
 {"_t": kind, "transform": [x, y] or [a, b, x, c, d, y] (the 2 x 3 matrix to its parent: x' = a x + b y + x), "size": [w, h],
 "fills": [{"color" | "colorId" | "gradient"}], "borders": [...], "layers": [...]}, the first in a list the lowest.
-Colours are hex of 1 (grey, one digit), 2 (grey), 3 (rgb, a digit each), 4 (rgba), 6 or 8 digits. A layer's one fill or border
+Colours are hex of 1 (grey, one digit), 2 (grey), 3 (rgb, a digit each), 4 (argb), 6 (rrggbb) or 8 (aarrggbb) digits. A layer's one fill or border
 can also be written short: "fill" (a colour) / "fillId" (a colour variable), "border" with "thickness" and "linePos".
 
 How each kind arrives:
@@ -19,8 +19,14 @@ How each kind arrives:
                      letter is its hole; touching pieces join)
   TEXT               a text in a fixed 文字框 the layer's size, the font found by its PostScript name (one not installed is kept
                      by name: KiaseCut lists it as missing)
-  GROUP, INSTANCE    their layers, moved as they are (an INSTANCE shows its COMPONENT's, with the texts' overrides)
-What cannot be a layer of KiaseCut's (a mask, a gradient, a border not plain, a nested frame...) is drawn as one SVG picture
+  OVAL               a 路徑 (an arc or a ring: not yet)
+  GROUP, INSTANCE    their layers, moved as they are (an INSTANCE shows its COMPONENT's, with the texts' overrides); a group
+                     with an opacity or a blur is a group clip with them; a mask (and a frame that cuts what is in it) is a
+                     group clip whose 遮罩 is the mask's shape
+  a picture fill     an image clip (covering, fitted or stretched) cut to the layer's outline by a 路徑 mask
+  a blur             a 模糊 effect: a layer's on it, a background blur on what is under it (套用至背景)
+  SHAPE of a TEXT    the text; with other layers, combined by their boolOp (text as outlines: vector.text_layers)
+What cannot be a layer of KiaseCut's (a gradient, a border not plain, a blend mode...) is drawn as one SVG picture
 (the group it is in, written to the project's Media/Lunacy folder); what even the SVG cannot draw stops the frame
 (Unsupported), and the 剪映 import then keeps the exported picture.
 
@@ -33,9 +39,10 @@ import math
 import os
 import re
 import struct
+import uuid
 import zipfile
 
-from .. import assets, edit, fonts, project, textlayout
+from .. import assets, edit, fonts, fx, masks, project, textlayout
 from ..i18n import N_, tr
 
 US = 1_000_000
@@ -90,10 +97,10 @@ def rgba(text):
     elif len(s) in (3, 4):
         s = "".join(ch * 2 for ch in s)
     if len(s) == 6:
-        s += "ff"
+        s = "ff" + s
     if len(s) != 8:
         return [0.0, 0.0, 0.0, 1.0]
-    return [int(s[i:i + 2], 16) / 255 for i in (0, 2, 4, 6)]
+    return [int(s[i:i + 2], 16) / 255 for i in (2, 4, 6, 0)]          # (alpha first: AARRGGBB, ARGB)
 
 
 # -- matrices: [a, b, x, c, d, y] ----------------------------------------------------------------------------------
@@ -132,7 +139,98 @@ def decompose(m):
 
 
 # -- layers' fills and outlines ---------------------------------------------------------------------------------------
-PATH_KINDS = ("RECT", "PATH", "TRIANGLE", "LINE", "POLYGON")
+PATH_KINDS = ("RECT", "PATH", "TRIANGLE", "LINE", "POLYGON", "OVAL")
+GROUP_KINDS = ("GROUP", "INSTANCE", "FRAME", "COMPONENT")
+BLUR = "builtin:blur"
+BLUR_KINDS = {0: "layer", 3: "background"}             # Lunacy's blur "type": 圖層模糊, 背景模糊 (others: not known)
+KAPPA = 0.5522847                                         # (a quarter circle's handles, of its radius)
+NAMES = {"RECT": N_("矩形"), "PATH": N_("路徑"), "TRIANGLE": N_("三角形"), "SHAPE": N_("形狀"), "LINE": N_("直線"),
+         "POLYGON": N_("多邊形"), "OVAL": N_("橢圓"), "TEXT": N_("文字")}
+
+
+def layer_name(l):
+    return l.get("name") or tr(NAMES.get(l.get("_t"), N_("圖層")))
+
+
+def picture_fill(l):
+    """{"image": file in the .free's images/, "mode": how it fills (0 tile, 1 cover, 2 stretch, 3 fit), "opacity", "fill": the
+    fill} of a layer's topmost shown picture fill, None when it has none."""
+    shown = [f for f in fills_of(l) if f.get("enabled", True) is not False and f.get("visible", True) is not False]
+    for f in reversed(shown):
+        pat = f.get("pattern") if isinstance(f.get("pattern"), dict) else {}
+        img = pat.get("image") or f.get("image")
+        if isinstance(img, str) and img:
+            return {"image": img, "mode": int(pat.get("type", 1) or 0) or 1, "opacity": float(f.get("opacity", 1.0)), "fill": f}
+    return None
+
+
+def needs_boolean(l):
+    """Whether SHAPE l has to be combined as Lunacy does (shape_qpath) - it has a text, or a layer subtracted or intersected -
+    rather than its outlines filled even-odd (which is right for holes and pieces apart, and keeps the curves)."""
+    for ch in l.get("layers") or []:
+        if ch.get("visible") is False or ch.get("hidden"):
+            continue
+        if ch.get("_t") == "TEXT" or int(ch.get("boolOp", 0) or 0) in (1, 2) or (ch.get("_t") == "SHAPE" and needs_boolean(ch)):
+            return True
+    return False
+
+
+def qpath_subpaths(qp):
+    """[{"nodes", "closed"}] (subpaths() form) of a QPainterPath: its moves, lines and cubics; a subpath that ends where it
+    started is closed."""
+    from PySide6.QtGui import QPainterPath
+    out, cur, i, n = [], None, 0, qp.elementCount()
+    while i < n:
+        e = qp.elementAt(i)
+        if e.type == QPainterPath.MoveToElement:
+            cur = [[e.x, e.y, 0.0, 0.0, 0.0, 0.0]]
+            out.append(cur)
+        elif e.type == QPainterPath.LineToElement and cur is not None:
+            cur.append([e.x, e.y, 0.0, 0.0, 0.0, 0.0])
+        elif e.type == QPainterPath.CurveToElement and cur is not None and i + 2 < n:
+            c2, end = qp.elementAt(i + 1), qp.elementAt(i + 2)
+            cur[-1][4:6] = [e.x - cur[-1][0], e.y - cur[-1][1]]
+            cur.append([end.x, end.y, c2.x - end.x, c2.y - end.y, 0.0, 0.0])
+            i += 2
+        i += 1
+    subs = []
+    for nodes in out:
+        closed = len(nodes) > 2 and abs(nodes[0][0] - nodes[-1][0]) < 1e-6 and abs(nodes[0][1] - nodes[-1][1]) < 1e-6
+        if closed:
+            last = nodes.pop()
+            nodes[0][2:4] = last[2:4]
+        if len(nodes) > 1:
+            subs.append({"nodes": nodes, "closed": closed or len(nodes) > 2})
+    return subs
+
+
+def lone_text(l):
+    """A SHAPE that is one TEXT (Lunacy makes them: a text turned into a shape) as that TEXT, in the shape's place, with its
+    fill, opacity and blur; None for any other layer."""
+    if l.get("_t") != "SHAPE":
+        return None
+    kids = [ch for ch in l.get("layers") or [] if ch.get("visible") is not False and not ch.get("hidden")]
+    if len(kids) != 1 or kids[0].get("_t") != "TEXT":
+        return None
+    t = {k: v for k, v in kids[0].items() if k not in ("fill", "fillId", "fills", "pos", "boolOp")}
+    t["transform"] = list(mul(matrix(l), matrix(kids[0])))
+    for k in ("fill", "fillId", "fills", "opacity", "blur", "shadows", "blendMode", "mask"):
+        if k in l:
+            t[k] = l[k]
+    if not fills_of(t):
+        t["fills"] = fills_of(kids[0])
+    return t
+
+
+def blur_of(l):
+    """(kind, radius) of a layer's blur: "layer" (its own picture) or "background" (what is under it); None for none."""
+    b = l.get("blur")
+    if not isinstance(b, dict) or b.get("enabled", True) is False or float(b.get("radius") or 0) <= 0:
+        return None
+    kind = BLUR_KINDS.get(int(b.get("type", 0) or 0))
+    if kind is None:
+        raise Unsupported("blur")
+    return kind, float(b["radius"])
 
 
 def fills_of(l):
@@ -164,6 +262,13 @@ def subpaths(l):
         return [{"nodes": [[0.0, 0.0, 0, 0, 0, 0], [w, 0.0, 0, 0, 0, 0], [w, h, 0, 0, 0, 0], [0.0, h, 0, 0, 0, 0]], "closed": True}]
     if kind not in PATH_KINDS:
         raise Unsupported(kind)
+    if kind == "OVAL":
+        if any(k in l for k in ("angle", "startAngle", "ratio")):          # (an arc or a ring)
+            raise Unsupported("arc")
+        rx, ry = w / 2, h / 2
+        kx, ky = rx * KAPPA, ry * KAPPA
+        return [{"nodes": [[rx, 0.0, -kx, 0.0, kx, 0.0], [w, ry, 0.0, -ky, 0.0, ky], [rx, h, kx, 0.0, -kx, 0.0],
+                           [0.0, ry, 0.0, ky, 0.0, -ky]], "closed": True}]
     pts = l.get("points") or ([[0.5, 0], [1, 1], [0, 1]] if kind == "TRIANGLE" else None)
     if not pts or any(not isinstance(p, list) or len(p) not in (2, 4, 6, 8) for p in pts):
         raise Unsupported(kind)
@@ -351,6 +456,8 @@ class Builder:
         """The outlines of a path-like layer under matrix m (frame px -> canvas): [{"nodes": [[x, y, in dx, in dy, out dx, out dy],
         ...], "closed": bool}] in canvas px (as assets.path_params takes them)."""
         kind = l.get("_t")
+        if kind == "SHAPE" and needs_boolean(l):
+            return qpath_subpaths(self.shape_qpath(l, m))
         if kind in ("SHAPE", "GROUP"):
             out = []
             for ch in l.get("layers") or []:
@@ -373,39 +480,40 @@ class Builder:
             p.update(border)
         self.place(self.asset_clip(p, name), cx, cy)
 
-    def layer(self, l, parent):
-        """Clips of layer l, whose parent's matrix (frame px -> canvas px) is parent."""
-        if l.get("visible") is False or l.get("hidden"):
+    def layer(self, l, parent, as_group=False):
+        """Clips of layer l, whose parent's matrix (frame px -> canvas px) is parent. as_group: a group-like layer becomes a
+        group clip even when it needs none (it gets an effect)."""
+        if l.get("visible") is False or l.get("hidden") or float(l.get("opacity", 1.0)) <= 0:
             return
+        blur = blur_of(l)
+        if blur:
+            return self.blurred(l, parent, *blur)
+        inner = lone_text(l)
+        if inner is not None:
+            return self.layer(inner, parent, as_group)
         kind = l.get("_t")
         m = mul(parent, matrix(l))
-        name = l.get("name") or tr({"RECT": "矩形", "PATH": "路徑", "TRIANGLE": "三角形", "SHAPE": "形狀", "LINE": N_("直線"),
-                                     "POLYGON": "多邊形", "TEXT": "文字"}.get(kind, "圖層"))
+        name = layer_name(l)
         opacity = float(l.get("opacity", 1.0))
-        if kind in ("GROUP", "INSTANCE", "FRAME", "COMPONENT"):
-            kids = l.get("layers") or []
-            if kind == "INSTANCE":
-                comp = self.doc["components"].get(l.get("componentId"))
-                if comp is None:
-                    raise Unsupported("instance")
-                kids = self.overridden(comp.get("layers") or [], l.get("overrides") or [])
-            if opacity < 1 or any(ch.get("mask") for ch in kids) or (kind in ("FRAME", "COMPONENT") and l.get("clipContent")):
-                return self.svg_layer(l, parent, name)
-            if kind in ("FRAME", "COMPONENT") and (fills_of(l) or borders_of(l)):
-                self.box(dict(l, _t="RECT"), m, name)
-            for ch in kids:
-                self.layer(ch, m)
-            return
-        if l.get("mask") or l.get("shadows") and kind != "TEXT" or l.get("blur") or l.get("blendMode"):
+        if kind in GROUP_KINDS:
+            return self.group_layer(l, m, name, opacity, as_group)
+        if l.get("mask") or l.get("shadows") and kind != "TEXT" or l.get("blendMode"):
             return self.svg_layer(l, parent, name)
         if kind == "TEXT":
             return self.text(l, m, name, opacity)
+        if picture_fill(l) is not None and kind in PATH_KINDS + ("SHAPE",):
+            return self.picture_layer(l, m, name, opacity)
         try:
             fill, border = self.fill(l), self.border(l)
         except Unsupported:
             return self.svg_layer(l, parent, name)
         if fill is None and border is None:
             return
+        self.shape(l, m, name, fill, border, opacity, parent)
+
+    def shape(self, l, m, name, fill, border, opacity=1.0, parent=None):
+        """A path-like layer as a 內建素材 shape: a 矩形 (box) or a 路徑."""
+        kind = l.get("_t")
         if kind == "RECT" and not (l.get("edited") and l.get("points")):
             radii = {float(p[3]) for p in l.get("points") or [] if isinstance(p, list) and len(p) >= 4}
             if len(radii) > 1:                              # (corners of different radii: a path)
@@ -416,8 +524,166 @@ class Builder:
             try:
                 return self.path_layer(l, m, fill, border, name)
             except Unsupported:
+                if parent is None:
+                    raise
                 return self.svg_layer(l, parent, name)
         raise Unsupported(kind)
+
+    def group_layer(self, l, m, name, opacity, as_group):
+        """A GROUP / INSTANCE / FRAME / COMPONENT: its layers laid out where it is, or - when it has to be one (a mask in it, a
+        frame cutting what is in it, an opacity, as_group) - a group clip: a Lunacy mask is the group's 遮罩 (the mask layer at
+        the bottom cuts the layers after it; drawn too when it has a fill)."""
+        kind = l.get("_t")
+        kids = [ch for ch in l.get("layers") or [] if ch.get("visible") is not False and not ch.get("hidden")]
+        if kind == "INSTANCE":
+            comp = self.doc["components"].get(l.get("componentId"))
+            if comp is None:
+                raise Unsupported("instance")
+            kids = self.overridden(comp.get("layers") or [], l.get("overrides") or [])
+        frame = kind in ("FRAME", "COMPONENT")
+        cut = frame and l.get("clipContent")
+        n = len(self.clips)
+        if cut:                                             # (the frame's own box cuts what is in it, and shows its fill)
+            box = {"_t": "RECT", "size": l.get("size"), "radius": l.get("radius"), "fills": fills_of(l), "borders": borders_of(l)}
+            self.masked(box, kids, m, name)
+        else:
+            if frame and (fills_of(l) or borders_of(l)):
+                self.box(dict(l, _t="RECT"), m, name)
+            i = 0
+            while i < len(kids):
+                if kids[i].get("mask"):
+                    j = next((j for j in range(i + 1, len(kids)) if kids[j].get("breakMask") or kids[j].get("mask")), len(kids))
+                    self.masked(kids[i], kids[i + 1:j], m, layer_name(kids[i]))
+                    i = j
+                else:
+                    self.layer(kids[i], m)
+                    i += 1
+        if as_group or opacity < 1 or cut:                 # (masks alone make groups of their own: what is beside them stays
+            self.grouped(n, name, opacity=opacity, force=as_group or cut)   # here, so a 背景模糊 sees what is under it)
+
+    def masked(self, mask, kids, m, name):
+        """A group clip of kids cut by mask - its 遮罩, which cuts by the mask clip's alpha: so the mask is in the group opaque and
+        not shown (Lunacy cuts by the mask's shape, whatever its fill's alpha), and what it shows itself (a fill, a border) is
+        drawn as a layer of its own right under the group."""
+        plain = {k: v for k, v in mask.items() if k not in ("mask", "blur", "shadows", "opacity", "blendMode", "breakMask")}
+        if any(self._shows(f) for f in fills_of(plain)) or borders_of(plain):     # (with its blur, shadow...: drawn as it is)
+            self.layer({k: v for k, v in mask.items() if k not in ("mask", "breakMask")}, m)
+        n = len(self.clips)
+        self.layer(dict({k: v for k, v in plain.items() if k not in ("fill", "fillId", "border", "borders")},
+                        fills=[{"color": "F"}]), m)
+        if len(self.clips) != n + 1:                         # (the mask must be one clip at the bottom)
+            del self.clips[n:]
+            raise Unsupported("mask")
+        for ch in kids:
+            self.layer(ch, m)
+        g = self.grouped(n, name, force=True)
+        g["matte"] = {"on": True, "show": False, "invert": False, "body": True}
+
+    def _shows(self, f):
+        """Whether fill f draws anything (on, and not see-through)."""
+        if f.get("enabled", True) is False or f.get("visible", True) is False:
+            return False
+        if "pattern" in f or "gradient" in f or "image" in f:
+            return True
+        return self.colour(f)[3] > 0
+
+    def grouped(self, n, name, opacity=1.0, force=False):
+        """The clips made since the n-th (bottom first) as one group clip in their place; nothing when none, and the clip itself
+        when it is one and nothing needs a group (force)."""
+        made = self.clips[n:]
+        if not made:
+            return None
+        if len(made) == 1 and not force:
+            made[0]["transform"]["opacity"] = round(made[0]["transform"].get("opacity", 1.0) * opacity, 6)
+            return made[0]
+        del self.clips[n:]
+        tracks = [{"id": "g" + uuid.uuid4().hex[:8], "kind": "video", "name": c["name"], "clips": [c]} for c in made]
+        g = {"type": "group", "name": name, "tracks": tracks, "matte": dict(project.GROUP_MATTE_DEFAULT)}
+        return self.place(g, self.cw / 2, self.ch / 2, opacity=opacity)
+
+    def blurred(self, l, parent, kind, radius):
+        """Layer l with its blur: a 模糊 effect on what it is made of (canvas px: the radius as the layer is scaled) - the layer's
+        own picture (Lunacy's 圖層模糊; a group, or a layer made of more than one clip, blurred as one group), or what is under it
+        inside its shape (背景模糊: 套用至背景, the layer drawn over it)."""
+        plain = {k: v for k, v in l.items() if k != "blur"}
+        size = radius * abs(decompose(mul(parent, matrix(l)))[1])
+        n = len(self.clips)
+        self.layer(plain, parent, as_group=kind == "layer")
+        made = self.clips[n:]
+        if kind == "layer" and len(made) > 1:
+            made = [self.grouped(n, layer_name(l), force=True)]
+        for c in made:
+            if kind == "background" and not c.get("asset"):
+                self.warnings.append(tr("「{name}」的背景模糊只能放在形狀上，沒有匯入").format(name=layer_name(l)))
+                continue
+            e = fx.new_effect(BLUR, edit.new_effect_id())
+            e["params"].update(radius=round(size, 3), radius_y=round(size, 3), extend=True)
+            c.setdefault("effects", []).append(e)
+            if kind == "background":
+                c["backdrop"] = {"on": True, "hide": False}
+
+    def picture(self, name):
+        """The file of picture `name` of the .free (its images/ folder), copied to the project's Media/Lunacy folder once."""
+        if not self.media_dir:
+            raise Unsupported("picture")
+        d = os.path.join(self.media_dir, SVG_FOLDER)
+        out = os.path.join(d, os.path.basename(name)).replace("\\", "/")
+        if not os.path.isfile(out):
+            try:
+                with zipfile.ZipFile(self.doc["path"]) as z:
+                    data = z.read("images/" + name)
+            except (KeyError, OSError, zipfile.BadZipFile):
+                raise Unsupported("picture")
+            os.makedirs(d, exist_ok=True)
+            with open(out, "wb") as fh:
+                fh.write(data)
+        return out
+
+    def picture_layer(self, l, m, name, opacity):
+        """A layer filled with a picture: the picture as an image clip - covering the layer (pattern 1, Lunacy's default),
+        fitted into it (3), stretched over it (2) - cut to the layer's outline with a 路徑 mask; a plain fill or border over the
+        picture, a shape on top."""
+        from PySide6.QtGui import QImageReader
+        f = picture_fill(l)
+        path = self.picture(f["image"])
+        size = QImageReader(path).size()
+        iw, ih = size.width(), size.height()
+        if iw <= 0 or ih <= 0:
+            raise Unsupported("picture")
+        w, h = (float(v) for v in l.get("size") or (0, 0))
+        rot, sx, sy = decompose(m)
+        bw, bh = max(w * abs(sx), 1e-6), max(h * abs(sy), 1e-6)            # the layer's box, canvas px
+        mode = int(f.get("mode", 1))
+        if mode == 2:
+            kx, ky = bw / iw, bh / ih
+        else:
+            kx = ky = (min if mode == 3 else max)(bw / iw, bh / ih)
+        fit = min(self.cw / iw, self.ch / ih)                              # (an image clip fits the canvas at scale 1)
+        c = {"type": "image", "name": name, "media": {"path": path, "width": iw, "height": ih}}
+        cx, cy = apply(m, w / 2, h / 2)
+        self.place(c, cx, cy, rot, flip_v=sy < 0, opacity=opacity * float(f.get("opacity", 1.0)))
+        c["transform"]["scale"] = round(kx / fit, 6)
+        if abs(kx - ky) > 1e-9:
+            c["transform"]["scale_y"] = round(ky / fit, 6)
+        fw, fh = iw * kx / abs(sx), ih * ky / abs(sy)                      # the picture's frame in the layer's px
+        ox, oy = w / 2 - fw / 2, h / 2 - fh / 2
+        outline = subpaths(l) if l.get("_t") != "SHAPE" else qpath_subpaths(self.shape_qpath(l, IDENTITY))
+        if l.get("_t") == "RECT" and not (l.get("edited") and l.get("points")):
+            r = float(l.get("radius") or next((p[3] for p in l.get("points") or [] if isinstance(p, list) and len(p) >= 4), 0))
+            if r > 0:
+                outline = [{"nodes": _rounded(outline[0]["nodes"], [r] * 4, True), "closed": True}]
+        plain_rect = len(outline) == 1 and len(outline[0]["nodes"]) == 4 and not any(v for nd in outline[0]["nodes"] for v in nd[2:6])
+        if not (plain_rect and fw <= w + 1e-6 and fh <= h + 1e-6):
+            mk = edit._new_mask({}, masks.PATH, fw / max(fh, 1e-9))
+            mk["paths"] = [{"nodes": [[(nd[0] - ox) / fw, (nd[1] - oy) / fh, nd[2] / fw, nd[3] / fh, nd[4] / fw, nd[5] / fh]
+                                      for nd in sub["nodes"]], "closed": sub["closed"]} for sub in outline]
+            c["mask"] = mk
+        try:
+            top, border = self.fill(dict(l, fills=[x for x in fills_of(l) if x is not f["fill"]])), self.border(l)
+        except Unsupported:
+            top, border = None, None
+        if top is not None or border is not None:
+            self.shape(dict(l, fills=[x for x in fills_of(l) if x is not f["fill"]]), m, name, top, border)
 
     def box(self, l, m, name, fill=None, border=None, opacity=1.0):
         if fill is None and border is None:
@@ -455,14 +721,73 @@ class Builder:
 
     # text
     def text(self, l, m, name, opacity):
+        spec, (cx, cy), rot, sy, alpha = self.text_spec(l, m)
+        c = {"type": "text", "name": spec["content"][:20] or name, "text": spec}
+        self.place(c, cx, cy, rot, flip_v=sy < 0, opacity=opacity * alpha)
+
+    def text_qpath(self, l, m):
+        """The outline of TEXT layer l under matrix m, as KiaseCut draws the text (vector.text_layers) - for a boolean shape."""
+        from PySide6.QtGui import QPainterPath, QTransform
+        from .. import vector
+        spec, (cx, cy), rot, sy, _alpha = self.text_spec(l, m)
+        out = QPainterPath()
+        for lay in vector.text_layers(spec, self.ch):
+            out.addPath(lay.path)
+        return QTransform().translate(cx, cy).rotate(rot).scale(1.0, -1.0 if sy < 0 else 1.0).map(out)
+
+    def shape_qpath(self, l, m):
+        """The outline of SHAPE l under matrix m as Lunacy combines it: each layer in it onto those before it by its boolOp (0
+        union, 1 subtract, 2 intersect, 3 difference)."""
+        from PySide6.QtGui import QPainterPath
+        acc = None
+        for ch in l.get("layers") or []:
+            if ch.get("visible") is False or ch.get("hidden"):
+                continue
+            mm = mul(m, matrix(ch))
+            kind = ch.get("_t")
+            if kind == "SHAPE":
+                q = self.shape_qpath(ch, mm)
+            elif kind == "TEXT":
+                q = self.text_qpath(ch, mm)
+            else:
+                q = QPainterPath()
+                lin = lambda dx, dy: (mm[0] * dx + mm[1] * dy, mm[3] * dx + mm[4] * dy)
+                for sub in subpaths(ch):
+                    pts = [(apply(mm, n[0], n[1]), lin(n[2], n[3]), lin(n[4], n[5])) for n in sub["nodes"]]
+                    q.moveTo(*pts[0][0])
+                    pairs = list(zip(pts, pts[1:])) + ([(pts[-1], pts[0])] if sub["closed"] else [])
+                    for (a, _ai, ao), (b, bi, _bo) in pairs:
+                        q.cubicTo(a[0] + ao[0], a[1] + ao[1], b[0] + bi[0], b[1] + bi[1], *b)
+                    if sub["closed"]:
+                        q.closeSubpath()
+            if acc is None:
+                acc = q
+                continue
+            op = int(ch.get("boolOp", 0) or 0)
+            acc = (acc.subtracted(q) if op == 1 else acc.intersected(q) if op == 2
+                   else acc.united(q).subtracted(acc.intersected(q)) if op == 3 else acc.united(q))
+        return acc if acc is not None else QPainterPath()
+
+    def text_colour(self, st, l):
+        """The colour of a text's style st (a colour of its own, a fill or a fill written short), else layer l's fill; black."""
+        if "color" in st or "colorId" in st:
+            return self.colour(st)
+        return self.colour((fills_of(st) or fills_of(l) or [{"color": "0"}])[-1])
+
+    def text_spec(self, l, m):
+        """(text spec, its middle in canvas px, rotation, y scale (< 0: flipped), colour alpha) of TEXT layer l under matrix m."""
         st = dict(l.get("textStyle") or {})
         inl = l.get("inlines") or []
         if inl:
             st.update({k: v for k, v in inl[0].items() if k != "range"})
         font = st.get("font") or l.get("font")
-        px = float(st.get("size") or l.get("fontSize") or DEFAULT_FONT_PX)
-        col = self.colour(st if ("color" in st or "colorId" in st) else {"color": l.get("fill", "0"), "colorId": l.get("fillId")})
+        px = float(st.get("size") or st.get("fontSize") or l.get("fontSize") or DEFAULT_FONT_PX)
+        col = self.text_colour(st, l)
         rot, sx, sy = decompose(m)
+        align = ALIGNS.get(st.get("align", l.get("align", 0)), "left")
+        # Lunacy fits a box to its words exactly (or wraps them in it): a little wider, as fonts measure a little differently
+        # here - much wider for one that grows with its text ("behavior" 0) - so none wraps where it did not; kept on its side
+        wider = 1.0 if align == "justify" else 1.5 if not l.get("behavior") else 1.03
         em = px * abs(sx)                                  # canvas px
         unit = textlayout.PX_PER_FONT_UNIT * self.ch / 1080
         w, h = l.get("size") or (0, 0)
@@ -473,10 +798,10 @@ class Builder:
                 "italic_deg": 0,
                 "align": ALIGNS.get(st.get("align", l.get("align", 0)), "left"),
                 "valign": VALIGNS.get(st.get("valign", l.get("valign", 0)), "top"),
-                "box_w": round(w * abs(sx) * to1080, 2), "box_h": round(h * abs(sy) * to1080, 2)}
+                "box_w": round(w * wider * abs(sx) * to1080, 2), "box_h": round(h * abs(sy) * to1080, 2)}
         if len(inl) > 1:
-            spec["styles"] = [{"range": s.get("range"), "size": float(s.get("size", px)) * abs(sx) / unit,
-                               "color": self.colour(s)[:3] if ("color" in s or "colorId" in s) else col[:3],
+            spec["styles"] = [{"range": _range(s.get("range")), "size": float(s.get("size") or s.get("fontSize") or px) * abs(sx) / unit,
+                               "color": self.text_colour(s, {"fills": [{"color": assets.hex_of(col)}]})[:3],
                                "font_path": font_path(s.get("font") or font)} for s in inl]
         sh = next((s for s in l.get("shadows") or [] if float(s.get("opacity", 1)) > 0 and s.get("enabled", True)), None)
         if sh:
@@ -484,9 +809,8 @@ class Builder:
             c[3] *= float(sh.get("opacity", 1))
             spec.update(shadow_on=True, shadow_color=c, shadow_x=float(sh.get("x", 0)) * abs(sx) * to1080,
                         shadow_y=float(sh.get("y", 0)) * abs(sx) * to1080, shadow_blur=float(sh.get("radius", 0)) * abs(sx) * to1080)
-        cx, cy = apply(m, w / 2, h / 2)
-        c = {"type": "text", "name": spec["content"][:20] or name, "text": spec}
-        self.place(c, cx, cy, rot, flip_v=sy < 0, opacity=opacity * col[3])
+        x = {"left": w * wider / 2, "right": w - w * wider / 2}.get(align, w / 2)
+        return spec, apply(m, x, h / 2), rot, sy, col[3]
 
     # SVG
     def svg_layer(self, l, parent, name):
@@ -496,7 +820,7 @@ class Builder:
         body = SvgWriter(self).layer(l, parent)
         if not body:
             return
-        text = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.cw}" height="{self.ch}" '
+        text = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{self.cw}" height="{self.ch}" '
                 f'viewBox="0 0 {self.cw} {self.ch}">{body}</svg>')
         d = os.path.join(self.media_dir, SVG_FOLDER)
         os.makedirs(d, exist_ok=True)
@@ -548,7 +872,7 @@ class SvgWriter:
             else:
                 raise Unsupported("gradient")
             return f'fill="url(#{gid})"'
-        if "image" in f:
+        if "image" in f or "pattern" in f:
             raise Unsupported("image fill")
         c = self.b.colour(f)
         return f'fill="{_hex(c)}" fill-opacity="{c[3]:.4f}"'
@@ -564,12 +888,18 @@ class SvgWriter:
         """The SVG path of a path-like layer in its own px."""
         kind = l.get("_t")
         if kind == "SHAPE":
+            if needs_boolean(l):
+                return " ".join(_svg_d(sub) for sub in qpath_subpaths(self.b.shape_qpath(l, IDENTITY)))
             return _joined(self, l)
         return " ".join(_svg_d(sub) for sub in subpaths(l))
 
     def element(self, l, defs):
         if l.get("visible") is False or l.get("hidden"):
             return ""
+        if lone_text(l) is not None:
+            return self.element(lone_text(l), defs)
+        if l.get("blur") and blur_of(l):                   # (Qt's SVG has no filters: drawn sharp)
+            self.b.warnings.append(tr("「{name}」畫成 SVG 時沒有模糊").format(name=layer_name(l)))
         kind = l.get("_t")
         m = matrix(l)
         tf = f'transform="matrix({m[0]} {m[3]} {m[1]} {m[4]} {m[2]} {m[5]})"'
@@ -604,16 +934,36 @@ class SvgWriter:
             return f'<g {tf}{op}>{"".join(inner)}</g>'
         if kind == "TEXT":
             return self.text(l, tf, op)
+        if picture_fill(l) is not None and kind in PATH_KINDS + ("SHAPE",):
+            return self.picture(l, tf, op, defs)
         if kind == "SHAPE":
-            return f'<path {tf}{op} fill-rule="evenodd" d="{_joined(self, l)}" {self.paint(l, defs)}{self.stroke(l)}/>'
+            return f'<path {tf}{op} fill-rule="evenodd" d="{self.d(l)}" {self.paint(l, defs)}{self.stroke(l)}/>'
         return f'<path {tf}{op} d="{self.d(l)}" {self.paint(l, defs)}{self.stroke(l)}/>'
+
+    def picture(self, l, tf, op, defs):
+        """A layer filled with a picture: the picture (covering, fitted or stretched) cut to the layer's outline."""
+        from PySide6.QtGui import QImageReader
+        f = picture_fill(l)
+        path = self.b.picture(f["image"])
+        size = QImageReader(path).size()
+        iw, ih = max(size.width(), 1), max(size.height(), 1)
+        w, h = (float(v) for v in l.get("size") or (0, 0))
+        mode = f["mode"]
+        kx, ky = (w / iw, h / ih) if mode == 2 else ((min if mode == 3 else max)(w / iw, h / ih),) * 2
+        cid = self._id()
+        rule = ' clip-rule="evenodd"' if l.get("_t") == "SHAPE" else ""
+        defs.append(f'<clipPath id="{cid}"><path{rule} d="{self.d(l)}"/></clipPath>')
+        x, y = w / 2 - iw * kx / 2, h / 2 - ih * ky / 2
+        return (f'<g {tf}{op} clip-path="url(#{cid})"><image x="{x:.3f}" y="{y:.3f}" width="{iw * kx:.3f}" height="{ih * ky:.3f}" '
+                f'preserveAspectRatio="none" opacity="{f["opacity"]}" href="{_esc(_file_url(path))}" xlink:href="{_esc(_file_url(path))}"/>'
+                f'<path d="{self.d(l)}" fill="none"{self.stroke(l)}/></g>')
 
     def text(self, l, tf, op):
         st = dict(l.get("textStyle") or {})
         for s in (l.get("inlines") or [])[:1]:
             st.update({k: v for k, v in s.items() if k != "range"})
-        px = float(st.get("size") or l.get("fontSize") or DEFAULT_FONT_PX)
-        c = self.b.colour(st if ("color" in st or "colorId" in st) else {"color": l.get("fill", "0")})
+        px = float(st.get("size") or st.get("fontSize") or l.get("fontSize") or DEFAULT_FONT_PX)
+        c = self.b.text_colour(st, l)
         w, _h = l.get("size") or (0, 0)
         anchor, x = {"right": ("end", w), "center": ("middle", w / 2)}.get(ALIGNS.get(st.get("align", 0)), ("start", 0))
         lh = float(st.get("lineHeight") or px * 1.2)
@@ -673,6 +1023,18 @@ def _svg_d(sub):
     return "".join(out) + ("Z" if sub["closed"] else "")
 
 
+def _range(r):
+    """A Lunacy text style's range [first, last] (the last letter in it) as KiaseCut's [start, end) (the end after it)."""
+    if isinstance(r, list) and len(r) == 2:
+        return [int(r[0]), int(r[1]) + 1]
+    return r
+
+
+def _file_url(path):
+    from PySide6.QtCore import QUrl
+    return QUrl.fromLocalFile(os.path.abspath(path)).toString()
+
+
 def _hex(c):
     return "#" + "".join(f"{round(v * 255):02x}" for v in c[:3])
 
@@ -706,6 +1068,9 @@ def add_component(root, doc, frame, media_dir=None, k=None):
     edit.flatten_static(comp, float(root.get("fps") or 30.0))
     kid = project.new_compound_id(root)
     comps[kid] = comp
+    if any(project.is_group(c) for t in tracks for c in t["clips"]):
+        project.adopt_groups(root, comp["tracks"])       # (the groups' contents: compounds of their own)
+        project.link(root)
     return kid, b.warnings
 
 

@@ -431,6 +431,7 @@ You can process the left and right channels apart and merge them again, add seve
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Node</th><th>The value it gives</th></tr>
 <tr><td>Level → value</td><td>Takes a sound wire and gives the loudness (0～1) inside a box on its spectrum</td></tr>
+<tr><td>Envelope follower</td><td>Takes a sound wire and gives how loud the whole sound is now (0～1): "Detect" is peak or RMS, "Level for 0" and "Level for 1" are its range, "Attack" and "Release" the time the number takes to rise and fall. It looks at no spectrum, so it reacts faster and costs less than Level → value. Like Level → value it only works inside this node graph; for pictures use a global parameter's ♪</td></tr>
 <tr><td>Value</td><td>A number (can be keyframed or bound to a global parameter)</td></tr>
 <tr><td>Global parameter</td><td>Pick a global parameter and read its current value (for a vector, one of its components). Parameters that follow sound with ♪ can be read too. The choice is not remembered when saved as a sound effect preset</td></tr>
 <tr><td>Math</td><td>The same 41 operations as the picture nodes' Math</td></tr>

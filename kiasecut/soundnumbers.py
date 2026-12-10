@@ -24,24 +24,29 @@ option).
               a global parameter's LFO have it), read at the chain's time (as 場景時間's seconds) or at
               the seconds wired into its 時間; worked out once a block, so faster than about 20 Hz it steps
     level     電平 → 數值: how loud a box of the spectrum of the sound wired into it is, 0 - 1, as it
-              plays (soundmeter.Follower; the one number node that takes sound)
+              plays (soundmeter.Follower)
+    envelope  包絡跟隨: how loud the sound wired into it is (its peak or RMS, the whole spectrum), followed with an
+              attack and a release, 0 - 1 between two levels, as it plays (soundmeter.Envelope). With 電平 → 數值,
+              the number nodes that take sound: only for this graph's own parameters
 """
 import math
 
 from . import curves, soundfx
 
 TYPES = ("level", "value", "integer", "boolean", "menu", "global", "scenetime", "math", "maprange", "clamp",
-         "floatcurve", "valmix", "switch", "indexswitch", "menuswitch", "lfo", "params")
+         "floatcurve", "valmix", "switch", "indexswitch", "menuswitch", "lfo", "envelope", "params")
 TITLES = {"level": "電平 → 數值", "value": "數值", "integer": "整數", "boolean": "布林", "menu": "選單",
           "global": "全局參數", "scenetime": "場景時間", "math": "數學", "maprange": "映射範圍", "clamp": "限制",
           "floatcurve": "浮點曲線", "valmix": "混合（數值）", "switch": "切換", "indexswitch": "索引切換",
-          "menuswitch": "選單切換", "lfo": "LFO", "params": "參數輸入"}
+          "menuswitch": "選單切換", "lfo": "LFO", "envelope": "包絡跟隨", "params": "參數輸入"}
+HEARING = ("level", "envelope")                         # (the ones a sound is wired into)
 CONSTANTS = ("value", "integer", "boolean", "menu", "params")     # (nothing can be wired into one)
 OUTPUTS = {"scenetime": ("秒", "進度")}                 # (the others: one, "數值")
 OPTIONS_MAX = 8                                         # of a 索引切換 or 選單切換
 LEVEL_BOX = ("lo_hz", "hi_hz", "floor_db", "top_db")
 KEYWORDS = {"params": "group input exposed parameters 參數輸入 效果參數 傳參數 外部參數",
             "level": "peak to value envelope follower 峰值 音量 頻譜 跟隨 側鏈",
+            "envelope": "envelope follower peak rms 包絡 跟隨 音量 響度 側鏈 ducking",
             "lfo": "lfo oscillator wave sine wobble 振盪 波形 正弦 擺動 調變",
             "value": "float number constant 浮點 數字 常數", "global": "rack parameter 全局 參數架",
             "math": "add subtract multiply divide math 加 減 乘 除 運算 計算 數學",
@@ -98,6 +103,11 @@ SPECS = {
     "scenetime": [],
     # (unwired, the chain's own time: "clock" - the number it holds is not used)
     "lfo": [free("time", "時間", 0.0, fixed=True, clock=True)],
+    "envelope": [soundfx.C("mode", "偵測", ["峰值", "RMS"], 0),
+                 soundfx.P("floor_db", "0 的音量", -90.0, 5.0, -48.0, "dB"),
+                 soundfx.P("top_db", "1 的音量", -89.0, 6.0, -6.0, "dB"),
+                 soundfx.P("attack", "啟音", 0.0, 2000.0, 5.0, "ms", squared=True),
+                 soundfx.P("release", "釋音", 0.0, 5000.0, 150.0, "ms", squared=True)],
     "params": [],                                       # (its own: the ones the graph gives the effect, see exposed())
     "floatcurve": [free("value", "數值", 0.0), soundfx.P("fac", "係數", 0.0, 1.0, 1.0)],
     "valmix": [soundfx.P("fac", "係數", -5.0, 5.0, 0.5), soundfx.switch("clamp_fac", "限制係數", 1),
@@ -337,7 +347,7 @@ class Numbers:
         kind, muted = node["type"], node.get("mute")
         if muted and kind not in THROUGH:
             return None
-        if kind == "level":
+        if kind in HEARING:
             return None if self.heard is None else self.heard(nid)
         if kind == "lfo":
             from . import lfo

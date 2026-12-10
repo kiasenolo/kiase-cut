@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from kiasecut import dsp, lfo, soundedit, soundfx, soundnodes, soundnumbers
+from kiasecut import dsp, lfo, soundedit, soundfx, soundmeter, soundnodes, soundnumbers
 from tests.test_soundedit import make
 from tests.test_soundgraph import REF, Base, rms
 
@@ -205,6 +205,71 @@ class LfoSoundTests(GraphSound):
         self.assertAlmostEqual(rms(y, 0.05, 0.2), REF, delta=0.01)             # (0 - 0.25 s: high, 0 dB)
         self.assertLess(rms(y, 0.3, 0.45), 1e-3)                                # (0.25 - 0.5 s: low, -60 dB)
         self.assertAlmostEqual(rms(y, 0.55, 0.7), REF, delta=0.01)
+
+
+
+class EnvelopeTests(unittest.TestCase):
+    def blocks(self, x, follower, rms=False, floor=-48.0, top=-6.0, attack=0.0, release=0.0):
+        hop = soundmeter.HOP
+        return [follower.feed(x[i:i + hop], rms, floor, top, attack, release) for i in range(0, len(x), hop)]
+
+    def tone(self, amp, seconds=0.5):
+        x = (amp * np.sin(2 * np.pi * 200 * np.arange(int(48000 * seconds)) / 48000)).astype(np.float32)
+        return np.stack([x, x], axis=1)
+
+    def test_peak_and_rms_between_its_two_levels(self):
+        self.assertAlmostEqual(self.blocks(self.tone(0.5), soundmeter.Envelope())[-1], 1.0, places=2)    # -6 dB peak
+        got = self.blocks(self.tone(0.5), soundmeter.Envelope(), rms=True)[-1]                         # -9 dB RMS
+        self.assertAlmostEqual(got, (-9.03 + 48) / 42, delta=0.01)
+        self.assertAlmostEqual(self.blocks(self.tone(0.0), soundmeter.Envelope())[-1], 0.0)
+        self.assertAlmostEqual(self.blocks(self.tone(0.0001), soundmeter.Envelope())[-1], 0.0)          # (under 0's level)
+
+    def test_attack_and_release(self):
+        env = soundmeter.Envelope()
+        up = self.blocks(self.tone(0.5, 0.3), env, floor=-90.0, top=0.0, attack=0.1, release=0.1)
+        down = self.blocks(self.tone(0.0, 0.3), env, floor=-90.0, top=0.0, attack=0.1, release=0.1)
+        level_at = lambda n: 10 ** ((n * 90.0 - 90.0) / 20)
+        self.assertAlmostEqual(level_at(up[int(0.1 * 48000 / soundmeter.HOP) - 1]) / 0.5, 1 - np.exp(-1), delta=0.05)
+        self.assertLess(down[-1], up[-1])
+        self.assertAlmostEqual(level_at(down[int(0.1 * 48000 / soundmeter.HOP) - 1]) / 0.5, np.exp(-1), delta=0.05)
+
+    def test_odd_sound(self):
+        bad = np.full((512, 2), np.nan, np.float32)
+        self.assertEqual(self.blocks(bad, soundmeter.Envelope()), [0.0])
+
+    def test_a_sound_goes_in_a_number_out(self):
+        node = soundnodes.new_node("envelope")
+        self.assertEqual(soundnodes.inputs(node), [("輸入", "stereo")])
+        self.assertEqual(soundnodes.outputs(node), [("數值", "num")])
+        g = soundnodes.new_graph()
+        n = soundnodes.add(g, node)
+        a = soundnodes.add(g, soundnodes.new_node("gain"))
+        soundnodes.connect(g, "in", 0, a, 0)
+        soundnodes.connect(g, a, 0, n, 0)
+        self.assertFalse(soundnodes.can_link(g, n, 0, a, soundnodes.PARAM + "gain"))     # (a loop)
+        self.assertIsNone(soundnodes.numbers(g, 0).of(n))                                   # (not playing)
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class EnvelopeSoundTests(GraphSound):
+    def test_ducks_a_sound_by_another(self):
+        """The other track's loudness, followed, turns this one down: a side-chain built of nodes."""
+        def build(g):
+            e = self.add(g, "ext")
+            g["nodes"][e]["channel"] = "t2"
+            env = self.add(g, "envelope", attack=1.0, release=50.0)
+            m = self.add(g, "math", op=2.0, b=-60.0)                     # (相乘)
+            a = self.add(g, "gain")
+            soundnodes.connect(g, e, 0, env, 0)
+            soundnodes.connect(g, env, 0, m, soundnodes.PARAM + "a")
+            soundnodes.connect(g, m, 0, a, soundnodes.PARAM + "gain")
+            soundnodes.connect(g, "in", 0, a, 0)
+            soundnodes.connect(g, a, 0, "out", 0)
+        v = self.view([{"clips": [self.clip("a", self.low, sound_effects=[self.graph(build)])]},
+                       {"clips": [self.clip("b", self.high, 0.5, 0.5)], "pan": 1.0}])
+        y = self.sound(v)[:, 0]
+        self.assertAlmostEqual(rms(y, 0.2, 0.45), REF, delta=0.005)          # the other one silent: as it is
+        self.assertLess(rms(y, 0.6, 0.95), REF * 0.05)                        # it plays: turned down
 
 
 if __name__ == "__main__":

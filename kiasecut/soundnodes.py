@@ -22,6 +22,7 @@ A node is {"type", "x", "y", optional "w", "mute"} and by type:
     clamp, ...
     level           電平 → 數值: a sound comes in, how loud a box of its spectrum is goes out as a
                     number
+    envelope        包絡跟隨: a sound comes in, how loud it is (peak or RMS, followed) goes out as a number
 An input takes one link. Sound sockets carry stereo; a side from split is the same in both.
 
 Numbers have wires of their own: from a number node's output into a parameter of a node, the
@@ -65,7 +66,7 @@ def inputs(node):
     if t == "fx":
         spec = soundfx.EFFECTS.get(node.get("effect")) or {}
         return [("輸入", "stereo")] + ([("側鏈", "stereo")] if spec.get("side") else [])
-    if t in ("level", "crossover"):
+    if t in soundnumbers.HEARING or t == "crossover":
         return [("輸入", "stereo")]
     if t == "merge":
         return [("L", "l"), ("R", "r")]
@@ -247,7 +248,7 @@ def remove(graph, ids, keep_links=False):
             continue
         feed = link_into(graph, nid, PARAM + soundnumbers.THROUGH[node["type"]]
                          if node["type"] in soundnumbers.THROUGH else 0)
-        if node["type"] == "level":             # (sound in, a number out: nothing to join)
+        if node["type"] in soundnumbers.HEARING:     # (sound in, a number out: nothing to join)
             feed = None
         onward = [l for l in graph["links"] if l[0] == nid]
         graph["links"] = [l for l in graph["links"] if nid not in (l[0], l[2])]
@@ -335,7 +336,7 @@ class GraphFx:
             # (a number measured from late sound makes what it is wired into wait for it, as a sound path would)
             numbers_from = [src for (dst, _name), (src, _out) in self.wires.items() if dst == nid]
             lat = max([self.after.get(s, 0) for s in sources + numbers_from], default=0)
-            if node["type"] == "level":
+            if node["type"] in soundnumbers.HEARING:
                 held_ms = soundnumbers.own_values(node, 0.0)
                 self.settle = max(self.settle, 5 * max(held_ms["attack"], held_ms["release"]) / 1000)
             own = 0.0
@@ -357,13 +358,16 @@ class GraphFx:
         key = self.key + (nid, "level")
         follower = engine.state.get(key)
         if follower is None:
-            follower = engine.state[key] = soundmeter.Follower()
+            follower = engine.state[key] = soundmeter.Envelope() if node["type"] == "envelope" else soundmeter.Follower()
         mixed = (pos - late) * 1_000_000 / engine.rate
         v = soundnumbers.own_values(node, t_of(mixed), engine.names(mixed) if node.get("expr") else None)
         v.update(given or {})
         mono = x.mean(axis=1)
-        number = follower.feed(mono, v["lo_hz"], v["hi_hz"], v["floor_db"], v["top_db"], v["attack"] / 1000,
-                               v["release"] / 1000)
+        if node["type"] == "envelope":
+            number = follower.feed(x, v["mode"] > 0.5, v["floor_db"], v["top_db"], v["attack"] / 1000, v["release"] / 1000)
+        else:
+            number = follower.feed(mono, v["lo_hz"], v["hi_hz"], v["floor_db"], v["top_db"], v["attack"] / 1000,
+                                   v["release"] / 1000)
         name = self.id + "/" + nid              # (for the node's number and the spectrum drawn in it)
         engine._remember(engine.meters, name, pos - late, np.array([number], np.float32))
         if name in engine.watched:
@@ -415,7 +419,7 @@ class GraphFx:
 
         for nid in self.order:
             node, kind = self.nodes[nid], self.nodes[nid]["type"]
-            if kind in soundnumbers.TYPES and kind != "level":
+            if kind in soundnumbers.TYPES and kind not in soundnumbers.HEARING:
                 continue                    # (worked out as they are read)
             ins = []
             for i in range(len(inputs(node))):
@@ -426,7 +430,7 @@ class GraphFx:
                     ins.append(engine._delayed(self.key + (nid, i), made[feed[0]][feed[1]],
                                                self.before[nid] - self.after[feed[0]]))
             first = ins[0] if ins and ins[0] is not None else quiet
-            if kind == "level":
+            if kind in soundnumbers.HEARING:
                 if not node.get("mute"):
                     self._listen(engine, nid, node, first, pos, latency + self.before[nid], t_of,
                                  wired(nid, latency + self.before[nid]))

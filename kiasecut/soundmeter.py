@@ -182,6 +182,34 @@ class Follower:
         return a if back == i else a + (self.past[-2 - i] - a) * (back - i)
 
 
+class Envelope(Follower):
+    """A graph's 包絡跟隨 node: how loud the sound is now, as it plays - the peak or the RMS of each block of HOP
+    samples (both channels), followed by an envelope that rises over `attack` and falls over `release` seconds,
+    then placed between floor_db (0) and top_db (1). It hears no spectrum: the whole sound, at once."""
+
+    def __init__(self):
+        self.level = 0.0
+        self.number = 0.0
+        self.past = []
+
+    def feed(self, x, rms, floor_db, top_db, attack, release):
+        x = np.asarray(x, np.float32)
+        if not len(x):
+            got = 0.0
+        elif rms:
+            got = float(np.sqrt(np.mean(np.square(x, dtype=np.float64))))
+        else:
+            got = float(np.abs(x).max())
+        if not math.isfinite(got):
+            got = 0.0
+        self.level += (got - self.level) * _toward(attack if got > self.level else release)
+        db = 20 * math.log10(max(self.level, 10 ** (SILENT_DB / 20)))
+        self.number = min(1.0, max(0.0, (db - floor_db) / max(MIN_SPAN_DB, top_db - floor_db)))
+        self.past.append(self.number)
+        del self.past[:-self.KEPT]
+        return self.number
+
+
 def at(curve, t_us):
     """The number at time t_us of a curve of shape() (between two steps: between their numbers)."""
     x = max(0.0, t_us) * RATE / US / HOP

@@ -735,7 +735,7 @@ class GraphView(QGraphicsView):
             if item.kind != "frame" and soundnodes.inputs(item.node) and soundnodes.outputs(item.node) \
                     and not any(nid in (l[0], l[2]) for l in graph["links"]):
                 d["over"] = self.link_hit(item.pos() + QPointF(item.w / 2, min(item.h / 2, 30)), 24.0, skip=(nid,))
-                if d["over"] and (soundnodes.is_param(d["over"][3]) or item.kind == "level"):  # (nothing goes into a number's wire)
+                if d["over"] and (soundnodes.is_param(d["over"][3]) or item.kind in soundnumbers.HEARING):  # (nothing goes into a number's wire)
                     d["over"] = None
                 if d["over"]:
                     self.links[d["over"]].light(LINK_W)
@@ -1220,7 +1220,7 @@ class SoundNodeEditor(QWidget):
             graph = self.graph()
         except (edit.EditError, KeyError):
             return
-        if graph is not self._graph or not any(n["type"] == "level" for n in graph["nodes"].values()):
+        if graph is not self._graph or not any(n["type"] in soundnumbers.HEARING for n in graph["nodes"].values()):
             return
         self._numbers = None
         for item in self.view.nodes.values():

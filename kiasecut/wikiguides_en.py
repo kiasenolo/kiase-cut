@@ -439,6 +439,7 @@ You can process the left and right channels apart and merge them again, add seve
 <tr><td>Float Curve</td><td>Puts a number through a curve that you edit inside the node (click to add a point, select one and press Delete to remove it). The curve is drawn from 0 to 1, and numbers beyond that follow the slope at each end; with Factor at 0 you get the original number</td></tr>
 <tr><td>Mix (value)</td><td>Takes a value between A and B by the factor; with "Clamp factor" off it can go past both ends</td></tr>
 <tr><td>Scene Time</td><td>Two outputs: seconds, and progress (0～1). In a clip's effects it is the clip's own time; on a track, bus or the Master it is the timeline's time</td></tr>
+<tr><td>LFO</td><td>A number swinging along an LFO's wave, set up as the picture LFO node and a global parameter's LFO are (double-click it, or right-click ▸ Edit LFO…). With nothing wired into "Time" it follows the scene time; wired, the number coming in is the seconds. The node draws two seconds of its wave. It is worked out about every 0.01 s, so faster than 20 Hz it steps</td></tr>
 <tr><td>Integer, Boolean, Menu</td><td>A fixed integer, a switch (0 or 1), the number of an option (option 1 is 0)</td></tr>
 <tr><td>Switch</td><td>Gives True when on and False when off. A number into the switch above 0.5 counts as on</td></tr>
 <tr><td>Index Switch</td><td>Gives one of the numbers by index (from 0); out of range gives 0. "Count" is at most 8</td></tr>

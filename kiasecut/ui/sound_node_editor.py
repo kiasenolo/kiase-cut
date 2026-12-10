@@ -13,14 +13,14 @@ It looks and works as KiaseCut's node editor (and qpwgraph-kc, whose behaviours 
 """
 import math
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QPainter, QPainterPath, QPainterPathStroker, QPen
 from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyWidget, QGraphicsScene, QGraphicsView,
                                QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
 from .. import theme
-from .. import curves, edit, fx, project, rack, soundedit, soundfx, soundnodes, soundnumbers
+from .. import curves, edit, fx, lfo, project, rack, soundedit, soundfx, soundnodes, soundnumbers
 from ..i18n import N_, tr
 from . import sound_follow, touch, viewglide, wheel
 from .wheel import pinch as wheel_pinch
@@ -36,8 +36,52 @@ from .sound_visuals import Dynamics, Response, Spectrum
 from .sounddialog import BoxSpectrum
 
 WIDTH, WIDE, MIN_W = 210.0, 300.0, 150.0
-VISUAL_H = {"eq": 150, "response": 100, "dynamics": 140, "spectrum": 100, "level": 130, "floatcurve": 178}
-OWN_PICTURE = ("level", "floatcurve")           # number nodes with one in them
+
+
+class LfoWave(QWidget):
+    """An LFO node's wave over two seconds (as the picture LFO node and the LFO dialog draw it), the playhead a line
+    on it while its 時間 is the chain's own; a double click opens the LFO dialog."""
+    opened = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.spec, self.now = lfo.make(), None
+
+    def set_wave(self, spec, now):
+        """now: the seconds the playhead is at, or None (its 時間 is wired: no playhead)."""
+        spec = spec or lfo.make()
+        if (spec, now) != (self.spec, self.now):
+            self.spec, self.now = spec, now
+            self.update()
+
+    def mouseDoubleClickEvent(self, _e):
+        self.opened.emit()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.setPen(QPen(QColor("#2a2a2a"), 1))
+        p.setBrush(QColor("#121212"))
+        p.drawRect(box)
+        pts = lfo.points(self.spec, 2.0, 80)
+        vals = [v for _t, v in pts]
+        lo, hi = min(vals), max(vals)
+        if hi - lo < 1e-9:
+            lo, hi = lo - 1.0, hi + 1.0
+        path = QPainterPath()
+        for i, (t, v) in enumerate(pts):
+            at = QPointF(box.left() + box.width() * t / 2.0, box.bottom() - 3 - (box.height() - 6) * (v - lo) / (hi - lo))
+            path.moveTo(at) if i == 0 else path.lineTo(at)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(SOCKET["num"]), 1.5))
+        p.drawPath(path)
+        if self.now is not None:
+            x = box.left() + box.width() * (self.now % 2.0) / 2.0
+            p.setPen(QPen(QColor("#808080"), 1))
+            p.drawLine(QPointF(x, box.top()), QPointF(x, box.bottom()))
+VISUAL_H = {"eq": 150, "response": 100, "dynamics": 140, "spectrum": 100, "level": 130, "floatcurve": 178, "lfo": 56}
+OWN_PICTURE = ("level", "floatcurve", "lfo")    # number nodes with one in them
 SOCKET = {"stereo": "#7438ff", "l": "#e6c84a", "r": "#4ab5e6", "num": "#a1a1a1"}
 HEADS = {"in": "#3f8a5a", "out": "#a8473f", "ext": "#7a55a8", "split": "#b3702f", "merge": "#b3702f", "mix": "#b3702f",
          "crossover": "#b3702f", "ms_split": "#b3702f", "ms_merge": "#b3702f",
@@ -152,9 +196,12 @@ class NodeItem(QGraphicsItem):
             y += ROW
         if visual:
             h = VISUAL_H[visual]
-            cls = BoxSpectrum if visual == "level" else CurveField if visual == "floatcurve" else \
-                Dynamics if visual == "dynamics" else Spectrum if visual == "spectrum" else Response
-            if cls is BoxSpectrum:
+            cls = BoxSpectrum if visual == "level" else CurveField if visual == "floatcurve" else LfoWave if visual == "lfo" \
+                else Dynamics if visual == "dynamics" else Spectrum if visual == "spectrum" else Response
+            if cls is LfoWave:
+                self.visual = LfoWave()
+                self.visual.opened.connect(lambda: self.editor.edit_lfo(self.nid))
+            elif cls is BoxSpectrum:
                 self.visual = BoxSpectrum()
             elif cls is CurveField:
                 self.visual = CurveField(compact=True)
@@ -172,7 +219,7 @@ class NodeItem(QGraphicsItem):
             elif cls is CurveField:
                 self.visual.live.connect(lambda keys: self.editor.live_curve(self.nid, keys))
                 self.visual.finished.connect(lambda keys: self.editor.write_curve(self.nid, keys))
-            elif cls is not Spectrum:
+            elif cls not in (Spectrum, LfoWave):
                 self.visual.live.connect(lambda values: self.editor.live_params(self.nid, values))
                 self.visual.done.connect(lambda values: self.editor.write_params(self.nid, values))
             self.proxy = QGraphicsProxyWidget(self)
@@ -239,6 +286,8 @@ class NodeItem(QGraphicsItem):
                 row.text = self.editor.channel_name(node.get("channel"))
             elif row.name == "band":
                 row.text = str(self.editor.bands.get(self.nid, 1))
+            elif row.spec.get("clock") and not row.wired:     # (an LFO's 時間, unwired: the chain's own)
+                row.value, row.mark, row.text = 0.0, "", tr("場景時間")
             else:
                 held = (node.get("params") or {}).get(row.name, row.spec["default"])
                 row.value = row.own = curves.value(held, t)
@@ -259,6 +308,9 @@ class NodeItem(QGraphicsItem):
                 self.visual.set_values(dict(soundnumbers.own_values(node, t, names), **given))
             elif self.kind == "floatcurve":
                 self.visual.set_value(node.get("curve"))
+            elif self.kind == "lfo":
+                clocked = not any(r.wired for r in self.rows if r.spec and r.spec.get("clock"))
+                self.visual.set_wave(node.get("lfo"), t / US if clocked else None)
         elif self.visual is not None and not isinstance(self.visual, Spectrum):
             self.visual.set_values(dict(soundfx.values(node, t, names), **given))
         if self._shown() != before:                 # (asked many times a second while playing: unchanged, not painted again)
@@ -577,7 +629,7 @@ class GraphView(QGraphicsView):
             self.editor.channel_menu(item.nid, e.globalPosition().toPoint())
         elif row.name == "rack":
             self.editor.rack_menu(item.nid, e.globalPosition().toPoint())
-        elif row.wired:                             # (the wire's: nothing to set here)
+        elif row.wired or row.spec.get("clock"):   # (the wire's, or the chain's time: nothing to set here)
             self.start_move(item, pos, e.modifiers())
         elif row.name == "band":
             menu = Menu(self)
@@ -831,9 +883,14 @@ class GraphView(QGraphicsView):
         item = self.node_at(pos)
         if item is not None and e.button() == Qt.LeftButton:
             row = self.row_at(item, pos)
-            if row is not None and row.spec is not None and not row.spec.get("choices") and not row.wired:
+            if row is not None and row.spec is not None and not row.spec.get("choices") and not row.wired \
+                    and not row.spec.get("clock"):
                 self.drag = None
                 self.editor.type_value(item.nid, row)
+                return
+            if item.kind == "lfo":
+                self.drag = None
+                self.editor.edit_lfo(item.nid)
                 return
         frame = self.node_at(pos, frames=True)
         if item is None and frame is not None and (pos - frame.pos()).y() <= HEAD:
@@ -848,7 +905,7 @@ class GraphView(QGraphicsView):
             if row is not None and row.name == "rack":
                 self.editor.rack_menu(item.nid, at)
                 return
-            if row is not None and row.spec is not None:
+            if row is not None and row.spec is not None and (row.wired or not row.spec.get("clock")):
                 self.editor.row_menu(item.nid, row, at)
                 return
             if item.nid not in self.editor.selected:
@@ -1179,7 +1236,7 @@ class SoundNodeEditor(QWidget):
     def drawn(self):
         """{meter name: widget} of the pictures in the nodes."""
         return {f"{self.eid}/{nid}": item.visual for nid, item in self.view.nodes.items()
-                if getattr(item, "visual", None) is not None and not isinstance(item.visual, CurveField)}
+                if getattr(item, "visual", None) is not None and not isinstance(item.visual, (CurveField, LfoWave))}
 
     def names(self):
         """What the global parameters read at the playhead."""
@@ -1440,10 +1497,24 @@ class SoundNodeEditor(QWidget):
             menu.addAction(tr("取消試聽") if heard else tr("試聽這個節點（Ctrl+Shift+點）"), lambda: self.toggle_probe(one))
         if one is not None and self.graph()["nodes"][one]["type"] == "params":
             menu.addAction(tr("新增參數…"), self.add_param)
+        if one is not None and self.graph()["nodes"][one]["type"] == "lfo":
+            menu.addAction(tr("編輯 LFO…"), lambda: self.edit_lfo(one))
         menu.addSeparator()
         menu.addAction(tr("刪除但保留連線（Ctrl+X）"), lambda: self.delete_selected(True))
         menu.addAction(tr("刪除（X）"), self.delete_selected)
         menu.exec(at)
+
+    def edit_lfo(self, nid):
+        """The LFO dialog (the same as the picture LFO node's) for LFO node nid."""
+        from .lfodialog import ask_lfo
+        node = self.graph()["nodes"].get(nid) or {}
+        if node.get("type") != "lfo":
+            return
+        spec = ask_lfo(self, tr("LFO：{name}").format(name=node.get("name") or "LFO"), node.get("lfo"),
+                       tr("沒有接「時間」時用場景時間（片段上是片段的時間，軌道、bus、Master 上是時間線的時間）；"
+                          "接了就用接進來的數字當秒數。每 0.01 秒左右算一次，比 20 Hz 快的會變成階梯"))
+        if spec is not None:
+            self.edit("編輯 LFO", soundedit.set_node, nid, {"lfo": spec})
 
     def rename_current(self):
         """F2: rename the one frame that is selected; False otherwise."""

@@ -1066,6 +1066,8 @@ TEXTS = {
     "重新命名 VFX Node…": "Rename VFX Node…",
     "編輯 LFO…": "Edit LFO…",
     "沒有接「時間」時用片段的時間（秒）；接了就用接進來的數字當秒數": "With nothing linked into Time it uses the clip's time (seconds); linked, the number coming in is the seconds",
+    "沒有接「時間」時用場景時間（片段上是片段的時間，軌道、bus、Master 上是時間線的時間）；接了就用接進來的數字當秒數。每 0.01 秒左右算一次，比 20 Hz 快的會變成階梯": "With nothing wired into Time it uses the scene time (on a clip the clip's time; on a track, bus or the Master the timeline's); wired, the number coming in is the seconds. It is worked out about every 0.01 s, so faster than 20 Hz it steps",
+    "undo|編輯 LFO": "Edit LFO",
     "刪除這個插槽（經過它的連線會斷，裡面的節點留著）": "Delete this socket (the links through it are cut; the nodes inside stay)",
     "插槽的名字（顯示在群組節點上）": "The socket's name (shown on the group node)",
     "群組介面（N 開關）": "Group interface (N toggles)",

@@ -20,6 +20,9 @@ option).
     valmix    混合: from A to B by a factor
     switch, indexswitch, menuswitch   切換, 索引切換, 選單切換: one of several numbers.
               A 選單切換's options may have names of their own, node["names"] {"v0": name}
+    lfo       LFO: a number swinging along a wave, node["lfo"] (lfo.py's spec, as the picture LFO node and
+              a global parameter's LFO have it), read at the chain's time (as 場景時間's seconds) or at
+              the seconds wired into its 時間; worked out once a block, so faster than about 20 Hz it steps
     level     電平 → 數值: how loud a box of the spectrum of the sound wired into it is, 0 - 1, as it
               plays (soundmeter.Follower; the one number node that takes sound)
 """
@@ -28,17 +31,18 @@ import math
 from . import curves, soundfx
 
 TYPES = ("level", "value", "integer", "boolean", "menu", "global", "scenetime", "math", "maprange", "clamp",
-         "floatcurve", "valmix", "switch", "indexswitch", "menuswitch", "params")
+         "floatcurve", "valmix", "switch", "indexswitch", "menuswitch", "lfo", "params")
 TITLES = {"level": "電平 → 數值", "value": "數值", "integer": "整數", "boolean": "布林", "menu": "選單",
           "global": "全局參數", "scenetime": "場景時間", "math": "數學", "maprange": "映射範圍", "clamp": "限制",
           "floatcurve": "浮點曲線", "valmix": "混合（數值）", "switch": "切換", "indexswitch": "索引切換",
-          "menuswitch": "選單切換", "params": "參數輸入"}
+          "menuswitch": "選單切換", "lfo": "LFO", "params": "參數輸入"}
 CONSTANTS = ("value", "integer", "boolean", "menu", "params")     # (nothing can be wired into one)
 OUTPUTS = {"scenetime": ("秒", "進度")}                 # (the others: one, "數值")
 OPTIONS_MAX = 8                                         # of a 索引切換 or 選單切換
 LEVEL_BOX = ("lo_hz", "hi_hz", "floor_db", "top_db")
 KEYWORDS = {"params": "group input exposed parameters 參數輸入 效果參數 傳參數 外部參數",
             "level": "peak to value envelope follower 峰值 音量 頻譜 跟隨 側鏈",
+            "lfo": "lfo oscillator wave sine wobble 振盪 波形 正弦 擺動 調變",
             "value": "float number constant 浮點 數字 常數", "global": "rack parameter 全局 參數架",
             "math": "add subtract multiply divide math 加 減 乘 除 運算 計算 數學",
             "maprange": "map range remap rescale 重新映射 範圍 對應", "clamp": "limit min max 限制 夾住 範圍",
@@ -92,6 +96,8 @@ SPECS = {
     "boolean": [soundfx.switch("value", "布林")],
     "menu": [soundfx.C("value", "選單", MENU_NAMES, 0)],
     "scenetime": [],
+    # (unwired, the chain's own time: "clock" - the number it holds is not used)
+    "lfo": [free("time", "時間", 0.0, fixed=True, clock=True)],
     "params": [],                                       # (its own: the ones the graph gives the effect, see exposed())
     "floatcurve": [free("value", "數值", 0.0), soundfx.P("fac", "係數", 0.0, 1.0, 1.0)],
     "valmix": [soundfx.P("fac", "係數", -5.0, 5.0, 0.5), soundfx.switch("clamp_fac", "限制係數", 1),
@@ -333,6 +339,10 @@ class Numbers:
             return None
         if kind == "level":
             return None if self.heard is None else self.heard(nid)
+        if kind == "lfo":
+            from . import lfo
+            seconds = self.into(nid, specs(node)).get("time", self.t_us / 1_000_000)
+            return lfo.safe(node.get("lfo") or lfo.make(), seconds)
         if kind == "scenetime":
             if output == 0:
                 return self.t_us / 1_000_000

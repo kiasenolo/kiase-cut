@@ -144,6 +144,9 @@ def new_node(kind, x=0.0, y=0.0, **extra):
         node = {"type": kind, "params": {}, "exposed": []}
     elif kind in soundnumbers.TYPES:
         node = {"type": kind, "params": soundnumbers.new_params(kind)}
+        if kind == "lfo":
+            from . import lfo
+            node["lfo"] = lfo.make()
     elif kind in TITLES and kind not in FIXED:
         node = {"type": kind}
         if kind == "mix":

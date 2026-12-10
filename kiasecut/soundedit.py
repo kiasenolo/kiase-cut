@@ -508,13 +508,21 @@ def mute_nodes(g, ids, on):
 
 @_graph_edit
 def set_node(g, nid, fields):
-    """A node's own fields: width, a frame's name / colour / size, 外部輸入's channel."""
+    """A node's own fields: width, a frame's name / colour / size, 外部輸入's channel, an LFO's wave."""
     node = g["nodes"].get(nid)
     if node is None:
         raise ValueError(tr("找不到這個節點"))
     for key, value in fields.items():
-        if key not in ("w", "h", "x", "y", "name", "color", "channel", "curve", "names"):
+        if key not in ("w", "h", "x", "y", "name", "color", "channel", "curve", "names", "lfo"):
             raise ValueError("unknown field " + key)
+        if key == "lfo":                    # (an LFO node's wave: lfo.py's spec, checked)
+            from . import lfo
+            if node["type"] != "lfo":
+                raise ValueError(tr("這不是 LFO 節點"))
+            value = lfo.make(**{k: v for k, v in dict(value).items() if k in lfo.make()})
+            bad = lfo.check(value)
+            if bad:
+                raise ValueError(bad)
         node[key] = value
 
 

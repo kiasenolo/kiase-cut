@@ -4,7 +4,8 @@ import unittest
 
 import numpy as np
 
-from kiasecut import dsp, soundfx, soundnodes
+from kiasecut import dsp, lfo, soundedit, soundfx, soundnodes, soundnumbers
+from tests.test_soundedit import make
 from tests.test_soundgraph import REF, Base, rms
 
 
@@ -140,6 +141,70 @@ class MidSideTests(GraphSound):
         self.assertAlmostEqual(rms(self.run_track(self.ms([(0, 0)], mute="split"))), REF, delta=0.003)
         self.assertLess(rms(self.run_track(self.ms([(1, 0)], mute="split"))), 1e-4)
         self.assertAlmostEqual(rms(self.run_track(self.ms([(0, 0)], mute="merge"))), REF, delta=0.003)   # (its M input as it is)
+
+
+
+class LfoNodeTests(unittest.TestCase):
+    def graph_with_lfo(self, **spec):
+        g = soundnodes.new_graph()
+        n = soundnodes.add(g, soundnodes.new_node("lfo"))
+        g["nodes"][n]["lfo"] = lfo.make(**spec)
+        return g, n
+
+    def test_follows_the_same_wave_as_the_picture_lfo(self):
+        g, n = self.graph_with_lfo(wave="triangle", rate=2.0, amp=3.0, offset=1.0, phase=30.0)
+        self.assertEqual(soundnodes.outputs(g["nodes"][n]), [("數值", "num")])
+        for t in (0.0, 0.1, 0.37, 2.5):
+            got = soundnodes.numbers(g, int(t * 1_000_000)).of(n)
+            self.assertAlmostEqual(got, lfo.value(g["nodes"][n]["lfo"], t), places=9, msg=t)
+
+    def test_time_wired_in(self):
+        g, n = self.graph_with_lfo(wave="saw", rate=1.0)
+        v = soundnodes.add(g, soundnodes.new_node("value"))
+        g["nodes"][v]["params"]["value"] = 0.25
+        soundnodes.connect(g, v, 0, n, soundnodes.PARAM + "time")
+        self.assertAlmostEqual(soundnodes.numbers(g, 9_000_000).of(n), lfo.value(g["nodes"][n]["lfo"], 0.25))
+        g["nodes"][n]["mute"] = True
+        self.assertIsNone(soundnodes.numbers(g, 0).of(n))          # (what it feeds keeps its own number)
+
+    def test_its_time_is_not_a_number_of_its_own(self):
+        node = soundnodes.new_node("lfo")
+        spec = soundnumbers.spec(node, "time")
+        self.assertTrue(spec["clock"] and spec["fixed"])
+        self.assertEqual(soundfx.clip_rows([{"id": "e", "effect": soundfx.GRAPH,
+                                             "graph": {"nodes": {"n": node}, "links": []}}]), [])
+
+    def test_the_wave_is_edited_and_checked(self):
+        p = make()
+        target = ("clip", "c1")
+        e = soundedit.add_effect(p, target, soundfx.GRAPH)
+        nid = soundedit.add_node(p, target, e, "lfo", 0.0, 0.0)
+        soundedit.set_node(p, target, e, nid, {"lfo": dict(lfo.make(), wave="square", rate=4.0, junk=1)})
+        node = soundedit.graph(p, target, e)["nodes"][nid]
+        self.assertEqual((node["lfo"]["wave"], node["lfo"]["rate"]), ("square", 4.0))
+        self.assertNotIn("junk", node["lfo"])
+        from kiasecut import edit
+        with self.assertRaises(edit.EditError):
+            soundedit.set_node(p, target, e, nid, {"lfo": dict(lfo.make(), wave="nothing")})
+        with self.assertRaises(edit.EditError):
+            soundedit.set_node(p, target, e, "in", {"lfo": lfo.make()})
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class LfoSoundTests(GraphSound):
+    def test_it_moves_a_gain(self):
+        """A square LFO wired into a gain: loud and silent by turns, the same from wherever it starts."""
+        def build(g):
+            n = self.add(g, "lfo")
+            g["nodes"][n]["lfo"] = lfo.make(wave="square", rate=2.0, amp=30.0, offset=-30.0)
+            a = self.add(g, "gain")
+            soundnodes.connect(g, "in", 0, a, 0)
+            soundnodes.connect(g, a, 0, "out", 0)
+            soundnodes.connect(g, n, 0, a, soundnodes.PARAM + "gain")
+        y = self.run_track(self.graph(build))
+        self.assertAlmostEqual(rms(y, 0.05, 0.2), REF, delta=0.01)             # (0 - 0.25 s: high, 0 dB)
+        self.assertLess(rms(y, 0.3, 0.45), 1e-3)                                # (0.25 - 0.5 s: low, -60 dB)
+        self.assertAlmostEqual(rms(y, 0.55, 0.7), REF, delta=0.01)
 
 
 if __name__ == "__main__":

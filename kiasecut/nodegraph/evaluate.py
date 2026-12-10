@@ -790,7 +790,10 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
             put(n, src_tex, None)
         elif kind == OUTPUT:
             f = feed.get((n, "src"))
-            made[(n, "")] = made[f] if f in made else (src_tex, None)
+            if f is None and not any(l["to"] == n for l in links):     # (nothing linked into the output: an empty picture, as Blender's)
+                made[(n, "")] = (empty(), None)
+            else:
+                made[(n, "")] = made[f] if f in made else (src_tex, None)
         elif kind == SOURCE:
             def draw(pic, dest):
                 ptex, pmap, give = pic[:3]

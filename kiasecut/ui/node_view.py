@@ -5,7 +5,7 @@ import sys
 import shiboken6
 from PySide6.QtCore import QLineF, QEvent, QPointF, QRectF, QSizeF, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen, QTransform
-from PySide6.QtWidgets import QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QPushButton
+from PySide6.QtWidgets import QApplication, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QPushButton
 
 from .. import gizmos, nodegraph as ng, shortcuts
 from .. import theme
@@ -104,6 +104,8 @@ class GraphView(QGraphicsView):
         self.reverse = None                      # a link dragged from an input towards an output: (Link, node, socket)
         self.cut = None                          # a Ctrl + right button cut: (the line, its points)
         self.over = None                         # the link a dragged node is over (it will go through the node)
+        self.over_off = False                    # Alt is held over it: lit faintly, the node will not go into it
+        self.fits = {}                           # (node, link) -> whether the node could go into the link, for the drag going on
         self.press_at = {}
         self.panning = None                      # the point of a middle-button drag moving the view
         self.backdrop = None                      # preview image shown behind the nodes
@@ -226,7 +228,7 @@ class GraphView(QGraphicsView):
             self.over = None
             self.editor.removeRequested.emit(self.editor.eid, c["ids"])
             return
-        over, self.over = self.over, None
+        over = self._drop_over()
         lone = self._lone_node() if over and not cancel else None
         moved = {i: (self.items_by_id[i].pos().x(), self.items_by_id[i].pos().y()) for i in c["ids"] if i in self.items_by_id
                  and self.press_at.get(i) not in (None, (self.items_by_id[i].pos().x(), self.items_by_id[i].pos().y()))}
@@ -791,22 +793,40 @@ class GraphView(QGraphicsView):
             return None
         return nid, it
 
-    def _hover_link(self):
-        """Light the link under the node being dragged (dropped there, the link goes through the node)."""
+    def _hover_link(self, alt=None):
+        """Light the link under the node being dragged (dropped there, the link goes through the node; faintly with Alt held:
+        dropped there, the node is only moved). alt: whether Alt is held, None to ask the keyboard."""
+        if alt is None:
+            alt = bool(QApplication.keyboardModifiers() & Qt.AltModifier)
         lone = self._lone_node()
         over = None
         if lone:
             box = lone[1].sceneBoundingRect().adjusted(8, 8, -8, -8)
             for ln, a, b, sock, out in self.link_items:
-                if ln.path().intersects(box) and a not in (PORT_IN, PORT_OUT) and b not in (PORT_IN, PORT_OUT):
+                if ln.path().intersects(box) and a not in (PORT_IN, PORT_OUT) and b not in (PORT_IN, PORT_OUT) and self._fits(lone[0], a, b, sock, out):
                     over = (ln, a, b, sock, out)
                     break
-        if over != self.over:
+        off = bool(over) and alt
+        if over != self.over or off != self.over_off:
             for ln, *_ in self.link_items:
                 ln.normal()
             if over:
-                over[0].light(DRAG_W)
-            self.over = over
+                over[0].light(DRAG_W, faint=off)
+            self.over, self.over_off = over, off
+
+    def _fits(self, nid, a, b, sock, out):
+        """Whether the dragged node nid could go in the middle of the link a -> b (asked once for each link of a drag)."""
+        key = (nid, a, b, sock, out)
+        if key not in self.fits:
+            self.fits[key] = ng.insert_socket(self.editor.graph, nid, a, b, sock, out or None) is not None
+        return self.fits[key]
+
+    def _drop_over(self, alt=None):
+        """The link the dragged node was let go over, None with Alt held (the node is only moved). The drag's notes are cleared."""
+        over, self.over, self.fits, self.over_off = self.over, None, {}, False
+        if alt is None:
+            alt = bool(QApplication.keyboardModifiers() & Qt.AltModifier)
+        return None if alt else over
 
     @guarded
     def mouseReleaseEvent(self, e):
@@ -894,7 +914,7 @@ class GraphView(QGraphicsView):
                 self.editor.disconnectManyRequested.emit(self.editor.eid, cut)
             return
         self.grabbed = None
-        over, self.over = self.over, None
+        over = self._drop_over(bool(e.modifiers() & Qt.AltModifier))
         lone = self._lone_node() if over else None
         if self.wrap.on:                                   # (the node's drag ends where it got to; the pointer comes back there)
             back, self.plain_pos = self.plain_pos, None
@@ -1091,11 +1111,18 @@ class GraphView(QGraphicsView):
             return mods == Qt.NoModifier
         return any(shortcuts.matches(cid, key, mods) for cid in NODE_KEYS)
 
+    def keyReleaseEvent(self, e):
+        if e.key() == Qt.Key_Alt and (self.carrying or self.over):    # (Alt let go: the link under the node is lit again)
+            self._hover_link(False)
+        super().keyReleaseEvent(e)
+
     @guarded
     def keyPressEvent(self, e):
         key, mods = e.key(), e.modifiers()
         if isinstance(self.scene().focusItem(), QGraphicsProxyWidget):
             return super().keyPressEvent(e)                # (a curve in a node has the focus: its keys, Delete removes a key)
+        if key == Qt.Key_Alt and (self.carrying or self.over):    # (Alt taken up while a node is dragged over a link: it will not go in)
+            self._hover_link(True)
         if self.carrying:
             if key in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter):
                 self._put_down(key == Qt.Key_Escape)

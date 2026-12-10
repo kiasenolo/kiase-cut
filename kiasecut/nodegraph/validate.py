@@ -287,8 +287,6 @@ def problems(graph, sources=None):
             d = fx.for_node(n)
             if d.error:
                 out.append(Problem(tr("{name}：{error}").format(name=d.name, error=d.error), node=nid))
-    if not loop and not any(l["to"] == outs[0] for l in graph["links"]):
-        out.append(Problem(tr("輸出節點沒有接任何東西"), node=outs[0]))
     return out
 
 

@@ -1195,9 +1195,13 @@ class Link(QGraphicsPathItem):
         pen.setStyle(style)
         self.setPen(pen)
 
-    def light(self, width):
+    def light(self, width, faint=False):
+        """Lit as the link a dragged node would go into (faint: half see-through - Alt is held, it will not)."""
         self.lit = True
-        self.setPen(QPen(QColor("#ffffff"), width))
+        col = QColor("#ffffff")
+        if faint:
+            col.setAlphaF(0.35)
+        self.setPen(QPen(col, width))
 
     def boundingRect(self):
         r = super().boundingRect().adjusted(-LINK_BORDER - 1, -LINK_BORDER - 1, LINK_BORDER + 1, LINK_BORDER + 1)

@@ -1602,6 +1602,49 @@ class NodeEditorTests(unittest.TestCase):
         self.assertEqual(list(moved[0][1]), ["output"])
         self.assertGreater(moved[0][1]["output"][0], ed.view.items_by_id["output"].pos().x())
 
+    def test_alt_held_the_node_is_not_inserted_and_the_link_is_lit_faintly(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/math"}, -60, 160)
+        ed = self.make(build)
+        got, moved = [], []
+        ed.insertRequested.connect(lambda *a: got.append(a))
+        ed.moveRequested.connect(lambda *a: moved.append(a))
+        v = ed.view
+        a, b = v.items_by_id["input"].output_pos(), v.items_by_id["output"].input_pos("src")
+        it = v.items_by_id["math1"]
+        grab = it.mapToScene(40, 12)
+        target = grab + ((a + b) / 2 - QPointF(105, 30) - it.pos())
+        QTest.mousePress(v.viewport(), Qt.LeftButton, Qt.NoModifier, v.mapFromScene(grab))
+        QTest.mouseMove(v.viewport(), v.mapFromScene(target))
+        self.assertIsNotNone(v.over)
+        self.assertEqual(v.over[0].pen().color().alpha(), 255)
+        v._hover_link(True)                                              # (Alt taken up)
+        self.assertTrue(v.over_off)
+        self.assertLess(v.over[0].pen().color().alpha(), 128)
+        v._hover_link(False)
+        self.assertEqual(v.over[0].pen().color().alpha(), 255)
+        QTest.mouseRelease(v.viewport(), Qt.LeftButton, Qt.AltModifier, v.mapFromScene(target))
+        self.assertEqual(got, [])
+        self.assertEqual([list(m[1]) for m in moved], [["math1"]])       # (only moved)
+
+    def test_a_node_no_input_of_which_takes_the_link_is_not_offered_it(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.SOURCE, "kind": "text"}, -60, 160)
+        ed = self.make(build)
+        got = []
+        ed.insertRequested.connect(lambda *a: got.append(a))
+        v = ed.view
+        a, b = v.items_by_id["input"].output_pos(), v.items_by_id["output"].input_pos("src")
+        nid = next(i for i, n in ed.graph["nodes"].items() if n.get("kind") == "text")
+        it = v.items_by_id[nid]
+        grab = it.mapToScene(40, 12)
+        target = grab + ((a + b) / 2 - QPointF(105, 30) - it.pos())
+        QTest.mousePress(v.viewport(), Qt.LeftButton, Qt.NoModifier, v.mapFromScene(grab))
+        QTest.mouseMove(v.viewport(), v.mapFromScene(target))
+        self.assertIsNone(v.over)                                        # (the link is not lit: a picture does not go into words)
+        QTest.mouseRelease(v.viewport(), Qt.LeftButton, Qt.NoModifier, v.mapFromScene(target))
+        self.assertEqual(got, [])
+
     def test_constant_has_no_picture_input_and_cannot_be_dropped_on_a_link(self):
         def build(e):
             ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/value"}, -60, 160)

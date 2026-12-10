@@ -341,7 +341,6 @@ TEXTS = {
     "列出所有參數": "List all parameters",
     "參數輸入只列出用到的參數": "Parameter input lists only the parameters in use",
     "參數輸入列出所有參數": "Parameter input lists all parameters",
-    "輸出節點沒有接任何東西": "Nothing is connected to the output node",
     "迴圈區域的起點和終點要成對": "A loop zone needs both its start and its end",
     "聲音線只能從「聲音來源」接到分析節點的「聲音」（可以經過繞線點）": "A sound wire only goes from a \"sound source\" to an analysis node's \"Sound\" (it may pass through reroutes)",
     "參數只能接到節點的參數插槽": "Parameters only connect to a node's parameter sockets",

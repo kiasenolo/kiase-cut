@@ -1981,8 +1981,33 @@ def move_exposed(graph, name, delta):
         xs[i], xs[j] = xs[j], xs[i]
 
 
+def insert_socket(graph, nid, src, dst, socket, out=None):
+    """The input of node nid the link src -> dst (socket) would go through, were the node put in the middle of it: its first one
+    (parameters left out) that what src gives can go into, the node's own output going on into dst. None when the node cannot be
+    there: it has no such input or no output, it has links already, or either half would be a wrong link."""
+    from . import validate
+    nodes = graph["nodes"]
+    node = nodes.get(nid)
+    if node is None or src not in nodes or dst not in nodes or not has_output(node):
+        return None
+    if any(l["from"] == nid or l["to"] == nid for l in graph["links"]):
+        return None
+    for s in [s for s, _ in sockets(node) if not s.startswith(PARAM)]:
+        trial = dict(graph, links=[dict(l) for l in graph["links"]])
+        try:
+            connect(trial, src, nid, s, out)
+            connect(trial, nid, dst, socket)
+        except GraphError:
+            continue
+        wrong = {p.link for p in validate.problems(trial) if p.link is not None}
+        if not any(validate.link_key(l) in wrong for l in trial["links"] if nid in (l["from"], l["to"])):
+            return s
+    return None
+
+
 def insert_on_link(graph, nid, src, dst, socket, out=None):
-    """Put node nid in the middle of the link src -> dst (socket): its main picture in, its picture out."""
+    """Put node nid in the middle of the link src -> dst (socket): through its first input that takes what the link carries, and
+    its output."""
     nodes = graph["nodes"]
     node = nodes[nid]
     ins = [s for s, _ in sockets(node) if not s.startswith(PARAM)]
@@ -1990,7 +2015,10 @@ def insert_on_link(graph, nid, src, dst, socket, out=None):
         raise GraphError(tr("這個節點不能放在連線上"))
     if any(l["from"] == nid or l["to"] == nid for l in graph["links"]):
         raise GraphError(tr("節點已經有連線"))
-    connect(graph, src, nid, ins[0], out)               # (first in: a reroute is checked by what is linked into it)
+    s = insert_socket(graph, nid, src, dst, socket, out)
+    if s is None:
+        raise GraphError(tr("這個節點不能放在連線上"))
+    connect(graph, src, nid, s, out)
     connect(graph, nid, dst, socket)
 
 

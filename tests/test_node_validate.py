@@ -136,10 +136,24 @@ class WholeGraphTests(Graph):
         self.assertEqual(validate.errors(self.g), [])
         self.assertEqual(validate.errors(ng.new_graph(path=True)), [])
 
-    def test_the_output_with_nothing_into_it(self):
-        self.g["links"].clear()
-        got = validate.errors(self.g)
-        self.assertEqual([(p.node, p.link) for p in got], [("output", None)])
+    def test_the_output_with_nothing_into_it_is_not_wrong(self):
+        self.g["links"].clear()                                          # (it gives an empty picture; the 預覽 node goes on working)
+        self.assertEqual(validate.errors(self.g), [])
+
+    def test_a_node_goes_into_a_link_only_through_an_input_that_takes_it(self):
+        text, blur, mix = self.add(type=ng.SOURCE, kind="text"), self.add("math"), self.add("mix")
+        self.assertIsNone(ng.insert_socket(self.g, text, "input", "output", "src"))       # (its only input is words: no picture goes in)
+        with self.assertRaises(ng.GraphError):
+            ng.insert_on_link(self.g, text, "input", "output", "src", None)
+        self.assertEqual([(l["from"], l["to"]) for l in self.g["links"]], [("input", "output")])
+        self.assertEqual(ng.insert_socket(self.g, blur, "input", "output", "src"), "src")
+        ng.insert_on_link(self.g, blur, "input", "output", "src", None)
+        self.assertEqual(validate.errors(self.g), [])
+        self.assertIsNone(ng.insert_socket(self.g, blur, "input", "output", "src"))       # (it has links now)
+        string = self.add(type=ng.STRING, value="x")
+        text2 = self.add(type=ng.SOURCE, kind="text")
+        ng.connect(self.g, string, text2, ng.TEXT_SOCKET)
+        self.assertIsNone(ng.insert_socket(self.g, mix, string, text2, ng.TEXT_SOCKET))   # (a picture node in a link of words)
 
     def test_a_loop_marks_its_links_and_its_nodes_only(self):
         a, b, c, d = self.add("math"), self.add("math"), self.add("math"), self.add("math")

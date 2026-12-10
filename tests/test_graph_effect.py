@@ -823,6 +823,18 @@ class GraphRenderTests(unittest.TestCase):
         v["editing"] = True
         self.check(v, BLACK, BLACK)                            # the editor's preview: the green channel picture
 
+    def test_the_output_with_nothing_linked_is_empty_and_the_viewer_still_shows(self):
+        def f(e):
+            g = e["graph"]
+            g["links"].clear()
+            v = ng.add_node(g, {"type": ng.VIEWER}, base="viewer")
+            ng.connect(g, "input", v, "src")
+            e["params"].update(ng.default_params(g))
+        v = self.view(f)
+        self.check(v, BLACK, BLACK)                            # an export: nothing into the output, nothing drawn
+        v["editing"] = True
+        self.check(v, RED, RED)                                # the editor's preview: what the 預覽 node takes
+
     def test_coordinate_node_is_a_gradient(self):
         def build(mode):
             def f(e):

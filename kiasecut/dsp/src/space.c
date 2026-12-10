@@ -1,4 +1,4 @@
-/* 混響, 延遲, 立體寬度, 左右平衡, 左右交換, 反相, 單聲道. */
+/* 混響, 延遲, 乒乓延遲, 立體寬度, 左右平衡, 左右交換, 反相, 單聲道. */
 #include "kcdsp.h"
 
 /* -- stereo tools: out = a 2 x 2 matrix of in, moved to its new values across the block --------- */
@@ -127,6 +127,83 @@ static double delay_tail(const kc_fx *f) {
 
 const kc_type kc_delay_type = {"delay", 3, delay_p, delay_d, sizeof(delay_state), delay_init, delay_reset,
                                delay_process, 0, delay_tail, delay_destroy, 0};
+
+/* -- ping-pong delay: time, feedback, mix, width, the feedback's low pass ------------------------
+ * Two lines that feed each other: what comes out of the left goes into the right and back, so
+ * the echoes bounce from side to side. The sound goes in as one (L + R) / 2: at width 100 % all
+ * into the left line (the first echo on the left), at 0 % half into each (no bouncing). Each
+ * pass through the feedback goes through a one-pole low pass, the echoes growing darker. */
+typedef struct { float *buf[2]; int64_t w; double time, fb, mix, side, k, lp[2]; } pp_state;
+static const char *const pp_p[] = {"ms", "fb", "mix", "width", "lp"};
+static const double pp_d[] = {375, 40, 35, 100, 8000};
+
+static int pp_init(kc_fx *f) {
+    pp_state *s = f->state;
+    for (int c = 0; c < 2; c++)
+        if (!(s->buf[c] = calloc(DL_LEN, sizeof(float))))
+            return 0;
+    return 1;
+}
+
+static void pp_destroy(kc_fx *f) {
+    pp_state *s = f->state;
+    free(s->buf[0]);
+    free(s->buf[1]);
+}
+
+static void pp_reset(kc_fx *f) {
+    pp_state *s = f->state;
+    for (int c = 0; c < 2; c++) {
+        if (s->buf[c])
+            memset(s->buf[c], 0, DL_LEN * sizeof(float));
+        s->lp[c] = 0.0;
+    }
+    s->w = DL_LEN;
+}
+
+static void pp_process(kc_fx *f, const float *in, const float *side, float *out, int n, int64_t pos) {
+    pp_state *s = f->state;
+    double time = kc_clamp(f->p[0] * 0.001 * f->sr, 1.0, DL_LEN - 4);
+    double fb = kc_clamp(f->p[1], 0, 95) / 100.0, mix = kc_clamp(f->p[2], 0, 100) / 100.0;
+    double into = 0.5 + kc_clamp(f->p[3], 0, 100) / 200.0;                 /* of the sound, into the left line */
+    double k = 1.0 - exp(-2.0 * KC_PI * kc_clamp(f->p[4], 200.0, 0.45 * f->sr) / f->sr);
+    (void)side; (void)pos;
+    if (f->fresh) {
+        s->time = time;
+        s->fb = fb;
+        s->mix = mix;
+        s->side = into;
+        s->k = k;
+    }
+    double dfb = (fb - s->fb) / n, dmix = (mix - s->mix) / n, dside = (into - s->side) / n, dk = (k - s->k) / n;
+    double glide = 1.0 - exp(-1.0 / (0.05 * f->sr));
+    for (int i = 0; i < n; i++) {
+        s->time += (time - s->time) * glide;
+        if (fabs(time - s->time) < 1e-3)
+            s->time = time;
+        s->fb += dfb;
+        s->mix += dmix;
+        s->side += dside;
+        s->k += dk;
+        double l = in[2 * i], r = in[2 * i + 1], m = (l + r) * 0.5;
+        double yl = line_read(s->buf[0], DL_LEN - 1, s->w, s->time);
+        double yr = line_read(s->buf[1], DL_LEN - 1, s->w, s->time);
+        s->lp[0] = kc_flush(s->lp[0] + (yl - s->lp[0]) * s->k);
+        s->lp[1] = kc_flush(s->lp[1] + (yr - s->lp[1]) * s->k);
+        s->buf[0][s->w & (DL_LEN - 1)] = (float)kc_flush(m * s->side + s->lp[1] * s->fb);
+        s->buf[1][s->w & (DL_LEN - 1)] = (float)kc_flush(m * (1.0 - s->side) + s->lp[0] * s->fb);
+        out[2 * i] = (float)(l * (1 - s->mix) + yl * s->mix);
+        out[2 * i + 1] = (float)(r * (1 - s->mix) + yr * s->mix);
+        s->w++;
+    }
+    s->fb = fb;
+    s->mix = mix;
+    s->side = into;
+    s->k = k;
+}
+
+const kc_type kc_pingpong_type = {"pingpong", 5, pp_p, pp_d, sizeof(pp_state), pp_init, pp_reset, pp_process, 0,
+                                  delay_tail, pp_destroy, 0};
 
 /* -- reverb: a pre-delay, a few all-passes to smear the attack, then eight delay lines feeding
  * each other through a Hadamard matrix, each losing what makes the whole die away in the

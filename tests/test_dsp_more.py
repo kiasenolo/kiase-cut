@@ -13,6 +13,7 @@ NEW = {
     "dcblock": {"f": 20.0},
     "deesser": {"thr": -50.0, "mode": 0.0},
     "transient": {"attack": 80.0, "sustain": -60.0, "out": -3.0},
+    "pingpong": {"ms": 120.0, "fb": 80.0, "width": 30.0, "lp": 2000.0},
 }
 
 
@@ -196,6 +197,37 @@ class TransientShaper(unittest.TestCase):
         loud = made("transient", attack=70.0, sustain=40.0).process(self.hits(0.5))
         quiet = made("transient", attack=70.0, sustain=40.0).process(self.hits(0.05))
         np.testing.assert_allclose(quiet[SR // 4:] * 10, loud[SR // 4:], atol=2e-3)     # (out of silence: its floor)
+
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class PingPong(unittest.TestCase):
+    def test_the_echoes_bounce(self):
+        x = np.zeros((SR, 2), np.float32)
+        x[0] = (1.0, 1.0)
+        y = made("pingpong", ms=100.0, fb=50.0, mix=50.0, lp=20000.0).process(x)
+        hop = SR // 10
+        part = lambda k, ch: float(y[k * hop:k * hop + 200, ch].sum())          # (the low pass spreads it: its sum stays)
+        self.assertAlmostEqual(float(y[0, 0]), 0.5, places=6)
+        for k, left, right in ((1, 0.5, 0.0), (2, 0.0, 0.25), (3, 0.125, 0.0), (4, 0.0, 0.0625)):
+            self.assertAlmostEqual(part(k, 0), left, delta=0.01, msg=k)
+            self.assertAlmostEqual(part(k, 1), right, delta=0.01, msg=k)
+        self.assertGreater(made("pingpong").tail, 2.0)
+
+    def test_no_width_is_an_echo_in_the_middle(self):
+        x = np.zeros((SR // 2, 2), np.float32)
+        x[0] = (1.0, 0.0)
+        y = made("pingpong", ms=50.0, width=0.0, mix=100.0).process(x)
+        np.testing.assert_allclose(y[:, 0], y[:, 1], atol=1e-7)
+        self.assertAlmostEqual(float(y[2400:2600, 0].sum()), 0.25, delta=0.01)
+
+    def test_darker_each_time(self):
+        x = sine(6000, 0.05, 0.5)
+        x = np.concatenate([x, np.zeros((SR, 2), np.float32)])
+        y = made("pingpong", ms=200.0, fb=90.0, mix=100.0, lp=2000.0, width=0.0).process(x)
+        hop = int(SR * 0.2)
+        first, third = rms_db(y[hop:hop + 2400]), rms_db(y[3 * hop:3 * hop + 2400])
+        self.assertLess(third, first - 15.0)
 
 
 if __name__ == "__main__":

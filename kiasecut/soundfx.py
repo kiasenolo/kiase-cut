@@ -121,6 +121,10 @@ EFFECTS = {
     "delay": {"title": "延遲", "params": [
         P("ms", "延遲", 1.0, 2000.0, 250.0, "ms"), P("fb", "回授", 0.0, 95.0, 30.0, "%"),
         P("mix", "混合", 0.0, 100.0, 35.0, "%")]},
+    "pingpong": {"title": "乒乓延遲", "params": [
+        P("ms", "延遲", 1.0, 2000.0, 375.0, "ms"), P("fb", "回授", 0.0, 95.0, 40.0, "%"),
+        P("mix", "混合", 0.0, 100.0, 35.0, "%"), P("width", "左右彈跳", 0.0, 100.0, 100.0, "%"),
+        P("lp", "回聲變暗", 1000.0, 20000.0, 8000.0, "Hz", log=True)]},
     "width": {"title": "立體寬度", "params": [P("width", "寬度", 0.0, 200.0, 100.0, "%")]},
     "balance": {"title": "左右平衡", "params": [P("bal", "平衡", -100.0, 100.0, 0.0, "%")]},
     "swap": {"title": "左右交換", "params": []},
@@ -158,7 +162,7 @@ EFFECTS = {
 }
 CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
               ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser", "transient"]),
-              ("空間與聲道", ["reverb", "delay", "width", "balance", "swap", "invert", "mono"]),
+              ("空間與聲道", ["reverb", "delay", "pingpong", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
 # 內建預設: (category, [(name, [(effect, {parameter: value}) ...])]), whole chains made up already (what a parameter is not given is its default)
@@ -216,6 +220,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "expander": "擴展 downward", "clip": "clipper 削波",
             "transient": "transient shaper 瞬態 起音 打擊 punch attack sustain",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
+            "pingpong": "ping pong delay 乒乓 回音 echo stereo 左右",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
             "invert": "phase 反相 polarity", "mono": "單聲道 downmix", "chorus": "合唱", "flanger": "鑲邊", "phaser": "相位",
             "pulsator": "tremolo autopan 顫音", "saturator": "distortion 失真 overdrive 飽和", "bass": "低音 enhancer",
@@ -279,7 +284,7 @@ def new_effect(kind, effect_id):
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
          "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient",
-         "reverb": "Reverb", "delay": "Delay", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
+         "reverb": "Reverb", "delay": "Delay", "pingpong": "Ping-pong", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",
          GRAPH: "Nodes"}

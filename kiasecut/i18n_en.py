@@ -51,6 +51,7 @@ TEXTS = {
     "瞬態塑形": "Transient shaper",
     "混響": "Reverb",
     "延遲": "Delay",
+    "乒乓延遲": "Ping-pong delay",
     "立體寬度": "Stereo width",
     "左右平衡": "Balance",
     "左右交換": "Swap L / R",
@@ -127,6 +128,8 @@ TEXTS = {
     "只聽偵測頻段": "Listen to the detected band",
     "起音": "Attack",
     "尾音": "Sustain",
+    "左右彈跳": "Bounce",
+    "回聲變暗": "Darker echoes",
 
     # -- their choices ------------------------------------------------------------------------------------
     "關": "Off",

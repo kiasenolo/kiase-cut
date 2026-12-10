@@ -22,6 +22,7 @@ How each kind arrives:
   OVAL               a 路徑; an arc (startAngle, angle - taken round a whole turn: -270° is 90°) a slice of it, with a
                      ratio a ring
   blendMode          the clip's 混合模式 (Sketch's numbers); one KiaseCut has not: an SVG
+  a hidden layer     made all the same, on a hidden track (a hidden mask cuts nothing)
   GROUP, INSTANCE    a group clip of their layers, by the same name (an INSTANCE shows its COMPONENT's, with the texts'
                      overrides): 穿透 when plain, as in Lunacy; one with an opacity or a blur has them (and is not 穿透); a
                      mask (and a frame that cuts what is in it) is a group clip whose 遮罩 is the mask's shape
@@ -262,6 +263,19 @@ def qpath_subpaths(qp):
         if len(nodes) > 1:
             subs.append({"nodes": nodes, "closed": closed or len(nodes) > 2})
     return subs
+
+
+def hidden(l):
+    """Whether layer l is hidden in Lunacy."""
+    return l.get("visible") is False or bool(l.get("hidden"))
+
+
+def track(tid, c):
+    """A track of its own for clip c: hidden when c was made of a hidden layer."""
+    t = {"id": tid, "kind": "video", "name": c["name"], "clips": [c]}
+    if c.pop("_hidden", False):
+        t["hidden"] = True
+    return t
 
 
 def lone_text(l):
@@ -633,7 +647,16 @@ class Builder:
     def layer(self, l, parent, as_group=False):
         """Clips of layer l, whose parent's matrix (frame px -> canvas px) is parent. as_group: a group-like layer becomes a
         group clip even when it needs none (it gets an effect)."""
-        if l.get("visible") is False or l.get("hidden") or float(l.get("opacity", 1.0)) <= 0:
+        if hidden(l):                                       # (made all the same, on hidden tracks: as in Lunacy, there to show)
+            n = len(self.clips)
+            try:
+                self.layer(dict(l, visible=True, hidden=False), parent, as_group)
+            except Unsupported:                             # (what cannot be made of it does not stop the frame: it shows nothing)
+                del self.clips[n:]
+            for c in self.clips[n:]:
+                c["_hidden"] = True
+            return
+        if float(l.get("opacity", 1.0)) <= 0:
             return
         blur = blur_of(l)
         if blur:
@@ -693,7 +716,7 @@ class Builder:
         frame cutting what is in it, an opacity, as_group) - a group clip: a Lunacy mask is the group's 遮罩 (the mask layer at
         the bottom cuts the layers after it; drawn too when it has a fill)."""
         kind = l.get("_t")
-        kids = [ch for ch in l.get("layers") or [] if ch.get("visible") is not False and not ch.get("hidden")]
+        kids = list(l.get("layers") or [])
         if kind == "INSTANCE":
             comp = self.doc["components"].get(l.get("componentId"))
             if comp is None:
@@ -710,8 +733,9 @@ class Builder:
                 self.box(dict(l, _t="RECT"), m, name)
             i = 0
             while i < len(kids):
-                if kids[i].get("mask"):
-                    j = next((j for j in range(i + 1, len(kids)) if kids[j].get("breakMask") or kids[j].get("mask")), len(kids))
+                if kids[i].get("mask") and not hidden(kids[i]):     # (a hidden mask cuts nothing)
+                    j = next((j for j in range(i + 1, len(kids)) if kids[j].get("breakMask") or kids[j].get("mask") and not hidden(kids[j])),
+                             len(kids))
                     self.masked(kids[i], kids[i + 1:j], m, layer_name(kids[i]))
                     i = j
                 else:
@@ -757,7 +781,7 @@ class Builder:
             made[0]["transform"]["opacity"] = round(made[0]["transform"].get("opacity", 1.0) * opacity, 6)
             return made[0]
         del self.clips[n:]
-        tracks = [{"id": "g" + uuid.uuid4().hex[:8], "kind": "video", "name": c["name"], "clips": [c]} for c in made]
+        tracks = [track("g" + uuid.uuid4().hex[:8], c) for c in made]
         g = {"type": "group", "name": name, "tracks": tracks, "matte": dict(project.GROUP_MATTE_DEFAULT)}
         return self.place(g, self.cw / 2, self.ch / 2, opacity=opacity)
 
@@ -1234,7 +1258,7 @@ def add_component(root, doc, frame, media_dir=None, k=None):
     b = Builder(doc, frame, scale_for(frame, (root.get("width", 1920), root.get("height", 1080))) if k is None else k,
                 media_dir)
     clips = b.build()
-    tracks = [{"id": f"t{i}", "kind": "video", "name": c["name"], "clips": [c]} for i, c in enumerate(clips)] or \
+    tracks = [track(f"t{i}", c) for i, c in enumerate(clips)] or \
         [{"id": "t0", "kind": "video", "name": "V1", "clips": []}]
     comp = {"name": frame_name(frame), "width": b.cw, "height": b.ch, "duration_us": US, "tracks": tracks,
             "static": True, "component": True, "params": [], "lunacy": src}

@@ -436,6 +436,21 @@ class StressTest(unittest.TestCase):
         r, _g, b, _a = self.draw(root, kid).getpixel((100, 50))
         self.assertTrue(60 < r < 200 and 60 < b < 200, (r, b))              # (red and blue blurred together)
 
+    def test_hidden_layers_are_on_hidden_tracks(self):
+        """A hidden layer is made all the same, on a hidden track (not drawn); a hidden mask cuts nothing."""
+        mask = {"_t": "RECT", "id": "m", "size": [10, 10], "fill": "F", "mask": True, "visible": False}
+        red = {"_t": "RECT", "id": "a", "size": [100, 100], "fill": "F00"}
+        ghost = {"_t": "RECT", "id": "b", "transform": [100, 0], "size": [100, 100], "fill": "00F", "hidden": True}
+        root, kid = self.build([{"_t": "GROUP", "id": "g", "name": "G", "size": [200, 100], "layers": [mask, red, ghost]}])
+        _bg, g = layers(root, kid)
+        tracks = g["tracks"]
+        self.assertEqual([(t["clips"][0]["type"], bool(t.get("hidden"))) for t in tracks],
+                         [("image", True), ("image", False), ("image", True)])
+        self.assertEqual(tracks[2]["clips"][0]["asset"]["color"], [0, 0, 1, 1])
+        im = self.draw(root, kid)
+        self.assertEqual(im.getpixel((50, 50))[:3], (255, 0, 0))            # (not cut by the hidden mask)
+        self.assertEqual(im.getpixel((150, 50))[:3], (0, 0, 0))             # (the hidden one not drawn)
+
     def test_linear_gradient_is_native(self):
         """A linear gradient: KiaseCut's own at the angle from Lunacy's start to its end, the stops moved to where those fall
         across the box (past the last one: its colour)."""

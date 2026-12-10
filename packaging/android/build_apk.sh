@@ -24,3 +24,16 @@ rm -rf "$BUILD/res" && cp -r "$HERE/res" "$BUILD/res"                  # (androi
 cd "$BUILD"
 buildozer -v android debug < /dev/null
 echo "BUILD EXIT: $?"
+# Sign it again with ~/.android/debug.keystore: Gradle inside buildozer does not pick that file up (two CI builds with the
+# DEBUG_KEYSTORE_B64 secret came out with two different keys), and an APK only installs over the old one when the key is
+# the same. apksigner replaces whatever Gradle signed with; the line printed below is the key's fingerprint.
+KS="$HOME/.android/debug.keystore"
+if [ -f "$KS" ]; then
+    SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+    for APK in "$BUILD"/kiasecut-*-arm64-v8a-debug.apk; do
+        "$SIGNER" sign --ks "$KS" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android "$APK"
+        "$SIGNER" verify --print-certs "$APK" | grep -i "SHA-256"
+    done
+else
+    echo "No $KS: the APK keeps the key Gradle made for it (it will not install over an APK with another key)."
+fi

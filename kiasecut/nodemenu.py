@@ -114,7 +114,8 @@ TRANSFORM = ["nodes/rotate", "scale", "nodes/transform", "translate", SEP, "node
 POINTS = ["nodes/two_points", "nodes/coords", "nodes/curve_point"]      # 兩點關係, 座標轉換, 曲線上取點
 
 UTILITIES = [
-    menu("數學", ["nodes/boolean_math", "nodes/clamp", "nodes/compare", "nodes/float_curve", "nodes/integer_math", "nodes/map_range", "nodes/math", "nodes/mix"]),
+    menu("數學", ["nodes/boolean_math", "nodes/clamp", "nodes/compare", "nodes/float_curve", "nodes/integer_math", "nodes/map_range", "nodes/math", "nodes/mix",
+                  SEP, "nodes/stats"]),
     menu("向量", ["nodes/combine_xyz", "nodes/map_range", "nodes/mix", "nodes/separate_xyz", SEP,
                   "nodes/vector_curves", "nodes/vector_math", "nodes/vector_rotate"]),
     SEP,
@@ -129,7 +130,7 @@ UTILITIES = [
 ]
 
 # 字串: the nodes that work on words (nodegraph/valuenodes.py) - worked out on the CPU, in a node effect and in a 路徑效果 alike
-STRINGS = ["nodes/str_join", "nodes/str_slice", "nodes/str_replace", "nodes/str_length", "nodes/str_find", "nodes/str_match", SEP,
+STRINGS = ["nodes/str_join", "nodes/str_format", "nodes/str_slice", "nodes/str_replace", "nodes/str_length", "nodes/str_find", "nodes/str_match", SEP,
            "nodes/str_split", "nodes/str_line", "nodes/str_lines", SEP,
            "nodes/str_case", "nodes/str_trim", "nodes/str_reverse", "nodes/str_repeat", SEP,
            "nodes/str_typewriter", "nodes/str_scramble", SEP,

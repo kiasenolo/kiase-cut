@@ -81,6 +81,9 @@ def add_node(graph, node, x=0.0, y=0.0, base=None):
     else:
         nid = new_node_id(graph, base)
     graph["nodes"][nid] = {**node, "x": float(x), "y": float(y)}
+    if node["type"] == FILTER and node["ref"] == "builtin:nodes/str_format" and "value" not in node:
+        from . import valuenodes                              # (格式化: the template it starts with is the node's own words from the first)
+        graph["nodes"][nid]["value"] = valuenodes.FORMAT_START
     if node["type"] == FILTER and fx.get(node["ref"]).dynamic and not node.get("items"):
         graph["nodes"][nid]["items"] = dynamic.default_items(fx.get(node["ref"]).dynamic)      # (a Menu Switch starts with three options)
     return nid
@@ -1589,7 +1592,8 @@ SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector"
 def is_constant(node):
     """Whether node is a constant (builtin:nodes/value, integer, boolean, rgb, vector, menu, curve ...): it gives a value, it reads no picture."""
     ref = node.get("ref", "")
-    return node["type"] == FILTER and (ref.startswith("builtin:nodes/") and ref.rpartition("/")[2] in SINGLE_NODES or fx.is_cpu_only(ref))
+    return node["type"] == FILTER and (ref.startswith("builtin:nodes/") and ref.rpartition("/")[2] in SINGLE_NODES
+                                       or fx.is_cpu_only(ref) and not fx.get(ref).dynamic)      # (a value node reads no picture; one with inputs to add shows them)
 
 
 def output_shape(graph, nid, out=""):

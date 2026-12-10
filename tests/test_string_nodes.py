@@ -45,8 +45,54 @@ class Graph(unittest.TestCase):
 
 class EachNodeTests(Graph):
     def test_join(self):
-        self.assertEqual(self.got("str_join", a="得分", b="12", sep=" "), (K.STRING, "得分 12"))
-        self.assertEqual(self.got("str_join", a="a", b="b"), (K.STRING, "ab"))
+        a, b, c = (self.add(type=ng.STRING, value=w) for w in ("得分", "12", "！"))
+        join = self.node("str_join", sep=" ")
+        self.assertEqual(self.out(join), (K.STRING, ""))                          # (nothing linked in: nothing)
+        ng.connect(self.g, a, join, "src")
+        ng.connect(self.g, b, join, "i2")
+        self.assertEqual(self.out(join), (K.STRING, "得分 12"))
+        third = ng.add_item(self.g, self.e["params"], join)                       # (one more input, as a 選單切換's)
+        ng.connect(self.g, c, join, third)
+        self.assertEqual([s for s, _l in ng.sockets(self.g["nodes"][join])], ["src", "i2", third, "param:sep"])
+        self.assertEqual(self.out(join), (K.STRING, "得分 12 ！"))
+        ng.disconnect(self.g, join, "i2")                                         # (an input with nothing linked in does not count)
+        self.assertEqual(self.out(join), (K.STRING, "得分 ！"))
+        ng.remove_item(self.g, self.e["params"], join, "i2")
+        self.assertEqual(self.out(join), (K.STRING, "得分 ！"))
+        self.e["params"][ng.param_key(join, "sep")] = ""
+        self.assertEqual(self.out(join), (K.STRING, "得分！"))
+
+    def test_format(self):
+        f = self.add("str_format")
+        self.g["nodes"][f]["value"] = "第 {集:02} 集 {名} {{x}} {比:.1f}% {集}"
+        self.assertEqual([s for s, _l in ng.sockets(self.g["nodes"][f])], ["t:集", "t:名", "t:比"])       # (every name once, in order)
+        self.assertEqual(self.out(f), (K.STRING, "第  集  {x} % "))                                     # (nothing linked in: nothing there)
+        n, s, v = self.node("integer", value=7), self.add(type=ng.STRING, value="貓"), self.node("value", value=45.678)
+        ng.connect(self.g, n, f, "t:集")
+        ng.connect(self.g, s, f, "t:名")
+        ng.connect(self.g, v, f, "t:比")
+        self.assertEqual(validate.errors(self.g), [])
+        self.assertEqual(self.out(f), (K.STRING, "第 07 集 貓 {x} 45.7% 7"))
+        self.g["nodes"][f]["value"] = "{差:+} {差:x不對}"                                               # (a spec that says nothing: written plainly)
+        ng.connect(self.g, v, f, "t:差")
+        self.assertEqual(self.out(f), (K.STRING, "+45.678 45.678"))
+        self.assertEqual(valuenodes.template_names("{} {a} {a:3} {{b}} { c }"), ["值", "a", "c"])
+
+    def test_changing_the_template_cuts_the_links_of_names_that_are_gone(self):
+        from kiasecut import edit
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_edit import proj
+        p = proj()
+        e = edit.add_effect(p, "c1", fx.GRAPH)
+        f = edit.add_graph_node(p, "c1", e["id"], {"type": "filter", "ref": N + "str_format"})
+        a, b = (edit.add_graph_node(p, "c1", e["id"], {"type": "filter", "ref": N + "value"}) for _ in range(2))
+        g = e["graph"]
+        self.assertEqual([s for s, _l in ng.sockets(g["nodes"][f])], ["t:分數", "t:總分"])                # (the template it starts with)
+        edit.connect_graph(p, "c1", e["id"], a, f, "t:分數")
+        edit.connect_graph(p, "c1", e["id"], b, f, "t:總分")
+        edit.set_graph_string(p, "c1", e["id"], f, "{分數} 分")
+        self.assertEqual([(l["from"], l["socket"]) for l in g["links"] if l["to"] == f], [(a, "t:分數")])
+        self.assertEqual(g["nodes"][f]["value"], "{分數} 分")
 
     def test_length(self):
         self.assertEqual(self.got("str_length", text="你好 ab\n"), (K.INT, 6))
@@ -166,8 +212,8 @@ class ScrambleAndDateTests(Graph):
 class WiringTests(Graph):
     def test_numbers_colours_and_ticks_are_written_out_into_a_string_input(self):
         v, rgb, b, join = self.node("value", value=12.5), self.node("rgb", color=[1.0, 0.0, 0.0, 1.0]), self.node("boolean", value=True), self.add("str_join")
-        ng.connect(self.g, v, join, "param:a")
-        ng.connect(self.g, rgb, join, "param:b")
+        ng.connect(self.g, v, join, "src")
+        ng.connect(self.g, rgb, join, "i2")
         ng.connect(self.g, b, join, "param:sep")
         self.assertEqual(validate.errors(self.g), [])
         self.assertEqual(self.out(join), (K.STRING, "12.51#ff0000"))
@@ -191,8 +237,8 @@ class WiringTests(Graph):
         join, blur = self.add("str_join"), self.add(type=ng.FILTER, ref="builtin:blur")
         ng.connect(g, join, blur, "src")
         self.assertIsNotNone(validate.why(g, join, blur, "src"))
-        ng.connect(g, blur, join, "param:a")
-        self.assertIsNotNone(validate.why(g, blur, join, "param:a"))
+        ng.connect(g, blur, join, "src")
+        self.assertIsNotNone(validate.why(g, blur, join, "src"))
 
     def test_through_bends_and_effect_parameters(self):
         self.g["exposed"] = [{"name": "t", "label": "T", "type": "string", "default": "abc", "lo": 0, "hi": 0, "items": []}]
@@ -209,7 +255,7 @@ class WiringTests(Graph):
         g = self.g = ng.new_graph()
         blur, math, join = self.add(type=ng.FILTER, ref="builtin:blur"), self.add("math"), self.add("str_join")
         ng.connect(g, blur, math, "src")
-        ng.connect(g, math, join, "param:a")
+        ng.connect(g, math, join, "src")
         self.assertIsNone(self.out(join))
 
 
@@ -281,18 +327,18 @@ class EditorAndMenuTests(unittest.TestCase):
         from kiasecut.ui.node_editor import NodeEditor
         e = fx.new_effect(fx.GRAPH, "e1")
         g = e["graph"]
-        join = ng.add_node(g, {"type": ng.FILTER, "ref": N + "str_join"}, 0, 150)
+        join = ng.add_node(g, {"type": ng.FILTER, "ref": N + "str_replace"}, 0, 150)
         v = ng.add_node(g, {"type": ng.FILTER, "ref": N + "value"}, -220, 150)
-        ng.connect(g, v, join, "param:b")
+        ng.connect(g, v, join, "param:with")
         e["params"] = ng.default_params(g)
-        e["params"][join + ".a"] = "得分"
+        e["params"][join + ".text"] = "得分"
         ed = NodeEditor()
         ed.resize(900, 600)
         ed.show_clip({"id": "c1", "type": "image", "effects": [e]})
         it = ed.view.items_by_id[join]
         rows = {r["socket"]: r for r in it.rows if r["kind"] == "param"}
-        self.assertEqual(sorted(rows), ["param:a", "param:b", "param:sep"])
-        self.assertEqual(rows["param:a"]["p"].type, "string")
+        self.assertEqual(sorted(rows), ["param:find", "param:text", "param:with"])
+        self.assertEqual(rows["param:text"]["p"].type, "string")
         self.assertFalse(any(r["socket"] == "src" for r in it.rows))      # (no picture input: it reads none)
         self.assertEqual(it.out_shape(), "single")
         said = []
@@ -300,9 +346,34 @@ class EditorAndMenuTests(unittest.TestCase):
         typed = []
         ed._type_words = lambda item, row, old, done: (typed.append(old), done("分數"))
         from PySide6.QtCore import QPoint
-        ed.field_clicked(it, rows["param:a"], 0, QPoint(0, 0))            # (a click on the field: the words are typed in the node)
+        ed.field_clicked(it, rows["param:text"], 0, QPoint(0, 0))         # (a click on the field: the words are typed in the node)
         ed.grab()                                                        # (it paints)
-        self.assertEqual((typed, said), (["得分"], [("e1", join + ".a", "分數")]))
+        self.assertEqual((typed, said), (["得分"], [("e1", join + ".text", "分數")]))
+
+    def test_join_and_format_show_their_inputs_and_the_template(self):
+        from kiasecut.ui.node_editor import NodeEditor
+        e = fx.new_effect(fx.GRAPH, "e1")
+        g = e["graph"]
+        join = ng.add_node(g, {"type": ng.FILTER, "ref": N + "str_join"}, 0, 150)
+        f = ng.add_node(g, {"type": ng.FILTER, "ref": N + "str_format"}, 300, 150)
+        st = ng.add_node(g, {"type": ng.FILTER, "ref": N + "stats"}, 300, 350)
+        e["params"] = ng.default_params(g)
+        ed = NodeEditor()
+        ed.resize(900, 600)
+        ed.show_clip({"id": "c1", "type": "image", "effects": [e]})
+        rows = lambda nid: [(r["kind"], r["socket"]) for r in ed.view.items_by_id[nid].rows if r["kind"] in ("image", "string", "param")]
+        self.assertEqual([s for _k, s in rows(join)][:2], ["src", "i2"])
+        self.assertTrue(any(r["kind"] == "image" and r["socket"] not in ("src", "i2") for r in ed.view.items_by_id[join].rows))    # (the empty socket to add one)
+        self.assertEqual(rows(f), [("string", None), ("image", "t:分數"), ("image", "t:總分")])
+        self.assertEqual([s for _k, s in rows(st)][:2], ["src", "i2"])
+        sent = []
+        ed.stringEdited.connect(lambda *x: sent.append(x))
+        ed._type_words = lambda item, row, old, done: done(old + "！")
+        from PySide6.QtCore import QPoint
+        it = ed.view.items_by_id[f]
+        ed.field_clicked(it, next(r for r in it.rows if r["kind"] == "string"), 0, QPoint(0, 0))
+        self.assertEqual(sent, [("e1", f, valuenodes.FORMAT_START + "！")])
+        ed.grab()
 
 
 if __name__ == "__main__":

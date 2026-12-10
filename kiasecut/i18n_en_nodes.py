@@ -1176,4 +1176,8 @@ TEXTS = {
     "起始角度 °": "Start angle °",
     "結束角度 °": "End angle °",
     "node|點與曲線": "Points and Curves",
+    "多輸入統計": "Statistics",
+    "數值 1": "Value 1",
+    "數值 2": "Value 2",
+    "格式化字串": "Format String",
 }

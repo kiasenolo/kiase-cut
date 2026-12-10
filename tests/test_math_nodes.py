@@ -184,5 +184,71 @@ class PointNodeTests(unittest.TestCase):
             self.assertIn(N + name, nodemenu.placed(nodemenu.PATH_ROOT))
 
 
+class StatsTests(unittest.TestCase):
+    """多輸入統計: as many inputs as are added, the shader (every pixel) and the CPU alike; an input with nothing linked in does not count."""
+
+    def test_the_shader_and_the_cpu_give_the_same(self):
+        try:
+            eng = fx.Engine()
+        except fx.FilterError as exc:
+            raise unittest.SkipTest(str(exc))
+        g = ng.new_graph()
+        st = ng.add_node(g, {"type": ng.FILTER, "ref": N + "stats"})
+        params = ng.default_params(g)
+        socks = ["src", "i2"] + [ng.add_item(g, params, st) for _ in range(3)]          # (five inputs; the fourth stays empty)
+        self.assertEqual([s for s, _l in ng.sockets(g["nodes"][st])][:5], socks)
+        numbers = (4.0, -1.5, 9.0, None, 2.5)
+        for sock, x in zip(socks, numbers):
+            if x is not None:
+                v = ng.add_node(g, {"type": ng.FILTER, "ref": N + "value"})
+                ng.connect(g, v, st, sock)
+                params[v + ".value"] = x
+        ng.connect(g, st, "output", "src")
+        params.update({k: v for k, v in ng.default_params(g).items() if k not in params})
+        self.assertEqual(validate.errors(g), [])
+        pool = ng.Pool(eng)
+        want = {"總和": 14.0, "平均": 3.5, "最大": 9.0, "最小": -1.5, "中位數": 3.25}
+        e = {"id": "e", "graph": g, "params": params, "sources": {}}
+        with eng.ctx:
+            src = eng.ctx.texture((4, 4), 4, bytes(64))
+            for how, value in want.items():
+                params[st + ".how"] = how
+                errors = []
+                tex, owner = ng.evaluate(eng, g, params, src, 4, 4, pool.alloc, pool.free, errors=errors)
+                self.assertEqual(errors, [], how)
+                data = np.frombuffer(gpusync.read(tex), {"f4": np.float32, "f2": np.float16}[tex.dtype]).reshape(4, 4, 4)
+                self.assertAlmostEqual(float(data[2, 2, 0]), value, places=3, msg=how)
+                if owner is not None:
+                    pool.free(owner)
+                self.assertAlmostEqual(values.Values(render.Renderer(), e, g, 0).number(st), value, places=6, msg=how)
+        self.assertEqual(values.stats("中位數", [3.0, 1.0, 2.0]), 2.0)
+        self.assertEqual(values.stats("平均", []), 0.0)
+
+    def test_pictures_are_worked_out_at_every_pixel(self):
+        try:
+            eng = fx.Engine()
+        except fx.FilterError as exc:
+            raise unittest.SkipTest(str(exc))
+        g = ng.new_graph()
+        st, grey = ng.add_node(g, {"type": ng.FILTER, "ref": N + "stats"}), ng.add_node(g, {"type": ng.FILTER, "ref": N + "value"})
+        ng.connect(g, "input", st, "src")                                # (the clip's picture: left half white, right half black)
+        ng.connect(g, grey, st, "i2")
+        ng.connect(g, st, "output", "src")
+        params = ng.default_params(g)
+        params.update({st + ".how": "最大", grey + ".value": 0.5})
+        pic = np.zeros((4, 4, 4), np.uint8)
+        pic[..., 3] = 255
+        pic[:, :2, :3] = 255
+        pool = ng.Pool(eng)
+        with eng.ctx:
+            src = eng.ctx.texture((4, 4), 4, pic.tobytes())
+            tex, owner = ng.evaluate(eng, g, params, src, 4, 4, pool.alloc, pool.free)
+            out = ng.read_rgba8(tex).copy()
+        self.assertEqual((int(out[1, 0, 0]), abs(int(out[1, 3, 0]) - 128) <= 1), (255, True))     # (the larger of the two, pixel by pixel)
+        self.assertEqual(validate.output_shape(g, st), "field")
+        self.assertIn(N + "stats", nodemenu.placed(nodemenu.ROOT))
+        self.assertIn(N + "stats", nodemenu.placed(nodemenu.PATH_ROOT))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -633,6 +633,9 @@ def for_node(node):
     """FilterDef of a filter node: its file's, or - for a filter that says @dynamic - one made from the node's own items
     (the Menu Switch's options, named and counted by the user): the generator of dynamic.py writes the filter text."""
     d = get(node["ref"])
+    variant = getattr(d, "variant", None)                 # (a node made in Python whose sockets are the node's own: valuenodes.py)
+    if variant is not None:
+        return variant(node)
     if not d.dynamic:
         return d
     from . import dynamic

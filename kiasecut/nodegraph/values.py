@@ -863,6 +863,39 @@ def curve_point(kind, t, a, b, c, d, radius, angle_from, angle_to):
     return [a[i] * w[0] + b[i] * w[1] + c[i] * w[2] + d[i] * w[3] for i in range(3)]
 
 
+def stats(how, xs):
+    """The sum, average, largest, smallest or median of numbers xs (none: 0): the generator dynamic.stats writes the same shader."""
+    from .. import dynamic
+    if not xs:
+        return 0.0
+    i = dynamic.STATS.index(how) if how in dynamic.STATS else 0
+    if i == 0:
+        return float(sum(xs))
+    if i == 1:
+        return float(sum(xs)) / len(xs)
+    if i == 2:
+        return float(max(xs))
+    if i == 3:
+        return float(min(xs))
+    ys = sorted(xs)
+    m = len(ys) // 2
+    return float(ys[m]) if len(ys) % 2 else (ys[m - 1] + ys[m]) * 0.5
+
+
+@node("stats")
+def _stats(v, nid, node, out):
+    d = fx.for_node(node)
+    xs = []
+    for sock in ["src"] + [name for name, _l in d.inputs]:             # (the inputs with something linked in)
+        link = v.feed(nid, sock)
+        if link is not None:
+            got = v.number(*link)
+            if got is None:
+                raise NotHere
+            xs.append(got)
+    return K.FLOAT, stats(v.filter_values(nid, d, strict=True)["how"], xs)
+
+
 @node("two_points")
 def _two_points(v, nid, node, out):
     s = v.filter_values(nid, fx.for_node(node), strict=True)

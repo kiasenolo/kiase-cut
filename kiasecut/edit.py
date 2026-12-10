@@ -4174,9 +4174,13 @@ def set_graph_string(proj, clip_id, effect_id, nid, value):
     """The words of a string node."""
     _, c = find(proj, clip_id)
     _, g = _graph(c, effect_id)
-    if (g["nodes"].get(nid) or {}).get("type") != nodegraph.STRING:
+    node = g["nodes"].get(nid) or {}
+    if node.get("type") != nodegraph.STRING and not nodegraph.valuenodes.is_format(node):
         raise EditError(tr("這不是字串節點"))
-    g["nodes"][nid]["value"] = str(value)
+    node["value"] = str(value)
+    if nodegraph.valuenodes.is_format(node):             # (格式化's template: an input whose {name} is gone loses its link)
+        left = {s for s, _l in nodegraph.sockets(node)}
+        g["links"] = [l for l in g["links"] if l["to"] != nid or l["socket"] in left]
 
 
 def set_graph_font(proj, clip_id, effect_id, nid, path):

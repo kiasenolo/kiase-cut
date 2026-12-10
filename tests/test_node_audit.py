@@ -83,6 +83,7 @@ SOURCES = {
     "繞線（空的）": lambda g: (ng.add_node(g, {"type": ng.REROUTE}), ""),
     "接合字串": lambda g: (filt(g, "str_join"), ""), "字串長度": lambda g: (filt(g, "str_length"), ""), "比對字串": lambda g: (filt(g, "str_match"), ""),
     "列表": lambda g: (filt(g, "list_value"), ""), "列表統計": lambda g: (filt(g, "list_stat"), ""),
+    "格式化": lambda g: (filt(g, "str_format"), ""), "多輸入統計": lambda g: (filt(g, "stats"), ""), "兩點關係": lambda g: (filt(g, "two_points"), "angle"),
 }
 
 
@@ -123,16 +124,18 @@ SINKS = {
     "LFO 時間": node_socket(lambda g: ng.add_node(g, {"type": ng.LFO}), ng.LFO_TIME),
     "繞線": node_socket(lambda g: ng.add_node(g, {"type": ng.REROUTE}), "src"),
     "預覽": node_socket(lambda g: ng.add_node(g, {"type": ng.VIEWER}), "src"),
-    "接合字串 A": node_socket(lambda g: filt(g, "str_join"), "param:a"), "打字機 進度": node_socket(lambda g: filt(g, "str_typewriter"), "param:amount"),
+    "接合字串 A": node_socket(lambda g: filt(g, "str_join"), "src"), "格式化 值": node_socket(lambda g: filt(g, "str_format"), "t:分數"),
+    "多輸入統計 2": node_socket(lambda g: filt(g, "stats"), "i2"), "打字機 進度": node_socket(lambda g: filt(g, "str_typewriter"), "param:amount"),
     "擷取字串 位置": node_socket(lambda g: filt(g, "str_slice"), "param:start"), "比對字串 方式": node_socket(lambda g: filt(g, "str_match"), "param:mode"),
     "排序列表 列表": node_socket(lambda g: filt(g, "list_sort"), "param:items"), "取第幾項 第幾項": node_socket(lambda g: filt(g, "list_item"), "param:index"),
 }
 PATH_SOURCES = ("輸入", "參數 float", "參數 int", "參數 bool", "參數 color", "參數 vec2", "參數 string", "參數 menu", "數值", "整數", "布林", "顏色", "向量",
                 "數學", "比較", "切換", "分離 XYZ", "字串", "LFO", "文字", "形狀", "線", "路徑量測", "繞線（空的）", "場景時間",
-                "接合字串", "字串長度", "比對字串", "列表", "列表統計")
+                "接合字串", "字串長度", "比對字串", "列表", "列表統計", "格式化", "多輸入統計", "兩點關係")
 PATH_SINKS = ("輸出", "數學 A", "數學 運算", "切換 開關", "切換 真", "分離 XYZ 向量", "整數 值", "向量 值", "線 長度", "線 顏色", "移動 矢量",
               "移動 位移（二維）", "陣列 份數（整數）", "旋轉 繞著（選單）", "取點連線 封閉（開關）", "LFO 時間", "繞線", "預覽",
-              "接合字串 A", "打字機 進度", "擷取字串 位置", "比對字串 方式", "排序列表 列表", "取第幾項 第幾項")
+              "接合字串 A", "打字機 進度", "擷取字串 位置", "比對字串 方式", "排序列表 列表", "取第幾項 第幾項",
+              "格式化 值", "多輸入統計 2")
 
 
 def reach_output(g, nid):

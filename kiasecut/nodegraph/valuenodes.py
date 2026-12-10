@@ -113,9 +113,151 @@ def _typed(s, progress):
 
 
 # -- the basic ones (Blender's string nodes) ---------------------------------------------------------------------------------------
-define("str_join", N_("接合字串"), N_("節點用：照 Blender 的「接合字串」（Join Strings）：把 A 和 B 接在一起，中間放分隔字串（空的就直接接）。數字、顏色、向量接進來會先寫成字"),
-       [text("a", "A"), text("b", "B"), text("sep", N_("分隔"))], [("", "string", N_("字串"))],
-       lambda s, out: s["a"] + s["sep"] + s["b"])
+def _linked_words(v, nid, sock):
+    """The words linked into input `sock` of value node nid (anything else written out by the table); None: nothing is linked.
+    values.NotHere when what is linked cannot be worked out here."""
+    link = v.feed(nid, sock)
+    if link is None:
+        return None
+    got = v.out(*link)
+    if got is None:
+        raise values.NotHere
+    words = v.converted(got, link, K.STRING, None, (nid, sock))
+    return "" if words is None else str(words)
+
+
+def _define_join():
+    """接合字串: as many inputs as the user adds (node["items"], as a 選單切換's - dynamic.py), put together with the separator between."""
+    from .. import dynamic
+    name = N_("接合字串")
+    about = N_("節點用：照 Blender 的「接合字串」（Join Strings）：把接進來的字串照順序接在一起，中間放分隔字串（空的就直接接）。沒接線的輸入不算；數字、顏色、向量接進來會先寫成字。輸入自己加（把線拉到最下面的空插槽）、刪除（在輸入上按右鍵）")
+    made = {}
+
+    def variant(node):
+        socks = tuple(s for s, _n in dynamic.items_of(node, "str_join"))
+        d = made.get(socks)
+        if d is None:
+            d = fx.FilterDef(base.ref, name, fx.DEFAULT_EFFECT, [text("sep", N_("分隔"))], CATEGORY, about)
+            d.cpu_only = d.nodes_only = True
+            d.dynamic = "str_join"
+            d.src_label = "字串 1"
+            d.inputs = [(s, f"字串 {k + 1}") for k, s in enumerate(socks) if k]
+            d.out_label = N_("字串")
+            d.socket_types = {("out", ""): "string", ("in", "src"): "string", **{("in", s): "string" for s in socks[1:]}}
+            d.variant = variant
+            if len(made) > 64:
+                made.clear()
+            made[socks] = d
+        return d
+    base = define("str_join", name, about, [text("sep", N_("分隔"))], [("", "string", N_("字串"))], lambda s, out: "")
+    base.dynamic = "str_join"
+    base.variant = variant
+
+    def run(v, nid, node, out):
+        d = variant(node)
+        sep = v.filter_values(nid, d, strict=True)["sep"]
+        parts = [w for w in (_linked_words(v, nid, sock) for sock in ["src"] + [n for n, _l in d.inputs]) if w is not None]
+        return K.STRING, sep.join(parts)[:MAX_TEXT]
+    values.FILTERS["str_join"] = run
+
+
+_define_join()
+
+# -- 格式化: a template whose {names} are the node's inputs ---------------------------------------------------------------------------
+import re as _re
+
+FORMAT_SOCKET = "t:"                           # (the socket of {name}: "t:name")
+_FIELD = _re.compile(r"\{\{|\}\}|\{([^{}:]*)(?::([^{}]*))?\}")
+FORMAT_START = "得分 {分數} / {總分}"
+
+
+def template_names(template):
+    """The names in the {} of a template, each once, in the order they come ({{ and }} are plain braces; a {} with no name is "值")."""
+    out = []
+    for m in _FIELD.finditer(str(template)):
+        if m.group(0) in ("{{", "}}"):
+            continue
+        name = m.group(1).strip() or "值"
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def _shown(got, spec):
+    """Value got ((kind, value) or None: nothing linked) as the words {name:spec} stands for: a number by the spec (.2f, 03, +…)."""
+    if got is None:
+        return ""
+    kind, value = got
+    if kind in (K.INT, K.FLOAT, K.BOOL):
+        x = float(value)
+        if not spec:
+            return K.number_text(x) if kind != K.INT else str(int(value))
+        for number in ((int(round(x)), x) if kind == K.INT or (x == int(x) and not any(c in spec for c in "feEgG%.")) else (x,)):
+            try:
+                return format(number, spec)
+            except (ValueError, TypeError):
+                pass
+        return K.number_text(x)
+    words = value if kind == K.STRING else K.convert(value, kind, K.STRING) if K.can_convert(kind, K.STRING) else ""
+    try:
+        return format(str(words), spec) if spec else str(words)
+    except (ValueError, TypeError):
+        return str(words)
+
+
+def formatted(template, value_of):
+    """template with every {name} / {name:spec} put in: value_of(name) -> (kind, value) or None."""
+    def put(m):
+        if m.group(0) == "{{":
+            return "{"
+        if m.group(0) == "}}":
+            return "}"
+        return _shown(value_of(m.group(1).strip() or "值"), m.group(2) or "")
+    return _FIELD.sub(put, str(template))[:MAX_TEXT]
+
+
+def is_format(node):
+    return node.get("type") == "filter" and node.get("ref") == fx.BUILTIN + "nodes/str_format"
+
+
+def _define_format():
+    """格式化: the template is the node's own words (node["value"], typed in the node as a 字串 node's), every {name} in it an input."""
+    name = N_("格式化字串")
+    about = N_("節點用：照 Blender 的「格式化字串」（Format String）：樣板裡寫的每個 {name}（名字自己取，中文也行）都會變成一個輸入插槽，接進來的東西就放在那個位置。數字可以指定寫法：{score:.2f} 是兩位小數、{id:03} 是補 0 到三位、{diff:+} 是正數也寫 +。要寫大括號本身就連打兩個。改樣板時名字不見的插槽，線會斷掉")
+    made = {}
+
+    def variant(node):
+        names = tuple(template_names(node.get("value", FORMAT_START)))
+        d = made.get(names)
+        if d is None:
+            d = fx.FilterDef(base.ref, name, fx.DEFAULT_EFFECT, [], CATEGORY, about)
+            d.cpu_only = d.nodes_only = True
+            d.inputs = [(FORMAT_SOCKET + n, n) for n in names]
+            d.out_label = N_("字串")
+            d.socket_types = {("out", ""): "string", **{("in", FORMAT_SOCKET + n): "any" for n in names}}
+            d.variant = variant
+            if len(made) > 256:
+                made.clear()
+            made[names] = d
+        return d
+    base = define("str_format", name, about, [], [("", "string", N_("字串"))], lambda s, out: "")
+    base.variant = variant
+
+    def run(v, nid, node, out):
+        def value_of(n):
+            link = v.feed(nid, FORMAT_SOCKET + n)
+            if link is None:
+                return None
+            got = v.out(*link)
+            if got is None:
+                raise values.NotHere
+            return got
+        return K.STRING, formatted(node.get("value", FORMAT_START), value_of)
+    values.FILTERS["str_format"] = run
+
+
+_define_format()
+
 define("str_length", N_("字串長度"), N_("節點用：照 Blender 的「字串長度」（String Length）：字串有幾個字（空白和換行也算）"),
        [text()], [("", "int", N_("長度"))], lambda s, out: len(s["text"]))
 define("str_slice", N_("擷取字串"), N_("節點用：照 Blender 的「擷取字串」（Slice String）：從第幾個字開始取幾個字。位置從 0 開始，負的從最後面數"),
@@ -361,4 +503,4 @@ _define_date()
 LIST_REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("list_value", "list_range", "list_item", "list_length", "list_stat", "list_sort", "list_join",
                                                       "list_slice", "list_reverse"))
 REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("str_join", "str_length", "str_slice", "str_replace", "str_find", "str_match", "str_split", "str_line",
-                                                 "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter", "str_number", "str_time", "str_scramble", "str_date"))
+                                                 "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter", "str_number", "str_time", "str_scramble", "str_date", "str_format"))

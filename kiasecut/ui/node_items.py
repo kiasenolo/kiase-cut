@@ -197,6 +197,8 @@ class NodeItem(QGraphicsItem):
             socket = lambda p: ng.PARAM + p.name if ng.has_socket(p) else None
             named = self.editor.node_values(self.nid).named
             shown = lambda name: fx.shown(d, name, named)            # (@show: only the rows the settings use)
+            if ng.valuenodes.is_format(node):                        # (格式化: its template, typed here as a 字串 node's words - its {names} are the inputs below)
+                add("string", "", h=ROW * self.lines())
             if node["type"] == ng.FILTER:
                 pair = next((q for q in d.params if q.name == d.input_param.get("src")), None)
                 if shown("src") and not (ng.is_constant(node) and "src" not in self.linked):       # (a constant reads no picture: its input is only there while an old link uses it)

@@ -141,7 +141,8 @@ class MenuPanel(QFrame):
                 continue
             if isinstance(a, QWidgetAction) and a.defaultWidget() is not None:
                 w = a.defaultWidget()
-                w.setParent(self)
+                if w.parentWidget() is not self:          # (set again on a rebuild it would be hidden: a search box typed in loses the focus)
+                    w.setParent(self)
                 self.given.append(w)
                 h = w.sizeHint().height()
                 rows.append(Row("widget", a, y, h, w))
@@ -176,15 +177,16 @@ class MenuPanel(QFrame):
         self.rebuild_queued = False
         if self.closing or not shiboken6.isValid(self):
             return
-        for w in self.given:
-            if shiboken6.isValid(w):
-                w.hide()
-                if w in self.pinned:
-                    w.setMinimumWidth(0)
-                    w.setMaximumWidth(16777215)
+        old, pinned = self.given, self.pinned
         self.given, self.pinned = [], []
         self.hot, self.shift = -1, 0
         self.build()
+        for w in old:                                 # (only what is no longer in it is hidden: hiding the search box being typed in
+            if shiboken6.isValid(w) and w not in self.given:      #  took the focus out of it at the first match)
+                w.hide()
+            if shiboken6.isValid(w) and w in pinned:
+                w.setMinimumWidth(0)
+                w.setMaximumWidth(16777215)
         self.fit(self.max_h)
         self.move(self.x(), max(0, min(self.y(), self.host.height() - self.height())))
         self.update()
@@ -472,6 +474,11 @@ class MenuPanel(QFrame):
         self.deleteLater()
 
     # -- the keys ------------------------------------------------------------------------------------------------------
+    def search_field(self):
+        """The search box of a menu that has one (a SearchBox, the first widget row), else None."""
+        w = next((r.widget for r in self.rows if r.kind == "widget"), None)
+        return w if isinstance(w, QLineEdit) and shiboken6.isValid(w) and w.isVisible() else None
+
     def selectable_rows(self):
         return [i for i, r in enumerate(self.rows) if r.selectable]
 
@@ -746,8 +753,22 @@ class Session(QObject):
         top = panels[-1]
         k = e.key()
         field = QApplication.focusWidget()
+        search = panels[0].search_field()
+        typed = not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier) and k not in (Qt.Key_Escape, Qt.Key_Tab, Qt.Key_Backtab) \
+            and (e.text().strip() or search is not None and search.text() and e.text() or k in (Qt.Key_Backspace, Qt.Key_Delete))
+        browse = k in (Qt.Key_Up, Qt.Key_Down, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End)
         if k != Qt.Key_Escape and isinstance(field, QLineEdit) and any(p.isAncestorOf(field) for p in panels):
-            return False                                   # (a search box in the menu: its keys are its own; Up and Down are the box's too)
+            if field is not search or search.text() or not browse:
+                if field is search and len(panels) > 1 and typed:
+                    panels[0].close_sub()                  # (typing a search: a submenu opened by the pointer goes away)
+                return False                               # (a search box in the menu: its keys are its own; Up and Down are the box's too)
+            # (an empty search box: the arrows and Enter go through the categories, as in a menu without one; letters stay a search)
+        elif search is not None and (typed or search.text() and browse and k in (Qt.Key_Up, Qt.Key_Down, Qt.Key_Return, Qt.Key_Enter)):
+            if len(panels) > 1:                            # a menu with a search box: what is typed is a search wherever the focus went
+                panels[0].close_sub()                      #  (not the letters that choose items), and the box has the focus again
+            search.setFocus(Qt.OtherFocusReason)
+            QApplication.sendEvent(search, e)
+            return True
         if k == Qt.Key_Escape:
             if len(panels) > 1:
                 panels[-2].close_sub()
@@ -776,6 +797,11 @@ class Session(QObject):
 
 
 # -- ways in -----------------------------------------------------------------------------------------------------------------------
+
+def is_open(menu):
+    """menu is open in the window now (not closing)."""
+    return _session is not None and not _session.done and _session.menu is menu
+
 
 def usable(menu):
     return ENABLED and menu is not None and bool(menu.actions()) and QApplication.instance() is not None

@@ -12,6 +12,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QFrame, QLineEdit, QListWidget, QListWidgetItem, QWidgetAction
 
 from .. import nodemenu
+from . import winmenu
 from ..i18n import N_, tr
 
 ROWS = 12                                          # the list shows this many matches at a time
@@ -177,7 +178,7 @@ class SearchBox:
         QTimer.singleShot(0, self.take_focus)
 
     def take_focus(self):
-        if shiboken6.isValid(self.search) and self.menu.isVisible() and not self.search.hasFocus():
+        if shiboken6.isValid(self.search) and (self.menu.isVisible() or winmenu.is_open(self.menu)) and not self.search.hasFocus():
             self.menu.setActiveAction(self.box)
             self.search.setFocus(Qt.OtherFocusReason)
 

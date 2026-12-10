@@ -112,6 +112,11 @@ EFFECTS = {
     "transient": {"title": "瞬態塑形", "params": [
         P("attack", "起音", -100.0, 100.0, 0.0, "%"), P("sustain", "尾音", -100.0, 100.0, 0.0, "%"),
         P("out", "輸出增益", -24.0, 24.0, 0.0, "dB")]},
+    "dyneq": {"title": "動態 EQ", "visual": "response", "side": True, "params": [
+        P("freq", "頻率", 20.0, 20000.0, 1000.0, "Hz", log=True), P("q", "Q", 0.1, 10.0, 1.0),
+        P("thr", "閾值", -60.0, 0.0, -24.0, "dB"), P("ratio", "壓縮比", 1.0, 20.0, 3.0, ": 1"),
+        P("range", "增減範圍", -24.0, 24.0, -6.0, "dB"),
+        _ms("at", "啟音", 0.1, 500.0, 5.0), _ms("rt", "釋音", 1.0, 2000.0, 100.0)]},
     "clip": {"title": "硬限幅 (Clip)", "visual": "dynamics",
              "params": [P("ceil", "上限", -30.0, 0.0, -1.0, "dB")]},
     "reverb": {"title": "混響", "params": [
@@ -161,7 +166,7 @@ EFFECTS = {
         P("samples", "取樣降低", 1.0, 250.0, 1.0, "×", log=True), P("morph", "Morph", 0.0, 1.0, 0.5)]},
 }
 CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
-              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser", "transient"]),
+              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser", "transient", "dyneq"]),
               ("空間與聲道", ["reverb", "delay", "pingpong", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
@@ -219,6 +224,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "compressor": "壓縮 dynamics 側鏈 sidechain ducking", "limiter": "限制器 限幅 loudness", "gate": "噪音閘 noise",
             "expander": "擴展 downward", "clip": "clipper 削波",
             "transient": "transient shaper 瞬態 起音 打擊 punch attack sustain",
+            "dyneq": "dynamic eq 動態等化 等化器 均衡 resonance 共鳴 側鏈",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "pingpong": "ping pong delay 乒乓 回音 echo stereo 左右",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
@@ -283,7 +289,7 @@ def new_effect(kind, effect_id):
 
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
-         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ",
          "reverb": "Reverb", "delay": "Delay", "pingpong": "Ping-pong", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",

@@ -1,4 +1,4 @@
-/* De-esser 齒音消除, 瞬態塑形.
+/* De-esser 齒音消除, 瞬態塑形, 動態 EQ.
  *
  * Linked in stereo like the other dynamics: one gain for both sides, from the louder one. */
 #include "kcdsp.h"
@@ -118,3 +118,70 @@ static void ts_process(kc_fx *f, const float *in, const float *side, float *out,
 
 const kc_type kc_transient_type = {"transient", 3, ts_params, ts_defaults, sizeof(ts_state), 0, ts_reset, ts_process,
                                    0, 0, 0, 0};
+
+/* -- dynamic EQ (one band): frequency, Q, threshold, ratio, range, attack, release ----------------
+ * A bell whose gain moves with the level the detector hears (a band-pass at the same frequency,
+ * of the side-chain or of the sound): over the threshold as a compressor of that ratio would
+ * turn it down, but no further than range, down (range < 0) or up (range > 0). The bell is
+ * worked out again every DEQ_STEP samples (of the timeline) and slid to across them. Its response: the bell at
+ * its range (the most it can do); meters: [0] the gain it was at (dB), [1] the loudest the
+ * detector heard. */
+#define DEQ_STEP 32
+typedef struct {
+    kc_bqstate band, eq;
+    kc_coef cband, ceq;
+    double det, gain_db;
+    float hear[2 * KC_MAXBLOCK];
+} deq_state;
+static const char *const deq_params[] = {"freq", "q", "thr", "ratio", "range", "at", "rt"};
+static const double deq_defaults[] = {1000, 1, -24, 3, -6, 5, 100};
+
+static void deq_reset(kc_fx *f) {
+    deq_state *s = f->state;
+    memset(&s->band, 0, sizeof s->band);
+    memset(&s->eq, 0, sizeof s->eq);
+    s->det = s->gain_db = 0.0;
+}
+
+static void deq_process(kc_fx *f, const float *in, const float *side, float *out, int n, int64_t pos) {
+    deq_state *s = f->state;
+    double freq = f->p[0], q = f->p[1], thr = f->p[2], slope = 1.0 - 1.0 / kc_clamp(f->p[3], 1.0, 100.0);
+    double range = kc_clamp(f->p[4], -48.0, 48.0), most = fabs(range), sign = range < 0 ? -1.0 : 1.0;
+    double ka = pole(f->p[5], f->sr), kr = pole(f->p[6], f->sr), keep = pole(8.0, f->sr), loud = 0.0;
+    kc_coef band = kc_biquad(KC_BQ_BANDPASS, f->sr, freq, q, 0.0);
+    if (f->fresh) {
+        s->cband = band;
+        s->ceq = kc_biquad(KC_BQ_BELL, f->sr, freq, q, s->gain_db);
+    }
+    kc_biquad_run(&s->band, &s->cband, &band, side ? side : in, s->hear, n);
+    s->cband = band;
+    /* (steps on a grid of the timeline: blocks of another size come out nearly the same) */
+    for (int i0 = 0, m; i0 < n; i0 += m) {
+        m = DEQ_STEP - (int)((pos + i0) % DEQ_STEP);
+        if (m > n - i0)
+            m = n - i0;
+        for (int i = i0; i < i0 + m; i++) {
+            double a = fabsf(s->hear[2 * i]), b = fabsf(s->hear[2 * i + 1]), v = a > b ? a : b;
+            s->det = v > s->det * keep ? v : kc_flush(s->det * keep);
+            double over = kc_lin_db(s->det) - thr;
+            double want = sign * (over > 0.0 ? (over * slope < most ? over * slope : most) : 0.0);
+            s->gain_db = kc_flush(want + (s->gain_db - want) * (fabs(want) > fabs(s->gain_db) ? ka : kr));
+            if (s->det > loud)
+                loud = s->det;
+        }
+        kc_coef to = kc_biquad(KC_BQ_BELL, f->sr, freq, q, s->gain_db);
+        kc_biquad_run(&s->eq, &s->ceq, &to, in + 2 * i0, out + 2 * i0, m);
+        s->ceq = to;
+    }
+    f->meters[0] = (float)s->gain_db;
+    f->meters[1] = (float)loud;
+}
+
+static double deq_response(const kc_fx *f, int part, double hz) {
+    kc_coef c = kc_biquad(KC_BQ_BELL, f->sr, f->p[0], f->p[1], kc_clamp(f->p[4], -48.0, 48.0));
+    (void)part;
+    return kc_lin_db(kc_biquad_gain(&c, f->sr, hz));
+}
+
+const kc_type kc_dyneq_type = {"dyneq", 7, deq_params, deq_defaults, sizeof(deq_state), 0, deq_reset, deq_process,
+                               0, 0, 0, deq_response};

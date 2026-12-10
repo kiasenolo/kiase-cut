@@ -49,6 +49,7 @@ TEXTS = {
     "硬限幅 (Clip)": "Hard clipper",
     "齒音消除 (De-esser)": "De-esser",
     "瞬態塑形": "Transient shaper",
+    "動態 EQ": "Dynamic EQ",
     "混響": "Reverb",
     "延遲": "Delay",
     "乒乓延遲": "Ping-pong delay",
@@ -130,6 +131,7 @@ TEXTS = {
     "尾音": "Sustain",
     "左右彈跳": "Bounce",
     "回聲變暗": "Darker echoes",
+    "增減範圍": "Range",
 
     # -- their choices ------------------------------------------------------------------------------------
     "關": "Off",

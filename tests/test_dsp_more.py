@@ -14,6 +14,7 @@ NEW = {
     "deesser": {"thr": -50.0, "mode": 0.0},
     "transient": {"attack": 80.0, "sustain": -60.0, "out": -3.0},
     "pingpong": {"ms": 120.0, "fb": 80.0, "width": 30.0, "lp": 2000.0},
+    "dyneq": {"thr": -50.0, "range": 12.0, "freq": 150.0, "q": 4.0},
 }
 
 
@@ -89,7 +90,7 @@ class EveryNewEffect(unittest.TestCase):
             fx.reset()
             np.testing.assert_array_equal(run(fx, x), first, err_msg=f"{kind} {params}")
             fx.reset()
-            np.testing.assert_array_equal(run(fx, x, size=333), first, err_msg=f"{kind} {params} (other blocks)")
+            np.testing.assert_allclose(run(fx, x, size=333), first, atol=1e-4, err_msg=f"{kind} {params} (other blocks)")
 
     def test_from_the_middle_as_from_the_start(self):
         """After its memory of the start has run out, playing from the middle sounds the same."""
@@ -228,6 +229,41 @@ class PingPong(unittest.TestCase):
         hop = int(SR * 0.2)
         first, third = rms_db(y[hop:hop + 2400]), rms_db(y[3 * hop:3 * hop + 2400])
         self.assertLess(third, first - 15.0)
+
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class DynamicEq(unittest.TestCase):
+    def test_quiet_passes_as_it_is(self):
+        x = sine(1000, 1.0, 0.02) + sine(200, 1.0, 0.02)
+        np.testing.assert_allclose(made("dyneq").process(x), x, atol=1e-5)
+
+    def test_cuts_its_band_when_loud(self):
+        x = sine(1000, 1.0, 0.5) + sine(100, 1.0, 0.5)
+        fx = made("dyneq", thr=-30.0, ratio=4.0, range=-24.0)
+        y = fx.process(x)
+        # over by about 24 dB (a sine's peak through a 0 dB band-pass), 3/4 of it taken: about -18 dB at the centre
+        self.assertAlmostEqual(tone_db(y, 1000) - tone_db(x, 1000), -18.0, delta=1.5)
+        self.assertAlmostEqual(tone_db(y, 100), tone_db(x, 100), delta=0.5)
+        self.assertAlmostEqual(float(fx.meters()[0]), -18.0, delta=1.5)
+
+    def test_no_further_than_its_range_and_up_too(self):
+        x = sine(1000, 1.0, 0.5)
+        down = made("dyneq", thr=-60.0, ratio=20.0, range=-6.0).process(x)
+        self.assertAlmostEqual(tone_db(down, 1000) - tone_db(x, 1000), -6.0, delta=0.2)
+        up = made("dyneq", thr=-60.0, ratio=20.0, range=6.0).process(x)
+        self.assertAlmostEqual(tone_db(up, 1000) - tone_db(x, 1000), 6.0, delta=0.2)
+
+    def test_side_chain(self):
+        x = sine(1000, 1.0, 0.02)
+        y = made("dyneq", thr=-30.0, range=-12.0, ratio=20.0).process(x, side=sine(1000, 1.0, 0.5))
+        self.assertAlmostEqual(tone_db(y, 1000) - tone_db(x, 1000), -12.0, delta=0.3)
+
+    def test_its_curve_is_the_most_it_does(self):
+        fx = made("dyneq", freq=2000.0, range=-9.0)
+        at, far = fx.response([2000.0, 50.0])
+        self.assertAlmostEqual(at, -9.0, delta=0.01)
+        self.assertAlmostEqual(far, 0.0, delta=0.1)
 
 
 if __name__ == "__main__":

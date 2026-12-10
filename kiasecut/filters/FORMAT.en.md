@@ -188,7 +188,7 @@ Each parameter declared by `@param` grows a field in the Effects panel, and in t
   **The same way of writing conditions** is used by `@show`, `@use` and `@skip`.
 - **`@step step names…`**: how big each step is in the fields of these number parameters (`float`, `vec2`, `vec3`), for dragging and the up and down keys.
   Left out, it follows the size of the range: 0.01 for ranges up to 10, 0.1 up to 100, otherwise 1. Use it to make steps smaller for numbers with a very large range (±1000000, say), or they cannot be dragged well.
-- **`@px [1080] names…`**: these number parameters (`float`, `int`, `vec2`, `vec3`) are lengths in px. When a compound's 解析度… (Resolution…) is changed with "Scale effects too" on, they (fixed values and keyframes) are multiplied by the same factor as the content, so it looks the same.
+- **`@px [1080] names…`**: these number parameters (`float`, `int`, `vec2`, `vec3`) are lengths in px. When a compound's Resolution… is changed with "Scale effects too" on, they (fixed values and keyframes) are multiplied by the same factor as the content, so it looks the same.
   For canvas px (turned into uv with `/ resolution` in the shader) write `@px names…`; for px of a 1080-high canvas (multiplied by `resolution.y / 1080.0` first) write `@px 1080 names…`. Expressions are not changed.
 
 ## 5. What you can use in the shader

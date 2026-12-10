@@ -38,7 +38,7 @@ PORT_IN, PORT_OUT = "\0gin", "\0gout"            # the ids of the 群組輸入 /
 CATEGORY_COLORS = ("#3f6fa8", "#7a55a8", "#a8843f", "#3f8f9a", "#a8553f", "#5f8f3f", "#8f3f78")
 SOCKET_COLORS = {"image": "#c8c85a", "float": "#a0a0a8", "color": "#d6b04a", "other": "#6a9fd0", "string": "#70b870", "font": "#b070b0",
                  "int": "#598c5c", "bool": "#cca6d6", "vector": "#6363c7", "menu": "#e08a4a",
-                 "outline": "#3fc7a8", "sound": "#e8607e"}     # (an outline - a shape, a text, an SVG, a vector node: what 相加 and 布林 take)     # (Blender's socket colours for the numbers, switches and vectors)
+                 "outline": "#3fc7a8", "sound": "#e8607e", "list": "#5fd0e0"}     # (an outline - a shape, a text, an SVG, a vector node: what 相加 and 布林 take)     # (Blender's socket colours for the numbers, switches and vectors)
 LINK_COLOR = "#b3b3b3"                           # (a link with no types to colour it)
 # the interface's greys (Color(n) is white times n): the canvas under everything, a node's body, its head, a field and its outline
 CANVAS = "#080808"
@@ -57,7 +57,7 @@ SELECT = "#ffffff"                               # the outline of what is select
 def type_color(t):
     """The colour of a socket that holds a value of parameter type t."""
     return SOCKET_COLORS.get("vector" if t in ("vec2", "vec3") else
-                             t if t in ("float", "int", "bool", "color", "menu", "vector", "image", "string", "font", "sound") else "other")
+                             t if t in ("float", "int", "bool", "color", "menu", "vector", "image", "string", "font", "sound", "list") else "other")
 
 
 GHOST = "\0ghost"                              # the empty socket of a 參數輸入 node: drag out of it to make a parameter

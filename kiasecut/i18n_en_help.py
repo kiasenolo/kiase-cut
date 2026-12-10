@@ -268,4 +268,14 @@ TEXTS = {
     "節點用：照進度一個字一個字打出來：進度 0 是空的，1 是整個字串。進度自己打關鍵幀或接 LFO、場景時間": "For nodes: typed out character by character as the progress says: 0 is nothing, 1 the whole string. Keyframe the progress, or link an LFO or the Scene Time into it",
     "節點用：把數字寫成字，可以指定小數幾位、整數至少幾位（前面補 0）、要不要千分位的逗號、正數要不要寫 +。直接把數字接到字串也行，那樣是原樣寫出（最多四位小數）": "For nodes: a number written out with a set number of decimals, at least so many digits before the point (zeros in front), a comma every three digits if wanted, and a + before a positive one if wanted. A number can go straight into a string too: it is then written as it is (four decimals at most)",
     "節點用：把秒數寫成時間：時:分:秒（00:01:23）、分:秒.百分秒（1:23.45），或時間碼（00:01:23:15，最後是那一秒的第幾格，照專案的影格率）。秒數接「場景時間」的秒就是片段的時間": "For nodes: seconds written as a time: h:mm:ss (00:01:23), m:ss.cc (1:23.45), or the timecode (00:01:23:15, its last part the frame of that second, at the frame rate of the project). With the Scene Time's seconds linked in it is the time of the clip",
+    # -- 列表節點 (nodegraph/valuenodes.py)
+    "節點用：一串數字，用逗號隔開打在欄位裡（1, 2, 3）。接到數字的插槽是它的第一個數字，接到字串會寫成「1, 2, 3」，向量和它互相轉換": "For nodes: a row of numbers, typed into the field with commas between them (1, 2, 3). Into a number socket it is its first number, into a string it is written \"1, 2, 3\"; a vector and it turn into each other",
+    "節點用：從「開始」起，每次加「間隔」，一共幾個數字的列表（0, 1, 2, 3…）": "For nodes: the list of so many numbers from Start, adding Step each time (0, 1, 2, 3…)",
+    "節點用：列表的第幾個數字（從 0 開始，負的從最後面數）。超過範圍是 0；打開「超過就從頭再數」就繞回去。配迴圈區域的「第幾次」可以一項一項拿": "For nodes: one number of the list (from 0; a negative one counts from the end). Past its ends it is 0; with \"Wrap around\" on it is counted round again. With a loop zone's round the items are taken one by one",
+    "節點用：列表有幾個數字": "For nodes: how many numbers the list has",
+    "節點用：列表所有數字的總和、平均、最大、最小或中位數。空的列表是 0": "For nodes: the sum, the average, the largest, the smallest or the median of the numbers of the list. An empty list gives 0",
+    "節點用：把列表的數字從小排到大（打開「反向」就從大排到小）": "For nodes: the numbers of the list from the smallest to the largest (the other way round with Reverse on)",
+    "節點用：把 B 接在 A 後面成為一個列表。數字接進來就是只有一個數字的列表，所以也能拿來把一個數字加到列表最後面": "For nodes: B after A, as one list. A number linked in is a list of that one number, so this also puts a number at the end of a list",
+    "節點用：從第幾項開始取幾項。位置從 0 開始，負的從最後面數": "For nodes: so many items from a position. Positions start at 0; a negative one counts from the end",
+    "節點用：把列表倒過來": "For nodes: the list backwards",
 }

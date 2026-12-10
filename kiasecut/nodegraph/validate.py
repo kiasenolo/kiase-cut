@@ -14,7 +14,7 @@ from . import zones as Z
 
 KIND_NAMES = {K.INT: N_("整數"), K.FLOAT: N_("浮點"), K.BOOL: N_("開關"), K.MENU: N_("選單"), K.VEC2: N_("二維向量"), K.VEC3: N_("三維向量"),
               K.COLOR: N_("顏色"), K.STRING: N_("字串"), K.FONT: N_("字體"), K.SOUND: N_("聲音"), K.IMAGE: N_("圖像"), K.OUTLINE: N_("路徑輪廓"),
-              K.CURVE: N_("曲線"), K.GRADIENT: N_("漸層")}
+              K.CURVE: N_("曲線"), K.GRADIENT: N_("漸層"), K.LIST: N_("列表")}
 PICTURE_LIKE = (K.INT, K.FLOAT, K.BOOL, K.MENU, K.VEC2, K.VEC3, K.COLOR)     # the kinds a picture filter draws as a picture (a number is a grey one)
 # Two rules the user confirmed are held back until two questions are answered (design/node-rewrite.md, open items): each would stop
 # effects that render today.

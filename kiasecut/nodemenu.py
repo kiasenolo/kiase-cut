@@ -131,6 +131,10 @@ STRINGS = ["nodes/str_join", "nodes/str_slice", "nodes/str_replace", "nodes/str_
            "nodes/str_typewriter", SEP,
            "nodes/str_number", "nodes/str_time"]
 
+# 列表: lists of numbers (valuenodes.py), worked out on the CPU
+LISTS = ["nodes/list_value", "nodes/list_range", SEP, "nodes/list_item", "nodes/list_length", "nodes/list_stat", SEP,
+         "nodes/list_sort", "nodes/list_join", "nodes/list_slice", "nodes/list_reverse"]
+
 SOUND = [node("聲音來源", type=ng.SOUND_SOURCE), node("電平 → 數值", type=ng.SOUND_LEVEL),
          node("波形", type=ng.SOURCE, kind="waveform"), node("頻譜", type=ng.SOURCE, kind="spectrum"),
          node("頻譜資料", type=ng.SOURCE, kind=ng.SPECTRUM_DATA)]       # (KiaseCut's own: nodegraph.py's sound links)
@@ -153,11 +157,11 @@ PATH_ROOT = [
     menu("輸出", OUTPUT), menu("路徑", VECTOR),
     menu("工具", UTILITIES[:2] + [SEP, "nodes/switch", "nodes/index_switch", "nodes/menu_switch", SEP,
                                   node("LFO", type=ng.LFO), "nodes/index", "nodes/random_value"]),
-    menu("字串", STRINGS),
+    menu("字串", STRINGS), menu("列表", LISTS),
     menu("聲音", [node("電平 → 數值", type=ng.SOUND_LEVEL)]),
     menu("佈局", [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FRAME)]),
 ]
-AFTER = [menu("字串", STRINGS), menu("聲音", SOUND), menu("佈局", LAYOUT)]            # (after KiaseCut's own: Blender's Group and Layout come last)
+AFTER = [menu("字串", STRINGS), menu("列表", LISTS), menu("聲音", SOUND), menu("佈局", LAYOUT)]            # (after KiaseCut's own: Blender's Group and Layout come last)
 
 
 # What the add menu's search finds a node by besides its name and its menu: the names Blender and other programs call it by, and what

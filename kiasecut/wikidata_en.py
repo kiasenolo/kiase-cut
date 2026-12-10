@@ -268,6 +268,25 @@ USAGE = {
         ["Math → ＊ (0 decimals, at least 3 digits) → Text (Text): 007, 008, 009…"]),
     "nodes/str_time": ("Writes seconds as a time: 00:01:23, 1:23.45, or the timecode 00:01:23:15 (its last part is the frame of that second, at the frame rate of the project).",
         ["Scene Time (seconds) → ＊ (timecode) → Text (Text): a running timecode on the picture"]),
+    # -- 列表 (nodegraph/valuenodes.py)
+    "nodes/list_value": ("A row of numbers, typed into the field with commas between them. Into a number socket it is its first number, into a string it is written \"1, 2, 3\", into a vector it is its first two or three.",
+        ["＊ (10, 40, 25) → Item of List → a number of another node"]),
+    "nodes/list_range": ("Numbers at even steps: from Start, adding Step each time, so many of them.",
+        ["＊ (start 0, step 30, count 12) → Item of List (item from the loop's round) → Rotate (angle): 30 degrees more every round"]),
+    "nodes/list_item": ("One number of the list (from 0; a negative one counts from the end). Past its ends it is 0, or counted round again with the wrap option on.",
+        ["List → ＊ (item from Scene Time → Math) → the Text's size: one after the other in time"]),
+    "nodes/list_length": ("How many numbers the list has: a whole number.",
+        ["List → ＊ → the upper limit of a Math (wrap)"]),
+    "nodes/list_stat": ("The sum, the average, the largest, the smallest or the median of the numbers of the list.",
+        ["List → ＊ (average) → Text (Text)"]),
+    "nodes/list_sort": ("The list from its smallest number to its largest, or the other way round with Reverse on.",
+        ["List → ＊ → Item of List (item 0): the smallest"]),
+    "nodes/list_join": ("B after A. A number linked in is a list of that one number, so this also puts a number at the end of a list.",
+        ["List → ＊ (A); Value → ＊ (B) → List Statistics"]),
+    "nodes/list_slice": ("So many items from a position (positions start at 0; a negative one counts from the end).",
+        ["Sort List → ＊ (position 0, count 3) → List Statistics (average): the average of the three smallest"]),
+    "nodes/list_reverse": ("The list backwards.",
+        ["List → ＊ → Item of List"]),
 }
 
 GUIDES = {**GUIDES_EDIT, **GUIDES_FX}

@@ -7,8 +7,9 @@ through a number."""
 import math
 
 INT, FLOAT, BOOL, MENU, VEC2, VEC3, COLOR, STRING, FONT, SOUND = "int", "float", "bool", "menu", "vec2", "vec3", "color", "string", "font", "sound"
+LIST = "list"                                # 列表: any number of numbers, in order ([1.0, 2.0, 3.0])
 IMAGE, OUTLINE, CURVE, GRADIENT = "image", "outline", "curve", "gradient"      # take no part in the table: they link to their own kind
-TABLE_KINDS = (INT, FLOAT, BOOL, MENU, VEC2, VEC3, COLOR, STRING, FONT, SOUND)
+TABLE_KINDS = (INT, FLOAT, BOOL, MENU, VEC2, VEC3, COLOR, STRING, FONT, SOUND, LIST)
 OWN_KINDS = (IMAGE, OUTLINE, CURVE, GRADIENT)
 NUMBERS = (INT, FLOAT)
 LUMA = (0.2126, 0.7152, 0.0722)
@@ -210,6 +211,39 @@ def _(v, target, env):
 @rule(SOUND, STRING)
 def _(v, target, env):
     return str(env.sound_name(v))
+
+
+# -- 列表: a number is a list of one, a list is its first number; a vector is the list of its parts; a string says "1, 2, 3" -------
+def numbers(v):
+    """v as a list of numbers (what is no number in it is 0)."""
+    if isinstance(v, (list, tuple)):
+        return [_finite(x) for x in v]
+    return [_finite(v)]
+
+
+def parse_list(text):
+    """The numbers a string says, parted by commas (or spaces, or line breaks): "1, 2.5, 3". An empty string says none."""
+    parts = [p for p in str(text).replace("，", ",").replace("\n", ",").replace(";", ",").split(",")]
+    if len(parts) == 1:
+        parts = parts[0].split()
+    return [parse_number(p) for p in parts if p.strip()]
+
+
+def _first(v):
+    v = numbers(v)
+    return v[0] if v else 0.0
+
+
+for _s in (INT, FLOAT, BOOL, MENU):                        # (a number, a tick, a menu's place: a list of that one number)
+    _TABLE[(_s, LIST)] = (lambda to_number: lambda v, target, env: [to_number(v, env)])(TO_NUMBER[_s])
+for _d in (INT, FLOAT, BOOL, MENU):                        # (a list: its first number, then as a number goes)
+    _TABLE[(LIST, _d)] = (lambda from_number: lambda v, target, env: from_number(_first(v), target))(FROM_NUMBER[_d])
+_TABLE[(VEC2, LIST)] = lambda v, target, env: _parts(v, 2)
+_TABLE[(VEC3, LIST)] = lambda v, target, env: _parts(v, 3)
+_TABLE[(LIST, VEC2)] = lambda v, target, env: (numbers(v) + [0.0, 0.0])[:2]
+_TABLE[(LIST, VEC3)] = lambda v, target, env: (numbers(v) + [0.0, 0.0, 0.0])[:3]
+_TABLE[(LIST, STRING)] = lambda v, target, env: ", ".join(number_text(x) for x in numbers(v))
+_TABLE[(STRING, LIST)] = lambda v, target, env: parse_list(v)
 
 
 # -- asking ----------------------------------------------------------------------------------------------------------------

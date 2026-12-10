@@ -25,7 +25,8 @@ class Socket:
 
 
 def _param_kind(p):
-    return K.of_param_type(p.type)
+    """The kind parameter p's socket carries: its type's - or the one it says itself (a 列表 is typed in as words: valuenodes.py)."""
+    return getattr(p, "kind", None) or K.of_param_type(p.type)
 
 
 def _param_socket(p, shape=None):

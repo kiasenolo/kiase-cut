@@ -446,7 +446,7 @@ class NodeItem(QGraphicsItem):
         if kind == "font":
             return SOCKET_COLORS["font"]
         if kind == "param" and r["p"] is not None:
-            return type_color(r["p"].type)
+            return type_color(getattr(r["p"], "kind", None) or r["p"].type)      # (a 列表 typed in as words: the colour of what the socket carries)
         return SOCKET_COLORS["image"]
 
     def sockets(self):

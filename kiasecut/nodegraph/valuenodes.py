@@ -16,6 +16,7 @@ CATEGORY = N_("字串")
 MATCH = (N_("包含"), N_("開頭是"), N_("等於"))
 CASES = (N_("全部大寫"), N_("全部小寫"), N_("每字首大寫"))
 _GLSL_WORDS = ("sign", "length", "mix", "min", "max", "mod", "step", "floor", "round", "input", "output", "float", "int", "bool", "sample", "filter", "common", "texture")
+MAX_ITEMS = 100000                           # (nor a list longer)
 MAX_TEXT = 100000                            # (no string a node makes is longer than this: 重複 a million times is cut here)
 
 
@@ -33,12 +34,19 @@ def define(name, title, description, params, outputs, work, category=CATEGORY):
     fx.register(d)
     kinds = {o: kind for o, kind, _l in outputs}
 
+    lists = [p.name for p in params if getattr(p, "kind", None) == K.LIST]
+
     def run(v, nid, node, out):
         s = v.filter_values(nid, d, strict=True)
+        for name in lists:                                         # (a list typed into its field is words: "1, 2, 3")
+            if isinstance(s[name], str):
+                s[name] = K.parse_list(s[name])
         o = out if out in kinds else outputs[0][0]
         got = work(s, o)
         kind = kinds[o]
-        if kind == K.STRING:
+        if kind == K.LIST:
+            got = [float(x) for x in list(got)[:MAX_ITEMS]]
+        elif kind == K.STRING:
             got = str(got)[:MAX_TEXT]
         elif kind == K.INT:
             got = int(got)
@@ -57,6 +65,13 @@ def text(name="text", label=N_("字串"), default=""):
 
 def whole(name, label, default=0, lo=-MAX_TEXT, hi=MAX_TEXT):
     return fx.Param(name, "int", default, lo, hi, label)
+
+
+def numbers(name="items", label=N_("列表"), default=""):
+    """A parameter that holds a 列表: typed into its field as words ("1, 2, 3"), its socket carries a list."""
+    p = fx.Param(name, "string", default, label=label)
+    p.kind = K.LIST
+    return p
 
 
 def _piece(s, sep, index):
@@ -206,5 +221,67 @@ def _define_time():
 
 _define_time()
 
+# -- 列表 (lists of numbers) ----------------------------------------------------------------------------------------------------------
+LISTS = N_("列表")
+STATS = (N_("總和"), N_("平均"), N_("最大"), N_("最小"), N_("中位數"))
+
+
+def _item(xs, index, wrap):
+    """Item `index` of xs (from 0; a negative one counts from the end); past its ends 0 - or, with wrap, counted round again."""
+    n, i = len(xs), int(index)
+    if not n:
+        return 0.0
+    if wrap:
+        return xs[i % n]
+    return xs[i] if -n <= i < n else 0.0
+
+
+def _stat(xs, how):
+    if not xs:
+        return 0.0
+    if how == STATS[0]:
+        return sum(xs)
+    if how == STATS[1]:
+        return sum(xs) / len(xs)
+    if how == STATS[2]:
+        return max(xs)
+    if how == STATS[3]:
+        return min(xs)
+    ys = sorted(xs)
+    m = len(ys) // 2
+    return ys[m] if len(ys) % 2 else (ys[m - 1] + ys[m]) / 2.0
+
+
+def _range(start, step, count):
+    n = min(max(int(count), 0), MAX_ITEMS)
+    return [float(start) + float(step) * i for i in range(n)]
+
+
+define("list_value", N_("列表"), N_("節點用：一串數字，用逗號隔開打在欄位裡（1, 2, 3）。接到數字的插槽是它的第一個數字，接到字串會寫成「1, 2, 3」，向量和它互相轉換"),
+       [numbers(default="1, 2, 3")], [("", "list", N_("列表"))], lambda s, out: s["items"], category=LISTS)
+define("list_range", N_("數列"), N_("節點用：從「開始」起，每次加「間隔」，一共幾個數字的列表（0, 1, 2, 3…）"),
+       [fx.Param("start", "float", 0.0, -1e9, 1e9, N_("開始")), fx.Param("gap", "float", 1.0, -1e9, 1e9, N_("間隔")), whole("count", N_("個數"), 5, 0, MAX_ITEMS)],
+       [("", "list", N_("列表"))], lambda s, out: _range(s["start"], s["gap"], s["count"]), category=LISTS)
+define("list_item", N_("取第幾項"), N_("節點用：列表的第幾個數字（從 0 開始，負的從最後面數）。超過範圍是 0；打開「超過就從頭再數」就繞回去。配迴圈區域的「第幾次」可以一項一項拿"),
+       [numbers(), whole("index", N_("第幾項（從 0 開始）"), 0), fx.Param("wrap", "bool", False, label=N_("超過就從頭再數"))], [("", "float", N_("數值"))],
+       lambda s, out: _item(s["items"], s["index"], s["wrap"]), category=LISTS)
+define("list_length", N_("列表長度"), N_("節點用：列表有幾個數字"),
+       [numbers()], [("", "int", N_("長度"))], lambda s, out: len(s["items"]), category=LISTS)
+define("list_stat", N_("列表統計"), N_("節點用：列表所有數字的總和、平均、最大、最小或中位數。空的列表是 0"),
+       [numbers(), fx.Param("how", "menu", STATS[0], label=N_("方式"), items=list(STATS))], [("", "float", N_("數值"))],
+       lambda s, out: _stat(s["items"], s["how"]), category=LISTS)
+define("list_sort", N_("排序列表"), N_("節點用：把列表的數字從小排到大（打開「反向」就從大排到小）"),
+       [numbers(), fx.Param("reverse", "bool", False, label=N_("反向"))], [("", "list", N_("列表"))],
+       lambda s, out: sorted(s["items"], reverse=bool(s["reverse"])), category=LISTS)
+define("list_join", N_("接合列表"), N_("節點用：把 B 接在 A 後面成為一個列表。數字接進來就是只有一個數字的列表，所以也能拿來把一個數字加到列表最後面"),
+       [numbers("a", "A"), numbers("b", "B")], [("", "list", N_("列表"))], lambda s, out: list(s["a"]) + list(s["b"]), category=LISTS)
+define("list_slice", N_("擷取列表"), N_("節點用：從第幾項開始取幾項。位置從 0 開始，負的從最後面數"),
+       [numbers(), whole("start", N_("位置（從 0 開始）"), 0), whole("count", N_("個數"), 3, 0, MAX_ITEMS)], [("", "list", N_("列表"))],
+       lambda s, out: _slice(list(s["items"]), s["start"], s["count"]), category=LISTS)
+define("list_reverse", N_("反轉列表"), N_("節點用：把列表倒過來"),
+       [numbers()], [("", "list", N_("列表"))], lambda s, out: list(s["items"])[::-1], category=LISTS)
+
+LIST_REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("list_value", "list_range", "list_item", "list_length", "list_stat", "list_sort", "list_join",
+                                                      "list_slice", "list_reverse"))
 REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("str_join", "str_length", "str_slice", "str_replace", "str_find", "str_match", "str_split", "str_line",
                                                  "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter", "str_number", "str_time"))

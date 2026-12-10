@@ -135,7 +135,28 @@ class TableTest(unittest.TestCase):
         want = {(a, b) for a in (K.INT, K.FLOAT, K.BOOL, K.MENU, K.VEC2, K.VEC3, K.COLOR, K.SOUND)
                 for b in (K.INT, K.FLOAT, K.BOOL, K.MENU, K.VEC2, K.VEC3, K.COLOR, K.STRING) if a != b}
         want |= {(K.STRING, K.INT), (K.STRING, K.FLOAT)}
+        listed = (K.INT, K.FLOAT, K.BOOL, K.MENU, K.VEC2, K.VEC3, K.STRING)          # (列表: numbers, vectors and "1, 2, 3")
+        want |= {(a, K.LIST) for a in listed} | {(K.LIST, b) for b in listed}
         self.assertEqual(set(K.pairs()), want)
+
+    def test_list(self):
+        self.assertEqual(self.conv(3, K.INT, K.LIST), [3.0])                           # (a number: a list of one)
+        self.assertEqual(self.conv(True, K.BOOL, K.LIST), [1.0])
+        self.assertEqual(self.conv([4.0, 5.0], K.LIST, K.FLOAT), 4.0)                  # (a list: its first)
+        self.assertEqual(self.conv([4.6, 5.0], K.LIST, K.INT), 5)
+        self.assertEqual(self.conv([], K.LIST, K.FLOAT), 0.0)
+        self.assertIs(self.conv([0.7], K.LIST, K.BOOL), True)
+        self.assertEqual(self.conv([1.0], K.LIST, K.MENU, Menu("a", "b")), "b")
+        self.assertEqual(self.conv([1.0, 2.5, 3.0], K.LIST, K.STRING), "1, 2.5, 3")
+        self.assertEqual(self.conv("1, 2.5 , x,4", K.STRING, K.LIST), [1.0, 2.5, 0.0, 4.0])
+        self.assertEqual(self.conv("7 8 9", K.STRING, K.LIST), [7.0, 8.0, 9.0])
+        self.assertEqual(self.conv("", K.STRING, K.LIST), [])
+        self.assertEqual(self.conv([1.0, 2.0], K.VEC2, K.LIST), [1.0, 2.0])
+        self.assertEqual(self.conv([1.0, 2.0, 3.0], K.VEC3, K.LIST), [1.0, 2.0, 3.0])
+        self.assertEqual(self.conv([9.0], K.LIST, K.VEC3), [9.0, 0.0, 0.0])
+        self.assertEqual(self.conv([1.0, 2.0, 3.0, 4.0], K.LIST, K.VEC2), [1.0, 2.0])
+        for a, b in ((K.LIST, K.COLOR), (K.COLOR, K.LIST), (K.SOUND, K.LIST), (K.LIST, K.FONT), (K.LIST, K.IMAGE)):
+            self.assertFalse(K.can_convert(a, b), (a, b))
 
     def test_values_out_of_range_pass(self):
         self.assertEqual(self.conv(5.0, K.FLOAT, K.COLOR), [5.0, 5.0, 5.0, 1.0])

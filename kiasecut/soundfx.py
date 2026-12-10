@@ -105,6 +105,10 @@ EFFECTS = {
     "expander": {"title": "擴展器", "visual": "dynamics", "side": True, "params": [
         _pre(), P("thr", "閾值", -72.0, 0.0, -36.0, "dB"), P("ratio", "比例", 1.0, 20.0, 2.0, ": 1"),
         _ms("at", "啟音", 0.1, 2000.0, 20.0), _ms("rt", "釋音", 1.0, 5000.0, 100.0), P("knee", "拐角", 0.0, 24.0, 6.0, "dB")]},
+    "deesser": {"title": "齒音消除 (De-esser)", "side": True, "params": [
+        P("thr", "閾值", -60.0, 0.0, -30.0, "dB"), P("red", "最大衰減", 0.0, 24.0, 12.0, "dB"),
+        P("freq", "頻率", 3000.0, 12000.0, 6000.0, "Hz", log=True), P("q", "Q", 0.3, 6.0, 1.5),
+        C("mode", "模式", ["寬頻", "分頻"], 1), switch("listen", "只聽偵測頻段")]},
     "clip": {"title": "硬限幅 (Clip)", "visual": "dynamics",
              "params": [P("ceil", "上限", -30.0, 0.0, -1.0, "dB")]},
     "reverb": {"title": "混響", "params": [
@@ -150,7 +154,7 @@ EFFECTS = {
         P("samples", "取樣降低", 1.0, 250.0, 1.0, "×", log=True), P("morph", "Morph", 0.0, 1.0, 0.5)]},
 }
 CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
-              ("動態", ["compressor", "limiter", "gate", "expander", "clip"]),
+              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser"]),
               ("空間與聲道", ["reverb", "delay", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
@@ -206,7 +210,8 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "filter": "濾波 lowpass highpass bandpass 帶通 帶阻", "analyzer": "spectrum 頻譜 meter",
             "dcblock": "dc offset 直流 偏移 dc blocker",
             "compressor": "壓縮 dynamics 側鏈 sidechain ducking", "limiter": "限制器 限幅 loudness", "gate": "噪音閘 noise",
-            "expander": "擴展 downward", "clip": "clipper 削波", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
+            "expander": "擴展 downward", "clip": "clipper 削波",
+            "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
             "invert": "phase 反相 polarity", "mono": "單聲道 downmix", "chorus": "合唱", "flanger": "鑲邊", "phaser": "相位",
             "pulsator": "tremolo autopan 顫音", "saturator": "distortion 失真 overdrive 飽和", "bass": "低音 enhancer",
@@ -269,7 +274,7 @@ def new_effect(kind, effect_id):
 
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
-         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser",
          "reverb": "Reverb", "delay": "Delay", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",

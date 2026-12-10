@@ -402,10 +402,11 @@ Compounds and groups are mixed inside first, then come outside as one clip. What
 <h3>Effects</h3>
 <ul>
 <li>"+ Add effect" adds to the end of the effect chain, which is processed from top to bottom; ↑↓ change the order.</li>
-<li>They are grouped as: gain, EQ and filters (DC offset removal among them); dynamics (compressor, gate, expander, limiter, clipping); space and channels (reverb, delay, width, balance and so on); modulation (chorus, flanger, phaser, tremolo); distortion and color (saturation, bass enhancement, exciter, tape, bitcrusher).</li>
+<li>They are grouped as: gain, EQ and filters (DC offset removal among them); dynamics (compressor, gate, expander, limiter, clipping, de-esser); space and channels (reverb, delay, width, balance and so on); modulation (chorus, flanger, phaser, tremolo); distortion and color (saturation, bass enhancement, exciter, tape, bitcrusher).</li>
 <li><b>DC offset removal</b>: takes away the DC component that pushes the whole waveform up or down (some audio interfaces and microphones add one). It is a very low high-pass, at 5 Hz by default, and leaves what you can hear as it is.</li>
+<li><b>De-esser</b>: turns sharp "s" and "ts" sounds down only while they sound. It listens to the level around the "Frequency" (the lower the "Q", the wider), turns down as far as it goes over the "Threshold", at most the "Max reduction". In "Split band" mode only that band is turned down, in "Wideband" the whole sound. Tick "Listen to the detected band" to hear what it hears, to find the frequency (usually 4–9 kHz).</li>
 <li>On the EQ you can drag bands right on the curve (the wheel changes Q, double-click turns a band on or off, right-click chooses its type); on the dynamics graphs you can drag the threshold and ratio.</li>
-<li><b>Side-chain</b>: the "Side-chain" of the compressor, gate and expander can be another track or bus. For example, put a compressor on the music track with the voice as its side-chain, and the music gets quieter whenever someone speaks.</li>
+<li><b>Side-chain</b>: the "Side-chain" of the compressor, gate, expander and de-esser can be another track or bus. For example, put a compressor on the music track with the voice as its side-chain, and the music gets quieter whenever someone speaks.</li>
 <li>When a reverb or delay is on a clip, its tail keeps ringing after the clip ends.</li>
 <li>"Presets" saves the whole effect chain to the Library, or applies one to another clip, track, bus or the Master (added after the effects already there).</li>
 </ul>

@@ -11,6 +11,7 @@ SR = dsp.RATE
 # kind -> parameters to try it with besides its defaults (made to do something)
 NEW = {
     "dcblock": {"f": 20.0},
+    "deesser": {"thr": -50.0, "mode": 0.0},
 }
 
 
@@ -90,11 +91,12 @@ class EveryNewEffect(unittest.TestCase):
 
     def test_from_the_middle_as_from_the_start(self):
         """After its memory of the start has run out, playing from the middle sounds the same."""
-        x = noise(4.0, 0.2) + sine(150, 4.0, 0.3)
         for kind, params in self.kinds():
+            settle = int(SR * min(8.0, max(1.0, 1.5 * made(kind, **params).tail)))
+            x = noise(2.5 + settle / SR, 0.2) + sine(150, 2.5 + settle / SR, 0.3)
             whole = run(made(kind, **params), x)
             middle = run(made(kind, **params), x[SR:], start=SR)
-            np.testing.assert_allclose(middle[2 * SR:], whole[3 * SR:], atol=1e-4, err_msg=f"{kind} {params}")
+            np.testing.assert_allclose(middle[settle:], whole[SR + settle:], atol=1e-4, err_msg=f"{kind} {params}")
 
     def test_latency_is_what_it_says(self):
         """A quiet click comes out (its biggest part) latency samples later."""
@@ -121,6 +123,37 @@ class DcBlock(unittest.TestCase):
         self.assertAlmostEqual(above, 0.0, delta=0.02)
         self.assertLess(below, -19.0)
         self.assertGreater(fx.tail, 0.0)
+
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class DeEsser(unittest.TestCase):
+    def test_turns_down_the_hiss_and_lets_the_voice_be(self):
+        x = sine(300, 1.0, 0.3) + sine(7000, 1.0, 0.3)
+        fx = made("deesser", thr=-30.0, red=12.0, freq=7000.0)
+        y = fx.process(x)
+        self.assertAlmostEqual(tone_db(y, 300), tone_db(x, 300), delta=0.3)          # 分頻: the low part as it was
+        self.assertLess(tone_db(y, 7000), tone_db(x, 7000) - 8.0)
+        self.assertGreater(float(fx.meters()[0]), 8.0)
+        y = made("deesser", thr=-30.0, red=12.0, freq=7000.0, mode=0).process(x)    # 寬頻: all of it
+        self.assertLess(tone_db(y, 300), tone_db(x, 300) - 8.0)
+
+    def test_no_further_than_its_most(self):
+        x = sine(6000, 1.0, 0.9)
+        y = made("deesser", thr=-60.0, red=6.0, mode=0).process(x)
+        self.assertAlmostEqual(tone_db(y, 6000), tone_db(x, 6000) - 6.0, delta=0.2)
+
+    def test_quiet_and_low_are_left_alone(self):
+        x = sine(6000, 1.0, 0.005) + sine(200, 1.0, 0.5)
+        np.testing.assert_allclose(made("deesser").process(x), x, atol=1e-5)
+
+    def test_side_chain_and_listen(self):
+        x = sine(300, 1.0, 0.3)
+        y = made("deesser", mode=0).process(x, side=sine(6000, 1.0, 0.8))
+        self.assertLess(tone_db(y, 300), tone_db(x, 300) - 8.0)
+        y = made("deesser", listen=1).process(sine(300, 1.0, 0.3) + sine(6000, 1.0, 0.3))
+        self.assertLess(tone_db(y, 300), -40.0)
+        self.assertAlmostEqual(tone_db(y, 6000), tone_db(sine(6000, 1.0, 0.3), 6000), delta=0.5)
 
 
 if __name__ == "__main__":

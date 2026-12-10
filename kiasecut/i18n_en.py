@@ -47,6 +47,7 @@ TEXTS = {
     "噪音閘": "Noise gate",
     "擴展器": "Expander",
     "硬限幅 (Clip)": "Hard clipper",
+    "齒音消除 (De-esser)": "De-esser",
     "混響": "Reverb",
     "延遲": "Delay",
     "立體寬度": "Stereo width",
@@ -121,9 +122,13 @@ TEXTS = {
     "機械抖動": "Wow and flutter",
     "位元數": "Bit depth",
     "取樣降低": "Downsampling",
+    "最大衰減": "Max reduction",
+    "只聽偵測頻段": "Listen to the detected band",
 
     # -- their choices ------------------------------------------------------------------------------------
     "關": "Off",
+    "寬頻": "Wideband",
+    "分頻": "Split band",
     "開": "On",
     "鐘形": "Bell",
     "低架": "Low shelf",

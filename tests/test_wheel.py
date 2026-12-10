@@ -115,6 +115,62 @@ class TimelineTests(unittest.TestCase):
         self.assertAlmostEqual(self.tl._sec(AT.x()), at, places=6)
 
 
+class ZoomCentreTests(unittest.TestCase):
+    """使用習慣 ▸ 時間線縮放的中心: the pointer (預設), or a fixed place of the track area."""
+    def setUp(self):
+        from kiasecut.ui import habits
+        self.habits = habits
+        self.was = dict(habits.state)
+        self.addCleanup(habits.state.update, self.was)
+        self.tl = Timeline()
+        self.tl.resize(1000, 400)
+        self.tl.set_project(proj())
+        self.tl.px_per_s, self.tl.scroll_s = 100.0, 0.0
+
+    def test_fixed_at_0_keeps_the_start_in_place(self):
+        self.habits.state.update(zoom_anchor=self.habits.FIXED, zoom_at=0)
+        send(self.tl, (0, 120), mods=Qt.ControlModifier)
+        glided(self.tl)
+        self.assertAlmostEqual(self.tl.px_per_s, 125.0, places=6)
+        self.assertEqual(self.tl.scroll_s, 0.0)                          # (the pointer at 500 px would have moved it)
+        self.assertTrue(pinch(self.tl, 0.2))
+        self.assertEqual(self.tl.scroll_s, 0.0)
+
+    def test_fixed_place_is_a_percent_of_the_track_area(self):
+        self.habits.state.update(zoom_anchor=self.habits.FIXED, zoom_at=50)
+        x = self.tl.header_w + (self.tl.width() - self.tl.header_w) / 2
+        at = self.tl._sec(x)
+        send(self.tl, (0, 120), mods=Qt.ControlModifier)
+        glided(self.tl)
+        self.assertAlmostEqual(self.tl._sec(x), at, places=6)
+
+    def test_pointer_is_the_default(self):
+        self.habits.load(_Empty())
+        self.assertEqual(self.habits.state["zoom_anchor"], self.habits.POINTER)
+        at = self.tl._sec(AT.x())
+        send(self.tl, (0, 120), mods=Qt.ControlModifier)
+        glided(self.tl)
+        self.assertAlmostEqual(self.tl._sec(AT.x()), at, places=6)
+
+    def test_the_preview_on_the_settings_page(self):
+        from kiasecut.ui.zoom_preview import ZoomPreview
+        pv = ZoomPreview()
+        pv.resize(402, 84)
+        pv.set_mode(self.habits.FIXED, 0)
+        send(pv, (0, 120))
+        self.assertEqual(pv.scroll_s, 0.0)
+        self.assertGreater(pv.px_per_s, 20.0)
+        got = []
+        pv.atChanged.connect(got.append)
+        pv._set_at(201)                                                     # (a drag to the middle)
+        self.assertEqual(got, [50])
+
+
+class _Empty:
+    def value(self, key, default=None):
+        return default
+
+
 class CurveTests(unittest.TestCase):
     def setUp(self):
         self.cv = CurveCanvas()

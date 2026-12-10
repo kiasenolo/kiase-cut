@@ -109,7 +109,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEd
 from .. import build, components, curves, edit, project, shortcuts, waveform
 from ..i18n import tr
 from .. import theme
-from . import appevents, inertia, touch, viewglide, wheel
+from . import appevents, habits, inertia, touch, viewglide, wheel
 from .params import param_menu
 from .menukeys import Menu
 from .wrapdrag import WrapDrag
@@ -1908,9 +1908,10 @@ class Timeline(QWidget):
         self.glide.stop()
         if self.proj and e.button() == Qt.MiddleButton:     # drag the view (Ctrl: zoom it)
             zoom = bool(e.modifiers() & Qt.ControlModifier)
+            zx = habits.zoom_x(e.position().x(), self.header_w, self.width()) if zoom else e.position().x()
             self.drag = {"clip": None, "mode": "zoom" if zoom else "pan", "moved": False, "pos": e.position(),
-                         "s": self.scroll_s, "y": self.scroll_y, "px": self.px_per_s,
-                         "at": self._sec(e.position().x()), "row": self._row_part(max(RULER_H, e.position().y())),
+                         "s": self.scroll_s, "y": self.scroll_y, "px": self.px_per_s, "zx": zx,
+                         "at": self._sec(zx), "row": self._row_part(max(RULER_H, e.position().y())),
                          "vz": self.vzoom, "heights": dict(self.heights)}
             self.setCursor(Qt.SizeAllCursor if zoom else Qt.ClosedHandCursor)
             return
@@ -2214,10 +2215,10 @@ class Timeline(QWidget):
             self.glide.sample(pos.x(), pos.y())
             self.update()
             return
-        if d["mode"] == "zoom":                                 # around the press; right / up: in
+        if d["mode"] == "zoom":                                 # around the press (or the place 使用習慣 sets); right / up: in
             v = pos - d["pos"]
             self.px_per_s = min(self.max_zoom(), max(1.0, d["px"] * 2 ** (v.x() / 200)))
-            self.scroll_s = max(0.0, d["at"] - (d["pos"].x() - self.header_w) / self.px_per_s)
+            self.scroll_s = max(0.0, d["at"] - (d["zx"] - self.header_w) / self.px_per_s)
             self.heights, self.vzoom = dict(d["heights"]), d["vz"]   # from the press: no rounding creep
             self.set_vzoom(d["vz"] * 2 ** (-v.y() / 200))
             i, f = d["row"]
@@ -2850,9 +2851,9 @@ class Timeline(QWidget):
         part = {}
         if mods & Qt.AltModifier:                        # track height
             part["alt"] = n
-        elif mods & Qt.ControlModifier:                  # zoom time around the mouse
+        elif mods & Qt.ControlModifier:                  # zoom time around the mouse (or the place 使用習慣 sets)
             part["ctrl"] = n
-            self._wheel_x = e.position().x()
+            self._wheel_x = habits.zoom_x(e.position().x(), self.header_w, self.width())
         else:                                            # a notch: 80 px sideways, 40 px up / down
             shift = mods & Qt.ShiftModifier
             dx, dy = wheel.pixels(e, 80, 80 if shift else 40)
@@ -2926,7 +2927,7 @@ class Timeline(QWidget):
         f = wheel.pinch(e)
         if f is not None:                                # a touchpad's pinch zooms time
             if self.proj:
-                self.zoom_time(f, e.position().x())
+                self.zoom_time(f, habits.zoom_x(e.position().x(), self.header_w, self.width()))
                 self.update()
             return True
         return super().event(e)

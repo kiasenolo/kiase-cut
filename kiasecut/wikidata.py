@@ -438,10 +438,11 @@ GUIDES = {
 <li><b>[[set:folders/library|Library 位置]]</b>：可以放到別的磁碟或雲端同步的資料夾；改的時候可以勾「把目前 Library 的內容複製到新位置」，「恢復預設位置」回到原本的。</li>
 <li><b>[[set:folders/projects|新專案預設位置]]</b>、<b>[[set:folders/autosave|自動存檔間隔]]</b>（{{setting:autosave_min|每 5 分鐘}}）、<b>[[set:folders/autosave_limit|自動存檔上限]]</b>（{{setting:autosave_limit|30 份}}）、<b>[[set:folders/autosave_dir|自動存檔位置]]</b>、<b>[[set:folders/cache_mode|緩存位置]]</b>（代理檔、波形、畫好的圖；磁碟空間不夠時移到大一點的磁碟）。</li>
 </ul>
-<h3>專案、編輯、詢問</h3>
+<h3>專案、編輯、使用習慣、詢問</h3>
 <ul>
 <li><b>[[set:project|專案與匯出]]</b>：新專案的解析度和影格率、匯出預設位置。</li>
 <li><b>[[set:edit/snap_default|編輯]]</b>：開啟程式時自動吸附是不是開的。</li>
+<li><b>[[set:habits/zoom_anchor|使用習慣]]</b>：時間線 Ctrl+滾輪縮放時，以滑鼠游標為中心（預設），或固定在軌道區的某個位置（0% 是最左邊，影片開頭就不會跑掉）；下面的小時間線可以直接試。</li>
 <li><b>[[set:questions|詢問]]</b>：每個勾過「不再詢問」的問題列在這裡，可以一個一個打開，或「重置所有的「不再詢問」」。</li>
 </ul>
 <h3>快速鍵</h3>

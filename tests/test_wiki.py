@@ -141,7 +141,8 @@ class WikiTests(unittest.TestCase):
             self.skipTest("the demo pictures are drawn by the program (wikibuild), not kept in the repository")
         for _, entries in wiki.categories():
             for e in entries:
-                if e[0] == "node" and e[1].startswith("builtin:nodes/") and e[1].split("/")[1] not in wiki.wikidemo.NO_DEMO:
+                if e[0] == "node" and e[1].startswith("builtin:nodes/") and e[1].split("/")[1] not in wiki.wikidemo.NO_DEMO \
+                        and not fx.is_cpu_only(e[1]):                    # (words, lists: worked out on the CPU, no picture to look at)
                     with self.subTest(node=e[1]):
                         self.assertIn(wiki.wikidemo.slug(e[1]), index)
         for slug, tiles in index.items():

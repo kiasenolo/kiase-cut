@@ -73,6 +73,19 @@ def _ms(name, label, lo, hi, default, **kw):
     return P(name, label, lo, hi, default, "ms", log=True, **kw)
 
 
+MB_BANDS = ("低頻", "中頻", "高頻")
+
+
+def _multiband_params():
+    out = [P("x1", "分頻點 低／中", 40.0, 2000.0, 200.0, "Hz", log=True),
+           P("x2", "分頻點 中／高", 500.0, 16000.0, 3000.0, "Hz", log=True)]
+    for i, band in enumerate(MB_BANDS, 1):
+        out += [P(f"thr{i}", f"{band}：閾值", -60.0, 0.0, -20.0, "dB"), P(f"ratio{i}", f"{band}：壓縮比", 1.0, 20.0, 3.0, ": 1"),
+                P(f"gain{i}", f"{band}：補償增益", -24.0, 24.0, 0.0, "dB"), switch(f"solo{i}", f"{band}：獨奏"),
+                switch(f"byp{i}", f"{band}：略過")]
+    return out + [_ms("at", "啟音", 0.1, 500.0, 10.0), _ms("rt", "釋音", 1.0, 2000.0, 120.0)]
+
+
 def _alr(v):
     return v["alr"] > 0.5
 
@@ -117,6 +130,7 @@ EFFECTS = {
         P("thr", "閾值", -60.0, 0.0, -24.0, "dB"), P("ratio", "壓縮比", 1.0, 20.0, 3.0, ": 1"),
         P("range", "增減範圍", -24.0, 24.0, -6.0, "dB"),
         _ms("at", "啟音", 0.1, 500.0, 5.0), _ms("rt", "釋音", 1.0, 2000.0, 100.0)]},
+    "multiband": {"title": "多頻段壓縮", "params": _multiband_params()},
     "clip": {"title": "硬限幅 (Clip)", "visual": "dynamics",
              "params": [P("ceil", "上限", -30.0, 0.0, -1.0, "dB")]},
     "reverb": {"title": "混響", "params": [
@@ -166,7 +180,7 @@ EFFECTS = {
         P("samples", "取樣降低", 1.0, 250.0, 1.0, "×", log=True), P("morph", "Morph", 0.0, 1.0, 0.5)]},
 }
 CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
-              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser", "transient", "dyneq"]),
+              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser", "transient", "dyneq", "multiband"]),
               ("空間與聲道", ["reverb", "delay", "pingpong", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
@@ -225,6 +239,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "expander": "擴展 downward", "clip": "clipper 削波",
             "transient": "transient shaper 瞬態 起音 打擊 punch attack sustain",
             "dyneq": "dynamic eq 動態等化 等化器 均衡 resonance 共鳴 側鏈",
+            "multiband": "multiband compressor 多頻段 分頻 壓縮 mastering 母帶 crossover",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "pingpong": "ping pong delay 乒乓 回音 echo stereo 左右",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
@@ -289,7 +304,7 @@ def new_effect(kind, effect_id):
 
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
-         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ", "multiband": "Multiband",
          "reverb": "Reverb", "delay": "Delay", "pingpong": "Ping-pong", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",

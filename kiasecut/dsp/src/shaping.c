@@ -1,4 +1,4 @@
-/* De-esser 齒音消除, 瞬態塑形, 動態 EQ.
+/* De-esser 齒音消除, 瞬態塑形, 動態 EQ, 多頻段壓縮.
  *
  * Linked in stereo like the other dynamics: one gain for both sides, from the louder one. */
 #include "kcdsp.h"
@@ -185,3 +185,78 @@ static double deq_response(const kc_fx *f, int part, double hz) {
 
 const kc_type kc_dyneq_type = {"dyneq", 7, deq_params, deq_defaults, sizeof(deq_state), 0, deq_reset, deq_process,
                                0, 0, 0, deq_response};
+
+/* -- multiband compressor: two crossover points, then of each of three bands threshold, ratio,
+ * make up gain, solo, bypass; attack and release for all ---------------------------------------
+ * Each band is compressed on its own (linked in stereo, a 6 dB knee) and the three are added up
+ * again. A band soloed: only the soloed ones are heard; bypassed: let through as it is. With
+ * every band bypassed what comes out is the sound in level at every frequency (the crossover is
+ * an all-pass, see crossover.c). meters [0..2]: the most each band was turned down (dB). */
+#define MB_BANDS 3
+#define MB_KNEE 6.0
+typedef struct {
+    kc_xover xo;
+    double det[MB_BANDS], gain_db[MB_BANDS], mk[MB_BANDS], w[MB_BANDS];
+    float band[MB_BANDS][2 * KC_MAXBLOCK];
+} mb_state;
+static const char *const mb_params[] = {"x1", "x2", "thr1", "ratio1", "gain1", "solo1", "byp1",
+                                        "thr2", "ratio2", "gain2", "solo2", "byp2",
+                                        "thr3", "ratio3", "gain3", "solo3", "byp3", "at", "rt"};
+static const double mb_defaults[] = {200, 3000, -20, 3, 0, 0, 0, -20, 3, 0, 0, 0, -20, 3, 0, 0, 0, 10, 120};
+
+static void mb_reset(kc_fx *f) {
+    mb_state *s = f->state;
+    kc_xover_reset(&s->xo);
+    for (int b = 0; b < MB_BANDS; b++)
+        s->det[b] = s->gain_db[b] = 0.0;
+}
+
+static double mb_curve(double over, double ratio) {
+    double slope = 1.0 / kc_clamp(ratio, 1.0, 100.0) - 1.0;
+    if (fabs(over) < MB_KNEE / 2)
+        return slope * (over + MB_KNEE / 2) * (over + MB_KNEE / 2) / (2 * MB_KNEE);
+    return over > 0.0 ? slope * over : 0.0;
+}
+
+static void mb_process(kc_fx *f, const float *in, const float *side, float *out, int n, int64_t pos) {
+    mb_state *s = f->state;
+    double ka = pole(f->p[17], f->sr), kr = pole(f->p[18], f->sr), keep = pole(8.0, f->sr);
+    int solo = 0;
+    (void)side; (void)pos;
+    for (int b = 0; b < MB_BANDS; b++)
+        solo |= f->p[5 + 5 * b] > 0.5;
+    kc_xover_run(&s->xo, f->sr, f->p[0], f->p[1], f->fresh, in, s->band[0], s->band[1], s->band[2], n);
+    for (int i = 0; i < 2 * n; i++)
+        out[i] = 0.0f;
+    for (int b = 0; b < MB_BANDS; b++) {
+        const double *p = f->p + 2 + 5 * b;           /* thr, ratio, gain, solo, bypass */
+        int bypass = p[4] > 0.5;
+        double mk = bypass ? 1.0 : kc_db_lin(kc_clamp(p[2], -60.0, 60.0));
+        double w = solo && p[3] <= 0.5 ? 0.0 : 1.0;
+        if (f->fresh) {
+            s->mk[b] = mk;
+            s->w[b] = w;
+        }
+        double dmk = (mk - s->mk[b]) / n, dw = (w - s->w[b]) / n, down = 0.0;
+        const float *x = s->band[b];
+        for (int i = 0; i < n; i++) {
+            double l = fabsf(x[2 * i]), r = fabsf(x[2 * i + 1]), v = l > r ? l : r;
+            s->det[b] = v > s->det[b] * keep ? v : kc_flush(s->det[b] * keep);
+            double want = bypass ? 0.0 : mb_curve(kc_lin_db(s->det[b]) - p[0], p[1]);
+            s->gain_db[b] = kc_flush(want + (s->gain_db[b] - want) * (want < s->gain_db[b] ? ka : kr));
+            s->mk[b] += dmk;
+            s->w[b] += dw;
+            double g = kc_db_lin(s->gain_db[b]) * s->mk[b] * s->w[b];
+            out[2 * i] += (float)(x[2 * i] * g);
+            out[2 * i + 1] += (float)(x[2 * i + 1] * g);
+            if (-s->gain_db[b] > down)
+                down = -s->gain_db[b];
+        }
+        s->mk[b] = mk;
+        s->w[b] = w;
+        f->meters[b] = (float)down;
+    }
+}
+
+const kc_type kc_multiband_type = {"multiband", 19, mb_params, mb_defaults, sizeof(mb_state), 0, mb_reset, mb_process,
+                                   0, 0, 0, 0};

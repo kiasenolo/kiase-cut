@@ -77,10 +77,18 @@ double kc_biquad_gain(const kc_coef *c, double sr, double hz);
 /* the Q of stage k of the n second order ones that make a Butterworth filter */
 static inline double kc_butter_q(int k, int n) { return 1.0 / (2.0 * cos(KC_PI * (2 * k + 1) / (4.0 * n))); }
 
+/* -- a three way crossover (crossover.c): Linkwitz-Riley 24 dB / octave at f1 and f2, the three
+ * bands adding up to the sound in level (an all-pass in phase) ------------------------------------ */
+typedef struct { kc_bqstate st[9]; kc_coef c[5]; } kc_xover;
+void kc_xover_reset(kc_xover *x);
+/* n frames of in into low, mid, high (in may be low); fresh: start at f1, f2 instead of sliding there */
+void kc_xover_run(kc_xover *x, double sr, double f1, double f2, int fresh, const float *in, float *low, float *mid,
+                  float *high, int n);
+
 extern const kc_type kc_gain_type, kc_highpass_type, kc_lowpass_type, kc_eq_type, kc_filter_type, kc_analyzer_type,
     kc_dcblock_type;
 extern const kc_type kc_compressor_type, kc_expander_type, kc_gate_type, kc_limiter_type, kc_clip_type;
-extern const kc_type kc_deesser_type, kc_transient_type, kc_dyneq_type;
+extern const kc_type kc_deesser_type, kc_transient_type, kc_dyneq_type, kc_multiband_type;
 extern const kc_type kc_reverb_type, kc_delay_type, kc_width_type, kc_balance_type, kc_swap_type, kc_invert_type,
     kc_mono_type, kc_pingpong_type;
 extern const kc_type kc_chorus_type, kc_flanger_type, kc_phaser_type, kc_pulsator_type, kc_saturator_type, kc_bass_type,

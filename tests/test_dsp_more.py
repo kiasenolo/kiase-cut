@@ -15,6 +15,7 @@ NEW = {
     "transient": {"attack": 80.0, "sustain": -60.0, "out": -3.0},
     "pingpong": {"ms": 120.0, "fb": 80.0, "width": 30.0, "lp": 2000.0},
     "dyneq": {"thr": -50.0, "range": 12.0, "freq": 150.0, "q": 4.0},
+    "multiband": {"x1": 100.0, "x2": 1000.0, "thr2": -40.0, "ratio2": 10.0, "gain3": 6.0, "byp1": 1.0},
 }
 
 
@@ -102,13 +103,15 @@ class EveryNewEffect(unittest.TestCase):
             np.testing.assert_allclose(middle[settle:], whole[SR + settle:], atol=1e-4, err_msg=f"{kind} {params}")
 
     def test_latency_is_what_it_says(self):
-        """A quiet click comes out (its biggest part) latency samples later."""
+        """A quiet click starts coming out latency samples later (where it rises past a tenth of its peak:
+        an all-pass, as the multiband's crossover, spreads it over a few samples, with no delay)."""
         x = np.zeros((SR, 2), np.float32)
         x[SR // 4] = 0.01
         for kind, params in self.kinds():
             fx = made(kind, **params)
             y = run(fx, x)
-            self.assertEqual(int(np.argmax(np.abs(y[:, 0]))), SR // 4 + fx.latency, msg=(kind, params))
+            a = np.abs(y[:, 0])
+            self.assertEqual(int(np.argmax(a > 0.1 * a.max())), SR // 4 + fx.latency, msg=(kind, params))
 
 
 @unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
@@ -264,6 +267,52 @@ class DynamicEq(unittest.TestCase):
         at, far = fx.response([2000.0, 50.0])
         self.assertAlmostEqual(at, -9.0, delta=0.01)
         self.assertAlmostEqual(far, 0.0, delta=0.1)
+
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class Multiband(unittest.TestCase):
+    ALL_OFF = {"byp1": 1.0, "byp2": 1.0, "byp3": 1.0}
+
+    def test_all_bypassed_is_flat(self):
+        """The three bands add up to the sound in level at every frequency (only the phase turns)."""
+        for f in (30, 120, 200, 450, 1000, 3000, 6000, 15000):
+            x = sine(f, 1.0, 0.3)
+            y = made("multiband", **self.ALL_OFF).process(x)
+            self.assertAlmostEqual(tone_db(y, f), tone_db(x, f), delta=0.05, msg=f)
+        x = noise(2.0, 0.2)
+        y = made("multiband", **self.ALL_OFF).process(x)
+        fx, fy = np.abs(np.fft.rfft(x[SR:, 0])), np.abs(np.fft.rfft(y[SR:, 0]))
+        bands = np.array_split(np.arange(20, len(fx)), 40)                 # its spectrum, smoothed: the same
+        for b in bands:
+            self.assertAlmostEqual(rms_db(fy[b]), rms_db(fx[b]), delta=0.3)
+
+    def test_each_band_on_its_own(self):
+        x = sine(60, 1.0, 0.5) + sine(1000, 1.0, 0.5) + sine(8000, 1.0, 0.5)
+        fx = made("multiband", thr1=0.0, thr3=0.0, thr2=-30.0, ratio2=4.0)
+        y = fx.process(x)
+        self.assertAlmostEqual(tone_db(y, 60), tone_db(x, 60), delta=0.5)
+        self.assertAlmostEqual(tone_db(y, 8000), tone_db(x, 8000), delta=0.5)
+        self.assertLess(tone_db(y, 1000), tone_db(x, 1000) - 10.0)
+        m = fx.meters()
+        self.assertGreater(float(m[1]), 10.0)
+        self.assertLess(float(m[0]), 1.0)
+
+    def test_make_up_solo_and_bypass(self):
+        x = sine(60, 1.0, 0.1) + sine(1000, 1.0, 0.1)
+        y = made("multiband", **{**self.ALL_OFF, "byp1": 0.0, "thr1": 0.0, "gain1": 6.0}).process(x)
+        self.assertAlmostEqual(tone_db(y, 60) - tone_db(x, 60), 6.0, delta=0.3)
+        y = made("multiband", **self.ALL_OFF, solo2=1.0).process(x)
+        self.assertAlmostEqual(tone_db(y, 1000), tone_db(x, 1000), delta=0.3)
+        self.assertLess(tone_db(y, 60), tone_db(x, 60) - 40.0)
+
+    def test_a_solo_does_not_click(self):
+        fx = made("multiband")
+        x = sine(300, 0.1, 0.5)
+        a = fx.process(x[:512])
+        fx.set("solo3", 1.0)
+        b = fx.process(x[512:1024], pos=512)
+        self.assertLess(np.abs(np.diff(np.concatenate([a, b])[:, 0])).max(), 0.05)
 
 
 if __name__ == "__main__":

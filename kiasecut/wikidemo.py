@@ -286,8 +286,8 @@ def visible_variant(eng, d, src, inputs):
 def make(eng, ref):
     """[(caption, picture, "in" or "out")] of the demo of filter `ref`: the input(s) it was given first, then each result."""
     d = fx.get(ref)
-    if d.error or ref.replace("builtin:", "", 1).replace("nodes/", "", 1) in NO_DEMO and ref.startswith("builtin:nodes/"):
-        return []
+    if d.error or getattr(d, "cpu_only", False) or ref.replace("builtin:", "", 1).replace("nodes/", "", 1) in NO_DEMO and ref.startswith("builtin:nodes/"):
+        return []                                         # (a value node - words, a list - draws no picture: none to show)
     s = spec(ref, d)
     cache = {}
 

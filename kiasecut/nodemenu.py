@@ -107,14 +107,11 @@ KEYING = ["chroma_key", "value_key"]
 
 MASK = ["nodes/rounded_square_mask"]
 
-TEXTURE = ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_gradient", "nodes/tex_magic", "nodes/tex_truchet", "nodes/tex_wave",
-           SEP,       # (smooth noise)
-           "nodes/tex_ae_fractal", "nodes/tex_colored_noise", "nodes/tex_curl", "nodes/tex_domain_warp", "nodes/tex_fractal_noise", "nodes/tex_gabor",
-           "nodes/tex_loop_noise", "nodes/tex_noise", "nodes/tex_wavelet",
-           SEP,       # (cells)
-           "nodes/tex_cells", "nodes/tex_hex", "nodes/tex_points", "nodes/tex_voronoi", "nodes/tex_voronoi_edge", "nodes/tex_worley",
-           SEP,       # (a random number at every pixel: grain and dithering)
-           "nodes/tex_bayer", "nodes/tex_blue_noise", "nodes/tex_ign", "nodes/tex_white_noise", "blender_sensor_noise"]
+TEXTURE = [menu("圖樣", ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_gradient", "nodes/tex_magic", "nodes/tex_truchet", "nodes/tex_wave"]),
+           menu("連續雜訊", ["nodes/tex_ae_fractal", "nodes/tex_colored_noise", "nodes/tex_curl", "nodes/tex_domain_warp", "nodes/tex_fractal_noise",
+                         "nodes/tex_gabor", "nodes/tex_loop_noise", "nodes/tex_noise", "nodes/tex_wavelet"]),
+           menu("格子和細胞", ["nodes/tex_cells", "nodes/tex_hex", "nodes/tex_points", "nodes/tex_voronoi", "nodes/tex_voronoi_edge", "nodes/tex_worley"]),
+           menu("顆粒和抖動", ["nodes/tex_bayer", "nodes/tex_blue_noise", "nodes/tex_ign", "nodes/tex_white_noise", "blender_sensor_noise"])]
 
 TRANSFORM = ["nodes/rotate", "scale", "nodes/transform", "translate", SEP, "nodes/crop", SEP, "nodes/flip", "nodes/map_uv", SEP, "blender_lens_distortion"]
 

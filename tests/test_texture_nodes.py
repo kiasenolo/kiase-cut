@@ -13,7 +13,7 @@ W, H = 64, 40
 NAMES = ["brick", "checker", "gradient", "magic", "truchet", "wave",
          "ae_fractal", "colored_noise", "curl", "domain_warp", "fractal_noise", "gabor", "loop_noise", "noise", "wavelet",
          "cells", "hex", "points", "voronoi", "voronoi_edge", "worley",
-         "bayer", "blue_noise", "ign", "white_noise"]                  # (the menu's order: patterns, smooth noise, cells, a number a pixel)
+         "bayer", "blue_noise", "ign", "white_noise"]                  # (the menu's order: its submenus 圖樣, 連續雜訊, 格子和細胞, 顆粒和抖動)
 PTS = [(3, 5), (12, 40), (27, 17), (35, 58)]              # (row, column) of the 64 x 40 picture, top down
 
 # What Blender 5.2 renders for the node at these pixels (its settings are the node's defaults unless the case says): [(red, green, blue)]
@@ -71,7 +71,7 @@ class TextureNodeTests(unittest.TestCase):
             d = fx.get("builtin:nodes/tex_" + name)
             self.assertIsNone(d.error, name)
             self.assertEqual(d.category, "紋理", name)
-        self.assertEqual([i for i in nodemenu.TEXTURE if i.startswith("nodes/")], ["nodes/tex_" + n for n in NAMES])
+        self.assertEqual([i for _kind, _label, items in nodemenu.TEXTURE for i in items if i.startswith("nodes/")], ["nodes/tex_" + n for n in NAMES])
 
     def test_the_outputs_are_blenders(self):
         for name, outs in (("checker", ["color", "fac"]), ("noise", ["fac", "color"]), ("white_noise", ["value", "color"]),

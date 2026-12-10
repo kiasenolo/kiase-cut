@@ -1192,6 +1192,10 @@ TEXTS = {
     "數值 {n}": "Value {n}",
     "字串 {n}": "String {n}",
     # -- noise textures (2026-12)
+    "圖樣": "Patterns",
+    "連續雜訊": "Smooth noise",
+    "格子和細胞": "Cells",
+    "顆粒和抖動": "Grain and dither",
     "AE 式分形雜訊": "AE-style fractal noise",
     "Bayer 有序抖動": "Bayer dither",
     "Truchet 迷宮": "Truchet maze",

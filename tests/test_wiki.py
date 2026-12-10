@@ -275,6 +275,20 @@ class WikiTests(unittest.TestCase):
         for pid in wikidata.GUIDES:
             self.assertNotIn("{{", wiki.render(pid)[1])
 
+    def test_closing_the_help_window_never_quits_the_program(self):
+        """F1 over the project manager (a dialog of the hidden editor window): the wiki was the only window that counted, and closing it
+        quit everything."""
+        try:
+            from PySide6.QtCore import QSettings, Qt
+            from PySide6.QtWidgets import QApplication
+            from kiasecut.ui import wiki_window
+        except ImportError:
+            self.skipTest("no Qt")
+        QApplication.instance() or QApplication([])
+        store = QSettings(os.path.join(tempfile.mkdtemp(), "zoom.ini"), QSettings.IniFormat)
+        w = wiki_window.WikiWindow(lambda: store)
+        self.assertFalse(w.testAttribute(Qt.WA_QuitOnClose))
+
     def test_the_help_window_zooms_and_keeps_it(self):
         try:
             from PySide6.QtCore import QSettings

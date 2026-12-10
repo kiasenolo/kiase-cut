@@ -180,6 +180,7 @@ class WikiWindow(QWidget):
     設定 at a page, pointing at a setting (the pages' [[set:page/field|..]] links); None leaves those links doing nothing."""
     def __init__(self, settings=None, open_settings=None):
         super().__init__(None, Qt.Window)
+        self.setAttribute(Qt.WA_QuitOnClose, False)     # (F1 over the project manager: the wiki was the last window, closing it quit)
         self.settings = settings
         self.open_settings = open_settings
         self.setWindowTitle(tr("離線維基"))

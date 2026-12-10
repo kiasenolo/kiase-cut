@@ -115,6 +115,24 @@ GUIDES_EDIT = {
 
     "guide:settings": ("Settings", """<h1>Settings</h1>
 <p>File ▸ Settings… (Ctrl+,) fits KiaseCut to your own habits. This page covers the four things most often changed: shortcuts, theme, graphics card and glide.</p>
+<h3>General</h3>
+<ul>
+<li><b>Language</b>: Chinese or English, after a restart.</li>
+<li><b>Interface scale</b>: the whole interface (text, buttons, spacing) bigger or smaller, for high-resolution screens or text that is too small; after a restart.</li>
+<li><b>Linger on the splash screen</b>: keeps the start-up animation on a few seconds longer. The glide settings are on this page too (see Glide below).</li>
+</ul>
+<h3>Folders and storage</h3>
+<ul>
+<li><b>Root folder</b>: where KiaseCut keeps the Library, projects, auto-saves, layouts and the tools' data.</li>
+<li><b>Library location</b>: can be on another disk or a cloud-synced folder; when changing it, tick Copy the current Library's content to the new location; Restore the default location goes back.</li>
+<li><b>Default location of new projects</b>, <b>Auto-save interval</b>, <b>Auto-save limit</b>, <b>Auto-save location</b>, <b>Cache location</b> (proxies, waveforms, drawn pictures; move it to a bigger disk when space runs short).</li>
+</ul>
+<h3>Project, editing, questions</h3>
+<ul>
+<li><b>Project and export</b>: the resolution and frame rate of new projects, the default export folder.</li>
+<li><b>Edit</b>: whether snapping is on when the program starts.</li>
+<li><b>Questions</b>: every question you ticked Don't ask again on is listed here, to turn back on one by one, or all at once with Reset all "Don't ask again".</li>
+</ul>
 <h3>Shortcuts</h3>
 <p>Every shortcut can be changed: Settings (Ctrl+,) ▸ Shortcuts, modelled on Premiere's Keyboard Shortcuts window. The list shows every command by group (the menus', and the keys of the preview, the timeline and the node editor), and can be searched by command name or by key. Pick a command, press "Add shortcut" and then the combination you want; a command can have several keys, "Remove" takes one away and "Reset to default" goes back to the default keys. If the key is already another command's in the same place you are asked whether to reassign it (the old command then loses it). The built-in "Default" set cannot be changed: the first change asks which set of your own to save it in. Sets can be saved as, duplicated, renamed and deleted, and exported to a file or imported from one (commands the file has that this program does not know are skipped). OK applies them at once, and the menus show the new keys. Esc / Enter while dragging, X / Y and typed numbers during a grab (G), and mouse actions with a modifier are not changed here.</p>
 <h3>Theme</h3>

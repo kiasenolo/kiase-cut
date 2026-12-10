@@ -391,12 +391,35 @@ def shot_mid_export_more(ctx):
     dlg.close()
 
 
+def shot_adv_text_anim(ctx):
+    """A text animator (letters fading up as the range's offset moves): the 文字進階 page scrolled to it, with the preview halfway."""
+    from PySide6.QtWidgets import QScrollArea
+    from . import edit, textanim
+    win, s = ctx.win, 1_000_000
+    tid = ctx.ids["text"]
+    win.apply("新增動畫器", edit.add_animator, tid)
+    win.apply("動畫器", edit.set_param, tid, "text", textanim.key(1, "opacity"), 0.0)
+    win.apply("動畫器", edit.set_param, tid, "text", textanim.key(1, "pos_y"), 40.0)
+    win.apply("動畫器", edit.set_keys, tid, "text", textanim.key(1, "offset"), [[0, 0.0, 0, 0, 0, 0], [2 * s, 1.0, 0, 0, 0, 0]])
+    ctx.select("text", 1.0)
+    win.panels.show("inspector")
+    win.inspector.set_category("textadv", remember=False)
+    wait(ctx.app, 0.5)
+    for area in panel(win.inspector, win).findChildren(QScrollArea):
+        area.verticalScrollBar().setValue(area.verticalScrollBar().maximum())
+    wait(ctx.app, 0.5)
+    rect = span(win, panel(win.preview, win), panel(win.inspector, win))
+    save("adv_text_anim", ctx.lang, win, rect=rect, width=680, raster=True)
+    for _ in range(4):
+        win.do_undo()
+
+
 SHOTS = {"start_screen": shot_start_screen, "start_new_project": shot_start_new_project, "start_tracks": shot_start_tracks,
          "start_ripple_before": shot_start_ripple, "start_ripple_after": shot_start_ripple, "start_text": shot_start_text,
          "start_volume": shot_start_volume, "start_export": shot_start_export, "start_missing": shot_start_missing,
          "basic_text_look": shot_basic_text_look, "basic_speed": shot_basic_speed, "basic_keyframes": shot_basic_keyframes,
          "basic_keyframes_timeline": shot_basic_keyframes, "mid_masks": shot_mid_masks, "mid_keysheet": shot_mid_keysheet,
-         "mid_text_adv": shot_mid_text_adv, "mid_export_more": shot_mid_export_more}
+         "mid_text_adv": shot_mid_text_adv, "mid_export_more": shot_mid_export_more, "adv_text_anim": shot_adv_text_anim}
 
 
 class Context:

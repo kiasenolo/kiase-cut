@@ -138,7 +138,7 @@ HOME = """<h1>離線維基</h1>
 <li><a href="wiki:sec%3Astart">入門</a>：剪片是什麼、認識畫面，做出第一支影片</li>
 <li><a href="wiki:sec%3Abasic">初階</a>：時間線和預覽、文字樣式和字幕、效果、關鍵幀動畫和轉場、速度、常用的聲音處理</li>
 <li><a href="wiki:sec%3Amid">中階</a>：遮罩、製圖頁、文字排版、關鍵幀曲線、效果進階、粒子、3D 場景、節拍對齊、混音台、匯出進階</li>
-<li><a href="wiki:sec%3Aadv">進階</a>：自訂設定、節點、聲音接線、全局參數、LFO、表達式、自己寫效果</li>
+<li><a href="wiki:sec%3Aadv">進階</a>：自訂設定、文字動畫器、LFO、表達式、節點、迴圈區域、路徑效果、聲音接線、3D 物件和燈光、自己寫效果</li>
 </ul>
 <h3>查詢</h3>
 <p>知道要找什麼時：<a href="wiki:sec%3Aedit">剪輯</a>、<a href="wiki:sec%3Afx">效果</a>、<a href="wiki:sec%3Anodes">節點</a>、<a href="wiki:keys">快速鍵一覽</a>，或用左邊的搜尋欄找節點、參數和說明。
@@ -151,7 +151,7 @@ HOME_EN = """<h1>Offline Wiki</h1>
 <li><a href="wiki:sec%3Astart">Getting started</a>: what editing is, the screen, your first video</li>
 <li><a href="wiki:sec%3Abasic">Basics</a>: the timeline and the preview, text styles and subtitles, effects, keyframe animation and transitions, speed, everyday sound work</li>
 <li><a href="wiki:sec%3Amid">Intermediate</a>: masks, the Design page, typesetting, keyframe curves, more about effects, particles, 3D scenes, beat alignment, the mixer, more export options</li>
-<li><a href="wiki:sec%3Aadv">Advanced</a>: settings, nodes, sound routing, global parameters, LFOs, expressions, writing your own filters</li>
+<li><a href="wiki:sec%3Aadv">Advanced</a>: settings, text animators, LFOs, expressions, nodes, loop zones, path effects, sound routing, 3D objects and lights, writing your own filters</li>
 </ul>
 <h3>Reference</h3>
 <p>When you know what you are after: <a href="wiki:sec%3Aedit">Editing</a>, <a href="wiki:sec%3Afx">Effects</a>, <a href="wiki:sec%3Anodes">Nodes</a>, <a href="wiki:keys">All shortcuts</a>, or the search field on the left for nodes, parameters and help.

@@ -426,6 +426,24 @@ GUIDES = {
 
     "guide:settings": ("自訂設定", """<h1>自訂設定</h1>
 <p>檔案 ▸ 設定…（Ctrl+,）裡可以照自己的習慣調整 KiaseCut。這篇講最常改的四項：快速鍵、主題、顯卡和慣性。</p>
+<h3>一般</h3>
+<ul>
+<li><b>語言 / Language</b>：中文或英文，重新開啟程式後生效。</li>
+<li><b>界面縮放</b>：整個界面（文字、按鈕、間距）一起放大縮小，高解析度螢幕或字太小時調；重新開啟後生效。</li>
+<li><b>多欣賞幾秒</b>：開機動畫多停幾秒。慣性設定也在這一頁（見下面的「慣性」）。</li>
+</ul>
+<h3>資料夾與儲存</h3>
+<ul>
+<li><b>根資料夾</b>：KiaseCut 放 Library、專案、自動存檔、佈局和工具資料的地方。</li>
+<li><b>Library 位置</b>：可以放到別的磁碟或雲端同步的資料夾；改的時候可以勾「把目前 Library 的內容複製到新位置」，「恢復預設位置」回到原本的。</li>
+<li><b>新專案預設位置</b>、<b>自動存檔間隔</b>、<b>自動存檔上限</b>、<b>自動存檔位置</b>、<b>緩存位置</b>（代理檔、波形、畫好的圖；磁碟空間不夠時移到大一點的磁碟）。</li>
+</ul>
+<h3>專案、編輯、詢問</h3>
+<ul>
+<li><b>專案與匯出</b>：新專案的解析度和影格率、匯出預設位置。</li>
+<li><b>編輯</b>：開啟程式時自動吸附是不是開的。</li>
+<li><b>詢問</b>：每個勾過「不再詢問」的問題列在這裡，可以一個一個打開，或「重置所有的「不再詢問」」。</li>
+</ul>
 <h3>快速鍵</h3>
 <p>快速鍵都能改：設定（Ctrl+,）▸ 快速鍵，像 Premiere 的鍵盤快速鍵視窗。列表按類別列出每個指令（選單的、預覽、時間線、節點編輯器各自的鍵），可以搜尋指令名稱或按鍵；選一個指令，按「新增快速鍵」再按下想用的組合，一個指令可以有好幾個鍵，「移除」拿掉一個，「還原為預設」回到預設的鍵。這個鍵若已是同一個地方另一個指令的，會問你要不要重新指定（舊的那個就不再用它）。內建的「預設」組不能改，第一次修改時會先問你另存成哪一組；組可以另存、複製、重新命名、刪除，也可以匯出成檔案、從檔案匯入（檔案裡不認得的指令會略過）。按確定後馬上生效，選單上顯示的也是新的鍵。拖曳時的 Esc／Enter、抓取（G）進行中的 X／Y 和打數字、滑鼠加修飾鍵的操作不在這裡改。</p>
 <h3>主題</h3>
@@ -720,7 +738,9 @@ GUIDES = {
 </ul>
 <h3>群組</h3>
 <p>節點太多時，選取一批按 Ctrl+G 包成一個群組節點，雙擊（或選取後按 Tab）進去看。裡面有「群組輸入」「群組輸出」兩個方塊，從它們空的插槽拉線就會新增群組的輸入或輸出。Ctrl+Alt+G 拆開。群組節點上，數字的輸入有自己的欄位（沒有接線時就用它的值）。進到群組裡按 N，側欄是<b>群組介面</b>：插槽改名、上下移、刪除，數字輸入的最小、最大和預設（新放上去的群組節點從預設開始，已經在的保留自己的值）。</p>
-<p><b>群組就是 VFX Node</b>（照 Blender 的節點群組資料塊）：Ctrl+G 做出來的群組，裡面的節點圖是專案裡的一個 VFX Node（出現在「VFX」面板的列表裡），群組節點只記著它的 ID。<b>複製群組節點</b>（Ctrl+C／V、Shift+D、複製片段或效果）得到的是<b>同一個</b> VFX Node 的另一個使用者：進去改任何一個，所有用它的地方（任何片段、任何效果）都跟著變，群組節點標題右邊的數字是目前的使用者數量。右鍵 ▸ <b>設為獨立（不再共用）</b>：只替這個群組節點做一份副本（名字加上 .001），之後改它不會動到別人；裡面再包著的群組仍然共用。裡面連到群組輸入的參數，每個群組節點各有自己的值；其他參數（群組裡面節點自己的設定）全體共用。最後一個使用者被刪掉，VFX Node 還留在列表裡，要在列表裡刪除才會消失；刪除它時，用到它的群組節點會留下裡面的節點，變成普通的群組。一個 VFX Node 不能放進自己裡面（包括透過別的 VFX Node）。舊專案打開時，每個舊群組會自動變成一個以群組名字命名的 VFX Node（轉換是單向的，存檔後就是新格式）。</p>"""),
+<p><b>群組就是 VFX Node</b>（照 Blender 的節點群組資料塊）：Ctrl+G 做出來的群組，裡面的節點圖是專案裡的一個 VFX Node（出現在「VFX」面板的列表裡），群組節點只記著它的 ID。<b>複製群組節點</b>（Ctrl+C／V、Shift+D、複製片段或效果）得到的是<b>同一個</b> VFX Node 的另一個使用者：進去改任何一個，所有用它的地方（任何片段、任何效果）都跟著變，群組節點標題右邊的數字是目前的使用者數量。右鍵 ▸ <b>設為獨立（不再共用）</b>：只替這個群組節點做一份副本（名字加上 .001），之後改它不會動到別人；裡面再包著的群組仍然共用。裡面連到群組輸入的參數，每個群組節點各有自己的值；其他參數（群組裡面節點自己的設定）全體共用。最後一個使用者被刪掉，VFX Node 還留在列表裡，要在列表裡刪除才會消失；刪除它時，用到它的群組節點會留下裡面的節點，變成普通的群組。一個 VFX Node 不能放進自己裡面（包括透過別的 VFX Node）。舊專案打開時，每個舊群組會自動變成一個以群組名字命名的 VFX Node（轉換是單向的，存檔後就是新格式）。</p>
+<h3>匯出節點圖</h3>
+<p>檔案 ▸ 匯出 ▸ 節點圖…：把節點編輯器裡的圖存成 SVG 或 PNG，可以只匯出選取的節點，PNG 可以設放大倍數。用來放進說明文件、問問題時給別人看。</p>"""),
 
     "guide:blender": ("給用過 Blender 的人", """<h1>給用過 Blender 的人</h1>
 <p>節點編輯器是照 Blender 合成器的樣子做的：Add 選單的分類和順序、節點的名字、插槽、參數和算法都盡量和 Blender 5.2 一致（很多節點是拿 Blender 的輸出逐一比對過的）。操作也很像：Shift+A、G、X、M、Ctrl+G、Tab、Shift+D、Ctrl+右鍵切線。所以你原本的習慣大多可以直接用。</p>
@@ -786,21 +806,24 @@ SECTIONS = {
                 ["guide:design", "guide:pen", "guide:masks", "guide:retouch", "guide:components", "guide:text_layout", "guide:curves",
                  "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:scene3d", "guide:beats", "guide:sound",
                  "guide:library", "guide:import", "guide:export_more"]),
-    "sec:adv": ("進階", "自己組效果、讓數值自己動：自訂設定、節點、聲音接線、全局參數、LFO、表達式、自己寫效果。",
-                ["guide:settings", "guide:nodes", "guide:first", "guide:editor", "types", "rules", "guide:sound_routing",
-                 "guide:sound_nodes", "guide:pathfx", "guide:driven", "guide:expr", "format", "guide:blender"]),
+    "sec:adv": ("進階", "自己組效果、讓數值自己動：自訂設定、文字動畫器、LFO、全局參數、表達式、節點、字串和數學、迴圈區域、路徑效果、聲音接線、3D 物件和燈光、自己寫效果。",
+                ["guide:settings", "guide:text_anim", "guide:driven", "guide:expr", "guide:nodes", "guide:first", "guide:editor", "types",
+                 "rules", "guide:nodes_data", "guide:loop_zone", "guide:pathfx", "guide:sound_routing", "guide:sound_nodes",
+                 "guide:objects3d", "format", "guide:blender"]),
     "sec:ref": ("查詢", "照主題分的完整參考：知道要找什麼時從這裡找。",
                 ["sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("剪輯", "把素材排到時間線上、在預覽裡擺好位置、剪成想要的樣子。這一區不需要先懂效果或節點。",
                  ["guide:controls", "keys", "guide:settings", "guide:project", "guide:library", "guide:import", "guide:editing",
                   "guide:preview", "guide:smooth", "guide:text_style", "guide:text_layout", "guide:subtitles", "guide:transitions",
                   "guide:speed", "guide:design", "guide:pen", "guide:masks", "guide:compound", "guide:components", "guide:retouch",
-                  "guide:scene3d", "guide:beats", "guide:sound_basic", "guide:sound", "guide:sound_routing", "guide:export_more"]),
+                  "guide:scene3d", "guide:beats", "guide:sound_basic", "guide:sound", "guide:sound_routing", "guide:export_more",
+                  "guide:objects3d"]),
     "sec:fx": ("效果", "在片段上加調色、模糊、扭曲這類處理，讓它隨時間變化，還可以自己寫新的。這一區不需要先懂節點。",
-               ["guide:effects", "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:keyframes", "guide:curves",
-                "guide:driven", "guide:expr", "fx", "format"]),
+               ["guide:effects", "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:text_anim", "guide:keyframes",
+                "guide:curves", "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("節點", "用節點把效果一塊塊接出來。從「節點是什麼」開始，照順序看；後面是查詢用的資料類型、連線規則和每個節點的說明。",
-                  ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
+                  ["guide:nodes", "guide:first", "guide:editor", "guide:nodes_data", "guide:loop_zone", "guide:sound_nodes", "guide:pathfx",
+                   "types", "rules", "guide:blender", "nodes"]),
 }
 LEVEL_OF = {pid: sec for sec in LEVELS for pid in SECTIONS[sec][2]}
 # 先看: the pages to read before a guide (shown under its title with its level)
@@ -843,6 +866,10 @@ BEFORE = {
     "guide:scene3d": ["guide:compound", "guide:keyframes"],
     "guide:beats": ["guide:editing"],
     "guide:export_more": ["guide:start_export"],
+    "guide:text_anim": ["guide:text_layout"],
+    "guide:nodes_data": ["guide:first"],
+    "guide:loop_zone": ["guide:nodes_data"],
+    "guide:objects3d": ["guide:scene3d"],
     "guide:design": ["guide:preview"],
     "guide:pen": ["guide:preview"],
     "guide:sound": ["guide:editing", "guide:effects"],
@@ -871,6 +898,18 @@ GUIDES.update({
 <li>路徑效果直接改片段本身的輪廓，片段還是一個形狀（可以再套視覺效果、遮罩）。</li>
 <li>每個輪廓保有自己的顏色；沒有顏色的才用片段的填色和線條。</li>
 </ul>
+<h3>路徑節點有哪些</h3>
+<table border="1" cellspacing="0" cellpadding="4">
+<tr><th>加節點選單 ▸ 路徑</th><th>例如</th></tr>
+<tr><td>組合</td><td>相加（把幾個輪廓疊在一起）、布林運算</td></tr>
+<tr><td>變換</td><td>移動、旋轉、縮放、鏡像</td></tr>
+<tr><td>取點與量測</td><td>修剪路徑（取一段，做「畫線」動畫）、沿路徑取點、路徑量測（長度、面積變成數字）、面積內取點、放實例到點上</td></tr>
+<tr><td>外觀與輪廓</td><td>設定外觀、漸變描邊、錐形線、路徑偏移、轉成輪廓、圓角、多重輪廓</td></tr>
+<tr><td>變形</td><td>移動點、波浪、雜訊位移、扭轉、膨脹／捏縮、沿路徑變形</td></tr>
+<tr><td>逐項</td><td>逐項動起來（文字一個字一個字進來）、隨機分組</td></tr>
+<tr><td>重複</td><td>陣列、迴圈區域（見 [[guide:loop_zone|迴圈區域]]）、疊代（自己套自己，做碎形）</td></tr>
+</table>
+<p>每個節點的用法和插槽在 [[nodes|節點目錄]] 的「路徑」。</p>
 <h3>其他</h3>
 <ul>
 <li>選著「移動點」節點時，預覽上輪廓的每個點有把手可以拖。</li>
@@ -1312,4 +1351,5 @@ GUIDES.update({
 from .wikistart import GUIDES_START  # noqa: E402  (入門: a file of its own)
 from .wikibasic import GUIDES_BASIC  # noqa: E402  (初階's new pages)
 from .wikimid import GUIDES_MID  # noqa: E402  (中階's new pages)
-GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES}
+from .wikiadv import GUIDES_ADV  # noqa: E402  (進階's new pages)
+GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES_ADV, **GUIDES}

@@ -5,6 +5,7 @@ from .wikiguides_en_fx import GUIDES_FX
 from .wikistart_en import GUIDES_START
 from .wikibasic_en import GUIDES_BASIC
 from .wikimid_en import GUIDES_MID
+from .wikiadv_en import GUIDES_ADV
 
 RULES = """<h1>Wiring rules</h1>
 <p>Nodes are joined by wires: drag from one node's <b>output</b> to another node's <b>input</b>.</p>
@@ -310,7 +311,7 @@ USAGE = {
         ["List → ＊ → Item of List"]),
 }
 
-GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES_EDIT, **GUIDES_FX}
+GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES_ADV, **GUIDES_EDIT, **GUIDES_FX}
 
 SECTIONS = {
     "sec:start": ("Getting started", "Never edited a video before? No problem: what editing is, what is on the screen, and your first video step by step.",
@@ -324,19 +325,22 @@ SECTIONS = {
                 ["guide:design", "guide:pen", "guide:masks", "guide:retouch", "guide:components", "guide:text_layout", "guide:curves",
                  "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:scene3d", "guide:beats", "guide:sound",
                  "guide:library", "guide:import", "guide:export_more"]),
-    "sec:adv": ("Advanced", "Build your own effects and make values move by themselves: settings, nodes, sound routing, global parameters, LFOs, expressions, writing filters.",
-                ["guide:settings", "guide:nodes", "guide:first", "guide:editor", "types", "rules", "guide:sound_routing",
-                 "guide:sound_nodes", "guide:pathfx", "guide:driven", "guide:expr", "format", "guide:blender"]),
+    "sec:adv": ("Advanced", "Build your own effects and make values move by themselves: settings, text animators, LFOs, global parameters, expressions, nodes, strings and math, loop zones, path effects, sound routing, 3D objects and lights, writing filters.",
+                ["guide:settings", "guide:text_anim", "guide:driven", "guide:expr", "guide:nodes", "guide:first", "guide:editor", "types",
+                 "rules", "guide:nodes_data", "guide:loop_zone", "guide:pathfx", "guide:sound_routing", "guide:sound_nodes",
+                 "guide:objects3d", "format", "guide:blender"]),
     "sec:ref": ("Reference", "The complete reference by subject: look here when you know what you are after.",
                 ["sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("Editing", "Arrange media on the timeline, place it in the preview and cut it the way you want. You need nothing about effects or nodes for this section.",
                  ["guide:controls", "keys", "guide:settings", "guide:project", "guide:library", "guide:import", "guide:editing",
                   "guide:preview", "guide:smooth", "guide:text_style", "guide:text_layout", "guide:subtitles", "guide:transitions",
                   "guide:speed", "guide:design", "guide:pen", "guide:masks", "guide:compound", "guide:components", "guide:retouch",
-                  "guide:scene3d", "guide:beats", "guide:sound_basic", "guide:sound", "guide:sound_routing", "guide:export_more"]),
+                  "guide:scene3d", "guide:beats", "guide:sound_basic", "guide:sound", "guide:sound_routing", "guide:export_more",
+                  "guide:objects3d"]),
     "sec:fx": ("Effects", "Add grading, blur, distortion and the like to clips, make them change over time, and even write new ones. You need nothing about nodes for this section.",
-               ["guide:effects", "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:keyframes", "guide:curves",
-                "guide:driven", "guide:expr", "fx", "format"]),
+               ["guide:effects", "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:text_anim", "guide:keyframes",
+                "guide:curves", "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("Nodes", "Build effects piece by piece with nodes. Start with \"What are nodes\" and read in order; after that come the data types, the wiring rules and a description of every node, to look things up.",
-                  ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
+                  ["guide:nodes", "guide:first", "guide:editor", "guide:nodes_data", "guide:loop_zone", "guide:sound_nodes", "guide:pathfx",
+                   "types", "rules", "guide:blender", "nodes"]),
 }

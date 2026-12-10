@@ -238,6 +238,18 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <li>A path effect changes the clip's own outline; the clip stays a shape (visual effects and masks still apply).</li>
 <li>Each outline keeps its own colours; the clip's fill and stroke are used only where an outline has none.</li>
 </ul>
+<h3>Which path nodes there are</h3>
+<table border="1" cellspacing="0" cellpadding="4">
+<tr><th>Add node menu ▸ Path</th><th>For example</th></tr>
+<tr><td>Combine</td><td>Add (stack several outlines), Boolean</td></tr>
+<tr><td>Transform</td><td>Move, Rotate, Scale, Mirror</td></tr>
+<tr><td>Points and measuring</td><td>Trim path (take a stretch, for "drawing on" animation), Points along path, Measure path (length, area as numbers), Points in area, Instance on points</td></tr>
+<tr><td>Look and outline</td><td>Set look, Gradient line, Taper, Offset path, Outline to shape, Round corners, Multiple outlines</td></tr>
+<tr><td>Deform</td><td>Move points, Wave, Noise displace, Twist, Bulge / pinch, Bend along path</td></tr>
+<tr><td>Per piece</td><td>Stagger (text coming in letter by letter), Random per piece</td></tr>
+<tr><td>Repeat</td><td>Array, loop zones (see [[guide:loop_zone|Loop zones]]), Iterate (copies of copies, fractals)</td></tr>
+</table>
+<p>Each node's use and sockets are under Path in the [[nodes|Node reference]].</p>
 <h3>More</h3>
 <ul>
 <li>With a Move points node selected, every point of the outline has a handle to drag in the preview.</li>
@@ -388,7 +400,9 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 </ul>
 <h3>Groups</h3>
 <p>When there are too many nodes, select some and press Ctrl+G to wrap them into a group node; double-click it (or select it and press Tab) to look inside. Inside are two blocks, "Group input" and "Group output"; pull a wire from their empty socket to add an input or output to the group. Ctrl+Alt+G takes it apart. On the group node a number input has a field of its own (its value is used while nothing is linked into it). Inside a group, N opens the <b>group interface</b>: rename, move up or down and delete sockets, and set a number input's minimum, maximum and default (a group node placed later starts at the default; ones already there keep their values).</p>
-<p><b>A group is a VFX Node</b> (modeled on Blender's node-group data-block): the node graph inside a group made with Ctrl+G is a VFX Node of the project (it appears in the VFX list), and the group node only remembers its ID. <b>Copying a group node</b> (Ctrl+C/V, Shift+D, copying a clip or an effect) gives <b>another user of the same</b> VFX Node: a change made inside any of them shows in every place that uses it (any clip, any effect), and the number at the right of the group node's title is the user count. Right-click ▸ <b>Make unique (no longer shared)</b> (Blender's Make Single User) makes a copy for that group node only (named with .001) so editing it no longer touches the others; groups nested inside stay shared. The parameters fed from the group's inputs have their own value in each group node; every other setting inside the group is shared. Deleting the last user leaves the VFX Node in the list until you delete it there; deleting it from the list leaves its users with the nodes inside, as plain groups. A VFX Node cannot be put inside itself (not even through another VFX Node). Old projects convert when opened: each old group becomes a VFX Node named after the group (one way: saving writes the new format).</p>"""),
+<p><b>A group is a VFX Node</b> (modeled on Blender's node-group data-block): the node graph inside a group made with Ctrl+G is a VFX Node of the project (it appears in the VFX list), and the group node only remembers its ID. <b>Copying a group node</b> (Ctrl+C/V, Shift+D, copying a clip or an effect) gives <b>another user of the same</b> VFX Node: a change made inside any of them shows in every place that uses it (any clip, any effect), and the number at the right of the group node's title is the user count. Right-click ▸ <b>Make unique (no longer shared)</b> (Blender's Make Single User) makes a copy for that group node only (named with .001) so editing it no longer touches the others; groups nested inside stay shared. The parameters fed from the group's inputs have their own value in each group node; every other setting inside the group is shared. Deleting the last user leaves the VFX Node in the list until you delete it there; deleting it from the list leaves its users with the nodes inside, as plain groups. A VFX Node cannot be put inside itself (not even through another VFX Node). Old projects convert when opened: each old group becomes a VFX Node named after the group (one way: saving writes the new format).</p>
+<h3>Exporting a node graph</h3>
+<p>File ▸ Export ▸ Node graph…: saves the graph in the node editor as an SVG or a PNG, the selected nodes only if you like, and a PNG at a scale you choose. For documentation, or to show someone when asking a question.</p>"""),
 
     "guide:blender": ("For Blender users", """<h1>For Blender users</h1>
 <p>The node editor is modeled on Blender's compositor: the categories and order of the Add menu, and the nodes' names, sockets, parameters and methods, follow Blender 5.2 as closely as possible (many nodes have been compared one by one with Blender's output). Working with it is similar too: Shift+A, G, X, M, Ctrl+G, Tab, Shift+D, Ctrl+right-drag to cut wires. So most of your habits carry straight over.</p>

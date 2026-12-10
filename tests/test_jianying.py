@@ -64,6 +64,9 @@ class ImportTest(unittest.TestCase):
             json.dump(d, fh)
         proj, _ = jianying.import_draft(self.file, folder=os.path.join(home, "mine"))
         self.assertEqual(proj["tracks"][0]["clips"][0]["media"]["path"], kept.replace("\\", "/"))
+        # a remapped drive whose file is not there either (the .SRC folder was renamed) is looked for too
+        proj, _ = jianying.import_draft(self.file, [("C:/", "/nowhere/")], folder=os.path.join(home, "mine"))
+        self.assertEqual(proj["tracks"][0]["clips"][0]["media"]["path"], kept.replace("\\", "/"))
 
     def test_detached_sound_silences_the_video(self):
         """分離音訊: the video clips of a file whose 原聲 is an audio clip play no sound; other videos do."""
@@ -82,6 +85,17 @@ class ImportTest(unittest.TestCase):
         self.assertEqual([c["volume"] for c in vids], [0.0, 0.0, 1.0])
         sound = next(c for t in proj["tracks"] for c in t["clips"] if c["type"] == "audio")
         self.assertEqual((sound["media"]["path"], sound["volume"]), ("C:/rec/1.mp4", 2.0))
+
+    def test_sound_split_off_a_compound_stays_with_it(self):
+        """分離音訊 on a 複合片段 writes a 原聲 without a file: no audio clip, so the compound's sound is heard once."""
+        d = draft()
+        d["materials"]["audios"] = [{"id": "o", "type": "video_original_sound", "path": "", "name": "复合片段1"}]
+        d["tracks"].append({"type": "audio", "segments": [seg("o", 0, 1_000_000)]})
+        with open(self.file, "w", encoding="utf-8") as fh:
+            json.dump(d, fh)
+        proj, warnings = jianying.import_draft(self.file)
+        self.assertEqual([c for t in proj["tracks"] for c in t["clips"] if c["type"] == "audio"], [])
+        self.assertEqual(len(warnings), 1)
 
     def test_media_get_no_folder_of_their_own(self):
         library.add_from_project(self.proj)

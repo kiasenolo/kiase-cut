@@ -66,7 +66,8 @@ class Importer:
         p = DRAFT_DIR.sub(lambda m: self.folder, p)
         for old, new in self.remap:
             if p.startswith(old):
-                return new + p[len(old):]
+                p = new + p[len(old):]
+                break
         if p and self.folder and not os.path.exists(p):
             return self._kept().get(p.rsplit("/", 1)[-1].lower(), p)
         return p
@@ -292,6 +293,10 @@ class Importer:
                         del c["blend"]
                 elif mid in aud:
                     a = aud[mid]
+                    if not a.get("path"):
+                        # the sound split off a 複合片段 has no file: the compound clip keeps playing it instead
+                        self.warnings.append(f"sound split off {a.get('name')!r} left with its compound clip")
+                        continue
                     c.update(type="audio", name=a.get("name") or a["path"].split("/")[-1],
                              media={"path": self._path(a["path"]), "duration_us": a.get("duration")},
                              volume=self._param(kfs, "KFTypeVolume", seg.get("volume", 1.0), shift))

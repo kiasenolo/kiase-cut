@@ -60,6 +60,9 @@ def remap(x, from_min, from_max, to_min, to_max, steps, mode, clamp_on):
     return min(max(r, min(to_min, to_max)), max(to_min, to_max)) if clamp_on else r
 
 
+EMPTY = ("\0empty", "")                    # (Values.picked: the list has no item there)
+
+
 class Values:
     def __init__(self, host, e, graph, t, disp=(1920, 1080), fps=30.0, binds=None, sound=None, start=None):
         self.host, self.e, self.graph, self.t, self.disp, self.fps = host, e, graph, t, disp, fps
@@ -80,6 +83,7 @@ class Values:
         self._memo = {} if host is None else None     # (the evaluator of pictures asks once per frame: what a node gives is kept. The renderer's
                                                       # own asks are not: the round of a zone changes between them)
         self._busy = set()                   # (the outputs being worked out: a loop of links gives None, it does not recurse for ever)
+        self._reader = None                  # (validate.reader(graph), made when a list is put together: what each link really carries)
 
     # -- the graph -----------------------------------------------------------------------------------------------------------
     def node(self, nid):
@@ -141,7 +145,45 @@ class Values:
 
     # -- asking ----------------------------------------------------------------------------------------------------------------
     def out(self, nid, out=""):
-        """(kind, value) of output `out` of node nid, None when it is not known here."""
+        """(kind, value) of output `out` of node nid, None when it is not known here. (An item of a list of pictures or outlines
+        is the output that gives it - kinds.Ref: what that output gives is asked.)"""
+        got = self.raw(nid, out)
+        hops = 0
+        while got is not None and type(got[1]) is K.Ref and hops < 64:
+            got = self.raw(*got[1])
+            hops += 1
+        return got
+
+    def picked(self, link):
+        """Where the picture or the outlines that link (node, output) hands on really come from, when it hands on an item of a
+        list of them (取第幾項) or such a list itself (its first item): the (node, output) to read instead; EMPTY when the list
+        has no such item; None when the link hands on no such thing (it is read as it is)."""
+        seen, followed = set(), False
+        while True:
+            got = self.raw(*link)
+            v = got[1] if got is not None else None
+            if type(v) is K.Ref:
+                nxt = v
+            elif isinstance(v, K.Items) and v.kind in K.REF_KINDS:
+                if not v:
+                    return EMPTY
+                nxt = v[0]
+            else:
+                return tuple(link) if followed else None
+            if nxt in seen:
+                return EMPTY
+            seen.add(nxt)
+            link, followed = tuple(nxt), True
+
+    def flow(self, link):
+        """What really comes along link (node, output), for a list being made of it: K.LIST (a list: its items), K.OUTLINE,
+        K.IMAGE (a picture, or a value worked out for every pixel), else the kind of the one value; None: nothing comes."""
+        if self._reader is None:
+            from . import validate
+            self._reader = validate.reader(self.graph)
+        return self._reader.flow(*link)[0]
+
+    def raw(self, nid, out=""):
         walked = set()
         while True:                                                # (a bend in a link hands on what goes in: followed without
             node = self.node(nid)                                  # recursion, a chain of them can be long)
@@ -192,6 +234,8 @@ class Values:
         have, value = got
         if have == kind and kind != K.MENU:
             return value
+        if have == K.LIST and kind != K.LIST and isinstance(value, K.Items) and value.kind in K.REF_KINDS:
+            return self.converted(self.out(*value[0]), tuple(value[0]), kind, target, to) if value else None      # (a list of pictures where one value is taken: its first, if that is a value)
         try:
             return K.convert(value, have, kind, target, _Env(self.items_of(*src) if have == K.MENU else (), self, src))
         except K.NoConversion:

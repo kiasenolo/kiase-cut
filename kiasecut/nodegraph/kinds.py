@@ -246,6 +246,71 @@ _TABLE[(LIST, STRING)] = lambda v, target, env: ", ".join(number_text(x) for x i
 _TABLE[(STRING, LIST)] = lambda v, target, env: parse_list(v)
 
 
+# -- a 列表 of things that are no numbers: words, colours, vectors, pictures, outlines - all of one kind ----------------------------
+class Items(list):
+    """A 列表 whose items are of kind .kind (a plain list is one of numbers). It goes where a 列表 goes; where one thing of its
+    kind is taken, it stands for its first item."""
+    __slots__ = ("kind",)
+
+    def __init__(self, kind, items=()):
+        super().__init__(items)
+        self.kind = kind
+
+
+class Ref(tuple):
+    """An item that is no value the CPU holds - a picture, outlines: the output (node id, output name) that gives it."""
+    __slots__ = ()
+
+    def __new__(cls, node, out=""):
+        return tuple.__new__(cls, (node, out or ""))
+
+
+REF_KINDS = (IMAGE, OUTLINE)                 # (what a list holds as Refs)
+NUMBER_ITEMS = (INT, FLOAT, BOOL, MENU)      # (kept as a plain list of numbers)
+
+
+def item_kind(value):
+    """The kind of the items of list `value`."""
+    return value.kind if isinstance(value, Items) else FLOAT
+
+
+def like(value, items):
+    """`items` as a list of the kind list `value` is."""
+    return Items(value.kind, items) if isinstance(value, Items) else list(items)
+
+
+def as_numbers(value, env=None):
+    """List `value` as numbers: each item by the table, 0 for one that is no number."""
+    if not isinstance(value, Items):
+        return numbers(value)
+    out = []
+    for x in value:
+        try:
+            out.append(_finite(convert(x, value.kind, FLOAT, None, env)))
+        except NoConversion:
+            out.append(0.0)
+    return out
+
+
+_EMPTY = {STRING: "", FONT: "", SOUND: "", COLOR: [0.0, 0.0, 0.0, 0.0], VEC2: [0.0, 0.0], VEC3: [0.0, 0.0, 0.0], FLOAT: 0.0, INT: 0, BOOL: False}
+
+
+def _from_items(value, dst, target, env):
+    """A list of things as dst: the list itself where a list goes, else its first item (none: what is empty of that kind)."""
+    if dst == LIST:
+        return value
+    if not value:
+        if dst in _EMPTY:
+            return _EMPTY[dst] if not isinstance(_EMPTY[dst], list) else list(_EMPTY[dst])
+        raise NoConversion(f"{LIST} of {value.kind} (empty) -> {dst}")
+    return convert(value[0], value.kind, dst, target, env)
+
+
+def can_convert_items(kind, dst):
+    """Whether a list of `kind` goes where dst is taken: into a list, or as its first item."""
+    return dst == LIST or kind == dst or can_convert(kind, dst)
+
+
 # -- asking ----------------------------------------------------------------------------------------------------------------
 def can_convert(src, dst):
     return (src, dst) in _TABLE
@@ -254,6 +319,8 @@ def can_convert(src, dst):
 def convert(value, src, dst, target=None, env=None):
     """value (of kind src) as kind dst. target: the parameter it goes into (a menu's options are its .items); env: an Env.
     NoConversion when the table has no row for the pair."""
+    if src == LIST and isinstance(value, Items):
+        return _from_items(value, dst, target, env or _ENV)
     f = _TABLE.get((src, dst))
     if f is None:
         raise NoConversion(f"{src} -> {dst}")

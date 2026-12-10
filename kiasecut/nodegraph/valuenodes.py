@@ -20,6 +20,7 @@ CASES = (N_("全部大寫"), N_("全部小寫"), N_("每字首大寫"))
 _GLSL_WORDS = ("sign", "length", "mix", "min", "max", "mod", "step", "floor", "round", "input", "output", "float", "int", "bool", "sample", "filter", "common", "texture")
 MAX_ITEMS = 100000                           # (nor a list longer)
 MAX_TEXT = 100000                            # (no string a node makes is longer than this: 重複 a million times is cut here)
+ITEM = "item"                                # (an output's kind: one item of the list the node takes, whatever the list holds)
 
 
 def define(name, title, description, params, outputs, work, category=CATEGORY):
@@ -36,18 +37,31 @@ def define(name, title, description, params, outputs, work, category=CATEGORY):
     fx.register(d)
     kinds = {o: kind for o, kind, _l in outputs}
 
-    lists = [p.name for p in params if getattr(p, "kind", None) == K.LIST]
+    lists = [p for p in params if getattr(p, "kind", None) == K.LIST]
+    item_of = next((p.name for p in lists if getattr(p, "any_items", False)), None)
+    for o, kind, _label in outputs:
+        if kind == ITEM:                                           # (取第幾項: one item of the list, of the kind the list holds)
+            d.socket_types[("out", o)] = "float"
+            d.item_of = item_of
 
     def run(v, nid, node, out):
         s = v.filter_values(nid, d, strict=True)
-        for name in lists:                                         # (a list typed into its field is words: "1, 2, 3")
-            if isinstance(s[name], str):
+        for p in lists:
+            name = p.name
+            if isinstance(s[name], str):                           # (a list typed into its field is words: "1, 2, 3")
                 s[name] = K.parse_list(s[name])
+            elif not getattr(p, "any_items", False):               # (a node that reckons: the items as numbers)
+                s[name] = K.as_numbers(s[name])
         o = out if out in kinds else outputs[0][0]
         got = work(s, o)
         kind = kinds[o]
+        if kind == ITEM:
+            have = K.item_kind(s[item_of])
+            if got is None:                                        # (no such item: nothing - of pictures, an empty picture)
+                return (have, K.Ref(*values.EMPTY)) if have in K.REF_KINDS else None
+            return have, got
         if kind == K.LIST:
-            got = [float(x) for x in list(got)[:MAX_ITEMS]]
+            got = K.Items(got.kind, got[:MAX_ITEMS]) if isinstance(got, K.Items) else [float(x) for x in list(got)[:MAX_ITEMS]]
         elif kind == K.STRING:
             got = str(got)[:MAX_TEXT]
         elif kind == K.INT:
@@ -73,6 +87,13 @@ def numbers(name="items", label=N_("列表"), default=""):
     """A parameter that holds a 列表: typed into its field as words ("1, 2, 3"), its socket carries a list."""
     p = fx.Param(name, "string", default, label=label)
     p.kind = K.LIST
+    return p
+
+
+def things(name="items", label=N_("列表"), default=""):
+    """A 列表 parameter whose items may be of any kind (words, colours, pictures...): the node hands them on as they are."""
+    p = numbers(name, label, default)
+    p.any_items = True
     return p
 
 
@@ -373,11 +394,36 @@ STATS = (N_("總和"), N_("平均"), N_("最大"), N_("最小"), N_("中位數")
 def _item(xs, index, wrap):
     """Item `index` of xs (from 0; a negative one counts from the end); past its ends 0 - or, with wrap, counted round again."""
     n, i = len(xs), int(index)
+    none = None if isinstance(xs, K.Items) else 0.0                # (a list of things: nothing, not the number 0)
     if not n:
-        return 0.0
+        return none
     if wrap:
         return xs[i % n]
-    return xs[i] if -n <= i < n else 0.0
+    return xs[i] if -n <= i < n else none
+
+
+def _sorted(xs, reverse):
+    """xs from small to large - numbers, words, vectors and colours part by part; pictures and outlines keep their order."""
+    if isinstance(xs, K.Items) and xs.kind in K.REF_KINDS:
+        return K.like(xs, xs[::-1] if reverse else xs)
+    try:
+        return K.like(xs, sorted(xs, reverse=bool(reverse)))
+    except TypeError:
+        return xs
+
+
+def _joined(a, b):
+    """b after a, as a list of the kind a is (b's items converted to it; what cannot be is left out)."""
+    ka, kb = K.item_kind(a), K.item_kind(b)
+    if ka == kb or (not a and isinstance(b, K.Items)):
+        return K.like(b if not a else a, list(a) + list(b))
+    out = list(a)
+    for x in b:
+        try:
+            out.append(K.convert(x, kb, ka))
+        except K.NoConversion:
+            pass
+    return K.like(a, out)
 
 
 def _stat(xs, how):
@@ -406,24 +452,96 @@ define("list_value", N_("列表"), N_("節點用：一串數字，用逗號隔�
 define("list_range", N_("數列"), N_("節點用：從「開始」起，每次加「間隔」，一共幾個數字的列表（0, 1, 2, 3…）"),
        [fx.Param("start", "float", 0.0, -1e9, 1e9, N_("開始")), fx.Param("gap", "float", 1.0, -1e9, 1e9, N_("間隔")), whole("count", N_("個數"), 5, 0, MAX_ITEMS)],
        [("", "list", N_("列表"))], lambda s, out: _range(s["start"], s["gap"], s["count"]), category=LISTS)
-define("list_item", N_("取第幾項"), N_("節點用：列表的第幾個數字（從 0 開始，負的從最後面數）。超過範圍是 0；打開「超過就從頭再數」就繞回去。配迴圈區域的「第幾次」可以一項一項拿"),
-       [numbers(), whole("index", N_("第幾項（從 0 開始）"), 0), fx.Param("wrap", "bool", False, label=N_("超過就從頭再數"))], [("", "float", N_("數值"))],
+define("list_item", N_("取第幾項"), N_("節點用：列表的第幾項（從 0 開始，負的從最後面數）。列表裝什麼，拿出來的就是什麼：數字、字串、顏色、向量、圖像或路徑。超過範圍時數字列表是 0、其他的是空的；打開「超過就從頭再數」就繞回去。配迴圈區域的「第幾次」可以一項一項拿"),
+       [things(), whole("index", N_("第幾項（從 0 開始）"), 0), fx.Param("wrap", "bool", False, label=N_("超過就從頭再數"))], [("", ITEM, N_("項目"))],
        lambda s, out: _item(s["items"], s["index"], s["wrap"]), category=LISTS)
-define("list_length", N_("列表長度"), N_("節點用：列表有幾個數字"),
-       [numbers()], [("", "int", N_("長度"))], lambda s, out: len(s["items"]), category=LISTS)
+define("list_length", N_("列表長度"), N_("節點用：列表有幾項"),
+       [things()], [("", "int", N_("長度"))], lambda s, out: len(s["items"]), category=LISTS)
 define("list_stat", N_("列表統計"), N_("節點用：列表所有數字的總和、平均、最大、最小或中位數。空的列表是 0"),
        [numbers(), fx.Param("how", "menu", STATS[0], label=N_("方式"), items=list(STATS))], [("", "float", N_("數值"))],
        lambda s, out: _stat(s["items"], s["how"]), category=LISTS)
-define("list_sort", N_("排序列表"), N_("節點用：把列表的數字從小排到大（打開「反向」就從大排到小）"),
-       [numbers(), fx.Param("reverse", "bool", False, label=N_("反向"))], [("", "list", N_("列表"))],
-       lambda s, out: sorted(s["items"], reverse=bool(s["reverse"])), category=LISTS)
-define("list_join", N_("接合列表"), N_("節點用：把 B 接在 A 後面成為一個列表。數字接進來就是只有一個數字的列表，所以也能拿來把一個數字加到列表最後面"),
-       [numbers("a", "A"), numbers("b", "B")], [("", "list", N_("列表"))], lambda s, out: list(s["a"]) + list(s["b"]), category=LISTS)
+define("list_sort", N_("排序列表"), N_("節點用：把列表從小排到大（打開「反向」就從大排到小）。字串照字的順序排；圖像和路徑的列表不能比大小，只有「反向」會把它倒過來"),
+       [things(), fx.Param("reverse", "bool", False, label=N_("反向"))], [("", "list", N_("列表"))],
+       lambda s, out: _sorted(s["items"], s["reverse"]), category=LISTS)
+define("list_join", N_("接合列表"), N_("節點用：把 B 接在 A 後面成為一個列表。數字接進來就是只有一個數字的列表，所以也能拿來把一個數字加到列表最後面。兩邊裝的東西不一樣時，B 的每一項先轉成 A 的那一種"),
+       [things("a", "A"), things("b", "B")], [("", "list", N_("列表"))], lambda s, out: _joined(s["a"], s["b"]), category=LISTS)
 define("list_slice", N_("擷取列表"), N_("節點用：從第幾項開始取幾項。位置從 0 開始，負的從最後面數"),
-       [numbers(), whole("start", N_("位置（從 0 開始）"), 0), whole("count", N_("個數"), 3, 0, MAX_ITEMS)], [("", "list", N_("列表"))],
-       lambda s, out: _slice(list(s["items"]), s["start"], s["count"]), category=LISTS)
+       [things(), whole("start", N_("位置（從 0 開始）"), 0), whole("count", N_("個數"), 3, 0, MAX_ITEMS)], [("", "list", N_("列表"))],
+       lambda s, out: K.like(s["items"], _slice(list(s["items"]), s["start"], s["count"])), category=LISTS)
 define("list_reverse", N_("反轉列表"), N_("節點用：把列表倒過來"),
-       [numbers()], [("", "list", N_("列表"))], lambda s, out: list(s["items"])[::-1], category=LISTS)
+       [things()], [("", "list", N_("列表"))], lambda s, out: K.like(s["items"], list(s["items"])[::-1]), category=LISTS)
+
+
+def _define_make():
+    """組成列表: every link let go on its one input is an item, in the order they were linked (node["items"], as a 接合字串's
+    inputs; the editor draws them as one socket). The list is of the kind its first item is - numbers, words, colours, vectors,
+    pictures, outlines - and the others are converted to it; a list linked in gives its items."""
+    from .. import dynamic
+    name = N_("組成列表")
+    about = N_("節點用：把接進來的東西排成一個列表。一個插槽可以接很多條線，先接的排前面（把線頭在插槽上拖到別的位置可以調順序）。整個列表是同一種東西，看第一條線接的是什麼：數字、字串、顏色、向量、圖像或路徑；後面接的會轉成那一種。接進來的如果本身是列表，它的每一項都排進來")
+    made = {}
+
+    def variant(node):
+        socks = tuple(s for s, _n in dynamic.items_of(node, "list_make"))
+        d = made.get(socks)
+        if d is None:
+            d = fx.FilterDef(base.ref, name, fx.DEFAULT_EFFECT, [], LISTS, about)
+            d.cpu_only = d.nodes_only = True
+            d.dynamic = "list_make"
+            d.src_label = "項目 1"
+            d.inputs = [(s, f"項目 {k + 1}") for k, s in enumerate(socks) if k]
+            d.out_label = N_("列表")
+            d.socket_types = {("out", ""): "list", ("in", "src"): "any", **{("in", s): "any" for s in socks[1:]}}
+            d.variant = variant
+            if len(made) > 64:
+                made.clear()
+            made[socks] = d
+        return d
+    base = define("list_make", name, about, [], [("", "list", N_("列表"))], lambda s, out: [], category=LISTS)
+    base.dynamic = "list_make"
+    base.variant = variant
+
+    def run(v, nid, node, out):
+        d = variant(node)
+        kind, items = None, []
+        for sock in ["src"] + [n for n, _l in d.inputs]:
+            link = v.feed(nid, sock)
+            if link is None:
+                continue
+            flow = v.flow(link)                                    # (what really comes along the link: a value's kind, a picture, outlines, a list)
+            if flow is None:
+                continue
+            if kind is None and flow in K.REF_KINDS:
+                kind = flow
+            if kind in K.REF_KINDS:                                # (pictures / outlines: the outputs that give them; a list of them, its items)
+                got = v.raw(*link) if flow == K.LIST else None
+                if got is not None and isinstance(got[1], K.Items) and got[1].kind in K.REF_KINDS:
+                    items += list(got[1])
+                else:
+                    items.append(K.Ref(*link))
+                continue
+            got = v.out(*link)
+            if got is None:
+                raise values.NotHere
+            have, value = got
+            if have == K.LIST:                                     # (a list: its items)
+                have, some = K.item_kind(value), list(value)
+            else:
+                have, some = (K.FLOAT, [K.convert(value, have, K.FLOAT)]) if have in K.NUMBER_ITEMS else (have, [value])
+            if kind is None:
+                kind = have
+            for x in some:
+                if have != kind:
+                    x = v.converted((have, x), link, kind, None, (nid, sock))
+                    if x is None:
+                        continue
+                items.append(x)
+        items = items[:MAX_ITEMS]
+        return K.LIST, (items if kind in (None, K.FLOAT) else K.Items(kind, items))
+    values.FILTERS["list_make"] = run
+
+
+_define_make()
 
 # -- 亂碼→解碼: the string comes out of scrambled characters one by one ------------------------------------------------------------
 SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@$?"
@@ -501,7 +619,7 @@ def _define_date():
 _define_date()
 
 LIST_REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("list_value", "list_range", "list_item", "list_length", "list_stat", "list_sort", "list_join",
-                                                      "list_slice", "list_reverse"))
+                                                      "list_slice", "list_reverse", "list_make"))
 # -- what the project says: names, and the time on the timeline ------------------------------------------------------------------------
 def _define_sources():
     names = define("names", N_("名稱"), N_("節點用：專案的名稱（專案檔的檔名）、這個效果所在片段的名稱、那個片段所在軌道的名稱，各是一個字串。拿來自動標示畫面，不用每個片段自己打字"),

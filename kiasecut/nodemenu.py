@@ -140,7 +140,7 @@ STRINGS = ["nodes/str_join", "nodes/str_format", "nodes/str_slice", "nodes/str_r
            "nodes/names", "nodes/timeline_time"]
 
 # 列表: lists of numbers (valuenodes.py), worked out on the CPU
-LISTS = ["nodes/list_value", "nodes/list_range", SEP, "nodes/list_item", "nodes/list_length", "nodes/list_stat", SEP,
+LISTS = ["nodes/list_make", "nodes/list_value", "nodes/list_range", SEP, "nodes/list_item", "nodes/list_length", "nodes/list_stat", SEP,
          "nodes/list_sort", "nodes/list_join", "nodes/list_slice", "nodes/list_reverse"]
 
 SOUND = [node("聲音來源", type=ng.SOUND_SOURCE), node("電平 → 數值", type=ng.SOUND_LEVEL),

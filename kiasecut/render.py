@@ -615,6 +615,11 @@ class Renderer:
             sock = self.switch_pick(e, graph, nid, node, t, disp, fps)
             back = self.vector_links(graph, nid).get(sock) if sock else None
             return self.vector_layers(e, graph, back, t, disp, fps, seen) if back else []
+        if node.get("type") == nodegraph.FILTER and nodegraph.is_cpu_only(node):          # (取第幾項 of a 列表 of outlines, or such a list: its first)
+            at = self.values(e, graph, t, disp, fps).picked((nid, ""))
+            if at is None or at == nodegraph.values.EMPTY:
+                return []
+            return self.vector_layers(e, graph, at[0] + (self.PREV if at[1] == "prev" else ""), t, disp, fps, seen)
         if node.get("type") == nodegraph.FILTER and node.get("ref") in (nodegraph.LOOP_IN, nodegraph.LOOP_OUT):
             links = self.vector_links(graph, nid)                                          # (a 迴圈區域 that outlines go round in)
             if node["ref"] == nodegraph.LOOP_OUT:

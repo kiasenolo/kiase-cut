@@ -7,7 +7,7 @@ never used again by that node, so a link stays with its item whatever is added, 
 import re
 
 DEFAULT_NAMES = ("選項 1", "選項 2", "選項 3")
-NUMBERED = ("index_switch", "stats", "str_join")           # (their inputs are only numbered: two to start with, no names of the user's)
+NUMBERED = ("index_switch", "stats", "str_join", "list_make")           # (their inputs are only numbered: two to start with, no names of the user's)
 STATS = ("總和", "平均", "最大", "最小", "中位數")
 STATS_MAX = 32                                             # (as many inputs as the shader of a 多輸入統計 holds)
 

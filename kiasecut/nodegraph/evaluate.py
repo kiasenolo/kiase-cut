@@ -414,6 +414,9 @@ def _evaluate_given(eng, graph, params, src_tex, w, h, alloc, free, *args, **kw)
 
 
 
+_MAKE_LIST = "builtin:nodes/list_make"
+
+
 def _outline_zone(node):
     """Whether node is the output of a 迴圈區域 left in the graph being drawn: one that outlines go round in (zones.unroll turns
     the others into plain nodes). Its picture is the renderer's, drawn from its outlines."""
@@ -470,6 +473,22 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     # the values the CPU can work out (values.py): effect parameters, constants, number nodes - a picture is read only where one is linked
     vals = _values.Values(None, {"graph": raw, "params": params, "sources": sources}, graph, t, (w, h), fps, sound=sound, start=start,
                           binds={k: v for k, v in bound.items() if v.startswith("@")})
+    if any(n.get("ref") == _MAKE_LIST for n in nodes.values()):   # (a 列表 of pictures: a link that hands on one of its items - 取第幾項, or
+        swapped = None                                            # the list itself, its first - reads the output that gives that picture)
+        for i, l in enumerate(links):
+            src, to = nodes.get(l["from"]), nodes.get(l["to"])
+            if src is None or to is None or to["type"] == REROUTE or is_cpu_only(to) or not (src["type"] == REROUTE or is_cpu_only(src)):
+                continue
+            at = vals.picked((l["from"], l.get("out") or ""))
+            if at is None:
+                continue
+            swapped = swapped if swapped is not None else list(links)
+            swapped[i] = None if at == _values.EMPTY else {"from": at[0], "to": l["to"], "socket": l["socket"], **({"out": at[1]} if at[1] else {})}
+        if swapped is not None:
+            links = [l for l in swapped if l is not None]
+            graph = {**graph, "links": links}
+            vals = _values.Values(None, {"graph": raw, "params": params, "sources": sources}, graph, t, (w, h), fps, sound=sound, start=start,
+                                  binds={k: v for k, v in bound.items() if v.startswith("@")})
     made_of = {}                                              # (an effect parameter into a picture input: drawn as a constant node would be)
     for i, l in enumerate(links):
         src = nodes.get(l["from"])

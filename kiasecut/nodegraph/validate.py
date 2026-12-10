@@ -89,6 +89,9 @@ class _Reader:
                 return None
             if all(g[1].outline or g[1].kind == K.OUTLINE for g in got):
                 return got[0]
+        item = self.item_socket(nid, out, node)                    # (取第幾項: of the kind the list holds)
+        if item is not None:
+            return nid, item
         outs = NT.of(node).outputs(node, self.graph, nid)
         sock = next((s for s in outs if s.name == out), None)
         if sock is None:
@@ -105,6 +108,72 @@ class _Reader:
         if node["ref"] == Z.LOOP_IN and out == "prev":
             end = Z.partner(self.graph, nid)
         return self.feed.get((end, "src")) if end is not None else None
+
+    # -- 列表: what a list holds ---------------------------------------------------------------------------------------------------
+    def flow(self, nid, out, seen=()):
+        """(kind, outline) of what really leaves node nid at `out`, as a list is made of it: K.LIST (see items), K.OUTLINE,
+        K.IMAGE (a picture - or a value worked out for every pixel), else the kind of the one value (a number of any sort:
+        K.FLOAT). outline: whether it can be read as outlines. (None, False): nothing leaves."""
+        got = self.source(nid, out)
+        if got is None:
+            return None, False
+        sock = got[1]
+        if sock.kind == K.LIST:
+            return K.LIST, self.items(got[0], sock.name, seen)[1]
+        if sock.kind == K.OUTLINE:
+            return K.OUTLINE, True
+        single = self.single(nid, out)
+        if sock.kind == K.IMAGE and single:                        # (a 混合 of numbers: a number)
+            return K.FLOAT, False
+        if sock.kind in (K.IMAGE, NT.ANY) or not single:
+            return K.IMAGE, sock.outline
+        return (K.FLOAT if sock.kind in K.NUMBER_ITEMS else sock.kind), False
+
+    def items(self, nid, out="", seen=()):
+        """(kind, outline) of the items of the list node nid gives at `out`: numbers (K.FLOAT) unless what is linked in says
+        otherwise - a 組成列表 holds what its first link carries, the nodes that hand a list on (排序, 擷取, 反轉, 接合) what
+        their list holds."""
+        node = self.nodes.get(nid)
+        if node is None or (nid, out) in seen or node["type"] != G.FILTER:
+            return K.FLOAT, False
+        seen += ((nid, out),)
+        from .. import fx
+        d = fx.for_node(node)
+        if d.dynamic == "list_make":
+            for sock in ["src"] + [n for n, _l in d.inputs]:
+                up = self.feed.get((nid, sock))
+                kind, outline = self.flow(*up, seen) if up else (None, False)
+                if kind == K.LIST:
+                    return self.items_at(up, seen)
+                if kind is not None:
+                    return kind, outline
+            return K.FLOAT, False
+        first = next((p for p in d.params if getattr(p, "any_items", False)), None)
+        if first is None or not getattr(d, "cpu_only", False):
+            return K.FLOAT, False
+        up = self.feed.get((nid, G.PARAM + first.name))
+        return self.items_at(up, seen) if up else (K.FLOAT, False)
+
+    def items_at(self, link, seen=()):
+        """items(...) of the list link (node, output) hands on (through 繞線 and groups); numbers when it is no list."""
+        got = self.source(*link)
+        if got is None or got[1].kind != K.LIST:
+            return K.FLOAT, False
+        return self.items(got[0], got[1].name, seen)
+
+    def item_socket(self, nid, out, node):
+        """The output of a 取第幾項 as what it gives: one item of the kind the list linked in holds. None for any other output."""
+        if node["type"] != G.FILTER:
+            return None
+        from .. import fx
+        d = fx.for_node(node)
+        name = getattr(d, "item_of", None)
+        if not name:
+            return None
+        up = self.feed.get((nid, G.PARAM + name))
+        kind, outline = self.items_at(up) if up else (K.FLOAT, False)
+        label = (d.outputs or [("", d.out_label)])[0][1]
+        return NT.Socket(out, label, kind, NT.FIELD if kind in K.REF_KINDS else NT.SINGLE, outline=outline or kind == K.OUTLINE)
 
     def sinks(self, nid, socket, seen=()):
         """[(node id, Socket)] the inputs that really take what goes into `socket` of node nid: a group's members behind its socket.
@@ -225,6 +294,34 @@ def mismatch(src, dst, single=True):
 
 
 # -- the whole graph -----------------------------------------------------------------------------------------------------------
+MAKE_LIST = "builtin:nodes/list_make"
+
+
+def _mixed_items(rd, graph, nid, node):
+    """The links into 組成列表 nid that bring something the list cannot hold: not of the kind its first item is, and with no
+    conversion to it."""
+    from .. import fx
+    d = fx.for_node(node)
+    first, out = None, []
+    for sock in ["src"] + [n for n, _l in d.inputs]:
+        up = rd.feed.get((nid, sock))
+        if up is None:
+            continue
+        kind, outline = rd.flow(*up)
+        if kind == K.LIST:
+            kind, outline = rd.items_at(up)
+        if kind is None:
+            continue
+        if first is None:
+            first = (kind, outline)
+            continue
+        why = mismatch(NT.Socket("", "", kind, NT.FIELD, outline=outline), NT.Socket("", "", first[0], NT.FIELD), kind not in K.REF_KINDS)
+        if why:
+            l = {"from": up[0], "out": up[1], "to": nid, "socket": sock}
+            out.append(Problem(tr("{a}不能放進{b}的列表").format(a=kind_name(kind), b=kind_name(first[0])), link=link_key(l)))
+    return out
+
+
 def _cycle_links(graph):
     """The links that are part of a loop of links (both ends in one strongly connected set of nodes: Tarjan's, without recursion)."""
     nxt = {}
@@ -291,11 +388,22 @@ def problems(graph, sources=None):
             continue
         snid, src = got
         single = rd.single(l["from"], l.get("out") or "")
+        held = rd.items(snid, src.name) if src.kind == K.LIST else None
         for dnid, dst in rd.sinks(l["to"], l["socket"]):
+            if held is not None and held[0] != K.FLOAT and dst.kind not in (K.LIST, NT.ANY):
+                # (a list of things where one thing is taken: its first item - checked as that item)
+                why = mismatch(NT.Socket(src.name, src.label, held[0], NT.FIELD, outline=held[1]), dst, held[0] not in K.REF_KINDS)
+                if why:
+                    out.append(Problem(tr("{a}的列表不能接到{b}").format(a=kind_name(held[0]), b=kind_name(dst.kind)), link=link_key(l)))
+                    break
+                continue
             why = mismatch(src, dst, single)
             if why:
                 out.append(Problem(why, link=link_key(l)))
                 break
+    for nid, n in nodes.items():                                   # (組成列表: every item of the kind the first one is)
+        if n["type"] == G.FILTER and n.get("ref") == MAKE_LIST:
+            out += _mixed_items(rd, graph, nid, n)
     for nid, n in nodes.items():                                   # (a zone's two ends go together)
         if Z.zone_role(n) and Z.partner(graph, nid) is None:
             out.append(Problem(tr("迴圈區域的起點和終點要成對"), node=nid))

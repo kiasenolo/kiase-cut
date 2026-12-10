@@ -130,12 +130,11 @@ vec4 anisotropic(vec2 uv) {
         mean_c2[k] = centre * centre * centre_w;
         wsum[k] = centre_w;
     }
-    for (int jj = 0; jj <= CAP; jj++) {
+    int nj = min(CAP, int(floor(bounds.y / stride))), ni = min(CAP, int(floor(bounds.x / stride)));     // (only the steps inside the bounds: a small ellipse does not walk all of CAP)
+    for (int jj = 0; jj <= nj; jj++) {
         float j = float(jj) * stride;
-        if (j > bounds.y) break;
-        for (int ii = -CAP; ii <= CAP; ii++) {
+        for (int ii = -ni; ii <= ni; ii++) {
             float i = float(ii) * stride;
-            if (abs(i) > bounds.x) continue;
             if (jj == 0 && ii <= 0) continue;
             vec2 dp = inv_ellipse * vec2(i, j);
             float len2 = dot(dp, dp);

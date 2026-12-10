@@ -11,7 +11,7 @@ import re
 import threading
 import xml.etree.ElementTree as ET
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt
+from PySide6.QtCore import QByteArray, QDataStream, QIODevice, QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QImage, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen,
                            QRadialGradient, QRawFont, QTransform)
 
@@ -66,7 +66,7 @@ def pivot(layers, about):
         hit = next((l.anchor for l in layers if l.anchor is not None), None)
         if hit is not None:
             return QPointF(hit)
-    return region(layers).boundingRect().center()
+    return bounds(layers).center()
 
 
 def _point_mapped(tf, x, y, deg, f):
@@ -543,6 +543,18 @@ def region(layers):
     for l in layers:
         path = QPainterPath(l.path) if path is None else path.united(l.path)
     return path if path is not None else QPainterPath()
+
+
+def bounds(layers):
+    """The box round the outlines of layers: what bounds(layers) is, without working out their union (which takes
+    seconds for a few thousand outlines - 疊代, a 陣列 of many)."""
+    box, first = QRectF(), True
+    for l in layers:
+        if l.path.isEmpty():
+            continue
+        r = l.path.boundingRect()
+        box, first = (r if first else box.united(r)), False
+    return box
 
 
 def combine_paths(op, qpaths):
@@ -1084,7 +1096,7 @@ def bent(shapes, paths, stretch=True, offset=0.0, shift=0.0):
     walk = max((_Walk(*ln) for ln in lines), key=lambda w: w.length)
     if walk.length <= 0:
         return []
-    box = region(shapes).boundingRect()
+    box = bounds(shapes)
     x0, cy = box.left(), box.center().y()
     span = max(box.width(), 1e-6)
     step = max(1.0, min(span, walk.length) / 300.0)
@@ -1114,7 +1126,7 @@ def instanced(point_layers, shapes, follow=True, scale=100.0, rotate=0.0):
     marks = [pt for lay in point_layers for pt in (lay.points or [])]
     if not marks or not shapes:
         return []
-    c = region(shapes).boundingRect().center()
+    c = bounds(shapes).center()
     k = scale / 100.0
     out = []
     for x, y, deg, _f in marks:
@@ -1256,7 +1268,7 @@ def arrayed(layers, count, dx, dy, degrees=0.0, scale=100.0):
     if not layers:
         return []
     count = max(1, int(round(count)))
-    c = region(layers).boundingRect().center()
+    c = bounds(layers).center()
     out = []
     for i in range(count):
         k = (scale / 100.0) ** i
@@ -1340,7 +1352,7 @@ def _warped(layers, fn, centre, reach, offset=(0.0, 0.0)):
     import numpy as np
     if not layers:
         return []
-    box = region(layers).boundingRect()
+    box = bounds(layers)
     c = np.array([box.center().x(), box.center().y()] if centre is None else centre, float) + np.array(offset, float)
     reach = reach if reach > 0 else max(math.hypot(box.width(), box.height()) / 2, 1.0)
     step = max(1.0, min(reach / 80.0, 8.0))
@@ -1691,7 +1703,7 @@ def iterated(layers, maps, depth, keep=False):
     not only the last. The depth is cut so that no more than MAX_COPIES outlines come out."""
     if not layers or not maps:
         return list(layers)
-    box = region(layers).boundingRect()
+    box = bounds(layers)
     c = box.center()
     forms = []
     for sc, deg, px, py in maps:
@@ -1743,8 +1755,17 @@ def signature(layers):
     for l in layers:
         p = l.path
         h.update(repr((_paint_key(l.fill), _paint_key(l.stroke), round(l.width, 3), l.join, l.align, l.dash and l.dash.key(), p.fillRule() == Qt.WindingFill, p.elementCount())).encode())
-        h.update(b"".join(("%d:%.2f:%.2f;" % (e.type.value, e.x, e.y)).encode() for e in (p.elementAt(i) for i in range(p.elementCount()))))
+        h.update(_elements(p))
     return h.hexdigest()
+
+
+def _elements(p):
+    """The elements of path p - their kinds and their places - as bytes: the path as it is written to a stream, in one go (asking
+    for them one by one took 50 ms for the 2000 outlines of a 疊代)."""
+    raw = QByteArray()
+    stream = QDataStream(raw, QIODevice.WriteOnly)
+    stream << p
+    return raw.data()
 
 
 # -- drawing ---------------------------------------------------------------------------------------------------------------

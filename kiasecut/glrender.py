@@ -1547,6 +1547,7 @@ class GLRenderer(render.Renderer):
             pic, placed = got or (nodegraph.shape_image(src), self.centred_source(src, disp, t))
             return pic.cacheKey(), render.source_map(placed, t, disp, world, cur.w, cur.h)
         errors = []
+        memo, self.source_memo = self.source_memo, {}          # (a source node is asked for its stamp, then its picture: worked out once)
         try:
             tex, owner = nodegraph.evaluate(gl.fx, e["graph"], e["params"], cur.tex, cur.w, cur.h, lambda w, h, dtype="f2": gl.layer(w, h, dtype=dtype), gl.release,
                                             t=t, duration=duration, fps=fps, unit=ppu, picture=picture, errors=errors,
@@ -1557,6 +1558,8 @@ class GLRenderer(render.Renderer):
         except nodegraph.GraphError as exc:
             self.errors.append(tr("節點效果：{exc}").format(exc=exc))
             return None
+        finally:
+            self.source_memo = memo
         self.errors += errors
         if tex is None:
             return None

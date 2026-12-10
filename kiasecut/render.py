@@ -213,9 +213,26 @@ class Renderer:
         placed = dict(src, w=pic.width() / rs / max(disp[0], 1e-6), h=pic.height() / rs / max(disp[1], 1e-6))
         return pic, placed
 
+    source_memo = None                # ({what was asked: the answer} while one node effect is worked out: a source node is asked twice
+                                      # a frame - what its picture is, to tell whether the pictures made of it can be kept, then for the picture)
+
+    def once(self, key, make):
+        """make() - or what it gave the last time `key` was asked while this node effect is worked out (a copy of a node in a 迴圈區域
+        is asked for under the node's own id, with the copy's rounds: those are part of what is asked)."""
+        memo = self.source_memo
+        if memo is None:
+            return make()
+        key += (tuple(nodegraph.zones.active_rounds().items()),)
+        if key not in memo:
+            memo[key] = make()
+        return memo[key]
+
     def sound_source(self, e, nid, src, t, disp, unit, level_us):
         """(picture, the source to place it by) of a node effect's 波形 / 頻譜 / 頻譜資料 node: its sound round time level_us of the
         clip's level, drawn at `unit` render px per canvas px in its frame."""
+        return self.once(("sound", id(e), nid, t, tuple(disp), unit, level_us), lambda: self._sound_source(e, nid, src, t, disp, unit, level_us))
+
+    def _sound_source(self, e, nid, src, t, disp, unit, level_us):
         node = e["graph"]["nodes"][nid]
         vals = self.values(e, nodegraph.flatten(e["graph"]), t, disp, 30.0)
         values = nodegraph.soundpic_of(node, nid, e["params"], t, get=vals.getter(nid))
@@ -224,6 +241,8 @@ class Renderer:
         k = min(max(unit, 1e-3), MAX_VECTOR_PX / max(fw, fh))
         spec = soundmeter.picture_spec(e["graph"], e.get("sources"), nid, e["params"])
         sound, name = soundmeter.picture_sound((e.get("id"), nid), spec)
+        if sound is None:
+            level_us = 0                       # (silence looks the same at every moment: one picture, kept)
         pw, ph = max(1, round(fw * k)), max(1, round(fh * k))
         key = ("sound", node["kind"], name, round(level_us), pw, ph, round(k, 6), repr(sorted(values.items())))
         im = self.images.get(key)
@@ -238,14 +257,20 @@ class Renderer:
         thickness), and as much larger as an outline reaching out of the frame needs. linked: the paints ("fill" /
         "stroke") a picture input takes over, left out of the shape; paint: instead the opaque area of one of them.
         A text node (unit: render px per canvas px) gives its words' picture; it has no paints."""
+        return self.once(("shape", id(e), nid, t, tuple(disp), paint, frozenset(linked), unit, fps),
+                         lambda: self._shape_source(e, nid, src, t, disp, paint, linked, unit, fps))
+
+    def _shape_source(self, e, nid, src, t, disp, paint, linked, unit, fps):
         node = e["graph"]["nodes"].get(nid)
         if node is not None and nodegraph.is_text(node):
             return None if paint else self.text_source(e, nid, src, t, disp, unit, fps)
         if node is None or not nodegraph.is_asset(node):
             return None
-        vals = self.values(e, nodegraph.flatten(e["graph"]), t, disp, fps)
-        q = nodegraph.asset_of(node, nid, e["params"], t, get=vals.getter(nid))
-        src = vals.placed(src, nid)                                        # (a position / size / turn something is linked into)
+        def read():
+            vals = self.values(e, nodegraph.flatten(e["graph"]), t, disp, fps)
+            return nodegraph.asset_of(node, nid, e["params"], t, get=vals.getter(nid)), vals.placed(src, nid)      # (a position / size / turn something is linked into)
+        q, src = self.once(("asset", id(e), nid, t, tuple(disp), fps), read)     # (the same for the shape and for each of its paints)
+        q = dict(q)
         v = lambda k: curves.value(src.get(k, 1.0), t)
         sw, sh = max(round(v("w") * disp[0], 2), 1), max(round(v("h") * disp[1], 2), 1)
         ratio = v("fit") if "fit" in src else 0.0
@@ -781,13 +806,14 @@ class Renderer:
                     self.path_in = saved
             self.level_start = c.get("start_us", 0)       # (a 時間線時間 node of the path effect: the clip's place on its level)
             layers = self.run_pathfx(e, layers, t, (bw, bh), fps, viewer=self.editing)
-        box = vector.region(layers).boundingRect()
+        box = vector.bounds(layers)
         margin = max([l.width for l in layers if l.stroke] + [0.0]) + 2.0
         reach = self.PATHFX_MAX * max(bw, bh, self.canvas_h or 0.0)     # (the same both ways: a thin shape - a line - sent up or down is not cut flat)
         fw = 2 * min(max(bw / 2, abs(box.left()), abs(box.right())) + margin, reach)      # (it holds all the outline, however far a node sent it)
         fh = 2 * min(max(bh / 2, abs(box.top()), abs(box.bottom())) + margin, reach)
         k = min(max(tw / max(bw, 1e-9), 1e-3), MAX_VECTOR_PX / max(fw, fh, 1.0))
-        pw, ph = max(1, round(fw * k)), max(1, round(fh * k))
+        pw, ph = 2 * max(1, math.ceil(fw * k / 2)), 2 * max(1, math.ceil(fh * k / 2))     # (an even number of pixels, and the frame exactly that big: its
+        fw, fh = pw / k, ph / k                                                            # middle is between two pixels, as the canvas's is - else the picture sat half a pixel off and came out soft)
         key = ("pathfx", vector.signature(layers), pw, ph)
         im = self.images.get(key)
         if im is None:
@@ -829,6 +855,9 @@ class Renderer:
     def vector_source(self, e, nid, src, t, disp, unit=1.0, fps=30.0):
         """(picture, the source to place it by) of a vector node of a node effect: its outlines drawn over the whole clip at `unit`
         render px per canvas px (a few thousand px at most)."""
+        return self.once(("vector", id(e), nid, t, tuple(disp), unit, fps), lambda: self._vector_source(e, nid, t, disp, unit, fps))
+
+    def _vector_source(self, e, nid, t, disp, unit, fps):
         graph = nodegraph.flatten(e["graph"])
         layers = self.vector_layers(e, graph, nid, t, disp, fps)
         k = min(max(unit, 1e-3), MAX_VECTOR_PX / max(disp[0], disp[1], 1.0))

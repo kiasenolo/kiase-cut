@@ -102,7 +102,10 @@ def levels(values, count, sound, level_us, memo):
         make = lambda: viz.band_levels(viz.averaged_spectrum(lambda a, n: window(sound, a, n), tt, "M"), count, f_lo, f_hi,
                                        values["log"], floor, top)
         return memo((tt, key), make)
-    v = viz.follow(raw_at, level_us, values["attack"], values["decay"])
+    if sound is None:                        # (silence is the same at every moment: nothing to follow - a node with no source yet took 165 spectra a frame)
+        v = raw_at(0.0)
+    else:
+        v = viz.follow(raw_at, level_us, values["attack"], values["decay"])
     return np.clip(viz.smooth_across(v, values.get("smooth", 0.0)), 0.0, 1.0)
 
 

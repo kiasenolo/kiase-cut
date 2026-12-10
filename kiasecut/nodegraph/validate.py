@@ -329,15 +329,32 @@ def _signature(graph, sources):
             hash(tuple((i, (s or {}).get("image"), (s or {}).get("video")) for i, s in (sources or {}).items())) if sources else 0)
 
 
+_PLACE = ("x", "y")                       # (of a node: where it sits in the editor says nothing about what is wrong)
+
+
+def _content(graph, sources):
+    """Everything of a graph that problems() can depend on, as one string: two graphs with the same one have the same problems."""
+    import json
+    nodes = {i: {k: v for k, v in n.items() if k not in _PLACE} for i, n in (graph.get("nodes") or {}).items()}
+    rest = {k: v for k, v in graph.items() if k != "nodes"}
+    kinds = {i: [(s or {}).get(k) for k in ("kind", "image", "video")] for i, s in (sources or {}).items()}
+    return json.dumps([nodes, rest, kinds], sort_keys=True, ensure_ascii=False, default=repr)
+
+
 def errors(graph, sources=None):
-    """problems(...) kept while the graph stays the same (asked at every frame drawn)."""
+    """problems(...) kept while the graph stays the same (asked at every frame drawn): for this very dict by a quick look at its nodes
+    and links, and for any other dict by all it holds - every tick of a drag draws a fresh copy of the project, and a graph of 80
+    nodes was checked again (7 ms) at each."""
     sig = _signature(graph, sources)
     hit = _kept.get(id(graph))
     if hit is not None and hit[0] == sig:
         return hit[1]
     if len(_kept) > 512:
         _kept.clear()
-    got = problems(graph, sources)
+    whole = _content(graph, sources)
+    got = _kept.get(whole)
+    if got is None:
+        got = _kept[whole] = problems(graph, sources)
     _kept[id(graph)] = (sig, got)
     return got
 

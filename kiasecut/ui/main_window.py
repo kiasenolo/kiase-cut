@@ -56,7 +56,7 @@ from .beat_panel import BeatPanel
 from .effects_panel import EffectsPanel
 from . import node_editor, node_style, searchbox
 from .. import gpuselect, proxies, sharedgl, vfxtree
-from . import inputstate, pentool, splash, statusbar, systempaste
+from . import inputstate, pentool, qtlang, splash, statusbar, systempaste
 from .. import pathfollow
 from .. import textvars, vector, soundedit
 from .node_editor import NodeEditor
@@ -9998,6 +9998,7 @@ def run(argv):
             sharedgl.configure_application()
             direct = True
     app = QApplication(argv)
+    qtlang.install(app)                              # Qt's own texts (OK / Cancel / Yes…) in the interface's language
     splash.show()                                    # 啟動畫面 (splash.py)
     splash.step(0, "Starting")
     if direct:

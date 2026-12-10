@@ -139,6 +139,9 @@ EFFECTS = {
     "pitch": {"title": "音高變換", "params": [
         P("semi", "半音", -24.0, 24.0, 0.0, "st"), P("cents", "微調", -100.0, 100.0, 0.0, "cent"),
         P("mix", "混合", 0.0, 100.0, 100.0, "%")]},
+    "denoise": {"title": "降噪", "params": [
+        P("amount", "降噪量", 0.0, 40.0, 15.0, "dB"), P("sens", "靈敏度", 0.0, 100.0, 50.0, "%"),
+        P("smooth", "平滑", 0.0, 100.0, 50.0, "%")]},
     "clip": {"title": "硬限幅 (Clip)", "visual": "dynamics",
              "params": [P("ceil", "上限", -30.0, 0.0, -1.0, "dB")]},
     "reverb": {"title": "混響", "params": [
@@ -192,7 +195,7 @@ CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "f
               ("空間與聲道", ["reverb", "delay", "pingpong", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"]),
-              ("人聲", ["deesser", "pitch"])]
+              ("人聲", ["deesser", "pitch", "denoise"])]
 # 內建預設: (category, [(name, [(effect, {parameter: value}) ...])]), whole chains made up already (what a parameter is not given is its default)
 PRESETS = (
     (N_("人聲"), [
@@ -256,6 +259,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "ms_merge": "mid side merge m/s 中側 合併 立體聲",
             "crossover": "crossover band split 分頻 三段 低頻 中頻 高頻 linkwitz",
             "multiband": "multiband compressor 多頻段 分頻 壓縮 mastering 母帶 crossover",
+            "denoise": "denoise noise reduction 降噪 去雜音 底噪 嘶聲 hiss hum spectral",
             "pitch": "pitch shift 音高 移調 變調 半音 harmonizer chipmunk 變聲",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "pingpong": "ping pong delay 乒乓 回音 echo stereo 左右",
@@ -321,7 +325,7 @@ def new_effect(kind, effect_id):
 
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
-         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ", "multiband": "Multiband", "pitch": "Pitch",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ", "multiband": "Multiband", "pitch": "Pitch", "denoise": "Denoise",
          "reverb": "Reverb", "delay": "Delay", "pingpong": "Ping-pong", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",

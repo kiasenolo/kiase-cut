@@ -16,8 +16,11 @@ NEW = {
     "pingpong": {"ms": 120.0, "fb": 80.0, "width": 30.0, "lp": 2000.0},
     "dyneq": {"thr": -50.0, "range": 12.0, "freq": 150.0, "q": 4.0},
     "pitch": {"semi": 7.0, "mix": 70.0},
+    "denoise": {"amount": 40.0, "sens": 100.0, "smooth": 0.0},
     "multiband": {"x1": 100.0, "x2": 1000.0, "thr2": -40.0, "ratio2": 10.0, "gain3": 6.0, "byp1": 1.0},
 }
+
+MEMORY = {"denoise": 2.5}       # seconds what it heard stays in it, past its tail (the noise floor it finds)
 
 
 def sine(f, seconds=1.0, amp=0.5, phase=0.0):
@@ -97,7 +100,7 @@ class EveryNewEffect(unittest.TestCase):
     def test_from_the_middle_as_from_the_start(self):
         """After its memory of the start has run out, playing from the middle sounds the same."""
         for kind, params in self.kinds():
-            settle = int(SR * min(8.0, max(1.0, 1.5 * made(kind, **params).tail)))
+            settle = int(SR * min(8.0, max(MEMORY.get(kind, 1.0), 1.5 * made(kind, **params).tail)))
             x = noise(2.5 + settle / SR, 0.2) + sine(150, 2.5 + settle / SR, 0.3)
             whole = run(made(kind, **params), x)
             middle = run(made(kind, **params), x[SR:], start=SR)
@@ -358,6 +361,37 @@ class PitchShift(unittest.TestCase):
             parts.append(fx.process(x[i:i + 512], pos=i))
         y = np.concatenate(parts)
         self.assertLess(np.abs(np.diff(y[2400:, 0])).max(), 0.1)
+
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class Denoise(unittest.TestCase):
+    def test_turns_the_hiss_down_and_keeps_a_voice(self):
+        """A tone that comes and goes (as a voice does: one held longer than the ~1.5 s the noise floor is looked
+        for over would be taken for noise) is kept; the hiss around it goes down."""
+        t = np.arange(6 * SR) / SR
+        on = ((t % 0.8) < 0.4).astype(np.float32)
+        tone = sine(1000, 6.0, 0.3) * on[:, None]
+        hiss = noise(6.0, 0.02, seed=7)
+        fx = made("denoise", amount=20.0)
+        self.assertEqual(fx.latency, 2048)
+        y = fx.process(tone + hiss)[2048:]
+        for start in (3.25, 4.05, 4.85):                            # (the noise floor found by then; inside a note)
+            a, b = int(start * SR), int((start + 0.2) * SR)
+            self.assertAlmostEqual(tone_db(y[a:b], 1000, 0), tone_db(tone[a:b], 1000, 0), delta=1.0, msg=start)
+        a, b = int(3.65 * SR), int(3.95 * SR)                       # between two notes: the hiss alone
+        self.assertLess(rms_db(y[a:b]), rms_db(hiss[a:b]) - 12.0)
+
+    def test_noise_alone_goes_down_by_its_amount(self):
+        hiss = noise(6.0, 0.05, seed=8)
+        for amount in (6.0, 18.0):
+            y = made("denoise", amount=amount, sens=100.0).process(hiss)[2048:]
+            self.assertAlmostEqual(rms_db(y[4 * SR:]) - rms_db(hiss[4 * SR:]), -amount, delta=3.0, msg=amount)
+
+    def test_nothing_taken_is_only_late(self):
+        x = noise(2.0, 0.2)
+        y = made("denoise", amount=0.0).process(x)
+        np.testing.assert_allclose(y[2048 + 4096:], x[4096:-2048], atol=1e-5)
 
 
 if __name__ == "__main__":

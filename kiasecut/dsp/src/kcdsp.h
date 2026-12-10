@@ -85,11 +85,17 @@ void kc_xover_reset(kc_xover *x);
 void kc_xover_run(kc_xover *x, double sr, double f1, double f2, int fresh, const float *in, float *low, float *mid,
                   float *high, int n);
 
+/* -- a radix-2 FFT (fft.c): complex, in place; n a power of two; inverse divides by n ---------------- */
+typedef struct { int n; double *cos, *sin; int *rev; } kc_fft;
+int kc_fft_init(kc_fft *p, int n);             /* 0 when out of memory (or n is no power of two) */
+void kc_fft_free(kc_fft *p);
+void kc_fft_run(const kc_fft *p, double *re, double *im, int inverse);
+
 extern const kc_type kc_gain_type, kc_highpass_type, kc_lowpass_type, kc_eq_type, kc_filter_type, kc_analyzer_type,
     kc_dcblock_type;
 extern const kc_type kc_compressor_type, kc_expander_type, kc_gate_type, kc_limiter_type, kc_clip_type;
 extern const kc_type kc_deesser_type, kc_transient_type, kc_dyneq_type, kc_multiband_type;
-extern const kc_type kc_pitch_type;
+extern const kc_type kc_pitch_type, kc_denoise_type;
 extern const kc_type kc_reverb_type, kc_delay_type, kc_width_type, kc_balance_type, kc_swap_type, kc_invert_type,
     kc_mono_type, kc_pingpong_type;
 extern const kc_type kc_chorus_type, kc_flanger_type, kc_phaser_type, kc_pulsator_type, kc_saturator_type, kc_bass_type,

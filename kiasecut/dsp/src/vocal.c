@@ -1,4 +1,4 @@
-/* 音高變換. */
+/* 音高變換, 降噪. */
 #include "kcdsp.h"
 
 /* -- pitch shift: semitones, cents, mix ------------------------------------------------------------
@@ -103,3 +103,146 @@ static double ps_tail(const kc_fx *f) {
 
 const kc_type kc_pitch_type = {"pitch", 3, ps_params, ps_defaults, sizeof(ps_state), ps_init, ps_reset, ps_process,
                                ps_latency, ps_tail, ps_destroy, 0};
+
+/* -- denoise: how far it turns the noise down (dB), sensitivity, smoothing (%) -----------------------
+ * Short-time spectra (DN_N samples, Hann, a new one every DN_HOP: 75 % overlap) on a grid of the
+ * timeline. The noise floor is found by itself (minimum statistics): each bin's power, smoothed,
+ * has its lowest of the last ~1.5 s taken as the noise there (times a bias, the minimum of a
+ * noisy power being under its mean). A bin then keeps 1 - over x noise / power of itself
+ * (spectral subtraction; sensitivity: over 1 - 4), no less than the floor `amount` sets; the gains
+ * are smoothed over neighbouring bins and over time so that what is left of the noise does not
+ * twinkle ("musical noise"). Left and right are worked out together (one gain for both: the
+ * picture of the sound stays), as one complex FFT: L the real part, R the imaginary. The output
+ * is DN_N samples late. */
+#define DN_N 2048
+#define DN_HOP 512
+#define DN_BINS (DN_N / 2 + 1)
+#define DN_SUB 8                    /* the minimum's window: DN_SUB pieces of DN_SUBLEN frames */
+#define DN_SUBLEN 18
+#define DN_BIAS 1.8
+typedef struct {
+    kc_fft fft;
+    float in[2][DN_N];              /* the last DN_N samples (a ring) */
+    float out[2][2 * DN_N];         /* overlap-added output (a ring, by absolute sample) */
+    double re[DN_N], im[DN_N], win[DN_N];
+    double power[DN_BINS], least[DN_BINS], mins[DN_SUB][DN_BINS], noise[DN_BINS], gain[DN_BINS], g[DN_BINS];
+    int have;
+    int64_t t;                      /* the absolute sample about to come in */
+} dn_state;
+static const char *const dn_params[] = {"amount", "sens", "smooth"};
+static const double dn_defaults[] = {15, 50, 50};
+
+static int dn_init(kc_fx *f) {
+    dn_state *s = f->state;
+    for (int i = 0; i < DN_N; i++)
+        s->win[i] = 0.5 - 0.5 * cos(2.0 * KC_PI * i / DN_N);
+    return kc_fft_init(&s->fft, DN_N);
+}
+
+static void dn_destroy(kc_fx *f) { kc_fft_free(&((dn_state *)f->state)->fft); }
+
+static void dn_reset(kc_fx *f) {
+    dn_state *s = f->state;
+    memset(s->in, 0, sizeof s->in);
+    memset(s->out, 0, sizeof s->out);
+    for (int k = 0; k < DN_BINS; k++) {
+        s->power[k] = s->noise[k] = 0.0;
+        s->gain[k] = 1.0;
+        s->least[k] = HUGE_VAL;
+        for (int u = 0; u < DN_SUB; u++)
+            s->mins[u][k] = HUGE_VAL;
+    }
+    s->have = 0;
+    s->t = INT64_MIN;
+}
+
+/* the frame that ends with sample s->t - 1 */
+static void dn_frame(kc_fx *f) {
+    dn_state *s = f->state;
+    double floor_ = kc_db_lin(-kc_clamp(f->p[0], 0.0, 60.0));
+    double over = 1.0 + 3.0 * kc_clamp(f->p[1], 0.0, 100.0) / 100.0;
+    double keep = 0.9 * kc_clamp(f->p[2], 0.0, 100.0) / 100.0;
+    int at = (int)(s->t & (DN_N - 1));             /* the oldest sample of the ring */
+    for (int i = 0; i < DN_N; i++) {
+        int j = (at + i) & (DN_N - 1);
+        s->re[i] = s->in[0][j] * s->win[i];
+        s->im[i] = s->in[1][j] * s->win[i];
+    }
+    kc_fft_run(&s->fft, s->re, s->im, 0);
+    /* the power of both sides at each bin, followed; its least over the window, the noise */
+    for (int k = 0; k < DN_BINS; k++) {
+        int m = (DN_N - k) & (DN_N - 1);
+        double pk = 0.5 * (s->re[k] * s->re[k] + s->im[k] * s->im[k] + s->re[m] * s->re[m] + s->im[m] * s->im[m]);
+        if (!isfinite(pk))
+            pk = 0.0;
+        s->power[k] = s->have ? 0.85 * s->power[k] + 0.15 * pk : pk;
+        if (s->power[k] < s->least[k])
+            s->least[k] = s->power[k];
+        double low = s->least[k];
+        for (int u = 0; u < DN_SUB; u++)
+            if (s->mins[u][k] < low)
+                low = s->mins[u][k];
+        s->noise[k] = DN_BIAS * low;
+        double want = s->power[k] > 1e-30 ? 1.0 - over * s->noise[k] / s->power[k] : 0.0;
+        s->g[k] = want > floor_ ? want : floor_;
+    }
+    s->have = 1;
+    int64_t frame = s->t / DN_HOP;                  /* (the pieces of the window on a grid of the timeline too) */
+    if (frame % DN_SUBLEN == 0) {                   /* a piece of the minimum's window is over */
+        int sub = (int)((frame / DN_SUBLEN) % DN_SUB);
+        memcpy(s->mins[sub], s->least, sizeof s->least);
+        for (int k = 0; k < DN_BINS; k++)
+            s->least[k] = HUGE_VAL;
+    }
+    /* smoothed across neighbours, then over time (faster down than up: a note's start is not dulled) */
+    for (int k = 0; k < DN_BINS; k++) {
+        double a = s->g[k > 0 ? k - 1 : k], b = s->g[k], c = s->g[k < DN_BINS - 1 ? k + 1 : k];
+        double g = 0.25 * a + 0.5 * b + 0.25 * c;
+        s->gain[k] = g > s->gain[k] ? g : keep * s->gain[k] + (1.0 - keep) * g;
+    }
+    for (int k = 0; k < DN_N; k++) {
+        double g = s->gain[k < DN_BINS ? k : DN_N - k];
+        s->re[k] *= g;
+        s->im[k] *= g;
+    }
+    kc_fft_run(&s->fft, s->re, s->im, 1);
+    /* overlap-added through the window again: Hann² at 75 % adds up to 1.5 */
+    int64_t first = s->t - DN_N;
+    for (int i = 0; i < DN_N; i++) {
+        int j = (int)((first + i) & (2 * DN_N - 1));
+        s->out[0][j] += (float)(s->re[i] * s->win[i] / 1.5);
+        s->out[1][j] += (float)(s->im[i] * s->win[i] / 1.5);
+    }
+}
+
+static void dn_process(kc_fx *f, const float *in, const float *side, float *out, int n, int64_t pos) {
+    dn_state *s = f->state;
+    (void)side;
+    if (s->t != pos)                                /* (a start, or a jump: the grid goes by pos) */
+        s->t = pos;
+    for (int i = 0; i < n; i++) {
+        int j = (int)(s->t & (DN_N - 1));
+        for (int c = 0; c < 2; c++) {
+            float x = in[2 * i + c];
+            s->in[c][j] = isfinite(x) ? x : 0.0f;
+        }
+        s->t++;
+        if ((s->t & (DN_HOP - 1)) == 0)
+            dn_frame(f);
+        int k = (int)((s->t - 1 - DN_N) & (2 * DN_N - 1));     /* DN_N samples ago: every frame of it is in */
+        for (int c = 0; c < 2; c++) {
+            out[2 * i + c] = s->out[c][k];
+            s->out[c][k] = 0.0f;
+        }
+    }
+}
+
+static int dn_latency(const kc_fx *f) {
+    (void)f;
+    return DN_N;
+}
+
+static double dn_tail(const kc_fx *f) { return (double)DN_N / f->sr; }
+
+const kc_type kc_denoise_type = {"denoise", 3, dn_params, dn_defaults, sizeof(dn_state), dn_init, dn_reset, dn_process,
+                                 dn_latency, dn_tail, dn_destroy, 0};

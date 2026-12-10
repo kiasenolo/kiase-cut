@@ -973,6 +973,12 @@ def exposed_default(x):
     return copy.deepcopy(x["default"])
 
 
+def is_cpu_only(node):
+    """Whether node is a value node worked out on the CPU alone (valuenodes.py: the string nodes…): it draws no picture, what it
+    gives goes into a filter as one value - as an effect parameter does."""
+    return node.get("type") == FILTER and fx.is_cpu_only(node.get("ref", ""))
+
+
 def used_only(node):
     """Whether a 參數輸入 node lists only the parameters it is linked from (Blender's Group Input with its unused sockets hidden):
     a graph can hold many of them, each beside what it feeds, without every one being as long as the whole list."""
@@ -1376,7 +1382,7 @@ def programs_needed(proj):
                 if node["type"] == SOUND_LEVEL:                # (drawn as a 數值 node)
                     node = {"type": FILTER, "ref": CONSTANTS["float"]}
                 d = node_def(node) if node["type"] == FILTER else None
-                if d is None or d.error:
+                if d is None or d.error or getattr(d, "cpu_only", False):       # (a value node has no shader)
                     continue
                 values = {p.name: fx.uniform_value(p, params.get(f"{nid}.{p.name}"), 0.0) for p in d.params if p.name in d.bakes}
                 out[(d.key(), fx.baked_values(d, values))] = d.name
@@ -1583,7 +1589,7 @@ SINGLE_NODES = ("value", "integer", "boolean", "rgb", "vector", "integer_vector"
 def is_constant(node):
     """Whether node is a constant (builtin:nodes/value, integer, boolean, rgb, vector, menu, curve ...): it gives a value, it reads no picture."""
     ref = node.get("ref", "")
-    return node["type"] == FILTER and ref.startswith("builtin:nodes/") and ref.rpartition("/")[2] in SINGLE_NODES
+    return node["type"] == FILTER and (ref.startswith("builtin:nodes/") and ref.rpartition("/")[2] in SINGLE_NODES or fx.is_cpu_only(ref))
 
 
 def output_shape(graph, nid, out=""):

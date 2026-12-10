@@ -50,6 +50,7 @@ PARTICLE_COUNT = re.compile(r"^(\w+)(?:\*\((\w+)\+1\))?(?:\+\1\*(\w+))?$")      
 BIG = 0                          # a filter longer than this is first compiled with Python's lock let go (precompile()): all of them - a cold
                                  # compile takes hundreds of ms for some short ones too, and moderngl keeps the lock for all of it
 TYPES = ("float", "int", "bool", "color", "vec2", "vec3", "menu", "curve", "gradient")
+VALUE_TYPES = ("string",)                 # (what only a node worked out on the CPU holds: register(), valuenodes.py - never a shader's uniform)
 RESERVED = {"extra", "extra_", "pass_px", "src_px", "extra_px", "source", "original_", "resolution", "scene_m", "scene_f", "scene_z", "time", "progress", "frame", "scale", "pass_index", "output_index", "src",
             "original", "effect", "curve_ease", "gradient_eval", "unpremultiply", "premultiply", "limit8", "out8_", "rand", "uv_", "fragColor", "main"}
 
@@ -585,12 +586,31 @@ _paths = {}                       # ref -> (file path, name when the file has no
 MERGED = {"blender_tex_" + k: "nodes/tex_" + k for k in ("brick", "checker", "gradient", "magic", "noise", "voronoi", "wave", "white_noise")}
 
 
+_registered = {}                  # ref -> FilterDef of the nodes made in Python (register): worked out on the CPU, they draw no picture
+
+
+def register(d):
+    """Make d (a FilterDef with ref "builtin:nodes/<name>" and no shader) a node of the node editor that is worked out on the CPU
+    alone (valuenodes.py: the string nodes…): it is found by get(), listed by builtin_refs(nodes=True), and never compiled or drawn."""
+    d.cpu_only = True
+    d.nodes_only = True
+    _registered[d.ref] = d
+    return d
+
+
+def is_cpu_only(ref):
+    return ref in _registered
+
+
 def get(ref):
     """FilterDef of "builtin:name" or of a filter file's path."""
     if ref == GRAPH:
         return GRAPH_DEF
     if ref == PATHFX:
         return PATHFX_DEF
+    got = _registered.get(ref)
+    if got is not None:
+        return got
     got = _paths.get(ref)
     if got is None:
         if len(_paths) > 4096:
@@ -640,6 +660,8 @@ def builtin_refs(nodes=False):
         name = os.path.splitext(os.path.basename(path))[0]
         if not name.startswith("_") and (nodes or not getattr(get(BUILTIN + name), "nodes_only", False)):
             out.append(BUILTIN + name)
+    if nodes:
+        out += list(_registered)
     return sorted(out, key=lambda r: (get(r).category, get(r).name))
 
 
@@ -868,6 +890,8 @@ def uniform_value(p, stored, t):
     v = curves.value(stored if stored is not None else p.default, t)
     if p.type == "menu":
         return menu_index(p, v)
+    if p.type == "string":
+        return "" if v is None else str(v)
     if p.type == "float":
         return float(v)
     if p.type == "int":
@@ -1700,6 +1724,8 @@ def check(ref):
     d = get(ref)
     if d.error:
         return d.error
+    if getattr(d, "cpu_only", False):                     # (worked out on the CPU: it has no shader)
+        return None
     try:
         Engine()._program(d)
     except FilterError as exc:

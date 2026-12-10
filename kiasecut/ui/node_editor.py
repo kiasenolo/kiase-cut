@@ -1016,7 +1016,9 @@ class NodeEditor(QWidget):
         q = row["p"]
         key = self.field_key(nid, q)
         v = self.node_values(nid).get(q.name)
-        if q.type == "bool":
+        if q.type == "string":                              # (a value node's words: typed in right in the node, as a 字串 node's)
+            self._type_words(item, row, str(v if v is not None else ""), lambda got: self.paramEdited.emit(self.eid, key, got))
+        elif q.type == "bool":
             self.paramEdited.emit(self.eid, key, not bool(v))
         elif q.type == "menu":
             groups = menugroups.of(q.items)

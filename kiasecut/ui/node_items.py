@@ -694,6 +694,12 @@ class NodeItem(QGraphicsItem):
             p.setPen(text)
             p.drawText(box.adjusted(6, 0, -14, 0), Qt.AlignVCenter | Qt.AlignLeft, self.say_choice(q, q.items[fx.menu_index(q, v)]) if q.items else "")
             p.drawText(box.adjusted(0, 0, -4, 0), Qt.AlignVCenter | Qt.AlignRight, "▾")
+        elif q.type == "string":                            # (words: typed in the field - a value node's, valuenodes.py)
+            box = self.field_rect(r)
+            self._box(p, box, bg)
+            p.setPen(text)
+            p.drawText(box.adjusted(6, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                       p.fontMetrics().elidedText(str(v if v is not None else "").replace("\n", " ⏎ "), Qt.ElideRight, int(box.width() - 12)))
         elif q.type == "color":
             box = self.field_rect(r)
             c = (list(v) + [1.0] * 4)[:4]

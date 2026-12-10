@@ -449,7 +449,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     made_of = {}                                              # (an effect parameter into a picture input: drawn as a constant node would be)
     for i, l in enumerate(links):
         src = nodes.get(l["from"])
-        if src is None or src["type"] not in (PARAMS, INPUT, REROUTE) or l["socket"].startswith(PARAM):      # (asked of every link at every frame: the few that may hand on a parameter)
+        if src is None or (src["type"] not in (PARAMS, INPUT, REROUTE) and not is_cpu_only(src)) or l["socket"].startswith(PARAM):      # (asked of every link at every frame: the few that may hand on a parameter)
             continue
         to = nodes.get(l["to"])
         if to is None or to["type"] not in (FILTER, OUTPUT, VIEWER, SOURCE) or not vals.from_parameter((l["from"], l.get("out") or "")):
@@ -484,7 +484,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
                               binds={k: v for k, v in bound.items() if v.startswith("@")})
     feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in links if l["from"] in nodes and l["to"] in nodes
             and not gives_params(nodes[l["from"]], l.get("out")) and nodes[l["from"]]["type"] not in WORDS
-            and nodes[l["from"]]["type"] != SOUND_SOURCE         # (the node and the output it gives; words and sounds are no picture,
+            and nodes[l["from"]]["type"] != SOUND_SOURCE and not is_cpu_only(nodes[l["from"]])     # (the node and the output it gives; words, sounds and values worked out on the CPU are no picture,
             and not (nodes[l["from"]]["type"] == REROUTE and nodes[l["to"]]["type"] != REROUTE     # nor is an effect parameter a 繞線 hands on)
                      and vals.from_parameter((l["from"], "")))}
     view = viewed(graph) if viewer else None

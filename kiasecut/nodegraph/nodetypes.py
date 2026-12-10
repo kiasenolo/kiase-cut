@@ -336,6 +336,10 @@ def _filter_sockets(d):
     got = getattr(d, "_sockets", None)
     if got is not None:
         return got
+    if getattr(d, "cpu_only", False):                       # (a value node made in Python - valuenodes.py: every input a parameter's socket, one value each)
+        outs = [Socket(o, label, K.of_param_type(d.socket_types.get(("out", o), "float")), SINGLE) for o, label in (d.outputs or [("", d.out_label)])]
+        d._sockets = ([_param_socket(p, SINGLE) for p in d.params], outs)
+        return d._sockets
     by_name = {p.name: p for p in d.params}
     ins = []
     for name, label in [("src", d.src_label)] + list(d.inputs):

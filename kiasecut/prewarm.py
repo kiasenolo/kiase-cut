@@ -105,7 +105,7 @@ def project_jobs(proj):
                         if node["type"] != nodegraph.FILTER or node.get("mute"):
                             continue
                         d = fx.for_node(node)
-                        if d.error:
+                        if d.error or getattr(d, "cpu_only", False):       # (a value node has no shader)
                             continue
                         sampled = [p.name for p in d.params
                                    if p.type in fx.SOURCE_TYPES and p.type not in nodegraph.CONTROL_TYPES

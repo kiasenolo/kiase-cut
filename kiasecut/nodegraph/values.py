@@ -224,14 +224,15 @@ class Values:
         return v
 
     def from_parameter(self, link):
-        """Whether link (node, output) hands on a parameter of the effect: a row of a 參數輸入 / the 輸入, straight or through 繞線."""
+        """Whether link (node, output) hands on a value only the CPU works out: a parameter of the effect (a row of a 參數輸入 / the
+        輸入) or what a value node made in Python gives (valuenodes.py), straight or through 繞線."""
         seen = set()
         while link is not None and link not in seen:
             seen.add(link)
             node = self.node(link[0])
             if node is None:
                 return False
-            if G.gives_params(node, link[1]):
+            if G.gives_params(node, link[1]) or G.is_cpu_only(node):
                 return True
             if node.get("type") != G.REROUTE:
                 return False
@@ -271,7 +272,8 @@ class Values:
         goes into them, or a group input that holds a value does. Every other node's parameters are its own as stored (asked for
         every node at every frame: one pass over the links)."""
         nodes = self.graph["nodes"]
-        fed = {l["to"] for l in self.graph["links"] if (nodes.get(l["from"]) or {}).get("type") in _MAY_BE_VALUES}
+        fed = {l["to"] for l in self.graph["links"]
+               if (nodes.get(l["from"]) or {}).get("type") in _MAY_BE_VALUES or G.is_cpu_only(nodes.get(l["from"]) or {})}
         fed.update(n for n, _s in self.group_binds())
         return fed
 
@@ -299,7 +301,7 @@ class Values:
                 link = feed.get((nid, alias))
         if link is not None:
             src = self.graph["nodes"].get(link[0])
-            if src is not None and src.get("type") in _MAY_BE_VALUES and (self.from_parameter(link) or self.never_a_picture(link)):
+            if src is not None and (src.get("type") in _MAY_BE_VALUES or G.is_cpu_only(src)) and (self.from_parameter(link) or self.never_a_picture(link)):
                 sock = self.sockets(nid).get(G.PARAM + name)
                 if sock is not None:
                     v = self.converted(self.out(*link), link, sock.kind, sock.param, (nid, sock.name))

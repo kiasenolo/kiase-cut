@@ -418,9 +418,11 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     texture is src_tex itself, or the cache's); (None, None) when the graph has no output. Node errors go to errors."""
     errors = errors if errors is not None else []
     raw, graph = graph, _measured(flatten(graph), params, heard, _given)
-    bound = binds(raw, params)
+    zoned = any(n["type"] == FILTER and n.get("ref") in _zones.PAIRS for n in graph["nodes"].values())
+    # (what a zone's copies are bound to; without one only the group inputs that hold a value of their own are asked for - values.py reads the rest)
+    bound = binds(raw, params) if zoned else group_binds(raw, params) if raw is not graph else {}
     origin = {}
-    if any(n["type"] == FILTER and n.get("ref") in _zones.PAIRS for n in graph["nodes"].values()):   # (a zone: its rounds / copies)
+    if zoned:                                                 # (a zone: its rounds / copies)
         rounds = {}
         graph, origin = _zones.unroll(graph, params, t, bound, _given, rounds)
         if origin:
@@ -446,8 +448,11 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
                           binds={k: v for k, v in bound.items() if v.startswith("@")})
     made_of = {}                                              # (an effect parameter into a picture input: drawn as a constant node would be)
     for i, l in enumerate(links):
+        src = nodes.get(l["from"])
+        if src is None or src["type"] not in (PARAMS, INPUT, REROUTE) or l["socket"].startswith(PARAM):      # (asked of every link at every frame: the few that may hand on a parameter)
+            continue
         to = nodes.get(l["to"])
-        if to is None or l["from"] not in nodes or l["socket"].startswith(PARAM) or to["type"] not in (FILTER, OUTPUT, VIEWER, SOURCE):
+        if to is None or to["type"] not in (FILTER, OUTPUT, VIEWER, SOURCE) or not vals.from_parameter((l["from"], l.get("out") or "")):
             continue
         typed = vals.sockets(l["to"]).get(l["socket"])
         if typed is None or typed.param is not None or typed.kind not in ("image", "any", "color", "float", "vec3"):
@@ -575,12 +580,18 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     frame = max(0, round(t * fps / US))
     settings = {}
 
+    value_fed = vals.value_fed()
+
     def values(n, d):
         got = settings.get(n)
         if got is None:
-            got = settings[n] = {p.name: fx.uniform_value(menu_constant_param(graph, n, p), ctrl[(n, p.name)] if (n, p.name) in ctrl else
-                                                          vals.stored(n, p), t)
-                                 for p in d.params}
+            if n in value_fed:                                # (an effect parameter, words or a group's own value may feed it: values.py says)
+                got = {p.name: fx.uniform_value(menu_constant_param(graph, n, p), ctrl[(n, p.name)] if (n, p.name) in ctrl else
+                                                vals.stored(n, p, d), t) for p in d.params}
+            else:                                             # (its parameters are its own, as stored)
+                got = {p.name: fx.uniform_value(menu_constant_param(graph, n, p), ctrl[(n, p.name)] if (n, p.name) in ctrl else
+                                                params.get(param_key(n, p.name)), t) for p in d.params}
+            settings[n] = got
         return got
 
     for (to, sock) in list(feed):                             # (@use: a picture the settings do not read is not worked out - Blender's lazy Switch)

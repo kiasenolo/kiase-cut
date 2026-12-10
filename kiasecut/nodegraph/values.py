@@ -20,6 +20,7 @@ from . import zones as Z
 
 NODES = "builtin:nodes/"
 _UNSET = object()
+_MAY_BE_VALUES = (G.PARAMS, G.INPUT, G.REROUTE, G.STRING, G.FONT, G.SOUND_SOURCE)    # the nodes a link may come from that hands on an effect parameter, words or a sound
 
 
 class NotHere(Exception):
@@ -237,6 +238,18 @@ class Values:
             link = self.feed(link[0], "src")
         return False
 
+    def alias_of(self, nid, name):
+        """The number input that stands for parameter `name` of node nid (數學's A, "src", for value_a); None: it has none."""
+        node = self.node(nid)
+        d = NT.of(node).definition(node) if node is not None else None
+        pairs = getattr(d, "input_param", None)
+        if not pairs:
+            return None
+        back = getattr(d, "_param_input", None)
+        if back is None:
+            back = d._param_input = {pn: a for a, pn in pairs.items()}
+        return back.get(name)
+
     def never_a_picture(self, link):
         """Whether link (node, output) carries what no picture can stand for - words, a font, a sound: a 字串 / 字體 / 聲音來源 node's,
         straight or through 繞線. Its value goes to a filter as one value (a string read as a number...)."""
@@ -253,25 +266,53 @@ class Values:
             link = self.feed(link[0], "src")
         return False
 
-    def stored(self, nid, p):
+    def value_fed(self):
+        """The ids of the nodes something other than a picture may feed: a link from a 參數輸入 / 輸入 / 繞線 / 字串 / 字體 / 聲音來源
+        goes into them, or a group input that holds a value does. Every other node's parameters are its own as stored (asked for
+        every node at every frame: one pass over the links)."""
+        nodes = self.graph["nodes"]
+        fed = {l["to"] for l in self.graph["links"] if (nodes.get(l["from"]) or {}).get("type") in _MAY_BE_VALUES}
+        fed.update(n for n, _s in self.group_binds())
+        return fed
+
+    def stored(self, nid, p, d=None):
         """What the picture graph gives a filter as parameter p of node nid when no picture is read for it: the effect parameter
-        linked into it (as the parameter's kind), else the value of the group input that feeds it, else its own as stored (None:
-        nothing is)."""
-        sock = self.sockets(nid).get(G.PARAM + p.name)
-        if sock is not None:
-            link = self.feed(nid, sock.name)
-            if link is None:
-                d = NT.of(self.node(nid)).definition(self.node(nid))
-                alias = next((a for a, pn in getattr(d, "input_param", {}).items() if pn == p.name), None) if d is not None else None
-                link = self.feed(nid, alias) if alias else None
-            if link is not None and (self.from_parameter(link) or self.never_a_picture(link)):
-                v = self.converted(self.out(*link), link, sock.kind, sock.param, (nid, sock.name))
-                if v is not None:
-                    return v
-        name = self.group_binds().get((nid, G.PARAM + p.name))
-        if name is not None:
-            return self.params.get(G.expose_key(name))
-        return self.params.get(G.param_key(nid, p.name))
+        linked into it (as the parameter's kind), or the words / font / sound linked into it; else the value of the group input that
+        feeds it, else its own as stored (None: nothing is). d: the node's definition, when the caller has it.
+        (Asked for every parameter of every node at every frame: nothing is built unless a link of that sort is there.)"""
+        feed = self._feed
+        if feed is None:
+            feed = self._feed = self._links()
+        name = p.name
+        link = feed.get((nid, G.PARAM + name))
+        if link is None:
+            if d is None:
+                alias = self.alias_of(nid, name)
+            elif d.input_param:                                    # (the number input that stands for it: 數學's A, "src", for value_a)
+                back = d.__dict__.get("_param_input")
+                if back is None:
+                    back = d._param_input = {pn: a for a, pn in d.input_param.items()}
+                alias = back.get(name)
+            else:
+                alias = None
+            if alias:
+                link = feed.get((nid, alias))
+        if link is not None:
+            src = self.graph["nodes"].get(link[0])
+            if src is not None and src.get("type") in _MAY_BE_VALUES and (self.from_parameter(link) or self.never_a_picture(link)):
+                sock = self.sockets(nid).get(G.PARAM + name)
+                if sock is not None:
+                    v = self.converted(self.out(*link), link, sock.kind, sock.param, (nid, sock.name))
+                    if v is not None:
+                        return v
+        bound = self._binds
+        if bound is None:
+            bound = self.group_binds()
+        if bound:
+            held = bound.get((nid, G.PARAM + name))
+            if held is not None:
+                return self.params.get(G.expose_key(held))
+        return self.params.get(G.param_key(nid, name))
 
     def constant_for(self, link):
         """(constant filter, {its parameter: value}) that draws the effect parameter link (node, output) hands on as a picture - a
@@ -314,8 +355,7 @@ class Values:
             sock = NT.Socket(sock.name, sock.label, K.FLOAT, sock.shape, sock.param)     # node itself rounds it, or counts with the fraction)
         v = self.linked(nid, sock, clamp=G.is_vecop(node), strict=strict)
         if v is None and sock.param is not None:                   # (the number input that stands for it: 數學's A is "src")
-            d = NT.of(node).definition(node)
-            alias = next((s for s, pn in getattr(d, "input_param", {}).items() if pn == name), None) if d is not None else None
+            alias = self.alias_of(nid, name)
             link = self.feed(nid, alias) if alias else None
             if link is not None:
                 got = self.out(*link)

@@ -51,25 +51,39 @@ class NodeType:
         return self.name
 
 
-TYPES = []                                   # [(test(node), NodeType)], the first that fits
+TYPES = []                                   # [(test(node), NodeType)], in the order registered
+BY_TYPE = {}                                 # node["type"] -> NodeType, for the families told apart by the type alone
+SOURCES = []                                 # [(test(node), NodeType)] of the source nodes ("type": "source"), the first that fits
 
 
 def register(test):
     def add(cls):
-        TYPES.append((test, cls()))
+        t = cls()
+        TYPES.append((test, t))
+        types = getattr(test, "types", None)
+        if types is None:
+            SOURCES.append((test, t))        # (a shape, a text, a path node, a sound picture: sources told apart by more than the type)
+        else:
+            for name in types:
+                BY_TYPE.setdefault(name, t)
         return cls
     return add
 
 
 def by_type(*types):
-    return lambda node: node.get("type") in types
+    test = lambda node: node.get("type") in types
+    test.types = types
+    return test
 
 
 def of(node):
-    for test, t in TYPES:
-        if test(node):
-            return t
-    return _PLAIN
+    """The NodeType of node (asked thousands of times a frame: by its type alone where that says it)."""
+    t = node.get("type")
+    if t == G.SOURCE:
+        for test, got in SOURCES:
+            if test(node):
+                return got
+    return BY_TYPE.get(t, _PLAIN)
 
 
 # -- the ends of a graph ---------------------------------------------------------------------------------------------------

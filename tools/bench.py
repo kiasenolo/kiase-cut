@@ -153,7 +153,7 @@ def tracks(*layers):
 def project_of(trs, extra_tracks=(), compounds=None):
     p = project.new(W, H, FPS)
     p["compounds"].update(compounds or {})
-    p["timelines"][0]["tracks"][:] = list(trs) + list(extra_tracks)
+    p["tracks"][:] = list(trs) + list(extra_tracks)          # (the project itself holds the tracks now: container merge)
     p["duration_us"] = DUR
     return p
 

@@ -19,20 +19,23 @@ How each kind arrives:
                      letter is its hole; touching pieces join)
   TEXT               a text in a fixed 文字框 the layer's size, the font found by its PostScript name (one not installed is kept
                      by name: KiaseCut lists it as missing)
-  OVAL               a 路徑 (an arc or a ring: not yet)
+  OVAL               a 路徑; an arc (startAngle, angle - taken round a whole turn: -270° is 90°) a slice of it, with a
+                     ratio a ring
+  blendMode          the clip's 混合模式 (Sketch's numbers); one KiaseCut has not: an SVG
   GROUP, INSTANCE    their layers, moved as they are (an INSTANCE shows its COMPONENT's, with the texts' overrides); a group
                      with an opacity or a blur is a group clip with them; a mask (and a frame that cuts what is in it) is a
                      group clip whose 遮罩 is the mask's shape
   a picture fill     an image clip (covering, fitted or stretched) cut to the layer's outline by a 路徑 mask
   a blur             a 模糊 effect: a layer's on it, a background blur on what is under it (套用至背景)
   SHAPE of a TEXT    the text; with other layers, combined by their boolOp (text as outlines: vector.text_layers)
-What cannot be a layer of KiaseCut's (a gradient, a border not plain, a blend mode...) is drawn as one SVG picture
+What cannot be a layer of KiaseCut's (a gradient, a border not plain, a hue / colour blend...) is drawn as one SVG picture
 (the group it is in, written to the project's Media/Lunacy folder); what even the SVG cannot draw stops the frame
 (Unsupported), and the 剪映 import then keeps the exported picture.
 
 swap_pictures() puts a component in the place of each picture of a project that was exported from a frame: same name as the
 frame (an "@2x" style suffix left out) and the same shape.
 """
+import bisect
 import hashlib
 import json
 import math
@@ -142,7 +145,12 @@ def decompose(m):
 PATH_KINDS = ("RECT", "PATH", "TRIANGLE", "LINE", "POLYGON", "OVAL")
 GROUP_KINDS = ("GROUP", "INSTANCE", "FRAME", "COMPONENT")
 BLUR = "builtin:blur"
-BLUR_KINDS = {0: "layer", 3: "background"}             # Lunacy's blur "type": 圖層模糊, 背景模糊 (others: not known)
+BLUR_SIZE = 1.5                                           # KiaseCut's 模糊 大小 (and 陰影 模糊) per px of Lunacy's blur radius: Lunacy's
+                                                          # Gaussian has sigma = radius / 2, KiaseCut's size / 3 (fitted on a Lunacy export)
+BLUR_DEFAULT = 0.0
+BLUR_KINDS = {0: "layer", 3: "background"}
+BLENDS = {0: "normal", 1: "darken", 2: "multiply", 3: "color_burn", 4: "lighten", 5: "screen", 6: "color_dodge", 7: "overlay",
+          8: "soft_light", 9: "hard_light", 10: "difference", 11: "exclusion", 17: "add"}      # Lunacy's (Sketch's) blendMode numbers             # Lunacy's blur "type": 圖層模糊, 背景模糊 (others: not known)
 KAPPA = 0.5522847                                         # (a quarter circle's handles, of its radius)
 NAMES = {"RECT": N_("矩形"), "PATH": N_("路徑"), "TRIANGLE": N_("三角形"), "SHAPE": N_("形狀"), "LINE": N_("直線"),
          "POLYGON": N_("多邊形"), "OVAL": N_("橢圓"), "TEXT": N_("文字")}
@@ -225,12 +233,15 @@ def lone_text(l):
 def blur_of(l):
     """(kind, radius) of a layer's blur: "layer" (its own picture) or "background" (what is under it); None for none."""
     b = l.get("blur")
-    if not isinstance(b, dict) or b.get("enabled", True) is False or float(b.get("radius") or 0) <= 0:
+    if not isinstance(b, dict) or b.get("enabled", True) is False:
+        return None
+    radius = float(b.get("radius", BLUR_DEFAULT) or 0)      # (no radius written: Lunacy's default)
+    if radius <= 0:
         return None
     kind = BLUR_KINDS.get(int(b.get("type", 0) or 0))
     if kind is None:
         raise Unsupported("blur")
-    return kind, float(b["radius"])
+    return kind, radius
 
 
 def fills_of(l):
@@ -264,7 +275,8 @@ def subpaths(l):
         raise Unsupported(kind)
     if kind == "OVAL":
         if any(k in l for k in ("angle", "startAngle", "ratio")):          # (an arc or a ring)
-            raise Unsupported("arc")
+            return _arc(w, h, float(l.get("startAngle", 0.0)), float(l.get("angle", 2 * math.pi)),
+                        float(l.get("ratio", 0.0)))
         rx, ry = w / 2, h / 2
         kx, ky = rx * KAPPA, ry * KAPPA
         return [{"nodes": [[rx, 0.0, -kx, 0.0, kx, 0.0], [w, ry, 0.0, -ky, 0.0, ky], [rx, h, kx, 0.0, -kx, 0.0],
@@ -288,6 +300,50 @@ def subpaths(l):
     if any(radii):
         nodes = _rounded(nodes, radii, closed)
     return [{"nodes": nodes, "closed": closed}]
+
+
+ARC_SIGN = 1.0                                            # (which way Lunacy's angles turn, y down)
+
+
+def _arc_nodes(cx, cy, rx, ry, a0, sweep):
+    """Nodes along the ellipse (cx, cy, rx, ry) from angle a0 turning sweep (radians, y down: positive is clockwise), cubics of at
+    most a quarter turn each: [x, y, in dx, in dy, out dx, out dy]."""
+    n = max(1, math.ceil(abs(sweep) / (math.pi / 2) - 1e-9))
+    step = sweep / n
+    k = 4 / 3 * math.tan(step / 4)
+    pt = lambda a: (cx + rx * math.cos(a), cy + ry * math.sin(a))
+    tan = lambda a: (-rx * math.sin(a) * k, ry * math.cos(a) * k)          # (the handle along the way it turns)
+    out = []
+    for i in range(n + 1):
+        a = a0 + step * i
+        x, y = pt(a)
+        tx, ty = tan(a)
+        out.append([x, y, -tx if i else 0.0, -ty if i else 0.0, tx if i < n else 0.0, ty if i < n else 0.0])
+    return out
+
+
+def _arc(w, h, start, angle, ratio):
+    """A Lunacy OVAL that is an arc: a pie slice from start turning angle (radians; a whole turn or more: the whole ellipse), or a
+    ring of it when ratio (the hole's size, of the ellipse's) is above 0."""
+    cx, cy, rx, ry = w / 2, h / 2, w / 2, h / 2
+    turn = angle % (2 * math.pi)                          # (-270° is the same arc as 90°: as Lunacy draws it)
+    whole = turn < 1e-6 or turn > 2 * math.pi - 1e-6
+    a0, sweep = ARC_SIGN * start, ARC_SIGN * (2 * math.pi if whole else turn)
+    outer = _arc_nodes(cx, cy, rx, ry, a0, sweep)
+    r = max(0.0, min(1.0, ratio))
+    if whole:
+        def closed(nodes):                                # (the last node is the first: it keeps the way in)
+            last = nodes.pop()
+            nodes[0][2:4] = last[2:4]
+            return {"nodes": nodes, "closed": True}
+        subs = [closed(outer)]
+        if r > 0:
+            subs.append(closed(_arc_nodes(cx, cy, rx * r, ry * r, a0, -sweep)))
+        return subs
+    if r > 0:
+        inner = _arc_nodes(cx, cy, rx * r, ry * r, a0 + sweep, -sweep)
+        return [{"nodes": outer + inner, "closed": True}]
+    return [{"nodes": outer + [[cx, cy, 0.0, 0.0, 0.0, 0.0]], "closed": True}]
 
 
 def _rounded(nodes, radii, closed):
@@ -491,6 +547,14 @@ class Builder:
         inner = lone_text(l)
         if inner is not None:
             return self.layer(inner, parent, as_group)
+        blend = BLENDS.get(l.get("blendMode")) if l.get("blendMode") else None
+        if blend:                                           # (a blend mode KiaseCut has: on the clip it makes, one group of several)
+            n = len(self.clips)
+            self.layer({k: v for k, v in l.items() if k != "blendMode"}, parent, as_group)
+            c = self.grouped(n, layer_name(l)) if len(self.clips) > n + 1 else (self.clips[n] if len(self.clips) > n else None)
+            if c is not None and blend != "normal":
+                c["blend"] = blend
+            return
         kind = l.get("_t")
         m = mul(parent, matrix(l))
         name = layer_name(l)
@@ -512,14 +576,15 @@ class Builder:
         self.shape(l, m, name, fill, border, opacity, parent)
 
     def shape(self, l, m, name, fill, border, opacity=1.0, parent=None):
-        """A path-like layer as a 內建素材 shape: a 矩形 (box) or a 路徑."""
+        """A path-like layer as a 內建素材 shape: a 矩形 (box) or a 路徑 (with neither fill nor border: an empty one)."""
         kind = l.get("_t")
         if kind == "RECT" and not (l.get("edited") and l.get("points")):
             radii = {float(p[3]) for p in l.get("points") or [] if isinstance(p, list) and len(p) >= 4}
             if len(radii) > 1:                              # (corners of different radii: a path)
                 l = dict(l, edited=True)
             else:
-                return self.box(dict(l, radius=l.get("radius") or (radii.pop() if radii else 0)), m, name, fill, border, opacity)
+                return self.box(dict(l, radius=l.get("radius") or (radii.pop() if radii else 0)), m, name, fill, border, opacity,
+                                empty=fill is None and border is None)
         if kind in PATH_KINDS + ("SHAPE",):
             try:
                 return self.path_layer(l, m, fill, border, name)
@@ -606,9 +671,12 @@ class Builder:
         own picture (Lunacy's 圖層模糊; a group, or a layer made of more than one clip, blurred as one group), or what is under it
         inside its shape (背景模糊: 套用至背景, the layer drawn over it)."""
         plain = {k: v for k, v in l.items() if k != "blur"}
-        size = radius * abs(decompose(mul(parent, matrix(l)))[1])
+        size = radius * BLUR_SIZE * abs(decompose(mul(parent, matrix(l)))[1])
         n = len(self.clips)
         self.layer(plain, parent, as_group=kind == "layer")
+        if kind == "background" and len(self.clips) == n and l.get("_t") in PATH_KINDS + ("SHAPE",) and not fills_of(l) \
+                and not borders_of(l):                       # (nothing to draw: it blurs what is under it, in its shape)
+            self.shape(plain, mul(parent, matrix(l)), layer_name(l), None, None)
         made = self.clips[n:]
         if kind == "layer" and len(made) > 1:
             made = [self.grouped(n, layer_name(l), force=True)]
@@ -685,8 +753,9 @@ class Builder:
         if top is not None or border is not None:
             self.shape(dict(l, fills=[x for x in fills_of(l) if x is not f["fill"]]), m, name, top, border)
 
-    def box(self, l, m, name, fill=None, border=None, opacity=1.0):
-        if fill is None and border is None:
+    def box(self, l, m, name, fill=None, border=None, opacity=1.0, empty=False):
+        """A RECT as a 矩形; empty: drawn even with neither fill nor border (what a 背景模糊 works inside)."""
+        if fill is None and border is None and not empty:
             fill, border = self.fill(l), self.border(l)
             if fill is None and border is None:
                 return
@@ -800,7 +869,7 @@ class Builder:
                 "valign": VALIGNS.get(st.get("valign", l.get("valign", 0)), "top"),
                 "box_w": round(w * wider * abs(sx) * to1080, 2), "box_h": round(h * abs(sy) * to1080, 2)}
         if len(inl) > 1:
-            spec["styles"] = [{"range": _range(s.get("range")), "size": float(s.get("size") or s.get("fontSize") or px) * abs(sx) / unit,
+            spec["styles"] = [{"range": _range(s.get("range"), spec["content"]), "size": float(s.get("size") or s.get("fontSize") or px) * abs(sx) / unit,
                                "color": self.text_colour(s, {"fills": [{"color": assets.hex_of(col)}]})[:3],
                                "font_path": font_path(s.get("font") or font)} for s in inl]
         sh = next((s for s in l.get("shadows") or [] if float(s.get("opacity", 1)) > 0 and s.get("enabled", True)), None)
@@ -808,7 +877,7 @@ class Builder:
             c = self.colour(sh)
             c[3] *= float(sh.get("opacity", 1))
             spec.update(shadow_on=True, shadow_color=c, shadow_x=float(sh.get("x", 0)) * abs(sx) * to1080,
-                        shadow_y=float(sh.get("y", 0)) * abs(sx) * to1080, shadow_blur=float(sh.get("radius", 0)) * abs(sx) * to1080)
+                        shadow_y=float(sh.get("y", 0)) * abs(sx) * to1080, shadow_blur=float(sh.get("radius", 0)) * BLUR_SIZE * abs(sx) * to1080)
         x = {"left": w * wider / 2, "right": w - w * wider / 2}.get(align, w / 2)
         return spec, apply(m, x, h / 2), rot, sy, col[3]
 
@@ -1023,11 +1092,17 @@ def _svg_d(sub):
     return "".join(out) + ("Z" if sub["closed"] else "")
 
 
-def _range(r):
-    """A Lunacy text style's range [first, last] (the last letter in it) as KiaseCut's [start, end) (the end after it)."""
-    if isinstance(r, list) and len(r) == 2:
-        return [int(r[0]), int(r[1]) + 1]
-    return r
+def _range(r, text=""):
+    """A Lunacy text style's range [first, last] - UTF-16 places (a letter past U+FFFF, as Nerd Font icons, counts two), the last
+    letter in it - as KiaseCut's [start, end): letters of text, the end after the range."""
+    if not (isinstance(r, list) and len(r) == 2):
+        return r
+    starts, u = [], 0                                     # (each letter's UTF-16 place)
+    for ch in text:
+        starts.append(u)
+        u += 2 if ord(ch) > 0xFFFF else 1
+    a, b = int(r[0]), int(r[1])
+    return [bisect.bisect_left(starts, a), bisect.bisect_right(starts, b)] if starts else [a, b + 1]
 
 
 def _file_url(path):

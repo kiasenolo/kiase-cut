@@ -125,7 +125,7 @@ class LunacyTest(unittest.TestCase):
             self.assertLess(im.getpixel((150, 50))[3], 10)                  # (cut off by the mask)
 
     def test_what_kiasecut_cannot_draw_is_an_svg(self):
-        odd = {"_t": "RECT", "id": "b", "size": [100, 100], "blendMode": 2, "fill": "F00"}
+        odd = {"_t": "RECT", "id": "b", "size": [100, 100], "blendMode": 12, "fill": "F00"}      # (色相: no such blend here)
         page = {"id": "pg", "layers": [{"_t": "FRAME", "id": "f", "name": "Odd", "size": [100, 100], "layers": [odd]}]}
         path = os.path.join(self.dir, "Odd.free")
         write(path, {"document.json": {"id": "d", "pages": ["pg"]}, "meta.json": {}, "pages/pg.json": page})
@@ -345,9 +345,10 @@ class StressTest(unittest.TestCase):
             {"_t": "RECT", "id": "c", "size": [10, 10], "fill": "F00"}, {"_t": "OVAL", "id": "d", "size": [10, 10], "fill": "0F0"}]}
         root, kid = self.build([soft, glass, group])
         _bg, a, b, g = layers(root, kid)
-        self.assertEqual((a["effects"][0]["filter"], a["effects"][0]["params"]["radius"], a.get("backdrop")), ("builtin:blur", 8, None))
-        self.assertEqual((b["effects"][0]["params"]["radius"], b["backdrop"]), (20, {"on": True, "hide": False}))
-        self.assertEqual((g["type"], g["transform"]["opacity"], g["effects"][0]["params"]["radius"]), ("group", 0.5, 4))
+        # (KiaseCut's 模糊 大小 is 1.5 x Lunacy's radius: sigma radius / 2 there, size / 3 here)
+        self.assertEqual((a["effects"][0]["filter"], a["effects"][0]["params"]["radius"], a.get("backdrop")), ("builtin:blur", 12, None))
+        self.assertEqual((b["effects"][0]["params"]["radius"], b["backdrop"]), (30, {"on": True, "hide": False}))
+        self.assertEqual((g["type"], g["transform"]["opacity"], g["effects"][0]["params"]["radius"]), ("group", 0.5, 6))
         self.assertEqual(len(g["tracks"]), 2)
 
     def test_oval_is_a_path(self):
@@ -357,6 +358,38 @@ class StressTest(unittest.TestCase):
         im = self.draw(root, kid)
         self.assertEqual(im.getpixel((100, 50))[:3], (255, 255, 255))
         self.assertEqual(im.getpixel((55, 5))[:3], (0, 0, 0))
+
+    def test_arcs(self):
+        """An OVAL with startAngle / angle / ratio: a slice or a ring of it; -270° draws the same as 90° (as Lunacy does)."""
+        (pie,) = lunacy.subpaths({"_t": "OVAL", "size": [100, 100], "angle": -4.712389})
+        self.assertEqual(pie["nodes"][-1][:2], [50, 50])                   # (to the middle and back)
+        self.assertEqual([round(v, 3) for v in pie["nodes"][0][:2] + pie["nodes"][1][:2]], [100, 50, 50, 100])
+        ring = lunacy.subpaths({"_t": "OVAL", "size": [100, 100], "ratio": 0.5, "startAngle": 1.0})
+        self.assertEqual([len(sub["nodes"]) for sub in ring], [4, 4])
+        root, kid = self.build([{"_t": "OVAL", "id": "o", "transform": [50, 0], "size": [100, 100], "fill": "F",
+                                 "angle": -4.712389, "ratio": 0.5}])
+        im = self.draw(root, kid)
+        self.assertEqual(im.getpixel((140, 60))[:3], (255, 255, 255))      # (the quarter from 0° to 90°, y down)
+        self.assertEqual(im.getpixel((60, 40))[:3], (0, 0, 0))
+        self.assertEqual(im.getpixel((100, 50))[:3], (0, 0, 0))            # (the hole)
+
+    def test_blend_modes_and_unfilled_background_blur(self):
+        over = {"_t": "RECT", "id": "a", "size": [100, 100], "fill": "F", "blendMode": 10}
+        glass = {"_t": "RECT", "id": "b", "transform": [100, 0], "size": [100, 100], "blur": {"type": 3, "radius": 10}}
+        root, kid = self.build([over, glass], fill="F")
+        _bg, a, b = layers(root, kid)
+        self.assertEqual(a["blend"], "difference")
+        self.assertEqual((b["asset"]["fill"], b["backdrop"]["on"], b["effects"][0]["params"]["radius"]), (False, True, 15))
+        self.assertEqual(self.draw(root, kid).getpixel((50, 50))[:3], (0, 0, 0))   # (white minus white)
+
+    def test_ranges_count_utf16(self):
+        """Lunacy's style ranges count UTF-16: a letter past U+FFFF (a Nerd Font icon) is two."""
+        text = "\U000f00e8 ab"
+        t = {"_t": "TEXT", "id": "t", "size": [100, 30], "text": text, "fontSize": 20, "inlines": [
+            {"range": [0, 2], "fill": "F"}, {"range": [3, 4], "fill": "F00"}]}
+        root, kid = self.build([t])
+        (_bg, c) = layers(root, kid)
+        self.assertEqual([s["range"] for s in c["text"]["styles"]], [[0, 2], [2, 4]])
 
     def test_text_in_a_shape(self):
         """A SHAPE of one TEXT is that text; with a layer cut out of it, one path of the words' outlines."""

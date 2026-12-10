@@ -136,6 +136,45 @@ class PickTests(Graphs):
         ng.remove_exposed(self.g, self.e["params"], name)
         self.assertEqual(self.chosen(), ("tl1", "t1"))
 
+    def test_a_sound_straight_into_a_number_is_a_level_node_with_its_defaults(self):
+        import numpy as np
+        from kiasecut import render
+        edit.set_graph_sound(self.p, "pic", self.e["id"], self.src, "tl1", "t1")
+        math = self.add({"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        ng.connect(self.g, self.src, math, "src")                        # (a 聲音來源 into 數學's A)
+        ng.connect(self.g, math, "output", "src")
+        self.assertEqual(ng.validate.errors(self.g), [])
+        value = ng.sound_value("tl1", "t1")
+        spec = soundmeter.plain_spec(value)
+        self.assertEqual({k: spec[k] for k in soundmeter.DEFAULTS}, soundmeter.DEFAULTS)      # (as a 電平 node nobody set)
+        self.assertEqual((spec["level"], spec["channel"]), ("tl1", "t1"))
+        self.assertIn(soundmeter.node_key(spec), soundmeter.listeners(self.p))               # (so it is measured)
+        key = soundmeter.node_key(spec)
+        soundmeter._curves[key] = np.full(4000, 0.75, np.float32)                            # (as if measured: 0.75 all along)
+        try:
+            r = render.Renderer()
+            self.assertAlmostEqual(r.sound_now(self.e, value, 1_000_000), 0.75, places=5)
+            self.e["params"].update({k: v for k, v in ng.default_params(self.g).items() if k not in self.e["params"]})
+            vals = ng.values.Values(r, self.e, ng.flatten(self.g), 1_000_000)
+            self.assertAlmostEqual(vals.number(math), 1.25, places=5)                        # (0.75 + B's 0.5)
+            pn = self.params_node()                                                          # (and a sound parameter of the effect likewise)
+            name = ng.add_exposed(self.g, self.e["params"], "sound")
+            self.e["params"][ng.expose_key(name)] = value
+            ng.connect(self.g, pn, math, "param:value", name)
+            self.assertEqual(ng.validate.errors(self.g), [])
+            vals = ng.values.Values(r, self.e, ng.flatten(self.g), 1_000_000)
+            self.assertAlmostEqual(vals.number(math), 1.5, places=5)
+            text = self.add({"type": ng.SOURCE, "kind": "text"})
+            ng.connect(self.g, self.src, text, ng.TEXT_SOCKET)                               # (into words: the name of its source)
+            r.root = self.p
+            self.assertIsInstance(ng.values.Values(r, self.e, ng.flatten(self.g), 0).words(text, ng.TEXT_SOCKET), str)
+        finally:
+            soundmeter._curves.pop(key, None)
+        ng.disconnect(self.g, math, "src")
+        ng.disconnect(self.g, math, "b")
+        ng.disconnect(self.g, text, ng.TEXT_SOCKET)
+        self.assertNotIn(key, soundmeter.listeners(self.p))               # (no such link any more: nothing to measure)
+
     def test_only_a_sound_parameter_goes_into_the_source(self):
         pn, ex = self.params_node(), self.blur()
         sound = ng.add_exposed(self.g, self.e["params"], "sound")

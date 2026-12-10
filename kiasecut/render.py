@@ -398,6 +398,22 @@ class Renderer:
 
     remap = staticmethod(nodegraph.values.remap)
 
+    level_start = 0                   # (where the clip being drawn starts on its level: a sound's time is the clip's plus this)
+    root = None                       # (the project-like view being drawn: who knows the names of its sounds)
+
+    def sound_now(self, e, value, t):
+        """values.py: how loud sound `value` ("<level>/<channel>") is at clip time t - what a 電平 → 數值 node with its default
+        settings reads (a sound linked straight into a number)."""
+        return soundmeter.sound_now(e, value, self.level_start + t)
+
+    def sound_label(self, e, value):
+        """values.py: the name of sound `value`'s source (a sound linked into words): its track's or bus's, "Master"."""
+        level, channel = nodegraph.sound_parts(value)
+        try:
+            return next((name for cid, _kind, name in soundmeter.channels(soundmeter.holder(self.root or {}, level)) if cid == channel), channel)
+        except Exception:
+            return channel
+
     def hearing(self, e, t, disp, fps, start=0):
         """nodegraph.evaluate's `heard` for node effect e: what a 電平 → 數值 node reads (soundmeter.hearing) and what a 路徑量測 node measures."""
         hear = soundmeter.hearing(e, start + t)
@@ -1081,6 +1097,7 @@ class Renderer:
         view["clear_under"] (the editor looking inside a compound): drawn on a clear background, as the compound is
         where a clip shows it - nothing for 套用至背景 to work on where it is empty - and only then laid over black."""
         full_w, full_h, tx, ty, rect = frame_geometry(width, height, margin, region)
+        self.root = view
         clear = alpha or view.get("clear_under")
         img = QImage(full_w, full_h, QImage.Format_ARGB32_Premultiplied)
         if region:
@@ -1606,6 +1623,7 @@ class Renderer:
         h, w = arr.shape[:2]
         if self.graph_broken(e):
             return None
+        self.level_start = start
         if self.bake and self.bake[0] == e.get("id") and e["graph"]["nodes"].get(self.bake[1]):     # (bake_vector: what that node draws, where it is)
             self.baked = (self.baked or []) + [(lay, QTransform(wt)) for lay in self.vector_layers(e, e["graph"], self.bake[1], t, disp, fps)]
         sources = e.get("sources") or {}
@@ -1643,7 +1661,8 @@ class Renderer:
                 tex, owner = nodegraph.evaluate(eng, e["graph"], e["params"], upload(arr), w, h, pool.alloc, pool.free,
                                                 t=t, duration=duration, fps=fps, unit=unit, picture=picture, errors=errors,
                                                 viewer=self.editing, tap=self.thumb_tap(e), overscan=e.get("overscan", "auto"),
-                                                heard=self.hearing(e, t, disp, fps, start))
+                                                heard=self.hearing(e, t, disp, fps, start),
+                                                sound=lambda value: self.sound_now(e, value, t), sources=e.get("sources"))
                 out = nodegraph.read_rgba8(tex).copy() if tex is not None else None
             except nodegraph.GraphError as exc:
                 self.errors.append(tr("節點效果：{exc}").format(exc=exc))

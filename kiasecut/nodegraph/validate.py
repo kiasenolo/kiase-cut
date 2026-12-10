@@ -4,8 +4,6 @@ reason and the node effect it is in is not rendered (the other effects and clips
     problems(graph, sources=None) -> [Problem]         every one of them, of the graph as it is stored (groups and all)
 
 A Problem names a link (from, out, to, socket) or a node, and says why in words for the user."""
-import os
-
 from ..i18n import N_, tr
 from . import graph as G
 from . import kinds as K
@@ -16,13 +14,9 @@ KIND_NAMES = {K.INT: N_("整數"), K.FLOAT: N_("浮點"), K.BOOL: N_("開關"), 
               K.COLOR: N_("顏色"), K.STRING: N_("字串"), K.FONT: N_("字體"), K.SOUND: N_("聲音"), K.IMAGE: N_("圖像"), K.OUTLINE: N_("路徑輪廓"),
               K.CURVE: N_("曲線"), K.GRADIENT: N_("漸層"), K.LIST: N_("列表")}
 PICTURE_LIKE = (K.INT, K.FLOAT, K.BOOL, K.MENU, K.VEC2, K.VEC3, K.COLOR)     # the kinds a picture filter draws as a picture (a number is a grey one)
-# Two rules the user confirmed are held back until two questions are answered (design/node-rewrite.md, open items): each would stop
-# effects that render today.
-FIELD_INTO_SINGLE = False        # a value for every pixel into a socket that holds one: an error (Blender); today it is read at the picture's middle
-MISSING_FILES = False            # a source node whose file is gone: an error; today the "not found" picture is drawn
-# And one row of the table is not worked out yet: a sound as a number is "its level now", but which level is still to be said, and
-# nothing measures such a link. Until it does the link is wrong - said so, not a silent 0.
-SOUND_AS_NUMBER = False
+# Settled with the user (2026-12-10): a value for every pixel into a socket that holds one value is read at the picture's middle, as
+# before (the editor dashes the link) - not an error; a source node whose file is gone draws the "not found" picture, as before - not
+# an error; a sound into a number is what a 電平 → 數值 node with its default settings reads (soundmeter.DEFAULTS).
 
 
 class Problem:
@@ -200,24 +194,16 @@ def mismatch(src, dst, single=True):
         a = K.FLOAT
     if b == K.SOUND and a != K.SOUND:
         return tr("聲音線只能從「聲音來源」接到分析節點的「聲音」（可以經過繞線點）")
-    if a == K.SOUND and b not in (K.SOUND, K.IMAGE) and K.can_convert(a, b) and not SOUND_AS_NUMBER:
-        return tr("聲音還不能直接當成數字或文字：先接到「電平 → 數值」節點")
     if a in K.OWN_KINDS or b in K.OWN_KINDS:
         if a == b:
             return None
         if b == K.IMAGE:                                           # (into a picture socket: what a filter draws as a picture)
             return None if a in PICTURE_LIKE else words()
         if a == K.IMAGE:                                           # (a picture into a value: read where a filter reads pictures)
-            if b not in PICTURE_LIKE:
-                return words()
-            if FIELD_INTO_SINGLE and dst.shape == NT.SINGLE:
-                return tr("每個像素都不一樣的值不能接到只收一個值的插槽")
-            return None
+            return None if b in PICTURE_LIKE else words()
         return words()
     if not K.can_convert(a, b):
         return words()
-    if FIELD_INTO_SINGLE and not single and dst.shape == NT.SINGLE and dst.name.startswith(G.PARAM):
-        return tr("每個像素都不一樣的值不能接到只收一個值的插槽")
     return None
 
 
@@ -267,12 +253,10 @@ def _cycle_links(graph):
     return [l for l in graph["links"] if l["from"] in comp and comp.get(l["to"]) == comp[l["from"]]] if comp else []
 
 
-def problems(graph, sources=None, files=None):
-    """Every Problem of graph (as stored: with its groups). sources: the effect's e["sources"] (a source node's file is looked for when
-    files is true; None: as MISSING_FILES says)."""
+def problems(graph, sources=None):
+    """Every Problem of graph (as stored: with its groups). sources: the effect's e["sources"]."""
     nodes = graph.get("nodes") or {}
     out = []
-    files = MISSING_FILES if files is None else files
     outs = [i for i, n in nodes.items() if n["type"] == G.OUTPUT]
     if len(outs) != 1:
         return [Problem(tr("節點圖要有一個輸出節點"))]
@@ -303,11 +287,6 @@ def problems(graph, sources=None, files=None):
             d = fx.for_node(n)
             if d.error:
                 out.append(Problem(tr("{name}：{error}").format(name=d.name, error=d.error), node=nid))
-        if files and n["type"] == G.SOURCE and n.get("kind") in ("image", "video"):
-            src = (sources or {}).get(nid) or {}
-            f = src.get(n["kind"]) or src.get("path")
-            if isinstance(f, str) and f and not os.path.exists(f):
-                out.append(Problem(tr("找不到檔案：{path}").format(path=f), node=nid))
     if not loop and not any(l["to"] == outs[0] for l in graph["links"]):
         out.append(Problem(tr("輸出節點沒有接任何東西"), node=outs[0]))
     return out

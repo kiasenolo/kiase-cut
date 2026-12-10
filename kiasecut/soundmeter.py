@@ -536,6 +536,52 @@ def node_spec(graph, sources, nid, params=None):
         return None
 
 
+def plain_spec(value):
+    """What a sound linked straight into a number measures: value ("<level>/<channel>", nodegraph.sound_value) as a 電平 → 數值 node
+    with its default settings does. None when it names no sound."""
+    level, _, channel = str(value or "").partition("/")
+    if not level or not channel:
+        return None
+    try:
+        return clean({**DEFAULTS, "level": level, "channel": channel})
+    except ValueError:
+        return None
+
+
+def plain_sounds(flat, sources, params):
+    """The sounds of a flat graph that go straight into something other than a 聲音 socket - a number, a tick, words: [value]."""
+    from . import nodegraph
+    nodes = flat["nodes"]
+    feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in flat["links"]}
+    out = []
+    for l in flat["links"]:
+        to = nodes.get(l["to"])
+        if to is None or to["type"] == nodegraph.REROUTE or to["type"] == nodegraph.SOUND_SOURCE or (nodegraph.hears(to) and l["socket"] == nodegraph.SOUND_SOCKET):
+            continue
+        at, seen = (l["from"], l.get("out") or ""), set()
+        while at is not None and at[0] in nodes and at not in seen:
+            seen.add(at)
+            src = nodes[at[0]]
+            if src["type"] == nodegraph.SOUND_SOURCE:
+                out.append(nodegraph.sound_value(*nodegraph.sound_choice(flat, sources, params, at[0])))
+                break
+            if nodegraph.gives_params(src, at[1]):
+                x = next((x for x in nodegraph.exposed(flat) if x["name"] == at[1]), None)
+                if x is not None and x.get("type") == "sound":
+                    out.append(str(curves.value((params or {}).get(nodegraph.expose_key(at[1]), x.get("default", "")), 0) or ""))
+                break
+            if src["type"] != nodegraph.REROUTE:
+                break
+            at = feed.get((at[0], "src"))
+    return [v for v in out if v]
+
+
+def sound_now(e, value, t_us):
+    """How loud sound `value` is at time t_us of its level, for node effect e (a sound linked straight into a number)."""
+    spec = plain_spec(value)
+    return heard((e.get("id"), "\0sound:" + str(value)), spec, t_us)
+
+
 def node_key(spec):
     """What a node's curve is published under."""
     return "node:" + json.dumps(spec, sort_keys=True)
@@ -549,9 +595,21 @@ def listeners(root):
     for c in project.all_clips(root or {}):
         for e in c.get("effects") or ():
             g = e.get("graph") if e.get("filter") == fx.GRAPH and not e.get("disabled") else None
-            if not g or not any(nodegraph.hears(n) for n in g.get("nodes", {}).values()):
+            if not g:
+                continue
+            listens = any(nodegraph.hears(n) for n in g.get("nodes", {}).values())
+            sounds = listens or any(n.get("type") == nodegraph.SOUND_SOURCE for n in g.get("nodes", {}).values()) \
+                or any(x.get("type") == "sound" for x in nodegraph.exposed(g))
+            if not sounds:
                 continue
             flat = nodegraph.flatten(g)
+            for value in plain_sounds(flat, e.get("sources"), e.get("params")):      # (a sound straight into a number: measured as a 電平 node's defaults)
+                spec = plain_spec(value)
+                if spec is not None:
+                    out.setdefault(node_key(spec), (spec, []))[1].append(
+                        tr("片段「{v}」節點效果的「{v2}」").format(v=c.get('name') or c.get('type'), v2=tr("聲音來源")))
+            if not listens:
+                continue
             used = {l["from"] for l in flat["links"]}
             for nid, node in flat["nodes"].items():
                 if not nodegraph.hears(node):

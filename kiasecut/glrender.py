@@ -528,6 +528,7 @@ class GLRenderer(render.Renderer):
         canvas in the middle (what lies outside the canvas, for the preview). region: only that part of the canvas
         (left, top, right, bottom as fractions of it), at the same scale (render.frame_geometry)."""
         gl = self.gl
+        self.root = view
         full_w, full_h, tx, ty, _rect = render.frame_geometry(width, height, margin, region)
         img = QImage(full_w, full_h, QImage.Format_RGBA8888_Premultiplied if alpha else QImage.Format_RGBA8888)
         with gl.ctx:                    # (another renderer's filters may have made theirs current)
@@ -1503,6 +1504,7 @@ class GLRenderer(render.Renderer):
         it are kept between frames while it is the same."""
         if self.graph_broken(e):
             return None
+        self.level_start = start
         gl = self.gl
         sources = e.get("sources") or {}
 
@@ -1550,7 +1552,8 @@ class GLRenderer(render.Renderer):
                                             t=t, duration=duration, fps=fps, unit=ppu, picture=picture, errors=errors,
                                             viewer=self.editing, tap=self.thumb_tap(e), stamp=stamp, cache=self.graph_cache, scope=e["id"],
                                             input_stamp=look, overscan=e.get("overscan", "auto"),
-                                            heard=self.hearing(e, t, disp, fps, start))
+                                            heard=self.hearing(e, t, disp, fps, start),
+                                            sound=lambda value: self.sound_now(e, value, t), sources=e.get("sources"))
         except nodegraph.GraphError as exc:
             self.errors.append(tr("節點效果：{exc}").format(exc=exc))
             return None

@@ -840,9 +840,9 @@ SECTIONS = {
                 ["guide:design", "guide:pen", "guide:masks", "guide:retouch", "guide:components", "guide:text_layout", "guide:curves",
                  "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:scene3d", "guide:beats", "guide:sound",
                  "guide:library", "guide:import", "guide:export_more"]),
-    "sec:adv": ("進階", "自己組效果、讓數值自己動：自訂設定、文字動畫器、LFO、全局參數、表達式、節點、字串和數學、迴圈區域、路徑效果、聲音接線、3D 物件和燈光、自己寫效果。",
+    "sec:adv": ("進階", "自己組效果、讓數值自己動：自訂設定、文字動畫器、LFO、全局參數、表達式、節點、字串和數學、雜訊、迴圈區域、路徑效果、聲音接線、3D 物件和燈光、自己寫效果。",
                 ["guide:settings", "guide:text_anim", "guide:driven", "guide:expr", "guide:nodes", "guide:first", "guide:editor", "types",
-                 "rules", "guide:nodes_data", "guide:loop_zone", "guide:pathfx", "guide:sound_routing", "guide:sound_nodes",
+                 "rules", "guide:nodes_data", "guide:noise", "guide:loop_zone", "guide:pathfx", "guide:sound_routing", "guide:sound_nodes",
                  "guide:objects3d", "format", "guide:blender"]),
     "sec:ref": ("查詢", "照主題分的完整參考：知道要找什麼時從這裡找。",
                 ["guide:want", "guide:faq", "sec:edit", "sec:fx", "sec:nodes"]),
@@ -856,7 +856,7 @@ SECTIONS = {
                ["guide:effects", "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:text_anim", "guide:keyframes",
                 "guide:curves", "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("節點", "用節點把效果一塊塊接出來。從「節點是什麼」開始，照順序看；後面是查詢用的資料類型、連線規則和每個節點的說明。",
-                  ["guide:nodes", "guide:first", "guide:editor", "guide:nodes_data", "guide:loop_zone", "guide:sound_nodes", "guide:pathfx",
+                  ["guide:nodes", "guide:first", "guide:editor", "guide:nodes_data", "guide:noise", "guide:loop_zone", "guide:sound_nodes", "guide:pathfx",
                    "types", "rules", "guide:blender", "nodes"]),
 }
 LEVEL_OF = {pid: sec for sec in LEVELS for pid in SECTIONS[sec][2]}
@@ -903,6 +903,7 @@ BEFORE = {
     "guide:text_anim": ["guide:text_layout"],
     "guide:nodes_data": ["guide:first"],
     "guide:loop_zone": ["guide:nodes_data"],
+    "guide:noise": ["guide:first"],
     "guide:objects3d": ["guide:scene3d"],
     "guide:design": ["guide:preview"],
     "guide:pen": ["guide:preview"],

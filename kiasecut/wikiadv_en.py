@@ -68,6 +68,49 @@ GUIDES_ADV = {
 </ol>
 <p>Use picture or video nodes instead of the strings and link Item of List to the Output: now the picture changes every second.</p>"""),
 
+    "guide:noise": ("Noise at a glance", """<h1>Noise at a glance</h1>
+<p>Noise is the raw material of many effects: clouds, smoke, fire, water, stone, tiles, grain, shake, transitions. The node editor's Texture menu has many kinds; this page puts them side by side, so pick the one most like what you want and open it for its settings and demos.</p>
+<p>They are all used the same way: with Vector unlinked they cover the whole picture; their grey output goes into a Color Ramp to colour it, into Set Alpha as a mask, or into a Mix's Factor to decide where to mix; multiplied by a small number and added to the coordinates (Vector Math → Map UV) it warps another picture. To make noise move, link the Scene Time into Evolution, Time, W or the offset.</p>
+<h3>Patterns</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_truchet/0" width="150"></td><td>[[node:nodes/tex_truchet|Truchet maze]]: pipes, mazes, tiles both regular and intricate</td></tr>
+</table>
+<h3>Smooth noise: clouds, smoke, terrain</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_noise/0" width="150"></td><td>[[node:nodes/tex_noise|Noise Texture]]: Blender's Perlin noise: for node trees brought over from Blender</td></tr>
+<tr><td><img src="demo:nodes_tex_fractal_noise/0" width="150"></td><td>[[node:nodes/tex_fractal_noise|Fractal noise]]: Value, Simplex or Perlin; turbulence like fire, ridged like lightning</td></tr>
+<tr><td><img src="demo:nodes_tex_ae_fractal/0" width="150"></td><td>[[node:nodes/tex_ae_fractal|AE-style fractal noise]]: After Effects' settings; the evolution can loop without a seam</td></tr>
+<tr><td><img src="demo:nodes_tex_domain_warp/0" width="150"></td><td>[[node:nodes/tex_domain_warp|Domain warp noise]]: curling marble, smoke, ink</td></tr>
+<tr><td><img src="demo:nodes_tex_loop_noise/0" width="150"></td><td>[[node:nodes/tex_loop_noise|Looping simplex noise]]: animations that repeat with no seam, or pictures that tile</td></tr>
+<tr><td><img src="demo:nodes_tex_wavelet/0" width="150"></td><td>[[node:nodes/tex_wavelet|Wavelet noise]]: texture that stays clear with many layers and does not shimmer small</td></tr>
+<tr><td><img src="demo:nodes_tex_colored_noise/0" width="150"></td><td>[[node:nodes/tex_colored_noise|Pink / brown noise]]: randomness chosen by its spectrum; in 1D with time, a natural wobble</td></tr>
+<tr><td><img src="demo:nodes_tex_gabor/0" width="150"></td><td>[[node:nodes/tex_gabor|Gabor Texture]]: streaks with a direction: hair, brushed metal</td></tr>
+<tr><td><img src="demo:nodes_tex_curl/0" width="150"></td><td>[[node:nodes/tex_curl|Curl flow]]: streamlines and a flow field that swirl like a fluid</td></tr>
+</table>
+<h3>Cells</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_cells/0" width="150"></td><td>[[node:nodes/tex_cells|Cell noise]]: mosaic, pixel glitches, tiles</td></tr>
+<tr><td><img src="demo:nodes_tex_hex/0" width="150"></td><td>[[node:nodes/tex_hex|Hex / triangle cells]]: honeycomb, hex tiles, low poly</td></tr>
+<tr><td><img src="demo:nodes_tex_voronoi/0" width="150"></td><td>[[node:nodes/tex_voronoi|Voronoi Texture]]: Blender's cells: stone, bubbles</td></tr>
+<tr><td><img src="demo:nodes_tex_voronoi_edge/0" width="150"></td><td>[[node:nodes/tex_voronoi_edge|Voronoi cracks]]: the cells' edges: cracks, tortoise shell</td></tr>
+<tr><td><img src="demo:nodes_tex_worley/0" width="150"></td><td>[[node:nodes/tex_worley|Worley combos]]: F1, F2−F1, Crackle… another look from one menu</td></tr>
+<tr><td><img src="demo:nodes_tex_points/0" width="150"></td><td>[[node:nodes/tex_points|Point scatter]]: stars, dust, snow</td></tr>
+</table>
+<h3>A value at every pixel: grain and dithering</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_white_noise/0" width="150"></td><td>[[node:nodes/tex_white_noise|White Noise Texture]]: completely random grain, like TV static</td></tr>
+<tr><td><img src="demo:nodes_tex_blue_noise/0" width="150"></td><td>[[node:nodes/tex_blue_noise|Blue noise texture]]: the cleanest dithering, grain, dissolve transitions</td></tr>
+<tr><td><img src="demo:nodes_tex_bayer/0" width="150"></td><td>[[node:nodes/tex_bayer|Bayer dither]]: the regular grid of old computers and the Game Boy</td></tr>
+<tr><td><img src="demo:nodes_tex_ign/0" width="150"></td><td>[[node:nodes/tex_ign|Interleaved gradient noise]]: dithering from a one-line formula, very fast</td></tr>
+</table>
+<h3>Which one</h3>
+<ul>
+<li>Moving and looping without a seam: [[node:nodes/tex_loop_noise|Looping simplex noise]] (Loop in time), or [[node:nodes/tex_ae_fractal|AE-style fractal noise]] with Cycle evolution on.</li>
+<li>Dithering, getting rid of banding: [[node:nodes/tex_blue_noise|Blue noise texture]]; a retro grid look: [[node:nodes/tex_bayer|Bayer dither]].</li>
+<li>A naturally wobbling number (handheld camera, candle flicker): [[node:nodes/tex_colored_noise|Pink / brown noise]] in 1D with time linked to W.</li>
+<li>Node trees brought over from Blender: the ones named as in Blender (Noise Texture, Voronoi Texture, White Noise Texture, Gabor Texture) give Blender's results.</li>
+</ul>"""),
+
     "guide:loop_zone": ("Loop zones", """<h1>Loop zones</h1>
 <p>A <b>loop zone</b> runs the nodes inside it several times: a shape copied ten times, each turned a little more; blur stacked layer on layer; a number added to round after round. It is much like Blender's Repeat Zone.</p>
 <h3>Placing a loop zone</h3>

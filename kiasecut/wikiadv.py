@@ -70,6 +70,49 @@ GUIDES_ADV = {
 </ol>
 <p>把字串換成圖片或影片的節點，取第幾項的輸出接到「輸出」，就變成每秒換一張圖。</p>"""),
 
+    "guide:noise": ("雜訊總覽", """<h1>雜訊總覽</h1>
+<p>雜訊是很多效果的原料：雲、煙、火、水面、石頭、磁磚、顆粒、晃動、轉場。節點編輯器的「紋理」選單裡有很多種，這一頁把它們並排比較，挑一個最像你要的，再點進去看它的設定和示範。</p>
+<p>它們的用法都一樣：沒接「向量」就鋪滿整個畫面；輸出的灰階接到「Color Ramp」上色、接到「設定透明度」當遮罩、接到「混合」的係數決定哪裡要混合；乘一個小數字加到座標上（向量數學 → UV 貼圖）就能把別的圖扭曲。要讓雜訊動起來，把「場景時間」接到演化、時間、W 或偏移。</p>
+<h3>圖樣</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_truchet/0" width="150"></td><td>[[node:nodes/tex_truchet|Truchet 迷宮]]：管線、迷宮、規則又複雜的拼貼</td></tr>
+</table>
+<h3>連續的雜訊：雲、煙、地形</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_noise/0" width="150"></td><td>[[node:nodes/tex_noise|雜訊紋理]]：和 Blender 一樣的 Perlin 雜訊，從 Blender 搬過來的節點圖用它</td></tr>
+<tr><td><img src="demo:nodes_tex_fractal_noise/0" width="150"></td><td>[[node:nodes/tex_fractal_noise|分形雜訊]]：可以選 Value／Simplex／Perlin，湍流像火、山脊像閃電</td></tr>
+<tr><td><img src="demo:nodes_tex_ae_fractal/0" width="150"></td><td>[[node:nodes/tex_ae_fractal|AE 式分形雜訊]]：照 After Effects 的設定做，演化可以無縫循環</td></tr>
+<tr><td><img src="demo:nodes_tex_domain_warp/0" width="150"></td><td>[[node:nodes/tex_domain_warp|域扭曲雜訊]]：捲曲的大理石、煙、墨水</td></tr>
+<tr><td><img src="demo:nodes_tex_loop_noise/0" width="150"></td><td>[[node:nodes/tex_loop_noise|循環 Simplex 雜訊]]：一直重播看不出接縫的動畫，或可以拼貼的圖</td></tr>
+<tr><td><img src="demo:nodes_tex_wavelet/0" width="150"></td><td>[[node:nodes/tex_wavelet|小波雜訊]]：疊很多層也清楚、縮小不閃的質感</td></tr>
+<tr><td><img src="demo:nodes_tex_colored_noise/0" width="150"></td><td>[[node:nodes/tex_colored_noise|粉紅／布朗雜訊]]：照頻譜選的隨機；1D 接時間是自然的晃動</td></tr>
+<tr><td><img src="demo:nodes_tex_gabor/0" width="150"></td><td>[[node:nodes/tex_gabor|Gabor 紋理]]：有方向的條紋：髮絲、拉絲金屬</td></tr>
+<tr><td><img src="demo:nodes_tex_curl/0" width="150"></td><td>[[node:nodes/tex_curl|Curl 流線]]：像流體一樣打轉的流線和流場</td></tr>
+</table>
+<h3>格子和細胞</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_cells/0" width="150"></td><td>[[node:nodes/tex_cells|方塊雜訊]]：馬賽克、像素故障、磁磚</td></tr>
+<tr><td><img src="demo:nodes_tex_hex/0" width="150"></td><td>[[node:nodes/tex_hex|六角／三角格雜訊]]：蜂巢、六角磚、低多邊形</td></tr>
+<tr><td><img src="demo:nodes_tex_voronoi/0" width="150"></td><td>[[node:nodes/tex_voronoi|Voronoi 紋理]]：和 Blender 一樣的細胞：石紋、泡泡</td></tr>
+<tr><td><img src="demo:nodes_tex_voronoi_edge/0" width="150"></td><td>[[node:nodes/tex_voronoi_edge|Voronoi 裂紋]]：細胞的邊：裂紋、龜甲</td></tr>
+<tr><td><img src="demo:nodes_tex_worley/0" width="150"></td><td>[[node:nodes/tex_worley|Worley 組合]]：F1、F2−F1、碎裂…一個選單換樣子</td></tr>
+<tr><td><img src="demo:nodes_tex_points/0" width="150"></td><td>[[node:nodes/tex_points|撒點紋理]]：星星、灰塵、雪</td></tr>
+</table>
+<h3>每個像素一個值：顆粒和抖動</h3>
+<table cellspacing="0" cellpadding="4">
+<tr><td><img src="demo:nodes_tex_white_noise/0" width="150"></td><td>[[node:nodes/tex_white_noise|白噪訊紋理]]：完全隨機的顆粒，像電視雪花</td></tr>
+<tr><td><img src="demo:nodes_tex_blue_noise/0" width="150"></td><td>[[node:nodes/tex_blue_noise|藍噪聲紋理]]：最乾淨的抖動、顆粒、溶解轉場</td></tr>
+<tr><td><img src="demo:nodes_tex_bayer/0" width="150"></td><td>[[node:nodes/tex_bayer|Bayer 有序抖動]]：老電腦、Game Boy 那種規則的網格</td></tr>
+<tr><td><img src="demo:nodes_tex_ign/0" width="150"></td><td>[[node:nodes/tex_ign|交錯梯度噪聲]]：一行公式的抖動，非常快</td></tr>
+</table>
+<h3>怎麼挑</h3>
+<ul>
+<li>要會動又要無縫循環：[[node:nodes/tex_loop_noise|循環 Simplex 雜訊]]（時間循環），或 [[node:nodes/tex_ae_fractal|AE 式分形雜訊]] 打開循環演化。</li>
+<li>要抖動、去掉漸層斷層：[[node:nodes/tex_blue_noise|藍噪聲紋理]]；要復古的網格感：[[node:nodes/tex_bayer|Bayer 有序抖動]]。</li>
+<li>要一個自然晃動的數字（手持攝影、燭光閃爍）：[[node:nodes/tex_colored_noise|粉紅／布朗雜訊]] 選 1D，W 接時間。</li>
+<li>從 Blender 搬過來的節點圖：用名字和 Blender 一樣的那幾個（雜訊紋理、Voronoi 紋理、白噪訊紋理、Gabor 紋理），結果和 Blender 一樣。</li>
+</ul>"""),
+
     "guide:loop_zone": ("迴圈區域", """<h1>迴圈區域</h1>
 <p><b>迴圈區域</b>讓中間的節點做好幾輪：同一個形狀複製十次、每次轉一點；模糊疊很多層；一個數字一輪一輪加上去。它和 Blender 的 Repeat Zone 很像。</p>
 <h3>放一個迴圈區域</h3>

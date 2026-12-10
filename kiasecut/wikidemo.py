@@ -163,6 +163,11 @@ def _t(caption, **over):
     return (caption, over, None)
 
 
+def _o(caption, output, **over):
+    """A tile of output `output`."""
+    return (caption, over, output)
+
+
 NO_DEMO = ("boolean", "integer", "integer_vector", "menu", "curve", "value", "vector", "image_info", "time")      # (a number or a vector is no picture to look at)
 DEMOS = {
     "blur": {"tiles": [_t("大小 4", radius=4, radius_y=4), _t("大小 12", radius=12, radius_y=12), _t("大小 32", radius=32, radius_y=32)]},
@@ -197,6 +202,39 @@ DEMOS = {
     "nodes/exposure": {"tiles": [_t("-1 檔", exposure=-1), _t("+1 檔", exposure=1), _t("+2 檔", exposure=2)]},
     "nodes/gamma": {"tiles": [_t("0.5", gamma=0.5), _t("1.5", gamma=1.5), _t("2.5", gamma=2.5)]},
     "nodes/hue_sat_value": {"tiles": [_t("色相 0.25", hue=0.25), _t("色相 0.75", hue=0.75), _t("飽和度 2", sat=2.0)]},
+    # -- noise textures: a few settings each, side by side (the 雜訊總覽 page shows the first tile of each)
+    "nodes/tex_noise": {"tiles": [_o("fBM", "fac", ntype="fBM"), _o("細節 8", "fac", ntype="fBM", detail=8), _o("脊狀多重分形", "fac", ntype="脊狀多重分形", detail=6, gain=2.5),
+                                  _o("扭曲 2", "fac", ntype="fBM", distortion=2), _o("顏色", "color")]},
+    "nodes/tex_fractal_noise": {"tiles": [_o("Simplex fBM", "fac"), _o("Value", "fac", basis="Value"), _o("湍流", "fac", ntype="湍流"),
+                                          _o("山脊", "fac", ntype="山脊"), _o("顏色", "color")]},
+    "nodes/tex_white_noise": {"tiles": [_o("數值", "value"), _o("顏色", "color")]},
+    "nodes/tex_voronoi": {"tiles": [_o("F1", "distance"), _o("F2", "distance", feature="F2"), _o("到邊緣距離", "distance", feature="到邊緣距離"),
+                                    _o("曼哈頓", "distance", metric="曼哈頓"), _o("顏色", "color")]},
+    "nodes/tex_voronoi_edge": {"tiles": [_o("數值", "value"), _o("隨機度 0", "value", randomness=0.0), _o("顏色", "color")]},
+    "nodes/tex_gabor": {"tiles": [_o("數值", "value"), _o("異向性 0.3", "value", anisotropy=0.3), _o("頻率 6", "value", frequency=6.0), _o("強度", "intensity")]},
+    "nodes/tex_curl": {"tiles": [_o("流線", "flow"), _o("流線，層數 3", "flow", detail=3), _o("速度", "velocity")]},
+    "nodes/tex_points": {"tiles": [_o("藍雜訊", "value", distribution="藍雜訊"), _o("白雜訊", "value", distribution="白雜訊"),
+                                   _o("大小隨機", "value", distribution="藍雜訊", radius=0.3, size_random=1.0, softness=0.5), _o("顏色", "color")]},
+    "nodes/tex_domain_warp": {"tiles": [_o("扭曲 2 次", "fac"), _o("扭曲 1 次", "fac", passes=1), _o("扭曲強度 2", "fac", warp=2.0), _o("顏色", "color"),
+                                        _o("不扭曲", "fac", passes=0)]},
+    "nodes/tex_ae_fractal": {"tiles": [_t("柔和線性"), _t("區塊", noise_type="區塊"), _t("曲線", noise_type="曲線"), _t("湍流平滑", fractal_type="湍流平滑"),
+                                       _t("湍流銳利", fractal_type="湍流銳利"), _t("子旋轉 30°、子縮放 70%", sub_rotation=30, sub_scale=70),
+                                       _t("對比度 200、折回", contrast=200, overflow="折回")]},
+    "nodes/tex_loop_noise": {"tiles": [_o("時間 0", "fac"), _o("時間 0.5", "fac", t=0.5), _o("時間 2（＝時間 0）", "fac", t=2.0),
+                                       _o("畫面無縫", "fac", mode="畫面無縫"), _o("顏色", "color")]},
+    "nodes/tex_wavelet": {"tiles": [_o("小波", "fac"), _o("小波，層數 0", "fac", detail=0), _o("稀疏卷積", "fac", method="稀疏卷積"), _o("顏色", "color")]},
+    "nodes/tex_cells": {"tiles": [_o("顏色", "color"), _o("係數", "fac"), _o("寬 4、高 1，錯位 0.5", "color", size=[4.0, 1.0], stagger=0.5),
+                                  _o("間隙 0.1 的遮罩", "mask", gap=0.1), _o("格內座標", "cell_uv")]},
+    "nodes/tex_hex": {"tiles": [_o("六角形", "color"), _o("三角形", "color", shape="三角形"), _o("邊緣距離", "edge"), _o("格內座標", "cell_uv")]},
+    "nodes/tex_worley": {"tiles": [_t("F2−F1"), _t("F1", combine="F1"), _t("F3", combine="F3"), _t("F1×F2", combine="F1×F2"), _t("碎裂", combine="碎裂"),
+                                   _t("F1，層數 3", combine="F1", detail=3), _t("曼哈頓", metric="曼哈頓"), _o("顏色", "color")]},
+    "nodes/tex_truchet": {"tiles": [_o("弧線", "fac"), _o("斜線", "fac", style="斜線"), _o("三角", "fac", style="三角"), _o("距離", "dist")]},
+    # (像素大小 is in canvas pixels: the demos are drawn as a 1080p picture made small, so these are large enough to see)
+    "nodes/tex_blue_noise": {"tiles": [_o("像素大小 24", "fac", pixel=24), _o("顏色", "color", pixel=24)]},
+    "nodes/tex_bayer": {"tiles": [_t("8×8，像素大小 20", pixel=20), _t("4×4，像素大小 30", size="4×4", pixel=30), _t("16×16，像素大小 10", size="16×16", pixel=10)]},
+    "nodes/tex_ign": {"tiles": [_t("像素大小 24", pixel=24), _t("動畫 1", pixel=24, frame_no=1)]},
+    "nodes/tex_colored_noise": {"tiles": [_o("白", "fac", kind="白"), _o("粉紅", "fac"), _o("布朗", "fac", kind="布朗"), _o("自訂 β 3", "fac", kind="自訂", beta=3.0),
+                                          _o("顏色（布朗）", "color", kind="布朗")]},
 }
 
 

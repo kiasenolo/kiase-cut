@@ -223,6 +223,44 @@ class RunTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertTrue((out == red).all())
 
+    def test_an_effect_parameter_into_a_picture_input_is_drawn_as_a_constant(self):
+        g = ng.new_graph()
+        g["exposed"] = [{"name": "c", "label": "C", "type": "color", "default": [0.0, 1.0, 0.0, 1.0], "lo": 0, "hi": 1, "items": []},
+                        {"name": "k", "label": "K", "type": "float", "default": 0.5, "lo": 0, "hi": 1, "items": []}]
+        pin = ng.add_node(g, {"type": ng.PARAMS})
+        ng.connect(g, pin, "output", "src", "c")                         # (a colour of the effect, straight to the result)
+        self.assertEqual(ng.validate.errors(g), [])
+        params = {"expose.c": [0.0, 1.0, 0.0, 1.0], "expose.k": 0.5}
+        out, errors, _ = self.run_graph(g, self.solid([255, 0, 0, 255]), params=params)
+        self.assertEqual(errors, [])
+        self.assertTrue((out == self.solid([0, 255, 0, 255])).all(), out[0, 0])
+        params["expose.c"] = [0.0, 0.0, 1.0, 1.0]
+        out, _, _ = self.run_graph(g, self.solid([255, 0, 0, 255]), params=params)
+        self.assertTrue((out == self.solid([0, 0, 255, 255])).all(), out[0, 0])
+        bend, inv = ng.add_node(g, {"type": ng.REROUTE}), ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:invert"})
+        ng.connect(g, pin, bend, "src", "k")                             # (a number, through a bend, into a filter's picture)
+        ng.connect(g, bend, inv, "src")
+        ng.connect(g, inv, "output", "src")
+        params.update({k: v for k, v in ng.default_params(g).items() if k not in params})
+        out, errors, _ = self.run_graph(g, self.solid([255, 0, 0, 255]), params=params)
+        self.assertEqual(errors, [])
+        self.assertTrue(abs(int(out[0, 0, 0]) - 128) <= 1 and out[0, 0, 0] == out[0, 0, 1] == out[0, 0, 2], out[0, 0])
+        self.assertEqual(sorted(k for k in params if "const" in k), [])    # (what it put in the params to draw it is taken out again)
+
+    def test_a_string_is_read_as_the_number_it_says_by_a_filter(self):
+        g = ng.new_graph()
+        s = ng.add_node(g, {"type": ng.STRING, "value": "0.25"})
+        m = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
+        ng.connect(g, s, m, "src")                                       # (數學's A: 0.25, + B's 0.5)
+        ng.connect(g, m, "output", "src")
+        self.assertEqual(ng.validate.errors(g), [])
+        out, errors, _ = self.run_graph(g, self.solid([255, 0, 0, 255]), params=ng.default_params(g))
+        self.assertEqual(errors, [])
+        self.assertTrue(abs(int(out[0, 0, 0]) - 191) <= 1, out[0, 0])
+        g["nodes"][s]["value"] = "一點五"                                # (words that say no number: 0)
+        out, _, _ = self.run_graph(g, self.solid([255, 0, 0, 255]), params=ng.default_params(g))
+        self.assertTrue(abs(int(out[0, 0, 0]) - 128) <= 1, out[0, 0])
+
     def test_mix_over_and_source(self):
         g = ng.new_graph()
         s = ng.add_node(g, {"type": ng.SOURCE, "kind": "image"}, base="s")

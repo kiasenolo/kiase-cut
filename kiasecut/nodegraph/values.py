@@ -228,6 +228,22 @@ class Values:
             link = self.feed(link[0], "src")
         return False
 
+    def never_a_picture(self, link):
+        """Whether link (node, output) carries what no picture can stand for - words, a font, a sound: a 字串 / 字體 / 聲音來源 node's,
+        straight or through 繞線. Its value goes to a filter as one value (a string read as a number...)."""
+        seen = set()
+        while link is not None and link not in seen:
+            seen.add(link)
+            node = self.node(link[0])
+            if node is None:
+                return False
+            if node.get("type") in G.WORDS or node.get("type") == G.SOUND_SOURCE:
+                return True
+            if node.get("type") != G.REROUTE:
+                return False
+            link = self.feed(link[0], "src")
+        return False
+
     def stored(self, nid, p):
         """What the picture graph gives a filter as parameter p of node nid when no picture is read for it: the effect parameter
         linked into it (as the parameter's kind), else the value of the group input that feeds it, else its own as stored (None:
@@ -239,7 +255,7 @@ class Values:
                 d = NT.of(self.node(nid)).definition(self.node(nid))
                 alias = next((a for a, pn in getattr(d, "input_param", {}).items() if pn == p.name), None) if d is not None else None
                 link = self.feed(nid, alias) if alias else None
-            if link is not None and self.from_parameter(link):
+            if link is not None and (self.from_parameter(link) or self.never_a_picture(link)):
                 v = self.converted(self.out(*link), link, sock.kind, sock.param, (nid, sock.name))
                 if v is not None:
                     return v
@@ -247,6 +263,24 @@ class Values:
         if name is not None:
             return self.params.get(G.expose_key(name))
         return self.params.get(G.param_key(nid, p.name))
+
+    def constant_for(self, link):
+        """(constant filter, {its parameter: value}) that draws the effect parameter link (node, output) hands on as a picture - a
+        colour, a number (a tick, a whole number, a menu's place) or a vector, as the 顏色 / 數值 / 向量 nodes do - for an effect
+        parameter linked into a picture input. None when the link hands on none, or one no picture stands for (words, a font, a sound)."""
+        if not self.from_parameter(link):
+            return None
+        got = self.out(*link)
+        if got is None:
+            return None
+        kind = got[0]
+        if kind == K.COLOR:
+            return G.CONSTANTS["color"], {"color": [float(x) for x in (list(got[1]) + [1.0])[:4]]}
+        if kind in (K.VEC2, K.VEC3):
+            return G.CONSTANTS["vector"], {"vector": self.converted(got, link, K.VEC3)}
+        if kind in (K.FLOAT, K.INT, K.BOOL, K.MENU):
+            return G.CONSTANTS["float"], {"value": float(self.converted(got, link, K.FLOAT))}
+        return None
 
     def socket_of(self, nid, name):
         """The input socket that stands for parameter `name` of node nid: "param:<name>" (None: the node has no such parameter)."""

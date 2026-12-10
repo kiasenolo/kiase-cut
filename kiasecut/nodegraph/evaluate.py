@@ -444,6 +444,39 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     # the values the CPU can work out (values.py): effect parameters, constants, number nodes - a picture is read only where one is linked
     vals = _values.Values(None, {"graph": raw, "params": params, "sources": None}, graph, t, (w, h), fps,
                           binds={k: v for k, v in bound.items() if v.startswith("@")})
+    made_of = {}                                              # (an effect parameter into a picture input: drawn as a constant node would be)
+    for i, l in enumerate(links):
+        to = nodes.get(l["to"])
+        if to is None or l["from"] not in nodes or l["socket"].startswith(PARAM) or to["type"] not in (FILTER, OUTPUT, VIEWER, SOURCE):
+            continue
+        typed = vals.sockets(l["to"]).get(l["socket"])
+        if typed is None or typed.param is not None or typed.kind not in ("image", "any", "color", "float", "vec3"):
+            continue
+        key = (l["from"], l.get("out") or "")
+        const = made_of.get(key)
+        if const is None:
+            got = vals.constant_for(key)
+            if got is None:
+                continue
+            const = made_of[key] = (f"\0const:{len(made_of)}", got)
+        made_of[i] = const[0]
+    if made_of:
+        nodes = dict(nodes)
+        links = list(links)
+        for key, const in made_of.items():
+            if isinstance(key, int):
+                links[key] = {"from": const, "to": links[key]["to"], "socket": links[key]["socket"]}
+            else:
+                cid, (ref, values) = const
+                nodes[cid] = {"type": FILTER, "ref": ref}
+                for name, v in values.items():
+                    k = param_key(cid, name)
+                    if _given is not None:
+                        _given.setdefault(k, params.get(k, _MISSING))
+                    params[k] = v
+        graph = {**graph, "nodes": nodes, "links": links}
+        vals = _values.Values(None, {"graph": raw, "params": params, "sources": None}, graph, t, (w, h), fps,
+                              binds={k: v for k, v in bound.items() if v.startswith("@")})
     feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in links if l["from"] in nodes and l["to"] in nodes
             and not gives_params(nodes[l["from"]], l.get("out")) and nodes[l["from"]]["type"] not in WORDS
             and nodes[l["from"]]["type"] != SOUND_SOURCE         # (the node and the output it gives; words and sounds are no picture,

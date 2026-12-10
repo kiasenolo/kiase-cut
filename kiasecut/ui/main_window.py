@@ -476,6 +476,7 @@ class MainWindow(QMainWindow):
         self.preview = Preview()
         self.preview.clipPicked.connect(lambda c: self.timeline.select(c))
         self.preview.groupPicked.connect(self.pick_in_group)
+        self.preview.selectToolRequested.connect(self.select_tool)
         self.preview.paramsCommitted.connect(self.on_preview_params)
         self.preview.paramsLive.connect(self.live_params)
         self.preview.view3dChanged.connect(self.redraw_3d_view)
@@ -2507,12 +2508,29 @@ class MainWindow(QMainWindow):
         proc.errorOccurred.connect(done)
         proc.start(sys.executable, ["-m", "kiasecut.wikibuild"])
 
-    def open_wiki(self):
-        """說明: the wiki window (one), or over the whole window on Android as the tools are."""
+    def offer_start_guide(self):
+        """The first start only: 要不要看入門？ (the wiki's first level). Asked once, whatever the answer (設定 keeps it)."""
+        s = self.settings()
+        if str(s.value("asked_start_guide", "")).lower() in ("true", "1"):
+            return
+        s.setValue("asked_start_guide", "true")
+        box = QMessageBox(QMessageBox.Question, tr("第一次使用 KiaseCut"),
+                          tr("要不要先看「入門」？從來沒剪過片也看得懂：剪片是什麼、畫面上有什麼，一步步做出第一支影片。\n\n之後隨時可以按 F1（說明 ▸ 離線維基）再打開。"),
+                          parent=self)
+        yes = box.addButton(tr("看入門"), QMessageBox.AcceptRole)
+        box.addButton(tr("不用"), QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is yes:
+            self.open_wiki("sec:start")
+
+    def open_wiki(self, page=None):
+        """說明: the wiki window (one), or over the whole window on Android as the tools are; page: the page it shows (a wiki page id)."""
         w = self.__dict__.get("_wiki")
         if w is None:
             from .wiki_window import WikiWindow
-            w = self._wiki = WikiWindow()
+            w = self._wiki = WikiWindow(self.settings, open_settings=lambda page, field: self.open_settings(self._wiki, page, field))
+        if page:
+            w.show_page(page)
         if sys.platform == "android" or os.environ.get("KIASECUT_TOOL_COVER"):
             from .tools import ToolCover
             cover = self.__dict__.get("_wiki_cover")
@@ -4350,6 +4368,17 @@ class MainWindow(QMainWindow):
             return vals
         W, H = level.get("width") or self.proj["width"], level.get("height") or self.proj["height"]
         return parenting.to_local(level["tracks"], cid, t, vals, W, H, self.level_names(level, cid))
+
+    def select_tool(self):
+        """選取 (the tool strip's button, V over the preview): the shape tool, the pen and mask editing end."""
+        self.preview.shape_end()
+        if self.pen_btn.isChecked():
+            self.pen_btn.setChecked(False)
+            self.toggle_pen()
+        if self.mask_panel.mask_edit:
+            self.mask_panel.set_mask_edit(False)
+        if getattr(self, "tool_strip", None) is not None:
+            self.tool_strip.sync()
 
     def toggle_pen(self):
         """The 鋼筆 button: start drawing a path, or end the tool (an open path is kept as it is)."""
@@ -8106,8 +8135,9 @@ class MainWindow(QMainWindow):
     def snap_default(self):
         return str(self.settings().value("snap_default", True)).lower() not in ("false", "0")
 
-    def open_settings(self, over=None):
-        """The settings; over: the window to open them over (the project manager), else this one."""
+    def open_settings(self, over=None, page=None, field=""):
+        """The settings; over: the window to open them over (the project manager, the wiki), else this one; page / field: the page to
+        open at and the setting to point at (the wiki's [[set:page/field|..]] links)."""
         dlg = SettingsDialog(over if isinstance(over, QWidget) else self, self.ulib.root if self.ulib else self.library_root(), self.default_library_root(),
                              self.default_location(), self.autosave_min(), gpu.enabled, self.autosave_limit(),
                              self.autosave_dir or self.autosave_folder(),
@@ -8120,6 +8150,8 @@ class MainWindow(QMainWindow):
                              language=str(self.settings().value("language", i18n.SOURCE)), new_size=default_format()[:2],
                              new_fps=default_format()[2], export_dir=self.default_export_dir(), snap_on=self.snap_default(),
                              **self.ram_cache_settings())
+        if page:
+            QTimer.singleShot(0, dlg, lambda: dlg.show_setting(page, field))
         if dlg.exec() != QDialog.Accepted:
             return
         v = dlg.values()
@@ -10065,6 +10097,7 @@ def run(argv):
                 win.import_draft_file(a)
         else:                                        # no project: pick one first
             QTimer.singleShot(0, win.show_project_manager)
+        QTimer.singleShot(0, win.offer_start_guide)      # (the first start only: 要不要看入門？)
 
     splash.after(go)
     return app.exec()

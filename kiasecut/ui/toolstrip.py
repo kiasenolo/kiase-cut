@@ -139,12 +139,7 @@ class ToolStrip(QWidget):
         self.shape()
 
     def select(self):
-        self.win.preview.shape_end()
-        if self.win.pen_btn.isChecked():
-            self.win.pen_btn.setChecked(False)
-            self.win.toggle_pen()
-        if self.win.mask_panel.mask_edit:
-            self.win.mask_panel.set_mask_edit(False)
+        self.win.select_tool()
         self.sync()
 
     def pen(self):

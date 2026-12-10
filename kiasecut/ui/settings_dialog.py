@@ -7,9 +7,9 @@ import os
 import sys
 import threading
 
-from PySide6.QtCore import QSettings, Qt, QUrl, Signal
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
@@ -455,6 +455,40 @@ class SettingsDialog(QDialog):
         if screen:
             w, h = min(w, int(screen.width() * 0.95)), min(h, int(screen.height() * 0.9))
         self.resize(max(w, 420), max(h, 320))
+
+    def show_setting(self, key, field=""):
+        """Open at the page `key` and point at its widget `field` (an attribute of the dialog: the wiki's [[set:key/field|..]]
+        links): scrolled into view, focused, and a frame flashed round it."""
+        if key not in self.keys:
+            return
+        self.categories.setCurrentRow(self.keys.index(key))
+        if field.startswith("command:") and hasattr(self, "shortcut_editor"):     # (a key of the wiki: its command picked)
+            try:
+                self.shortcut_editor.select(field[len("command:"):])
+            except KeyError:
+                pass
+            return
+        widget = getattr(self, field, None) if field else None
+        if not isinstance(widget, QWidget):
+            return
+        area = self.stack.currentWidget()
+        if isinstance(area, QScrollArea):
+            area.ensureWidgetVisible(widget, 40, 60)
+        widget.setFocus(Qt.OtherFocusReason)
+        parent = widget.parentWidget()
+        if parent is None:
+            return
+        frame = QFrame(parent)
+        frame.setObjectName("settingPointer")
+        frame.setAttribute(Qt.WA_TransparentForMouseEvents)
+        frame.setStyleSheet("#settingPointer {border: 2px solid #e8a33d; border-radius: 4px; background: transparent;}")
+        frame.setGeometry(widget.geometry().adjusted(-4, -4, 4, 4))
+        frame.show()
+        frame.raise_()
+        for i, shown in enumerate((False, True, False, True)):        # (blinks twice, then stays a while)
+            QTimer.singleShot(250 * (i + 1), frame, lambda shown=shown: frame.setVisible(shown))
+        QTimer.singleShot(2600, frame, frame.deleteLater)
+        self.pointer = frame
 
     def done(self, result):
         if result != QDialog.Accepted:

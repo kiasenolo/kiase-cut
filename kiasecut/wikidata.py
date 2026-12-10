@@ -312,33 +312,46 @@ USAGE = {
 
 # -- 入門: the pages that teach the basics. [[page|text]] is a link ([[node:blur|模糊]] is the page of builtin:blur) --------------------
 GUIDES = {
-    "guide:overview": ("認識 KiaseCut", """<h1>認識 KiaseCut</h1>
-<p>KiaseCut 是一個剪片軟體：把影片、圖片、聲音、文字放到<b>時間線</b>上排好，在<b>預覽</b>裡調整位置，加上<b>效果</b>，最後<b>匯出</b>成影片。
-下面是各個部分的角色，先有個整體的印象，細節再看其他頁。</p>
-<h3>專案</h3>
-<ul>
-<li>啟動時沒有指定專案，會先看到<b>專案管理器</b>：每個專案是一張卡片，可以搜尋、分資料夾、複製、移動、刪除。選單「檔案」裡也能開（Ctrl+Shift+O）。</li>
-<li>每個專案在自己的專案資料夾裡，Ctrl+S 存檔。</li>
-<li>一個專案可以有<b>好幾條時間線</b>（時間線上方的分頁），它們共用同一批媒體和複合片段。</li>
-</ul>
-<h3>畫面上的面板</h3>
-<p>所有的面板都可以拖來拖去、浮動成獨立視窗（雙擊標題），關掉的可以從「視窗」選單再打開；排法叫<b>佈局</b>，選單列右邊的分頁可以切換，「＋」把目前的排法存成新佈局。</p>
+    "guide:overview": ("面板與佈局", """<h1>面板與佈局</h1>
+<p>KiaseCut 的視窗由好幾個<b>面板</b>組成。入門的 [[guide:start_screen|認識畫面]] 介紹了最重要的五個；這篇講全部的面板，還有怎麼照自己的習慣排。</p>
+<h3>頁面</h3>
+<p>視窗最下面中間有三個頁面：「剪輯」是平常剪片的地方；「聲音」是混音台和聲音效果（[[guide:sound|聲音頁與混音台]]）；「製圖」用來做一張圖（像 Photoshop），換成工具列和圖層。換頁面不會改到專案，只是換一套面板。</p>
+<h3>所有的面板</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>面板</th><th>做什麼</th></tr>
 <tr><td colspan="2">瀏覽東西的面板按<b>種類</b>分，每個面板上面有「本專案／我的 Library／內建」可以切換：本專案是這個專案裡的，我的 Library 是你自己的資料夾（每個專案都能用），內建是 KiaseCut 本身帶的。</td></tr>
 <tr><td>素材</td><td>影片、圖片、聲音。本專案：匯入的檔案（可以分資料夾）；我的 Library：你放在 Library 的影片、圖片、音效。拖到時間線，或雙擊加在播放頭的位置。</td></tr>
 <tr><td>基礎物件</td><td>內建：純色、漸層、形狀、文字樣式、Audio Visualizer、粒子；我的 Library：你存的文字樣式。</td></tr>
 <tr><td>VFX</td><td>效果。內建：效果清單；本專案：共用的節點效果（VFX Node）；我的 Library：自己的效果（.glsl）和效果預設。拖到片段上就加上去。</td></tr>
-<tr><td>複合片段</td><td>專案裡的複合片段和時間線，有才會出現。</td></tr>
+<tr><td>複合片段</td><td>專案裡的複合片段和時間線。</td></tr>
+<tr><td>聲音效果預設</td><td>做好的聲音效果（降噪等等），拖到有聲音的片段上。</td></tr>
 <tr><td>預覽</td><td>看結果。在這裡直接點選、拖動、縮放、旋轉片段。</td></tr>
 <tr><td>屬性</td><td>選取的片段的所有數值：位置、縮放、透明度、混合模式…，每個數值旁邊有 ◆ 可以打關鍵幀。</td></tr>
 <tr><td>效果</td><td>選取的片段身上的效果和它們的參數。</td></tr>
-<tr><td>遮罩、節拍、字幕</td><td>對應的片段才有：遮罩、節拍對齊、字幕的批量編輯。</td></tr>
-<tr><td>關鍵幀曲線</td><td>用曲線編輯器調關鍵幀之間的變化。</td></tr>
-<tr><td>全局參數架</td><td>自己定義的參數（數字、顏色、文字、字體…），可以綁定到片段的參數上，統一調整。見「[[guide:driven|節拍、LFO 與全局參數]]」。</td></tr>
+<tr><td>遮罩、節拍、字幕</td><td>選到用得上的片段時才能用：遮罩、節拍對齊、字幕一次改（[[guide:subtitles|字幕]]）。</td></tr>
+<tr><td>關鍵幀曲線</td><td>用曲線編輯器調關鍵幀之間怎麼變化（快進慢出、彈跳…）。</td></tr>
+<tr><td>關鍵幀</td><td>選取的片段的關鍵幀排成一張表，一次選、移動、縮放好幾個。</td></tr>
+<tr><td>全局參數架</td><td>自己定義的參數（數字、顏色、文字、字體…），可以綁定到片段的參數上，統一調整。見「[[guide:driven|LFO 與全局參數]]」。</td></tr>
 <tr><td>節點</td><td>節點編輯器：用節點組出自己的效果。見「[[sec:nodes|節點]]」。</td></tr>
+<tr><td>工具、圖層</td><td>製圖頁的工具列和圖層列表（編輯靜態片段時）。工具列在剪輯頁也可以從「視窗」選單打開。</td></tr>
 <tr><td>時間線</td><td>軌道和片段。</td></tr>
 </table>
+<h3>移動、浮動、放大面板</h3>
+<ul>
+<li><b>拖面板的標題列或分頁</b>：視窗上會亮起可以放的位置（面板中間的十字、面板和視窗的邊緣），放開就移過去；放在分頁上就變成同一組的分頁。</li>
+<li>放在沒有亮起的地方，面板會<b>浮動</b>成自己的小視窗，可以拖到另一個螢幕。標題列上的浮動按鈕（或雙擊標題）也能讓它浮動；再按一次（或再雙擊）就放回主視窗。</li>
+<li>拖面板之間的分隔線改大小。</li>
+<li><b>{{key:window.panel_maximize|Ctrl+Space}}</b>：滑鼠下的面板暫時佔滿整個視窗，再按一次還原。仔細看預覽或時間線時很好用。</li>
+<li>面板的 ✕ 把它關掉；「視窗」選單列出所有面板，打勾的是開著的，關掉的從這裡再打開。</li>
+</ul>
+<h3>佈局</h3>
+<p>面板的排法叫<b>佈局</b>，在「視窗 ▸ 佈局」選。每個佈局都記得你最後排的樣子，換到別的佈局再換回來，還是你排的樣子。</p>
+<ul>
+<li>視窗 ▸ 另存為新佈局…：把現在的排法存成一個有名字的佈局。</li>
+<li>視窗 ▸ 儲存目前佈局：覆寫你自己的佈局（內建的佈局會改成另存新的）。</li>
+<li>視窗 ▸ 重設目前佈局：排亂了，回到它原本的樣子。</li>
+<li>{{key:window.layout_next|Ctrl+PgDn}}／{{key:window.layout_prev|Ctrl+PgUp}}：換到下一個／上一個佈局。</li>
+</ul>
 <h3>幾個要分清楚的詞</h3>
 <ul>
 <li><b>片段</b>：時間線上的一塊，可以是影片、圖片、聲音、文字、內建素材或複合片段。</li>
@@ -348,14 +361,12 @@ GUIDES = {
 <li><b>效果</b>：作用在片段上的處理，例如模糊、調色。每個效果其實是一小段 GPU 程式（效果）；<b>節點效果</b>則是用節點接出來的。</li>
 <li><b>VFX Node</b>：多個片段共用的一個節點效果。本專案的 VFX Node 列表可以開資料夾（右鍵 ▸ 新資料夾，拖進去或右鍵 ▸ 移到資料夾）。</li>
 </ul>
-<h3>從哪裡開始</h3>
-<ul>
-<li>[[guide:controls|操作總覽]]：滑鼠中鍵、滾輪、Ctrl／Shift／Alt 和常用快速鍵——每個視圖通用的操作習慣，先看這頁最省事。</li>
-<li>[[sec:edit|剪輯]]：專案與素材、時間線、預覽、複合片段。</li>
-<li>[[sec:fx|效果]]：加效果、關鍵幀、效果清單、自己寫效果。</li>
-<li>[[sec:nodes|節點]]：用節點接出自己的效果。</li>
-</ul>
-<p>三區各自從頭教，想學哪個先看哪個。</p>"""),
+<h3>自己試試看</h3>
+<ol>
+<li>把「效果」面板拖出來浮動，再放回去。</li>
+<li>滑鼠停在預覽上按 {{key:window.panel_maximize|Ctrl+Space}}，再按一次。</li>
+<li>排一個自己喜歡的樣子，另存成新佈局。</li>
+</ol>"""),
 
     "guide:controls": ("操作總覽：滑鼠與快速鍵", """<h1>操作總覽：滑鼠與快速鍵</h1>
 <p>KiaseCut 的操作習慣大多跟 Blender 一樣：<b>左鍵做事、中鍵移動檢視、右鍵叫出選單、滾輪縮放或捲動</b>，再用 Ctrl、Shift、Alt 改變它的意思。先記住這幾條，每個視圖幾乎都適用。</p>
@@ -363,15 +374,15 @@ GUIDES = {
 <p>KiaseCut 借了幾個軟體的習慣，每一區跟一個，兩邊衝突時照這張表：</p>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>哪裡</th><th>跟誰</th><th>例子</th></tr>
-<tr><td>物件和視圖：預覽、節點編輯器、曲線編輯器、中鍵、右鍵選單</td><td>Blender</td><td>G／R／S 抓取、旋轉、縮放；Shift+A 新增節點；Tab 進出群組和複合片段；中鍵拖曳移動檢視</td></tr>
+<tr><td>物件和視圖：預覽、節點編輯器、曲線編輯器、中鍵、右鍵選單</td><td>Blender</td><td>{{key:preview.grab_move|G}}／{{key:preview.grab_rotate|R}}／{{key:preview.grab_scale|S}} 抓取、旋轉、縮放；{{key:node.add_menu|Shift+A}} 新增節點；Tab 進出群組和複合片段；中鍵拖曳移動檢視</td></tr>
 <tr><td>時間線上的滑鼠</td><td>FL Studio</td><td>滾輪捲動軌道、Ctrl+滾輪縮放時間、右鍵拖曳選一段時間（入出點）</td></tr>
-<tr><td>剪輯動作的鍵</td><td>Premiere／剪映</td><td>Ctrl+B 分割、Q／W 裁剪、I／O 入出點、↑／↓ 剪輯點、N 吸附</td></tr>
+<tr><td>剪輯動作的鍵</td><td>Premiere／剪映</td><td>{{key:edit.split|Ctrl+B}} 分割、{{key:edit.trim_left_ripple|Q}}／{{key:edit.trim_right_ripple|W}} 裁剪、{{key:play.mark_in|I}}／{{key:play.mark_out|O}} 入出點、{{key:play.prev_edit|↑}}／{{key:play.next_edit|↓}} 剪輯點、{{key:play.snap|N}} 吸附</td></tr>
 </table>
 <p>另外每一區都一樣的：</p>
 <ul>
 <li><b>Shift+滾輪</b>一律是左右捲動。</li>
-<li><b>Esc</b> 是離開目前在做的事，做好的東西留下（鋼筆畫的路徑、預覽上打的字、複合片段回上一層）；只有拖曳、抓取（G）、拉線進行到一半時按 Esc 才是取消、回到原狀。數字欄打字打到一半按 Esc 是不要這次輸入。</li>
-<li><b>Ctrl+D</b> 取消選取；沒有東西可取消時，清除入出點。<b>Shift+D</b> 是建立副本。</li>
+<li><b>{{key:play.leave_compound|Esc}}</b> 是離開目前在做的事，做好的東西留下（鋼筆畫的路徑、預覽上打的字、複合片段回上一層）；只有拖曳、抓取（G）、拉線進行到一半時按 Esc 才是取消、回到原狀。數字欄打字打到一半按 Esc 是不要這次輸入。</li>
+<li><b>{{key:edit.deselect|Ctrl+D}}</b> 取消選取；沒有東西可取消時，清除入出點。<b>{{key:edit.duplicate|Shift+D}}</b> 是建立副本。</li>
 </ul>
 <h3>三顆鍵的分工</h3>
 <table border="1" cellspacing="0" cellpadding="4">
@@ -400,13 +411,6 @@ GUIDES = {
 <li>滾輪不會改數字欄，所以滾動面板時不會誤改數值。</li>
 <li>欄位旁的 ◆ 是關鍵幀（見「[[guide:keyframes|關鍵幀]]」）。</li>
 </ul>
-<h3>慣性</h3>
-<p>滾輪的捲動和縮放、中鍵拖曳放開之後，畫面不是停在原地，而是順勢<b>滑一小段</b>才停（觸控板本身就是手指帶著動，不另外加）。滑得久不久可以調：選單「檔案」▸ 設定（Ctrl+,）裡的「慣性設定」。</p>
-<ul>
-<li>數值是百分比：<b>100%</b> 是預設（滾一格大約 0.2 秒停穩）；<b>0%</b> 是沒有慣性，動作直接到位；越大滑得越久（最多 400%）。</li>
-<li>「全局」一個值管全部；「分開設定」可以各自調：一般捲動（面板、清單）、時間線捲動、時間線縮放（關鍵幀面板的時間也照這兩個）、預覽縮放、節點編輯器縮放、中鍵拖曳放開後。</li>
-<li>覺得縮放或捲動「飄」，把它調低；想要像 Blender 那樣一格一格俐落，設成 0%。</li>
-</ul>
 <h3>Ctrl、Shift、Alt 的通則</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>按住</th><th>在拖動、縮放時</th><th>在點選時</th></tr>
@@ -415,86 +419,82 @@ GUIDES = {
 <tr><td>Alt</td><td>拖片段＝複製；縮放時以中心為準</td><td>—</td></tr>
 </table>
 <h3>常用快速鍵</h3>
-<p>下面是最常用的。選單裡每個指令旁邊也標著它的鍵，找不到時看那裡。</p>
-<p>這些鍵都能改：設定（Ctrl+,）▸ 快速鍵，像 Premiere 的鍵盤快速鍵視窗。列表按類別列出每個指令（選單的、預覽、時間線、節點編輯器各自的鍵），可以搜尋指令名稱或按鍵；選一個指令，按「新增快速鍵」再按下想用的組合，一個指令可以有好幾個鍵，「移除」拿掉一個，「還原為預設」回到預設的鍵。這個鍵若已是同一個地方另一個指令的，會問你要不要重新指定（舊的那個就不再用它）。內建的「預設」組不能改，第一次修改時會先問你另存成哪一組；組可以另存、複製、重新命名、刪除，也可以匯出成檔案、從檔案匯入（檔案裡不認得的指令會略過）。按確定後馬上生效，選單上顯示的也是新的鍵。拖曳時的 Esc／Enter、抓取（G）進行中的 X／Y 和打數字、滑鼠加修飾鍵的操作不在這裡改。</p>
-<p>整個程式的配色也能改：設定 ▸ 主題。列表按區域列出每個顏色（背景、文字、強調與狀態、時間軸、節點編輯器、預覽），選一個按「選色…」（可以帶透明度），選好馬上看到整個程式換色，「取消」就全部還原；「還原為預設」把這個顏色放回預設值，強調色另有「用系統的」。內建的「預設」不能改，第一次改時會問你另存成哪一個主題；主題可以另存、複製、重新命名、刪除，也可以匯出成檔案、從檔案匯入（不認得的顏色會略過，格式不對的檔案會被拒絕並說明原因）。片段與軌道的顏色、節點的資料型態顏色、音量表和波形這些有意義的顏色不屬於主題。</p>
-<p>想知道有沒有用到顯卡：設定 ▸ 系統 的「正在使用」會列出預覽、效果與匯出實際用的顯卡（OpenGL 的名稱、廠商、版本；預覽畫過之後、或按「測試」才有），以及 ffmpeg 能用的硬體編碼（NVENC、QSV、VAAPI、AMF）。如果名稱是 llvmpipe、Microsoft Basic Render Driver 這類，表示是 CPU 在畫，頁面會出現橘色提醒（常見原因：沒裝顯卡驅動、遠端桌面、虛擬機器）。雙顯卡的筆電在 Windows 上，沒有設定的程式常被分到內建顯卡，這時用同一頁的「顯卡」選單：Linux 選了按確定、重新開啟程式就用那張卡（用 PRIME 的環境變數，自己已設的變數優先）；Windows 選好後按「套用到 Windows」，會替這個程式（python.exe 或 kiasecut.exe）寫入 Windows 的「圖形設定」偏好，重新開啟程式後生效（也可以到 Windows 設定 ▸ 系統 ▸ 顯示 ▸ 圖形自己加）。選「自動」就完全不改任何東西。</p>
-<p>空白鍵（播放／暫停）、Ctrl+S、Ctrl+Z／Ctrl+Y（Ctrl+Shift+Z）、F（全螢幕預覽）、F1 在程式的任何地方都有效，包括浮動的面板和全螢幕預覽；只有欄位裡正在打的字有自己的復原時，Ctrl+Z 才先給那個欄位。</p>
-<table border="1" cellspacing="0" cellpadding="4">
-<tr><th>類別</th><th>鍵</th><th>做什麼</th></tr>
-<tr><td rowspan="5">檔案</td><td>Ctrl+N／Ctrl+O</td><td>新專案／開啟專案</td></tr>
-<tr><td>Ctrl+S／Ctrl+Shift+S</td><td>儲存／另存新檔</td></tr>
-<tr><td>Ctrl+Shift+O</td><td>專案管理器</td></tr>
-<tr><td>Ctrl+Shift+I</td><td>匯入素材</td></tr>
-<tr><td>Ctrl+E／Ctrl+Shift+E</td><td>匯出影片／匯出目前畫面</td></tr>
-<tr><td rowspan="9">編輯</td><td>Ctrl+Z／Ctrl+Y</td><td>復原／重做（觸控：兩指點一下復原，三指重做）</td></tr>
-<tr><td>Ctrl+C／Ctrl+X／Ctrl+V</td><td>複製／剪下／貼上</td></tr>
-<tr><td>Ctrl+Shift+V</td><td>關聯貼上：貼出的群組和原本的共用內容（靜態片段編輯器裡一般的貼上是各自獨立的）。剪貼簿裡是 SVG 時，貼上會問「純文字還是向量圖」（勾「不再詢問」就記住選擇），之後 Ctrl+V 貼記住的那種、Ctrl+Shift+V 貼另一種；編輯選單也有「貼上向量」「貼上為文字」可以直接用</td></tr>
-<tr><td>Shift+D</td><td>建立副本</td></tr>
-<tr><td>Delete（或 X）</td><td>刪除；加 Shift＝波紋刪除（後面的片段補上空隙）</td></tr>
-<tr><td>Ctrl+B</td><td>在播放頭分割</td></tr>
-<tr><td>Q／W</td><td>波紋裁剪：刪掉播放頭之前／之後的部分，後面的片段補上空隙</td></tr>
-<tr><td>Shift+Q／Shift+W</td><td>裁剪播放頭之前／之後的部分，不補空隙</td></tr>
-<tr><td>Ctrl+↑／Ctrl+↓</td><td>把選取的片段移到上面／下面的軌道</td></tr>
-<tr><td>Ctrl+G／Ctrl+Shift+G／Alt+G</td><td>建立群組／解散群組／建立複合片段</td></tr>
-<tr><td rowspan="6">播放與移動</td><td>Space</td><td>播放／暫停</td></tr>
-<tr><td>←／→（Shift：一秒）</td><td>後退／前進一格</td></tr>
-<tr><td>↑／↓</td><td>上一個／下一個剪輯點</td></tr>
-<tr><td>Alt+←／Alt+→</td><td>上一個／下一個關鍵幀</td></tr>
-<tr><td>I／O／Alt+X</td><td>標記入點／出點／清除入出點（右鍵拖曳拉出的也是入出點）</td></tr>
-<tr><td>M</td><td>在播放頭放時間線標記</td></tr>
-<tr><td rowspan="6">檢視</td><td>N</td><td>開關自動吸附</td></tr>
-<tr><td>Ctrl+＋／Ctrl+－／Shift+Z</td><td>時間線放大／縮小／縮放到適合</td></tr>
-<tr><td>F</td><td>全螢幕預覽</td></tr>
-<tr><td>Esc</td><td>離開目前的複合片段，回上一層</td></tr>
-<tr><td>Tab</td><td>滑鼠在時間線或預覽上：進入選取的複合片段；選的是群組就展開／摺疊；沒選就回上一層</td></tr>
-<tr><td>Ctrl+PgUp／Ctrl+PgDn</td><td>切換上一個／下一個佈局</td></tr>
-<tr><td rowspan="3">其他</td><td>F1</td><td>這份說明</td></tr>
-<tr><td>F2</td><td>重新命名</td></tr>
-<tr><td>Ctrl+,</td><td>設定</td></tr>
-<tr><td>節點編輯器</td><td colspan="2">另有一組（Shift+A 新增節點、G 抓取、Ctrl+G 群組…），見「[[guide:editor|節點編輯器的操作]]」</td></tr>
-</table>
-<p>下一頁：[[guide:project|專案與素材]]。</p>"""),
+<p>選單裡每個指令旁邊都標著它的鍵；全部的鍵列在 [[keys|快速鍵一覽]]。每個鍵什麼時候用、為什麼用，寫在用到它的那一篇，剪輯的鍵在 [[guide:editing|時間線的基本操作]]。鍵都可以改，見 [[guide:settings|自訂設定]]。</p>
+<p>空白鍵（播放／暫停）、{{key:file.save|Ctrl+S}}、{{key:edit.undo|Ctrl+Z}}／{{key:edit.redo|Ctrl+Y}}（{{key:edit.redo|Ctrl+Shift+Z}}）、{{key:play.fullscreen|F}}（全螢幕預覽）、{{key:help.wiki|F1}} 在程式的任何地方都有效，包括浮動的面板和全螢幕預覽；只有欄位裡正在打的字有自己的復原時，{{key:edit.undo|Ctrl+Z}} 才先給那個欄位。</p>"""),
+
+    "guide:settings": ("自訂設定", """<h1>自訂設定</h1>
+<p>檔案 ▸ 設定…（{{key:file.settings|Ctrl+,}}）裡可以照自己的習慣調整 KiaseCut。這篇照分頁講常改的設定，還有快速鍵、主題、顯卡和慣性。</p>
+<h3>一般</h3>
+<ul>
+<li><b>[[set:general/language|語言 / Language]]</b>：中文或英文，重新開啟程式後生效。</li>
+<li><b>[[set:general/ui_scale|界面縮放]]</b>：整個界面（文字、按鈕、間距）一起放大縮小，高解析度螢幕或字太小時調；重新開啟後生效。</li>
+<li><b>[[set:general/splash_extra|多欣賞幾秒]]</b>：開機動畫多停幾秒。慣性設定也在這一頁（見下面的「慣性」）。</li>
+</ul>
+<h3>資料夾與儲存</h3>
+<ul>
+<li><b>[[set:folders/root|根資料夾]]</b>：KiaseCut 放 Library、專案、自動存檔、佈局和工具資料的地方。</li>
+<li><b>[[set:folders/library|Library 位置]]</b>：可以放到別的磁碟或雲端同步的資料夾；改的時候可以勾「把目前 Library 的內容複製到新位置」，「恢復預設位置」回到原本的。</li>
+<li><b>[[set:folders/projects|新專案預設位置]]</b>、<b>[[set:folders/autosave|自動存檔間隔]]</b>（{{setting:autosave_min|每 5 分鐘}}）、<b>[[set:folders/autosave_limit|自動存檔上限]]</b>（{{setting:autosave_limit|30 份}}）、<b>[[set:folders/autosave_dir|自動存檔位置]]</b>、<b>[[set:folders/cache_mode|緩存位置]]</b>（代理檔、波形、畫好的圖；磁碟空間不夠時移到大一點的磁碟）。</li>
+</ul>
+<h3>專案、編輯、詢問</h3>
+<ul>
+<li><b>[[set:project|專案與匯出]]</b>：新專案的解析度和影格率、匯出預設位置。</li>
+<li><b>[[set:edit/snap_default|編輯]]</b>：開啟程式時自動吸附是不是開的。</li>
+<li><b>[[set:questions|詢問]]</b>：每個勾過「不再詢問」的問題列在這裡，可以一個一個打開，或「重置所有的「不再詢問」」。</li>
+</ul>
+<h3>快速鍵</h3>
+<p>快速鍵都能改：[[set:shortcuts|設定 ▸ 快速鍵]]（{{key:file.settings|Ctrl+,}} 打開設定），像 Premiere 的鍵盤快速鍵視窗。列表按類別列出每個指令（選單的、預覽、時間線、節點編輯器各自的鍵），可以搜尋指令名稱或按鍵；選一個指令，按「新增快速鍵」再按下想用的組合，一個指令可以有好幾個鍵，「移除」拿掉一個，「還原為預設」回到預設的鍵。這個鍵若已是同一個地方另一個指令的，會問你要不要重新指定（舊的那個就不再用它）。內建的「預設」組不能改，第一次修改時會先問你另存成哪一組；組可以另存、複製、重新命名、刪除，也可以匯出成檔案、從檔案匯入（檔案裡不認得的指令會略過）。按確定後馬上生效，選單上顯示的也是新的鍵。拖曳時的 Esc／Enter、抓取（G）進行中的 X／Y 和打數字、滑鼠加修飾鍵的操作不在這裡改。</p>
+<h3>主題</h3>
+<p>整個程式的配色也能改：[[set:theme|設定 ▸ 主題]]。列表按區域列出每個顏色（背景、文字、強調與狀態、時間軸、節點編輯器、預覽），選一個按「選色…」（可以帶透明度），選好馬上看到整個程式換色，「取消」就全部還原；「還原為預設」把這個顏色放回預設值，強調色另有「用系統的」。內建的「預設」不能改，第一次改時會問你另存成哪一個主題；主題可以另存、複製、重新命名、刪除，也可以匯出成檔案、從檔案匯入（不認得的顏色會略過，格式不對的檔案會被拒絕並說明原因）。片段與軌道的顏色、節點的資料型態顏色、音量表和波形這些有意義的顏色不屬於主題。</p>
+<h3>顯卡</h3>
+<p>想知道有沒有用到顯卡：[[set:system/gpu_used|設定 ▸ 系統]] 的「正在使用」會列出預覽、效果與匯出實際用的顯卡（OpenGL 的名稱、廠商、版本；預覽畫過之後、或按「測試」才有），以及 ffmpeg 能用的硬體編碼（NVENC、QSV、VAAPI、AMF）。如果名稱是 llvmpipe、Microsoft Basic Render Driver 這類，表示是 CPU 在畫，頁面會出現橘色提醒（常見原因：沒裝顯卡驅動、遠端桌面、虛擬機器）。雙顯卡的筆電在 Windows 上，沒有設定的程式常被分到內建顯卡，這時用同一頁的「顯卡」選單：Linux 選了按確定、重新開啟程式就用那張卡（用 PRIME 的環境變數，自己已設的變數優先）；Windows 選好後按「套用到 Windows」，會替這個程式（python.exe 或 kiasecut.exe）寫入 Windows 的「圖形設定」偏好，重新開啟程式後生效（也可以到 Windows 設定 ▸ 系統 ▸ 顯示 ▸ 圖形自己加）。選「自動」就完全不改任何東西。</p>
+<h3>慣性</h3>
+<p>滾輪的捲動和縮放、中鍵拖曳放開之後，畫面不是停在原地，而是順勢<b>滑一小段</b>才停（觸控板本身就是手指帶著動，不另外加）。滑得久不久可以調：[[set:general/inertia_mode|選單「檔案」▸ 設定 裡的「慣性設定」]]（{{key:file.settings|Ctrl+,}}）。</p>
+<ul>
+<li>數值是百分比：<b>100%</b> 是預設{{setting:inertia_all}}（滾一格大約 0.2 秒停穩）；<b>0%</b> 是沒有慣性，動作直接到位；越大滑得越久（最多 400%）。</li>
+<li>「全局」一個值管全部；「分開設定」可以各自調：一般捲動（面板、清單）、時間線捲動、時間線縮放（關鍵幀面板的時間也照這兩個）、預覽縮放、節點編輯器縮放、中鍵拖曳放開後。</li>
+<li>覺得縮放或捲動「飄」，把它調低；想要像 Blender 那樣一格一格俐落，設成 0%。</li>
+</ul>"""),
 
     "guide:editing": ("時間線的基本操作", """<h1>時間線的基本操作</h1>
 <h3>把素材放上去</h3>
 <ul>
 <li>把「素材」面板裡的檔案拖到時間線，或雙擊加在播放頭的位置。</li>
 <li>拖片段移動（也可以拖到同類的另一條軌道）；拖片段的邊緣修剪長度。</li>
-<li>「吸附」（N）開著時，移動和修剪會對齊播放頭和別的片段的頭尾、關鍵幀；出現黃線就是對齊了。</li>
-<li>Ctrl+B 在播放頭切開選取的片段（沒選就切開播放頭下所有的片段）；Delete 刪除。</li>
+<li>「吸附」（{{key:play.snap|N}}）開著時，移動和修剪會對齊播放頭和別的片段的頭尾、關鍵幀；出現黃線就是對齊了。</li>
+<li>{{key:edit.split|Ctrl+B}} 在播放頭切開選取的片段（沒選就切開播放頭下所有的片段）；{{key:edit.delete|Delete}} 刪除。</li>
 </ul>
 <h3>常用的鍵</h3>
-<p>完整的快速鍵和滑鼠操作見「[[guide:controls|操作總覽]]」。</p>
+<p>剪輯時最常用的鍵，和它們什麼時候用。每個鍵在選單裡都找得到，全部的鍵在 [[keys|快速鍵一覽]]。{{key:play.hide_track|H}}、{{key:play.lock_track|Alt+L}}、{{key:play.reference|R}} 和選了軌道時的 {{key:play.marker|M}} 作用在選取的軌道：先點軌道的名稱（或選取那條軌道上的片段）。</p>
 <table border="1" cellspacing="0" cellpadding="4">
-<tr><th>鍵</th><th>做什麼</th></tr>
-<tr><td>Space</td><td>播放／暫停</td></tr>
-<tr><td>← →</td><td>前進、後退一格；Home／End 跳到頭、尾</td></tr>
-<tr><td>Ctrl+B</td><td>切開</td></tr>
-<tr><td>Delete</td><td>刪除選取的片段</td></tr>
-<tr><td>Ctrl+Z／Ctrl+Y</td><td>復原／重做</td></tr>
-<tr><td>Ctrl+S／Ctrl+E</td><td>存檔／匯出</td></tr>
-<tr><td>Ctrl+T</td><td>新增文字</td></tr>
-<tr><td>N</td><td>開關吸附</td></tr>
-<tr><td>I／O</td><td>在播放頭標記入點、出點；右鍵在時間線上拖也能選一段時間，播放會在那裡循環</td></tr>
-<tr><td>M</td><td>在播放頭放一個標記</td></tr>
-<tr><td>Ctrl+A／Ctrl+D</td><td>全選／取消選取（沒有選取時：清除入出點）</td></tr>
-<tr><td>Shift+D</td><td>複製選取的片段</td></tr>
-<tr><td>Ctrl+G</td><td>把選取的圖片片段群組（Ctrl+Shift+G 解散）</td></tr>
-<tr><td>G</td><td>像 Blender 一樣抓取移動（時間線、預覽、節點編輯器都能用）</td></tr>
-<tr><td>P</td><td>（滑鼠在預覽上）鋼筆工具：點一下放角點、拖曳放平滑點，點第一個點封閉，Enter 結束；雙擊路徑片段編輯節點</td></tr>
-<tr><td>屬性 › 路徑跟隨／文字沿路徑</td><td>片段選一個形狀或鋼筆路徑片段來跟隨，「路徑進度」0–100% 可打關鍵幀，可設離路徑距離、循環繞回、反向；文字片段則是沿著路徑排列，「文字起點」可打關鍵幀讓文字滑動，還有字的樣子、排列、超出路徑、貼線位置等模式（路徑片段可設成參考軌道不顯示）</td></tr>
-<tr><td>預覽上按右鍵</td><td>轉成路徑（形狀、文字）、編輯路徑、路徑運算、用路徑當遮罩、翻轉，還有鋼筆、標尺、格線的開關</td></tr>
-<tr><td>編輯 › 路徑運算／用路徑當遮罩</td><td>見「[[guide:pen|鋼筆與路徑]]」：選兩個以上的形狀或鋼筆路徑：聯集、差集、交集、排除成一條新路徑；或選一個路徑加上要被切的片段，用路徑當遮罩</td></tr>
-<tr><td>方向鍵／Shift＋方向鍵</td><td>（滑鼠在預覽上）把選取的片段移 1／10 像素</td></tr>
-<tr><td>Shift+H／Shift+V</td><td>（滑鼠在預覽上）左右／上下翻轉</td></tr>
-<tr><td>Alt+Shift+R</td><td>（滑鼠在預覽上）開啟「隨機變形」視窗：選取的片段隨機移動、旋轉、形變，可設定範圍與種子（多個片段可選強制間隔），即時預覽</td></tr>
-<tr><td>Ctrl+R</td><td>標尺（從標尺拖出參考線；檢視選單還有格線、吸附）；按住 Alt 指著別的片段會顯示距離</td></tr>
-<tr><td>F</td><td>全螢幕預覽</td></tr>
-<tr><td>Home</td><td>預覽放大或移動之後，回到適應視窗（放大時左上角會顯示目前的百分比）</td></tr>
-<tr><td>Shift+B</td><td>框選放大：接著在預覽拖出要放大的範圍，Esc 取消</td></tr>
-<tr><td>F2</td><td>重新命名</td></tr>
+<tr><th>鍵</th><th>做什麼</th><th>什麼時候用</th></tr>
+<tr><td>{{key:play.toggle|Space}}</td><td>播放／暫停</td><td>隨時</td></tr>
+<tr><td>{{key:play.back|←}}／{{key:play.forward|→}}、{{key:play.back_second|Shift+←}}／{{key:play.forward_second|→|Shift+Right}}</td><td>後退、前進一格／一秒</td><td>找要切的那一格：先一秒一秒找，再一格一格對準</td></tr>
+<tr><td>{{key:play.start|Home}}／{{key:play.end|End}}</td><td>跳到開頭／結尾</td><td>從頭看一次</td></tr>
+<tr><td>{{key:play.prev_edit|↑}}／{{key:play.next_edit|↓}}</td><td>跳到上一個／下一個剪輯點（片段的頭尾）</td><td>播放頭對準片段的頭尾，接著放東西或切</td></tr>
+<tr><td>{{key:play.slower|J}}／{{key:play.pause|K}}／{{key:play.faster|L}}</td><td>預覽放慢／暫停／加快（0.25 × 到 4 ×）</td><td>很長的素材快速看過去；{{key:play.slower|J}} 不會倒著播</td></tr>
+<tr><td>{{key:edit.split|Ctrl+B}}</td><td>在播放頭分割</td><td>把一段切成兩段</td></tr>
+<tr><td>{{key:edit.trim_left_ripple|Q}}／{{key:edit.trim_right_ripple|W}}、{{key:edit.trim_left|Shift+Q}}／{{key:edit.trim_right|W|Shift+W}}</td><td>刪掉播放頭之前／之後的部分</td><td>見 [[guide:start_cut|剪：分割、刪除、波紋裁剪]]</td></tr>
+<tr><td>{{key:edit.delete|Delete}}（或 {{key:edit.delete|X}}）、{{key:edit.ripple_delete|Shift+Delete}}</td><td>刪除；波紋刪除（後面的片段補上空隙）</td><td>整段不要了</td></tr>
+<tr><td>{{key:edit.copy|Ctrl+C}}／{{key:edit.cut|Ctrl+X}}／{{key:edit.paste|Ctrl+V}}</td><td>複製、剪下、貼上；貼上的片段從播放頭開始，盡量回到原本的軌道</td><td>搬到很遠的地方，或貼到另一條時間線</td></tr>
+<tr><td>{{key:edit.duplicate|Shift+D}}（或 {{key:edit.duplicate|Alt+D}}、{{key:edit.duplicate|Ctrl+Shift+C}}）</td><td>建立副本，放在原本的後面</td><td>同樣的片段再用一次（字幕、標題）</td></tr>
+<tr><td>{{key:edit.rows_up|Ctrl+↑}}／{{key:edit.rows_down|Ctrl+↓}}</td><td>把選取的片段移到上面／下面的軌道</td><td>換疊放的上下順序</td></tr>
+<tr><td>{{key:timeline.grab|G}}</td><td>抓取：選取的片段跟著滑鼠走，點一下或 Enter 放下，Esc 或右鍵放回原處</td><td>不想一直按著滑鼠拖</td></tr>
+<tr><td>{{key:edit.select_all|Ctrl+A}}／{{key:edit.deselect|Ctrl+D}}</td><td>全選／取消選取（沒有選取時：清除入出點）</td><td>一次移動全部</td></tr>
+<tr><td>{{key:edit.rename|F2}}</td><td>重新命名</td><td>片段多了以後好找</td></tr>
+<tr><td>{{key:play.mark_in|I}}／{{key:play.mark_out|O}}、{{key:play.clear_marks|Alt+X}}</td><td>標記入點、出點；清除入出點</td><td>只看、只播、只匯出其中一段（在時間線上按住右鍵拖也可以）</td></tr>
+<tr><td>{{key:play.mark_range|Ctrl+Alt+P}}</td><td>播放入出點之間那一段</td><td>反覆檢查一小段</td></tr>
+<tr><td>{{key:play.marker|M}}</td><td>在播放頭放一個標記（選了軌道時：把軌道靜音）</td><td>記下要回來改的地方、音樂的重拍</td></tr>
+<tr><td>{{key:play.hide_track|H}}</td><td>隱藏／顯示選取的軌道</td><td>暫時看下面那一層</td></tr>
+<tr><td>{{key:play.lock_track|Alt+L}}</td><td>鎖定／解除鎖定選取的軌道</td><td>鎖住剪好的軌道，不會被不小心改到</td></tr>
+<tr><td>{{key:play.reference|R}}</td><td>設為／取消參考軌道：只在剪輯時看得到、聽得到，不會匯出</td><td>放對照用的原片或參考音樂</td></tr>
+<tr><td>{{key:play.snap|N}}</td><td>開關吸附</td><td>要放在兩個對齊點之間時先關掉（拖的時候按住 Ctrl 也可以）</td></tr>
+<tr><td>{{key:play.zoom_in|Ctrl+＝}}／Ctrl+－、{{key:play.zoom_fit|Shift+Z}}（或 {{key:play.zoom_all|Ctrl+0}}）</td><td>時間放大／縮小；縮放到看得到整個專案</td><td>剪細節時放大，找東西時看全部</td></tr>
+<tr><td>Tab／Esc</td><td>進入選取的複合片段（群組：展開或摺疊）／回到上一層</td><td>改複合片段裡面</td></tr>
+<tr><td>{{key:window.close_tab|Ctrl+W}}</td><td>關閉目前的時間線分頁</td><td>分頁開太多時</td></tr>
+<tr><td>{{key:play.fullscreen|F}}</td><td>全螢幕預覽</td><td>從頭到尾看一次成果</td></tr>
 </table>
+<p>時間線上方的「跟隨播放頭」按鈕（也在播放選單）開著時，播放中時間線會一直捲動，播放頭停在畫面左邊約三成的地方；播放中拖動或左右捲動時間線會自動關掉。</p>
 <h3>選取和檢視</h3>
 <ul>
 <li>Ctrl 或 Shift＋點，加入或移出選取；在空白處拖出一個框，框住的片段都選取。</li>
@@ -511,13 +511,13 @@ GUIDES = {
 </ul>
 <h3>時間的選取和標記</h3>
 <ul>
-<li>在時間線上按右鍵拖曳可以選一段時間：播放會從那裡開始並在其中循環，匯出也可以只匯出這一段。Alt+X 清除；沒有選取片段時 Ctrl+D 也會清除。</li>
-<li>M 在播放頭放一個標記；點它跳過去，拖動可以移動，雙擊改名。</li>
-<li>「精度」決定編輯時一秒有幾步（播放頭、←→、關鍵幀照它走），預設跟著專案的幀率。比專案細的時候，播放頭和關鍵幀可以在兩幀之間，片段的頭尾還是在專案的幀上。</li>
-<li>時基設成 BPM 時，尺規顯示小節和拍，拖曳和播放頭會吸附到拍子的線上（像 FL 的格線），放得越大吸得越細；按住 Ctrl 暫時不吸附。</li>
+<li>在時間線上按右鍵拖曳可以選一段時間：播放會從那裡開始並在其中循環，匯出也可以只匯出這一段。{{key:play.clear_marks|Alt+X}} 清除；沒有選取片段時 {{key:edit.deselect|Ctrl+D}} 也會清除。</li>
+<li>{{key:play.marker|M}} 在播放頭放一個標記；點它跳過去，拖動可以移動，雙擊改名。</li>
+<li>「精度」決定編輯時一秒有幾步（播放頭、{{key:play.back|←}}{{key:play.forward|→}}、關鍵幀照它走），預設跟著專案的幀率。比專案細的時候，播放頭和關鍵幀可以在兩幀之間，片段的頭尾還是在專案的幀上。</li>
+<li>時基設成 BPM 時（見 [[guide:beats|節拍對齊]]），尺規顯示小節和拍，拖曳和播放頭會吸附到拍子的線上（像 FL 的格線），放得越大吸得越細；按住 Ctrl 暫時不吸附。</li>
 </ul>"""),
 
-    "guide:effects": ("效果是什麼、怎麼加", """<h1>效果是什麼、怎麼加</h1>
+    "guide:effects": ("加一個效果", """<h1>加一個效果</h1>
 <p><b>效果</b>是作用在畫面上的處理：調色、模糊、扭曲、顆粒、暗角、故障…。同一個片段可以疊很多個效果。每個效果有自己的一組參數，可以調整，也可以打關鍵幀。</p>
 <h3>加上去</h3>
 <ul>
@@ -528,6 +528,17 @@ GUIDES = {
 </ul>
 <h3>調整</h3>
 <p>選取片段後，「效果」面板列出它身上的效果和它們的參數。有「◆」的欄位可以打關鍵幀（見「[[guide:keyframes|關鍵幀]]」）；有些顏色欄可以改用圖片、影片當來源，有些數字欄有「使用遮罩」，用一張圖的明度決定每個像素的值。</p>
+<h3>關掉、換順序、刪掉</h3>
+<ul>
+<li>效果名稱前的勾選框：暫時關掉這個效果（設定都留著），用來比較加了和沒加的差別。</li>
+<li>↑／↓：換順序。效果由上往下一個接一個處理，順序不同結果可能不一樣。</li>
+<li>✕：移除這個效果。</li>
+</ul>
+<h3>有哪些效果</h3>
+<p>「[[fx|效果清單]]」按類別列出所有內建效果和它們的參數。名字帶 [KILO] 的是作者用 Blender 做好再轉進來的。</p>"""),
+
+    "guide:effects_more": ("效果進階", """<h1>效果進階</h1>
+<p>效果片段、背景效果、效果預設、在預覽上調效果、用一張圖決定數值，還有內建的不夠用時怎麼自己做。</p>
 <h3>套在哪裡、作用多強</h3>
 <ul>
 <li><b>套在片段上</b>：只處理那個片段畫出來的內容。</li>
@@ -535,8 +546,17 @@ GUIDES = {
 <li>兩種都可以加遮罩，遮罩以外的地方保持原樣；效果片段的「不透明度」就是效果的強度。</li>
 <li>每個效果都有「混合程度」（0~100%，可以打關鍵幀）：效果的結果和原本的畫面照這個比例混合，0% 等於沒套用。</li>
 </ul>
-<h3>有哪些效果</h3>
-<p>「[[fx|效果清單]]」按類別列出所有內建效果和它們的參數。名字帶 [KILO] 的是作者用 Blender 做好再轉進來的。</p>
+<h3>套用至背景</h3>
+<p>效果標題下的「套用至背景」：效果不處理片段自己，而是處理片段<b>下面</b>的畫面，只在片段的形狀範圍內，像毛玻璃。再勾「隱藏本體」就只留下效果，看不到片段本身。</p>
+<h3>效果預設</h3>
+<p>一組效果（連同設定、關鍵幀）可以存起來重複用：選取片段，在「VFX」面板切到「我的 Library」▸ 效果預設，按「存選取片段的效果」。之後把預設拖到片段上、雙擊或按右鍵，就一次套用全部的效果。新的 Library 裡已經有幾個做好的：復古錄影帶、電影感、夢幻光暈、老電視、黑白老片。</p>
+<h3>在預覽上調效果</h3>
+<p>有中心、範圍或角度的效果（例如魚眼、漩渦、放射模糊、鏡頭光斑），效果的標題下有「編輯控制點」：按下去之後，直接在預覽上拖曳效果的中心點、範圍、角度或位移。</p>
+<h3>用一張圖決定數值</h3>
+<ul>
+<li>有些數字欄旁邊有「使用遮罩」：用一張圖片、一段影片或一個複合片段的明度決定每個位置的值（數字 × 明度，白色是數字本身、黑色是 0）。例如讓模糊只在畫面下半部變強。</li>
+<li>有些顏色欄可以把來源從固定的顏色換成圖片、影片或複合片段，每個位置用那個畫面在那裡的顏色。</li>
+</ul>
 <h3>自己做效果</h3>
 <ul>
 <li>會一點 GLSL：寫一個效果檔放進 Library，就出現在效果清單裡。見「[[format|效果寫法]]」。</li>
@@ -570,8 +590,7 @@ GUIDES = {
 <li>中間：你接的節點。</li>
 <li>「<b>輸出</b>」節點：圖的結果，也就是這個片段最後看到的樣子。</li>
 </ul>
-<p>新的節點效果裡只有輸入直接接到輸出，什麼都不改。往中間加節點就開始改變畫面。</p>
-<p>下一頁：[[guide:first|做第一個節點效果]]。</p>"""),
+<p>新的節點效果裡只有輸入直接接到輸出，什麼都不改。往中間加節點就開始改變畫面。</p>"""),
 
     "guide:first": ("做第一個節點效果", """<h1>做第一個節點效果</h1>
 <p>跟著做一遍就懂了。先準備一個放在時間線上的圖片或影片片段。</p>
@@ -583,7 +602,7 @@ GUIDES = {
 </ol>
 <h3>2. 加一個模糊</h3>
 <ol>
-<li>在空白處按<b>右鍵</b>（或 Shift+A），出現新增節點選單，選「效果 ▸ 模糊 ▸ [[node:blur|模糊]]」。上面有搜尋欄，直接打字也能找。</li>
+<li>在空白處按<b>右鍵</b>（或 {{key:node.add_menu|Shift+A}}），出現新增節點選單，選「效果 ▸ 模糊 ▸ [[node:blur|模糊]]」。上面有搜尋欄，直接打字也能找。</li>
 <li>把節點拖到「輸入」和「輸出」中間那條線上放開，它會自己插進線裡。</li>
 <li>調模糊的「大小」，預覽立刻看得到。</li>
 </ol>
@@ -603,7 +622,7 @@ GUIDES = {
 <p>想在「效果」面板上調模糊大小、打關鍵幀，不用每次進節點編輯器：</p>
 <ol>
 <li>把「輸入」旁邊的「參數輸入」節點（沒有的話新增一個）空白的插槽，拖到模糊的「大小」欄位的插槽。</li>
-<li>這個欄位就變成效果自己的參數，顯示在「效果」面板。按 N 開右邊的參數面板可以改名字、範圍、預設值。</li>
+<li>這個欄位就變成效果自己的參數，顯示在「效果」面板。按 {{key:node.panel|N}} 開右邊的參數面板可以改名字、範圍、預設值。</li>
 </ol>
 <h3>6. 存起來</h3>
 <ul>
@@ -615,7 +634,7 @@ GUIDES = {
 
     "guide:sound_nodes": ("讓畫面跟著聲音", """<h1>讓畫面跟著聲音</h1>
 <p>節點效果可以直接拿一條軌道的聲音來用：讓畫面隨大鼓閃一下、把波形或頻譜畫出來，或讓別的節點照著頻譜做事。看這頁之前先看過「[[guide:first|做第一個節點效果]]」。</p>
-<p>要讓<b>節點圖以外</b>的東西跟著聲音（片段的位置、不透明度、一般的效果、聲音效果），用全局參數的 ♪，見「[[guide:driven|節拍、LFO 與全局參數]]」。</p>
+<p>要讓<b>節點圖以外</b>的東西跟著聲音（片段的位置、不透明度、一般的效果、聲音效果），用全局參數的 ♪，見「[[guide:driven|LFO 與全局參數]]」。</p>
 <h3>聲音節點有哪些</h3>
 <p>都在新增節點選單的「聲音」裡。聲音線只從「聲音來源」接到下面這些節點的「聲音」插槽（中間可以經過繞線點），不能接到圖片或數值插槽。把聲音線拉出來放在空白處，選單只列出接得上的節點。</p>
 <table border="1" cellspacing="0" cellpadding="4">
@@ -672,7 +691,7 @@ GUIDES = {
 <h3>滑鼠</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>操作</th><th>結果</th></tr>
-<tr><td>右鍵（空白處）</td><td>新增節點選單，有搜尋欄；也可以按 Shift+A</td></tr>
+<tr><td>右鍵（空白處）</td><td>新增節點選單，有搜尋欄；也可以按 {{key:node.add_menu|Shift+A}}</td></tr>
 <tr><td>右鍵（節點上）</td><td>節點選單：重新命名、建立副本、停用、群組、加入框架、刪除…（節點已在選取裡就對整個選取動作）</td></tr>
 <tr><td>雙擊節點的標題</td><td>就地改名（Enter 確定、Esc 取消）；雙擊群組的其他地方進入群組</td></tr>
 <tr><td>從輸出點拖到輸入點</td><td>連線；也可以從輸入點拖向輸出點</td></tr>
@@ -689,37 +708,39 @@ GUIDES = {
 <h3>鍵盤</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>鍵</th><th>結果</th></tr>
-<tr><td>A</td><td>全選</td></tr>
-<tr><td>Ctrl+D、Esc</td><td>取消選取（Esc：拉線拉到一半時是取消那條線；沒有選取時離開目前的群組）</td></tr>
-<tr><td>X、Delete</td><td>刪除選取的節點</td></tr>
-<tr><td>Ctrl+X</td><td>刪除但把前後的線接起來（溶解）</td></tr>
-<tr><td>Shift+D</td><td>複製選取的節點</td></tr>
-<tr><td>Ctrl+C、Ctrl+V</td><td>複製、貼上</td></tr>
-<tr><td>G</td><td>抓取：選取的節點跟著游標走，點一下或 Enter 放下，Esc 取消</td></tr>
-<tr><td>M</td><td>靜音（只對效果節點）：這個節點不運算，主要輸入的圖原樣通過</td></tr>
-<tr><td>Ctrl+J</td><td>把選取的節點框起來，做成框架／註解</td></tr>
-<tr><td>Ctrl+G、Ctrl+Alt+G</td><td>群組、解散群組</td></tr>
-<tr><td>F2</td><td>幫選取的節點（框架也行）改名；名字存在節點上，複製、貼上、存檔都會帶著；清空就回到原本的名字</td></tr>
-<tr><td>Tab</td><td>進入、離開群組</td></tr>
-<tr><td>N</td><td>開關右邊的參數面板</td></tr>
-<tr><td>Home</td><td>把所有節點放進畫面</td></tr>
-<tr><td>V、Alt+V</td><td>縮小、放大節點編輯器背後的預覽圖（Alt＋中鍵拖曳移動它）</td></tr>
+<tr><td>{{key:node.select_all|A}}</td><td>全選</td></tr>
+<tr><td>{{key:node.deselect|Ctrl+D}}、Esc</td><td>取消選取（Esc：拉線拉到一半時是取消那條線；沒有選取時離開目前的群組）</td></tr>
+<tr><td>{{key:node.delete|X}}、{{key:node.delete|Delete}}</td><td>刪除選取的節點</td></tr>
+<tr><td>{{key:node.dissolve|Ctrl+X}}</td><td>刪除但把前後的線接起來（溶解）</td></tr>
+<tr><td>{{key:node.duplicate|Shift+D}}</td><td>複製選取的節點</td></tr>
+<tr><td>{{key:node.copy|Ctrl+C}}、{{key:node.paste|Ctrl+V}}</td><td>複製、貼上</td></tr>
+<tr><td>{{key:node.grab|G}}</td><td>抓取：選取的節點跟著游標走，點一下或 Enter 放下，Esc 取消</td></tr>
+<tr><td>{{key:node.mute|M}}</td><td>靜音（只對效果節點）：這個節點不運算，主要輸入的圖原樣通過</td></tr>
+<tr><td>{{key:node.frame|Ctrl+J}}</td><td>把選取的節點框起來，做成框架／註解</td></tr>
+<tr><td>{{key:node.group|Ctrl+G}}、{{key:node.ungroup|Ctrl+Alt+G}}</td><td>群組、解散群組</td></tr>
+<tr><td>{{key:node.rename|F2}}</td><td>幫選取的節點（框架也行）改名；名字存在節點上，複製、貼上、存檔都會帶著；清空就回到原本的名字</td></tr>
+<tr><td>{{key:node.tab|Tab}}</td><td>進入、離開群組</td></tr>
+<tr><td>{{key:node.panel|N}}</td><td>開關右邊的參數面板</td></tr>
+<tr><td>{{key:node.fit|Home}}</td><td>把所有節點放進畫面</td></tr>
+<tr><td>{{key:node.backdrop_out|V}}、{{key:node.backdrop_in|Alt+V}}</td><td>縮小、放大節點編輯器背後的預覽圖（Alt＋中鍵拖曳移動它）</td></tr>
 </table>
 <h3>工具列</h3>
 <ul>
 <li><b>縮圖</b>：每個節點下面顯示它輸出的圖。</li>
 <li><b>吸附</b>：拖動節點時對齊格線（按住 Ctrl 暫時反過來）。</li>
 <li><b>整理</b>：對齊、均分、自動排列選取的節點。</li>
-<li><b>群組（Ctrl+G）</b>：把選取的節點包成一個群組節點。</li>
+<li><b>群組（{{key:node.group|Ctrl+G}}）</b>：把選取的節點包成一個群組節點。</li>
 <li><b>存成自定效果</b>：存進 Library 的效果預設。</li>
 <li><b>取消共用</b>：這個片段不再共用 VFX Node，改用自己的副本。</li>
 </ul>
 <h3>群組</h3>
-<p>節點太多時，選取一批按 Ctrl+G 包成一個群組節點，雙擊（或選取後按 Tab）進去看。裡面有「群組輸入」「群組輸出」兩個方塊，從它們空的插槽拉線就會新增群組的輸入或輸出。Ctrl+Alt+G 拆開。群組節點上，數字的輸入有自己的欄位（沒有接線時就用它的值）。進到群組裡按 N，側欄是<b>群組介面</b>：插槽改名、上下移、刪除，數字輸入的最小、最大和預設（新放上去的群組節點從預設開始，已經在的保留自己的值）。</p>
-<p><b>群組就是 VFX Node</b>（照 Blender 的節點群組資料塊）：Ctrl+G 做出來的群組，裡面的節點圖是專案裡的一個 VFX Node（出現在「VFX」面板的列表裡），群組節點只記著它的 ID。<b>複製群組節點</b>（Ctrl+C／V、Shift+D、複製片段或效果）得到的是<b>同一個</b> VFX Node 的另一個使用者：進去改任何一個，所有用它的地方（任何片段、任何效果）都跟著變，群組節點標題右邊的數字是目前的使用者數量。右鍵 ▸ <b>設為獨立（不再共用）</b>：只替這個群組節點做一份副本（名字加上 .001），之後改它不會動到別人；裡面再包著的群組仍然共用。裡面連到群組輸入的參數，每個群組節點各有自己的值；其他參數（群組裡面節點自己的設定）全體共用。最後一個使用者被刪掉，VFX Node 還留在列表裡，要在列表裡刪除才會消失；刪除它時，用到它的群組節點會留下裡面的節點，變成普通的群組。一個 VFX Node 不能放進自己裡面（包括透過別的 VFX Node）。舊專案打開時，每個舊群組會自動變成一個以群組名字命名的 VFX Node（轉換是單向的，存檔後就是新格式）。</p>"""),
+<p>節點太多時，選取一批按 {{key:node.group|Ctrl+G}} 包成一個群組節點，雙擊（或選取後按 {{key:node.tab|Tab}}）進去看。裡面有「群組輸入」「群組輸出」兩個方塊，從它們空的插槽拉線就會新增群組的輸入或輸出。{{key:node.ungroup|Ctrl+Alt+G}} 拆開。群組節點上，數字的輸入有自己的欄位（沒有接線時就用它的值）。進到群組裡按 {{key:node.panel|N}}，側欄是<b>群組介面</b>：插槽改名、上下移、刪除，數字輸入的最小、最大和預設（新放上去的群組節點從預設開始，已經在的保留自己的值）。</p>
+<p><b>群組就是 VFX Node</b>（照 Blender 的節點群組資料塊）：{{key:node.group|Ctrl+G}} 做出來的群組，裡面的節點圖是專案裡的一個 VFX Node（出現在「VFX」面板的列表裡），群組節點只記著它的 ID。<b>複製群組節點</b>（{{key:node.copy|Ctrl+C}}／{{key:node.paste|V|Ctrl+V}}、{{key:node.duplicate|Shift+D}}、複製片段或效果）得到的是<b>同一個</b> VFX Node 的另一個使用者：進去改任何一個，所有用它的地方（任何片段、任何效果）都跟著變，群組節點標題右邊的數字是目前的使用者數量。右鍵 ▸ <b>設為獨立（不再共用）</b>：只替這個群組節點做一份副本（名字加上 .001），之後改它不會動到別人；裡面再包著的群組仍然共用。裡面連到群組輸入的參數，每個群組節點各有自己的值；其他參數（群組裡面節點自己的設定）全體共用。最後一個使用者被刪掉，VFX Node 還留在列表裡，要在列表裡刪除才會消失；刪除它時，用到它的群組節點會留下裡面的節點，變成普通的群組。一個 VFX Node 不能放進自己裡面（包括透過別的 VFX Node）。舊專案打開時，每個舊群組會自動變成一個以群組名字命名的 VFX Node（轉換是單向的，存檔後就是新格式）。</p>
+<h3>匯出節點圖</h3>
+<p>檔案 ▸ 匯出 ▸ 節點圖…：把節點編輯器裡的圖存成 SVG 或 PNG，可以只匯出選取的節點，PNG 可以設放大倍數。用來放進說明文件、問問題時給別人看。</p>"""),
 
     "guide:blender": ("給用過 Blender 的人", """<h1>給用過 Blender 的人</h1>
-<p>節點編輯器是照 Blender 合成器的樣子做的：Add 選單的分類和順序、節點的名字、插槽、參數和算法都盡量和 Blender 5.2 一致（很多節點是拿 Blender 的輸出逐一比對過的）。操作也很像：Shift+A、G、X、M、Ctrl+G、Tab、Shift+D、Ctrl+右鍵切線。所以你原本的習慣大多可以直接用。</p>
+<p>節點編輯器是照 Blender 合成器的樣子做的：Add 選單的分類和順序、節點的名字、插槽、參數和算法都盡量和 Blender 5.2 一致（很多節點是拿 Blender 的輸出逐一比對過的）。操作也很像：{{key:node.add_menu|Shift+A}}、{{key:node.grab|G}}、{{key:node.delete|X}}、{{key:node.mute|M}}、{{key:node.group|Ctrl+G}}、{{key:node.tab|Tab}}、{{key:node.duplicate|Shift+D}}、Ctrl+右鍵切線。所以你原本的習慣大多可以直接用。</p>
 <h3>主要的差別</h3>
 <ul>
 <li><b>線上流的都是圖片</b>：Blender 區分「浮點、向量、顏色」的插槽，這裡全是圖片，差別只是怎麼被讀（見「[[types|資料類型]]」和「[[rules|連線規則]]」）。數字就是黑白的圖，所以任何圖片都能當數字用。</li>
@@ -765,17 +786,99 @@ DIAGRAMS = {
 }
 
 
-# -- the sections: 剪輯, 效果 and 節點 each teach their own thing from the start -------------------------------------------------------
+# -- the sections ---------------------------------------------------------------------------------------------------------------
+# The four levels (入門 / 初階 / 中階 / 進階) are the way to learn, in order (LEVELS); every guide is in exactly one of them, which is
+# its level (LEVEL_OF, shown under its title). 查詢 holds 剪輯, 效果 and 節點: the same guides again, by subject, to look things up.
+LEVELS = ("sec:start", "sec:basic", "sec:mid", "sec:adv")
+REFERENCE = "sec:ref"
 SECTIONS = {
+    "sec:start": ("入門", "從來沒剪過片也沒關係：剪片在做什麼、畫面上有什麼，一步步做出第一支影片。",
+                  ["guide:start_what", "guide:start_screen", "guide:start_project", "guide:start_media", "guide:start_cut", "guide:start_text",
+                   "guide:start_music", "guide:start_export", "guide:start_android", "guide:start_trouble", "guide:words"]),
+    "sec:basic": ("初階", "剪過一兩支以後：熟練時間線和預覽、文字樣式和字幕、效果、關鍵幀動畫和轉場、速度、常用的聲音處理。",
+                  ["guide:overview", "guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:text_style",
+                   "guide:subtitles", "guide:compound", "guide:effects", "guide:keyframes", "guide:transitions", "guide:speed",
+                   "guide:sound_basic", "guide:smooth"]),
+    "sec:mid": ("中階", "想做出效果和動態：設計工具、鋼筆、遮罩、製圖頁、元件、文字排版、關鍵幀曲線、效果進階、動態模糊、粒子、3D 場景、節拍對齊、混音台、Library、匯入和匯出進階。",
+                ["guide:design", "guide:pen", "guide:masks", "guide:retouch", "guide:components", "guide:text_layout", "guide:curves",
+                 "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:scene3d", "guide:beats", "guide:sound",
+                 "guide:library", "guide:import", "guide:export_more"]),
+    "sec:adv": ("進階", "自己組效果、讓數值自己動：自訂設定、文字動畫器、LFO、全局參數、表達式、節點、字串和數學、迴圈區域、路徑效果、聲音接線、3D 物件和燈光、自己寫效果。",
+                ["guide:settings", "guide:text_anim", "guide:driven", "guide:expr", "guide:nodes", "guide:first", "guide:editor", "types",
+                 "rules", "guide:nodes_data", "guide:loop_zone", "guide:pathfx", "guide:sound_routing", "guide:sound_nodes",
+                 "guide:objects3d", "format", "guide:blender"]),
+    "sec:ref": ("查詢", "照主題分的完整參考：知道要找什麼時從這裡找。",
+                ["guide:want", "guide:faq", "sec:edit", "sec:fx", "sec:nodes"]),
     "sec:edit": ("剪輯", "把素材排到時間線上、在預覽裡擺好位置、剪成想要的樣子。這一區不需要先懂效果或節點。",
-                 ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:design", "guide:pen", "guide:compound",
-                  "guide:sound"]),
+                 ["guide:controls", "keys", "guide:settings", "guide:project", "guide:library", "guide:import", "guide:editing",
+                  "guide:preview", "guide:smooth", "guide:text_style", "guide:text_layout", "guide:subtitles", "guide:transitions",
+                  "guide:speed", "guide:design", "guide:pen", "guide:masks", "guide:compound", "guide:components", "guide:retouch",
+                  "guide:scene3d", "guide:beats", "guide:sound_basic", "guide:sound", "guide:sound_routing", "guide:export_more",
+                  "guide:objects3d"]),
     "sec:fx": ("效果", "在片段上加調色、模糊、扭曲這類處理，讓它隨時間變化，還可以自己寫新的。這一區不需要先懂節點。",
-               ["guide:effects", "guide:keyframes", "guide:driven", "guide:expr", "fx", "format"]),
+               ["guide:effects", "guide:effects_more", "guide:motion_blur", "guide:particles", "guide:text_anim", "guide:keyframes",
+                "guide:curves", "guide:driven", "guide:expr", "fx", "format"]),
     "sec:nodes": ("節點", "用節點把效果一塊塊接出來。從「節點是什麼」開始，照順序看；後面是查詢用的資料類型、連線規則和每個節點的說明。",
-                  ["guide:nodes", "guide:first", "guide:editor", "guide:sound_nodes", "guide:pathfx", "types", "rules", "guide:blender", "nodes"]),
+                  ["guide:nodes", "guide:first", "guide:editor", "guide:nodes_data", "guide:loop_zone", "guide:sound_nodes", "guide:pathfx",
+                   "types", "rules", "guide:blender", "nodes"]),
 }
-SECTION_OF = {pid: sec for sec, (_, _, pages) in SECTIONS.items() for pid in pages}
+LEVEL_OF = {pid: sec for sec in LEVELS for pid in SECTIONS[sec][2]}
+# 先看: the pages to read before a guide (shown under its title with its level)
+BEFORE = {
+    "guide:start_screen": ["guide:start_what"],
+    "guide:start_project": ["guide:start_screen"],
+    "guide:start_media": ["guide:start_project"],
+    "guide:start_cut": ["guide:start_media"],
+    "guide:start_text": ["guide:start_cut"],
+    "guide:start_music": ["guide:start_cut"],
+    "guide:start_export": ["guide:start_text", "guide:start_music"],
+    "guide:start_android": ["guide:start_screen"],
+    "guide:start_trouble": ["guide:start_project"],
+    "guide:overview": ["guide:start_export"],
+    "guide:controls": ["guide:overview"],
+    "guide:project": ["guide:overview"],
+    "guide:editing": ["guide:project"],
+    "guide:preview": ["guide:editing"],
+    "guide:compound": ["guide:editing", "guide:preview"],
+    "guide:effects": ["guide:preview"],
+    "guide:keyframes": ["guide:preview"],
+    "guide:text_style": ["guide:preview"],
+    "guide:subtitles": ["guide:text_style"],
+    "guide:transitions": ["guide:effects", "guide:keyframes"],
+    "guide:speed": ["guide:editing"],
+    "guide:sound_basic": ["guide:editing"],
+    "guide:smooth": ["guide:preview"],
+    "guide:library": ["guide:project"],
+    "guide:components": ["guide:compound"],
+    "guide:import": ["guide:compound"],
+    "guide:effects_more": ["guide:effects"],
+    "guide:settings": ["guide:controls"],
+    "guide:sound_routing": ["guide:sound"],
+    "guide:masks": ["guide:preview"],
+    "guide:retouch": ["guide:compound"],
+    "guide:text_layout": ["guide:text_style"],
+    "guide:curves": ["guide:keyframes"],
+    "guide:motion_blur": ["guide:effects", "guide:keyframes"],
+    "guide:particles": ["guide:keyframes"],
+    "guide:scene3d": ["guide:compound", "guide:keyframes"],
+    "guide:beats": ["guide:editing"],
+    "guide:export_more": ["guide:start_export"],
+    "guide:text_anim": ["guide:text_layout"],
+    "guide:nodes_data": ["guide:first"],
+    "guide:loop_zone": ["guide:nodes_data"],
+    "guide:objects3d": ["guide:scene3d"],
+    "guide:design": ["guide:preview"],
+    "guide:pen": ["guide:preview"],
+    "guide:sound": ["guide:editing", "guide:effects"],
+    "guide:nodes": ["guide:effects"],
+    "guide:first": ["guide:nodes"],
+    "guide:editor": ["guide:first"],
+    "guide:sound_nodes": ["guide:first", "guide:sound"],
+    "guide:pathfx": ["guide:first", "guide:pen"],
+    "guide:driven": ["guide:keyframes"],
+    "guide:expr": ["guide:driven"],
+    "guide:blender": ["guide:nodes"],
+}
 
 GUIDES.update({
     "guide:pathfx": ("路徑效果：改輪廓", """<h1>路徑效果：改輪廓</h1>
@@ -792,6 +895,18 @@ GUIDES.update({
 <li>路徑效果直接改片段本身的輪廓，片段還是一個形狀（可以再套視覺效果、遮罩）。</li>
 <li>每個輪廓保有自己的顏色；沒有顏色的才用片段的填色和線條。</li>
 </ul>
+<h3>路徑節點有哪些</h3>
+<table border="1" cellspacing="0" cellpadding="4">
+<tr><th>加節點選單 ▸ 路徑</th><th>例如</th></tr>
+<tr><td>組合</td><td>相加（把幾個輪廓疊在一起）、布林運算</td></tr>
+<tr><td>變換</td><td>移動、旋轉、縮放、鏡像</td></tr>
+<tr><td>取點與量測</td><td>修剪路徑（取一段，做「畫線」動畫）、沿路徑取點、路徑量測（長度、面積變成數字）、面積內取點、放實例到點上</td></tr>
+<tr><td>外觀與輪廓</td><td>設定外觀、漸變描邊、錐形線、路徑偏移、轉成輪廓、圓角、多重輪廓</td></tr>
+<tr><td>變形</td><td>移動點、波浪、雜訊位移、扭轉、膨脹／捏縮、沿路徑變形</td></tr>
+<tr><td>逐項</td><td>逐項動起來（文字一個字一個字進來）、隨機分組</td></tr>
+<tr><td>重複</td><td>陣列、迴圈區域（見 [[guide:loop_zone|迴圈區域]]）、疊代（自己套自己，做碎形）</td></tr>
+</table>
+<p>每個節點的用法和插槽在 [[nodes|節點目錄]] 的「路徑」。</p>
 <h3>其他</h3>
 <ul>
 <li>選著「移動點」節點時，預覽上輪廓的每個點有把手可以拖。</li>
@@ -801,7 +916,7 @@ GUIDES.update({
 """),
     "guide:project": ("專案與素材", """<h1>專案與素材</h1>
 <h3>專案管理器</h3>
-<p>啟動時沒有指定專案，會先看到<b>專案管理器</b>：每個專案是一張卡片，最近存的排最前面。選單「檔案」▸ 專案管理器（Ctrl+Shift+O）也能打開。</p>
+<p>啟動時沒有指定專案，會先看到<b>專案管理器</b>：每個專案是一張卡片，最近存的排最前面。選單「檔案」▸ 專案管理器（{{key:file.project_manager|Ctrl+Shift+O}}）也能打開。</p>
 <ul>
 <li>上面有搜尋欄；專案可以放進資料夾（雙擊資料夾卡片進去，「上一層」回來），「新增資料夾」「新增專案」都在這裡。</li>
 <li>右鍵一張卡片：重新命名、建立副本、移到別的資料夾（也可以直接拖到資料夾卡片上）、刪除（進資源回收筒）、開啟所在的資料夾。</li>
@@ -809,10 +924,15 @@ GUIDES.update({
 <li>專案縮圖：選單「檔案」▸ 把目前畫面設為專案縮圖，會存下預覽現在顯示的那一格。</li>
 </ul>
 <h3>存檔和匯出</h3>
-<p>Ctrl+S 存檔，Ctrl+E 匯出成影片。專案存在自己的專案資料夾裡。</p>
+<p>{{key:file.save|Ctrl+S}} 存檔，{{key:file.export|Ctrl+E}} 匯出成影片。專案存在自己的專案資料夾裡。</p>
+<ul>
+<li>{{key:file.new|Ctrl+N}} 新專案、{{key:file.open|Ctrl+O}} 開啟一個專案檔（不在專案管理器清單裡的也可以）。</li>
+<li>{{key:file.save_as|Ctrl+Shift+S}} 另存新檔：存成另一個專案，例如做一個版本來試新的剪法，原本的不動。</li>
+<li>{{key:file.info|F11}} 專案資訊：標題、作者、備註，還有這個專案什麼時候開始、累計編輯了多久、開過幾次。</li>
+</ul>
 <h3>素材</h3>
 <ul>
-<li>左邊的「素材」面板（本專案）放匯入的檔案（Ctrl+Shift+I 匯入），可以用資料夾整理，拖曳移動。</li>
+<li>左邊的「素材」面板（本專案）放匯入的檔案（{{key:file.import_media|Ctrl+Shift+I}} 匯入），可以用資料夾整理，拖曳移動。</li>
 <li>把素材拖到時間線，或雙擊它，就加在播放頭的位置。</li>
 <li>SVG 圖片和一般圖片一樣用，會依顯示的大小重畫，所以放大也不會糊。</li>
 </ul>
@@ -822,12 +942,17 @@ GUIDES.update({
 <h3>虛線外框</h3>
 <p>形狀、鋼筆路徑的「外框」和文字的「邊框」都有「外框線型」：實線、虛線、點線、點劃線。虛線可以調長度、間隔、偏移和端點（圓頭／平頭）；
 點的大小等於外框粗細。封閉的輪廓會自動排成整數個，接頭看不出來。給「偏移」打關鍵幀，虛線就會沿著邊流動。</p>
+<h3>替換素材</h3>
+<p>按住 Alt 把另一個素材拖到時間線上的片段上，片段會亮起「替換素材」，放開就換成新的，位置、長度、變形、遮罩、效果和關鍵幀都保留。選了好幾個片段時，拖到其中一個上會全部一起換。</p>"""),
+
+    "guide:library": ("我的 Library 和字體對應", """<h1>我的 Library 和字體對應</h1>
+<p>每個專案都能用的東西放在 Library；換電腦、換系統時缺少的字體用字體對應補上。</p>
 <h3>我的 Library</h3>
 <p>Library 是一個放<b>每個專案都能用</b>的東西的資料夾：影片、圖片、音效、文字樣式、自己寫的效果、效果預設、複合片段。它們分在對應的面板裡，按面板上的「我的 Library」就看得到（素材、基礎物件、VFX、複合片段）；上面有 Library 的位置和「設定…」。</p>
-<h3>替換素材</h3>
-<p>按住 Alt 把另一個素材拖到時間線上的片段上，片段會亮起「替換素材」，放開就換成新的，位置、長度、變形、遮罩、效果和關鍵幀都保留。選了好幾個片段時，拖到其中一個上會全部一起換。</p>
 <h3>字體對應</h3>
-<p>文字用到的是字體檔。在 Windows 和 Linux 之間搬專案時，另一個系統可能沒有那個字體，開啟專案會跳出視窗讓你為每個缺的字體選一個替代（程式會先建議一個）。之後可以從「編輯」▸ 字體對應… 再打開。</p>"""),
+<p>文字用到的是字體檔。在 Windows 和 Linux 之間搬專案時，另一個系統可能沒有那個字體，開啟專案會跳出視窗讓你為每個缺的字體選一個替代（程式會先建議一個）。之後可以從「編輯」▸ 字體對應… 再打開。</p>
+<h3>調色盤</h3>
+<p>工具 ▸ 調色盤：把常用的顏色整理成一張張色卡，每張有名字、說明和幾個顏色（可以用滴管從畫面上取色）。選顏色的視窗裡也看得到這些色卡，做一系列影片時顏色就能保持一致。色卡可以匯入、匯出成文字，給別人用。</p>"""),
 
     "guide:preview": ("預覽與屬性", """<h1>預覽與屬性</h1>
 <p>「預覽」顯示現在這一格的結果，也是擺放片段最直接的地方。「屬性」面板列出選取的片段的所有數值。</p>
@@ -839,10 +964,12 @@ GUIDES.update({
 <li>按住 Alt 拖動是<b>複製</b>：原來的留著，副本放在你放開的地方。</li>
 <li>Shift 或 Ctrl＋點可以增減選取；在空白處拖出一個框，框到的都選取；選了好幾個就一起移動。</li>
 <li>排成一列、一欄或格狀的片段，滑鼠移上去會出現粉紅色的條，拖它可以讓所有間隔一樣寬。</li>
-<li>滑鼠在預覽上時，方向鍵把選取的片段移 1 像素（Shift＋方向鍵 10 像素）；Shift+H／Shift+V 左右、上下翻轉。</li>
+<li>滑鼠在預覽上時，方向鍵把選取的片段移 1 像素（Shift＋方向鍵 10 像素）；{{key:preview.flip_h|Shift+H}}／{{key:preview.flip_v|Shift+V}} 左右、上下翻轉。</li>
+<li>看細節：滾輪以游標為中心縮放預覽，中鍵拖曳移動畫面；{{key:preview.box_zoom|Shift+B}} 之後拖出一個框，放大到那個範圍（Esc 取消）；{{key:preview.fit|Home}} 回到整個畫面放得下。放大時左上角顯示目前的百分比。這些只改你看的大小，不改片段。</li>
+<li>{{key:preview.randomize|Alt+Shift+R}} 開「隨機變形」視窗：選取的片段隨機移動、旋轉、變形，可以設範圍和種子（好幾個片段時可以勾「強制間隔」），邊調邊看結果。用來把一堆片段隨意撒開。</li>
 <li>圖片、影片、複合片段的每個角內側有一個圓點，往內拖就加大圓角（Shift 四角一起）；在圓點上按兩下可以輸入這個角的數值（Shift＋按兩下是四個角）。</li>
 <li>在預覽上按右鍵有常用的操作：轉成路徑、編輯路徑、路徑運算、翻轉、開關標尺和格線。</li>
-<li>要在預覽上調遮罩：「遮罩」面板按「編輯遮罩」（或 Shift+M）。開著的時候拖曳是移動遮罩、拖它的方塊縮放、拖圓點旋轉、拖箭頭改羽化，片段本身不會動；再按一次、換選別的片段或關掉「遮罩」面板就回到平常的拖曳。面板開著但沒按，拖的還是片段。</li>
+<li>要在預覽上調遮罩：「遮罩」面板按「編輯遮罩」（或 {{key:edit.mask_edit|Shift+M}}）。開著的時候拖曳是移動遮罩、拖它的方塊縮放、拖圓點旋轉、拖箭頭改羽化，片段本身不會動；再按一次、換選別的片段或關掉「遮罩」面板就回到平常的拖曳。面板開著但沒按，拖的還是片段。</li>
 <li>預覽、時間線和節點編輯器：滑鼠移上去就拿到鍵盤焦點，不必先點一下。正在欄位裡打字（文字或數字）時焦點留在欄位上，滑鼠移到哪都不會跑掉，按 Esc 或點欄位外面才離開。</li>
 <li>在預覽上按兩下文字就直接在畫面裡打字：游標、選取範圍和輸入法還沒選好的字都畫在文字上，跟著它的效果一起變。可以用滑鼠點、拖著選（按兩下選一個詞、右鍵有剪下／複製／貼上），↑↓、Home、End 照畫面上的行走；Esc、Ctrl+Enter 或點別的地方完成。屬性面板「內容」裡打字時，預覽也即時顯示。文字照<b>對齊</b>長：靠左的左邊不動、字往右長，靠右的右邊不動、字往左長，置中的往兩邊長（位置會跟著調整，錨點不用動；位置有關鍵影格或固定了文字框寬度時不動）。在欄位裡打文字時 CapsLock 只管大小寫，不會鎖住預覽。（開了立體的文字仍用蓋在上面的打字框。）</li>
 <li>標尺、參考線、格線、Alt 測距見「[[guide:design|標尺、對齊與設計工具]]」；畫路徑見「[[guide:pen|鋼筆與路徑]]」。</li>
@@ -861,13 +988,13 @@ GUIDES.update({
 <p>像 Figma、Illustrator 這類設計軟體的擺放功能，都在預覽上。「檢視」選單有開關，預覽上按右鍵也有。</p>
 <h3>標尺和參考線</h3>
 <ul>
-<li>「檢視」▸ 標尺（Ctrl+R）：預覽的上邊和左邊出現標尺，單位是畫布像素，畫布會自動讓開。</li>
+<li>「檢視」▸ 標尺（{{key:view.rulers|Ctrl+R}}）：預覽的上邊和左邊出現標尺，單位是畫布像素，畫布會自動讓開。</li>
 <li>從<b>上邊的標尺往下拖</b>拉出一條橫的參考線，從<b>左邊的標尺往右拖</b>拉出一條直的；拖的時候旁邊顯示位置。拖到的位置會吸附到畫布的中心和邊緣、格線（按住 Ctrl 不吸附）。</li>
 <li>空白處的參考線可以直接拖來移動；<b>拖回標尺</b>就刪掉。「檢視」▸ 清除所有參考線全部拿掉。參考線跟著專案（在複合片段裡就是那個複合片段）存起來。</li>
 <li>移動、縮放片段、拖入素材、拖鋼筆的點時，會吸附到參考線（「檢視」▸ 吸附到參考線可以關）。</li>
 </ul>
 <h3>格線</h3>
-<p>「檢視」▸ 格線（Ctrl+'）顯示格線，「格線間距…」設格子的大小（畫布像素）；「吸附到格線」（Ctrl+Shift+'）讓片段的邊和中心、參考線、鋼筆的點都吸到格線上。</p>
+<p>「檢視」▸ 格線（{{key:view.grid|Ctrl+'}}）顯示格線，「格線間距…」設格子的大小（畫布像素）；「吸附到格線」（{{key:view.snap_grid|Ctrl+Shift+'}}）讓片段的邊和中心、參考線、鋼筆的點都吸到格線上。</p>
 <h3>Alt 測距</h3>
 <p>選了片段以後，<b>按住 Alt</b> 把滑鼠移到另一個片段上（指在空白處就是畫布），會用紅色線標出兩者之間的距離（像素）：分開時是中間的空隙，一個在另一個裡面時是四邊的距離。</p>
 <h3>方向鍵微調</h3>
@@ -876,7 +1003,7 @@ GUIDES.update({
 <p>「屬性」的「錨點位置」有九個按鈕：按一下，錨點就移到片段的那個角、邊中間或中心，<b>片段本身不動</b>，位置 X／Y 會換成那一點的座標（像 Photoshop 的參考點）。旋轉和縮放的中心點是另外一個，在預覽上拖。</p>
 <h3>翻轉、圓角</h3>
 <ul>
-<li>「屬性」的「翻轉」有水平、垂直兩個按鈕（預覽上 Shift+H、Shift+V）；翻轉的是畫面，位置不變。</li>
+<li>「屬性」的「翻轉」有水平、垂直兩個按鈕（預覽上 {{key:preview.flip_h|Shift+H}}、{{key:preview.flip_v|Shift+V}}）；翻轉的是畫面，位置不變。</li>
 <li>圖片、影片、複合片段的每個角內側有圓點，往內拖就是圓角，在圓點上按兩下可以輸入這個角的數值；「屬性」裡也有四個角各自的數值。</li>
 </ul>
 <h3>對齊和等距</h3>
@@ -886,7 +1013,7 @@ GUIDES.update({
 <p>鋼筆工具畫貝茲曲線路徑，畫好的是一個「路徑」片段：和內建形狀一樣有填色、外框、顏色，也能移動、縮放、旋轉、打關鍵幀、加效果。</p>
 <h3>畫一條路徑</h3>
 <ol>
-<li>滑鼠在預覽上按 <b>P</b>，或按預覽上方的鋼筆按鈕。</li>
+<li>滑鼠在預覽上按 <b>{{key:preview.pen|P}}</b>，或按預覽上方的鋼筆按鈕。</li>
 <li><b>點一下</b>放一個角點；<b>按住拖曳</b>放一個平滑點，拖的方向和長度就是把手（按住 Alt 只拉出一邊的把手）。按住 Shift 讓點落在上一點的 45° 方向上。</li>
 <li>點第一個點把路徑<b>封閉</b>（成為填色的形狀）；按 Enter、雙擊或右鍵結束一條<b>開放</b>的路徑（成為線條）。Backspace 退回一個點，Esc 放棄。</li>
 </ol>
@@ -894,7 +1021,7 @@ GUIDES.update({
 <h3>編輯節點</h3>
 <p>雙擊路徑片段（或選到後按 Enter、右鍵 ▸ 編輯路徑）：</p>
 <ul>
-<li>點一下選一個節點，Shift＋點增減，在空白處拖出框框選，Ctrl+A 全選；拖選到的節點一起移動，方向鍵移動 1／10 像素，Delete 刪除。</li>
+<li>點一下選一個節點，Shift＋點增減，在空白處拖出框框選，{{key:edit.select_all|Ctrl+A}} 全選；拖選到的節點一起移動，方向鍵移動 1／10 像素，Delete 刪除。</li>
 <li>拖把手改曲線；平滑點的兩個把手會保持在一直線上，按住 Alt 可以單獨動一邊。</li>
 <li>點線段加一個點；Alt＋點或雙擊節點在角點和平滑點之間切換（畫路徑中雙擊點過的節點也可以，雙擊空白處結束路徑）。</li>
 <li><b>Ctrl＋點開放路徑的端點</b>（端點顯示成菱形）接著往下畫；畫的時候點起點會封閉，點另一條開放路徑的端點會把兩條接起來。</li>
@@ -917,9 +1044,9 @@ GUIDES.update({
 <h3>轉成路徑</h3>
 <p>右鍵 ▸ 轉成路徑：形狀和文字變成路徑片段（文字變成字形的輪廓，就不能再改字了）。時間、遮罩、效果、混合模式、不透明度會帶過去。</p>
 <h3>路徑遮罩</h3>
-<p>片段自己的遮罩也可以是一條鋼筆路徑：在「遮罩」面板按「編輯遮罩」（或 Shift+M），滑鼠移到預覽上按 P，就在選取的片段上畫（點下去是角點、按住拖是平滑點，點回第一個點封閉，Enter 或 Esc 結束）。畫完它就是這個片段的遮罩，不會多出一個片段。</p>
+<p>片段自己的遮罩也可以是一條鋼筆路徑：在「遮罩」面板按「編輯遮罩」（或 {{key:edit.mask_edit|Shift+M}}），滑鼠移到預覽上按 {{key:preview.pen|P}}，就在選取的片段上畫（點下去是角點、按住拖是平滑點，點回第一個點封閉，Enter 或 Esc 結束）。畫完它就是這個片段的遮罩，不會多出一個片段。</p>
 <ul>
-<li>要改點：遮罩形狀是「路徑」時，在預覽上按 P 或 Enter，或按「遮罩」面板的「編輯路徑」，用法和編輯鋼筆路徑一樣。</li>
+<li>要改點：遮罩形狀是「路徑」時，在預覽上按 {{key:preview.pen|P}} 或 Enter，或按「遮罩」面板的「編輯路徑」，用法和編輯鋼筆路徑一樣。</li>
 <li>拖遮罩的框、角、旋轉把手，整條路徑跟著移動、縮放、旋轉；「羽化」「反轉」和其他形狀一樣。</li>
 <li>「路徑」旁邊的 ◆ 給路徑打關鍵幀：在不同時間改點，中間會一個點一個點地漸變。兩個關鍵幀的點數不一樣時，不會漸變，到下一個關鍵幀才換。</li>
 </ul>
@@ -927,7 +1054,7 @@ GUIDES.update({
 <p>選一個形狀或路徑，Ctrl＋點要被切的片段，「編輯」▸ 用路徑／形狀當遮罩（或右鍵）：那些片段用它當遮罩，路徑本身變成「遮罩用」：不畫出來，時間線上變暗並標「遮罩用」，同一條軌道上的其他片段照常顯示。要讓它再出現，在時間線或預覽上右鍵它 ▸ 顯示這個片段。</p>
 <h3>路徑動畫</h3>
 <ul>
-<li><b>片段沿路徑移動</b>：選片段，「屬性」▸ 形變 ▸ 路徑跟隨，選一個形狀或路徑片段。「路徑進度」0–100% 從起點走到終點，◆ 可以打關鍵幀，也可以接曲線、LFO。位置 X／Y 變成離路徑的偏移。路徑片段移動或旋轉時，跟隨它的片段一起走。跟隨中的片段在預覽上不能直接拖。「離路徑距離」讓片段走在路徑旁邊（往右走的路徑，正值在上方）；「↻ 跟隨旋轉」讓片段順著行進方向轉；「循環繞回」讓超過 100% 或小於 0% 的進度從另一端繞回來；「反向」倒著走。在 3D 場景裡，路徑片段有 Z 位置或 X／Y 旋轉時，跟隨的片段沿著它在空間裡走（深度也跟著變）。相機物件跟隨路徑時就站在路徑上，開「↻ 跟隨旋轉」鏡頭會朝著前進的方向；相機的「對準物件」讓它一直看著某個物件（像 Blender 的 Track To），優先於朝前進方向。</li>
+<li><b>片段沿路徑移動</b>：選片段，「屬性」▸ 形變 ▸ 路徑跟隨，選一個形狀或路徑片段。「路徑進度」0–100% 從起點走到終點，◆ 可以打關鍵幀，也可以接曲線、[[guide:driven|LFO]]。位置 X／Y 變成離路徑的偏移。路徑片段移動或旋轉時，跟隨它的片段一起走。跟隨中的片段在預覽上不能直接拖。「離路徑距離」讓片段走在路徑旁邊（往右走的路徑，正值在上方）；「↻ 跟隨旋轉」讓片段順著行進方向轉；「循環繞回」讓超過 100% 或小於 0% 的進度從另一端繞回來；「反向」倒著走。在 3D 場景裡，路徑片段有 Z 位置或 X／Y 旋轉時，跟隨的片段沿著它在空間裡走（深度也跟著變）。相機物件跟隨路徑時就站在路徑上，開「↻ 跟隨旋轉」鏡頭會朝著前進的方向；相機的「對準物件」讓它一直看著某個物件（像 Blender 的 Track To），優先於朝前進方向。</li>
 <li><b>文字沿路徑排列</b>：選文字片段，「屬性」的「文字沿路徑」選路徑，每個字貼著路徑排並轉到路徑的方向。「文字起點」可以打關鍵幀讓文字滑動；左、中、右對齊決定起點是文字的哪一端。位置 X／Y 變成離路徑中心的偏移。
 <ul>
 <li><b>字的樣子</b>：跟著路徑轉、保持直立、彎曲變形（字的外形跟著路徑彎）、傾斜（底邊順著路徑斜，直筆畫保持垂直）、朝向路徑中心（字腳朝中心）。「字的角度」在上面再轉一個角度（彎曲變形不用）。</li>
@@ -936,45 +1063,55 @@ GUIDES.update({
 <li><b>貼線位置、離路徑距離、反向</b>：字在線上方、線穿過字中間或字在線下方，再往外推一段距離；反向讓文字從路徑終點往回排。</li>
 </ul></li>
 </ul>
-<p>只想讓路徑本身不顯示、不拿來當遮罩，把它所在的軌道設成參考軌道（R）：剪輯時看得到，匯出時不會有。</p>"""),
+<p>只想讓路徑本身不顯示、不拿來當遮罩，把它所在的軌道設成參考軌道（{{key:play.reference|R}}）：剪輯時看得到，匯出時不會有。</p>
+<h3>貼上 SVG</h3>
+<p>從 Figma、Illustrator 這類軟體複製的向量圖，剪貼簿裡是 SVG。在 KiaseCut 按 {{key:edit.paste|Ctrl+V}} 時會問要貼成純文字還是向量圖（勾「不再詢問」就記住）；之後 {{key:edit.paste|Ctrl+V}} 貼記住的那種，{{key:edit.paste_linked|Ctrl+Shift+V}} 貼另一種。編輯選單也有「貼上向量」「貼上為文字」。貼成向量圖的是路徑片段，可以照這篇的方法編輯。</p>"""),
 
-    "guide:compound": ("複合片段、群組與元件", """<h1>複合片段、群組與元件</h1>
+    "guide:compound": ("複合片段與群組", """<h1>複合片段與群組</h1>
 <p>片段變多以後，可以把它們收成一個。不管怎麼收，收起來的都是<b>複合片段</b>：一段內容（自己的軌道和時間），專案裡只存一份，可以用在好幾個地方。差別只在它的<b>畫布</b>（「屬性」▸ 畫布，隨時可以改）：</p>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th></th><th>畫布</th><th>怎麼做</th><th>什麼時候用</th></tr>
-<tr><td>群組</td><td>跟外層同一個：裡面的片段直接放在外面的畫布上；時間線上可以展開</td><td>Ctrl+G</td><td>把幾個東西（也可以有聲音）當成一個來擺、一起移動縮放</td></tr>
-<tr><td>複合片段</td><td>自己的大小：像一張圖一樣放進來；雙擊進去編輯</td><td>Alt+G</td><td>一段要在好幾個地方用的內容（轉場、標題）</td></tr>
+<tr><td>群組</td><td>跟外層同一個：裡面的片段直接放在外面的畫布上；時間線上可以展開</td><td>{{key:edit.group|Ctrl+G}}</td><td>把幾個東西（也可以有聲音）當成一個來擺、一起移動縮放</td></tr>
+<tr><td>複合片段</td><td>自己的大小：像一張圖一樣放進來；雙擊進去編輯</td><td>{{key:edit.compound|Alt+G}}</td><td>一段要在好幾個地方用的內容（轉場、標題）</td></tr>
 <tr><td>靜態片段</td><td>在編輯器裡用圖層做出來的一張圖</td><td>右鍵 ▸ 建立靜態片段</td><td>要做一張圖（像 Photoshop），再放進時間線</td></tr>
 <tr><td>元件</td><td>有參數的複合片段（或靜態片段）</td><td>右鍵 ▸ 建立元件／轉為元件</td><td>標題、轉場、字幕條：每次用填不同的字、顏色、圖片</td></tr>
 </table>
 <h3>群組</h3>
-<p>選取片段（圖片、文字、聲音都可以），按 Ctrl+G（或右鍵 ▸ 建立群組）。它們會變成最上面那條軌道上的一個群組片段，位置和時間都不變；聲音放在群組裡的聲音軌。
-群組也是複合片段：在時間線上複製（Shift+D）、或切開（Ctrl+B）之後，兩個片段用的是<b>同一份內容</b>，改一個另一個也會變；要分開就右鍵 ▸ 設為獨立（不再共用）。在靜態片段的圖層編輯器裡複製、貼上群組則是各自獨立的一份；想要關聯的副本就用 Ctrl+Shift+V（關聯貼上）。拉短群組的頭尾只是少顯示一段，裡面的片段不會被剪掉，再拉長就回來了。
-群組的 ▸ 或雙擊可以展開，看到裡面的軌道；預覽裡群組是一個框，在框裡拖動就移動整組，縮放和旋轉在「屬性」裡。Ctrl+Shift+G 解散。
+<p>選取片段（圖片、文字、聲音都可以），按 {{key:edit.group|Ctrl+G}}（或右鍵 ▸ 建立群組）。它們會變成最上面那條軌道上的一個群組片段，位置和時間都不變；聲音放在群組裡的聲音軌。
+群組也是複合片段：在時間線上複製（{{key:edit.duplicate|Shift+D}}）、或切開（{{key:edit.split|Ctrl+B}}）之後，兩個片段用的是<b>同一份內容</b>，改一個另一個也會變；要分開就右鍵 ▸ 設為獨立（不再共用）。在靜態片段的圖層編輯器裡複製、貼上群組則是各自獨立的一份；想要關聯的副本就用 {{key:edit.paste_linked|Ctrl+Shift+V}}（關聯貼上）。拉短群組的頭尾只是少顯示一段，裡面的片段不會被剪掉，再拉長就回來了。
+群組的 ▸ 或雙擊可以展開，看到裡面的軌道；預覽裡群組是一個框，在框裡拖動就移動整組，縮放和旋轉在「屬性」裡。{{key:edit.ungroup|Ctrl+Shift+G}} 解散。
 群組上的效果、遮罩、混合模式作用在整個群組上。
 「最下面的物件當遮罩」會用群組最下面一條軌道的形狀去裁切上面的片段（剪裁遮罩），「反轉遮罩」則反過來。</p>
 <h3>複合片段</h3>
 <ul>
 <li>選取片段，右鍵 ▸ 建立複合片段，它們就收進一個新的複合片段，原處留下一個片段。</li>
-<li>雙擊複合片段（或右鍵 ▸ 編輯複合片段）進去編輯，上方的麵包屑顯示現在在哪，Esc 或「返回上一層」回來。</li>
+<li>雙擊複合片段（或右鍵 ▸ 編輯複合片段）進去編輯，上方的麵包屑顯示現在在哪，{{key:play.leave_compound|Esc}} 或「返回上一層」回來。</li>
 <li>複合片段在專案裡只存一份，好幾個片段可以同時顯示它；在其中一個裡面改，所有用到它的地方都會變。想讓某一個自己獨立，右鍵 ▸ 設為獨立（不再共用）。</li>
 <li>「複合片段」面板（本專案）列出專案裡所有的時間線和複合片段，可以拖到時間線再用一次；按「我的 Library」看存到 Library 的。</li>
 <li>右鍵 ▸ 存到 Library，就能給別的專案用（轉場、標題、下三分之一條都適合）。</li>
 <li>時間線也是複合片段：上方的分頁是打開著的那幾個，「＋」新增一個；任何複合片段都可以在自己的分頁打開（右鍵 ▸ 在新的分頁開啟），也可以拖進另一個裡面使用。「匯出」匯出的是現在看的那個分頁。</li>
-</ul>
-<h3>靜態片段</h3>
-<p>右鍵選取的圖片片段 ▸ 建立靜態片段，把它們在播放頭那一格的樣子凍成一張圖；或在圖片軌道的空白處右鍵 ▸ 新增空白靜態片段。
-雙擊進去編輯：這時時間線的位置換成<b>圖層列表</b>，一個圖片片段是一層，最上面的在最前面，可以拖曳排序、隱藏、鎖定，用「文字」「形狀」新增圖層。
-要把靜態片段存成圖片檔：在時間線上選取一個或多個 ▸ 右鍵 ▸ 匯出靜態片段圖片（「複合片段」面板裡 Ctrl／Shift 多選也可以），選資料夾和格式；每張照自己畫布的大小存、檔名跟隨片段名稱，片段本身的位置、效果和遮罩不算在內。</p>
+</ul>"""),
+
+    "guide:components": ("元件", """<h1>元件</h1>
+<p>元件是可以每次填不同內容的複合片段（見 [[guide:compound|複合片段與群組]]）：做一次標題、字幕條或轉場，之後每次用只改字、顏色、圖片。一般的複合片段和靜態片段（見 [[guide:retouch|製圖頁與靜態片段]]）都能變成元件。</p>
 <h3>元件</h3>
 <p>把複合片段或靜態片段轉成元件（右鍵 ▸ 建立元件／轉為元件），然後在裡面把文字、顏色、圖片、顯示與否<b>設為參數</b>（右鍵 ▸ 設為參數）。
-之後每個用到這個元件的片段，在「屬性」的「元件參數」都有自己的值，也能打關鍵幀；沒改過的跟著元件本身走。</p>
+之後每個用到這個元件的片段，在「屬性」的「元件參數」都有自己的值，也能打關鍵幀；沒改過的跟著元件本身走。</p>"""),
+
+    "guide:import": ("匯入其他軟體：剪映、Lunacy", """<h1>匯入其他軟體：剪映、Lunacy</h1>
+<p>在別的軟體做到一半的東西可以帶進 KiaseCut 繼續做。</p>
+<h3>剪映草稿</h3>
+<p>檔案 ▸ 匯入剪映草稿…（{{key:file.import_draft|Ctrl+I}}），選草稿資料夾裡<b>已經解密</b>的 draft_content.json（新版剪映會把它加密，加密的讀不了）。接著像新專案一樣選名稱和位置，KiaseCut 會建一個新的專案；草稿用到的素材留在原本的位置。</p>
+<ul>
+<li>帶得過來的：影片、圖片、聲音和文字片段，位置、縮放、旋轉、不透明度、音量和它們的關鍵幀，遮罩、混合模式、變速，部分調色和效果，聲音的淡入淡出。</li>
+<li>帶不過來的會在匯入完列成「部分內容無法匯入」，例如 HSL 調整、部分動畫和效果。轉場不會匯入，也不會列出來，要在 KiaseCut 裡重做（見 [[guide:transitions|自己做轉場]]）。</li>
+</ul>
 <h3>從 Lunacy 匯入</h3>
 <p>檔案 ▸ 匯入 Lunacy 設計檔…，選一個 .free 檔：每個頁面最上層的框架 (Frame) 變成一個<b>靜態元件</b>，出現在「複合片段」面板，拖到時間線就能用。裡面不是一張圖，而是 KiaseCut 自己的圖層：矩形變形狀、路徑和三角形變路徑、組合形狀 (Shape) 變一個路徑 (裡面的小輪廓是洞)、文字變文字 (照 PostScript 名稱找字體，沒裝的字體會列在缺少的字體裡)、群組和 Lunacy 的元件攤開成圖層；框架的背景色是最下面一層純色。所以放大也清楚，也不用存很大的圖片檔。
 做不成圖層的東西 (遮罩、漸層、特別的外框…) 會把它所在的那一組畫成一個 SVG，放在專案的 Media/Lunacy 資料夾；連 SVG 也畫不出來的框架就不匯入。框架比專案畫面大時會縮小到放得進畫面。</p>
 <p>匯入剪映草稿時也會自動做：草稿用到的圖片，如果檔名 (不算「@2x」這種結尾) 和形狀跟草稿資料夾或旁邊 .SRC 裡某個 .free 的框架一樣，就換成那個框架的靜態元件，位置、時間、效果都不變；畫不出來的保留原本的圖片。限制：曲線路徑還不支援、文字的排版照 KiaseCut 的方式 (行距、字距換算過來，換字體後會有一點差別)。</p>"""),
 
-    "guide:sound": ("聲音處理", """<h1>聲音處理</h1>
+    "guide:sound": ("聲音頁與混音台", """<h1>聲音頁與混音台</h1>
 <p>選單列右邊切到「聲音」，整個視窗就換成聲音頁面（切回「剪輯」回到原來的樣子）。左上是時間線的波形，右上是選到的那一條的效果，下面是混音台、Master 和輸出的頻譜。</p>
 <h3>聲音走的路</h3>
 <p>片段（音量、淡入淡出）→ <b>片段的效果</b> → 同一軌的片段（和別條接過來的聲音）加在一起 → <b>軌道的效果</b> → 聲像和推桿 → 沿著接線送到 Master、bus 或別條軌道 → <b>Master 的效果</b> → 總音量。
@@ -986,6 +1123,32 @@ GUIDES.update({
 <li><b>多選</b>：Ctrl＋點加選或取消，Shift＋點選一整段。拖其中一條的推桿或聲像，其他的跟著加減一樣多；M、S、新增效果、套用預設也一起做（效果是每條各加一份）。</li>
 <li><b>排列和顏色</b>：左右拖名稱調整順序（只改混音台，時間線的軌道不動）。右鍵名稱可以改顏色、改名，或一次刪掉選取的 bus。</li>
 </ul>
+<p>軌道的音量也可以在時間線上改：在軌道名稱上按右鍵 ▸ 軌道音量…，用 dB 打（-60 以下是靜音）。</p>
+<h3>效果</h3>
+<ul>
+<li>「＋ 新增效果」加在這條效果鏈的最後，由上往下處理；↑↓ 換順序。</li>
+<li>分成：增益、EQ 與濾波（含 DC 偏移移除）；動態（壓縮、噪音閘、擴展、限制、削波、瞬態塑形、動態 EQ、多頻段壓縮）；空間與聲道（混響、捲積混響、延遲、乒乓延遲、寬度、平衡…）；調變（合唱、鑲邊、相位器、顫音）；失真與色彩（飽和、低音增強、激勵器、磁帶、位元壓碎）；人聲（齒音消除、音高變換、降噪）。</li>
+<li><b>DC 偏移移除</b>：去掉讓波形整個偏上或偏下的直流成分（有些錄音介面、麥克風會有）。它是很低的高通，截止頻率預設 5 Hz，聽得到的聲音不受影響。</li>
+<li><b>齒音消除 (De-esser)</b>：「ㄙ」「ㄘ」這類齒音太刺時，只在它們出現的瞬間壓低。偵測「頻率」附近（「Q」越小範圍越寬）的音量，超過「閾值」多少就壓低多少，最多「最大衰減」。模式「分頻」只壓那個頻段，「寬頻」整個聲音一起壓。勾「只聽偵測頻段」可以聽到它偵測的聲音，方便找頻率（通常在 4–9 kHz）。</li>
+<li><b>瞬態塑形</b>：改變每個聲音「開頭」和「尾巴」的大小，和音量大小無關，所以不用設閾值。「起音」往正的方向讓鼓、撥弦更有衝擊，往負的方向變軟；「尾音」往正的方向讓殘響和延音變長，往負的方向變乾、變緊。</li>
+<li><b>乒乓延遲</b>：回聲在左右之間來回彈。「左右彈跳」100 % 時第一聲在左、第二聲在右…，0 % 時回聲都在中間。「回聲變暗」是每彈一次經過的低通，數字越小後面的回聲越悶。</li>
+<li><b>動態 EQ</b>：一個鐘形 EQ，只有在那個頻段太大聲時才動作。偵測「頻率」附近的音量，超過「閾值」後像壓縮器一樣照「壓縮比」改變增益，最多到「增減範圍」：負的是削（例如只在共鳴音出現時壓掉它），正的是補。曲線顯示它最多會變成什麼樣子。也可以用 [[guide:sound_routing|側鏈]]：例如人聲出現時才削掉音樂的中頻。</li>
+<li><b>多頻段壓縮</b>：在兩個「分頻點」把聲音分成低、中、高三段，各自壓縮後再加回去，例如只壓住太轟的低頻而不影響人聲。每段有自己的閾值、壓縮比、補償增益；「獨奏」只聽那一段（可以同時獨奏幾段），「略過」讓那一段原樣通過。三段都略過時聲音的大小和原本完全一樣。</li>
+<li><b>音高變換</b>：把音高升高或降低「半音」（最多各 24 個），「微調」再細調到 1/100 半音，速度不變。聲音會晚大約 0.025 秒，引擎會自動對齊。做法簡單、延遲短，但不是錄音室等級：變調後音色會有一點粗糙，某些頻率會小聲一點（最多約 3 dB）。</li>
+<li><b>降噪</b>：自動找出一直存在的底噪（嘶聲、空調、電流聲），把它壓低最多「降噪量」。不用先錄一段噪音：它看每個頻率最近約 1.5 秒裡最小的音量當作噪音，所以一開始的一兩秒還在找。「靈敏度」越高壓得越多（太高人聲也會變薄），「平滑」越高剩下的噪音越不會「閃爍」。注意：持續超過 1.5 秒完全不變的聲音（長音、嗡嗡聲）也會被當成噪音。聲音會晚大約 0.04 秒，引擎會自動對齊。</li>
+<li><b>捲積混響</b>：用一段「脈衝響應」（在真的房間裡錄到的一聲拍手或爆破聲的回響）把聲音放進那個空間。「脈衝響應」可以選內建的小房間、大廳、教堂，或「自己的檔案」再按「檔案」選一個聲音檔（wav、flac、mp3… 最多用前 10 秒）。「濕」「乾」是混響和原聲的大小，「預延遲」讓混響晚一點開始，「濕聲低切」「濕聲高切」修混響的頻率。脈衝響應檔和影片素材一樣跟著專案：存檔時記成相對位置、找不到時會出現在「素材找不到」視窗、收集素材時一起複製。聲音會晚大約 0.01 秒，引擎會自動對齊。</li>
+<li>EQ 可以直接在曲線上拖頻段（滾輪改 Q，雙擊開關，右鍵選類型）；動態效果的圖可以拖閾值和壓縮比。</li>
+<li>混響、捲積混響和延遲（含乒乓延遲）放在片段上時，片段結束後尾音會繼續響完。</li>
+<li>「預設」把整條效果鏈存進 Library，或套用到別的片段、軌道、bus、Master（加在原有的效果後面）。</li>
+</ul>
+<h3>讓數值動起來</h3>
+<ul>
+<li>參數旁的 ◇ 在播放頭打關鍵幀。片段的效果，在剪輯頁面的「關鍵幀曲線」也看得到、改得到曲線。軌道、bus 和 Master 的關鍵幀用時間線的時間。</li>
+<li>在參數上按右鍵（節點上也可以）可以<b>綁定全局參數</b>（經過一個映射）或寫自訂 [[guide:expr|表達式]]；綁定的欄位有外框。</li>
+</ul>"""),
+
+    "guide:sound_routing": ("接線、側鏈和聲音節點", """<h1>接線、側鏈和聲音節點</h1>
+<p>混音台上的聲音可以送到任意的地方，一條聲音的大小可以控制另一條的效果，也可以用節點自己接聲音效果。先看 [[guide:sound|聲音頁與混音台]]。</p>
 <h3>接線</h3>
 <p>和 FL Studio 一樣：每條可以同時送到任意多條，軌道和 bus 都能收別條的聲音。沒有特別接的，就是接到 Master。</p>
 <ul>
@@ -996,27 +1159,12 @@ GUIDES.update({
 <li>名稱右鍵的「改送到新的 bus」：建立一條 bus，把選取的幾條改接過去，就能一起處理。</li>
 <li>獨奏一條時，它送去的地方聽得到；送進它的也聽得到（只聽經過它的那一路）。</li>
 </ul>
-<h3>效果</h3>
+<h3>側鏈</h3>
 <ul>
-<li>「＋ 新增效果」加在這條效果鏈的最後，由上往下處理；↑↓ 換順序。</li>
-<li>分成：增益、EQ 與濾波（含 DC 偏移移除）；動態（壓縮、噪音閘、擴展、限制、削波、瞬態塑形、動態 EQ、多頻段壓縮）；空間與聲道（混響、捲積混響、延遲、乒乓延遲、寬度、平衡…）；調變（合唱、鑲邊、相位器、顫音）；失真與色彩（飽和、低音增強、激勵器、磁帶、位元壓碎）；人聲（齒音消除、音高變換、降噪）。</li>
-<li><b>DC 偏移移除</b>：去掉讓波形整個偏上或偏下的直流成分（有些錄音介面、麥克風會有）。它是很低的高通，截止頻率預設 5 Hz，聽得到的聲音不受影響。</li>
-<li><b>齒音消除 (De-esser)</b>：「ㄙ」「ㄘ」這類齒音太刺時，只在它們出現的瞬間壓低。偵測「頻率」附近（「Q」越小範圍越寬）的音量，超過「閾值」多少就壓低多少，最多「最大衰減」。模式「分頻」只壓那個頻段，「寬頻」整個聲音一起壓。勾「只聽偵測頻段」可以聽到它偵測的聲音，方便找頻率（通常在 4–9 kHz）。</li>
-<li><b>瞬態塑形</b>：改變每個聲音「開頭」和「尾巴」的大小，和音量大小無關，所以不用設閾值。「起音」往正的方向讓鼓、撥弦更有衝擊，往負的方向變軟；「尾音」往正的方向讓殘響和延音變長，往負的方向變乾、變緊。</li>
-<li><b>乒乓延遲</b>：回聲在左右之間來回彈。「左右彈跳」100 % 時第一聲在左、第二聲在右…，0 % 時回聲都在中間。「回聲變暗」是每彈一次經過的低通，數字越小後面的回聲越悶。</li>
-<li><b>動態 EQ</b>：一個鐘形 EQ，只有在那個頻段太大聲時才動作。偵測「頻率」附近的音量，超過「閾值」後像壓縮器一樣照「壓縮比」改變增益，最多到「增減範圍」：負的是削（例如只在共鳴音出現時壓掉它），正的是補。曲線顯示它最多會變成什麼樣子。也可以用側鏈：例如人聲出現時才削掉音樂的中頻。</li>
-<li><b>多頻段壓縮</b>：在兩個「分頻點」把聲音分成低、中、高三段，各自壓縮後再加回去，例如只壓住太轟的低頻而不影響人聲。每段有自己的閾值、壓縮比、補償增益；「獨奏」只聽那一段（可以同時獨奏幾段），「略過」讓那一段原樣通過。三段都略過時聲音的大小和原本完全一樣。</li>
-<li><b>音高變換</b>：把音高升高或降低「半音」（最多各 24 個），「微調」再細調到 1/100 半音，速度不變。聲音會晚大約 0.025 秒，引擎會自動對齊。做法簡單、延遲短，但不是錄音室等級：變調後音色會有一點粗糙，某些頻率會小聲一點（最多約 3 dB）。</li>
-<li><b>降噪</b>：自動找出一直存在的底噪（嘶聲、空調、電流聲），把它壓低最多「降噪量」。不用先錄一段噪音：它看每個頻率最近約 1.5 秒裡最小的音量當作噪音，所以一開始的一兩秒還在找。「靈敏度」越高壓得越多（太高人聲也會變薄），「平滑」越高剩下的噪音越不會「閃爍」。注意：持續超過 1.5 秒完全不變的聲音（長音、嗡嗡聲）也會被當成噪音。聲音會晚大約 0.04 秒，引擎會自動對齊。</li>
-<li><b>捲積混響</b>：用一段「脈衝響應」（在真的房間裡錄到的一聲拍手或爆破聲的回響）把聲音放進那個空間。「脈衝響應」可以選內建的小房間、大廳、教堂，或「自己的檔案」再按「檔案」選一個聲音檔（wav、flac、mp3… 最多用前 10 秒）。「濕」「乾」是混響和原聲的大小，「預延遲」讓混響晚一點開始，「濕聲低切」「濕聲高切」修混響的頻率。脈衝響應檔和影片素材一樣跟著專案：存檔時記成相對位置、找不到時會出現在「素材找不到」視窗、收集素材時一起複製。聲音會晚大約 0.01 秒，引擎會自動對齊。</li>
-<li>EQ 可以直接在曲線上拖頻段（滾輪改 Q，雙擊開關，右鍵選類型）；動態效果的圖可以拖閾值和壓縮比。</li>
 <li><b>側鏈</b>：壓縮器、噪音閘、擴展器、齒音消除、動態 EQ 的「側鏈來源」可以選另一條軌道或 bus。例如音樂軌放壓縮器、側鏈選人聲，說話時音樂就會自動變小。</li>
-<li>混響、捲積混響和延遲（含乒乓延遲）放在片段上時，片段結束後尾音會繼續響完。</li>
-<li><b>標準化</b>（屬性面板 ▸ 聲音）：把片段用到的那一段聲音調到目標，音量照常乘在後面。「峰值」是最大聲的那一點到幾 dB；「響度（LUFS）」是整段聽起來多大聲（照 ITU-R BS.1770 / EBU R128 量，安靜的部分不算），而且自動讓真峰值不超過 −1 dBTP。▾ 有常用目標：YouTube / Spotify −14、Podcast −16、廣播 −23 LUFS。即時的效果器沒辦法知道整段多大聲，所以這是片段的屬性，不是效果器。</li>
-<li>「預設」把整條效果鏈存進 Library，或套用到別的片段、軌道、bus、Master（加在原有的效果後面）。</li>
 </ul>
 <h3>聲音節點效果</h3>
-<p>新增效果裡的「聲音節點效果」是另一種做效果的方式：在節點圖裡自己接。在圖上按 Shift+A 新增節點，拖插槽接線，把節點拖到線上就插進去。
+<p>新增效果裡的「聲音節點效果」是另一種做效果的方式：在節點圖裡自己接。在圖上按 {{key:node.add_menu|Shift+A}} 新增節點，拖插槽接線，把節點拖到線上就插進去。
 可以分左右聲道分開處理再合併、用「混合」把幾路加在一起，「外部輸入」節點能把別的軌道或 bus 接進來（接到壓縮器的側鏈插槽）。操作方式和畫面的節點編輯器一樣。</p>
 <ul>
 <li><b>分頻器</b>：一條聲音進、三條出（低頻、中頻、高頻），在「分頻點」切開（每八度 24 dB）。三條各自接效果再用「混音」加回去，就是自己做的多頻段處理；什麼都不接直接加回去，聲音的大小和原本一樣。分頻點可以接數值線。</li>
@@ -1047,27 +1195,16 @@ GUIDES.update({
 <tr><td>索引切換</td><td>依索引（從 0 開始）給其中一個數字；超出範圍給 0。「個數」最多 8</td></tr>
 <tr><td>選單切換</td><td>用選單挑一個數字；在選項上按右鍵可以改名字。選單可以接線或綁全局參數</td></tr>
 </table>
-<p><b>電平 → 數值</b>的框和全局參數的 ♪ 一樣：左右是頻段，下緣是 0、上緣是 1，直接在節點裡拖；「啟音」「釋音」是數值上升和下降要花的時間。要用別條軌道的聲音（側鏈），把「外部輸入」接進它。它邊播邊量，所以播放時節點上才有數值，反應比 ♪ 晚大約 0.01 秒；只在這個節點圖裡用得到；要給畫面用，請用全局參數的 ♪，或畫面節點圖裡的「聲音來源」。聲音經過限制器這類會延遲的效果後再量，接到的參數會自動對齊時間。</p>
-<h3>讓數值動起來</h3>
-<ul>
-<li>參數旁的 ◇ 在播放頭打關鍵幀。片段的效果，在剪輯頁面的「關鍵幀曲線」也看得到、改得到曲線。軌道、bus 和 Master 的關鍵幀用時間線的時間。</li>
-<li>在參數上按右鍵（節點上也可以）可以<b>綁定全局參數</b>（經過一個映射）或寫自訂表達式；綁定的欄位有外框。</li>
-</ul>"""),
+<p><b>電平 → 數值</b>的框和全局參數的 ♪ 一樣：左右是頻段，下緣是 0、上緣是 1，直接在節點裡拖；「啟音」「釋音」是數值上升和下降要花的時間。要用別條軌道的聲音（側鏈），把「外部輸入」接進它。它邊播邊量，所以播放時節點上才有數值，反應比 ♪ 晚大約 0.01 秒；只在這個節點圖裡用得到；要給畫面用，請用全局參數的 ♪，或畫面節點圖裡的「聲音來源」。聲音經過限制器這類會延遲的效果後再量，接到的參數會自動對齊時間。</p>"""),
 
-    "guide:driven": ("節拍、LFO 與全局參數", """<h1>節拍、LFO 與全局參數</h1>
-<h3>進階對齊編輯器（節拍）</h3>
-<p>選單「編輯」▸ 進階對齊編輯器（Alt+Shift+B）。上方是聲音的波形，下方的小圖是整份聲音：亮的部分是片段用到的，藍框是上面看到的範圍，點一下或拖動可以移動。</p>
-<ul>
-<li>滾輪：左右捲動。Ctrl＋滾輪：縮放。中鍵拖動：移動畫面（Ctrl＋中鍵：縮放）。</li>
-<li>變速點、變拍點：在波形上雙擊或右鍵新增，拖動調整（按住 Alt 不吸附）。選中後在上方改數字，Delete 刪除。</li>
-</ul>
+    "guide:driven": ("LFO 與全局參數", """<h1>LFO 與全局參數</h1>
 <h3>LFO</h3>
 <p>右鍵一個數字的欄位 ▸ LFO…，讓它依波形自己來回變動。可以一次選好幾個片段來設定：</p>
 <ul>
 <li>視窗裡顯示「--」，表示選取的片段這一項各不相同。</li>
 <li>沒有動過的項目，每個片段維持自己原本的值。</li>
 <li>「漸入」是擺動的幅度慢慢長到完整；「時間漸入」是速度從「起始速度」慢慢加快到完整的速度。</li>
-<li>視窗下面的預覽和時間線一樣操作：滾輪左右移動，Ctrl＋滾輪（或 Ctrl＋中鍵拖曳）縮放時間，中鍵拖曳移動（放開後會滑一小段，慣性看「設定」的慣性設定），按兩下回到預設。</li>
+<li>視窗下面的預覽和時間線一樣操作：滾輪左右移動，Ctrl＋滾輪（或 Ctrl＋中鍵拖曳）縮放時間，中鍵拖曳移動（放開後會滑一小段，慣性看 [[set:general/inertia_mode|設定的慣性設定]]），按兩下回到預設。</li>
 </ul>
 <h3>全局參數</h3>
 <p>全局參數架（選單「工具」▸ 全局參數架）按「＋ 新增參數」先選類型，再取名字。每一種都能按 ◆ 打時間線上的關鍵幀；開關、選單、文字和字體到下一個關鍵幀才換，其他會漸變。數字和整數另外可以用表達式和 LFO。</p>
@@ -1160,20 +1297,31 @@ GUIDES.update({
 <li><code>progress &lt; 0.5 ? 0 : 100</code>：片段播到一半才出現。</li>
 <li><code>lerp(lo, hi, cubicBezier(0.42, 0, 0.58, 1, t))</code>：映射裡用緩動曲線從 lo 走到 hi。</li>
 </ul>
-<p>全局參數、映射和 LFO 的用法見「[[guide:driven|節拍、LFO 與全局參數]]」。</p>"""),
+<p>全局參數、映射和 LFO 的用法見「[[guide:driven|LFO 與全局參數]]」。</p>"""),
 
-    "guide:keyframes": ("關鍵幀", """<h1>關鍵幀</h1>
+    "guide:keyframes": ("第一個動畫：關鍵幀", """<h1>第一個動畫：關鍵幀</h1>
 <p>關鍵幀讓一個數值隨時間改變：在兩個時間點各設一個值，中間的畫面自動漸變。位置、縮放、旋轉、不透明度、效果的數字參數、顏色、內建素材的大小和顏色，大多都能打關鍵幀。</p>
-<h3>打關鍵幀</h3>
+<h3>第一個動畫：字從左邊滑進來</h3>
 <ol>
-<li>選取片段，把播放頭放在想要的時間。</li>
-<li>按數值旁邊的 <b>◆</b>，在這個時間點記下現在的值。</li>
-<li>把播放頭移到另一個時間點，改數值，再按一次 ◆ 記下。兩個關鍵幀之間就會漸變。</li>
+<li>按 {{key:edit.text|Ctrl+T}} 新增一段文字，在預覽上雙擊它，把字改成「Hello」。新增的文字從播放頭開始，所以播放頭現在就在它的開頭。</li>
+<li>在「屬性」▸「形變」把「位置 X」改成 −2（0 是畫面中間、−1 是左邊緣，−2 就在畫面外面），按旁邊的 <b>◆</b>。時間線上的片段出現一個橘色的菱形：那就是關鍵幀。</li>
+<li>按兩次 {{key:play.forward_second|Shift+→}}，播放頭往後 2 秒。</li>
+<li>把「位置 X」改成 0。已經有關鍵幀的數值，一改就自動在播放頭多一個關鍵幀，不用再按 ◆。</li>
+<li>按 {{key:play.start|Home}} 回到開頭，按 {{key:play.toggle|Space}} 播放：字從左邊滑到中間。</li>
 </ol>
+<p align="center"><img src="shot:basic_keyframes"></p>
+<p align="center"><img src="shot:basic_keyframes_timeline"></p>
+<p>在預覽上直接拖動片段也一樣：有關鍵幀的數值，拖動時會在播放頭加上或改掉關鍵幀。</p>
+<h3>◆ 的意思</h3>
+<ul>
+<li>◆ 填滿：播放頭正好在這個數值的一個關鍵幀上；這時按它會<b>刪掉</b>這個關鍵幀。</li>
+<li>沒填滿：按它在播放頭加一個關鍵幀，記下現在的值。</li>
+<li>還沒有關鍵幀的數值，改它是改整段的值；第一次按 ◆ 之後，它才開始隨時間變。</li>
+</ul>
 <h3>在時間線上看和動</h3>
 <ul>
 <li>選取的片段的關鍵幀顯示成橘色菱形。左右拖可以改時間（同一時間的關鍵幀一起動，會吸附到影格、播放頭、別的片段的頭尾和關鍵幀）；點一下跳到那裡。</li>
-<li>Alt+← / Alt+→ 跳到上一個、下一個關鍵幀。</li>
+<li>{{key:play.prev_key|Alt+←}} / {{key:play.next_key|Alt+→}} 跳到上一個、下一個關鍵幀。</li>
 <li>聲音片段的音量線也是關鍵幀：拖線上的點改音量或時間；Alt＋拖整條線是整段一起升降。</li>
 </ul>
 <h3>怎麼漸變</h3>
@@ -1187,5 +1335,18 @@ GUIDES.update({
 <li>選了好幾個片段時，改數值或打關鍵幀會套用到全部。</li>
 <li>效果的參數也一樣：「效果」面板裡的數字欄、顏色欄都有 ◆。曲線和漸變這兩種欄位本身不能打關鍵幀。</li>
 <li>全局參數架可以放自己定義的參數，綁到好幾個片段的參數上統一調整。</li>
-</ul>"""),
+</ul>
+<h3>自己試試看</h3>
+<ol>
+<li>讓一張圖片從縮放 0 長到 1（原本的大小）。</li>
+<li>讓文字在最後 1 秒慢慢淡出（「外觀」的「不透明度 %」）。</li>
+<li>把時間線上的第二個菱形往左拖，看動畫變快。</li>
+</ol>"""),
 })
+
+from .wikistart import GUIDES_START  # noqa: E402  (入門: a file of its own)
+from .wikibasic import GUIDES_BASIC  # noqa: E402  (初階's new pages)
+from .wikimid import GUIDES_MID  # noqa: E402  (中階's new pages)
+from .wikiadv import GUIDES_ADV  # noqa: E402  (進階's new pages)
+from .wikiref import GUIDES_REF  # noqa: E402  (我想要… and 常見問題, at the top of 查詢)
+GUIDES = {**GUIDES_START, **GUIDES_BASIC, **GUIDES_MID, **GUIDES_ADV, **GUIDES_REF, **GUIDES}

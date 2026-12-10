@@ -67,6 +67,7 @@ QTreeWidget, QListWidget { background: @panel; border: none; alternate-backgroun
 QAbstractItemView::item { padding: 2px; border: none; }
 QAbstractItemView::item:hover { background: rgba(@text_rgb, 13); }
 QAbstractItemView::item:selected, QAbstractItemView::item:selected:active, QAbstractItemView::item:selected:!active { background: rgba(@text_rgb, 38); color: @text; border: none; }
+QTreeView::branch:selected:alternate { background: rgba(@text_rgb, 38); }
 QTreeView::branch:has-children:closed { image: url(@ARROW-right.svg); }
 QTreeView::branch:has-children:open { image: url(@ARROW-down.svg); }
 QHeaderView { background: @bar; border: none; }

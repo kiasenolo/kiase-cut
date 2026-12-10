@@ -143,6 +143,23 @@ def effect_title(e):
 
 
 # -- one effect in the chain panel ----------------------------------------------------------------
+def file_text(path):
+    """What a button that picks a sound effect's file says."""
+    if not path:
+        return tr("選擇檔案…")
+    name = os.path.basename(path)
+    return name if os.path.exists(path) else tr("{name}（找不到）").format(name=name)
+
+
+def ask_sound_file(parent, was=""):
+    """A sound file the user picks (a 捲積混響's impulse response), or ""."""
+    from PySide6.QtWidgets import QFileDialog
+    start = os.path.dirname(was) if was else ""
+    path, _ = QFileDialog.getOpenFileName(parent, tr("選擇脈衝響應檔"), start,
+                                          tr("聲音檔 (*.wav *.flac *.aif *.aiff *.mp3 *.ogg *.m4a *.opus);;所有檔案 (*)"))
+    return path
+
+
 class EffectBox(QFrame):
     def __init__(self, page, effect, index, count):
         super().__init__()
@@ -284,6 +301,21 @@ class EffectBox(QFrame):
                 w.customContextMenuRequested.connect(lambda at, w=w, p=p: self.param_menu(p, w.mapToGlobal(at)))
         grid.setColumnStretch(1, 1)
         lay.addLayout(grid)
+        path = soundfx.file_shown(effect)
+        if path is not None:                        # (a 捲積混響's own impulse response)
+            row = QHBoxLayout()
+            row.addWidget(QLabel(tr("檔案")))
+            pick = QPushButton(file_text(path))
+            pick.setFocusPolicy(Qt.NoFocus)
+            pick.setToolTip(path or tr("選擇聲音檔"))
+            pick.clicked.connect(lambda: self.choose_file(path))
+            row.addWidget(pick, 1)
+            lay.addLayout(row)
+
+    def choose_file(self, was):
+        path = ask_sound_file(self, was)
+        if path:
+            self.page.edit("脈衝響應檔", soundedit.set_file, self.pid, path)
 
     def param_menu(self, p, at):
         menu = Menu(self)
@@ -426,7 +458,8 @@ class ChainPanel(QWidget):
         if why:
             self.warning.setText(tr("聲音效果函式庫無法使用，效果不會作用：{why}").format(why=why.splitlines()[0]))
         shape = (target, tuple((e["id"], e.get("effect"), e["id"] in page.folded,
-                                tuple((p["name"], p["label"], p["min"], p["max"]) for p in page.visible_params(e)))
+                                tuple((p["name"], p["label"], p["min"], p["max"]) for p in page.visible_params(e)),
+                                soundfx.file_shown(e))
                      for e in entries))
         dragging = any(getattr(b.visual, "drag", None) is not None for b in self.boxes.values())
         if shape != self.shape and not dragging:   # (rebuilt only when it changes shape: a value being dragged keeps its widget)

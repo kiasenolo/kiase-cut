@@ -265,6 +265,20 @@ def set_param(level, target, effect_id, name, value, t=None):
     _set_number(e.setdefault("params", {}), name, value, t)
 
 
+def set_file(level, target, effect_id, path):
+    """The file of an effect that takes one (a 捲積混響's impulse response; "<effect id>/<node id>" for a graph's
+    node): its choice becomes the file one. path "": none."""
+    e = effect(level, target, effect_id)
+    given = (soundfx.EFFECTS.get(e.get("effect")) or {}).get("file")
+    if given is None:
+        raise edit.EditError(tr("這個聲音效果不用檔案"))
+    if path:
+        e[given["key"]] = str(path)
+        e.setdefault("params", {})[given["param"]] = float(given["choice"])
+    else:
+        e.pop(given["key"], None)
+
+
 def set_params(level, target, effect_id, values, t=None):
     """Several parameters at once ({name: value}), as one step: a band dragged on the EQ."""
     for name, value in values.items():

@@ -57,7 +57,7 @@ def missing(proj):
 
 def entries(proj, gone):
     """One entry per file of gone, by name: {path, name, kind, library (it is in the media
-    library), vfx (a shared VFX Node holds it), clips: [(compound id, clip)], duration_us (as
+    library), vfx (a shared VFX Node holds it), mix (a track's, bus's or master's sound effect does), clips: [(compound id, clip)], duration_us (as
     recorded, or None)}."""
     found = {}
     home = {c["id"]: k for k, comp in (proj.get("compounds") or {}).items()
@@ -68,11 +68,13 @@ def entries(proj, gone):
             e = found.get(p)
             if e is None:
                 e = found[p] = {"path": p, "name": os.path.basename(library.slash(p)), "kind": kind_of(p),
-                                "library": False, "vfx": False, "clips": [], "duration_us": None, "_ids": set()}
+                                "library": False, "vfx": False, "mix": False, "clips": [], "duration_us": None, "_ids": set()}
             if role == "library":
                 e["library"] = True
             elif role == "vfx":
                 e["vfx"] = True
+            elif c is None:                                  # (a sound effect on a track, bus or master)
+                e["mix"] = True
             elif c["id"] not in e["_ids"]:
                 e["_ids"].add(c["id"])
                 e["clips"].append((home.get(c["id"]), c))

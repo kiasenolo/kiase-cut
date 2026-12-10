@@ -9,7 +9,7 @@ static const kc_type *const types[] = {&kc_gain_type, &kc_highpass_type, &kc_low
                                       &kc_saturator_type, &kc_bass_type, &kc_exciter_type, &kc_tape_type,
                                       &kc_crusher_type, &kc_dcblock_type, &kc_deesser_type,
                                       &kc_transient_type, &kc_pingpong_type, &kc_dyneq_type,
-                                      &kc_multiband_type, &kc_pitch_type, &kc_denoise_type};
+                                      &kc_multiband_type, &kc_pitch_type, &kc_denoise_type, &kc_convolver_type};
 #define NTYPES ((int)(sizeof types / sizeof types[0]))
 
 KC_API int kc_abi(void) { return KC_ABI; }
@@ -71,6 +71,10 @@ KC_API void kc_process(kc_fx *f, const float *in, const float *side, float *out,
         pos += m;
         n -= m;
     }
+}
+
+KC_API int kc_load(kc_fx *f, const float *data, int frames) {
+    return f->type->load && frames >= 0 ? f->type->load(f, data, frames) : 0;
 }
 
 KC_API int kc_latency(const kc_fx *f) { return f->type->latency ? f->type->latency(f) : 0; }

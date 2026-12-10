@@ -21,7 +21,7 @@
 #define KC_API __attribute__((visibility("default")))
 #endif
 
-#define KC_ABI 2
+#define KC_ABI 3
 #define KC_MAXP 64
 #define KC_METERS 8
 #define KC_MAXBLOCK 8192
@@ -45,6 +45,9 @@ typedef struct {
     /* optional: the gain in dB a sine of hz gets from the parameters as they are (to draw
      * them); part: one band of an equaliser, or -1 for all of it */
     double (*response)(const kc_fx *, int part, double hz);
+    /* optional: data of its own given from outside (a convolver's impulse response: frames of
+     * stereo); 0 when it cannot take it */
+    int (*load)(kc_fx *, const float *data, int frames);
 } kc_type;
 
 struct kc_fx {
@@ -97,7 +100,7 @@ extern const kc_type kc_compressor_type, kc_expander_type, kc_gate_type, kc_limi
 extern const kc_type kc_deesser_type, kc_transient_type, kc_dyneq_type, kc_multiband_type;
 extern const kc_type kc_pitch_type, kc_denoise_type;
 extern const kc_type kc_reverb_type, kc_delay_type, kc_width_type, kc_balance_type, kc_swap_type, kc_invert_type,
-    kc_mono_type, kc_pingpong_type;
+    kc_mono_type, kc_pingpong_type, kc_convolver_type;
 extern const kc_type kc_chorus_type, kc_flanger_type, kc_phaser_type, kc_pulsator_type, kc_saturator_type, kc_bass_type,
     kc_exciter_type, kc_tape_type, kc_crusher_type;
 

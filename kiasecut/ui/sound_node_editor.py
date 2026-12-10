@@ -235,6 +235,8 @@ class NodeItem(QGraphicsItem):
             if visual == "eq":
                 specs.append(("band", None))
             specs += [(p["name"], p) for p in self.editor.shown_params(self.nid, node)]
+            if self.kind == "fx" and soundfx.file_shown(node) is not None:     # (a 捲積混響's own impulse response)
+                specs.append(("irfile", None))
         if self.kind == "mix":
             specs += [(f"g{i + 1}", soundfx.P(f"g{i + 1}", tr("音量 {n}").format(n=i + 1), -60.0, 12.0, 0.0, "dB"))
                       for i in range(len(ins))]
@@ -286,6 +288,9 @@ class NodeItem(QGraphicsItem):
                 row.text = self.editor.channel_name(node.get("channel"))
             elif row.name == "band":
                 row.text = str(self.editor.bands.get(self.nid, 1))
+            elif row.name == "irfile":
+                from .audio_page import file_text
+                row.text = file_text(soundfx.file_shown(node) or "")
             elif row.spec.get("clock") and not row.wired:     # (an LFO's 時間, unwired: the chain's own)
                 row.value, row.mark, row.text = 0.0, "", tr("場景時間")
             else:
@@ -369,7 +374,7 @@ class NodeItem(QGraphicsItem):
                 p.setBrush(QColor("#45454e"))
                 p.drawRect(QRectF(row.rect.x(), row.rect.y(), row.rect.width() * fraction(row.spec, row.value),
                                   row.rect.height()))
-            fixed = {"channel": N_("來源"), "band": N_("頻段"), "rack": N_("參數")}.get(row.name)
+            fixed = {"channel": N_("來源"), "band": N_("頻段"), "rack": N_("參數"), "irfile": N_("檔案")}.get(row.name)
             label = tr(fixed) if fixed else say(self.node, row.spec["label"])
             inner = row.rect.adjusted(5, 0, -5, 0)
             p.setPen(QColor("#e0c060") if row.mark else theme.q("text_muted"))
@@ -629,6 +634,8 @@ class GraphView(QGraphicsView):
             self.editor.channel_menu(item.nid, e.globalPosition().toPoint())
         elif row.name == "rack":
             self.editor.rack_menu(item.nid, e.globalPosition().toPoint())
+        elif row.name == "irfile":
+            self.editor.choose_file(item.nid)
         elif row.wired or row.spec.get("clock"):   # (the wire's, or the chain's time: nothing to set here)
             self.start_move(item, pos, e.modifiers())
         elif row.name == "band":
@@ -1186,6 +1193,7 @@ class SoundNodeEditor(QWidget):
             names = tuple(p["name"] for p in self.shown_params(nid, n)) if n["type"] != "mix" else ()
             out.append((nid, n["type"], n.get("effect"), n.get("x"), n.get("y"), n.get("w"), n.get("h"),
                         n.get("name"), n.get("color"), n.get("channel"), n.get("inputs"), n.get("mute"), names,
+                        soundfx.file_shown(n) is not None,
                         tuple(sorted((n.get("names") or {}).items()))))
         return tuple(out), tuple(tuple(l) for l in graph["links"])
 
@@ -1503,6 +1511,14 @@ class SoundNodeEditor(QWidget):
         menu.addAction(tr("刪除但保留連線（Ctrl+X）"), lambda: self.delete_selected(True))
         menu.addAction(tr("刪除（X）"), self.delete_selected)
         menu.exec(at)
+
+    def choose_file(self, nid):
+        """The file of effect node nid (a 捲積混響's impulse response)."""
+        from .audio_page import ask_sound_file
+        path = ask_sound_file(self, soundfx.file_shown(self.graph()["nodes"].get(nid) or {}) or "")
+        if path:
+            self.page.win.apply("脈衝響應檔", soundedit.set_file, self.target, f"{self.eid}/{nid}", path)
+            self.refresh()
 
     def edit_lfo(self, nid):
         """The LFO dialog (the same as the picture LFO node's) for LFO node nid."""

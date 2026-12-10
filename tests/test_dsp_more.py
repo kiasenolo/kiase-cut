@@ -17,6 +17,7 @@ NEW = {
     "dyneq": {"thr": -50.0, "range": 12.0, "freq": 150.0, "q": 4.0},
     "pitch": {"semi": 7.0, "mix": 70.0},
     "denoise": {"amount": 40.0, "sens": 100.0, "smooth": 0.0},
+    "convolver": {"wet": 100.0, "dry": 20.0, "pre": 40.0, "hp": 200.0, "lp": 3000.0},     # (no impulse loaded here)
     "multiband": {"x1": 100.0, "x2": 1000.0, "thr2": -40.0, "ratio2": 10.0, "gain3": 6.0, "byp1": 1.0},
 }
 

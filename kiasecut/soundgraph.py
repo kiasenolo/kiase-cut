@@ -61,8 +61,12 @@ class Fx:
     def apply(self, t_us, names=None, wired=None):
         """wired: {name: number} wired in a node graph, in place of what the entry holds."""
         if self.proc is not None:
-            for name, v in soundfx.values(self.entry, t_us, names).items():
+            values = soundfx.values(self.entry, t_us, names)
+            for name, v in values.items():
                 self.proc.set(name, wired.get(name, v) if wired else v)
+            if self.entry.get("effect") == "convolver":         # (its impulse: when what it asks for changes)
+                from . import impulse
+                impulse.prepare(self.proc, self.entry, wired.get("ir", values["ir"]) if wired else values["ir"])
 
     @property
     def latency(self):

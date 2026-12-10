@@ -517,7 +517,8 @@ def apply_scan(proj, root, res):
 
 def map_paths(proj, fn):
     """Replace every file path an open project (or an undo snapshot of one, which has no
-    library) holds with fn(path, role, clip): role "library" or "vfx" (clip None), "asset" (a
+    library) holds with fn(path, role, clip): role "library" or "vfx" (clip None), "sound" (a sound effect's
+    file; clip None when it is on a track, bus or master), "asset" (a
     built-in asset's fill / outline / sprite picture) or one of project.map_clip_paths'. What
     clips share is visited once for every user, so fn must leave its own results as they are."""
     for it in (proj.get("library") or {}).get("items", []):
@@ -526,6 +527,8 @@ def map_paths(proj, fn):
     for m in (proj.get("vfx_nodes") or {}).values():
         project._map_sources(m.get("sources"), lambda s: fn(s, "vfx", None))
     comps = proj.get("compounds") or {}
+    for comp in comps.values():                         # (sound effects on tracks, buses, masters: role "sound", clip None)
+        project.map_mix_paths(comp, lambda s: fn(s, "sound", None))
     for c in project.all_clips(proj):
         project.map_clip_paths(c, comps, lambda s, role: fn(s, role, c))
         held = c.get("asset")
@@ -573,6 +576,9 @@ def _outside(proj, root):
     todo += [(c["media"]["path"], assets.FOLDER if c.get("asset") or c.get("viz")              # (the program's own: back in 內建素材)
               or os.path.basename(os.path.dirname(c["media"]["path"])) == assets.FOLDER else "")
              for c in project.all_clips(proj) if c.get("media")]
+    sounds = []                                         # (sound effects' files: a convolver's impulse response)
+    map_paths(proj, lambda p, role, _c: (sounds.append(p) if role == "sound" else None, p)[1])
+    todo += [(p, "") for p in sounds]
     solids = [c.get("solid") or {} for c in project.all_clips(proj)]
     todo += [(s["model"], assets.MODEL_FOLDER) for s in solids if s.get("model")]
     todo += [(s["surface"], "") for s in solids if s.get("surface")]

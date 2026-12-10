@@ -55,6 +55,8 @@ def where_used(proj, entry):
         parts.append(tr("素材庫"))
     if entry["vfx"] and not entry["clips"]:
         parts.append("VFX Node")
+    if entry.get("mix"):
+        parts.append(tr("混音台的聲音效果"))
     comps = proj.get("compounds") or {}
     lines = [f"{(comps.get(home) or {}).get('name') or tr('複合片段')} · {_clock(c['start_us'])} · {c.get('name') or c['type']}"
              for home, c in sorted(entry["clips"], key=lambda u: (str(u[0]), u[1]["start_us"]))[:TIP_USES]]

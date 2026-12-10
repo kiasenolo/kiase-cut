@@ -226,9 +226,31 @@ def _map_sources(sources, fn):
                 src[k] = fn(src[k])
 
 
+SOUND_FILE_KEYS = ("ir_file",)                          # what a sound effect (or a graph's effect node) keeps a file under
+
+
+def map_chain_paths(chain, fn):
+    """Replace the files a chain of sound effects holds (a 捲積混響's impulse response) with fn(path)."""
+    for e in chain or ():
+        for h in [e, *((e.get("graph") or {}).get("nodes") or {}).values()]:
+            for k in SOUND_FILE_KEYS:
+                if isinstance(h.get(k), str) and h[k]:
+                    h[k] = fn(h[k])
+
+
+def map_mix_paths(comp, fn):
+    """The same for the chains of a compound (a timeline) that are no clip's: its tracks', buses' and master's."""
+    for t in all_tracks(comp.get("tracks") or [], inline=False):
+        map_chain_paths(t.get("sound_effects"), fn)
+    for b in comp.get("buses") or ():
+        map_chain_paths(b.get("sound_effects"), fn)
+    map_chain_paths((comp.get("master") or {}).get("sound_effects"), fn)
+
+
 def map_clip_paths(c, comps, fn):
     """Replace every file path clip c holds with fn(path, role): role "media", "solid", "mask",
-    "filter", "source" (an effect colour's picture or video) or "param" (a component's picture).
+    "filter", "source" (an effect colour's picture or video), "param" (a component's picture) or "sound" (a sound
+    effect's file: a convolver's impulse response).
     comps: the project's compounds, which say which of the clip's parameters are pictures."""
     m = c.get("media")
     if m and m.get("path"):
@@ -256,6 +278,7 @@ def map_clip_paths(c, comps, fn):
                     k[1] = fn(k[1], "param")
         else:
             own[p["id"]] = fn(v, "param")
+    map_chain_paths(c.get("sound_effects"), lambda s: fn(s, "sound"))
 
 
 def _map_paths(data, fn):
@@ -274,6 +297,8 @@ def _map_paths(data, fn):
         for t in all_tracks(tracks):
             for c in t["clips"]:
                 map_clip_paths(c, comps, lambda s, _role: fn(s))
+    for comp in [*comps.values(), *data.get("timelines", [])]:      # (the sound effects that are no clip's)
+        map_mix_paths(comp, fn)
 
 
 def end_us(tracks):

@@ -24,7 +24,7 @@ import threading
 import numpy as np
 from ..i18n import tr
 
-ABI = 2
+ABI = 3
 RATE = 48000
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "src")
@@ -152,6 +152,7 @@ def _bind(lib):
                             ("kc_latency", c.c_int, [fp]), ("kc_tail", c.c_double, [fp]),
                             ("kc_meters", None, [fp, c.c_void_p, c.c_int]),
                             ("kc_response", None, [fp, c.c_int, c.c_void_p, c.c_void_p, c.c_int]),
+                            ("kc_load", c.c_int, [fp, c.c_void_p, c.c_int]),
                             ("kc_xo_new", fp, [c.c_double]), ("kc_xo_free", None, [fp]), ("kc_xo_reset", None, [fp]),
                             ("kc_xo_process", None, [fp, c.c_void_p, c.c_void_p, c.c_void_p, c.c_void_p, c.c_int,
                                                      c.c_double, c.c_double])):
@@ -250,6 +251,11 @@ class Processor:
             self.lib.kc_process(self.fx, _ptr(block), _ptr(side) if side is not None else None, _ptr(out),
                                 len(block), int(pos))
         return out
+
+    def load(self, data):
+        """Data of its own (a convolver's impulse response: float [frames, 2]); False when it takes none."""
+        data = _block(data)
+        return bool(self.lib.kc_load(self.fx, _ptr(data), len(data)))
 
     @property
     def latency(self):

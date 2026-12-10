@@ -18,7 +18,7 @@ The signal's way is soundgraph.py's.
 """
 import numpy as np
 
-from . import curves, project
+from . import curves, impulse, project
 from .i18n import N_, tr
 
 MASTER = "master"
@@ -155,6 +155,13 @@ EFFECTS = {
         P("ms", "延遲", 1.0, 2000.0, 375.0, "ms"), P("fb", "回授", 0.0, 95.0, 40.0, "%"),
         P("mix", "混合", 0.0, 100.0, 35.0, "%"), P("width", "左右彈跳", 0.0, 100.0, 100.0, "%"),
         P("lp", "回聲變暗", 1000.0, 20000.0, 8000.0, "Hz", log=True)]},
+    # (file: which choice of which parameter is a file of its own, and the key of the entry it is kept under)
+    "convolver": {"title": "捲積混響", "file": {"param": "ir", "choice": impulse.FILE_CHOICE, "key": impulse.FILE_KEY},
+                  "params": [
+        C("ir", "脈衝響應", impulse.CHOICES, 0, nowire=True),
+        P("wet", "濕", 0.0, 100.0, 30.0, "%"), P("dry", "乾", 0.0, 100.0, 100.0, "%"),
+        P("pre", "預延遲", 0.0, 500.0, 0.0, "ms"), P("hp", "濕聲低切", 20.0, 1000.0, 20.0, "Hz", log=True),
+        P("lp", "濕聲高切", 1000.0, 20000.0, 20000.0, "Hz", log=True)]},
     "width": {"title": "立體寬度", "params": [P("width", "寬度", 0.0, 200.0, 100.0, "%")]},
     "balance": {"title": "左右平衡", "params": [P("bal", "平衡", -100.0, 100.0, 0.0, "%")]},
     "swap": {"title": "左右交換", "params": []},
@@ -192,7 +199,7 @@ EFFECTS = {
 }
 CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
               ("動態", ["compressor", "limiter", "gate", "expander", "clip", "transient", "dyneq", "multiband"]),
-              ("空間與聲道", ["reverb", "delay", "pingpong", "width", "balance", "swap", "invert", "mono"]),
+              ("空間與聲道", ["reverb", "convolver", "delay", "pingpong", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
               ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"]),
               ("人聲", ["deesser", "pitch", "denoise"])]
@@ -262,6 +269,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "denoise": "denoise noise reduction 降噪 去雜音 底噪 嘶聲 hiss hum spectral",
             "pitch": "pitch shift 音高 移調 變調 半音 harmonizer chipmunk 變聲",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
+            "convolver": "convolution reverb impulse response ir 捲積 脈衝響應 空間 房間 hall",
             "pingpong": "ping pong delay 乒乓 回音 echo stereo 左右",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
             "invert": "phase 反相 polarity", "mono": "單聲道 downmix", "chorus": "合唱", "flanger": "鑲邊", "phaser": "相位",
@@ -325,7 +333,7 @@ def new_effect(kind, effect_id):
 
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
-         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ", "multiband": "Multiband", "pitch": "Pitch", "denoise": "Denoise",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ", "multiband": "Multiband", "pitch": "Pitch", "denoise": "Denoise", "convolver": "Conv Rev",
          "reverb": "Reverb", "delay": "Delay", "pingpong": "Ping-pong", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",
@@ -363,6 +371,17 @@ def spec(e, name):
         return P(name, f"第 {name[1:]} 路音量", -60.0, 12.0, 0.0, "dB")
     kind = EFFECTS.get(e.get("effect"))
     return next((p for p in kind["params"] if p["name"] == name), None) if kind else None
+
+
+def file_shown(e):
+    """Of an entry (or a graph's effect node) whose effect takes a file: the file's path ("" none yet) while its
+    choice is the file one; else None."""
+    given = (EFFECTS.get(e.get("effect")) or {}).get("file")
+    if given is None:
+        return None
+    held = (e.get("params") or {}).get(given["param"], 0)
+    choice = curves.value(held, 0) if curves.is_animated(held) else held
+    return e.get(given["key"]) or "" if round(float(choice)) == given["choice"] else None
 
 
 def followed(e, name, v, t_us, names):

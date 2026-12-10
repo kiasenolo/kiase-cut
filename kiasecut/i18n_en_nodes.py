@@ -1180,4 +1180,7 @@ TEXTS = {
     "數值 1": "Value 1",
     "數值 2": "Value 2",
     "格式化字串": "Format String",
+    "專案": "Project",
+    "時間碼": "Timecode",
+    "時間線時間": "Timeline Time",
 }

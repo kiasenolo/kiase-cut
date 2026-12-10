@@ -406,6 +406,20 @@ class Renderer:
         settings reads (a sound linked straight into a number)."""
         return soundmeter.sound_now(e, value, self.level_start + t)
 
+    def node_names(self, e):
+        """values.py: {"project", "clip", "track"} - the names a 名稱 node of effect e gives: the project file's, and those of the clip
+        the effect is on and of the track that clip is on (looked for in what is being drawn; "" where there is none)."""
+        out = {"project": project.shown_name, "clip": "", "track": ""}
+        root = self.root or {}
+        levels = [root.get("tracks") or []] + [comp.get("tracks") or [] for comp in (root.get("compounds") or {}).values()]
+        for tracks in levels:
+            for tr_ in project.all_tracks(tracks):
+                for c in tr_.get("clips") or ():
+                    if any(x is e or (e.get("id") and x.get("id") == e.get("id") and x.get("graph") is e.get("graph")) for x in c.get("effects") or ()):
+                        out["clip"], out["track"] = str(c.get("name") or ""), str(tr_.get("name") or "")
+                        return out
+        return out
+
     def sound_label(self, e, value):
         """values.py: the name of sound `value`'s source (a sound linked into words): its track's or bus's, "Master"."""
         level, channel = nodegraph.sound_parts(value)
@@ -757,6 +771,7 @@ class Renderer:
                     self.baked = (self.baked or []) + [(lay, world) for lay in self.vector_layers(e, e["graph"], self.bake[1], t, (bw, bh), fps)] if size else self.baked
                 finally:
                     self.path_in = saved
+            self.level_start = c.get("start_us", 0)       # (a 時間線時間 node of the path effect: the clip's place on its level)
             layers = self.run_pathfx(e, layers, t, (bw, bh), fps, viewer=self.editing)
         box = vector.region(layers).boundingRect()
         margin = max([l.width for l in layers if l.stroke] + [0.0]) + 2.0
@@ -1662,7 +1677,7 @@ class Renderer:
                                                 t=t, duration=duration, fps=fps, unit=unit, picture=picture, errors=errors,
                                                 viewer=self.editing, tap=self.thumb_tap(e), overscan=e.get("overscan", "auto"),
                                                 heard=self.hearing(e, t, disp, fps, start),
-                                                sound=lambda value: self.sound_now(e, value, t), sources=e.get("sources"))
+                                                sound=lambda value: self.sound_now(e, value, t), sources=e.get("sources"), start=start)
                 out = nodegraph.read_rgba8(tex).copy() if tex is not None else None
             except nodegraph.GraphError as exc:
                 self.errors.append(tr("節點效果：{exc}").format(exc=exc))

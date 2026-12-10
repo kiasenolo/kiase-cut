@@ -284,6 +284,10 @@ USAGE = {
         ["String → ＊ (progress keyframed; scramble phase from the Scene Time's frame) → Text (Text): a decoding effect"]),
     "nodes/str_date": ("From the start date and time on, it runs with the time of the clip, like the time on a camcorder's or a CCTV picture. Type the start as \"2026-12-10 21:30:00\" and choose the style in the menu.",
         ["＊ (style VHS) → Text (Text): a running date in the corner of the picture"]),
+    "nodes/names": ("The names of the project, the clip and the track, a string output each. Put the same effect on many clips and each shows its own name.",
+        ["＊ (clip) → Text (Text): the clip's name on the picture"]),
+    "nodes/timeline_time": ("The time now on the timeline: seconds, the frame, the timecode. Unlike the Scene Time it is not counted from the start of the clip but from the start of the timeline.",
+        ["＊ (timecode) → Text (Text): the timecode of the whole timeline"]),
     # -- 列表 (nodegraph/valuenodes.py)
     "nodes/list_value": ("A row of numbers, typed into the field with commas between them. Into a number socket it is its first number, into a string it is written \"1, 2, 3\", into a vector it is its first two or three.",
         ["＊ (10, 40, 25) → Item of List → a number of another node"]),

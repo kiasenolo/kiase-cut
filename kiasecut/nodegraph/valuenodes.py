@@ -502,5 +502,24 @@ _define_date()
 
 LIST_REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("list_value", "list_range", "list_item", "list_length", "list_stat", "list_sort", "list_join",
                                                       "list_slice", "list_reverse"))
+# -- what the project says: names, and the time on the timeline ------------------------------------------------------------------------
+def _define_sources():
+    names = define("names", N_("名稱"), N_("節點用：專案的名稱（專案檔的檔名）、這個效果所在片段的名稱、那個片段所在軌道的名稱，各是一個字串。拿來自動標示畫面，不用每個片段自己打字"),
+                   [], [("project", "string", N_("專案")), ("clip", "string", N_("片段")), ("track", "string", N_("軌道"))], lambda s, out: "")
+    values.FILTERS["names"] = lambda v, nid, node, out: (K.STRING, str(v.names().get(out or "project", "")))
+    kinds = {"seconds": K.FLOAT, "frame": K.INT, "timecode": K.STRING}
+    define("timeline_time", N_("時間線時間"), N_("節點用：片段所在時間線上現在的時間（片段的起點加上片段自己的時間）：秒、影格，和時間碼（00:01:23:15，最後是那一秒的第幾格）。「場景時間」給的是片段自己的時間，從片段開頭算"),
+           [], [("seconds", "float", N_("秒")), ("frame", "int", N_("影格")), ("timecode", "string", N_("時間碼"))], lambda s, out: "")
+
+    def run(v, nid, node, out):
+        out = out if out in kinds else "seconds"
+        t = v.level_seconds()
+        return kinds[out], (t if out == "seconds" else int(round(t * v.fps)) if out == "frame" else _time(t, TIME_STYLES[2], v.fps))
+    values.FILTERS["timeline_time"] = run
+
+
+_define_sources()
+SOURCE_REFS = (fx.BUILTIN + "nodes/names", fx.BUILTIN + "nodes/timeline_time")
+
 REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("str_join", "str_length", "str_slice", "str_replace", "str_find", "str_match", "str_split", "str_line",
                                                  "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter", "str_number", "str_time", "str_scramble", "str_date", "str_format"))

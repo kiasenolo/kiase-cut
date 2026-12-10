@@ -400,7 +400,7 @@ def _evaluate_given(eng, graph, params, src_tex, w, h, alloc, free, *args, **kw)
 
 
 def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, fps=30.0, unit=1.0, picture=None, errors=None, viewer=False, tap=None,
-              stamp=None, cache=None, scope=None, input_stamp=None, heard=None, sound=None, sources=None, _given=None):
+              stamp=None, cache=None, scope=None, input_stamp=None, heard=None, sound=None, sources=None, start=0, _given=None):
     """Work out graph's output (params: the effect's e["params"]) for the w x h texture src_tex (the effect's input)
     at clip time t.
     alloc(w, h[, dtype]) -> an object with .tex and .fbo (16-bit floats, or what dtype says: see WIDE), free(it): where nodes are drawn. picture(node id) ->
@@ -416,6 +416,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     heard(node id) -> the number a 電平 → 數值 node reads now (soundmeter.heard; None: they read 0).
     sound(value) -> how loud the sound an effect parameter or a 聲音來源 node names ("<level>/<channel>") is now, for one linked
     straight into a number (None: 0); sources: the effect's e["sources"] (which sound a 聲音來源 node has chosen).
+    start: where the clip begins on its level's timeline (us): what a 時間線時間 node adds to the clip's own time.
     Returns (texture, owner): owner is the object to give back to free when done with it (None: the
     texture is src_tex itself, or the cache's); (None, None) when the graph has no output. Node errors go to errors."""
     errors = errors if errors is not None else []
@@ -446,7 +447,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     if out is None:
         return None, None
     # the values the CPU can work out (values.py): effect parameters, constants, number nodes - a picture is read only where one is linked
-    vals = _values.Values(None, {"graph": raw, "params": params, "sources": sources}, graph, t, (w, h), fps, sound=sound,
+    vals = _values.Values(None, {"graph": raw, "params": params, "sources": sources}, graph, t, (w, h), fps, sound=sound, start=start,
                           binds={k: v for k, v in bound.items() if v.startswith("@")})
     made_of = {}                                              # (an effect parameter into a picture input: drawn as a constant node would be)
     for i, l in enumerate(links):
@@ -482,7 +483,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
                         _given.setdefault(k, params.get(k, _MISSING))
                     params[k] = v
         graph = {**graph, "nodes": nodes, "links": links}
-        vals = _values.Values(None, {"graph": raw, "params": params, "sources": sources}, graph, t, (w, h), fps, sound=sound,
+        vals = _values.Values(None, {"graph": raw, "params": params, "sources": sources}, graph, t, (w, h), fps, sound=sound, start=start,
                               binds={k: v for k, v in bound.items() if v.startswith("@")})
     feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in links if l["from"] in nodes and l["to"] in nodes
             and not gives_params(nodes[l["from"]], l.get("out")) and nodes[l["from"]]["type"] not in WORDS

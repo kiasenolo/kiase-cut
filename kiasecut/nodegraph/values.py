@@ -61,11 +61,12 @@ def remap(x, from_min, from_max, to_min, to_max, steps, mode, clamp_on):
 
 
 class Values:
-    def __init__(self, host, e, graph, t, disp=(1920, 1080), fps=30.0, binds=None, sound=None):
+    def __init__(self, host, e, graph, t, disp=(1920, 1080), fps=30.0, binds=None, sound=None, start=None):
         self.host, self.e, self.graph, self.t, self.disp, self.fps = host, e, graph, t, disp, fps
         self.params = e["params"]
         self._binds = binds                  # ({(member, socket): "@group/input"}: the group inputs that hold a value of their own)
         self._sound = sound                  # (sound(value) -> its level now, when there is no host to ask: the evaluator of pictures)
+        self._start = start                  # (where the clip begins on its level, us; None: the host's - the renderer drawing it)
         self._feed = None
         self._socks = {}                     # ({node id: {socket name: Socket}})
         memo = getattr(host, "vmemo", None)   # (while the renderer works out outlines: every node of every round asks, so what is read
@@ -109,6 +110,16 @@ class Values:
 
     def exposed(self, name):
         return next((x for x in G.exposed(self.e["graph"]) if x["name"] == name), None)
+
+    def level_seconds(self):
+        """The time on the timeline the clip is on (its level), in seconds: where the clip begins plus the clip's own time."""
+        start = self._start if self._start is not None else getattr(self.host, "level_start", 0)
+        return (float(start or 0) + self.t) / G.US
+
+    def names(self):
+        """{"project", "clip", "track"}: the names a 名稱 node gives (the renderer knows them; "" without one)."""
+        ask = getattr(self.host, "node_names", None)
+        return ask(self.e) if ask else {"project": "", "clip": "", "track": ""}
 
     # -- sounds (what a conversion asks) ---------------------------------------------------------------------------------------
     def sound_level(self, value, source=None):

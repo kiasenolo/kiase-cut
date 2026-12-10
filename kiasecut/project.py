@@ -143,9 +143,22 @@ def new(width=1920, height=1080, fps=60.0):
     return link(p)
 
 
+shown_name = ""                   # the name of the project file last loaded or saved, as a 名稱 node gives it (its file's name without ".kiasecut.json")
+
+
+def _note_name(path):
+    global shown_name
+    name = os.path.basename(str(path))
+    for end in (".json", ".kiasecut"):
+        if name.lower().endswith(end):
+            name = name[:-len(end)]
+    shown_name = name
+
+
 def load(path):
     with open(path, encoding="utf-8") as fh:
         p = json.load(fh)
+    _note_name(path)
     if p.get("format") != FORMAT and p.get("format") not in OLD_FORMATS:
         raise ValueError(f"{path} is not a KiaseCut project")
     p["format"] = FORMAT
@@ -158,6 +171,7 @@ def save(p, path):
     """Write the project. Media inside the project folder (the file's own folder) are stored
     with paths relative to it, so the whole folder can be moved or copied."""
     root = os.path.dirname(os.path.abspath(path))
+    _note_name(path)
     data = json.loads(dumps(p))                           # a private copy to rewrite
     _map_paths(data, lambda s: to_rel(s, root))
     tmp = path + ".tmp"

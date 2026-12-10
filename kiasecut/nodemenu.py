@@ -134,7 +134,8 @@ STRINGS = ["nodes/str_join", "nodes/str_format", "nodes/str_slice", "nodes/str_r
            "nodes/str_split", "nodes/str_line", "nodes/str_lines", SEP,
            "nodes/str_case", "nodes/str_trim", "nodes/str_reverse", "nodes/str_repeat", SEP,
            "nodes/str_typewriter", "nodes/str_scramble", SEP,
-           "nodes/str_number", "nodes/str_time", "nodes/str_date"]
+           "nodes/str_number", "nodes/str_time", "nodes/str_date", SEP,
+           "nodes/names", "nodes/timeline_time"]
 
 # 列表: lists of numbers (valuenodes.py), worked out on the CPU
 LISTS = ["nodes/list_value", "nodes/list_range", SEP, "nodes/list_item", "nodes/list_length", "nodes/list_stat", SEP,

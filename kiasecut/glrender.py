@@ -1553,7 +1553,7 @@ class GLRenderer(render.Renderer):
                                             viewer=self.editing, tap=self.thumb_tap(e), stamp=stamp, cache=self.graph_cache, scope=e["id"],
                                             input_stamp=look, overscan=e.get("overscan", "auto"),
                                             heard=self.hearing(e, t, disp, fps, start),
-                                            sound=lambda value: self.sound_now(e, value, t), sources=e.get("sources"))
+                                            sound=lambda value: self.sound_now(e, value, t), sources=e.get("sources"), start=start)
         except nodegraph.GraphError as exc:
             self.errors.append(tr("節點效果：{exc}").format(exc=exc))
             return None

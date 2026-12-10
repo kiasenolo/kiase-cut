@@ -209,6 +209,42 @@ class ScrambleAndDateTests(Graph):
         self.assertEqual(valuenodes._date("不是日期", 0, valuenodes.DATE_STYLES[0]), "2026-01-01 00:00:00")
 
 
+class ProjectSourceTests(unittest.TestCase):
+    def test_names_and_the_time_on_the_timeline(self):
+        from kiasecut import edit, project
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_edit import proj
+        p = proj()
+        e = edit.add_effect(p, "c1", fx.GRAPH)
+        add = lambda name: edit.add_graph_node(p, "c1", e["id"], {"type": "filter", "ref": N + name})
+        names, tt, text = add("names"), add("timeline_time"), edit.add_graph_node(p, "c1", e["id"], {"type": "source", "kind": "text"})
+        g = e["graph"]
+        track, clip = next((t, c) for t in project.all_tracks(p["tracks"]) for c in t["clips"] if c["id"] == "c1")
+        clip["name"], track["name"] = "開場", "主軌"
+        edit.connect_graph(p, "c1", e["id"], names, text, "content", "clip")
+        self.assertEqual(validate.errors(g), [])
+        r = render.Renderer()
+        r.root, r.level_start = p, 2_000_000
+        old, project.shown_name = project.shown_name, "我的影片"
+        try:
+            x = values.Values(r, e, ng.flatten(g), 500_000, (1920, 1080), 30.0)
+            self.assertEqual((x.out(names, "project"), x.out(names, "clip"), x.out(names, "track")),
+                             ((K.STRING, "我的影片"), (K.STRING, "開場"), (K.STRING, "主軌")))
+            self.assertEqual(x.words(text, ng.TEXT_SOCKET), "開場")
+            self.assertEqual((x.out(tt, "seconds"), x.out(tt, "frame"), x.out(tt, "timecode")), ((K.FLOAT, 2.5), (K.INT, 75), (K.STRING, "00:00:02:15")))
+        finally:
+            project.shown_name = old
+        y = values.Values(None, e, ng.flatten(g), 500_000, (1920, 1080), 30.0, start=1_000_000)      # (the evaluator of pictures is told the start)
+        self.assertEqual(y.out(tt, "seconds"), (K.FLOAT, 1.5))
+        self.assertEqual(y.out(names, "clip"), (K.STRING, ""))
+        project._note_name("/x/y/片名.kiasecut.json")
+        self.assertEqual(project.shown_name, "片名")
+        project.shown_name = old
+        for ref in valuenodes.SOURCE_REFS:
+            self.assertIn(ref, nodemenu.placed(nodemenu.ROOT + nodemenu.AFTER))
+            self.assertIn(ref, nodemenu.placed(nodemenu.PATH_ROOT))
+
+
 class WiringTests(Graph):
     def test_numbers_colours_and_ticks_are_written_out_into_a_string_input(self):
         v, rgb, b, join = self.node("value", value=12.5), self.node("rgb", color=[1.0, 0.0, 0.0, 1.0]), self.node("boolean", value=True), self.add("str_join")

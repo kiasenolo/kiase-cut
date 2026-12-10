@@ -7,20 +7,20 @@ GUIDES_REF = {
 <h3>剪</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>我想…</th><th>怎麼做</th></tr>
-<tr><td>剪掉中間講錯的一句，後面接上來</td><td>開頭 Ctrl+B 切開，播放頭移到結尾按 Q（[[guide:start_cut|剪：分割、刪除、波紋裁剪]]）</td></tr>
-<tr><td>刪掉一個片段，不留空白</td><td>Shift+Delete 波紋刪除（[[guide:start_cut|剪：分割、刪除、波紋裁剪]]）</td></tr>
+<tr><td>剪掉中間講錯的一句，後面接上來</td><td>開頭 {{key:edit.split|Ctrl+B}} 切開，播放頭移到結尾按 {{key:edit.trim_left_ripple|Q}}（[[guide:start_cut|剪：分割、刪除、波紋裁剪]]）</td></tr>
+<tr><td>刪掉一個片段，不留空白</td><td>{{key:edit.ripple_delete|Shift+Delete}} 波紋刪除（[[guide:start_cut|剪：分割、刪除、波紋裁剪]]）</td></tr>
 <tr><td>把影片的聲音分開來調</td><td>分離音訊（[[guide:sound_basic|聲音：分離、標準化、降噪]]）</td></tr>
 <tr><td>讓一段變快、變慢、停格</td><td>屬性的時間分頁：速度倍率、凍結幀（[[guide:speed|速度]]）</td></tr>
 <tr><td>換掉片段的素材，效果和關鍵幀留著</td><td>按住 Alt 把新素材拖到片段上（[[guide:project|專案與素材]]）</td></tr>
-<tr><td>幾個片段一起移動、一起加效果</td><td>群組 Ctrl+G（[[guide:compound|複合片段與群組]]）</td></tr>
+<tr><td>幾個片段一起移動、一起加效果</td><td>群組 {{key:edit.group|Ctrl+G}}（[[guide:compound|複合片段與群組]]）</td></tr>
 <tr><td>做好的一段在好幾個地方重複用</td><td>複合片段（[[guide:compound|複合片段與群組]]）、元件（[[guide:components|元件]]）</td></tr>
-<tr><td>照音樂的拍子剪</td><td>節拍面板和 Alt+B（[[guide:beats|節拍對齊]]）</td></tr>
+<tr><td>照音樂的拍子剪</td><td>節拍面板和 {{key:edit.toggle_beat|Alt+B}}（[[guide:beats|節拍對齊]]）</td></tr>
 <tr><td>做手機的直式影片</td><td>新增專案時選 1080 × 1920 直式（[[guide:start_project|第一個專案]]）</td></tr>
 </table>
 <h3>文字</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>我想…</th><th>怎麼做</th></tr>
-<tr><td>加一行字</td><td>Ctrl+T（[[guide:start_text|加字]]）</td></tr>
+<tr><td>加一行字</td><td>{{key:edit.text|Ctrl+T}}（[[guide:start_text|加字]]）</td></tr>
 <tr><td>字有外框、陰影、底色</td><td>外觀分頁（[[guide:text_style|文字樣式]]）</td></tr>
 <tr><td>做字幕</td><td>[[guide:subtitles|字幕]]</td></tr>
 <tr><td>字一個一個打出來</td><td>文字進階的「逐字顯示 %」打關鍵幀（[[guide:text_layout|文字排版]]）</td></tr>
@@ -42,7 +42,7 @@ GUIDES_REF = {
 <tr><td>火花、紙屑、漂浮的光點</td><td>[[guide:particles|粒子與聲音視覺化]]</td></tr>
 <tr><td>畫面在空間裡轉、有景深</td><td>[[guide:scene3d|3D 場景與攝影機]]</td></tr>
 <tr><td>有厚度的立體字、有影子</td><td>[[guide:objects3d|3D 物件、燈光、陰影、父子關係]]</td></tr>
-<tr><td>自己畫形狀、描一條路徑</td><td>鋼筆 P（[[guide:pen|鋼筆與路徑]]）</td></tr>
+<tr><td>自己畫形狀、描一條路徑</td><td>鋼筆 {{key:preview.pen|P}}（[[guide:pen|鋼筆與路徑]]）</td></tr>
 </table>
 <h3>動畫</h3>
 <table border="1" cellspacing="0" cellpadding="4">
@@ -66,10 +66,10 @@ GUIDES_REF = {
 <h3>匯出和檔案</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>我想…</th><th>怎麼做</th></tr>
-<tr><td>做出一個 MP4</td><td>Ctrl+E（[[guide:start_export|匯出影片]]）</td></tr>
+<tr><td>做出一個 MP4</td><td>{{key:file.export|Ctrl+E}}（[[guide:start_export|匯出影片]]）</td></tr>
 <tr><td>只匯出一段</td><td>標記的範圍（[[guide:export_more|匯出進階]]）</td></tr>
 <tr><td>背景透明的影片</td><td>[[guide:export_more|匯出進階]]</td></tr>
-<tr><td>存一張圖當封面</td><td>Ctrl+Shift+E（[[guide:start_export|匯出影片]]）</td></tr>
+<tr><td>存一張圖當封面</td><td>{{key:file.export_still|Ctrl+Shift+E}}（[[guide:start_export|匯出影片]]）</td></tr>
 <tr><td>把剪映、Lunacy 的東西帶進來</td><td>[[guide:import|匯入其他軟體：剪映、Lunacy]]</td></tr>
 <tr><td>換台電腦繼續剪</td><td>檔案 ▸ 整理素材到專案資料夾，再搬整個專案資料夾（[[guide:start_trouble|出問題怎麼辦]]）</td></tr>
 </table>
@@ -78,7 +78,7 @@ GUIDES_REF = {
     "guide:faq": ("常見問題", """<h1>常見問題</h1>
 <p>出錯了、找不到東西時先看這裡。</p>
 <h3>按錯了，想回到剛才</h3>
-<p>Ctrl+Z 一直按可以往回，Ctrl+Y 再做回來。程式{{setting:autosave_min|每 5 分鐘}}也會替你另外存一份自動存檔（[[guide:start_project|第一個專案]]）。</p>
+<p>{{key:edit.undo|Ctrl+Z}} 一直按可以往回，{{key:edit.redo|Ctrl+Y}} 再做回來。程式{{setting:autosave_min|每 5 分鐘}}也會替你另外存一份自動存檔（[[guide:start_project|第一個專案]]）。</p>
 <h3>片段變成紅色、寫著找不到素材</h3>
 <p>原本的檔案被移走、改名或刪掉了。開專案時的「素材找不到」視窗按「指定檔案…」把它連回來，勾「複製到專案的 Media 資料夾」以後就不會再發生（[[guide:start_trouble|出問題怎麼辦]]）。</p>
 <h3>沒有聲音</h3>
@@ -99,7 +99,7 @@ GUIDES_REF = {
 <h3>匯出很久</h3>
 <p>每一格都要重畫，效果越多越久，這是正常的（[[guide:start_export|匯出影片]]）。有 NVIDIA 顯卡時 H.264 和 H.265 會用顯卡編碼，快很多（[[guide:export_more|匯出進階]]）。</p>
 <h3>面板不見了、排亂了</h3>
-<p>「視窗」選單可以再打開每個面板；「視窗 ▸ 重設目前佈局」回到原本的排法。整個視窗只剩一個面板時，滑鼠移到它上面按 Ctrl+Space 還原（[[guide:overview|面板與佈局]]）。</p>
+<p>「視窗」選單可以再打開每個面板；「視窗 ▸ 重設目前佈局」回到原本的排法。整個視窗只剩一個面板時，滑鼠移到它上面按 {{key:window.panel_maximize|Ctrl+Space}} 還原（[[guide:overview|面板與佈局]]）。</p>
 <h3>按快速鍵沒反應</h3>
 <ul>
 <li>正在欄位裡打字時，按鍵是給欄位的：按 Esc 或點欄位外面再按。</li>
@@ -109,7 +109,7 @@ GUIDES_REF = {
 <h3>開專案時字體不見了</h3>
 <p>在另一台電腦、另一個系統做的專案，用到的字體這裡沒有。跳出的視窗可以替每個字體選一個替代（[[guide:library|我的 Library 和字體對應]]）。</p>
 <h3>程式當掉了</h3>
-<p>再打開 KiaseCut，它會問要不要回復自動存檔：按「回復」，再 Ctrl+S 存檔（[[guide:start_trouble|出問題怎麼辦]]）。</p>
+<p>再打開 KiaseCut，它會問要不要回復自動存檔：按「回復」，再 {{key:file.save|Ctrl+S}} 存檔（[[guide:start_trouble|出問題怎麼辦]]）。</p>
 <h3>電腦有獨立顯卡，卻用到內建顯卡</h3>
 <p>[[set:system/gpu_used|設定 ▸ 系統]] 的「正在使用」寫著現在用的顯卡；在同一頁的 [[set:system/adapter|「顯卡」選單]] 換（[[guide:settings|自訂設定]]）。</p>
 <h3>介面想換成英文</h3>

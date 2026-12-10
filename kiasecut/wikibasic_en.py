@@ -41,7 +41,7 @@ GUIDES_BASIC = {
 <li>Put the <b>second</b> clip on the <b>track above</b> the first, so the two overlap a little (say 1 second).</li>
 <li>Select the second clip and put the playhead at its start.</li>
 <li>In the Properties panel's Look tab set Opacity % to 0 and press its ◆.</li>
-<li>Move the playhead 1 second on (Shift+→) and set the opacity to 100. A value that already has keyframes gets one at the playhead by itself when changed; no need to press ◆.</li>
+<li>Move the playhead 1 second on ({{key:play.forward_second|Shift+→}}) and set the opacity to 100. A value that already has keyframes gets one at the playhead by itself when changed; no need to press ◆.</li>
 <li>Play it: during the overlap the second picture slowly covers the first.</li>
 </ol>
 <p>Why the track above? Upper tracks cover lower ones: as it goes from clear to solid, the picture below is slowly covered.</p>
@@ -90,11 +90,11 @@ GUIDES_BASIC = {
 </ul>
 <h3>Freeze frame: holding one frame</h3>
 <p>Tick <b>Freeze frame</b> and the whole clip stays on one frame, like a picture (with no sound). The frame box beside it picks which frame, or put the playhead on the picture you want and press Playhead.</p>
-<p>To stop a video halfway: split it with Ctrl+B where it should stop and freeze the second half.</p>
+<p>To stop a video halfway: split it with {{key:edit.split|Ctrl+B}} where it should stop and freeze the second half.</p>
 <h3>Reverse</h3>
 <p>KiaseCut cannot play a clip backwards yet.</p>
 <h3>Preview playback speed is something else</h3>
-<p>J / K / L: J slows the preview down, K pauses, L speeds it up (0.25 × to 4 ×); the preview's Playback settings have them too. This only helps you watch faster or more closely; it <b>does not change</b> the clips or the export.</p>
+<p>{{key:play.slower|J}} / {{key:play.pause|K}} / {{key:play.faster|L}}: {{key:play.slower|J}} slows the preview down, {{key:play.pause|K}} pauses, {{key:play.faster|L}} speeds it up (0.25 × to 4 ×); the preview's Playback settings have them too. This only helps you watch faster or more closely; it <b>does not change</b> the clips or the export.</p>
 <h3>Try it yourself</h3>
 <ol>
 <li>Set a video to 2 × and listen with and without Keep pitch.</li>
@@ -107,9 +107,9 @@ GUIDES_BASIC = {
 <p>In KiaseCut, subtitles are <b>a row of text clips on one track</b>, one per line. The Subtitles panel changes the words of all of them at once.</p>
 <h3>Making subtitles</h3>
 <ol>
-<li>Keep one track for subtitles. Make the first line with Ctrl+T and set its font, size and place (usually low in the picture); the Black box [[guide:text_style|text style]] works well.</li>
+<li>Keep one track for subtitles. Make the first line with {{key:edit.text|Ctrl+T}} and set its font, size and place (usually low in the picture); the Black box [[guide:text_style|text style]] works well.</li>
 <li>Stretch it to as long as that line is spoken.</li>
-<li>Select it, press Shift+D to duplicate it, drag the copy to the next line's time and stretch it to fit. Do every line like this; leave the words for later.</li>
+<li>Select it, press {{key:edit.duplicate|Shift+D}} to duplicate it, drag the copy to the next line's time and stretch it to fit. Do every line like this; leave the words for later.</li>
 </ol>
 <p>This way every line looks the same.</p>
 <h3>Changing all the words at once</h3>
@@ -127,7 +127,7 @@ GUIDES_BASIC = {
 </ul>
 <h3>Try it yourself</h3>
 <ol>
-<li>Make one subtitle and Shift+D two more.</li>
+<li>Make one subtitle and {{key:edit.duplicate|Shift+D}} two more.</li>
 <li>In the Subtitles panel change all three to your own lines and press Ctrl+Enter.</li>
 </ol>"""),
 

@@ -240,6 +240,66 @@ def setting_words(name, said="", store=None):
     return esc(tr("（{settings}改過，目前是{now}）", "wiki")).replace("{settings}", settings).replace("{now}", esc(words(now)))
 
 
+KEY_LINK = "key:"           # a key's link: opens 設定 ▸ 快速鍵 with its command picked
+KEY_TOKEN = re.compile(r"\{\{key:([\w.]+)\|([^|}]*)(?:\|([^}]*))?\}\}")
+# {{key:<command id>|<the key as the page writes it>[|<the key it is, when the page leaves part of it out: "W" of "Shift+Q／W">]}}
+_PORTABLE = (("＋", "+"), (" ", ""), ("←", "Left"), ("→", "Right"), ("↑", "Up"), ("↓", "Down"), ("Delete", "Del"), ("PgDn", "PgDown"),
+             ("＝", "="), ("－", "-"), ("−", "-"))
+_SHOWN = (("PgDown", "PgDn"), ("Left", "←"), ("Right", "→"), ("Up", "↑"), ("Down", "↓"))
+
+
+def key_portable(written):
+    """"Shift＋←" → "Shift+Left": a key as shortcuts.py keeps it."""
+    for a, b in _PORTABLE:
+        written = written.replace(a, b)
+    return written
+
+
+def key_shown(portable):
+    """"Shift+Left" → "Shift+←", "Del" → "Delete": a key as the pages write it."""
+    parts = portable.split("+") if portable != "+" else ["+"]
+    *mods, base = parts if not portable.endswith("++") else (portable[:-2].split("+") + ["+"])
+    for a, b in _SHOWN:
+        if base == a:
+            base = b
+    if base == "Del":
+        base = "Delete"
+    return "+".join(mods + [base])
+
+
+def key_link(cid, text):
+    return f'<a class="key" href="{SCHEME}{quote(KEY_LINK + cid, safe=":")}">{text}</a>'
+
+
+def key_words(cid, written, portable=""):
+    """What {{key:..}} becomes: the key as written while it is the user's; else the user's key and, small, the default; with no key
+    at all the menu item (window commands) and that there is none. Each is a link into 設定 ▸ 快速鍵."""
+    portable = portable or key_portable(written)
+    try:
+        from . import shortcuts
+        cmd = shortcuts.BY_ID[cid]
+        now = list(shortcuts.keys(cid))
+    except Exception:                                   # (no Qt, an id that is gone: as written)
+        return key_link(cid, esc(written))
+    if portable in now:
+        return key_link(cid, esc(written))
+    default = key_shown(portable)
+    if now:
+        at = list(cmd.keys).index(portable) if portable in cmd.keys else 0
+        return key_link(cid, esc(key_shown(now[min(at, len(now) - 1)]))) + \
+            f"<small>{esc(tr('（預設 {key}）', 'wiki').format(key=default))}</small>"
+    none = tr("（預設 {key}，你目前沒有設定鍵）", "wiki").format(key=default)
+    if cmd.scope == "main":
+        menu = re.sub(r"\(&\w\)", "", tr(cmd.group)) + " ▸ " + tr(cmd.label)
+        return key_link(cid, esc(menu)) + f"<small>{esc(none)}</small>"
+    return key_link(cid, f"<small>{esc(none)}</small>")
+
+
+def plain_keys(text):
+    """The keys of a page's source as it writes them (for searching the text)."""
+    return KEY_TOKEN.sub(lambda m: m.group(2), SETTING.sub(lambda m: m.group(2) or "", text))
+
+
 def expand(text):
     """[[page|text]] of the guides as links; [[node:blur|..]] is the page of builtin:blur; [[set:..|..]] opens 設定 (with a ⚙);
     {{setting:..}} says what a setting is now (setting_words)."""
@@ -250,6 +310,7 @@ def expand(text):
         if page.startswith(SET_LINK):
             return link(page, "⚙ " + m.group(2))
         return link(page, m.group(2))
+    text = KEY_TOKEN.sub(lambda m: key_words(m.group(1), m.group(2), m.group(3) or ""), text)
     return LINK.sub(one, SETTING.sub(lambda m: setting_words(m.group(1), m.group(2) or ""), text))
 
 
@@ -774,7 +835,7 @@ def search(text, limit=60):
         found += [(ref, name, tr("KiaseCut 效果 ▸ {category}").format(category=category_name(cat))) for ref, name in items]
     out = []
     for pid, (title, body) in data.GUIDES.items():
-        plain = re.sub(r"<[^>]+>", "", body)
+        plain = re.sub(r"<[^>]+>", "", plain_keys(body))
         if text in title.lower() or text in plain.lower():
             level = data.SECTIONS[wikidata.LEVEL_OF[pid]][0] if pid in wikidata.LEVEL_OF else tr("說明", "wiki")
             out.append((pid, tr("{title}　（{level}）").format(title=title, level=level), ""))

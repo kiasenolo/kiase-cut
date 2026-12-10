@@ -44,7 +44,7 @@ GUIDES_ADV = {
 <h3>Example: a timer on a clip</h3>
 <ol>
 <li>Add a node effect to a clip and open the node editor.</li>
-<li>Shift+A: add Scene Time (Input ▸ Scene), Format Time (String) and Text (Input) nodes.</li>
+<li>{{key:node.add_menu|Shift+A}}: add Scene Time (Input ▸ Scene), Format Time (String) and Text (Input) nodes.</li>
 <li>Link Scene Time's Seconds to Format Time's Seconds, Format Time's output to Text's Text, and Text to the output (or lay it over the picture with Mix).</li>
 <li>Play: the time on the picture runs with the clip. With Format String and the template <code>Round {n}</code> instead, a number goes into a sentence.</li>
 </ol>
@@ -57,7 +57,7 @@ GUIDES_ADV = {
 <p>A <b>loop zone</b> runs the nodes inside it several times: a shape copied ten times, each turned a little more; blur stacked layer on layer; a number added to round after round. It is much like Blender's Repeat Zone.</p>
 <h3>Placing a loop zone</h3>
 <ol>
-<li>Shift+A ▸ Utilities ▸ loop zone (in a path effect, Path ▸ Repeat too). It places two nodes at once, <b>Loop Input</b> and <b>Loop Output</b>, with a red area between them: that is the zone.</li>
+<li>{{key:node.add_menu|Shift+A}} ▸ Utilities ▸ loop zone (in a path effect, Path ▸ Repeat too). It places two nodes at once, <b>Loop Input</b> and <b>Loop Output</b>, with a red area between them: that is the zone.</li>
 <li>Link what is to be repeated to Loop Input's Input: a picture, a path, a number, a string or a list; the sockets take the colour of what is linked.</li>
 <li>Set Rounds: how many times the nodes inside run.</li>
 <li>Link nodes inside the red area, ending at Loop Output; link Loop Output to the nodes after it.</li>

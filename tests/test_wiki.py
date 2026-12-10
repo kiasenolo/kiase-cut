@@ -195,8 +195,48 @@ class WikiTests(unittest.TestCase):
                 dlg.show_setting(page, field)
                 self.assertEqual(dlg.keys[dlg.categories.currentRow()], page)
         self.assertIn("⚙", wiki.render("guide:settings")[1])
+        dlg.show_setting("shortcuts", "command:edit.split")
+        self.assertEqual(dlg.keys[dlg.categories.currentRow()], "shortcuts")
+        self.assertEqual(dlg.shortcut_editor.current_id(), "edit.split")
         dlg.reject()
         del app
+
+    def test_keys_are_the_users_own(self):
+        try:
+            from kiasecut import shortcuts
+        except ImportError:
+            self.skipTest("no Qt")
+        tokens = 0
+        for data in (wikidata, wikidata_en):           # (every key of a page names its command, and is one of that command's keys)
+            for pid, (_, body) in data.GUIDES.items():
+                for cid, written, portable in wiki.KEY_TOKEN.findall(body):
+                    tokens += 1
+                    with self.subTest(guide=pid, command=cid, key=written):
+                        self.assertIn(cid, shortcuts.BY_ID)
+                        self.assertIn(portable or wiki.key_portable(written), shortcuts.BY_ID[cid].keys)
+        self.assertGreater(tokens, 500)
+        page = wiki.render("guide:start_cut")[1]
+        self.assertIn(wiki.quote("key:edit.split", safe=":"), page)                      # (a key opens 設定 ▸ 快速鍵)
+        self.assertNotIn("預設 Ctrl+B", page)                                            # (as made: as written)
+        try:
+            shortcuts.set_changes({"edit.split": ["S"], "edit.trim_left_ripple": [], "node.grab": []})
+            page = re.sub("<[^>]+>", "", wiki.render("guide:start_cut")[1])
+            self.assertIn("S（預設 Ctrl+B）", page)                                      # (the user's key, the default small)
+            self.assertIn("編輯 ▸ " + shortcuts.BY_ID["edit.trim_left_ripple"].label, page)  # (no key: the menu item)
+            self.assertIn("（預設 Q，你目前沒有設定鍵）", page)
+            self.assertIn("（預設 G，你目前沒有設定鍵）", re.sub("<[^>]+>", "", wiki.render("guide:editor")[1]))  # (no menu)
+            i18n.set_language("en")
+            try:
+                for pid in ("guide:start_cut", "guide:editor"):
+                    text = re.sub("<[^>]+>", "", wiki.render(pid)[1])
+                    self.assertNotRegex(text, "[\u3400-\u9fff]", pid)
+                self.assertIn("S (default Ctrl+B)", re.sub("<[^>]+>", "", wiki.render("guide:start_cut")[1]))
+            finally:
+                i18n.set_language(i18n.SOURCE)
+        finally:
+            shortcuts.set_changes({})
+        self.assertIn("guide:start_cut", [pid for pid, *_ in wiki.search("Ctrl+B")])           # (a key is found as written)
+        self.assertEqual([pid for pid, *_ in wiki.search("edit.split") if pid.startswith("guide:")], [])  # (not the token)
 
     def test_settings_said_as_they_are_now(self):
         try:

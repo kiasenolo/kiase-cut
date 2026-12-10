@@ -7,14 +7,14 @@ GUIDES_MID = {
 <ol>
 <li>Select the clip, open the Mask panel and tick Enable mask.</li>
 <li>Pick a Shape: Linear, Mirror band, Circle, Rectangle, Path; or use the picture of something else: Compound, Picture, Video, Track.</li>
-<li>Set Center, Size and Rotation °, or press Edit mask (Shift+M) and drag it right in the preview.</li>
+<li>Set Center, Size and Rotation °, or press Edit mask ({{key:edit.mask_edit|Shift+M}}) and drag it right in the preview.</li>
 </ol>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Shape</th><th>What stays</th></tr>
 <tr><td>Linear</td><td>One side of a line (rotate it to change the direction)</td></tr>
 <tr><td>Mirror band</td><td>A band between two parallel lines</td></tr>
 <tr><td>Circle, Rectangle</td><td>The inside of the circle or the box</td></tr>
-<tr><td>Path</td><td>A shape you draw with the pen: press Edit path, or press P over the preview (see [[guide:pen|The pen and paths]])</td></tr>
+<tr><td>Path</td><td>A shape you draw with the pen: press Edit path, or press {{key:preview.pen|P}} over the preview (see [[guide:pen|The pen and paths]])</td></tr>
 <tr><td>Compound, Picture, Video</td><td>As that picture is: Type picks Alpha (where it is opaque stays) or Brightness (the brighter, the more stays); Edit range picks which part of the video or compound is used</td></tr>
 <tr><td>Track</td><td>The picture of another track of the same level at the same moment</td></tr>
 </table>
@@ -47,10 +47,10 @@ GUIDES_MID = {
 <p>The tool bar, from the top:</p>
 <ul>
 <li><b>Select</b> (V): select, move, scale and turn layers in the preview; it also ends pen and mask editing.</li>
-<li><b>Pen</b> (P): draws paths (see [[guide:pen|The pen and paths]]).</li>
+<li><b>Pen</b> ({{key:preview.pen|P}}): draws paths (see [[guide:pen|The pen and paths]]).</li>
 <li><b>Text</b>: adds a text layer at the top.</li>
 <li><b>Shape</b>: click it, then drag in the preview to draw the shape (Shift: a square, Alt: from the centre, a click alone: the default size); right-click the button, or hold it and drag down, for another shape.</li>
-<li><b>Edit mask</b> (Shift+M), and the switches for guides and outside the canvas.</li>
+<li><b>Edit mask</b> ({{key:edit.mask_edit|Shift+M}}), and the switches for guides and outside the canvas.</li>
 </ul>
 <p>Shapes can be combined into one with the path operations (union, difference, intersection, exclusion); the original shapes stay and can still be changed (see [[guide:pen|The pen and paths]]).</p>
 <h3>Saving as picture files</h3>
@@ -97,7 +97,7 @@ GUIDES_MID = {
 <li>Click a keyframe to select it (Ctrl / Shift add, drag a box on empty space); drag to change its time and value (Shift: time only, Alt: value only); double-click adds one, Delete removes.</li>
 <li>The round handles beside a selected keyframe set the speed: dragging them is easing.</li>
 <li>The buttons below apply at once: Linear, Ease in, Ease out, Ease in-out, Back; the Easing menu has more (Sine, Quad, Cubic…); or type a CSS <code>cubic-bezier(…)</code> and press Apply. My curves are the ones saved in Tools ▸ cubic-bezier editor.</li>
-<li>Keys: ← / → move the selected keyframes by a frame, ↑ / ↓ by a step of value; with Shift (Shift+← / →, Shift+↑ / Shift+↓) ten at a time. Ctrl+C copies, Ctrl+V pastes at the playhead.</li>
+<li>Keys: {{key:curve.left|←}} / {{key:curve.right|→}} move the selected keyframes by a frame, {{key:curve.up|↑}} / {{key:curve.down|↓}} by a step of value; with Shift ({{key:curve.left10|Shift+←}} / {{key:curve.right10|→|Shift+Right}}, {{key:curve.up10|Shift+↑}} / {{key:curve.down10|Shift+↓}}) ten at a time. {{key:curve.copy|Ctrl+C}} copies, {{key:curve.paste|Ctrl+V}} pastes at the playhead.</li>
 <li>With several clips selected, tick Edit together: the other clips' keyframes on the same parameter, less than a frame apart, change with them (each keeping its own difference in value).</li>
 </ul>
 <h3>The Keyframes panel</h3>
@@ -106,7 +106,7 @@ GUIDES_MID = {
 <ul>
 <li>◀ ◆ ▶ at the left of each row: the previous keyframe, add or remove one at the playhead, the next one; ↺ removes every keyframe, back to the default value.</li>
 <li>Clicking, box-selecting and dragging work as in the curves panel; double-click on a row adds a keyframe; Animated only hides parameters without animation.</li>
-<li><b>S</b>: the selected keyframes spread out from or close in on the playhead (pointer to the right: further apart); a click sets them, Esc cancels. Handy to make a whole animation faster or slower.</li>
+<li><b>{{key:keysheet.scale|S}}</b>: the selected keyframes spread out from or close in on the playhead (pointer to the right: further apart); a click sets them, Esc cancels. Handy to make a whole animation faster or slower.</li>
 <li>Right-click a keyframe: align to the playhead, align to the earliest one, space evenly, reverse in time, simplify (removes keyframes that add nothing), smooth automatically.</li>
 <li>Right-click a parameter's name: what happens after its last keyframe: Hold, Loop, Ping-pong (back and forth), Linear. Make one turn and Loop it for something that spins for ever.</li>
 <li>Curve switches to the curve editor.</li>
@@ -184,7 +184,7 @@ GUIDES_MID = {
 <p>For music videos and beat-synced edits, you want every cut to land on a beat of the music. Tell KiaseCut the music's tempo (BPM) and its beats become grid lines on the timeline that things snap to.</p>
 <h3>Turning on BPM snapping</h3>
 <ol>
-<li>Select the music clip, open the Beats panel and tick Use BPM snapping (or press Alt+B).</li>
+<li>Select the music clip, open the Beats panel and tick Use BPM snapping (or press {{key:edit.toggle_beat|Alt+B}}).</li>
 <li>Type the <b>BPM</b> (beats per minute). KiaseCut does not detect it by itself; get it from the music's details or another tool.</li>
 <li>First beat at is when the first beat comes in the sound: play it and adjust until the grid lines sit on the drum hits.</li>
 </ol>
@@ -197,15 +197,15 @@ GUIDES_MID = {
 <h3>Keys that do it all at once</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Key</th><th>What it does</th></tr>
-<tr><td>Alt+B</td><td>Turns BPM snapping on or off for the selected sound clips together</td></tr>
-<tr><td>Alt+Q</td><td>Snap ends to beats: the start and end of each selected clip move to the nearest beat</td></tr>
-<tr><td>Alt+R</td><td>Shuffle order: the selected clips swap places at random on their tracks, gaps kept (different every time)</td></tr>
-<tr><td>Alt+Shift+B</td><td>The advanced alignment editor (below)</td></tr>
+<tr><td>{{key:edit.toggle_beat|Alt+B}}</td><td>Turns BPM snapping on or off for the selected sound clips together</td></tr>
+<tr><td>{{key:edit.snap_beats|Alt+Q}}</td><td>Snap ends to beats: the start and end of each selected clip move to the nearest beat</td></tr>
+<tr><td>{{key:edit.shuffle|Alt+R}}</td><td>Shuffle order: the selected clips swap places at random on their tracks, gaps kept (different every time)</td></tr>
+<tr><td>{{key:edit.beat_editor|Alt+Shift+B}}</td><td>The advanced alignment editor (below)</td></tr>
 </table>
 <p>The Edit menu also has Reverse track order (upside down): clips stacked on top of each other get their tracks in the opposite order.</p>
-<p>A common way: line up a pile of pictures on one track, select them all and press Alt+Q so they all land on beats, then Alt+R to shuffle them.</p>
+<p>A common way: line up a pile of pictures on one track, select them all and press {{key:edit.snap_beats|Alt+Q}} so they all land on beats, then {{key:edit.shuffle|Alt+R}} to shuffle them.</p>
 <h3>The alignment editor (beats)</h3>
-<p>Edit ▸ Advanced alignment editor (Alt+Shift+B). Above is the sound's waveform, and the small picture below is the whole of the sound: the bright part is what the clip uses, and the blue box is the range seen above; click or drag to move it.</p>
+<p>Edit ▸ Advanced alignment editor ({{key:edit.beat_editor|Alt+Shift+B}}). Above is the sound's waveform, and the small picture below is the whole of the sound: the bright part is what the clip uses, and the blue box is the range seen above; click or drag to move it.</p>
 <ul>
 <li>Wheel: scroll sideways. Ctrl+wheel: zoom. Middle-drag: move the view (Ctrl+middle: zoom).</li>
 <li>Speed points and tempo change points: double-click or right-click the waveform to add one, drag to adjust (hold Alt for no snapping). With one selected, change its numbers at the top; Delete removes it.</li>
@@ -228,7 +228,7 @@ GUIDES_MID = {
 </table>
 <h3>Range, frame rate, resolution</h3>
 <ul>
-<li><b>Range</b>: the marked range exports only from the in to the out point (mark them with I / O on the timeline, see [[guide:editing|Timeline basics]]).</li>
+<li><b>Range</b>: the marked range exports only from the in to the out point (mark them with {{key:play.mark_in|I}} / {{key:play.mark_out|O}} on the timeline, see [[guide:editing|Timeline basics]]).</li>
 <li><b>Frame rate</b> and <b>Resolution</b> can differ from the project's: a KiaseCut project is not tied to one frame rate or size, so a 4K project can export a small 1080p file, and a 30 fps project 60 fps (animation and keyframes get smoother; video footage gains no new frames).</li>
 <li><b>Quality</b>: high, standard, small file; lossless formats do not have it.</li>
 </ul>

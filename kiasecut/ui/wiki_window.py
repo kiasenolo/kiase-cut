@@ -11,6 +11,7 @@ from .. import wiki, wikidata, wikidemo
 from ..i18n import tr
 
 STYLE = ("table {border-color: #555555;} th {background-color: #2a2a2a;} code {color: #c8c85a;} a {color: #6a9fd0;} "
+         "a.key {color: #e0b860; text-decoration: none;} "               # (a key: the user's own, a link to 設定 ▸ 快速鍵)
          ".android {background-color: #1e2a24;}")            # (在 Android 上: a box of its own on the pages)
 
 
@@ -257,6 +258,11 @@ class WikiWindow(QWidget):
 
     def show_page(self, pid, remember=True):
         if not pid:
+            return
+        if pid.startswith(wiki.KEY_LINK):               # (a key: 設定 ▸ 快速鍵 with its command picked, the page drawn again after)
+            if self.open_settings:
+                self.open_settings("shortcuts", "command:" + pid[len(wiki.KEY_LINK):])
+                self.refresh()
             return
         if pid.startswith(wiki.SET_LINK):               # (not a page: 設定 opens there; the page is drawn again after, with what changed)
             if self.open_settings:

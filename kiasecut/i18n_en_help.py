@@ -67,6 +67,8 @@ TEXTS = {
     "wiki|{level}到這裡結束。下一篇：": "This is the end of {level}. Next: ",
     "wiki|（{level}的第一篇）。": " (the first page of {level}).",
     "wiki|說明": "guide",
+    "wiki|（預設 {key}）": " (default {key})",
+    "wiki|（預設 {key}，你目前沒有設定鍵）": " (default {key}; you have no key for it now)",
     "wiki|每 {n} 分鐘": "every {n} minutes",
     "wiki|{n} 份": "{n}",
     "wiki|開著": "on",

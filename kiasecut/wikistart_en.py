@@ -16,7 +16,7 @@ GUIDES_START = {
 <li>Adding text, music and effects.</li>
 <li>Finally <b>exporting</b>: the program draws what you arranged frame by frame and saves it as a new video file.</li>
 </ol>
-<p>Everything you do in KiaseCut is only "how it is arranged", kept in the <b>project</b>. <b>Your media files are never changed</b>: cutting a part out only means that part is not played; the file stays whole and you can pull it back any time. So try things freely, and undo (Ctrl+Z) when something goes wrong.</p>
+<p>Everything you do in KiaseCut is only "how it is arranged", kept in the <b>project</b>. <b>Your media files are never changed</b>: cutting a part out only means that part is not played; the file stays whole and you can pull it back any time. So try things freely, and undo ({{key:edit.undo|Ctrl+Z}}) when something goes wrong.</p>
 <h3>The timeline</h3>
 <p>The <b>timeline</b> is where media are arranged: a ruler across, the start of the video on the left and later times to the right. Media put on it become blocks called <b>clips</b>; the longer a clip, the longer it plays.</p>
 <p>A red line on the timeline is the <b>playhead</b>: the preview shows the picture at its time. Many things (splitting, adding text) are done "at the playhead".</p>
@@ -41,21 +41,21 @@ GUIDES_START = {
 <h3>A panel is gone</h3>
 <p>The ✕ at the top right of a panel closes it. Open a closed panel again from the "Window" menu; if the whole arrangement is a mess, "Window ▸ Reset current layout" puts it back as it was.</p>
 <h3>Where the help is</h3>
-<p>Press F1 any time (or "Help ▸ Offline Wiki") to open this help. The search field on the left finds features and words.</p>
+<p>Press {{key:help.wiki|F1}} any time (or "Help ▸ Offline Wiki") to open this help. The search field on the left finds features and words.</p>
 <h3>The text is too small, or you want another language</h3>
-<p>"File ▸ Settings…" (Ctrl+,), under "General", has "Interface scale" and "Language"; they take effect when the program is opened again.</p>
+<p>"File ▸ Settings…" ({{key:file.settings|Ctrl+,}}), under "General", has "Interface scale" and "Language"; they take effect when the program is opened again.</p>
 <h3>Try it yourself</h3>
 <ol>
 <li>Move the mouse over each panel and find the five places above.</li>
 <li>Close the "Properties" panel and open it again from the "Window" menu.</li>
-<li>Press F1 to open the help and search for "playhead".</li>
+<li>Press {{key:help.wiki|F1}} to open the help and search for "playhead".</li>
 </ol>"""),
 
     "guide:start_project": ("Your first project", """<h1>Your first project</h1>
 <p>Each video is a <b>project</b> in KiaseCut: it remembers which media you used, how they are arranged and what you added. On this page you make one and save it.</p>
 <h3>Making a project</h3>
 <ol>
-<li>When KiaseCut opens you first see the <b>Project manager</b>: a card for each project. You can come back to it any time with "File ▸ Project manager…" (Ctrl+Shift+O).</li>
+<li>When KiaseCut opens you first see the <b>Project manager</b>: a card for each project. You can come back to it any time with "File ▸ Project manager…" ({{key:file.project_manager|Ctrl+Shift+O}}).</li>
 <li>Press "New project…".</li>
 <li>Pick a <b>Resolution</b> and a <b>Frame rate</b>. Not sure? For a landscape video pick "1920 × 1080 landscape", for a phone's portrait video "1080 × 1920 portrait"; use the same frame rate as your media (phone videos are usually 30 or 60 fps).</li>
 <li>Press "Start": you have an empty project.</li>
@@ -64,18 +64,18 @@ GUIDES_START = {
 <p>Better not change the resolution later: everything in the picture is placed for that size.</p>
 <h3>Saving</h3>
 <ol>
-<li>Press Ctrl+S (or "File ▸ Save project").</li>
+<li>Press {{key:file.save|Ctrl+S}} (or "File ▸ Save project").</li>
 <li>The first time, it asks for the <b>Project name</b> and the <b>Location</b>; press "Create project".</li>
-<li>After that Ctrl+S just saves. A "*" at the end of the window's title means there are changes not saved yet.</li>
+<li>After that {{key:file.save|Ctrl+S}} just saves. A "*" at the end of the window's title means there are changes not saved yet.</li>
 </ol>
 <h3>The project folder</h3>
 <p>Saving makes a <b>project folder</b> that holds everything of the project: the project file (.kiasecut.json), Media (a copy of the media you import goes here) and Exports (where exported videos go by default). Copy the whole folder to another computer and the project opens there.</p>
 <p>"File ▸ Open project folder" opens it.</p>
 <h3>A mistake: undo</h3>
-<p>Ctrl+Z is <b>undo</b>: back to before the last step. Keep pressing it to go back step by step. Went back too far? Ctrl+Y (or Ctrl+Shift+Z) is <b>redo</b>. So there is no need to fear a wrong key while editing.</p>
+<p>{{key:edit.undo|Ctrl+Z}} is <b>undo</b>: back to before the last step. Keep pressing it to go back step by step. Went back too far? {{key:edit.redo|Ctrl+Y}} (or {{key:edit.redo|Ctrl+Shift+Z}}) is <b>redo</b>. So there is no need to fear a wrong key while editing.</p>
 <h3>The program crashed: auto-save</h3>
-<p>{{setting:autosave_min|Every 5 minutes}} KiaseCut keeps an extra copy of changes not saved yet, an <b>auto-save</b> (in {{setting:autosave_dir|the KiaseCut/auto-save folder of your Documents}}; your project file is not overwritten). If the program crashes or the power goes, the next start asks whether to open the auto-save; press "Recover", then remember to save with Ctrl+S.</p>
-<p>How often it saves and how many it keeps are in [[set:folders/autosave|File ▸ Settings… ▸ Folders and storage]]. The auto-save is only a safety net: still press Ctrl+S yourself.</p>
+<p>{{setting:autosave_min|Every 5 minutes}} KiaseCut keeps an extra copy of changes not saved yet, an <b>auto-save</b> (in {{setting:autosave_dir|the KiaseCut/auto-save folder of your Documents}}; your project file is not overwritten). If the program crashes or the power goes, the next start asks whether to open the auto-save; press "Recover", then remember to save with {{key:file.save|Ctrl+S}}.</p>
+<p>How often it saves and how many it keeps are in [[set:folders/autosave|File ▸ Settings… ▸ Folders and storage]]. The auto-save is only a safety net: still press {{key:file.save|Ctrl+S}} yourself.</p>
 <h3>Try it yourself</h3>
 <ol>
 <li>Make a 1920 × 1080, 30 fps project and save it as "My first video".</li>
@@ -87,7 +87,7 @@ GUIDES_START = {
 <p>To edit, first bring videos, photos and music into the project, then arrange them on the timeline.</p>
 <h3>Importing</h3>
 <ol>
-<li>Press "Import media" in the "Media" panel (or "File ▸ Import media…", Ctrl+Shift+I).</li>
+<li>Press "Import media" in the "Media" panel (or "File ▸ Import media…", {{key:file.import_media|Ctrl+Shift+I}}).</li>
 <li>Choose the files to use (several at once is fine); they show up in the list of the Media panel.</li>
 </ol>
 <p>You can also drag files from your file manager into the Media panel.</p>
@@ -121,8 +121,8 @@ GUIDES_START = {
 <h3>Playing and moving the playhead</h3>
 <ul>
 <li>Space: play / pause.</li>
-<li>← →: one frame back or forward; Shift+← →: a second at a time.</li>
-<li>Home / End: jump to the start or the end.</li>
+<li>{{key:play.back|←}} {{key:play.forward|→}}: one frame back or forward; {{key:play.back_second|Shift+←}} {{key:play.forward_second|→|Shift+Right}}: a second at a time.</li>
+<li>{{key:play.start|Home}} / {{key:play.end|End}}: jump to the start or the end.</li>
 <li>Click or drag on the ruler at the top of the timeline: the playhead jumps there.</li>
 </ul>
 <h3>Changing a clip's length and place</h3>
@@ -134,44 +134,44 @@ GUIDES_START = {
 <h3>Way one: split and delete</h3>
 <ol>
 <li>Put the playhead where you want to cut.</li>
-<li>Press Ctrl+B ("Edit ▸ Split"): the clip is cut in two at the playhead. With no clip selected, every clip under the playhead is cut.</li>
-<li>Click the part you do not want and press Delete (or X).</li>
+<li>Press {{key:edit.split|Ctrl+B}} ("Edit ▸ Split"): the clip is cut in two at the playhead. With no clip selected, every clip under the playhead is cut.</li>
+<li>Click the part you do not want and press {{key:edit.delete|Delete}} (or {{key:edit.delete|X}}).</li>
 </ol>
 <p>After deleting, <b>a gap is left</b> there (it plays black). To close it you have to drag the later clips over yourself.</p>
-<h3>Way two: Q / W ripple trim</h3>
-<p>The most common case: a sentence in the middle of a video went wrong; you want it out and the rest joined up with no gap. That is Q and W:</p>
+<h3>Way two: {{key:edit.trim_left_ripple|Q}} / {{key:edit.trim_right_ripple|W}} ripple trim</h3>
+<p>The most common case: a sentence in the middle of a video went wrong; you want it out and the rest joined up with no gap. That is {{key:edit.trim_left_ripple|Q}} and {{key:edit.trim_right_ripple|W}}:</p>
 <ul>
-<li><b>Q (ripple trim start)</b>: cuts off the part of the clip <b>left of the playhead</b>; the clip and the clips after it move up to fill the time.</li>
-<li><b>W (ripple trim end)</b>: cuts off the part of the clip <b>right of the playhead</b>; the clips after it move up.</li>
+<li><b>{{key:edit.trim_left_ripple|Q}} (ripple trim start)</b>: cuts off the part of the clip <b>left of the playhead</b>; the clip and the clips after it move up to fill the time.</li>
+<li><b>{{key:edit.trim_right_ripple|W}} (ripple trim end)</b>: cuts off the part of the clip <b>right of the playhead</b>; the clips after it move up.</li>
 </ul>
 <p>Cutting out a wrong sentence in the middle:</p>
 <ol>
-<li>Put the playhead where the wrong sentence <b>starts</b> and press Ctrl+B to cut there.</li>
+<li>Put the playhead where the wrong sentence <b>starts</b> and press {{key:edit.split|Ctrl+B}} to cut there.</li>
 <li>Move the playhead to where the sentence <b>ends</b>.</li>
-<li>Press Q: from the cut to the playhead is gone, the rest joins up, and the playhead stops where they join.</li>
+<li>Press {{key:edit.trim_left_ripple|Q}}: from the cut to the playhead is gone, the rest joins up, and the playhead stops where they join.</li>
 </ol>
 <p align="center"><img src="shot:start_ripple_before"></p>
 <p align="center"><img src="shot:start_ripple_after"></p>
-<p>Above is before Q, below is after: the later clip has moved up, no gap.</p>
-<p>Q / W work on the <b>selected clips</b>; with none selected, on every clip under the playhead. Only the later clips <b>on the same track</b> move up; other tracks (the music, say) do not move.</p>
-<h3>Shift+Q / Shift+W: trimming without closing the gap</h3>
-<p>Shift+Q and Shift+W also cut off what is left or right of the playhead, but the later clips <b>do not</b> move: a gap is left. Use them when the later clips must keep their time, say on a beat of the music.</p>
-<h3>Shift+Delete: ripple delete</h3>
-<p>Select a whole clip and press Shift+Delete ("Edit ▸ Ripple delete"): it goes and the later clips move up. The only difference: Delete leaves a gap, Shift+Delete does not.</p>
+<p>Above is before {{key:edit.trim_left_ripple|Q}}, below is after: the later clip has moved up, no gap.</p>
+<p>{{key:edit.trim_left_ripple|Q}} / {{key:edit.trim_right_ripple|W}} work on the <b>selected clips</b>; with none selected, on every clip under the playhead. Only the later clips <b>on the same track</b> move up; other tracks (the music, say) do not move.</p>
+<h3>{{key:edit.trim_left|Shift+Q}} / {{key:edit.trim_right|Shift+W}}: trimming without closing the gap</h3>
+<p>{{key:edit.trim_left|Shift+Q}} and {{key:edit.trim_right|Shift+W}} also cut off what is left or right of the playhead, but the later clips <b>do not</b> move: a gap is left. Use them when the later clips must keep their time, say on a beat of the music.</p>
+<h3>{{key:edit.ripple_delete|Shift+Delete}}: ripple delete</h3>
+<p>Select a whole clip and press {{key:edit.ripple_delete|Shift+Delete}} ("Edit ▸ Ripple delete"): it goes and the later clips move up. The only difference: {{key:edit.delete|Delete}} leaves a gap, {{key:edit.ripple_delete|Shift+Delete}} does not.</p>
 <h3>The difference in one table</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>Keys</th><th>What goes</th><th>Leaves a gap?</th></tr>
-<tr><td>Ctrl+B, then Delete</td><td>The part you selected after cutting</td><td>Yes</td></tr>
-<tr><td>Q / W</td><td>Left / right of the playhead</td><td>No</td></tr>
-<tr><td>Shift+Q / Shift+W</td><td>Left / right of the playhead</td><td>Yes</td></tr>
-<tr><td>Shift+Delete</td><td>The whole selected clip</td><td>No</td></tr>
+<tr><td>{{key:edit.split|Ctrl+B}}, then {{key:edit.delete|Delete}}</td><td>The part you selected after cutting</td><td>Yes</td></tr>
+<tr><td>{{key:edit.trim_left_ripple|Q}} / {{key:edit.trim_right_ripple|W}}</td><td>Left / right of the playhead</td><td>No</td></tr>
+<tr><td>{{key:edit.trim_left|Shift+Q}} / {{key:edit.trim_right|Shift+W}}</td><td>Left / right of the playhead</td><td>Yes</td></tr>
+<tr><td>{{key:edit.ripple_delete|Shift+Delete}}</td><td>The whole selected clip</td><td>No</td></tr>
 </table>
 <div class="android"><p><b>On Android</b>: with no keyboard these are all in the "Edit" menu: Split, Ripple trim start (later clips move up), Ripple trim end (later clips move up), Delete, Ripple delete. A tap with two fingers is undo, with three fingers redo.</p></div>
 <h3>Try it yourself</h3>
 <ol>
-<li>Put a video on the timeline, cut it in the middle with Ctrl+B, delete the second half and look at the gap. Undo with Ctrl+Z.</li>
-<li>With Ctrl+B and Q, cut two seconds out of the middle of the video and check that the rest joins up with no gap.</li>
-<li>Cut the second clip to half its length, once with Shift+W and once with W, and compare whether the clips after it moved.</li>
+<li>Put a video on the timeline, cut it in the middle with {{key:edit.split|Ctrl+B}}, delete the second half and look at the gap. Undo with {{key:edit.undo|Ctrl+Z}}.</li>
+<li>With {{key:edit.split|Ctrl+B}} and {{key:edit.trim_left_ripple|Q}}, cut two seconds out of the middle of the video and check that the rest joins up with no gap.</li>
+<li>Cut the second clip to half its length, once with {{key:edit.trim_right|Shift+W}} and once with {{key:edit.trim_right_ripple|W}}, and compare whether the clips after it moved.</li>
 </ol>"""),
 
     "guide:start_text": ("Adding text", """<h1>Adding text</h1>
@@ -179,7 +179,7 @@ GUIDES_START = {
 <h3>Adding some text</h3>
 <ol>
 <li>Put the playhead where the text should appear.</li>
-<li>Press Ctrl+T ("Edit ▸ Add text"): a 3-second text clip saying "Enter text" appears at the playhead, on the highest picture track with room, so it lies over the video.</li>
+<li>Press {{key:edit.text|Ctrl+T}} ("Edit ▸ Add text"): a 3-second text clip saying "Enter text" appears at the playhead, on the highest picture track with room, so it lies over the video.</li>
 <li><b>Double-click the text</b> in the preview and type yours right there. Press Esc or click elsewhere when done.</li>
 </ol>
 <p>You can also type in "Content" in the "Properties" panel; the preview follows as you type.</p>
@@ -211,7 +211,7 @@ GUIDES_START = {
 <h3>Some music</h3>
 <ol>
 <li>Import a music file (mp3, wav, m4a…) and drag it onto a sound track at the bottom of the timeline.</li>
-<li>The music is longer than the video: put the playhead at the end of the video, select the music clip and press W; what is left over is cut off.</li>
+<li>The music is longer than the video: put the playhead at the end of the video, select the music clip and press {{key:edit.trim_right_ripple|W}}; what is left over is cut off.</li>
 </ol>
 <h3>Volume</h3>
 <p>A sound clip has a line across it, the <b>volume line</b>:</p>
@@ -243,8 +243,8 @@ GUIDES_START = {
 <p>Done editing: to make a video file you can share or upload, you <b>export</b>. Exporting does not change the project; you can edit more and export again later.</p>
 <h3>Exporting</h3>
 <ol>
-<li>Save first with Ctrl+S.</li>
-<li>Press Ctrl+E ("File ▸ Export video…").</li>
+<li>Save first with {{key:file.save|Ctrl+S}}.</li>
+<li>Press {{key:file.export|Ctrl+E}} ("File ▸ Export video…").</li>
 <li>Have a look at these (when in doubt, leave them as they are):
 <ul>
 <li><b>File</b>: where it goes and its name. {{setting:export_dir|In the Exports folder of the project folder by default}}, named after the project.</li>
@@ -261,7 +261,7 @@ GUIDES_START = {
 <h3>Why it takes a while</h3>
 <p>To export, KiaseCut draws every frame again (at 60 fps one minute is 3600 pictures); with many effects it takes longer. The computer is busy while it exports; that is normal.</p>
 <h3>Just one picture</h3>
-<p>"File ▸ Export current frame…" (Ctrl+Shift+E) saves the frame at the playhead as a picture, handy for a cover.</p>
+<p>"File ▸ Export current frame…" ({{key:file.export_still|Ctrl+Shift+E}}) saves the frame at the playhead as a picture, handy for a cover.</p>
 <div class="android"><p><b>On Android</b>: exported videos are in the Exports folder of your project folder, in Documents by default. To see them in your gallery, move them to Movies or DCIM with a file manager app.</p></div>
 <h3>Try it yourself</h3>
 <ol>
@@ -288,12 +288,12 @@ GUIDES_START = {
 <tr><td>Swipe with one finger</td><td>Scrolling</td></tr>
 <tr><td>Pinch with two fingers</td><td>Zooming (the preview, the timeline, the node editor)</td></tr>
 <tr><td>Move two fingers together</td><td>Moving the view (a middle-button drag on a computer)</td></tr>
-<tr><td>Tap with two fingers at once</td><td>Undo (Ctrl+Z)</td></tr>
-<tr><td>Tap with three fingers at once</td><td>Redo (Ctrl+Y)</td></tr>
+<tr><td>Tap with two fingers at once</td><td>Undo ({{key:edit.undo|Ctrl+Z}})</td></tr>
+<tr><td>Tap with three fingers at once</td><td>Redo ({{key:edit.redo|Ctrl+Y}})</td></tr>
 </table>
 <p>A short buzz while you hold means it has been picked up.</p>
 <h3>No keyboard</h3>
-<p>Every shortcut in this help (Ctrl+B, Q, W…) has its command in the menu bar too: Split is in the "Edit" menu, for example. With a Bluetooth keyboard and mouse it works as on a computer.</p>
+<p>Every shortcut in this help ({{key:edit.split|Ctrl+B}}, {{key:edit.trim_left_ripple|Q}}, {{key:edit.trim_right_ripple|W}}…) has its command in the menu bar too: Split is in the "Edit" menu, for example. With a Bluetooth keyboard and mouse it works as on a computer.</p>
 <h3>Where the files are</h3>
 <ul>
 <li>Importing media: the file window has DCIM (the camera), Movies, Download, Pictures, Music and Documents on its left.</li>
@@ -312,7 +312,7 @@ GUIDES_START = {
     "guide:start_trouble": ("When something goes wrong", """<h1>When something goes wrong</h1>
 <p>The things that most often happen while editing, and what to do.</p>
 <h3>A wrong key</h3>
-<p>Ctrl+Z undoes, again and again. Undid too much? Ctrl+Y redoes.</p>
+<p>{{key:edit.undo|Ctrl+Z}} undoes, again and again. Undid too much? {{key:edit.redo|Ctrl+Y}} redoes.</p>
 <h3>A clip turns red and says "Missing"</h3>
 <p>A project only remembers <b>where</b> a media file is; it does not keep the file itself (except the copies in the Media folder of the project folder after saving). If the file was moved, renamed or deleted, or the USB stick is not plugged in, it cannot be found.</p>
 <ol>
@@ -324,7 +324,7 @@ GUIDES_START = {
 <p align="center"><img src="shot:start_missing"></p>
 <p>To keep it from happening: "File ▸ Collect media into project folder" copies every file the project uses that is not in its folder into it.</p>
 <h3>The program crashed</h3>
-<p>Open KiaseCut again; it asks whether to recover the <b>auto-save</b>. Press "Recover", then save with Ctrl+S straight away. (See [[guide:start_project|Your first project]].)</p>
+<p>Open KiaseCut again; it asks whether to recover the <b>auto-save</b>. Press "Recover", then save with {{key:file.save|Ctrl+S}} straight away. (See [[guide:start_project|Your first project]].)</p>
 <h3>The preview stutters</h3>
 <p>The "1×" under the preview can be set to 1/2×, 1/4× or "Auto": a smaller preview picture plays more smoothly. It only changes the preview; an export's quality stays the same.</p>
 <h3>No sound</h3>
@@ -357,11 +357,11 @@ GUIDES_START = {
 <tr><td>Playhead</td><td>The red line on the timeline; the preview shows the frame it is on.</td></tr>
 <tr><td>Clip</td><td>A block on the timeline: a piece of video, a picture, some text or some sound.</td></tr>
 <tr><td>Track</td><td>A row of the timeline. Higher picture tracks (V1, V2…) cover lower ones; the sound of the sound tracks (A1, A2…) is all added together.</td></tr>
-<tr><td>Split</td><td>Cutting a clip in two at the playhead (Ctrl+B).</td></tr>
-<tr><td>Ripple (trim, delete)</td><td>After cutting, the later clips on the same track move up by themselves, leaving no gap (Q, W, Shift+Delete).</td></tr>
+<tr><td>Split</td><td>Cutting a clip in two at the playhead ({{key:edit.split|Ctrl+B}}).</td></tr>
+<tr><td>Ripple (trim, delete)</td><td>After cutting, the later clips on the same track move up by themselves, leaving no gap ({{key:edit.trim_left_ripple|Q}}, {{key:edit.trim_right_ripple|W}}, {{key:edit.ripple_delete|Shift+Delete}}).</td></tr>
 <tr><td>Preview</td><td>The panel that shows the result.</td></tr>
 <tr><td>Properties</td><td>The panel listing all the settings of the selected clip.</td></tr>
-<tr><td>Undo, redo</td><td>Back one step (Ctrl+Z), and forward again (Ctrl+Y).</td></tr>
+<tr><td>Undo, redo</td><td>Back one step ({{key:edit.undo|Ctrl+Z}}), and forward again ({{key:edit.redo|Ctrl+Y}}).</td></tr>
 <tr><td>Auto-save</td><td>The extra copy the program keeps for you every few minutes, to recover after a crash.</td></tr>
 <tr><td>Keyframe</td><td>A mark saying "at this time, this value is this much"; between two keyframes the value changes over by itself. Used for fades and for moving things.</td></tr>
 <tr><td>Fade in, fade out</td><td>Sound or picture coming in slowly from nothing, or going slowly away.</td></tr>

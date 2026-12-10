@@ -6,20 +6,20 @@ GUIDES_REF = {
 <h3>Cutting</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>I want to…</th><th>How</th></tr>
-<tr><td>cut out a sentence said wrong in the middle and close the gap</td><td>Ctrl+B where it starts, move the playhead to where it ends and press Q ([[guide:start_cut|Cutting: split, delete, ripple trim]])</td></tr>
-<tr><td>delete a clip without leaving a gap</td><td>Shift+Delete, ripple delete ([[guide:start_cut|Cutting: split, delete, ripple trim]])</td></tr>
+<tr><td>cut out a sentence said wrong in the middle and close the gap</td><td>{{key:edit.split|Ctrl+B}} where it starts, move the playhead to where it ends and press {{key:edit.trim_left_ripple|Q}} ([[guide:start_cut|Cutting: split, delete, ripple trim]])</td></tr>
+<tr><td>delete a clip without leaving a gap</td><td>{{key:edit.ripple_delete|Shift+Delete}}, ripple delete ([[guide:start_cut|Cutting: split, delete, ripple trim]])</td></tr>
 <tr><td>work on a video's sound on its own</td><td>Detach audio ([[guide:sound_basic|Sound: detach, normalize, noise reduction]])</td></tr>
 <tr><td>make a part faster, slower or hold still</td><td>The Time tab of Properties: speed, freeze frame ([[guide:speed|Speed]])</td></tr>
 <tr><td>swap a clip's media and keep its effects and keyframes</td><td>Hold Alt and drag the new media onto the clip ([[guide:project|Projects and media]])</td></tr>
-<tr><td>move several clips together and give them effects together</td><td>Group, Ctrl+G ([[guide:compound|Compounds and groups]])</td></tr>
+<tr><td>move several clips together and give them effects together</td><td>Group, {{key:edit.group|Ctrl+G}} ([[guide:compound|Compounds and groups]])</td></tr>
 <tr><td>use a finished part again in several places</td><td>Compound clips ([[guide:compound|Compounds and groups]]), components ([[guide:components|Components]])</td></tr>
-<tr><td>cut to the beat of the music</td><td>The Beats panel and Alt+B ([[guide:beats|Beat alignment]])</td></tr>
+<tr><td>cut to the beat of the music</td><td>The Beats panel and {{key:edit.toggle_beat|Alt+B}} ([[guide:beats|Beat alignment]])</td></tr>
 <tr><td>make an upright video for phones</td><td>Pick 1080 × 1920 portrait for a new project ([[guide:start_project|Your first project]])</td></tr>
 </table>
 <h3>Text</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>I want to…</th><th>How</th></tr>
-<tr><td>add a line of text</td><td>Ctrl+T ([[guide:start_text|Adding text]])</td></tr>
+<tr><td>add a line of text</td><td>{{key:edit.text|Ctrl+T}} ([[guide:start_text|Adding text]])</td></tr>
 <tr><td>give text an outline, a shadow or a box</td><td>The Look tab ([[guide:text_style|Text styles]])</td></tr>
 <tr><td>make subtitles</td><td>[[guide:subtitles|Subtitles]]</td></tr>
 <tr><td>type text out letter by letter</td><td>Keyframe Reveal % on the Advanced text tab ([[guide:text_layout|Typesetting text]])</td></tr>
@@ -41,7 +41,7 @@ GUIDES_REF = {
 <tr><td>have sparks, confetti, floating lights</td><td>[[guide:particles|Particles and audio visualizers]]</td></tr>
 <tr><td>turn the picture in space, with depth of field</td><td>[[guide:scene3d|3D scenes and cameras]]</td></tr>
 <tr><td>have solid text with thickness, and shadows</td><td>[[guide:objects3d|3D objects, lights, shadows and parenting]]</td></tr>
-<tr><td>draw shapes of my own, or trace a path</td><td>The pen, P ([[guide:pen|The pen and paths]])</td></tr>
+<tr><td>draw shapes of my own, or trace a path</td><td>The pen, {{key:preview.pen|P}} ([[guide:pen|The pen and paths]])</td></tr>
 </table>
 <h3>Animation</h3>
 <table border="1" cellspacing="0" cellpadding="4">
@@ -65,10 +65,10 @@ GUIDES_REF = {
 <h3>Exporting and files</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>I want to…</th><th>How</th></tr>
-<tr><td>make an MP4</td><td>Ctrl+E ([[guide:start_export|Exporting a video]])</td></tr>
+<tr><td>make an MP4</td><td>{{key:file.export|Ctrl+E}} ([[guide:start_export|Exporting a video]])</td></tr>
 <tr><td>export only one part</td><td>The marked range ([[guide:export_more|More export options]])</td></tr>
 <tr><td>have a video with a see-through background</td><td>[[guide:export_more|More export options]]</td></tr>
-<tr><td>save one picture as a cover</td><td>Ctrl+Shift+E ([[guide:start_export|Exporting a video]])</td></tr>
+<tr><td>save one picture as a cover</td><td>{{key:file.export_still|Ctrl+Shift+E}} ([[guide:start_export|Exporting a video]])</td></tr>
 <tr><td>bring in work from Jianying (CapCut) or Lunacy</td><td>[[guide:import|Importing from other programs: CapCut, Lunacy]]</td></tr>
 <tr><td>go on editing on another computer</td><td>File ▸ Collect media into project folder, then move the whole project folder ([[guide:start_trouble|When something goes wrong]])</td></tr>
 </table>
@@ -77,7 +77,7 @@ GUIDES_REF = {
     "guide:faq": ("Common problems", """<h1>Common problems</h1>
 <p>Look here first when something goes wrong or cannot be found.</p>
 <h3>I did something wrong and want to go back</h3>
-<p>Press Ctrl+Z again and again to go back, Ctrl+Y to go forward again. {{setting:autosave_min|Every 5 minutes}} the program also keeps an autosave of its own ([[guide:start_project|Your first project]]).</p>
+<p>Press {{key:edit.undo|Ctrl+Z}} again and again to go back, {{key:edit.redo|Ctrl+Y}} to go forward again. {{setting:autosave_min|Every 5 minutes}} the program also keeps an autosave of its own ([[guide:start_project|Your first project]]).</p>
 <h3>A clip is red and says its media is missing</h3>
 <p>The original file was moved, renamed or deleted. In the "Missing assets" window that opens with the project, press "Locate…" to link it again; tick "Copy found files into the project's Media folder" and it will not happen again ([[guide:start_trouble|When something goes wrong]]).</p>
 <h3>No sound</h3>
@@ -98,7 +98,7 @@ GUIDES_REF = {
 <h3>Exporting takes long</h3>
 <p>Every frame is drawn again, and the more effects, the longer it takes; that is normal ([[guide:start_export|Exporting a video]]). With an NVIDIA card, H.264 and H.265 are encoded on the card, much faster ([[guide:export_more|More export options]]).</p>
 <h3>A panel is gone, or the panels are in a mess</h3>
-<p>The Window menu opens every panel again; "Window ▸ Reset current layout" brings back the layout's own arrangement. When one panel fills the whole window, point at it and press Ctrl+Space ([[guide:overview|Panels and layouts]]).</p>
+<p>The Window menu opens every panel again; "Window ▸ Reset current layout" brings back the layout's own arrangement. When one panel fills the whole window, point at it and press {{key:window.panel_maximize|Ctrl+Space}} ([[guide:overview|Panels and layouts]]).</p>
 <h3>A shortcut does nothing</h3>
 <ul>
 <li>While you type in a field, keys go to the field: press Esc or click outside it first.</li>
@@ -108,7 +108,7 @@ GUIDES_REF = {
 <h3>Fonts are missing when a project opens</h3>
 <p>The project was made on another computer or system, with fonts this one does not have. The window that opens lets you pick a stand-in for each ([[guide:library|My Library and font replacement]]).</p>
 <h3>The program crashed</h3>
-<p>Open KiaseCut again; it asks whether to recover the autosave: press "Recover", then save with Ctrl+S ([[guide:start_trouble|When something goes wrong]]).</p>
+<p>Open KiaseCut again; it asks whether to recover the autosave: press "Recover", then save with {{key:file.save|Ctrl+S}} ([[guide:start_trouble|When something goes wrong]]).</p>
 <h3>The computer has its own graphics card, but the built-in one is used</h3>
 <p>"In use" under [[set:system/gpu_used|Settings ▸ System]] says which card is used; change it with the [[set:system/adapter|"Graphics card" menu]] on the same page ([[guide:settings|Settings]]).</p>
 <h3>I want the interface in Chinese</h3>

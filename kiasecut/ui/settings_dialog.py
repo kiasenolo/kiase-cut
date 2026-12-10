@@ -462,6 +462,12 @@ class SettingsDialog(QDialog):
         if key not in self.keys:
             return
         self.categories.setCurrentRow(self.keys.index(key))
+        if field.startswith("command:") and hasattr(self, "shortcut_editor"):     # (a key of the wiki: its command picked)
+            try:
+                self.shortcut_editor.select(field[len("command:"):])
+            except KeyError:
+                pass
+            return
         widget = getattr(self, field, None) if field else None
         if not isinstance(widget, QWidget):
             return

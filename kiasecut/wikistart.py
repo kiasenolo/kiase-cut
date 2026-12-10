@@ -17,7 +17,7 @@ GUIDES_START = {
 <li>加上文字、音樂、效果。</li>
 <li>最後<b>匯出</b>：讓程式把排好的東西一格一格畫出來，存成一個新的影片檔。</li>
 </ol>
-<p>在 KiaseCut 裡做的每一件事，都只是記在<b>專案</b>裡的「怎麼排」。<b>原本的素材檔永遠不會被改到</b>：剪掉一段，只是不播那一段，檔案還是完整的，隨時可以拉回來。所以放心試，弄壞了就復原（Ctrl+Z）。</p>
+<p>在 KiaseCut 裡做的每一件事，都只是記在<b>專案</b>裡的「怎麼排」。<b>原本的素材檔永遠不會被改到</b>：剪掉一段，只是不播那一段，檔案還是完整的，隨時可以拉回來。所以放心試，弄壞了就復原（{{key:edit.undo|Ctrl+Z}}）。</p>
 <h3>時間線</h3>
 <p><b>時間線</b>是排素材的地方：一條橫的尺，左邊是影片的開頭，往右是時間往後。素材放上去變成一塊一塊的<b>片段</b>，片段越長，播得越久。</p>
 <p>時間線上有一根紅色的直線，叫<b>播放頭</b>：它在哪裡，預覽就顯示那個時間的畫面。很多操作（分割、加字）都是「在播放頭的位置」做的。</p>
@@ -42,21 +42,21 @@ GUIDES_START = {
 <h3>面板不見了怎麼辦</h3>
 <p>面板右上角的 ✕ 會把它關掉。關掉的面板從選單「視窗」再打開；整個排法亂掉了，用「視窗 ▸ 重設目前佈局」回到原本的樣子。</p>
 <h3>說明在哪裡</h3>
-<p>隨時按 F1（或「說明 ▸ 離線維基」）就會打開這份說明。左邊的搜尋欄可以找功能和詞。</p>
+<p>隨時按 {{key:help.wiki|F1}}（或「說明 ▸ 離線維基」）就會打開這份說明。左邊的搜尋欄可以找功能和詞。</p>
 <h3>字太小、想換成英文</h3>
-<p>「檔案 ▸ 設定…」（Ctrl+,）的「一般」裡有「界面縮放」和「語言 / Language」，改完重新開啟程式後生效。</p>
+<p>「檔案 ▸ 設定…」（{{key:file.settings|Ctrl+,}}）的「一般」裡有「界面縮放」和「語言 / Language」，改完重新開啟程式後生效。</p>
 <h3>自己試試看</h3>
 <ol>
 <li>把滑鼠移到每個面板上，找到上面說的五個地方。</li>
 <li>把「屬性」面板關掉，再從「視窗」選單把它打開。</li>
-<li>按 F1 打開說明，搜尋「播放頭」。</li>
+<li>按 {{key:help.wiki|F1}} 打開說明，搜尋「播放頭」。</li>
 </ol>"""),
 
     "guide:start_project": ("第一個專案", """<h1>第一個專案</h1>
 <p>每一支影片在 KiaseCut 裡是一個<b>專案</b>：它記住你用了哪些素材、怎麼排、加了什麼。這篇建立一個專案、存起來。</p>
 <h3>建立專案</h3>
 <ol>
-<li>打開 KiaseCut，會先看到<b>專案管理器</b>：每個專案一張卡片。之後隨時可以從「檔案 ▸ 專案管理器…」（Ctrl+Shift+O）回來。</li>
+<li>打開 KiaseCut，會先看到<b>專案管理器</b>：每個專案一張卡片。之後隨時可以從「檔案 ▸ 專案管理器…」（{{key:file.project_manager|Ctrl+Shift+O}}）回來。</li>
 <li>按「新增專案…」。</li>
 <li>選<b>解析度</b>和<b>影格率</b>。不知道選什麼：橫式影片選「1920 × 1080 橫式」，手機直式影片選「1080 × 1920 直式」；影格率跟你的素材一樣（手機影片通常是 30 或 60 fps）。</li>
 <li>按「開始」，就是一個空的專案。</li>
@@ -65,18 +65,18 @@ GUIDES_START = {
 <p>解析度之後最好不要改：畫面上東西的位置都是照這個大小擺的。</p>
 <h3>存檔</h3>
 <ol>
-<li>按 Ctrl+S（或「檔案 ▸ 儲存專案」）。</li>
+<li>按 {{key:file.save|Ctrl+S}}（或「檔案 ▸ 儲存專案」）。</li>
 <li>第一次存檔時會問<b>專案名稱</b>和<b>存放位置</b>，按「建立專案」。</li>
-<li>之後每次按 Ctrl+S 就直接存。視窗標題的最後有「*」時，表示有還沒存的修改。</li>
+<li>之後每次按 {{key:file.save|Ctrl+S}} 就直接存。視窗標題的最後有「*」時，表示有還沒存的修改。</li>
 </ol>
 <h3>專案資料夾</h3>
 <p>存檔時 KiaseCut 會建立一個<b>專案資料夾</b>，專案的所有東西都在裡面：專案檔（.kiasecut.json）、Media（匯入的素材會複製一份進來）、Exports（匯出的影片預設放這裡）。整個資料夾複製到別台電腦，專案就能打開。</p>
 <p>「檔案 ▸ 開啟專案資料夾」可以直接打開它。</p>
 <h3>做錯了：復原</h3>
-<p>Ctrl+Z 是<b>復原</b>：回到上一步之前。可以一直按，一步步往回。復原過頭了，Ctrl+Y（或 Ctrl+Shift+Z）是<b>重做</b>。所以剪片時不用怕按錯。</p>
+<p>{{key:edit.undo|Ctrl+Z}} 是<b>復原</b>：回到上一步之前。可以一直按，一步步往回。復原過頭了，{{key:edit.redo|Ctrl+Y}}（或 {{key:edit.redo|Ctrl+Shift+Z}}）是<b>重做</b>。所以剪片時不用怕按錯。</p>
 <h3>程式當掉了：自動存檔</h3>
-<p>KiaseCut {{setting:autosave_min|每 5 分鐘}}會把還沒存的修改另外存一份<b>自動存檔</b>（放在{{setting:autosave_dir|「文件」裡的 KiaseCut/auto-save}}，不會蓋掉你的專案檔）。如果程式當掉或停電，下次打開時會問「要打開自動存檔的內容嗎」，按「回復」，然後記得 Ctrl+S 存起來。</p>
-<p>多久存一次、留幾份，在 [[set:folders/autosave|檔案 ▸ 設定… ▸ 資料夾與儲存]] 改。自動存檔只是保險，平常還是要自己按 Ctrl+S。</p>
+<p>KiaseCut {{setting:autosave_min|每 5 分鐘}}會把還沒存的修改另外存一份<b>自動存檔</b>（放在{{setting:autosave_dir|「文件」裡的 KiaseCut/auto-save}}，不會蓋掉你的專案檔）。如果程式當掉或停電，下次打開時會問「要打開自動存檔的內容嗎」，按「回復」，然後記得 {{key:file.save|Ctrl+S}} 存起來。</p>
+<p>多久存一次、留幾份，在 [[set:folders/autosave|檔案 ▸ 設定… ▸ 資料夾與儲存]] 改。自動存檔只是保險，平常還是要自己按 {{key:file.save|Ctrl+S}}。</p>
 <h3>自己試試看</h3>
 <ol>
 <li>建立一個 1920 × 1080、30 fps 的專案，存成「我的第一支影片」。</li>
@@ -88,7 +88,7 @@ GUIDES_START = {
 <p>要剪，先要把影片、照片、音樂拿進專案，再排到時間線上。</p>
 <h3>匯入</h3>
 <ol>
-<li>按「素材」面板的「匯入素材」（或「檔案 ▸ 匯入素材…」，Ctrl+Shift+I）。</li>
+<li>按「素材」面板的「匯入素材」（或「檔案 ▸ 匯入素材…」，{{key:file.import_media|Ctrl+Shift+I}}）。</li>
 <li>選要用的檔案（可以一次選好幾個），它們會出現在素材面板的清單裡。</li>
 </ol>
 <p>也可以直接從檔案總管把檔案拖進素材面板。</p>
@@ -122,8 +122,8 @@ GUIDES_START = {
 <h3>播放和移動播放頭</h3>
 <ul>
 <li>空白鍵：播放／暫停。</li>
-<li>← →：往前、往後一格；Shift＋← →：一次一秒。</li>
-<li>Home／End：跳到開頭、結尾。</li>
+<li>{{key:play.back|←}} {{key:play.forward|→}}：往前、往後一格；{{key:play.back_second|Shift＋←}} {{key:play.forward_second|→|Shift+Right}}：一次一秒。</li>
+<li>{{key:play.start|Home}}／{{key:play.end|End}}：跳到開頭、結尾。</li>
 <li>在時間線上方的尺上點一下或拖：播放頭直接跳過去。</li>
 </ul>
 <h3>改片段的長度、位置</h3>
@@ -135,44 +135,44 @@ GUIDES_START = {
 <h3>剪法一：分割＋刪除</h3>
 <ol>
 <li>把播放頭放在要切開的地方。</li>
-<li>按 Ctrl+B（「編輯 ▸ 分割」）：片段在播放頭的位置切成兩段。沒有選片段時，播放頭下面所有的片段都會切開。</li>
-<li>點一下不要的那段，按 Delete（或 X）刪掉。</li>
+<li>按 {{key:edit.split|Ctrl+B}}（「編輯 ▸ 分割」）：片段在播放頭的位置切成兩段。沒有選片段時，播放頭下面所有的片段都會切開。</li>
+<li>點一下不要的那段，按 {{key:edit.delete|Delete}}（或 {{key:edit.delete|X}}）刪掉。</li>
 </ol>
 <p>刪掉以後，那裡會<b>留一段空白</b>（播到那裡是黑的）。要補起來得自己把後面的片段拖過去。</p>
-<h3>剪法二：Q／W 波紋裁剪</h3>
-<p>最常用的情況：影片中間講錯了一句話，要剪掉，後面的接上來、不要留空白。這就是 Q 和 W：</p>
+<h3>剪法二：{{key:edit.trim_left_ripple|Q}}／{{key:edit.trim_right_ripple|W}} 波紋裁剪</h3>
+<p>最常用的情況：影片中間講錯了一句話，要剪掉，後面的接上來、不要留空白。這就是 {{key:edit.trim_left_ripple|Q}} 和 {{key:edit.trim_right_ripple|W}}：</p>
 <ul>
-<li><b>Q（波紋向左裁剪）</b>：剪掉片段裡<b>播放頭左邊</b>的部分，片段和它後面的片段一起往前移，補上空出來的時間。</li>
-<li><b>W（波紋向右裁剪）</b>：剪掉片段裡<b>播放頭右邊</b>的部分，後面的片段往前補上。</li>
+<li><b>{{key:edit.trim_left_ripple|Q}}（波紋向左裁剪）</b>：剪掉片段裡<b>播放頭左邊</b>的部分，片段和它後面的片段一起往前移，補上空出來的時間。</li>
+<li><b>{{key:edit.trim_right_ripple|W}}（波紋向右裁剪）</b>：剪掉片段裡<b>播放頭右邊</b>的部分，後面的片段往前補上。</li>
 </ul>
 <p>剪掉中間講錯的一句：</p>
 <ol>
-<li>把播放頭放在講錯的那句<b>開始</b>的地方，按 Ctrl+B 切開。</li>
+<li>把播放頭放在講錯的那句<b>開始</b>的地方，按 {{key:edit.split|Ctrl+B}} 切開。</li>
 <li>把播放頭移到那句<b>結束</b>的地方。</li>
-<li>按 Q：從切開的地方到播放頭的那段被剪掉，後面的自動接上來，播放頭也跟著停在接起來的地方。</li>
+<li>按 {{key:edit.trim_left_ripple|Q}}：從切開的地方到播放頭的那段被剪掉，後面的自動接上來，播放頭也跟著停在接起來的地方。</li>
 </ol>
 <p align="center"><img src="shot:start_ripple_before"></p>
 <p align="center"><img src="shot:start_ripple_after"></p>
-<p>上面是按 Q 之前，下面是之後：後面的片段往前補，沒有空白。</p>
-<p>Q／W 處理的是<b>選取的片段</b>；沒有選片段時，是播放頭下的所有片段。往前補的只有<b>同一條軌道</b>上後面的片段，別條軌道（例如音樂）不會動。</p>
-<h3>Shift+Q／Shift+W：不補空白的裁剪</h3>
-<p>Shift+Q、Shift+W 也是剪掉播放頭左邊／右邊，但後面的片段<b>不會</b>往前移，會留下空白。用在你想保留後面片段的時間，例如它要對著音樂的某一拍。</p>
-<h3>Shift+Delete：波紋刪除</h3>
-<p>選好一整個片段按 Shift+Delete（「編輯 ▸ 波紋刪除」）：刪掉它，後面的片段往前補上。差別只在：Delete 留空白，Shift+Delete 不留。</p>
+<p>上面是按 {{key:edit.trim_left_ripple|Q}} 之前，下面是之後：後面的片段往前補，沒有空白。</p>
+<p>{{key:edit.trim_left_ripple|Q}}／{{key:edit.trim_right_ripple|W}} 處理的是<b>選取的片段</b>；沒有選片段時，是播放頭下的所有片段。往前補的只有<b>同一條軌道</b>上後面的片段，別條軌道（例如音樂）不會動。</p>
+<h3>{{key:edit.trim_left|Shift+Q}}／{{key:edit.trim_right|Shift+W}}：不補空白的裁剪</h3>
+<p>{{key:edit.trim_left|Shift+Q}}、{{key:edit.trim_right|Shift+W}} 也是剪掉播放頭左邊／右邊，但後面的片段<b>不會</b>往前移，會留下空白。用在你想保留後面片段的時間，例如它要對著音樂的某一拍。</p>
+<h3>{{key:edit.ripple_delete|Shift+Delete}}：波紋刪除</h3>
+<p>選好一整個片段按 {{key:edit.ripple_delete|Shift+Delete}}（「編輯 ▸ 波紋刪除」）：刪掉它，後面的片段往前補上。差別只在：{{key:edit.delete|Delete}} 留空白，{{key:edit.ripple_delete|Shift+Delete}} 不留。</p>
 <h3>一張表看差別</h3>
 <table border="1" cellspacing="0" cellpadding="4">
 <tr><th>鍵</th><th>剪掉什麼</th><th>留空白嗎</th></tr>
-<tr><td>Ctrl+B 然後 Delete</td><td>切開後選的那段</td><td>留</td></tr>
-<tr><td>Q／W</td><td>播放頭左邊／右邊</td><td>不留</td></tr>
-<tr><td>Shift+Q／Shift+W</td><td>播放頭左邊／右邊</td><td>留</td></tr>
-<tr><td>Shift+Delete</td><td>選的整個片段</td><td>不留</td></tr>
+<tr><td>{{key:edit.split|Ctrl+B}} 然後 {{key:edit.delete|Delete}}</td><td>切開後選的那段</td><td>留</td></tr>
+<tr><td>{{key:edit.trim_left_ripple|Q}}／{{key:edit.trim_right_ripple|W}}</td><td>播放頭左邊／右邊</td><td>不留</td></tr>
+<tr><td>{{key:edit.trim_left|Shift+Q}}／{{key:edit.trim_right|Shift+W}}</td><td>播放頭左邊／右邊</td><td>留</td></tr>
+<tr><td>{{key:edit.ripple_delete|Shift+Delete}}</td><td>選的整個片段</td><td>不留</td></tr>
 </table>
 <div class="android"><p><b>在 Android 上</b>：沒有鍵盤時，這些都在「編輯」選單裡：分割、波紋向左裁剪（後面的片段補上）、波紋向右裁剪（後面的片段補上）、刪除、波紋刪除。兩指在畫面上點一下是復原，三指點一下是重做。</p></div>
 <h3>自己試試看</h3>
 <ol>
-<li>放一支影片到時間線，用 Ctrl+B 在中間切開，刪掉後半段，看留下的空白。按 Ctrl+Z 復原。</li>
-<li>用 Ctrl+B 和 Q 剪掉影片中間的兩秒，確認後面接上來、沒有空白。</li>
-<li>把第二個片段剪短一半，用 Shift+W 和 W 各做一次，比較後面的片段有沒有動。</li>
+<li>放一支影片到時間線，用 {{key:edit.split|Ctrl+B}} 在中間切開，刪掉後半段，看留下的空白。按 {{key:edit.undo|Ctrl+Z}} 復原。</li>
+<li>用 {{key:edit.split|Ctrl+B}} 和 {{key:edit.trim_left_ripple|Q}} 剪掉影片中間的兩秒，確認後面接上來、沒有空白。</li>
+<li>把第二個片段剪短一半，用 {{key:edit.trim_right|Shift+W}} 和 {{key:edit.trim_right_ripple|W}} 各做一次，比較後面的片段有沒有動。</li>
 </ol>"""),
 
     "guide:start_text": ("加字", """<h1>加字</h1>
@@ -180,7 +180,7 @@ GUIDES_START = {
 <h3>加一段字</h3>
 <ol>
 <li>把播放頭放在字要出現的時間。</li>
-<li>按 Ctrl+T（「編輯 ▸ 新增文字」）：播放頭的位置多一個 3 秒的文字片段，寫著「輸入文字」，放在最上面有空位的畫面軌道，所以會蓋在影片上。</li>
+<li>按 {{key:edit.text|Ctrl+T}}（「編輯 ▸ 新增文字」）：播放頭的位置多一個 3 秒的文字片段，寫著「輸入文字」，放在最上面有空位的畫面軌道，所以會蓋在影片上。</li>
 <li>在預覽上<b>按兩下那段字</b>，直接打你要的字。按 Esc 或點別的地方完成。</li>
 </ol>
 <p>也可以在「屬性」面板的「內容」裡打字，預覽會同時更新。</p>
@@ -212,7 +212,7 @@ GUIDES_START = {
 <h3>放一段音樂</h3>
 <ol>
 <li>匯入音樂檔（mp3、wav、m4a…），拖到時間線下面的聲音軌道。</li>
-<li>音樂比影片長：把播放頭放在影片結尾，選音樂片段，按 W，後面多出來的就剪掉了。</li>
+<li>音樂比影片長：把播放頭放在影片結尾，選音樂片段，按 {{key:edit.trim_right_ripple|W}}，後面多出來的就剪掉了。</li>
 </ol>
 <h3>調音量</h3>
 <p>聲音片段上有一條橫線，叫<b>音量線</b>：</p>
@@ -244,8 +244,8 @@ GUIDES_START = {
 <p>剪好了，要變成一個可以分享、上傳的影片檔，這一步叫<b>匯出</b>。匯出不會改到專案，之後還能繼續剪、再匯出一次。</p>
 <h3>匯出</h3>
 <ol>
-<li>先 Ctrl+S 存檔。</li>
-<li>按 Ctrl+E（「檔案 ▸ 匯出影片…」）。</li>
+<li>先 {{key:file.save|Ctrl+S}} 存檔。</li>
+<li>按 {{key:file.export|Ctrl+E}}（「檔案 ▸ 匯出影片…」）。</li>
 <li>看一下這幾項（不懂就用預設）：
 <ul>
 <li><b>檔案</b>：存到哪裡、叫什麼名字。{{setting:export_dir|預設放在專案資料夾的 Exports 裡}}，檔名是專案的名字。</li>
@@ -262,7 +262,7 @@ GUIDES_START = {
 <h3>為什麼要等</h3>
 <p>匯出時 KiaseCut 要把每一格都重新畫一次（60 fps、一分鐘就是 3600 張圖），加了很多效果時會比較久。匯出時電腦會比較忙，是正常的。</p>
 <h3>只要一張圖</h3>
-<p>「檔案 ▸ 匯出目前畫面…」（Ctrl+Shift+E）把播放頭那一格存成一張圖片，適合做封面。</p>
+<p>「檔案 ▸ 匯出目前畫面…」（{{key:file.export_still|Ctrl+Shift+E}}）把播放頭那一格存成一張圖片，適合做封面。</p>
 <div class="android"><p><b>在 Android 上</b>：匯出的影片預設在「文件」(Documents) 裡你的專案資料夾的 Exports。要在相簿看到，用檔案管理 App 把它移到 Movies 或 DCIM。</p></div>
 <h3>自己試試看</h3>
 <ol>
@@ -289,12 +289,12 @@ GUIDES_START = {
 <tr><td>一指直接滑</td><td>捲動畫面</td></tr>
 <tr><td>兩指捏合、張開</td><td>縮放（預覽、時間線、節點編輯器）</td></tr>
 <tr><td>兩指一起移動</td><td>移動檢視（電腦上的中鍵拖曳）</td></tr>
-<tr><td>兩指同時點一下</td><td>復原（Ctrl+Z）</td></tr>
-<tr><td>三指同時點一下</td><td>重做（Ctrl+Y）</td></tr>
+<tr><td>兩指同時點一下</td><td>復原（{{key:edit.undo|Ctrl+Z}}）</td></tr>
+<tr><td>三指同時點一下</td><td>重做（{{key:edit.redo|Ctrl+Y}}）</td></tr>
 </table>
 <p>按住拖動時會輕輕震一下，表示已經抓住了。</p>
 <h3>沒有鍵盤</h3>
-<p>說明裡寫的快速鍵（Ctrl+B、Q、W…），在選單列裡都找得到同一個指令：例如分割在「編輯」選單。接上藍牙鍵盤和滑鼠的話，用法就和電腦一樣。</p>
+<p>說明裡寫的快速鍵（{{key:edit.split|Ctrl+B}}、{{key:edit.trim_left_ripple|Q}}、{{key:edit.trim_right_ripple|W}}…），在選單列裡都找得到同一個指令：例如分割在「編輯」選單。接上藍牙鍵盤和滑鼠的話，用法就和電腦一樣。</p>
 <h3>檔案在哪裡</h3>
 <ul>
 <li>匯入素材：檔案視窗左邊有 DCIM（相機）、Movies、Download、Pictures、Music、Documents。</li>
@@ -313,7 +313,7 @@ GUIDES_START = {
     "guide:start_trouble": ("出問題怎麼辦", """<h1>出問題怎麼辦</h1>
 <p>剪片時最常遇到的幾種狀況，和怎麼處理。</p>
 <h3>按錯了</h3>
-<p>Ctrl+Z 復原，可以一直按往回。復原太多，Ctrl+Y 重做。</p>
+<p>{{key:edit.undo|Ctrl+Z}} 復原，可以一直按往回。復原太多，{{key:edit.redo|Ctrl+Y}} 重做。</p>
 <h3>片段變成紅色、寫著「找不到素材」</h3>
 <p>專案只記得素材檔<b>在哪裡</b>，不是把檔案本身存進專案（存檔後在專案資料夾的 Media 裡的除外）。原本的檔案被移走、改名、刪掉，或者隨身碟沒插上，就會找不到。</p>
 <ol>
@@ -325,7 +325,7 @@ GUIDES_START = {
 <p align="center"><img src="shot:start_missing"></p>
 <p>不想再遇到：「檔案 ▸ 整理素材到專案資料夾」會把專案用到、但不在專案資料夾裡的檔案都複製進來。</p>
 <h3>程式當掉了</h3>
-<p>再打開 KiaseCut，它會問要不要回復<b>自動存檔</b>：按「回復」，然後馬上 Ctrl+S 存檔。（見 [[guide:start_project|第一個專案]]）</p>
+<p>再打開 KiaseCut，它會問要不要回復<b>自動存檔</b>：按「回復」，然後馬上 {{key:file.save|Ctrl+S}} 存檔。（見 [[guide:start_project|第一個專案]]）</p>
 <h3>預覽很卡</h3>
 <p>預覽下方的「1×」可以改成 1/2×、1/4× 或「自動」：預覽畫得比較小，就比較順。這只影響預覽，匯出的畫質不變。</p>
 <h3>沒有聲音</h3>
@@ -358,11 +358,11 @@ GUIDES_START = {
 <tr><td>播放頭</td><td>時間線上的紅線，預覽顯示它所在那一格。</td></tr>
 <tr><td>片段</td><td>時間線上的一塊：一段影片、一張圖、一段字或一段聲音。</td></tr>
 <tr><td>軌道</td><td>時間線上的一橫排。畫面軌道（V1、V2…）上面的蓋住下面的；聲音軌道（A1、A2…）的聲音全部加在一起。</td></tr>
-<tr><td>分割</td><td>在播放頭把片段切成兩段（Ctrl+B）。</td></tr>
-<tr><td>波紋（裁剪、刪除）</td><td>剪掉以後，同一條軌道後面的片段自動往前補上，不留空白（Q、W、Shift+Delete）。</td></tr>
+<tr><td>分割</td><td>在播放頭把片段切成兩段（{{key:edit.split|Ctrl+B}}）。</td></tr>
+<tr><td>波紋（裁剪、刪除）</td><td>剪掉以後，同一條軌道後面的片段自動往前補上，不留空白（{{key:edit.trim_left_ripple|Q}}、{{key:edit.trim_right_ripple|W}}、{{key:edit.ripple_delete|Shift+Delete}}）。</td></tr>
 <tr><td>預覽</td><td>看結果的面板。</td></tr>
 <tr><td>屬性</td><td>列出選取片段所有設定的面板。</td></tr>
-<tr><td>復原、重做</td><td>回到上一步（Ctrl+Z）、再做回來（Ctrl+Y）。</td></tr>
+<tr><td>復原、重做</td><td>回到上一步（{{key:edit.undo|Ctrl+Z}}）、再做回來（{{key:edit.redo|Ctrl+Y}}）。</td></tr>
 <tr><td>自動存檔</td><td>程式每幾分鐘替你另外存的一份，當掉時用來救回。</td></tr>
 <tr><td>關鍵幀</td><td>「在這個時間，這個值是多少」的記號；兩個關鍵幀之間的值會自動慢慢變過去。用來做淡入淡出、移動的動畫。</td></tr>
 <tr><td>淡入、淡出</td><td>聲音或畫面從沒有慢慢出現、慢慢消失。</td></tr>

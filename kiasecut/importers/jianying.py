@@ -9,7 +9,7 @@ import re
 
 from PIL import Image
 
-from .. import curves, edit, fx, project, textlayout
+from .. import assets, curves, edit, fx, project, textlayout
 
 # 剪映 writes a file it made inside the draft's folder (a 定格 still, say) with this in front
 DRAFT_DIR = re.compile(r"^##_draftpath_placeholder_[^#]*_##")
@@ -19,6 +19,7 @@ MIX_MODES = {"正片叠底": "multiply", "滤色": "screen", "叠加": "overlay"
              "颜色减淡": "color_dodge", "颜色加深": "color_burn", "强光": "hard_light", "柔光": "soft_light"}
 BRIGHTNESS = 1.0                    # 亮度 added to a colour (0 - 1) at strength 1
 BLUR_PX = 80.0                      # 模糊 effect: blur radius px (1080-high) at strength 1
+BLACK_ID = "6971036565162167586"    # 剪映's 黑场 (素材庫 ▸ 热门)
 
 
 def _kfs(seg):
@@ -267,6 +268,12 @@ class Importer:
                                  compound={"width": cc.get("width", 1920), "height": cc.get("height", 1080),
                                            "duration_us": inner.get("duration"),
                                            "tracks": self.tracks(inner)})
+                    elif v.get("type") == "photo" and (v.get("material_id") == BLACK_ID or
+                                                       v.get("material_name") == "黑场"):
+                        # 剪映's own 黑场 (a file in its cache, or none): our 內建素材 黑, drawn when the project opens
+                        cc = draft.get("canvas_config") or {}
+                        p = assets.make(assets.get("solid.1"), None, None, cc.get("width", 1920), cc.get("height", 1080))
+                        c.update(type="image", name=v.get("material_name") or "黑场", asset=p, media={"path": ""})
                     elif v.get("path"):
                         c.update(type="image" if v["type"] == "photo" else "video",
                                  name=v.get("material_name") or v["path"].split("/")[-1],

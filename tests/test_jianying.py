@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from kiasecut import curves, library, project
+from kiasecut import assets, curves, library, project
 from kiasecut.importers import jianying
 
 
@@ -85,6 +85,22 @@ class ImportTest(unittest.TestCase):
         self.assertEqual([c["volume"] for c in vids], [0.0, 0.0, 1.0])
         sound = next(c for t in proj["tracks"] for c in t["clips"] if c["type"] == "audio")
         self.assertEqual((sound["media"]["path"], sound["volume"]), ("C:/rec/1.mp4", 2.0))
+
+    def test_black_is_our_own_black(self):
+        """剪映's 黑场 becomes the 內建素材 黑 at the canvas' size, its file made when the project is opened."""
+        d = draft()
+        d["materials"]["videos"].append({"id": "k", "type": "photo", "material_name": "黑场", "width": 1, "height": 1,
+                                         "material_id": jianying.BLACK_ID,
+                                         "path": "##_material_placeholder_23B2EC28_##"})
+        d["tracks"].append({"type": "video", "segments": [seg("k", 0, 1_000_000)]})
+        with open(self.file, "w", encoding="utf-8") as fh:
+            json.dump(d, fh)
+        proj, warnings = jianying.import_draft(self.file)
+        black = next(c for t in proj["tracks"] for c in t["clips"] if c["name"] == "黑场")
+        self.assertEqual((warnings, black["type"], black["asset"]["color"]), ([], "image", [0.0, 0.0, 0.0, 1.0]))
+        self.assertEqual(assets.size_at(black["asset"], 0), (1920, 1080))
+        assets.restore_project(proj, os.path.join(self.tmp.name, "Media"))
+        self.assertTrue(os.path.isfile(black["media"]["path"]))
 
     def test_sound_split_off_a_compound_stays_with_it(self):
         """分離音訊 on a 複合片段 writes a 原聲 without a file: no audio clip, so the compound's sound is heard once."""

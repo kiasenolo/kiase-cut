@@ -438,7 +438,7 @@ TEXTS = {
     "填充圖片": "Fill picture",
     "外框圖片": "Outline picture",
     "外框": "Outline",
-    "布林運算": "Boolean operation",
+    "node|布林運算": "Boolean operation",          # (the path node: 布林運算 alone is the Boolean Math node)
     "移動": "Move",
     "自己的中心": "Own center",
     "畫面中心": "Frame center",

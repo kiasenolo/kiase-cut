@@ -215,6 +215,10 @@ class WikiTests(unittest.TestCase):
                         self.assertIn(cid, shortcuts.BY_ID)
                         self.assertIn(portable or wiki.key_portable(written), shortcuts.BY_ID[cid].keys)
         self.assertGreater(tokens, 500)
+        for data in (wikidata, wikidata_en):           # (a key is a link of its own: never inside another link's words)
+            for pid, (_, body) in data.GUIDES.items():
+                for _target, words in wiki.LINK.findall(body):
+                    self.assertNotIn("{{", words, pid)
         page = wiki.render("guide:start_cut")[1]
         self.assertIn(wiki.quote("key:edit.split", safe=":"), page)                      # (a key opens 設定 ▸ 快速鍵)
         self.assertNotIn("預設 Ctrl+B", page)                                            # (as made: as written)

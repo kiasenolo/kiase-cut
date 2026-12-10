@@ -476,6 +476,7 @@ class MainWindow(QMainWindow):
         self.preview = Preview()
         self.preview.clipPicked.connect(lambda c: self.timeline.select(c))
         self.preview.groupPicked.connect(self.pick_in_group)
+        self.preview.selectToolRequested.connect(self.select_tool)
         self.preview.paramsCommitted.connect(self.on_preview_params)
         self.preview.paramsLive.connect(self.live_params)
         self.preview.view3dChanged.connect(self.redraw_3d_view)
@@ -4367,6 +4368,17 @@ class MainWindow(QMainWindow):
             return vals
         W, H = level.get("width") or self.proj["width"], level.get("height") or self.proj["height"]
         return parenting.to_local(level["tracks"], cid, t, vals, W, H, self.level_names(level, cid))
+
+    def select_tool(self):
+        """選取 (the tool strip's button, V over the preview): the shape tool, the pen and mask editing end."""
+        self.preview.shape_end()
+        if self.pen_btn.isChecked():
+            self.pen_btn.setChecked(False)
+            self.toggle_pen()
+        if self.mask_panel.mask_edit:
+            self.mask_panel.set_mask_edit(False)
+        if getattr(self, "tool_strip", None) is not None:
+            self.tool_strip.sync()
 
     def toggle_pen(self):
         """The 鋼筆 button: start drawing a path, or end the tool (an open path is kept as it is)."""

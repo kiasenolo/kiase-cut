@@ -46,7 +46,7 @@ GUIDES_MID = {
 <p>Switch to Design at the bottom middle of the window: the preview gets big, with the tool bar, layers and properties beside it. With a still clip open, the layers come to the front; with none open, the timeline is there. Switching back to Edit puts the panels back as they were.</p>
 <p>The tool bar, from the top:</p>
 <ul>
-<li><b>Select</b> (V): select, move, scale and turn layers in the preview; it also ends pen and mask editing.</li>
+<li><b>Select</b> ({{key:preview.select|V}}): select, move, scale and turn layers in the preview; it also ends pen and mask editing.</li>
 <li><b>Pen</b> ({{key:preview.pen|P}}): draws paths (see [[guide:pen|The pen and paths]]).</li>
 <li><b>Text</b>: adds a text layer at the top.</li>
 <li><b>Shape</b>: click it, then drag in the preview to draw the shape (Shift: a square, Alt: from the centre, a click alone: the default size); right-click the button, or hold it and drag down, for another shape.</li>

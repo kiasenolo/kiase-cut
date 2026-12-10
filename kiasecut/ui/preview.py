@@ -791,6 +791,7 @@ class Preview(PenMixin, _Surface):
     maskPathDrawn = Signal(str, list)           # clip id, the parts of a new 路徑 mask drawn on it, across the clip (0 - 1, y down)
     guidesCommitted = Signal(dict)              # {"x": [canvas px], "y": [canvas px]}: the reference lines after one was made, moved or taken away
     grabCancelled = Signal()                    # a G / R / S grab was put back (Esc / right button): draw the clips as they were
+    selectToolRequested = Signal()              # V (快速鍵 preview.select): back to the select tool, as the tool strip's 選取
 
     def __init__(self, parent=None, interactive=True):
         super().__init__(parent)
@@ -1337,9 +1338,11 @@ class Preview(PenMixin, _Surface):
         ctrl, shift = bool(mods & Qt.ControlModifier), bool(mods & Qt.ShiftModifier)
         if self.shape_tool is not None and k == Qt.Key_Escape and not mods:
             return self.shape_end
+        hit = lambda cid: shortcuts.matches(cid, k, mods)             # noqa: E731  (the keys are the registry's: 快速鍵)
+        if hit("preview.select") and not pad:
+            return self.selectToolRequested.emit
         if self.pen is not None and (act := self.pen_key(e)) is not None:
             return act
-        hit = lambda cid: shortcuts.matches(cid, k, mods)             # noqa: E731  (the keys are the registry's: 快速鍵)
         pen = hit("preview.pen")
         if (pen or (k in (Qt.Key_Return, Qt.Key_Enter) and not mods)) and self.mask_mode and (act := self._path_mask_key(k, pen)):
             return act

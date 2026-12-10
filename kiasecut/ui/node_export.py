@@ -19,6 +19,10 @@ Options (a dict; DEFAULTS):
   outline    the selection's outline
   text_paths SVG only: the words as outlines (True) or as text a program can still edit (False)
   simplify   簡化顯示: the nodes as the editor draws them zoomed far out (a head and a box, nothing inside)
+  compress   PNG only, 壓縮 (always lossless): "none" (stored, the fastest to write, the biggest), "fast",
+             "normal", "small" (zlib level 9 and each row's PNG filter chosen as libpng does: the one
+             leaving the smallest sum of bytes, read as signed). With grid the picture has no transparency
+             and is written as RGB (a quarter fewer bytes) at every setting.
 
 Every item is drawn with all its details whatever the scale, unless simplify asks for the zoomed-out boxes
 (NodeEditor.exporting is set while drawing, node_items.py reads it).
@@ -29,6 +33,8 @@ import struct
 import zlib
 from xml.sax.saxutils import escape
 
+import numpy as np
+
 from PySide6.QtCore import QBuffer, QByteArray, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPainterPathStroker, QPen, QTextLayout, QTextOption, QTransform
 from PySide6.QtSvg import QSvgGenerator
@@ -38,7 +44,8 @@ from .node_items import FrameItem, Link, draw_border
 from .node_style import CANVAS, GRID, LINK_BORDER, WRONG
 
 DEFAULTS = {"format": "svg", "selection": True, "scale": 1.0, "grid": False, "thumbs": True, "errors": True,
-            "frames": True, "outline": False, "text_paths": True, "simplify": False}
+            "frames": True, "outline": False, "text_paths": True, "simplify": False, "compress": "normal"}
+COMPRESS = {"none": (0, 0), "fast": (1, 1), "normal": (6, 1), "small": (9, None)}   # (zlib level, PNG filter; None: each row's best)
 TILE = 1024                    # (a tile's side, in pixels / SVG units)
 STRIP_BYTES = 64 << 20         # (a PNG's strip of rows at most this big: wide pictures get lower strips)
 MARGIN = 16.0                  # (round what is drawn, in graph units)
@@ -239,9 +246,35 @@ def _chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
 
 
+def _paeth(a, b, c):
+    pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+    return np.where((pa <= pb) & (pa <= pc), a, np.where(pb <= pc, b, c))
+
+
+def filter_rows(px, above, bpp, kind):
+    """The PNG-filtered rows of px (uint8, rows × bytes), each with its filter type byte in front; above: the
+    row before the first (zeros for a picture's first row). kind: 0..4, or None: each row's best (the least
+    sum of its bytes read as signed, libpng's way)."""
+    x = px.astype(np.int16)
+    b = np.vstack([above[None].astype(np.int16), x[:-1]])
+    a = np.zeros_like(x)
+    a[:, bpp:] = x[:, :-bpp]
+    c = np.zeros_like(x)
+    c[:, bpp:] = b[:, :-bpp]
+    ways = {0: lambda: x, 1: lambda: x - a, 2: lambda: x - b, 3: lambda: x - (a + b) // 2, 4: lambda: x - _paeth(a, b, c)}
+    if kind is None:
+        tries = [ways[k]().astype(np.uint8) for k in range(5)]
+        cost = np.stack([np.abs(t.view(np.int8).astype(np.int32)).sum(1) for t in tries])
+        best = cost.argmin(0)
+        out = np.choose(best[:, None], tries)
+    else:
+        best = np.full(len(px), kind)
+        out = ways[kind]().astype(np.uint8)
+    return np.hstack([best.astype(np.uint8)[:, None], out])
+
+
 def write_png(editor, path, opts, tile=TILE, strip_bytes=STRIP_BYTES):
     """Draw the graph to path tile by tile; returns (width, height) or None (nothing to draw)."""
-    import numpy as np
     with _Drawing(editor, opts):
         items = drawn(editor, opts)
         r = bounds(items)
@@ -252,25 +285,27 @@ def write_png(editor, path, opts, tile=TILE, strip_bytes=STRIP_BYTES):
         W, H = math.ceil(r.right() * k) - x0, math.ceil(r.bottom() * k) - y0
         if max(W, H) > MAX_SIDE:
             raise ValueError(f"{W} × {H}")
+        level, kind = COMPRESS.get(opts.get("compress"), COMPRESS["normal"])
+        bpp = 3 if opts.get("grid") else 4                  # (the grid's background covers every pixel: no transparency)
+        if kind is None:
+            strip_bytes //= 12                             # (five filtered copies, 16 bits a byte, are made of a strip)
         rows = max(1, min(tile, strip_bytes // (W * 4)))
-        z = zlib.compressobj(6)
+        z = zlib.compressobj(level)
+        above = np.zeros(W * bpp, np.uint8)
         with open(path, "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0)))
+            f.write(b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 6 if bpp == 4 else 2, 0, 0, 0)))
             for sy in range(0, H, rows):
                 sh = min(rows, H - sy)
-                strip = np.empty((sh, W * 4 + 1), np.uint8)
+                strip = np.empty((sh, W, 4), np.uint8)
                 for sx in range(0, W, tile):
                     sw = min(tile, W - sx)
                     m = APRON                              # (drawn larger, only its middle kept: Qt clips a path at the picture's edge, which shifts the smoothing there)
                     img = render_tile(editor, items, opts, k, x0 + sx - m, y0 + sy - m, sw + 2 * m, sh + 2 * m).convertToFormat(QImage.Format_RGBA8888)
                     a = np.frombuffer(img.constBits(), np.uint8, img.bytesPerLine() * img.height()).reshape(img.height(), img.bytesPerLine())
-                    strip[:, 1 + sx * 4:1 + (sx + sw) * 4] = a[m:m + sh, m * 4:(m + sw) * 4]
-                px = strip[:, 1:]
-                sub = px.copy()                          # (PNG filter 1, Sub: each byte less the one a pixel to its left)
-                sub[:, 4:] -= px[:, :-4]
-                strip[:, 1:] = sub
-                strip[:, 0] = 1
-                data = z.compress(strip.tobytes())
+                    strip[:, sx:sx + sw] = a[m:m + sh, m * 4:(m + sw) * 4].reshape(sh, sw, 4)
+                px = np.ascontiguousarray(strip[:, :, :bpp]).reshape(sh, W * bpp)
+                data = z.compress(filter_rows(px, above, bpp, kind).tobytes())
+                above = px[-1]
                 if data:
                     f.write(_chunk(b"IDAT", data))
             f.write(_chunk(b"IDAT", z.flush()) + _chunk(b"IEND", b""))

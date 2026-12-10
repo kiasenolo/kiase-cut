@@ -1,5 +1,5 @@
 """匯出節點圖's dialog: the file, SVG or PNG, the selected nodes or the whole graph, a PNG's scale (and the
-pixels it makes), and what is drawn (node_export.py's options)."""
+pixels it makes) and compression, and what is drawn (node_export.py's options)."""
 import os
 import re
 
@@ -13,6 +13,7 @@ CHECKS = (("grid", N_("背景格線")), ("thumbs", N_("節點縮圖")), ("errors
           ("frames", N_("框架")), ("outline", N_("選取外框")), ("text_paths", N_("文字轉成路徑")), ("simplify", N_("簡化顯示")))
 SCALES = (1, 2, 4)
 MAX_SCALE = 32.0
+COMPRESS = (("none", N_("不壓縮（最快）")), ("fast", N_("快速")), ("normal", N_("標準")), ("small", N_("最小（較慢）")))
 
 
 def parse_scale(text):
@@ -73,6 +74,11 @@ class NodeExportDialog(QDialog):
         sl.addWidget(self.scale)
         sl.addWidget(self.size, 1)
         form.addRow(tr("倍率", "nodeexport"), srow)
+        self.compress = QComboBox()
+        for key, text in COMPRESS:
+            self.compress.addItem(tr(text), key)
+        self.compress.setCurrentIndex(max(0, self.compress.findData(st["compress"])))
+        form.addRow(tr("壓縮", "nodeexport"), self.compress)
         lay.addLayout(form)
         self.checks = {}
         for key, text in CHECKS:
@@ -95,6 +101,7 @@ class NodeExportDialog(QDialog):
     def _update(self, *_):
         png = self.fmt.currentData() == "png"
         self.scale.setEnabled(png)
+        self.compress.setEnabled(png)
         self.checks["text_paths"].setEnabled(not png)
         k = parse_scale(self.scale.currentText()) if png else 1.0
         size = nx.size_of(self.editor, dict(self.options(), scale=k or 1.0))
@@ -120,7 +127,8 @@ class NodeExportDialog(QDialog):
         """node_export's options (with "path")."""
         out = {key: box.isChecked() for key, box in self.checks.items()}
         out.update(format=self.fmt.currentData(), selection=bool(self.range.currentData()),
-                   scale=parse_scale(self.scale.currentText()) or 1.0, path=self.path.text().strip())
+                   scale=parse_scale(self.scale.currentText()) or 1.0,
+                   compress=self.compress.currentData(), path=self.path.text().strip())
         return out
 
     def remembered(self):

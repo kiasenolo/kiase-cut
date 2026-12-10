@@ -211,6 +211,40 @@ class NodeExportTests(unittest.TestCase):
         ed.view.link_items.clear()
         self.assertIsNone(nx.export(ed, os.path.join(self.tmp, "x.svg"), {}))
 
+    def test_every_compression_is_the_same_picture(self):
+        ed, _ids = self.editor(thumbs=True)
+        for grid in (False, True):
+            sizes = {}
+            ref = self.png(ed, "ref.png", grid=grid)
+            for c in nx.COMPRESS:
+                img = self.png(ed, f"{c}.png", grid=grid, compress=c, strip_bytes=4 * 600 * 12 * 7)    # (several strips: rows above carry over)
+                self.assertTrue(img == ref, (c, grid))
+                sizes[c] = os.path.getsize(os.path.join(self.tmp, f"{c}.png"))
+            self.assertGreater(sizes["none"], sizes["fast"])
+            self.assertLessEqual(sizes["small"], sizes["normal"])
+        self.assertFalse(QImage(os.path.join(self.tmp, "small.png")).hasAlphaChannel())     # (grid: RGB)
+
+    def test_row_filters_undo(self):
+        import numpy as np
+        rng = np.random.default_rng(1)
+        px = rng.integers(0, 256, (5, 12), dtype=np.uint8)
+        above = rng.integers(0, 256, 12, dtype=np.uint8)
+        for kind in (0, 1, 2, 3, 4, None):
+            f = nx.filter_rows(px, above, 4, kind)
+            prev, back = above.astype(int), []
+            for row in f:                                          # (the PNG decoder's way, byte by byte)
+                t, d, out = row[0], row[1:].astype(int), []
+                for i, v in enumerate(d):
+                    a = out[i - 4] if i >= 4 else 0
+                    b, c = prev[i], prev[i - 4] if i >= 4 else 0
+                    p = a + b - c
+                    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                    pred = [0, a, b, (a + b) // 2, a if pa <= pb and pa <= pc else b if pb <= pc else c][t]
+                    out.append((v + pred) % 256)
+                back.append(out)
+                prev = np.array(out)
+            self.assertTrue((np.array(back) == px).all(), kind)
+
     def test_dialog(self):
         ed, ids = self.editor()
         self.assertEqual([parse_scale(t) for t in ("2×", "1.5", "3x", " 4 × ", "0", "abc", "")], [2, 1.5, 3, 4, None, None, None])
@@ -227,6 +261,8 @@ class NodeExportTests(unittest.TestCase):
         self.assertTrue(dlg.path.text().endswith("g.svg"))
         self.assertTrue(dlg.bb.button(dlg.bb.StandardButton.Ok).isEnabled())
         self.assertTrue(dlg.options()["grid"])
+        self.assertEqual(dlg.options()["compress"], "normal")
+        self.assertFalse(dlg.compress.isEnabled())                  # (SVG: no compression to choose)
         self.assertNotIn("path", dlg.remembered())
         ed.view.items_by_id[ids[0]].setSelected(True)
         dlg = NodeExportDialog(None, ed, os.path.join(self.tmp, "g"))

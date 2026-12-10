@@ -108,7 +108,7 @@ class Cables(QWidget):
         super().__init__(mixer)
         self.page = page
         self.drop = None                    # x of the line shown where dragged strips would go
-        self._shown = None                  # what was to be drawn when update_if_changed last asked for it
+        self._shown = None                  # what the lines were when last painted
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WA_NoSystemBackground)
         mixer.installEventFilter(self)
@@ -147,19 +147,23 @@ class Cables(QWidget):
                         base + 7 + LANE * (i % LANES)))
         return out
 
+    def _state(self):
+        return self.drop, self.size().toTuple(), tuple(self.page.sources()), tuple(self.lines())
+
     def update_if_changed(self):
-        """Paint again only when the lines are others: this lies over the whole mixer, so painting it paints
-        every strip under it - and the page is shown again at every tick of a value being dragged."""
-        now = (self.drop, self.size().toTuple(), tuple(self.page.sources()), tuple(self.lines()))
-        if now != self._shown:
-            self._shown = now
+        """Paint again only when the lines are not the ones on the screen: this lies over the whole mixer, so painting
+        it paints every strip under it - and the page is shown again at every tick of a value being dragged. (What is
+        on the screen is what was last painted - kept by paintEvent: when the strips settle after a refresh, the
+        window paints them, and this, with the lines as they are by then.)"""
+        if self._state() != self._shown:
             self.update()
 
     def paintEvent(self, _):
+        self._shown = self._state()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         strips = self.page.strips
-        for source, dest, colour, x1, x2, y in self.lines():
+        for source, dest, colour, x1, x2, y in self._shown[3]:
             c = QColor(colour).lighter(SHADES[self.page.sources().index(source) % len(SHADES)])
             p.setPen(QPen(c, 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             a, b = self._foot(strips[source]).y(), self._foot(strips[dest]).y()

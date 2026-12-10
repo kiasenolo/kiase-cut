@@ -9,6 +9,8 @@ A node is {"type", "x", "y", optional "w", "mute"} and by type:
     split, merge    分離聲道 / 合併聲道: stereo into L and R and back; a lone side goes down
                     both channels
     mix             混音: "inputs" sounds added, each with its volume (params g1, g2... dB)
+    crossover       分頻器: stereo into a low, a mid and a high band (params x1, x2: where it cuts),
+                    Linkwitz-Riley 24 dB / octave; the three add up to the sound in level
     fx              one of soundfx.EFFECTS: "effect", "params" (like a chain's entry - the
                     side-chain is a socket of its own)
     reroute         繞線
@@ -37,7 +39,7 @@ from .i18n import tr
 SOUNDLESS = ("level", "frame") + tuple(soundnumbers.TYPES)     # (nodes that give no sound to listen to)
 FIXED = ("in", "out")                   # the two nodes a graph always has, and only once
 MIX_MAX = 8
-TITLES = {"in": "輸入", "out": "輸出", "ext": "外部輸入", "split": "分離聲道", "merge": "合併聲道", "mix": "混音",
+TITLES = {"in": "輸入", "out": "輸出", "ext": "外部輸入", "split": "分離聲道", "merge": "合併聲道", "mix": "混音", "crossover": "分頻器",
           "reroute": "繞線", "frame": "框架", **soundnumbers.TITLES}
 PARAM = "param:"
 
@@ -60,7 +62,7 @@ def inputs(node):
     if t == "fx":
         spec = soundfx.EFFECTS.get(node.get("effect")) or {}
         return [("輸入", "stereo")] + ([("側鏈", "stereo")] if spec.get("side") else [])
-    if t == "level":
+    if t in ("level", "crossover"):
         return [("輸入", "stereo")]
     if t == "merge":
         return [("L", "l"), ("R", "r")]
@@ -79,16 +81,28 @@ def outputs(node):
         return [(label, "num") for label in soundnumbers.OUTPUTS.get(t, ("數值",))]
     if t == "split":
         return [("L", "l"), ("R", "r")]
+    if t == "crossover":
+        return [("低頻", "stereo"), ("中頻", "stereo"), ("高頻", "stereo")]
     if t in ("out", "frame"):
         return []
     return [("" if t == "reroute" else "輸出", "stereo")]
 
 
+def own_specs(node):
+    """The specs (soundfx.P) of the numbers a node holds in node["params"] that a row shows (not a mixer's)."""
+    t = node["type"]
+    if t == "fx":
+        return (soundfx.EFFECTS.get(node.get("effect")) or {}).get("params", [])
+    if t == "crossover":
+        return soundfx.crossover_params()
+    return soundnumbers.specs(node) if t in soundnumbers.TYPES else []
+
+
 def wire_specs(node):
     """The parameters of a node a number can be wired into (their specs, soundfx.P)."""
     t = node["type"]
-    if t == "fx":
-        specs = (soundfx.EFFECTS.get(node.get("effect")) or {}).get("params", ())
+    if t in ("fx", "crossover"):
+        specs = own_specs(node)
     elif t == "mix":
         specs = [soundfx.spec(node, f"g{i + 1}") for i in range(len(inputs(node)))]
     else:
@@ -127,6 +141,8 @@ def new_node(kind, x=0.0, y=0.0, **extra):
         node = {"type": kind}
         if kind == "mix":
             node.update(inputs=2, params={"g1": 0.0, "g2": 0.0})
+        elif kind == "crossover":
+            node["params"] = {p["name"]: p["default"] for p in soundfx.crossover_params()}
         elif kind == "ext":
             node["channel"] = ""
         elif kind == "frame":
@@ -343,6 +359,20 @@ class GraphFx:
         if name in engine.watched:
             engine.keep(name, pos - late, mono)
 
+    @staticmethod
+    def _own(engine, node, sample, t_of, given):
+        """{name: number} of a node's own parameters (not an effect's) for the sound at `sample`: keyframes,
+        what they follow, then what is wired in."""
+        mixed = sample * 1_000_000 / engine.rate
+        t = t_of(mixed)
+        names = engine.names(mixed) if node.get("expr") else None
+        out = {}
+        for p in own_specs(node):
+            v = soundfx.curve_value((node.get("params") or {}).get(p["name"], p["default"]), t)
+            out[p["name"]] = min(p["max"], max(p["min"], soundfx.followed(node, p["name"], v, t, names)))
+        out.update(given or {})
+        return out
+
     def listens(self):
         return [c for c in channels_used(self.entry["graph"]) if c not in self.blocked]
 
@@ -423,6 +453,17 @@ class GraphFx:
                             g = 0.0 if db <= -60.0 else 10 ** (db / 20)
                             total = total + engine._ramp(self.key + (nid, "g", i), s, g, g)
                 result = [total]
+            elif kind == "crossover":
+                if node.get("mute"):
+                    result = [first, quiet, quiet]
+                else:
+                    late = latency + self.before[nid]
+                    v = self._own(engine, node, pos - late, t_of, wired(nid, late))
+                    xo = engine.state.get(self.key + (nid, "xo"))
+                    if xo is None:
+                        from . import dsp
+                        xo = engine.state[self.key + (nid, "xo")] = dsp.Crossover(engine.rate)
+                    result = list(xo.process(first, v["x1"], v["x2"]))
             elif kind == "fx" and nid in self.fx:
                 side = ins[1] if len(ins) > 1 else None
                 y, _ = self.fx[nid].run(engine, first, pos, latency + self.before[nid], t_of, posts, post_latency,

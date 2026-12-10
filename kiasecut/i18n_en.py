@@ -53,6 +53,8 @@ TEXTS = {
     "瞬態塑形": "Transient shaper",
     "動態 EQ": "Dynamic EQ",
     "多頻段壓縮": "Multiband compressor",
+    "分頻器": "Crossover",
+    "無法建立分頻器": "Could not make the crossover",
     "混響": "Reverb",
     "延遲": "Delay",
     "乒乓延遲": "Ping-pong delay",

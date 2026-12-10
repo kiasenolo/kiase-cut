@@ -21,7 +21,7 @@
 #define KC_API __attribute__((visibility("default")))
 #endif
 
-#define KC_ABI 1
+#define KC_ABI 2
 #define KC_MAXP 64
 #define KC_METERS 8
 #define KC_MAXBLOCK 8192

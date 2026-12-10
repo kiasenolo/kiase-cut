@@ -31,3 +31,38 @@ void kc_xover_run(kc_xover *x, double sr, double f1, double f2, int fresh, const
     kc_biquad_run(&x->st[8], &x->c[AP2], &to[AP2], low, low, n);
     memcpy(x->c, to, sizeof to);
 }
+
+/* -- the 分頻 node's own: a crossover with its memory, apart from the effects --------------------- */
+typedef struct { kc_xover x; double sr; int fresh; } kc_xo;
+
+KC_API kc_xo *kc_xo_new(double sr) {
+    if (sr < 8000.0)
+        return 0;
+    kc_xo *h = calloc(1, sizeof *h);
+    if (h) {
+        h->sr = sr;
+        h->fresh = 1;
+    }
+    return h;
+}
+
+KC_API void kc_xo_free(kc_xo *h) { free(h); }
+
+KC_API void kc_xo_reset(kc_xo *h) {
+    kc_xover_reset(&h->x);
+    h->fresh = 1;
+}
+
+/* n frames (any number) of in into low, mid and high; f1, f2 are slid to over the call */
+KC_API void kc_xo_process(kc_xo *h, const float *in, float *low, float *mid, float *high, int n, double f1, double f2) {
+    while (n > 0) {
+        int m = n < KC_MAXBLOCK ? n : KC_MAXBLOCK;
+        kc_xover_run(&h->x, h->sr, f1, f2, h->fresh, in, low, mid, high, m);
+        h->fresh = 0;
+        in += 2 * m;
+        low += 2 * m;
+        mid += 2 * m;
+        high += 2 * m;
+        n -= m;
+    }
+}

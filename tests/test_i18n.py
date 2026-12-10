@@ -375,7 +375,7 @@ class SoundNodeTests(unittest.TestCase):
         page.select(CLIP)
         page.add_effect(soundfx.GRAPH)
         eid = soundedit.chain(page.level(), CLIP)[0]["id"]
-        kinds = list(soundfx.EFFECTS) + ["ext", "split", "merge", "mix"] + list(soundnumbers.TYPES)
+        kinds = list(soundfx.EFFECTS) + ["ext", "split", "merge", "mix", "crossover"] + list(soundnumbers.TYPES)
         for i, kind in enumerate(kinds):
             page.edit_target(CLIP, "x", soundedit.add_node, eid, kind, (i % 8) * 320.0, (i // 8) * 500.0)
         page.open_graph(eid)

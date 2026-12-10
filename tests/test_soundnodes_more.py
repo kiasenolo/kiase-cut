@@ -1,0 +1,109 @@
+"""The sound nodes added after the first ones (design/audio-fx-expansion.md, 第 2 期): 分頻器, what they
+are wired as and what they sound like in a graph."""
+import unittest
+
+import numpy as np
+
+from kiasecut import dsp, soundfx, soundnodes
+from tests.test_soundgraph import REF, Base, rms
+
+
+class GraphSound(Base):
+    """(test_soundnodes.GraphSoundTests' helpers, without its tests)"""
+
+    def graph(self, build):
+        g = soundnodes.new_graph()
+        build(g)
+        return {"id": "g1", "effect": soundfx.GRAPH, "graph": g}
+
+    def add(self, g, kind, **params):
+        node = soundnodes.new_node(kind)
+        node.setdefault("params", {}).update(params)
+        return soundnodes.add(g, node)
+
+    def run_track(self, entry, **mix):
+        v = self.view([{"clips": [self.clip("a", self.low)], "sound_effects": [entry]},
+                       {"clips": [self.clip("b", self.high)], "gain": 1.0}], **mix)
+        v["tracks"][1]["pan"] = 1.0                          # the second one: the right side only
+        return self.sound(v)[:, 0]                           # the left side: the graph's track alone
+
+
+class CrossoverEditTests(unittest.TestCase):
+    def test_one_in_three_out(self):
+        g = soundnodes.new_graph()
+        x = soundnodes.add(g, soundnodes.new_node("crossover"))
+        node = g["nodes"][x]
+        self.assertEqual([k for _, k in soundnodes.inputs(node)], ["stereo"])
+        self.assertEqual([k for _, k in soundnodes.outputs(node)], ["stereo"] * 3)
+        self.assertEqual(node["params"], {"x1": 200.0, "x2": 3000.0})
+        soundnodes.connect(g, "in", 0, x, 0)
+        soundnodes.connect(g, x, 2, "out", 0)
+        self.assertFalse(soundnodes.can_link(g, x, 3, "out", 0))
+        self.assertEqual([p["name"] for p in soundnodes.wire_specs(node)], ["x1", "x2"])
+        v = soundnodes.add(g, soundnodes.new_node("value"))
+        self.assertTrue(soundnodes.can_link(g, v, 0, x, soundnodes.PARAM + "x1"))
+        self.assertEqual(soundfx.spec(node, "x2")["max"], 16000.0)
+        soundnodes.remove(g, [x], keep_links=True)
+        self.assertIn(["in", 0, "out", 0], g["links"])
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class CrossoverSoundTests(GraphSound):
+    def through(self, out=None, **params):
+        """The 100 Hz tone through a 分頻器: one of its outputs, or (out None) the three mixed again."""
+        def build(g):
+            x = self.add(g, "crossover", **params)
+            soundnodes.connect(g, "in", 0, x, 0)
+            if out is not None:
+                soundnodes.connect(g, x, out, "out", 0)
+                return
+            m = self.add(g, "mix")
+            for i in range(3):
+                soundnodes.connect(g, x, i, m, i)
+            soundnodes.connect(g, m, 0, "out", 0)
+        return self.graph(build)
+
+    def test_the_bands(self):
+        self.assertAlmostEqual(rms(self.run_track(self.through(0, x1=500.0))), REF, delta=0.003)
+        self.assertLess(rms(self.run_track(self.through(1, x1=500.0))), REF * 0.1)
+        self.assertLess(rms(self.run_track(self.through(2, x1=500.0))), REF * 0.01)
+        self.assertGreater(rms(self.run_track(self.through(1, x1=50.0))), REF * 0.9)
+
+    def test_the_three_add_up_to_the_sound(self):
+        self.assertAlmostEqual(rms(self.run_track(self.through(None, x1=100.0, x2=110.0))), REF, delta=0.003)
+
+    def test_a_number_wired_into_where_it_cuts(self):
+        entry = self.through(0, x1=500.0)
+        g = entry["graph"]
+        x = next(i for i, n in g["nodes"].items() if n["type"] == "crossover")
+        v = self.add(g, "value", value=40.0)
+        soundnodes.connect(g, v, 0, x, soundnodes.PARAM + "x1")
+        self.assertLess(rms(self.run_track(entry)), REF * 0.2)                  # (held to its limit, 40 Hz)
+
+    def test_muted_lets_the_sound_through_its_first(self):
+        entry = self.through(0, x1=50.0)
+        next(n for n in entry["graph"]["nodes"].values() if n["type"] == "crossover")["mute"] = True
+        self.assertAlmostEqual(rms(self.run_track(entry)), REF, delta=0.003)
+        entry = self.through(1)
+        next(n for n in entry["graph"]["nodes"].values() if n["type"] == "crossover")["mute"] = True
+        self.assertLess(rms(self.run_track(entry)), 1e-4)
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class CrossoverLibraryTests(unittest.TestCase):
+    def test_adds_up_and_starts_again_the_same(self):
+        x = (np.random.default_rng(5).standard_normal((dsp.RATE, 2)) * 0.2).astype(np.float32)
+        xo = dsp.Crossover()
+        low, mid, high = xo.process(x, 300.0, 4000.0)
+        total = low + mid + high
+        X, T = np.abs(np.fft.rfft(x[:, 0])), np.abs(np.fft.rfft(total[:, 0]))
+        for part in np.array_split(np.arange(10, len(X)), 30):
+            self.assertAlmostEqual(10 * np.log10(np.mean(T[part] ** 2) / np.mean(X[part] ** 2)), 0.0, delta=0.3)
+        xo.reset()
+        again = xo.process(x, 300.0, 4000.0)
+        np.testing.assert_array_equal(again[0], low)
+        self.assertTrue(all(np.isfinite(b).all() for b in xo.process(x * 1e6, 20000.0, 10.0)))
+
+
+if __name__ == "__main__":
+    unittest.main()

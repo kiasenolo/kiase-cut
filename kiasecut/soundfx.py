@@ -76,9 +76,14 @@ def _ms(name, label, lo, hi, default, **kw):
 MB_BANDS = ("低頻", "中頻", "高頻")
 
 
+def crossover_params():
+    """The two crossover points (多頻段壓縮's, the 分頻 node's)."""
+    return [P("x1", "分頻點 低／中", 40.0, 2000.0, 200.0, "Hz", log=True),
+            P("x2", "分頻點 中／高", 500.0, 16000.0, 3000.0, "Hz", log=True)]
+
+
 def _multiband_params():
-    out = [P("x1", "分頻點 低／中", 40.0, 2000.0, 200.0, "Hz", log=True),
-           P("x2", "分頻點 中／高", 500.0, 16000.0, 3000.0, "Hz", log=True)]
+    out = crossover_params()
     for i, band in enumerate(MB_BANDS, 1):
         out += [P(f"thr{i}", f"{band}：閾值", -60.0, 0.0, -20.0, "dB"), P(f"ratio{i}", f"{band}：壓縮比", 1.0, 20.0, 3.0, ": 1"),
                 P(f"gain{i}", f"{band}：補償增益", -24.0, 24.0, 0.0, "dB"), switch(f"solo{i}", f"{band}：獨奏"),
@@ -243,6 +248,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "expander": "擴展 downward", "clip": "clipper 削波",
             "transient": "transient shaper 瞬態 起音 打擊 punch attack sustain",
             "dyneq": "dynamic eq 動態等化 等化器 均衡 resonance 共鳴 側鏈",
+            "crossover": "crossover band split 分頻 三段 低頻 中頻 高頻 linkwitz",
             "multiband": "multiband compressor 多頻段 分頻 壓縮 mastering 母帶 crossover",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "pingpong": "ping pong delay 乒乓 回音 echo stereo 左右",
@@ -340,6 +346,8 @@ def spec(e, name):
     from . import soundnumbers
     if e.get("type") in soundnumbers.TYPES:                 # (a graph's number node)
         return soundnumbers.spec(e, name)
+    if e.get("type") == "crossover":
+        return next((p for p in crossover_params() if p["name"] == name), None)
     if e.get("type") == "mix" and name[:1] == "g" and name[1:].isdigit():
         return P(name, f"第 {name[1:]} 路音量", -60.0, 12.0, 0.0, "dB")
     kind = EFFECTS.get(e.get("effect"))

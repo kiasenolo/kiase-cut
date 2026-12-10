@@ -999,6 +999,7 @@ TEXTS = {
     "全局參數": "Global parameter",
     "混合（數值）": "Mix (value)",
     "低頻": "Low freq.",
+    "中頻": "Mid freq.",
     "高頻": "High freq.",
     "0 的音量": "Level for 0",
     "1 的音量": "Level for 1",

@@ -40,9 +40,10 @@ VISUAL_H = {"eq": 150, "response": 100, "dynamics": 140, "spectrum": 100, "level
 OWN_PICTURE = ("level", "floatcurve")           # number nodes with one in them
 SOCKET = {"stereo": "#7438ff", "l": "#e6c84a", "r": "#4ab5e6", "num": "#a1a1a1"}
 HEADS = {"in": "#3f8a5a", "out": "#a8473f", "ext": "#7a55a8", "split": "#b3702f", "merge": "#b3702f", "mix": "#b3702f",
+         "crossover": "#b3702f",
          "reroute": "#262626", **{k: "#4a7a3f" for k in soundnumbers.TYPES}}
 CATEGORY_HEADS = ["#3f6fa8", "#8a5a3f", "#3f7f8a", "#6a5a9a", "#8a3f6f"]     # one per soundfx.CATEGORIES, in order
-BASICS = ["ext", "split", "merge", "mix", "reroute", "frame"]
+BASICS = ["ext", "split", "merge", "mix", "crossover", "reroute", "frame"]
 US = 1_000_000
 
 
@@ -183,7 +184,7 @@ class NodeItem(QGraphicsItem):
             specs.append(("channel", None))
         if self.kind == "global":
             specs.append(("rack", None))
-        elif self.spec or self.kind in soundnumbers.TYPES:
+        elif self.spec or self.kind in soundnumbers.TYPES or self.kind == "crossover":
             if visual == "eq":
                 specs.append(("band", None))
             specs += [(p["name"], p) for p in self.editor.shown_params(self.nid, node)]
@@ -1105,10 +1106,7 @@ class SoundNodeEditor(QWidget):
     def shown_params(self, nid, node):
         """The specs of the parameters an effect or number node shows rows for: those that count as its
         values are (of an equaliser, the band picked) - and every wired one."""
-        if node["type"] == "fx":
-            specs = (soundfx.EFFECTS.get(node.get("effect")) or {}).get("params", [])
-        else:
-            specs = soundnumbers.specs(node)
+        specs = soundnodes.own_specs(node)
         if not specs:
             return []
         t = self.time()

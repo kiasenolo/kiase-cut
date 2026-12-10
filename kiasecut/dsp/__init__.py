@@ -24,7 +24,7 @@ import threading
 import numpy as np
 from ..i18n import tr
 
-ABI = 1
+ABI = 2
 RATE = 48000
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "src")
@@ -151,7 +151,10 @@ def _bind(lib):
                             ("kc_process", None, [fp, c.c_void_p, c.c_void_p, c.c_void_p, c.c_int, c.c_int64]),
                             ("kc_latency", c.c_int, [fp]), ("kc_tail", c.c_double, [fp]),
                             ("kc_meters", None, [fp, c.c_void_p, c.c_int]),
-                            ("kc_response", None, [fp, c.c_int, c.c_void_p, c.c_void_p, c.c_int])):
+                            ("kc_response", None, [fp, c.c_int, c.c_void_p, c.c_void_p, c.c_int]),
+                            ("kc_xo_new", fp, [c.c_double]), ("kc_xo_free", None, [fp]), ("kc_xo_reset", None, [fp]),
+                            ("kc_xo_process", None, [fp, c.c_void_p, c.c_void_p, c.c_void_p, c.c_void_p, c.c_int,
+                                                     c.c_double, c.c_double])):
         f = getattr(lib, name)
         f.restype, f.argtypes = res, args
 
@@ -275,6 +278,37 @@ class Processor:
         if getattr(self, "fx", None):
             self.lib.kc_free(self.fx)
             self.fx = None
+
+    def __del__(self):
+        self.close()
+
+
+class Crossover:
+    """A three way crossover (Linkwitz-Riley, 24 dB / octave) with its own memory: the 分頻 node's.
+    Its three bands add up to the sound in level at every frequency (only the phase turns)."""
+
+    def __init__(self, rate=RATE):
+        self.lib = load()
+        self.h = self.lib.kc_xo_new(float(rate))
+        if not self.h:
+            raise DspError(tr("無法建立分頻器"))
+
+    def reset(self):
+        self.lib.kc_xo_reset(self.h)
+
+    def process(self, block, f1, f2):
+        """block split at f1 and f2 (Hz, slid to over the block): (low, mid, high), new arrays."""
+        block = _block(block)
+        low, mid, high = (np.empty_like(block) for _ in range(3))
+        if len(block):
+            self.lib.kc_xo_process(self.h, _ptr(block), _ptr(low), _ptr(mid), _ptr(high), len(block),
+                                   float(f1), float(f2))
+        return low, mid, high
+
+    def close(self):
+        if getattr(self, "h", None):
+            self.lib.kc_xo_free(self.h)
+            self.h = None
 
     def __del__(self):
         self.close()

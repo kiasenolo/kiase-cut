@@ -141,6 +141,9 @@ def sound_and_asset_texts():
         texts += soundnumbers.OUTPUTS.get(kind, ())
     for node in [{"type": kind} for kind in ("in", "out", "merge", "level")] + [{"type": "fx", "effect": "compressor"}]:
         texts += [label for label, _kind in soundnodes.inputs(node)]
+    for kind in soundnodes.TITLES:                                          # (every node's outputs)
+        if kind not in ("params", "frame") and kind not in soundnumbers.TYPES:
+            texts += [label for label, _kind in soundnodes.outputs({"type": kind})]
     texts = [t for t in texts if t not in soundnumbers.MENU_NAMES]          # (numbered by "選項 {n}")
     texts += [a.name for a in assets.ASSETS if a.cat in ("shape", "particle")]
     out = {t: "sound nodes and assets" for t in texts if CHINESE.search(t)}

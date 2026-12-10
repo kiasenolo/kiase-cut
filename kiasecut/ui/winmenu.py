@@ -23,7 +23,7 @@ import time
 
 import shiboken6
 from PySide6.QtCore import QEasingCurve, QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QCursor, QFontMetrics, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QFontMetrics, QGuiApplication, QMouseEvent, QPainter, QPen
 from PySide6 import QtWidgets
 from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsEffect, QLineEdit, QMenu, QMenuBar, QWidget, QWidgetAction)
 
@@ -620,7 +620,23 @@ class Session(QObject):
         if self.align is not None:
             root.hot = next((i for i, r in enumerate(root.rows) if r.action is self.align), -1)
         QApplication.instance().installEventFilter(self)
+        QGuiApplication.instance().focusWindowChanged.connect(self._focus_window)
         root.open(animate)
+
+    def _focus_window(self, w):
+        """The system's popup put away (a tool button's menu) may be made the active window only after this menu is up: the keys went
+        to a window no one sees. The window the menu is in is active again, and its search box (or the menu) has the keys."""
+        if self.done or w is None or w.isVisible() or not shiboken6.isValid(self.host):
+            return
+        self.host.activateWindow()
+
+        def back():
+            panels = [p for p in self.panels if shiboken6.isValid(p) and not p.closing]
+            if self.done or not panels:
+                return
+            field = panels[0].search_field()
+            (field or panels[-1]).setFocus(Qt.PopupFocusReason)
+        QTimer.singleShot(0, back)
 
     def choose(self, action):
         if self.done:
@@ -643,6 +659,10 @@ class Session(QObject):
             return
         self.done = True
         QApplication.instance().removeEventFilter(self)
+        try:
+            QGuiApplication.instance().focusWindowChanged.disconnect(self._focus_window)
+        except (RuntimeError, TypeError):
+            pass
         if _session is self:
             _session = None
         if self.bar is not None and shiboken6.isValid(self.bar):          # (its title lets go of the white: drawn again, it fades)
@@ -673,7 +693,7 @@ class Session(QObject):
         if t in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
             gp = global_pos(obj, e)
             if self.inside(gp):
-                return False
+                return self._pass_on(obj, e, gp)
             bar = self.bar
             if bar is not None and shiboken6.isValid(bar) and QRect(bar.mapToGlobal(QPoint(0, 0)), bar.size()).contains(gp):
                 act = bar.actionAt(bar.mapFromGlobal(gp))
@@ -701,7 +721,9 @@ class Session(QObject):
                 return True
             if not self.inside(gp) and isinstance(obj, QWidget) and not isinstance(obj, MenuPanel):
                 return True                                # (nothing under the menus lights up)
-            return False
+            return self._pass_on(obj, e, gp) if self.inside(gp) else False
+        if t == QEvent.MouseButtonRelease and self.inside(global_pos(obj, e)):
+            return self._pass_on(obj, e, global_pos(obj, e))
         if t == QEvent.Wheel:
             return not self.inside(global_pos(obj, e))
         if t == QEvent.ShortcutOverride:
@@ -712,6 +734,22 @@ class Session(QObject):
         if t == QEvent.ApplicationDeactivate:
             self.close(False)
         return False
+
+    def _pass_on(self, obj, e, gp):
+        """A mouse event over a menu that went to another widget - the button whose press opened the menu keeps the mouse (the
+        system's popup opened and was put away during that press: the release never reached it), so the menu had no hover and its
+        submenus did not open: it goes to what is under the pointer in the menu instead."""
+        if not isinstance(obj, QWidget):
+            return False
+        p = self._panel_at(gp)
+        if p is None:
+            return False
+        target = p.childAt(p.mapFromGlobal(gp)) or p
+        if obj is target or obj is p or p.isAncestorOf(obj):
+            return False                                   # (it is where it should be)
+        ev = QMouseEvent(e.type(), QPointF(target.mapFromGlobal(gp)), QPointF(gp), e.button(), e.buttons(), e.modifiers())
+        QApplication.sendEvent(target, ev)
+        return True
 
     def _panel_at(self, gp):
         for p in reversed(self.panels):
@@ -983,6 +1021,9 @@ def install():
                 if not shiboken6.isValid(obj) or not obj.isVisible():
                     return
                 obj.hide()
+                host = host_for(obj, pos)
+                if host is not None and QApplication.activeWindow() is not host:
+                    host.activateWindow()                  # (the popup put away stays the active window for a while: the search box could not take the focus)
                 bar = obj.parent() if isinstance(obj.parent(), QMenuBar) else None
                 act = next((a for a in bar.actions() if a.menu() is obj), None) if bar is not None else None
                 show(obj, pos, bar=bar, bar_action=act, blocking=bar is None)    # (blocking: the hide ends Qt's exec(), and its caller - a field's createStandardContextMenu - would delete the menu under the open panel; waiting here keeps exec() from returning until it is shut)

@@ -116,3 +116,63 @@ class SearchMenuFocusTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(winmenu.ENABLED, "the menus in the window are off")
+class ToolButtonMenuTest(unittest.TestCase):
+    """The effects panel's 新增效果 button: its menu is opened by the system first (on the press), then put away and opened in the
+    window. The button may keep the mouse - the moves over the menu go to it - and the put-away popup may become the active window late."""
+
+    def setUp(self):
+        from PySide6.QtWidgets import QMainWindow
+        from kiasecut.ui.effects_panel import EffectsPanel
+        winmenu.install()
+        self.win = QMainWindow()
+        self.panel = EffectsPanel()
+        self.win.setCentralWidget(self.panel)
+        self.win.resize(500, 800)
+        self.win.show()
+        self.win.activateWindow()
+        QTest.qWait(150)
+        self.panel.show_clips([{"id": "c1", "type": "image", "effects": [], "start_us": 0, "in_us": 0, "out_us": 1000000}], 0, 30)
+
+        def done():
+            if winmenu._session is not None:
+                winmenu._session.close(False)
+            self.win.close()
+        self.addCleanup(done)
+
+    def open_then(self, check):
+        """Click the button; check() runs while the menu is open (the swap waits in an event loop of its own)."""
+        from PySide6.QtCore import QTimer
+        got = []
+
+        def run():
+            try:
+                got.append(check())
+            finally:
+                if winmenu._session is not None:
+                    winmenu._session.close(False)
+        QTimer.singleShot(500, run)
+        QTest.mouseClick(self.panel.add_btn, Qt.LeftButton)
+        QTest.qWait(900)
+        self.assertEqual(len(got), 1, "the menu did not open")
+        return got[0]
+
+    def test_moves_over_the_menu_that_went_to_the_button_light_it_and_open_its_submenus(self):
+        from PySide6.QtGui import QMouseEvent
+        b = self.panel.add_btn
+
+        def check():
+            root = winmenu._session.panels[0]
+            i = next(i for i, r in enumerate(root.rows) if r.kind == "item" and r.action.menu() is not None)
+            gp = root.mapToGlobal(QPoint(60, root.rows[i].y + 8))
+            QApplication.sendEvent(b, QMouseEvent(QEvent.MouseMove, QPointF(b.mapFromGlobal(gp)), QPointF(gp),
+                                                  Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+            QTest.qWait(winmenu.SUB_DELAY_MS + 200)
+            return root.hot == i and root.sub is not None and root.sub_row == i
+        self.assertTrue(self.open_then(check))
+
+    def test_the_search_box_has_the_focus_every_time_it_opens(self):
+        for _ in range(3):
+            self.assertIsInstance(self.open_then(lambda: QApplication.focusWidget()), QLineEdit)

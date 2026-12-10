@@ -366,3 +366,48 @@ class SashTests(Base):
         dlg, ed = self.make()
         self.assertEqual([ed.split.widget(0), ed.split.orientation()], [ed.keyboard, Qt.Vertical])
         self.assertFalse(ed.split.isCollapsible(0))
+
+
+class PresetTests(Base):
+    """Other editors' keys (keypresets.py): built-in sets that are used as they are and copied into a set of one's own when changed."""
+    def test_every_preset_is_valid_and_has_no_clashes(self):
+        from kiasecut import keypresets
+        self.assertEqual({pid for pid, _t, _c in keypresets.PRESETS},
+                         {"premiere", "kdenlive", "shotcut", "resolve", "capcut", "finalcut"})
+        for pid, _title, changes in keypresets.PRESETS:
+            with self.subTest(pid):
+                parsed, notes = keysets.parse({"kiasecut_shortcuts": 1, "keys": changes})
+                self.assertEqual(notes, [])
+                for cid, ks in changes.items():                         # (written as Qt writes them, and not the default already)
+                    self.assertEqual([shortcuts.norm(k) for k in ks], ks, cid)
+                    self.assertIn(cid, parsed, cid)
+                full = {c.id: tuple(parsed.get(c.id, c.keys)) for c in shortcuts.COMMANDS}
+                for cid, ks in full.items():
+                    for k in ks:
+                        self.assertEqual(shortcuts.clashes(cid, k, full), [], (pid, cid, k))
+
+    def test_choosing_a_preset_uses_its_keys(self):
+        dlg, ed = self.make()
+        ed.use(keysets.preset_key("premiere"))
+        self.assertEqual(ed.keys_of("edit.split"), ("Ctrl+K",))
+        dlg.shortcut_editor.commit()
+        self.assertEqual(shortcuts.keys("edit.split"), ("Ctrl+K",))
+        self.assertEqual(QSettings(self.ini, QSettings.IniFormat).value(keysets.SETTING), "preset:premiere")
+        self.assertEqual(keysets.load_active(self.sets_dir(), QSettings(self.ini, QSettings.IniFormat)), "preset:premiere")
+        self.assertEqual(shortcuts.keys("play.snap"), ("S",))
+        self.assertEqual(os.listdir(self.root), ["s.ini"])                # (nothing written for it)
+
+    def test_changing_a_preset_makes_a_set_of_ones_own_with_its_keys(self):
+        dlg, ed = self.make()
+        ed.use(keysets.preset_key("shotcut"))
+        self.name = "My Shotcut"
+        ed.select("edit.split")
+        self.assertTrue(ed.assign("edit.split", "Ctrl+B"))
+        self.assertEqual(ed.active, keysets.user_key("My Shotcut"))
+        self.assertEqual(ed.keys_of("edit.split"), ("S", "Ctrl+B"))
+        self.assertEqual(ed.keys_of("play.snap"), ("Ctrl+P",))            # (the rest of Shotcut's keys came along)
+        self.assertEqual(keysets.preset_changes(keysets.preset_key("shotcut"))["edit.split"], ["S"])   # (the preset is as it was)
+
+    def test_preset_names_are_not_free_for_a_set_of_ones_own(self):
+        with self.assertRaises(ValueError):
+            keysets.clean_name("Premiere Pro")

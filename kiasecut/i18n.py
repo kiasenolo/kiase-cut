@@ -55,6 +55,24 @@ def known(text, context):
     return f"{context}|{text}" in _catalog
 
 
+_english = None
+
+
+def english(text):
+    """text (Chinese, as the code writes it) in English whatever the interface's language - for a search in the Chinese interface to
+    find a name by its English too. Tried as a filter's name, as it is, then as a node's or a filter's word; the parts of a menu path ("色彩 ▸ 調整") one
+    by one. A text with no translation comes back as it is."""
+    global _english
+    if _english is None:
+        _english = catalog("en")
+    if " ▸ " in text:
+        return " ▸ ".join(english(part) for part in text.split(" ▸ "))
+    for key in (f"fxname|{text}", text, f"nodes|{text}", f"node|{text}", f"filter|{text}"):
+        if key in _english:
+            return _english[key]
+    return text
+
+
 def tr(text, context=None):
     if context is not None:
         found = _catalog.get(f"{context}|{text}")

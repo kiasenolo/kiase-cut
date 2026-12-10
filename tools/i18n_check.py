@@ -205,7 +205,7 @@ def node_texts():
                 if item[0] == "menu":
                     menu(item[2])
 
-    menu(nodemenu.ROOT + nodemenu.AFTER)
+    menu(nodemenu.ROOT + nodemenu.AFTER + nodemenu.PATH_ROOT)
     add("node", "nodegraph.MANUAL_TYPES", *(row[0] for row in ng.MANUAL_TYPES.values()))
     return out
 
@@ -252,7 +252,7 @@ def panel_tables():
 
 
 def filter_texts():
-    """{"filter|text": the filter} of the built-in filters (the plain translation will do)."""
+    """{"filter|text" (or "fxname|text", a filter's name): the filter} of the built-in filters (the plain translation will do)."""
     out = {}
     for ref in [fx.GRAPH, *fx.builtin_refs()]:
         d = fx.get(ref)
@@ -263,6 +263,8 @@ def filter_texts():
         for text in texts:
             if text and CHINESE.search(text):
                 out.setdefault(f"filter|{text}", ref)
+        if CHINESE.search(d.name) or any(f"fxname|{d.name}" in i18n.catalog(c) for c in i18n.LANGUAGES):     # (an English name renamed in English)
+            out.setdefault(f"fxname|{d.name}", ref)       # (fx.words: a name's own translation, when its word means another thing elsewhere)
     return out
 
 

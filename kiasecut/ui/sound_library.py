@@ -5,7 +5,7 @@ import json
 from PySide6.QtCore import QMimeData, Qt
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import soundedit, soundfx, userlib
+from .. import i18n, soundedit, soundfx, userlib
 from ..i18n import tr
 from .menukeys import Menu
 
@@ -101,12 +101,12 @@ class SoundLibrary(QWidget):
         for category, presets in soundfx.PRESETS:
             sub = QTreeWidgetItem(builtin, [tr(category)])
             for name, chain in presets:
-                self._leaf(sub, tr(name), "builtin", chain, also=name)
+                self._leaf(sub, tr(name), "builtin", chain, also=f"{name} {i18n.english(name)}")
         effects = self._top(tr("效果"))
         for category, kinds in soundfx.CATEGORIES:
             sub = QTreeWidgetItem(effects, [tr(category)])
             for kind in kinds:
-                self._leaf(sub, tr(soundfx.EFFECTS[kind]["title"]), "effect", kind, also=soundfx.EFFECTS[kind]["title"] + " " + soundfx.KEYWORDS.get(kind, ""))
+                self._leaf(sub, tr(soundfx.EFFECTS[kind]["title"]), "effect", kind, also=soundfx.EFFECTS[kind]["title"] + " " + i18n.english(soundfx.EFFECTS[kind]["title"]) + " " + soundfx.KEYWORDS.get(kind, ""))
         self._leaf(effects, tr(soundfx.GRAPH_TITLE), "effect", soundfx.GRAPH)
         for i in range(self.tree.topLevelItemCount()):
             item = self.tree.topLevelItem(i)

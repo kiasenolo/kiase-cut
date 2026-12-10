@@ -570,6 +570,7 @@ TEXTS = {
     # -- the add menu (nodemenu.py, menugroups.py) -----------------------------------------------------------------------------------------
     "常數": "Constants",
     "輸入（片段的畫面）": "Input (the clip's picture)",
+    "輸入（片段的輪廓）": "Input (the clip's outline)",
     "參數輸入（效果自己的參數）": "Parameter input (the effect's own)",
     "場景": "Scene",
     "SVG 圖片": "SVG picture",

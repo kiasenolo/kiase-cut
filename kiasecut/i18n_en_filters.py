@@ -7,6 +7,9 @@ for it than the rest of the program, it is "filter|Chinese"."""
 TEXTS = {
     # -- the same word, another meaning in a filter ---------------------------------------------------
     "filter|速度": "Speed",
+    # (an effect's name, where the word means another thing elsewhere or names another node too)
+    "fxname|暗角": "Vignette (soft)",              # (the CRT's 暗角 is a vignette; Blender's Vignette is a node of its own beside it)
+    "fxname|Transform": "Transform (anchor)",     # (Blender's 變換 is the node Transform)
     "filter|反相": "Invert",
     "filter|動態": "Motion",
 

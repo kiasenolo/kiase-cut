@@ -197,7 +197,7 @@ class PathEffectTests(unittest.TestCase):
         name = ng.expose(g, eff["params"], "p", "r", "src")                 # (the empty socket onto a reroute: what it feeds gives the type)
         self.assertEqual(name, "value_a")
         self.assertEqual(ng.binds(g)[("m", "param:value_a")], "value_a")
-        self.assertIn({"from": "r", "to": "m", "socket": "param:value_a"}, g["links"])
+        self.assertIn({"from": "r", "to": "m", "socket": "src"}, g["links"])       # (數學's A: stored by the input's name)
         eff["params"]["expose.value_a"] = 7.0
         self.assertEqual(render.Renderer().number_of(eff, g, "m", 0, (480, 270), 30.0), 7.5)
         g["nodes"]["r2"] = {"type": "reroute", "x": 0, "y": 0}
@@ -235,10 +235,12 @@ class PathEffectTests(unittest.TestCase):
         g["nodes"]["s"] = {"type": "source", "kind": "vector", "op": "scale", "x": 0, "y": 0}
         name = ng.expose(g, eff["params"], "p", "r", "src")
         self.assertEqual(g["exposed"][0]["type"], "float")
-        with self.assertRaises(ng.GraphError):                              # (a number does not fit 縮放's two numbers)
-            ng.connect(g, "r", "s", "param:factor")
+        ng.connect(g, "r", "s", "param:factor")                             # (a number into 縮放's two numbers: the same on both)
+        self.assertIsNone(ng.validate.why(g, "r", "s", "param:factor"))
+        eff["params"][ng.expose_key(name)] = 3.0
+        self.assertEqual(render.Renderer().pvalue(eff, g, "s", 0, (480, 270), 30.0, "factor", [1.0, 1.0]), [3.0, 3.0])
         ng.edit_exposed(g, eff["params"], name, {"type": "vec2"})
-        ng.connect(g, "r", "s", "param:factor")
+        self.assertIn({"from": "r", "to": "s", "socket": "param:factor"}, g["links"])       # (its links stay when its kind changes)
         self.assertEqual(ng.binds(g)[("s", "param:factor")], name)
 
     def test_the_viewer_node_shows_what_flows_into_it(self):

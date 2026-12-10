@@ -118,6 +118,16 @@ class Values:
     # -- asking ----------------------------------------------------------------------------------------------------------------
     def out(self, nid, out=""):
         """(kind, value) of output `out` of node nid, None when it is not known here."""
+        walked = set()
+        while True:                                                # (a bend in a link hands on what goes in: followed without
+            node = self.node(nid)                                  # recursion, a chain of them can be long)
+            if node is None or node.get("type") != G.REROUTE:
+                break
+            back = self.feed(nid, "src")
+            if back is None or nid in walked:
+                return None
+            walked.add(nid)
+            nid, out = back
         key = (nid, out)
         if key in self._busy:
             return None

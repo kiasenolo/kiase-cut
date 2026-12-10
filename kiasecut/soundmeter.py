@@ -36,7 +36,7 @@ import threading
 
 import numpy as np
 
-from . import dsp, project, soundfx, soundnodes
+from . import curves, dsp, project, soundfx, soundnodes
 from .i18n import tr
 
 RATE = 48000
@@ -498,6 +498,12 @@ def _node_hears(flat, sources, nid, params):
     """(level, channel) analysis node nid of a flat graph hears, None while it hears nothing."""
     from . import nodegraph
     node = flat["nodes"].get(nid)
+    name = nodegraph.sound_parameter(flat, nid) if node is not None else None
+    if name is not None and not node.get("mute"):               # (a sound parameter of the effect, straight into it)
+        x = next((x for x in nodegraph.exposed(flat) if x["name"] == name), {})
+        v = (params or {}).get(nodegraph.expose_key(name), x.get("default", ""))
+        level, channel = nodegraph.sound_parts(curves.value(v, 0))
+        return (level, channel) if level and channel else None
     src = nodegraph.sound_source(flat, nid) if node is not None else None
     if src is None or node.get("mute") or flat["nodes"][src].get("mute"):
         return None

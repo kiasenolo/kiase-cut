@@ -1501,6 +1501,8 @@ class GLRenderer(render.Renderer):
         """Effect e (a node graph) over layer cur: (the result's texture, a function that gives it back), or
         None when it cannot run. look: what cur's picture is (looks_of), when it can be told: the nodes that read
         it are kept between frames while it is the same."""
+        if self.graph_broken(e):
+            return None
         gl = self.gl
         sources = e.get("sources") or {}
 

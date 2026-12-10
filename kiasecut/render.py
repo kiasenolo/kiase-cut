@@ -359,6 +359,18 @@ class Renderer:
                                        sel(False)[:2], val("edits", []))
         return layers
 
+    def graph_broken(self, e):
+        """Whether node effect e has something wrong with it (nodegraph.validate: a link of kinds that do not go together, a loop…).
+        It is not rendered then - the clip is drawn as without it, the other effects go on - and what is wrong goes to self.errors."""
+        problems = nodegraph.validate.errors(e["graph"], e.get("sources"))
+        if not problems:
+            return False
+        for p in problems:
+            msg = tr("節點效果：{exc}").format(exc=p.message)
+            if msg not in self.errors:
+                self.errors.append(msg)
+        return True
+
     # -- values (nodegraph/values.py: the one evaluator of what a node gives on the CPU) ------------------------------------------
     def values(self, e, graph, t, disp, fps):
         return nodegraph.values.Values(self, e, graph, t, disp, fps)
@@ -749,6 +761,8 @@ class Renderer:
     def run_pathfx(self, e, layers, t, disp, fps=30.0, viewer=False):
         """The outlines a 路徑效果 e makes of `layers`: what flows into its Output node (viewer: in the editor's preview, what flows into
         its 預覽 node instead, when it has one linked)."""
+        if self.graph_broken(e):                             # (something is wrong in it: the outlines pass as they came)
+            return layers
         graph = nodegraph.flatten(e["graph"])
         out = next((n for n, nd in graph["nodes"].items() if nd["type"] == nodegraph.OUTPUT), None)
         link = next((l["from"] for l in graph["links"] if l["to"] == out), None) if out else None
@@ -1590,6 +1604,8 @@ class Renderer:
         """Node graph effect e over arr (H x W x 4, premultiplied) on the CPU renderer's engine: the
         result as such an array, or None when it cannot run."""
         h, w = arr.shape[:2]
+        if self.graph_broken(e):
+            return None
         if self.bake and self.bake[0] == e.get("id") and e["graph"]["nodes"].get(self.bake[1]):     # (bake_vector: what that node draws, where it is)
             self.baked = (self.baked or []) + [(lay, QTransform(wt)) for lay in self.vector_layers(e, e["graph"], self.bake[1], t, disp, fps)]
         sources = e.get("sources") or {}

@@ -94,7 +94,7 @@ class Viewer(Output):
     name = "預覽"
 
     def inputs(self, node, graph=None, nid=None):
-        return [Socket("src", "圖像")]
+        return [Socket("src", "圖像", ANY)]              # (it shows whatever is linked in: a picture, a path effect's outlines)
 
 
 def _exposed_sockets(graph):

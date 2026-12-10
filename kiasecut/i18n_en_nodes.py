@@ -653,8 +653,6 @@ TEXTS = {
     "錐形線（粗細漸變）": "Taper (width changes along)",
     "錐形線": "Taper",
     "node|漸變曲線": "Width curve",
-    "字串節點只能接字串種類的效果參數，字體節點只能接字體種類的（參數輸入節點）":
-        "A string node can only take string effect parameters, a font node only font ones (Parameter Input nodes)",
     "漸變描邊（顏色漸變）": "Gradient line (colour changes along)",
     "漸變描邊": "Gradient line",
     "沿路徑變形（把形狀彎到路徑上）": "Bend along path (shape onto a path)",

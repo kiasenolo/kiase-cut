@@ -51,11 +51,13 @@ class WordParamTests(unittest.TestCase):
         v = self.add({"type": "filter", "ref": "builtin:nodes/value"})
         ng.connect(self.g, v, self.t, ng.TEXT_SOCKET)
         self.assertTrue(ng.words_given(self.g, self.t, ng.TEXT_SOCKET))
-        number = lambda n, o: 3.0 if n == v else None
         for value, shown in ((3.0, "3"), (0.25, "0.25"), (-0.5, "-0.5"), (1 / 3, "0.3333")):
-            self.assertEqual(ng.text_of(self.g["nodes"][self.t], self.t, self.e["params"], 0, ng.binds(self.g), self.e["sources"][self.t], self.g,
-                                        lambda n, o, value=value: value)["content"], shown)
-        self.assertEqual(self.spec()["content"], "")                          # (no way to work it out given: nothing shown)
+            self.e["params"][ng.param_key(v, "value")] = value
+            self.assertEqual(self.spec()["content"], shown)
+        blur, math = self.add({"type": "filter", "ref": "builtin:blur"}), self.add({"type": "filter", "ref": "builtin:nodes/math"})
+        ng.connect(self.g, blur, math, "src")
+        ng.connect(self.g, math, self.t, ng.TEXT_SOCKET)
+        self.assertEqual(self.spec()["content"], "")                          # (a number of a picture: no way to work it out here, nothing shown)
         self.assertEqual(ng.number_text(-0.00001), "0")
 
     def test_the_inputs_empty_socket_makes_words_and_font_parameters(self):
@@ -84,10 +86,13 @@ class WordParamTests(unittest.TestCase):
         self.assertEqual((self.spec()["content"], self.spec()["font_path"]), ("字串的", "/x/node.ttf"))
         self.e["params"]["expose." + a], self.e["params"]["expose." + b] = "換了", "/x/b.ttf"
         self.assertEqual((self.spec()["content"], self.spec()["font_path"]), ("換了", "/x/b.ttf"))
-        with self.assertRaises(edit.EditError):                            # (a font parameter does not go into a string node)
-            edit.connect_graph(self.p, "c1", self.e["id"], "input", st, ng.WORD_VALUE, b)
-        with self.assertRaises(edit.EditError):                            # (and a picture goes into neither)
-            edit.connect_graph(self.p, "c1", self.e["id"], "input", st, ng.WORD_VALUE)
+        was = [dict(l) for l in self.g["links"]]
+        edit.connect_graph(self.p, "c1", self.e["id"], "input", st, ng.WORD_VALUE, b)      # (a font is no string: linked, and wrong)
+        self.assertIsNotNone(ng.validate.why(self.g, "input", st, ng.WORD_VALUE, b))
+        edit.connect_graph(self.p, "c1", self.e["id"], "input", st, ng.WORD_VALUE)         # (and a picture goes into neither)
+        self.assertIsNotNone(ng.validate.why(self.g, "input", st, ng.WORD_VALUE))
+        self.g["links"][:] = was
+        self.assertEqual(ng.validate.errors(self.g), [])
 
     def test_one_parameter_feeds_several_texts_and_each_new_one_has_a_name_of_its_own(self):
         other = self.add({"type": "source", "kind": "text"})
@@ -125,10 +130,21 @@ class WordParamTests(unittest.TestCase):
         connect(f, "font")
         self.assertEqual((self.spec()["content"], self.spec()["font_path"]), ("文字", project.DEFAULT_FONT))
         math = self.add({"type": "filter", "ref": "builtin:nodes/math"})
-        for name, sock, dst in ((s, "font", None), (f, "content", None), (c, "content", None), (s, "param:size", None),
-                                (s, "src", "output"), (s, "param:value", math)):
-            with self.assertRaises(edit.EditError, msg=(name, sock)):
-                connect(name, sock, dst)
+        # (everything links; what the two kinds have no conversion for is wrong: a string is no font, a font no string, a string no
+        # picture - a colour is written out as its hex, a string is read as the number it says)
+        for name, sock, dst, fits in ((s, "font", None, False), (f, "content", None, False), (c, "content", None, True),
+                                      (s, "param:size", None, True), (s, "src", "output", False), (s, "param:value", math, True)):
+            was = [dict(l) for l in self.g["links"]]
+            connect(name, sock, dst)
+            self.assertEqual(ng.validate.why(self.g, "input", dst or self.t, sock, name) is None, fits, (name, sock))
+            self.g["links"][:] = was
+        connect(c, "content")
+        self.e["params"]["expose." + c] = [1.0, 0.0, 0.5, 1.0]
+        self.assertEqual(self.spec()["content"], "#ff0080")
+        connect(s, "param:value", math)
+        self.e["params"]["expose." + s] = "2.5"
+        from kiasecut import render
+        self.assertEqual(render.Renderer().number_of(self.e, self.g, math, 0, (1920, 1080), 30.0), 3.0)
 
     def test_words_hold_keyframes(self):
         a = self.expose(self.t, "content")
@@ -165,8 +181,10 @@ class WordParamTests(unittest.TestCase):
             q = next(q for q in fx.for_node(self.g["nodes"][nid]).params if q.type == kind)
             self.assertIn(("param:" + q.name, q.label), ng.sockets(self.g["nodes"][nid]))
             self.assertFalse(ng.takes_picture(self.g, nid, "param:" + q.name))
-            with self.assertRaises(edit.EditError):
-                edit.connect_graph(self.p, "c1", self.e["id"], value, nid, "param:" + q.name)
+            was = [dict(l) for l in self.g["links"]]
+            edit.connect_graph(self.p, "c1", self.e["id"], value, nid, "param:" + q.name)      # (a number is neither: linked, and wrong)
+            self.assertIsNotNone(ng.validate.why(self.g, value, nid, "param:" + q.name))
+            self.g["links"][:] = was
             before = self.e["params"][nid + "." + q.name]
             name = self.expose(nid, "param:" + q.name)
             self.assertEqual(self.e["params"]["expose." + name], before)

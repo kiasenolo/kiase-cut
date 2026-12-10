@@ -60,16 +60,23 @@ class DataTest(unittest.TestCase):
         self.assertIsNone(ng.check(g))
         self.assertEqual(ng.new_effect("e1")["filter"], fx.GRAPH)
 
-    def test_connect_replaces_and_refuses_loops(self):
+    def test_connect_replaces_and_a_loop_is_an_error_not_a_refusal(self):
         g = ng.new_graph()
+        why = ng.validate.why
         a = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 0)
         b = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"}, 0, 0)
         ng.connect(g, a, b, "src")
-        with self.assertRaises(ng.GraphError):
-            ng.connect(g, b, a, "src")
-        with self.assertRaises(ng.GraphError):
-            ng.connect(g, a, a, "src")
-        with self.assertRaises(ng.GraphError):
+        self.assertIsNone(why(g, a, b, "src"))
+        ng.connect(g, b, a, "src")                                      # (a loop: the link is made - and both of its links are wrong)
+        self.assertIn("迴圈", why(g, b, a, "src"))
+        self.assertIn("迴圈", why(g, a, b, "src"))
+        self.assertIsNone(why(g, "input", "output", "src"))             # (the rest of the graph is not)
+        ng.disconnect(g, a, "src")
+        self.assertIsNone(why(g, a, b, "src"))
+        ng.connect(g, a, a, "src")                                      # (into itself)
+        self.assertIn("迴圈", why(g, a, a, "src"))
+        ng.disconnect(g, a, "src")
+        with self.assertRaises(ng.GraphError):                          # (what cannot be stored is still refused: a socket that is not there)
             ng.connect(g, a, b, "nothing")
         ng.connect(g, "input", b, "src")
         self.assertEqual([l["from"] for l in g["links"] if l["to"] == b and l["socket"] == "src"], ["input"])
@@ -113,7 +120,7 @@ class DataTest(unittest.TestCase):
 class CurveAndMenuConstantTests(unittest.TestCase):
     """The 曲線 constant (into a curve socket) and the 選單 constant (its options are those of the first menu it is linked into)."""
 
-    def test_curve_constant_links_only_into_a_curve_socket(self):
+    def test_curve_constant_fits_only_a_curve_socket(self):
         g = ng.new_graph()
         c = ng.add_node(g, {"type": ng.FILTER, "ref": ng.CURVE_REF})
         f = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/float_curve"})
@@ -121,13 +128,18 @@ class CurveAndMenuConstantTests(unittest.TestCase):
         self.assertEqual(ng.CONSTANTS["curve"], ng.CURVE_REF)
         ng.connect(g, c, f, ng.PARAM + "curve")
         self.assertIn({"from": c, "to": f, "socket": "param:curve"}, g["links"])
-        with self.assertRaises(ng.GraphError):
-            ng.connect(g, c, f, ng.PARAM + "fac")                      # (a number socket)
-        with self.assertRaises(ng.GraphError):
-            ng.connect(g, c, f, "src")                                  # (a picture)
+        why = ng.validate.why
+        self.assertIsNone(why(g, c, f, ng.PARAM + "curve"))
+        ng.connect(g, c, f, ng.PARAM + "fac")                           # (a number socket: linked, and wrong - a curve is no number)
+        self.assertIsNotNone(why(g, c, f, ng.PARAM + "fac"))
+        ng.connect(g, c, f, "src")                                      # (the number it bends)
+        self.assertIsNotNone(why(g, c, f, "src"))
         v = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/value"})
-        with self.assertRaises(ng.GraphError):
-            ng.connect(g, v, f, ng.PARAM + "curve")                     # (a picture into a curve)
+        ng.connect(g, v, f, ng.PARAM + "curve")                         # (a number into a curve)
+        self.assertIsNotNone(why(g, v, f, ng.PARAM + "curve"))
+        blur = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:blur"})
+        ng.connect(g, c, blur, "src")                                   # (a curve is no picture)
+        self.assertIsNotNone(why(g, c, blur, "src"))
 
     def test_curve_constant_keeps_the_curve_the_socket_held(self):
         keys = [[0.0, 0.2, 0.0, 0.0, 0.0, 0.0], [1.0, 0.7, 0.0, 0.0, 0.0, 0.0]]
@@ -149,7 +161,7 @@ class CurveAndMenuConstantTests(unittest.TestCase):
         ng.disconnect(g, mix, ng.PARAM + "blend")                      # (the defining link gone: undefined again)
         self.assertEqual(len(ng.param_of(g, m, ng.PARAM + "choice").items), 8)
 
-    def test_a_menu_refuses_a_second_menu_with_other_options(self):
+    def test_a_menu_into_a_second_menu_with_other_options_picks_by_name_or_place(self):
         g = ng.new_graph()
         m = ng.add_node(g, {"type": ng.FILTER, "ref": ng.MENU_REF})
         mix = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/mix"})
@@ -157,10 +169,11 @@ class CurveAndMenuConstantTests(unittest.TestCase):
         math = ng.add_node(g, {"type": ng.FILTER, "ref": "builtin:nodes/math"})
         ng.connect(g, m, mix, ng.PARAM + "blend")
         ng.connect(g, m, mix2, ng.PARAM + "blend")                     # (the same options: fine)
-        with self.assertRaises(ng.GraphError):
-            ng.connect(g, m, math, ng.PARAM + "op")
-        self.assertFalse(any(l["to"] == math for l in g["links"]))
+        ng.connect(g, m, math, ng.PARAM + "op")                        # (other options: linked - the option of that name, else of that place)
+        self.assertIsNone(ng.validate.why(g, m, math, ng.PARAM + "op"))
+        self.assertEqual(ng.menu_items(g, m), list(ng.param_of(g, mix, ng.PARAM + "blend").items))     # (its own options stay the first menu's)
         ng.connect(g, m, math, ng.PARAM + "value")                     # (a number input just takes the option's number)
+        self.assertIsNone(ng.validate.why(g, m, math, ng.PARAM + "value"))
         ng.connect(g, m, mix, ng.PARAM + "blend")                      # (replacing the defining link itself is fine)
 
     def test_the_menu_keeps_its_choice_across_a_definition(self):

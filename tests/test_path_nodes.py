@@ -565,8 +565,11 @@ class MoreNodeTests(unittest.TestCase):
         self.assertAlmostEqual(r.number_of(eff, g, meas, 0, d, 30), expect / 0.01, places=3)
         self.assertAlmostEqual(r.number_of(eff, g, mul, 0, d, 30), expect, places=3)
         self.assertEqual(len(r.vector_layers(eff, g, move, 0, d, 30)), round(expect))      # (the number is the number of copies)
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(p, "c1", eff["id"], meas, move, "v1")                       # (a number is no outline)
+        was = [dict(l) for l in g["links"]]
+        edit.connect_graph(p, "c1", eff["id"], meas, move, "v1")                           # (a number is no outline: linked, and wrong)
+        self.assertIsNotNone(ng.validate.why(g, meas, move, "v1"))
+        g["links"][:] = was
+        self.assertEqual(ng.validate.errors(g), [])
         eff["params"][ng.param_key(mul, "value")] = 1000.0                             # (far more than 陣列's 1000 copies: kept to its range)
         self.assertEqual(r.pvalue(eff, g, move, 0, d, 30, "count", 5), 1000.0)
 
@@ -780,8 +783,8 @@ class MoreNodeTests(unittest.TestCase):
         self.assertEqual(ng.output_shape(g, start, "index"), "single")      # (a circle, as a number)
         self.assertEqual(ng.output_shape(g, start, "prev"), "field")
         self.assertTrue(ng.number_output(g["nodes"][start], "index"))
-        with self.assertRaises(edit.EditError):                             # (no outline comes out of it)
-            edit.connect_graph(p, "c1", eff["id"], start, inst, "v2", "index")
+        edit.connect_graph(p, "c1", eff["id"], start, inst, "v2", "index")  # (no outline comes out of it: linked, and wrong)
+        self.assertIsNotNone(ng.validate.why(g, start, inst, "v2", "index"))
 
     def test_what_is_the_same_every_round_is_worked_out_once(self):
         eff, pts, inst, end, p = self.walk("zone")

@@ -115,13 +115,17 @@ class GraphEditTests(unittest.TestCase):
         self.assertEqual(spec()["content"], "line 1\nline 2")
         edit.remove_graph_node(self.p, "c1", self.e["id"], b)
         self.assertEqual(spec()["content"], ng.TEXT_CONTENT)                            # (unlinked: the node's own words again)
-        with self.assertRaises(edit.EditError):                                        # (words are no picture, a picture no words)
-            edit.connect_graph(self.p, "c1", self.e["id"], a, "output", "src")
+        why = ng.validate.why
+        was = [dict(l) for l in g["links"]]
+        edit.connect_graph(self.p, "c1", self.e["id"], a, "output", "src")             # (words are no picture: linked, and wrong)
+        self.assertIsNotNone(why(g, a, "output", "src"))
+        g["links"][:] = was
         math = edit.add_graph_node(self.p, "c1", self.e["id"], {"type": "filter", "ref": "builtin:nodes/math"})
         edit.connect_graph(self.p, "c1", self.e["id"], math, t, "content")             # (a number is shown as the words)
+        self.assertIsNone(why(g, math, t, "content"))
         blur = edit.add_graph_node(self.p, "c1", self.e["id"], {"type": "filter", "ref": "builtin:blur"})
-        with self.assertRaises(edit.EditError):                                        # (a picture is not)
-            edit.connect_graph(self.p, "c1", self.e["id"], blur, t, "content")
+        edit.connect_graph(self.p, "c1", self.e["id"], blur, t, "content")             # (a picture is not: linked, and wrong)
+        self.assertIsNotNone(why(g, blur, t, "content"))
         with self.assertRaises(edit.EditError):
             edit.set_graph_string(self.p, "c1", self.e["id"], math, "x")
 
@@ -143,9 +147,13 @@ class GraphEditTests(unittest.TestCase):
         self.assertEqual(spec()["font_path"], "/x/b.ttf")
         edit.connect_graph(self.p, "c1", self.e["id"], s, t, "content")                 # (both constants at once)
         self.assertEqual((spec()["content"], spec()["font_path"]), ("文字", "/x/b.ttf"))
-        for src, socket in ((f, "content"), (s, "font"), (f, "src")):                    # (each goes to its own socket only)
-            with self.assertRaises(edit.EditError):
-                edit.connect_graph(self.p, "c1", self.e["id"], src, t if socket != "src" else "output", socket)
+        for src, socket in ((f, "content"), (s, "font"), (f, "src")):                    # (each fits its own socket only: elsewhere the link is wrong)
+            was = [dict(l) for l in g["links"]]
+            dst = t if socket != "src" else "output"
+            edit.connect_graph(self.p, "c1", self.e["id"], src, dst, socket)
+            self.assertIsNotNone(ng.validate.why(g, src, dst, socket), (src, socket))
+            g["links"][:] = was
+        self.assertEqual(ng.validate.errors(g), [])
         with self.assertRaises(edit.EditError):
             edit.set_graph_font(self.p, "c1", self.e["id"], s, "/x")
         edit.remove_graph_node(self.p, "c1", self.e["id"], f)
@@ -155,8 +163,10 @@ class GraphEditTests(unittest.TestCase):
         a = edit.add_graph_node(self.p, "c1", self.e["id"], {"type": "filter", "ref": "builtin:nodes/math"})
         b = edit.add_graph_node(self.p, "c1", self.e["id"], {"type": "filter", "ref": "builtin:nodes/mix"})
         edit.connect_graph(self.p, "c1", self.e["id"], a, b, "src")
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(self.p, "c1", self.e["id"], b, a, "src")
+        edit.connect_graph(self.p, "c1", self.e["id"], b, a, "src")                    # (a loop: linked, and wrong)
+        self.assertIn("迴圈", ng.validate.why(self.e["graph"], b, a, "src"))
+        ng.disconnect(self.e["graph"], a, "src")
+        self.assertEqual(ng.validate.errors(self.e["graph"]), [])
         with self.assertRaises(edit.EditError):
             edit.remove_graph_node(self.p, "c1", self.e["id"], "output")
         edit.move_graph_nodes(self.p, "c1", self.e["id"], {a: (10, 20)})
@@ -351,21 +361,28 @@ class ExposedParamTests(unittest.TestCase):
         self.assertEqual(ng.viewed(g), None)
         self.assertTrue(any(l["from"] == "input" and l.get("out") == a for l in g["links"]))
 
-    def test_existing_parameter_to_another_node_of_the_same_kind_only(self):
+    def test_existing_parameter_to_another_node_and_to_sockets_of_other_kinds(self):
         a = edit.expose_graph_param(self.p, "c1", self.eid, self.n, self.m, "param:value")
         m2 = edit.add_graph_node(self.p, "c1", self.eid, {"type": "filter", "ref": "builtin:nodes/math"})
+        g, why = self.e["graph"], ng.validate.why
         edit.connect_graph(self.p, "c1", self.eid, self.n, m2, "param:value", a)
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(self.p, "c1", self.eid, self.n, m2, "param:clamp_on", a)    # (a number into a tick)
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(self.p, "c1", self.eid, self.n, m2, "src", a)               # (a parameter is no picture)
+        edit.connect_graph(self.p, "c1", self.eid, self.n, m2, "param:clamp_on", a)        # (a number into a tick: more than half is on)
+        edit.connect_graph(self.p, "c1", self.eid, self.n, m2, "src", a)                   # (數學's A: a number input)
+        for socket in ("param:value", "param:clamp_on", "src"):
+            self.assertIsNone(why(g, self.n, m2, socket, a), socket)
+        h = edit.add_graph_node(self.p, "c1", self.eid, {"type": "filter", "ref": "builtin:blender_color_ramp"})
+        edit.connect_graph(self.p, "c1", self.eid, self.n, h, "param:ramp", a)             # (a number is no gradient: linked, and wrong)
+        self.assertIsNotNone(why(g, self.n, h, "param:ramp", a))
 
     def test_a_picture_feeds_a_tick_or_a_menu_as_a_number_but_not_a_curve(self):
         edit.connect_graph(self.p, "c1", self.eid, "input", self.m, "param:clamp_on")       # (read as a number: above 0.5 is true)
         edit.connect_graph(self.p, "c1", self.eid, "input", self.m, "param:op")             # (and as the index of a menu's choice)
+        g = self.e["graph"]
+        self.assertIsNone(ng.validate.why(g, "input", self.m, "param:clamp_on"))
+        self.assertIsNone(ng.validate.why(g, "input", self.m, "param:op"))
         h = edit.add_graph_node(self.p, "c1", self.eid, {"type": "filter", "ref": "builtin:blender_color_ramp"})
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(self.p, "c1", self.eid, "input", h, "param:ramp")             # (a gradient takes none)
+        edit.connect_graph(self.p, "c1", self.eid, "input", h, "param:ramp")                 # (a gradient takes none: linked, and wrong)
+        self.assertIsNotNone(ng.validate.why(g, "input", h, "param:ramp"))
 
     def test_removing_a_parameter_unbinds_it(self):
         a = edit.expose_graph_param(self.p, "c1", self.eid, self.n, self.m, "param:value")
@@ -388,8 +405,9 @@ class ExposedParamTests(unittest.TestCase):
         edit.edit_exposed_param(self.p, "c1", self.eid, a, {"lo": 9, "hi": 2})   # (the wrong way round: swapped)
         self.assertEqual((x["lo"], x["hi"]), (2, 9))
         b = edit.expose_graph_param(self.p, "c1", self.eid, self.n, self.m, "param:clamp_on")
-        with self.assertRaises(edit.EditError):
-            edit.edit_exposed_param(self.p, "c1", self.eid, b, {"type": "float"})    # (a tick stays a tick)
+        edit.edit_exposed_param(self.p, "c1", self.eid, b, {"type": "float"})        # (a tick made a number: its link stays - a number sets a tick)
+        self.assertEqual(next(q for q in self.e["graph"]["exposed"] if q["name"] == b)["type"], "float")
+        self.assertIsNone(ng.validate.why(self.e["graph"], self.n, self.m, "param:clamp_on", b))
         with self.assertRaises(edit.EditError):
             edit.edit_exposed_param(self.p, "c1", self.eid, "nope", {"label": "x"})
 

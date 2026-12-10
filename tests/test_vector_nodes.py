@@ -126,12 +126,14 @@ class VectorGraphTests(unittest.TestCase):
     def test_only_outlines_go_into_a_vector_node(self):
         blur = self.add(type="filter", ref="builtin:blur")
         v = self.add(type="source", kind="vector", op="boolean")
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(self.p, "c1", self.e["id"], blur, v, "v1")
-        with self.assertRaises(edit.EditError):
-            edit.connect_graph(self.p, "c1", self.e["id"], "input", v, "v1")
+        g, why = self.e["graph"], ng.validate.why
+        edit.connect_graph(self.p, "c1", self.e["id"], blur, v, "v1")            # (a filter's picture has no outline: linked, and wrong)
+        self.assertIsNotNone(why(g, blur, v, "v1"))
+        edit.connect_graph(self.p, "c1", self.e["id"], "input", v, "v1")         # (nor has the clip's picture)
+        self.assertIsNotNone(why(g, "input", v, "v1"))
         t = self.add(type="source", kind="text")
         edit.connect_graph(self.p, "c1", self.e["id"], t, v, "v1")
+        self.assertIsNone(why(g, t, v, "v1"))
         w = self.add(type="source", kind="vector", op="add")
         edit.connect_graph(self.p, "c1", self.e["id"], v, w, "v1")               # (a vector node into another)
         edit.connect_graph(self.p, "c1", self.e["id"], v, "output", "src")        # (and its picture goes on like any)

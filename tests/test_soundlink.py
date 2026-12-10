@@ -52,25 +52,31 @@ class LinkTests(Graphs):
         ex = self.blur()
         ng.connect(self.g, self.src, self.lvl, ng.SOUND_SOCKET)
         ng.connect(self.g, self.lvl, ex, ng.PARAM + "exposure")          # (its number goes wherever a number does)
+        self.assertEqual(ng.validate.errors(self.g), [])
         for a, b, socket in ((self.src, ex, "src"), (self.src, "output", "src"), ("input", self.lvl, ng.SOUND_SOCKET)):
-            before = copy.deepcopy(self.g["links"])
-            with self.assertRaises(ng.GraphError):
-                ng.connect(self.g, a, b, socket)
-            self.assertEqual(self.g["links"], before)
+            before = copy.deepcopy(self.g["links"])                      # (a sound is no picture, a picture no sound: linked, and wrong)
+            ng.connect(self.g, a, b, socket)
+            self.assertIsNotNone(ng.validate.why(self.g, a, b, socket), (a, b))
+            self.g["links"][:] = before
 
     def test_through_reroutes_in_either_order(self):
         ex, dot = self.blur(), self.add({"type": ng.REROUTE})
+        why = ng.validate.why
         ng.connect(self.g, dot, ex, "src")                                # (nothing feeds it yet: it may carry either)
-        with self.assertRaises(ng.GraphError):
-            ng.connect(self.g, self.src, dot, "src")
+        self.assertIsNone(why(self.g, dot, ex, "src"))
+        ng.connect(self.g, self.src, dot, "src")                          # (a sound into the bend: what the bend feeds is wrong now)
+        self.assertIsNone(why(self.g, self.src, dot, "src"))
+        self.assertIsNotNone(why(self.g, dot, ex, "src"))
         ng.disconnect(self.g, ex, "src")
         ng.connect(self.g, dot, self.lvl, ng.SOUND_SOCKET)
-        with self.assertRaises(ng.GraphError):
-            ng.connect(self.g, "input", dot, "src")
+        self.assertEqual(ng.validate.errors(self.g), [])
+        ng.connect(self.g, "input", dot, "src")                           # (a picture into the bend that feeds a 聲音)
+        self.assertIn("聲音線", why(self.g, dot, self.lvl, ng.SOUND_SOCKET))
         ng.connect(self.g, self.src, dot, "src")
+        self.assertEqual(ng.validate.errors(self.g), [])
         self.assertEqual(ng.sound_source(self.g, self.lvl), self.src)
-        with self.assertRaises(ng.GraphError):
-            ng.connect(self.g, dot, ex, "src")
+        ng.connect(self.g, dot, ex, "src")
+        self.assertIsNotNone(why(self.g, dot, ex, "src"))
 
     def test_node_spec(self):
         spec = lambda: soundmeter.node_spec(self.g, self.e.get("sources"), self.lvl)
@@ -134,13 +140,19 @@ class PickTests(Graphs):
         pn, ex = self.params_node(), self.blur()
         sound = ng.add_exposed(self.g, self.e["params"], "sound")
         number = ng.add_exposed(self.g, self.e["params"], "float")
-        for a, b, socket, out in ((pn, self.src, ng.SOUND_PICK, number), ("input", self.src, ng.SOUND_PICK, None),
-                                  (self.lvl, self.src, ng.SOUND_PICK, None), (pn, ex, ng.PARAM + "exposure", sound),
-                                  (pn, self.lvl, ng.SOUND_SOCKET, sound)):
+        # (everything links; a number or a picture is no sound: wrong. A sound parameter is a sound: an analysis node hears it straight)
+        for a, b, socket, out, fits in ((pn, self.src, ng.SOUND_PICK, number, False), ("input", self.src, ng.SOUND_PICK, None, False),
+                                        (self.lvl, self.src, ng.SOUND_PICK, None, False), (pn, self.lvl, ng.SOUND_SOCKET, sound, True)):
             before = copy.deepcopy(self.g["links"])
-            with self.assertRaises(ng.GraphError):
-                ng.connect(self.g, a, b, socket, out)
-            self.assertEqual(self.g["links"], before)
+            ng.connect(self.g, a, b, socket, out)
+            self.assertEqual(ng.validate.why(self.g, a, b, socket, out or "") is None, fits, (a, b, socket))
+            self.g["links"][:] = before
+        ng.connect(self.g, pn, self.lvl, ng.SOUND_SOCKET, sound)
+        self.e["params"][ng.expose_key(sound)] = ng.sound_value("tl1", "t1")
+        spec = soundmeter.node_spec(self.g, self.e["sources"], self.lvl, self.e["params"])
+        self.assertEqual((spec["level"], spec["channel"]), ("tl1", "t1"))
+        ng.disconnect(self.g, self.lvl, ng.SOUND_SOCKET)
+        self.e["params"][ng.expose_key(sound)] = ""
         self.assertFalse(ng.takes_picture(self.g, self.src, ng.SOUND_PICK))
         ng.connect(self.g, pn, self.src, ng.SOUND_PICK, sound)
         self.assertEqual(self.chosen(), ("", ""))
@@ -344,12 +356,16 @@ class PictureTests(Graphs):
         dot = self.add({"type": ng.REROUTE})
         ng.connect(self.g, self.src, dot, "src")
         ng.connect(self.g, dot, spec, ng.SOUND_SOCKET)
-        with self.assertRaisesRegex(Exception, "聲音線"):
-            ng.connect(self.g, "input", wave, ng.SOUND_SOCKET)
+        before = copy.deepcopy(self.g["links"])
+        ng.connect(self.g, "input", wave, ng.SOUND_SOCKET)                # (a picture is no sound: linked, and wrong)
+        self.assertIn("聲音線", ng.validate.why(self.g, "input", wave, ng.SOUND_SOCKET))
+        self.g["links"][:] = before
         ex = self.blur()
         ng.connect(self.g, wave, ex, "src")
-        with self.assertRaisesRegex(Exception, "聲音線"):
-            ng.connect(self.g, self.src, ex, "src")
+        self.assertEqual(ng.validate.errors(self.g), [])
+        ng.connect(self.g, self.src, ex, "src")                           # (nor a sound a picture)
+        self.assertIsNotNone(ng.validate.why(self.g, self.src, ex, "src"))
+        ng.connect(self.g, wave, ex, "src")
         self.assertFalse(ng.sounds_crossed(self.g))
 
     def test_what_it_hears(self):

@@ -3292,11 +3292,6 @@ def node_item(proj, clip_id, effect_id, nid, action, sock="", name="", src="", o
         raise EditError(tr("找不到這個節點"))
     try:
         if action == "add":
-            if src and nodegraph.is_vecop(g["nodes"][nid]) and src in g["nodes"]:
-                origin = nodegraph.through_reroutes(g, src)
-                if not nodegraph.gives_vector(g["nodes"][origin], (e.get("sources") or {}).get(origin)) and not nodegraph.is_switch(g["nodes"][origin]) \
-                        and not (nodegraph.is_path_graph(g) and g["nodes"][origin]["type"] == nodegraph.INPUT):
-                    raise EditError(tr("矢量節點只能接形狀、文字、圖片、影片、複合片段、軌道或別的矢量節點"))
             sock = nodegraph.add_item(g, e["params"], nid, name or None)
             if src:
                 nodegraph.connect(g, src, nid, sock, out or None)

@@ -768,7 +768,7 @@ def word_param(socket):
 def words_given(graph, nid, socket):
     """Whether the words (TEXT_SOCKET) or the font (FONT_SOCKET) of text node nid come from a link - a string / font node or
     an effect parameter - and not from the node itself."""
-    return constant_into(graph, nid, socket) is not None or (bool(graph) and (nid, socket) in binds(graph))
+    return bool(graph) and any(l["to"] == nid and l["socket"] == socket for l in flatten(graph)["links"])
 
 
 NUMBER_TEXT_REFS = ("value", "integer", "boolean", "time", "math", "compare", "boolean_math", "clamp", "map_range", "float_curve", "mix",
@@ -814,6 +814,10 @@ def text_of(node, nid, params, t, bound=None, src=None, graph=None, number=None,
     string node's, else the source's) and the font (likewise), the fields from the effect's params (bound: binds(graph), the parameters fed by the
     effect's own). given(socket) -> the words / font linked into the node (None: nothing is), get: see _getter - the evaluator's
     (values.Values), which reads any kind of node."""
+    if given is None and graph is not None:                      # (asked with the graph alone - the editor, a test: the evaluator reads it)
+        from . import values as _values
+        vals = _values.Values(None, {"graph": graph, "params": params, "sources": None}, flatten(graph), t)
+        given, get = (lambda sk: vals.words(nid, sk)), get or vals.getter(nid)
     if given is not None:
         words, font = given(TEXT_SOCKET), given(FONT_SOCKET)
     else:
@@ -1661,95 +1665,26 @@ def socket_param(graph, nid, socket):
 
 
 def connect(graph, src, dst, socket, out=None):
-    """Link node src's picture (or its exposed parameter out) into socket of node dst (replacing what was
-    there); GraphError when it would make a loop, the socket does not exist or the kinds do not fit."""
+    """Link output `out` of node src (a parameter of the effect, when src is a 參數輸入 or the 輸入) into `socket` of node dst,
+    replacing what was there. Nothing is refused for its kind (眾生平等): where the two kinds have a conversion the value is
+    converted (kinds.py), where they have none - or the link closes a loop - the link is stored all the same, validate.problems
+    says why it is wrong, the editor draws it red and the effect is not rendered while it is there.
+    GraphError only for what cannot be stored: a node, a socket or a parameter that is not there."""
     nodes = graph["nodes"]
     if src not in nodes or dst not in nodes or not has_output(nodes[src]):
         raise GraphError(tr("找不到這個節點"))
     socket = canonical(graph, dst, socket)
     if socket not in [s for s, _ in sockets(nodes[dst])]:
         raise GraphError(tr("這個節點沒有這個輸入"))
-    given = next((x for x in exposed(graph) if x["name"] == out), None) if gives_params(nodes[src], out) else None
-    if nodes[dst]["type"] == SOUND_SOURCE or given is not None and given["type"] == "sound":     # (which sound a source hears: a parameter of its own type)
-        if not (nodes[dst]["type"] == SOUND_SOURCE and given is not None and given["type"] == "sound"):
-            raise GraphError(tr("「聲音來源」節點的插槽只能接「聲音來源」種類的效果參數（參數輸入節點）"))
-        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
-        graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
-        return
-    if nodes[dst]["type"] in WORDS:                       # (a string / font node: only an effect parameter of its kind goes in)
-        x = next((x for x in exposed(graph) if x["name"] == out), None) if gives_params(nodes[src], out) else None
-        if x is None or socket != WORD_VALUE or x["type"] != word_param(WORDS[nodes[dst]["type"]]).type:
-            raise GraphError(tr("字串節點只能接字串種類的效果參數，字體節點只能接字體種類的（參數輸入節點）"))
-        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
-        graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
-        return
-    if socket == TEXT_SOCKET and is_text(nodes[dst]) and not gives_params(nodes[src], out) and nodes[src]["type"] not in WORDS \
-            and gives_number(nodes[src], out):                  # (a number: shown as the words)
-        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
-        graph["links"].append({"from": src, "to": dst, "socket": socket, **({"out": out} if out else {})})
-        return
-    if nodes[src]["type"] in WORDS or socket in WORDS.values():     # (words go from a string node or a string parameter to a text node's 文字, a font likewise to its 字體, and nowhere else)
-        if gives_params(nodes[src], out):
-            x = next((x for x in exposed(graph) if x["name"] == out), None)
-            if x is None or socket not in WORDS.values() or not is_text(nodes[dst]) or x["type"] != word_param(socket).type:
-                raise GraphError(tr("字串只能接到文字節點的「文字」，字體只能接到「字體」"))
-            graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
-            graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
-            return
-        if WORDS.get(nodes[src]["type"]) != socket or not is_text(nodes[dst]):
-            raise GraphError(tr("字串和數字只能接到文字節點的「文字」，字體只能接到「字體」"))
-        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
-        graph["links"].append({"from": src, "to": dst, "socket": socket})
-        return
-    p = socket_param(graph, dst, socket)                  # (a parameter socket's, or the field of a number input: 數學's A is "src", its value_a)
-    if nodes[src].get("type") == REROUTE and p is not None and nodes[dst].get("type") != REROUTE:      # (a reroute handing on a parameter: the kind must fit the socket)
-        carried = reroute_param(graph, src)
-        x = next((x for x in exposed(graph) if x["name"] == carried), None) if carried else None
-        if x is not None and (x["type"], x.get("items") or []) != (p.type, list(p.items)) and not (
-                is_path_graph(graph) and x["type"] in ("float", "int") and p.type in ("menu", "bool")):
-            raise GraphError(tr("參數的種類和這個插槽不一樣"))
-    if nodes[dst].get("type") == REROUTE and gives_params(nodes[src], out):     # (a parameter into a reroute: it hands it on)
-        if not any(x["name"] == out for x in exposed(graph)):
-            raise GraphError(tr("參數只能接到節點的參數插槽"))
-        graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
-        graph["links"].append({"from": src, "to": dst, "socket": socket, "out": out})
-        return
     if gives_params(nodes[src], out):
-        x = next((x for x in exposed(graph) if x["name"] == out), None)
-        if x is None or p is None:
-            raise GraphError(tr("參數只能接到節點的參數插槽"))
-        counts = is_path_graph(graph) and x["type"] in ("float", "int") and p.type in ("menu", "bool")      # (a 路徑效果: a number picks the option, as a number node does)
-        if not counts and (x["type"], x.get("items") or []) != (p.type, list(p.items)):
-            raise GraphError(tr("參數的種類和這個插槽不一樣"))
-    else:
-        if out not in [o for o, _ in outputs(nodes[src])]:
-            out = outputs(nodes[src])[0][0]
-        origin = nodes[through_reroutes(graph, src)]
-        if is_vecop(nodes[dst]) and socket in vecop_sockets(nodes[dst]) and (number_output(nodes[src], out) or not (
-                gives_vector(origin) or is_switch(origin) or is_path_graph(graph) and origin["type"] == INPUT)):
-            raise GraphError(tr("矢量節點只能接形狀、文字、圖片、影片、複合片段、軌道或別的矢量節點"))
-        if is_curve_constant(nodes[src]):                 # (a curve goes into a curve socket and nowhere else)
-            if p is None or p.type != "curve":
-                raise GraphError(tr("曲線只能接到曲線的插槽"))
-        elif p is not None and is_drawn(nodes[dst]) and \
-                p.type not in fx.SOURCE_TYPES + CONTROL_TYPES + (VECTOR_TYPES if is_vecop(nodes[dst]) else ()):
-            raise GraphError(tr("這個參數只能接效果自己的參數（參數輸入節點）"))
-        elif p is not None and p.type not in fx.SOURCE_TYPES + CONTROL_TYPES + VECTOR_TYPES:
-            raise GraphError(tr("這個參數只能接效果自己的參數（參數輸入節點）"))
-        if is_menu_constant(nodes[src]) and p is not None and p.type == "menu":     # (its options are the first menu's: another menu with other options is refused)
-            rest = {**graph, "links": [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]}
-            items = menu_items(rest, src)
-            if items and items != list(p.items):
-                raise GraphError(tr("這個選單的選項和它第一個接的選單不一樣"))
-    if src == dst or reaches(graph, dst, src):
-        raise GraphError(tr("節點不能連成迴圈"))
+        if not any(x["name"] == out for x in exposed(graph)):
+            raise GraphError(tr("找不到這個參數"))
+    elif out not in [o for o, _ in outputs(nodes[src])]:
+        out = outputs(nodes[src])[0][0]
     link = {"from": src, "to": dst, "socket": socket}
     if out:
         link["out"] = out
-    links = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)] + [link]
-    if sounds_crossed({**graph, "links": links}):
-        raise GraphError(tr("聲音線只能從「聲音來源」接到分析節點的「聲音」（可以經過繞線點）"))
-    graph["links"] = links
+    graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] in spellings(graph, dst, socket))] + [link]
 
 
 # -- sound links --------------------------------------------------------------------------------------
@@ -1802,6 +1737,24 @@ def sound_choice(graph, sources, params, nid):
     if params is not None and key in params:
         return sound_parts(curves.value(params[key], 0))
     return sound_parts(next((x["default"] for x in exposed(graph) if x["name"] == name), ""))
+
+
+def sound_parameter(graph, nid):
+    """The name of the effect parameter of type "sound" analysis node nid of a flat graph hears straight (a row of a 參數輸入 linked
+    into its 聲音, through 繞線 or not); None when it hears a 聲音來源 node, or nothing."""
+    nodes = graph["nodes"]
+    feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in graph["links"]}
+    at, seen = feed.get((nid, SOUND_SOCKET)), set()
+    while at is not None and at[0] in nodes and at not in seen:
+        seen.add(at)
+        node = nodes[at[0]]
+        if gives_params(node, at[1]):
+            x = next((x for x in exposed(graph) if x["name"] == at[1]), None)
+            return at[1] if x is not None and x.get("type") == "sound" else None
+        if node["type"] != REROUTE:
+            return None
+        at = feed.get((at[0], "src"))
+    return None
 
 
 def sound_source(graph, nid):
@@ -1861,7 +1814,9 @@ def expose(graph, params, src, dst, socket, sources=None):
             return name
         kept = next(l for l in graph["links"] if l["to"] == dst and l["socket"] == socket)          # (the link from the reroute stays)
         name = expose(graph, params, src, dst, socket, sources)
-        graph["links"] = [kept if (l["to"], l["socket"]) == (dst, socket) else l for l in graph["links"]
+        names = spellings(graph, dst, socket)
+        kept = {**kept, "socket": names[0]}
+        graph["links"] = [kept if l["to"] == dst and l["socket"] in names else l for l in graph["links"]
                           if not (l["to"] == reroute and l["socket"] == "src")]
         graph["links"].append({"from": src, "to": reroute, "socket": "src", "out": name})
         return name

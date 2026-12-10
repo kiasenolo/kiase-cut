@@ -338,8 +338,23 @@ def overscan_fraction(graph, setting="auto", params=None):
         except (TypeError, ValueError):
             percent = 0
     bound = binds(graph, params)
-    if any(n["type"] == FILTER and any(p.name == "full" for p in fx.get(n["ref"]).params) and
-           bound_value(params or {}, bound, nid, "full", False) for nid, n in (graph.get("nodes") or {}).items()) and \
+    linked = {l["to"] for l in graph.get("links") or () if l.get("socket") == PARAM + "full"}
+    vals = [None]
+
+    def full(nid):
+        """Whether node nid's 計算全圖 is on: its tick, the effect parameter bound to it, or what a node linked into it says (a tick,
+        a number - a picture is not asked: the margin is needed before anything is drawn)."""
+        if nid in linked:
+            if vals[0] is None:
+                vals[0] = _values.Values(None, {"graph": graph, "params": params or {}}, flatten(graph), 0)
+            try:
+                return bool(curves.value(vals[0].param(nid, "full", False), 0))
+            except Exception:
+                return False
+        return bool(bound_value(params or {}, bound, nid, "full", False))
+
+    if any(n["type"] == FILTER and any(p.name == "full" for p in fx.get(n["ref"]).params) and full(nid)
+           for nid, n in (graph.get("nodes") or {}).items()) and \
             all(overscan_safe(fx.get(n["ref"])) or n["ref"] == GLARE for n in nodes):
         percent = max(percent, 50)       # (a node with 計算全圖 on: what is round the frame counts too - unless a node cannot work with a margin: the picture would be wrong)
     return max(0.0, min(percent, 100.0)) / 100.0
@@ -525,6 +540,17 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
                         _given.setdefault(key, params.get(key, _MISSING))
                     params[key] = copy.deepcopy(params.get(src_key, fx.for_node(nodes[c]).params[0].default))
                 continue
+        if p is not None and p.type in fx.SOURCE_TYPES and to in reach and nodes[to]["type"] == FILTER:
+            d_to = fx.for_node(nodes[to])
+            if d_to.particles and p.name != d_to.sprite:      # (particles are placed by plain numbers, one for all of them: the value linked in, or
+                typed = vals.sockets(to).get(sock)            # what a picture says at its middle - the filter's own pass still reads the picture at every pixel)
+                known = vals.linked(to, typed) if typed is not None else None
+                if known is None and p.type == "color":
+                    c = _centre(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors)
+                    known = [float(c[0]), float(c[1]), float(c[2]), 1.0]
+                elif known is None:
+                    known = _control(eng, graph, f, params, src_tex, alloc, free, t, duration, fps, unit, picture, errors)
+                ctrl[(to, p.name)] = known
         drawn = nodes[to]["type"] == SOURCE and is_drawn(nodes[to])      # (a shape / text node: its fields are read once)
         if p is not None and (p.type in CONTROL_TYPES + VECTOR_TYPES or (drawn and p.type in fx.SOURCE_TYPES)):
             del feed[(to, sock)]                              # (read once, a number: the picture itself is not drawn for it)

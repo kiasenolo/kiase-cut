@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListWidget, QListWidgetI
 
 from .. import wiki, wikidata, wikidemo
 from ..i18n import tr
+from . import branchdrag
 
 STYLE = ("table {border-color: #555555;} th {background-color: #2a2a2a;} code {color: #c8c85a;} a {color: #6a9fd0;} "
          "a.key {color: #e0b860; text-decoration: none;} "               # (a key: the user's own, a link to 設定 ▸ 快速鍵)
@@ -195,8 +196,10 @@ class WikiWindow(QWidget):
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.itemClicked.connect(lambda item, _: self.show_page(item.data(0, Qt.UserRole)))
+        branchdrag.follow(self.tree, lambda item, first: self.show_page(item.data(0, Qt.UserRole), remember=first))    # (dragged down the list: each page passed)
         self.found = QListWidget()
         self.found.itemClicked.connect(lambda item: self.show_page(item.data(Qt.UserRole)))
+        branchdrag.follow(self.found, lambda item, first: self.show_page(item.data(Qt.UserRole), remember=first))
         self.found.hide()
         left = QWidget()
         col = QVBoxLayout(left)

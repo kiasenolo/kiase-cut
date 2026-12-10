@@ -103,6 +103,33 @@ class ValuesTest(unittest.TestCase):
         self.link(pin, m, "param:value_a", f)
         self.assertEqual(self.vals().number(m), 4.5)
 
+    def test_an_old_graph_is_brought_to_the_one_spelling_and_gives_the_same(self):
+        f = self.expose("float", 4.0)
+        pin, bend, m, m2 = self.add(type=ng.PARAMS), self.add(type=ng.REROUTE), self.add("math"), self.add("math")
+        self.link(pin, m, "param:value_a", f)                          # (as an older KiaseCut stored a parameter into 數學's A)
+        self.link(pin, bend, "src", f), self.link(bend, m2, "param:value")
+        before = (self.vals().number(m), self.vals().number(m2))
+        ng.migrate(self.g)
+        self.assertIn({"from": pin, "to": m, "socket": "src", "out": f}, self.g["links"])
+        self.assertIn({"from": bend, "to": m2, "socket": "b"}, self.g["links"])
+        self.assertEqual((self.vals().number(m), self.vals().number(m2)), before)
+        self.assertEqual(before, (4.5, 4.5))
+        again = [dict(l) for l in self.g["links"]]
+        ng.migrate(self.g)                                              # (and once more changes nothing)
+        self.assertEqual(self.g["links"], again)
+        self.assertEqual(ng.binds(self.g), {(m, "param:value_a"): f, (m2, "param:value"): f, (bend, "src"): f})     # (the view of it keeps the parameters' names)
+
+    def test_connect_stores_one_spelling_and_disconnect_frees_either(self):
+        f = self.expose("float", 4.0)
+        pin, v, m = self.add(type=ng.PARAMS), self.add("value"), self.add("math")
+        ng.connect(self.g, pin, m, "param:value_a", f)
+        self.assertIn({"from": pin, "to": m, "socket": "src", "out": f}, self.g["links"])
+        ng.connect(self.g, v, m, "src")                                 # (the same socket: the link is replaced)
+        self.assertEqual([l for l in self.g["links"] if l["to"] == m], [{"from": v, "to": m, "socket": "src"}])
+        self.g["links"].append({"from": pin, "to": m, "socket": "param:value", "out": f})     # (an old link, by the parameter's name)
+        ng.disconnect(self.g, m, "b")
+        self.assertEqual([l["socket"] for l in self.g["links"] if l["to"] == m], ["src"])
+
     # -- the table at a socket of another kind --------------------------------------------------------------------------------
     def test_a_number_fills_a_vector_and_a_vector_is_its_length(self):
         v, vec, move = self.add("value"), self.add("vector"), self.add(type=ng.SOURCE, kind="vector", op="move")

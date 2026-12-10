@@ -212,7 +212,7 @@ class PathEffectTests(unittest.TestCase):
         g["exposed"] = [{"name": "k", "label": "k", "type": "float", "default": 1.0, "lo": 0, "hi": 9, "items": []}]
         g["links"] += [{"from": "input", "to": "r", "socket": "src", "out": "k"}, {"from": "r", "to": "m", "socket": "src"}]
         ng.dissolve(g, "r")
-        self.assertIn({"from": "input", "to": "m", "socket": "param:value_a", "out": "k"}, g["links"])
+        self.assertIn({"from": "input", "to": "m", "socket": "src", "out": "k"}, g["links"])    # (數學's A: stored by the input's name)
         self.assertNotIn("r", g["nodes"])
 
     def test_a_linked_parameter_can_change_its_kind(self):
@@ -225,7 +225,7 @@ class PathEffectTests(unittest.TestCase):
         g["links"].append({"from": "p", "to": "m", "socket": "param:value_a", "out": "v"})
         ng.edit_exposed(g, eff["params"], "v", {"type": "float"})                    # (no longer refused: the link does not fit a float? it does)
         self.assertEqual(g["exposed"][0]["type"], "float")
-        self.assertIn({"from": "p", "to": "m", "socket": "param:value_a", "out": "v"}, g["links"])
+        self.assertIn({"from": "p", "to": "m", "socket": "src", "out": "v"}, g["links"])        # (數學's A: stored by the input's name)
 
     def test_a_parameter_on_a_reroute_that_feeds_nothing_yet(self):
         view, eff = build(self.scene)

@@ -446,7 +446,9 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
                           binds={k: v for k, v in bound.items() if v.startswith("@")})
     feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in links if l["from"] in nodes and l["to"] in nodes
             and not gives_params(nodes[l["from"]], l.get("out")) and nodes[l["from"]]["type"] not in WORDS
-            and nodes[l["from"]]["type"] != SOUND_SOURCE}        # (the node and the output it gives; words and sounds are no picture)
+            and nodes[l["from"]]["type"] != SOUND_SOURCE         # (the node and the output it gives; words and sounds are no picture,
+            and not (nodes[l["from"]]["type"] == REROUTE and nodes[l["to"]]["type"] != REROUTE     # nor is an effect parameter a 繞線 hands on)
+                     and vals.from_parameter((l["from"], "")))}
     view = viewed(graph) if viewer else None
     if view and (view[0] not in nodes or nodes[view[0]]["type"] in (PARAMS, FRAME, OUTPUT, VIEWER)):
         view = None

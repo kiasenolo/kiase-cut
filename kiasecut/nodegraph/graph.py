@@ -1001,6 +1001,13 @@ def binds(graph, params=None):
             name = reroute_param(flat, l["from"])
             if name is not None:
                 out[(l["to"], l["socket"])] = name
+    for (nid, sock), name in list(out.items()):               # (a number input: named here by the parameter it stands for, as its
+        node = flat["nodes"].get(nid)                        # field is - 數學's A is stored at "src", bound as "param:value_a")
+        if node is not None and node.get("type") == FILTER and not sock.startswith(PARAM):
+            pair = fx.for_node(node).input_param.get(sock)
+            if pair:
+                del out[(nid, sock)]
+                out[(nid, PARAM + pair)] = name
     if params:
         for key, name in group_binds(graph, params).items():
             out.setdefault(key, name)
@@ -1624,12 +1631,42 @@ def constant_params(ref, value):
     return {}
 
 
+def canonical(graph, nid, socket):
+    """The name socket `socket` of node nid is stored by. A number input that stands for a parameter (數學's A: the input "src", the
+    field value_a) is one socket, named by the input; "param:value_a" is its older spelling."""
+    node = graph["nodes"].get(nid)
+    if node is not None and node.get("type") == FILTER and socket.startswith(PARAM):
+        name = socket[len(PARAM):]
+        for alias, pn in fx.for_node(node).input_param.items():
+            if pn == name:
+                return alias
+    return socket
+
+
+def spellings(graph, nid, socket):
+    """Every name a link into `socket` of node nid may be stored by (canonical: the new one; an older graph's: the parameter's)."""
+    socket = canonical(graph, nid, socket)
+    node = graph["nodes"].get(nid)
+    if node is not None and node.get("type") == FILTER and not socket.startswith(PARAM):
+        pair = fx.for_node(node).input_param.get(socket)
+        if pair:
+            return socket, PARAM + pair
+    return (socket,)
+
+
+def socket_param(graph, nid, socket):
+    """The Param socket `socket` of node nid stands for: a "param:<name>" socket's, or the field of a number input (None: none)."""
+    k = _nt.input_socket(graph, nid, socket)
+    return k.param if k is not None else None
+
+
 def connect(graph, src, dst, socket, out=None):
     """Link node src's picture (or its exposed parameter out) into socket of node dst (replacing what was
     there); GraphError when it would make a loop, the socket does not exist or the kinds do not fit."""
     nodes = graph["nodes"]
     if src not in nodes or dst not in nodes or not has_output(nodes[src]):
         raise GraphError(tr("找不到這個節點"))
+    socket = canonical(graph, dst, socket)
     if socket not in [s for s, _ in sockets(nodes[dst])]:
         raise GraphError(tr("這個節點沒有這個輸入"))
     given = next((x for x in exposed(graph) if x["name"] == out), None) if gives_params(nodes[src], out) else None
@@ -1664,11 +1701,7 @@ def connect(graph, src, dst, socket, out=None):
         graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
         graph["links"].append({"from": src, "to": dst, "socket": socket})
         return
-    if gives_params(nodes[src], out) and nodes[dst].get("type") == FILTER and not socket.startswith(PARAM):
-        pair = fx.for_node(nodes[dst]).input_param.get(socket)             # (a number input's own parameter: 數學's A is "src", its value_a)
-        if pair:
-            socket = PARAM + pair
-    p = param_of(graph, dst, socket)
+    p = socket_param(graph, dst, socket)                  # (a parameter socket's, or the field of a number input: 數學's A is "src", its value_a)
     if nodes[src].get("type") == REROUTE and p is not None and nodes[dst].get("type") != REROUTE:      # (a reroute handing on a parameter: the kind must fit the socket)
         carried = reroute_param(graph, src)
         x = next((x for x in exposed(graph) if x["name"] == carried), None) if carried else None
@@ -2082,7 +2115,8 @@ def depths(graph):
 
 
 def disconnect(graph, dst, socket):
-    graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] == socket)]
+    names = spellings(graph, dst, socket)
+    graph["links"] = [l for l in graph["links"] if not (l["to"] == dst and l["socket"] in names)]
 
 
 def migrate(graph):
@@ -2097,7 +2131,11 @@ def migrate(graph):
                 n["pair"], nodes[start]["pair"] = start, nid
     for l in graph.get("links") or []:
         src = nodes.get(l["from"])
-        if src is None or src["type"] != FILTER:
+        if src is None:
+            continue
+        if l["socket"].startswith(PARAM) and l["to"] in nodes and (gives_params(src, l.get("out") or "") or reroute_param(graph, l["from"]) is not None):
+            l["socket"] = canonical(graph, l["to"], l["socket"])      # (an effect parameter into a number input: stored by the input's name now)
+        if src["type"] != FILTER:
             continue
         names = [o for o, _ in outputs(src)]
         if names and (l.get("out") or "") not in names:

@@ -200,10 +200,10 @@ class Renderer:
         """(picture, the source to place it by) of a node effect's text node: the words drawn as a text clip's are, at
         `unit` render px per canvas px, as big as they come out (the source's w / h are what they take up)."""
         node = e["graph"]["nodes"][nid]
-        bound = nodegraph.binds(e["graph"], e["params"])
-        spec = textvars.spec_at(nodegraph.text_of(node, nid, e["params"], t, bound, src, e["graph"],
-                                                   lambda n, o: self.number_of(e, e["graph"], n, t, disp, fps, o)), t, TEXT_FIELDS, fps)
-        src = nodegraph.placed_by(src, e["params"], bound, nid, t)
+        vals = self.values(e, nodegraph.flatten(e["graph"]), t, disp, fps)
+        spec = textvars.spec_at(nodegraph.text_of(node, nid, e["params"], t, src=src, get=vals.getter(nid), given=lambda sk: vals.words(nid, sk)),
+                                t, TEXT_FIELDS, fps)
+        src = vals.placed(src, nid)
         H = self.canvas_h
         em_unit = (spec.get("size") or 1.0) * textlayout.PX_PER_FONT_UNIT * H / 1080
         rs = quantize(max(unit, 1.0 / max(em_unit, 1e-6)))
@@ -217,9 +217,9 @@ class Renderer:
         """(picture, the source to place it by) of a node effect's 波形 / 頻譜 / 頻譜資料 node: its sound round time level_us of the
         clip's level, drawn at `unit` render px per canvas px in its frame."""
         node = e["graph"]["nodes"][nid]
-        bound = nodegraph.binds(e["graph"], e["params"])
-        values = nodegraph.soundpic_of(node, nid, e["params"], t, bound)
-        src = nodegraph.placed_by(src, e["params"], bound, nid, t)
+        vals = self.values(e, nodegraph.flatten(e["graph"]), t, disp, 30.0)
+        values = nodegraph.soundpic_of(node, nid, e["params"], t, get=vals.getter(nid))
+        src = vals.placed(src, nid)
         fw, fh = (max(abs(curves.value(src.get(k, 1.0), t)) * disp[i], 1.0) for i, k in enumerate(("w", "h")))
         k = min(max(unit, 1e-3), MAX_VECTOR_PX / max(fw, fh))
         spec = soundmeter.picture_spec(e["graph"], e.get("sources"), nid, e["params"])
@@ -243,9 +243,9 @@ class Renderer:
             return None if paint else self.text_source(e, nid, src, t, disp, unit, fps)
         if node is None or not nodegraph.is_asset(node):
             return None
-        bound = nodegraph.binds(e["graph"], e["params"])
-        q = nodegraph.asset_of(node, nid, e["params"], t, bound)
-        src = nodegraph.placed_by(src, e["params"], bound, nid, t)         # (a position / size / turn fed by an effect parameter)
+        vals = self.values(e, nodegraph.flatten(e["graph"]), t, disp, fps)
+        q = nodegraph.asset_of(node, nid, e["params"], t, get=vals.getter(nid))
+        src = vals.placed(src, nid)                                        # (a position / size / turn something is linked into)
         v = lambda k: curves.value(src.get(k, 1.0), t)
         sw, sh = max(round(v("w") * disp[0], 2), 1), max(round(v("h") * disp[1], 2), 1)
         ratio = v("fit") if "fit" in src else 0.0
@@ -282,9 +282,9 @@ class Renderer:
         return nodegraph.centred(src, v("w") * disp[0], v("h") * disp[1], disp, t)
 
     @staticmethod
-    def path_effect(op, bound_value, e, bound, nid, t, layers):
-        """What path node `op` (nodegraph.MORE_OPS) makes of layers."""
-        val = lambda name, d: curves.value(bound_value(e["params"], bound, nid, name, d), t)
+    def path_effect(op, get, t, layers):
+        """What path node `op` (nodegraph.MORE_OPS) makes of layers. get(name, default): what its parameter holds."""
+        val = lambda name, d: curves.value(get(name, d), t)
         num = lambda name, d: float(val(name, d))
         about = pivot_choice
         join = lambda: dict(zip(nodegraph.JOINS, ("miter", "round", "bevel"))).get(val("join", nodegraph.JOINS[1]), "round")
@@ -333,7 +333,7 @@ class Renderer:
         if op == "simplify":
             return vector.simplified(layers, num("tolerance", 2.0))
         if op == "taper":
-            prof = bound_value(e["params"], bound, nid, "profile", [0.33, 0.33, 0.67, 0.67])
+            prof = get("profile", [0.33, 0.33, 0.67, 0.67])
             return vector.tapered(layers, num("start", 20.0), num("end", 0.0), fx.curve_samples(prof))
         if op == "gradline":
             c = lambda name, d: tuple(float(x) for x in val(name, d))
@@ -359,370 +359,32 @@ class Renderer:
                                        sel(False)[:2], val("edits", []))
         return layers
 
+    # -- values (nodegraph/values.py: the one evaluator of what a node gives on the CPU) ------------------------------------------
+    def values(self, e, graph, t, disp, fps):
+        return nodegraph.values.Values(self, e, graph, t, disp, fps)
+
     def number_of(self, e, graph, nid, t, disp, fps, out=""):
-        """The number node nid of graph gives at clip time t, worked out here (a vector node cannot wait for the picture graph): a 路徑量測,
-        a 數值 constant, or a 數學 node of those. None for any other node."""
-        from . import soundnumbers
-        node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid)
-        if node is None:
-            return None
-        bound = self.binds_of(e)
-        if node.get("type") == nodegraph.LFO:
-            return lfo.safe(node.get("lfo") or lfo.make(), self.lfo_seconds(e, graph, nid, t, disp, fps))
-        if node.get("op") == "iteration" and nodegraph.is_vecop(node):
-            return float(self.loop_index)
-        if node.get("op") == "point_count" and nodegraph.is_vecop(node):                    # (取點數量: how many points come in)
-            link = self.vector_links(graph, nid).get("v1")
-            return float(sum(len(l.points or []) for l in self.vector_layers(e, graph, link, t, disp, fps))) if link else 0.0
-        zoned = {**nodegraph.zones.active_rounds(), **self.loop_at}   # (the picture zones the copy being drawn is in, then the path zones)
-        if out in ("index", "total") and (node.get("op") in ("loop_in", "for_in") and nodegraph.is_vecop(node)
-                                          or node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.zones.LOOP_IN):
-            at = zoned.get(nid)                                                              # (a zone's 第幾次 / 總數)
-            return float(at[0 if out == "index" else 1]) if at else 0.0
-        if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.INDEX:       # (索引: the innermost zone's, 0 outside one)
-            at = list(zoned.values())[-1] if zoned else (0, 0)
-            return float(at[1] if out == "total" else at[0])
-        if node.get("type") == nodegraph.FILTER and node.get("ref") == nodegraph.RANDOM:      # (隨機值: in a zone, its ID is the index)
-            d = fx.for_node(node)
-            vals = {q.name: curves.value(nodegraph.bound_value(e["params"], bound, nid, q.name, q.default), t) for q in d.params}
-            links = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
-            for name in ("id", "seed", "min_f", "max_f", "min_i", "max_i", "probability"):
-                if nodegraph.PARAM + name in links:
-                    v = self.number_of(e, graph, links[nodegraph.PARAM + name]["from"], t, disp, fps, links[nodegraph.PARAM + name].get("out") or "")
-                    if v is not None:
-                        vals[name] = v
-            salt = 0
-            if nodegraph.PARAM + "id" not in links and (nid, nodegraph.PARAM + "id") not in bound and zoned:
-                *outer, inner = list(zoned.values())                     # (the innermost zone's index; the outer ones' mixed in)
-                vals["id"] = inner[0]
-                for i, _n in outer:
-                    salt = (salt * 31 + i + 1) % 2147483647
-            return float(nodegraph.random_value(vals, salt))
-        if nodegraph.is_measure(node):
-            val = lambda name, d: curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t)
-            return vector.measure(self.vector_layers(e, graph, nid, t, disp, fps), val("what", nodegraph.MEASURE_WHATS[0]),
-                                  val("split", nodegraph.SPLITS[0]), int(float(val("index", 0))))
-        if node.get("type") == nodegraph.REROUTE:                                          # (a bend in a link)
-            back = next((l for l in graph["links"] if l["to"] == nid), None)
-            return self.number_of(e, graph, back["from"], t, disp, fps, back.get("out") or "") if back else None
-        if node.get("type") == nodegraph.PARAMS:                                           # (參數輸入: the effect's own number / switch / choice)
-            x = next((x for x in nodegraph.exposed(e["graph"]) if x["name"] == out), None)
-            if x is None or x.get("type") not in ("float", "int", "bool", "menu"):
-                return None
-            v = curves.value(e["params"].get(nodegraph.expose_key(out), x.get("default")), t)
-            if x["type"] == "menu":
-                items = list(x.get("items") or [])
-                return float(items.index(v)) if v in items else float(v) if isinstance(v, (int, float)) else 0.0
-            return float(v) if isinstance(v, (int, float)) else None
-        ref = node.get("ref", "") if node.get("type") == nodegraph.FILTER else ""
-        if ref in self.NUMBER_FILTERS and not node.get("mute"):
-            try:
-                r = self.filter_number(e, graph, nid, node, ref.rpartition("/")[2], t, disp, fps, out)
-            except self._NotHere:
-                return None
-            if r is None:
-                return None
-            r = float(r)
-            return r if math.isfinite(r) else 0.0
-        if ref not in ("builtin:nodes/value", "builtin:nodes/math"):
-            return None
-        d = fx.for_node(node)
-        own = lambda name: float(curves.value(nodegraph.bound_value(e["params"], bound, nid, name, next(q.default for q in d.params if q.name == name)), t))
-        if ref.endswith("value"):
-            return own("value")
-        links = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
-        def arg(sock, name):
-            v = self.number_of(e, graph, links[sock]["from"], t, disp, fps, links[sock].get("out") or "") if sock in links else None
-            return own(name) if v is None else v
-        a, b, c = arg("src", "value_a"), arg("b", "value"), arg("c", "value3")
-        try:
-            r = float(soundnumbers._MATH[curves.value(self.pvalue(e, graph, nid, t, disp, fps, "op", "相加"), t)](a, b, c))
-        except (KeyError, ValueError, OverflowError, ZeroDivisionError, TypeError):
-            return 0.0
-        if curves.value(self.pvalue(e, graph, nid, t, disp, fps, "clamp_on", False), t):
-            r = min(max(r, 0.0), 1.0)
-        return r if r == r and abs(r) != float("inf") else 0.0
-
-    # -- the 工具 nodes on the vector side (a 路徑效果, or numbers into a VFX graph's path nodes): worked out here as their shaders do -------
-    NUMBER_FILTERS = tuple("builtin:nodes/" + n for n in ("integer", "boolean", "menu", "time", "clamp", "map_range", "float_curve", "mix",
-                                                         "switch", "index_switch", "menu_switch", "separate_xyz", "vector_math", "compare", "boolean_math"))
-
-    class _NotHere(Exception):
-        """A number linked into a node cannot be worked out on the CPU (a picture's brightness, a 電平…): neither can the node's."""
-
-    def filter_values(self, e, graph, nid, d, t, disp, fps):
-        """{parameter: value} filter node nid (filter d) has at clip time t on the vector side: a number linked into a parameter (or into
-        the input that stands for one) worked out here (number_of / vector_of), else what it is set to or bound to; a menu's value is
-        the name of its choice (as fx.named gives it)."""
-        bound = self.binds_of(e)
-        links = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
-        sock_of = {name: sock for sock, name in d.input_param.items()}
-        out = {}
-        for q in d.params:
-            q = nodegraph.menu_constant_param(graph, nid, q)
-            l = links.get(nodegraph.PARAM + q.name) or links.get(sock_of.get(q.name, "\0"))
-            v = None
-            if l is not None and q.type in ("vec2", "vec3"):
-                v = self.vector_of(e, graph, l["from"], t, disp, fps, l.get("out") or "")
-                v = list(v[:3 if q.type == "vec3" else 2]) if v is not None else None
-            elif l is not None and q.type in ("float", "int", "bool", "menu"):
-                n = self.number_of(e, graph, l["from"], t, disp, fps, l.get("out") or "")
-                if n is not None:
-                    v = (n > 0.5 if q.type == "bool" else int(round(n)) if q.type == "int" else
-                         q.items[min(max(int(round(n)), 0), len(q.items) - 1)] if q.type == "menu" and q.items else float(n))
-            if v is None:
-                v = curves.value(nodegraph.bound_value(e["params"], bound, nid, q.name, q.default), t)
-            out[q.name] = v
-        return fx.named(d, out)
-
-    def switch_pick(self, e, graph, nid, node, t, disp, fps):
-        """The input a 切換 / 索引切換 / 選單切換 node nid passes on at clip time t (its @use that holds), None for none (an index past
-        its inputs); a muted one passes on its first."""
-        if node.get("mute"):
-            return "src"
-        d = fx.for_node(node)
-        vals = self.filter_values(e, graph, nid, d, t, disp, fps)
-        return next((sock for sock, conds in d.input_use.items() if fx._holds(conds, vals)), None)
-
-    def filter_number(self, e, graph, nid, node, name, t, disp, fps, out):
-        """The number builtin:nodes/<name> node nid gives (NUMBER_FILTERS; out: which output); _NotHere when something linked into it
-        cannot be worked out here."""
-        d = fx.for_node(node)
-        links = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
-
-        def given(sock, default=0.0):                    # (a number linked into input sock; an unlinked one is black: 0)
-            l = links.get(sock)
-            if l is None:
-                return default
-            v = self.number_of(e, graph, l["from"], t, disp, fps, l.get("out") or "")
-            if v is None:
-                raise self._NotHere
-            return v
-        if name == "time":
-            if out in ("", "frame"):
-                return t / nodegraph.US * fps
-            return t / nodegraph.US if out == "seconds" else None        # (片段進度: the clip's length is not known here)
-        if name in ("switch", "index_switch", "menu_switch"):
-            if out.startswith("sel_"):                                     # (選單切換's "is this option the chosen one")
-                return 1.0 if self.switch_pick(e, graph, nid, node, t, disp, fps) == out[4:] else 0.0
-            sock = self.switch_pick(e, graph, nid, node, t, disp, fps)
-            return given(sock) if sock else 0.0
-        if name in ("separate_xyz", "vector_math"):
-            if name == "vector_math" and out != "value":
-                return None
-            if name == "vector_math":
-                return self.vector_math(e, graph, nid, d, links, t, disp, fps)[1]
-            v = self.vector_of(e, graph, links["src"]["from"], t, disp, fps, links["src"].get("out") or "") if "src" in links \
-                else self.filter_values(e, graph, nid, d, t, disp, fps)["vec_in"]
-            if v is None:
-                raise self._NotHere
-            return float(v["xyz".index(out) if out in ("x", "y", "z") else 0])
-        v = self.filter_values(e, graph, nid, d, t, disp, fps)
-        if name in ("integer", "boolean"):
-            return float(v["value"])
-        if name == "menu":
-            q = nodegraph.menu_constant_param(graph, nid, d.params[0])
-            return float(q.items.index(v["choice"])) if v["choice"] in q.items else 0.0
-        if name == "compare":
-            a, b, eps = given("src", float(v["value_a"])), given("b", float(v["value"])), float(v["epsilon"])
-            r = {"等於": abs(a - b) <= eps, "不等於": abs(a - b) > eps, "小於": a < b, "小於等於": a <= b, "大於": a > b}.get(v["op"], a >= b)
-            return 1.0 if r else 0.0
-        if name == "boolean_math":
-            a, b = bool(v["a"]), bool(v["b"])
-            r = {"且": a and b, "或": a or b, "非": not a, "不且": not (a and b), "不或": not (a or b), "互斥或": a != b, "互斥不或": a == b,
-                 "蘊含": (not a) or b}.get(v["op"], a and not b)
-            return 1.0 if r else 0.0
-        if name == "clamp":
-            a, lo, hi = given("src"), float(v["lo"]), float(v["hi"])
-            return min(max(a, lo), hi) if v["mode"] == "最小最大" else min(max(a, min(lo, hi)), max(lo, hi))
-        if name == "map_range":
-            if v["data_type"] != "浮點":
-                return None
-            return self.remap(given("src"), v["from_min"], v["from_max"], v["to_min"], v["to_max"], v["steps"], v["mode"], v["clamp_on"])
-        if name == "float_curve":
-            from . import soundnumbers
-            x = float(v["value"])
-            return x + (soundnumbers._through_curve(v["curve"], x) - x) * float(v["fac"])
-        if name == "mix":
-            if v["data_type"] != "浮點":
-                return None
-            f = min(max(float(v["fac"]), 0.0), 1.0) if v["clamp_fac"] else float(v["fac"])
-            a, b = given("src"), given("b")
-            return a + (b - a) * f
-        return None
-
-    @staticmethod
-    def remap(x, from_min, from_max, to_min, to_max, steps, mode, clamp_on):
-        """filters/nodes/map_range.glsl's remap()."""
-        span = from_max - from_min
-        k = (x - from_min) / span if span else 0.0
-        if clamp_on:
-            k = min(max(k, 0.0), 1.0)
-        if mode == "階梯":
-            k = math.floor(k * (steps + 1.0)) / max(steps, 1e-6)
-        elif mode in ("平滑", "更平滑"):
-            k = min(max(k, 0.0), 1.0)
-            k = k * k * (3.0 - 2.0 * k) if mode == "平滑" else k * k * k * (k * (k * 6.0 - 15.0) + 10.0)
-        r = to_min + k * (to_max - to_min)
-        return min(max(r, min(to_min, to_max)), max(to_min, to_max)) if clamp_on else r
+        """The number node nid of graph gives at clip time t (a vector node cannot wait for the picture graph); None when it cannot be
+        worked out here (a picture's brightness…)."""
+        return self.values(e, graph, t, disp, fps).number(nid, out)
 
     def vector_of(self, e, graph, nid, t, disp, fps, out=""):
-        """The vector [x, y, z] node nid gives at clip time t, worked out here: a 向量 / 整數向量 constant, 合併 XYZ, 向量數學, a 映射範圍 or
-        混合 of vectors, a switch of them, or any number of number_of (the same on all three). None when it cannot be."""
-        node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid)
-        if node is None:
-            return None
-        if node.get("type") == nodegraph.REROUTE:
-            back = next((l for l in graph["links"] if l["to"] == nid), None)
-            return self.vector_of(e, graph, back["from"], t, disp, fps, back.get("out") or "") if back else None
-        ref = node.get("ref", "") if node.get("type") == nodegraph.FILTER and not node.get("mute") else ""
-        name = ref.rpartition("/")[2] if ref.startswith("builtin:nodes/") else ""
-        if name in ("vector", "integer_vector", "combine_xyz", "vector_math", "map_range", "mix", "switch", "index_switch", "menu_switch") \
-                and not out.startswith("sel_") and not (name == "vector_math" and out == "value"):
-            d = fx.for_node(node)
-            links = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
+        """The vector [x, y, z] node nid gives at clip time t (a number: the same on all three). None when it cannot be."""
+        return self.values(e, graph, t, disp, fps).vector(nid, out)
 
-            def vin(sock, default):
-                l = links.get(sock)
-                if l is None:
-                    return list(default)
-                got = self.vector_of(e, graph, l["from"], t, disp, fps, l.get("out") or "")
-                if got is None:
-                    raise self._NotHere
-                return got
-            try:
-                if name in ("switch", "index_switch", "menu_switch"):
-                    sock = self.switch_pick(e, graph, nid, node, t, disp, fps)
-                    return vin(sock, (0.0, 0.0, 0.0)) if sock else [0.0, 0.0, 0.0]
-                if name == "vector_math":
-                    return self.vector_math(e, graph, nid, d, links, t, disp, fps)[0]
-                v = self.filter_values(e, graph, nid, d, t, disp, fps)
-                if name == "vector":
-                    return [float(x) for x in v["vector"]][:3]
-                if name in ("integer_vector", "combine_xyz"):
-                    return [float(v["x"]), float(v["y"]), float(v["z"])]
-                if name == "map_range" and v["data_type"] == "向量":
-                    a = vin("src", (0.0, 0.0, 0.0))
-                    return [self.remap(a[i], v["from_min_v"][i], v["from_max_v"][i], v["to_min_v"][i], v["to_max_v"][i], v["steps_v"][i],
-                                       v["mode"], v["clamp_on"]) for i in range(3)]
-                if name == "mix" and v["data_type"] == "向量":
-                    a, b = vin("src", (0.0, 0.0, 0.0)), vin("b", (0.0, 0.0, 0.0))
-                    k = [float(v["fac"])] * 3
-                    if v["factor_mode"] == "非統一":
-                        k = vin("facv", (0.5, 0.5, 0.5))
-                    if v["clamp_fac"]:
-                        k = [min(max(x, 0.0), 1.0) for x in k]
-                    return [a[i] + (b[i] - a[i]) * k[i] for i in range(3)]
-            except self._NotHere:
-                return None
-        n = self.number_of(e, graph, nid, t, disp, fps, out)
-        return None if n is None else [float(n)] * 3
+    def filter_values(self, e, graph, nid, d, t, disp, fps):
+        return self.values(e, graph, t, disp, fps).filter_values(nid, d)
 
-    def vector_math(self, e, graph, nid, d, links, t, disp, fps):
-        """(vector, number) a 向量數學 node gives: filters/nodes/vector_math.glsl's calc(). _NotHere when an input cannot be worked out."""
-        v = self.filter_values(e, graph, nid, d, t, disp, fps)
-
-        def vin(sock, default):
-            l = links.get(sock)
-            if l is None:
-                return [float(x) for x in default]
-            got = self.vector_of(e, graph, l["from"], t, disp, fps, l.get("out") or "")
-            if got is None:
-                raise self._NotHere
-            return got
-        a, b, c = vin("src", (0.0, 0.0, 0.0)), vin("b", v["vector_b"]), vin("c", v["vector_c"])
-        s = float(v["vec_scale"])
-        each = lambda f, *vs: [f(*xs) for xs in zip(*vs)]
-        dot = lambda p, q: sum(x * y for x, y in zip(p, q))
-        length = lambda p: math.sqrt(dot(p, p))
-        norm = lambda p: [x / length(p) for x in p] if length(p) > 0 else [0.0, 0.0, 0.0]
-        sign = lambda x: (x > 0) - (x < 0)
-        div = lambda x, y: x / y if y else 0.0
-        mod = lambda x, y: x - y * math.trunc(x / y) if y else 0.0
-
-        def vpow(x, y):
-            try:
-                r = x ** y if x >= 0 else (abs(x) ** y * (1 if y % 2 == 0 else -1) if y == math.floor(y) else -(abs(x) ** y))
-            except (OverflowError, ZeroDivisionError):
-                return 0.0
-            return float(r) if math.isfinite(r) else 0.0
-
-        def wrap(x, hi, lo):
-            span = hi - lo
-            return x - span * math.floor((x - lo) / span) if span else lo
-
-        def refract(i, n, eta):
-            k = 1.0 - eta * eta * (1.0 - dot(n, i) ** 2)
-            return [0.0, 0.0, 0.0] if k < 0 else [eta * x - (eta * dot(n, i) + math.sqrt(k)) * y for x, y in zip(i, n)]
-        op = v["op"]
-        ops = {"相加": lambda: each(lambda x, y: x + y, a, b), "相減": lambda: each(lambda x, y: x - y, a, b),
-               "相乘": lambda: each(lambda x, y: x * y, a, b), "相除": lambda: each(div, a, b),
-               "乘加": lambda: each(lambda x, y, z: x * y + z, a, b, c),
-               "外積": lambda: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-               "投影": lambda: [dot(a, b) / dot(b, b) * x for x in b] if dot(b, b) > 0 else [0.0, 0.0, 0.0],
-               "反射": lambda: (lambda n: [x - 2.0 * dot(n, a) * y for x, y in zip(a, n)])(norm(b)),
-               "折射": lambda: refract(a, norm(b), s),
-               "朝向": lambda: a if dot(c, b) < 0 else [-x for x in a],
-               "縮放": lambda: [x * s for x in a], "正規化": lambda: norm(a), "絕對值": lambda: [abs(x) for x in a],
-               "次方": lambda: each(vpow, a, b), "正負號": lambda: [float(sign(x)) for x in a],
-               "最小": lambda: each(min, a, b), "最大": lambda: each(max, a, b),
-               "四捨五入": lambda: [float(math.floor(x + 0.5)) for x in a], "向下取整": lambda: [float(math.floor(x)) for x in a],
-               "向上取整": lambda: [float(math.ceil(x)) for x in a], "小數部分": lambda: [x - math.floor(x) for x in a],
-               "取餘": lambda: each(mod, a, b), "迴繞": lambda: each(wrap, a, b, c),
-               "對齊": lambda: each(lambda x, y: math.floor(x / y) * y if y else 0.0, a, b),
-               "正弦": lambda: [math.sin(x) for x in a], "餘弦": lambda: [math.cos(x) for x in a], "正切": lambda: [math.tan(x) for x in a]}
-        nums = {"點積": lambda: dot(a, b), "距離": lambda: length([x - y for x, y in zip(a, b)]), "長度": lambda: length(a)}
-        try:
-            if op in nums:
-                return [0.0, 0.0, 0.0], float(nums[op]())
-            r = [float(x) for x in ops.get(op, ops["相加"])()]
-        except (ValueError, OverflowError, ZeroDivisionError):
-            return [0.0, 0.0, 0.0], 0.0
-        return [x if math.isfinite(x) else 0.0 for x in r], 0.0
-
-    def lfo_seconds(self, e, graph, nid, t, disp, fps):
-        """The seconds LFO node nid reads its wave at: what is linked into its 時間 (a 場景時間 node's 影格 or 秒, a 數值 or 數學 node),
-        else the clip's own time."""
-        link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.LFO_TIME), None)
-        if link is not None:
-            src = graph["nodes"].get(link["from"]) or e["graph"]["nodes"].get(link["from"]) or {}
-            if src.get("ref") == "builtin:nodes/time":
-                out = link.get("out") or "frame"
-                return t / nodegraph.US * (fps if out == "frame" else 1.0) if out in ("frame", "seconds") else t / nodegraph.US
-            v = self.number_of(e, graph, link["from"], t, disp, fps)
-            if v is not None:
-                return float(v)
-        return t / nodegraph.US
+    def switch_pick(self, e, graph, nid, node, t, disp, fps):
+        """The input a 切換 / 索引切換 / 選單切換 node nid passes on at clip time t, None for none; a muted one passes on its first."""
+        return self.values(e, graph, t, disp, fps).switch_pick(nid, node)
 
     def pvalue(self, e, graph, nid, t, disp, fps, name, default):
-        """Parameter `name` of vector node nid: the number linked into its socket (a 路徑量測, 數值 or 數學 node), else what
-        nodegraph.bound_value says (the effect parameter it is bound to, or its own)."""
-        vec = isinstance(default, (list, tuple)) and 1 < len(default) <= 4 and all(isinstance(x, (int, float)) for x in default)
-        if vec:                                          # (a vector linked into a vector socket (縮放, 移動…): its x, y…; a number goes to every component)
-            link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
-            v = self.vector_of(e, graph, link["from"], t, disp, fps, link.get("out") or "") if link else None
-            if v is not None:
-                return [float(x) for x in (list(v) + [0.0] * len(default))[:len(default)]]
-        if isinstance(default, (int, float)):
-            link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
-            v = self.number_of(e, graph, link["from"], t, disp, fps, link.get("out") or "") if link else None
-            if v is not None:                          # (kept inside the parameter's own range: a 面積 into 陣列's 份數 asks for millions)
-                node = graph["nodes"].get(nid) or {}
-                q = next((q for q in nodegraph.vecop_def(node).params if q.name == name), None) if nodegraph.is_vecop(node) else None
-                if isinstance(default, bool):
-                    return v > 0.5                       # (a tick: more than half is on)
-                return min(max(v, q.lo), q.hi) if q is not None and q.type in ("int", "float") else v
-        if isinstance(default, str):                       # (a number into a menu: the option it counts to, as a 切換 does)
-            link = next((l for l in graph["links"] if l["to"] == nid and l["socket"] == nodegraph.PARAM + name), None)
-            node = graph["nodes"].get(nid) or e["graph"]["nodes"].get(nid) or {}
-            q = None
-            if link is not None:
-                params = nodegraph.vecop_def(node).params if nodegraph.is_vecop(node) else fx.for_node(node).params
-                q = next((q for q in params if q.name == name and q.type == "menu" and q.items), None)
-            n = self.number_of(e, graph, link["from"], t, disp, fps, link.get("out") or "") if q is not None else None
-            if n is not None:
-                return q.items[min(max(int(round(n)), 0), len(q.items) - 1)]
-        return nodegraph.bound_value(e["params"], self.binds_of(e), nid, name, default)
+        """Parameter `name` of node nid: what is linked into its socket (any node's value, an effect parameter's), as the parameter's
+        kind; else what it is set to."""
+        return self.values(e, graph, t, disp, fps).param(nid, name, default)
+
+    remap = staticmethod(nodegraph.values.remap)
 
     def hearing(self, e, t, disp, fps, start=0):
         """nodegraph.evaluate's `heard` for node effect e: what a 電平 → 數值 node reads (soundmeter.hearing) and what a 路徑量測 node measures."""
@@ -751,7 +413,7 @@ class Renderer:
         """How many rounds / pieces zone (start, end) asks for: its input's 次數 (an old project's 迴圈終點 held it)."""
         key = nodegraph.param_key(start, "count")
         linked = any(l["to"] == start and l["socket"] == nodegraph.PARAM + "count" for l in graph["links"])
-        bound = (start, nodegraph.PARAM + "count") in self.binds_of(e)
+        bound = (start, nodegraph.PARAM + "count") in self.values(e, graph, t, disp, fps).group_binds()
         holder = start if key in e["params"] or linked or bound else end
         return float(curves.value(self.pvalue(e, graph, holder, t, disp, fps, "count", default), t))
 
@@ -835,16 +497,6 @@ class Renderer:
                 moving += outof.get(n, ())
         return set(nodes) - seen
 
-    def binds_of(self, e):
-        """nodegraph.binds of effect e, kept while a vector_layers call runs (every node of every round asks)."""
-        if self.vmemo is None:
-            return nodegraph.binds(e["graph"], e["params"])
-        key = ("binds", id(e))
-        got = self.vmemo.get(key)
-        if got is None:
-            got = self.vmemo[key] = (e, nodegraph.binds(e["graph"], e["params"]))
-        return got[1]
-
     def subpaths(self, path):
         """vector._subpaths(path), kept while a vector_layers call runs (取第幾個點 takes one point of the same dots every round)."""
         if self.vmemo is None:
@@ -896,7 +548,7 @@ class Renderer:
             back = self.vector_links(graph, nid).get(sock) if sock else None
             return self.vector_layers(e, graph, back, t, disp, fps, seen) if back else []
         src = (e.get("sources") or {}).get(nid) or {}
-        bound = self.binds_of(e)
+        vals = self.values(e, graph, t, disp, fps)
         if nodegraph.is_vecop(node):
             links = self.vector_links(graph, nid)
             if node.get("op") in ("loop_in", "for_in"):
@@ -920,9 +572,7 @@ class Renderer:
                 col = tuple(float(c) for c in val("color", [1.0, 1.0, 1.0, 1.0]))
                 return [vector.Layer(path, None, col, float(val("width", 8.0)))]
             groups = [self.vector_layers(e, graph, links[sock], t, disp, fps, seen) for sock in nodegraph.vecop_sockets(node) if sock in links]
-            op = nodegraph.vecop_of(node, nid, e["params"], t, bound)
-            if node.get("op") == "boolean":                                                # (a number into 運算 picks the option)
-                op = dict(nodegraph.BOOLEAN_OPS).get(curves.value(self.pvalue(e, graph, nid, t, disp, fps, "operation", nodegraph.BOOLEAN_OPS[0][0]), t), "union")
+            op = nodegraph.vecop_of(node, nid, e["params"], t, get=vals.getter(nid))        # (a number into 運算 picks the option)
             if op == "move":
                 off = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "offset", [0.0, 0.0]), t)
                 return vector.moved(vector.add(groups), float(off[0]), float(off[1]))
@@ -941,7 +591,7 @@ class Renderer:
                 pts, shape = (self.vector_layers(e, graph, links[s], t, disp, fps, seen) if s in links else [] for s in socks[:2])
                 return vector.instanced(pts, shape, bool(val("follow", True)), float(val("scale", 100.0)), float(val("rotate", 0.0)))
             if op in nodegraph.MORE_OPS:
-                return self.path_effect(op, lambda _p, _b, _n, name, d: self.pvalue(e, graph, nid, t, disp, fps, name, d), e, bound, nid, t, vector.add(groups))
+                return self.path_effect(op, vals.getter(nid), t, vector.add(groups))
             if op in ("trim", "points"):
                 val = lambda name, d: float(curves.value(self.pvalue(e, graph, nid, t, disp, fps, name, d), t))
                 if op == "trim":
@@ -952,22 +602,15 @@ class Renderer:
                 about = curves.value(self.pvalue(e, graph, nid, t, disp, fps, "about", nodegraph.ROTATE_ABOUT[0]), t)
                 return vector.rotated(vector.add(groups), angle, pivot_choice(about))
             return vector.add(groups) if op == "add" else vector.combine(op, groups)
-        params = dict(e["params"])                          # (a number linked into a shape's / text's setting - 數值, 數學, 路徑量測… - is its value)
-        for l in graph["links"]:
-            if l["to"] == nid and l["socket"].startswith(nodegraph.PARAM):
-                n = self.number_of(e, graph, l["from"], t, disp, fps, l.get("out") or "")
-                if isinstance(n, (int, float)) and not isinstance(n, bool):
-                    params[nodegraph.param_key(nid, l["socket"][len(nodegraph.PARAM):])] = float(n)
-                    if bound:
-                        bound = {k: b for k, b in bound.items() if k != (nid, l["socket"])}
-        src = nodegraph.placed_by(src, params, bound, nid, t)
+        params = e["params"]                                # (what is linked into a shape's / text's setting - 數值, 數學, 路徑量測, a parameter of the effect… - is its value)
+        src = vals.placed(src, nid)
         v = lambda k, d=0.0: curves.value(src.get(k, d), t)
         def placing(w, h):                                  # (the frame of a w x h px object: its anchor at cx / cy)
             at = nodegraph.centred(src, w, h, disp, t)
             return QTransform().translate(curves.value(at.get("cx", 0.0), t) * disp[0] / 2,
                                           -curves.value(at.get("cy", 0.0), t) * disp[1] / 2).rotate(v("rotation"))
         if nodegraph.is_asset(node):
-            q = nodegraph.asset_of(node, nid, params, t, bound)
+            q = nodegraph.asset_of(node, nid, params, t, get=vals.getter(nid))
             if q.get("family") not in self.OUTLINE_FAMILIES:
                 return []
             sw, sh = max(v("w", 1.0) * disp[0], 1.0), max(v("h", 1.0) * disp[1], 1.0)
@@ -976,8 +619,8 @@ class Renderer:
             local = placing(sw, sh)
             return vector.anchored([self.asset_outline(q, sw, sh).mapped(local)], local.map(QPointF(0, 0)))
         if nodegraph.is_text(node):
-            spec = textvars.spec_at(nodegraph.text_of(node, nid, params, t, bound, src, e["graph"],
-                                                       lambda n, o: self.number_of(e, e["graph"], n, t, disp, fps, o)), t, TEXT_FIELDS, fps)
+            spec = textvars.spec_at(nodegraph.text_of(node, nid, params, t, src=src, get=vals.getter(nid), given=lambda sk: vals.words(nid, sk)),
+                                    t, TEXT_FIELDS, fps)
             layers = vector.text_layers(spec, self.canvas_h)
             local = placing(*textlayout.frame_size(spec, self.canvas_h))
             return vector.anchored([l.mapped(local) for l in layers], local.map(QPointF(0, 0)))

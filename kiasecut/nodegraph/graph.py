@@ -497,13 +497,19 @@ def vecop_def(node):
     return hit
 
 
-def vecop_of(node, nid, params, t, bound=None):
+def _getter(params, bound, nid, get):
+    """get(name, default): what parameter `name` of node nid holds - the caller's (values.Values.param: what is linked in, of any
+    kind), else the effect parameter it is bound to or its own."""
+    return get or (lambda name, default=None: bound_value(params, bound, nid, name, default))
+
+
+def vecop_of(node, nid, params, t, bound=None, get=None):
     """The operation of vector node nid at clip time t: "add", "union", "subtract", "intersect" or "xor"."""
     if node.get("op", "add") in SINGLE_OPS + DUAL_OPS:
         return node["op"]
     if node.get("op", "add") != "boolean":
         return "add"
-    v = curves.value(bound_value(params, bound, nid, "operation", BOOLEAN_OPS[0][0]), t)
+    v = curves.value(_getter(params, bound, nid, get)("operation", BOOLEAN_OPS[0][0]), t)
     return dict(BOOLEAN_OPS).get(v, "union")
 
 
@@ -617,9 +623,10 @@ def node_place_params(node):
     return text_place_params() if is_text(node) else soundpic_place_params(node) if is_soundpic(node) else place_params()
 
 
-def soundpic_of(node, nid, params, t, bound=None):
+def soundpic_of(node, nid, params, t, bound=None, get=None):
     """{name: value} of 波形 / 頻譜 node nid at clip time t (a menu's by its word)."""
-    return {q.name: curves.value(bound_value(params, bound, nid, q.name, q.default), t) for q in soundpic_def(node).params}
+    get = _getter(params, bound, nid, get)
+    return {q.name: curves.value(get(q.name, q.default), t) for q in soundpic_def(node).params}
 
 
 # -- text nodes: KiaseCut's text tool as a node (node["kind"] == "text"; its words and font are its source's "content" and
@@ -802,15 +809,19 @@ def constant_into(graph, nid, socket, params=None, bound=None, t=0, number=None)
     return None
 
 
-def text_of(node, nid, params, t, bound=None, src=None, graph=None, number=None):
+def text_of(node, nid, params, t, bound=None, src=None, graph=None, number=None, get=None, given=None):
     """The text spec (textlayout.render) of text node nid at clip time t: the words (a bound effect parameter's, a linked
     string node's, else the source's) and the font (likewise), the fields from the effect's params (bound: binds(graph), the parameters fed by the
-    effect's own)."""
-    words, font = (constant_into(graph, nid, TEXT_SOCKET, params, bound, t, number), constant_into(graph, nid, FONT_SOCKET, params, bound, t))
+    effect's own). given(socket) -> the words / font linked into the node (None: nothing is), get: see _getter - the evaluator's
+    (values.Values), which reads any kind of node."""
+    if given is not None:
+        words, font = given(TEXT_SOCKET), given(FONT_SOCKET)
+    else:
+        words, font = (constant_into(graph, nid, TEXT_SOCKET, params, bound, t, number), constant_into(graph, nid, FONT_SOCKET, params, bound, t))
     out = {"content": (src or {}).get("content", TEXT_CONTENT) if words is None else words,
            "font_path": (src or {}).get("font_path") if font is None else font}
     for socket, key in ((TEXT_SOCKET, "content"), (FONT_SOCKET, "font_path")):
-        if bound and (nid, socket) in bound:                     # (an effect parameter's)
+        if given is None and bound and (nid, socket) in bound:    # (an effect parameter's)
             v = curves.value(params.get(expose_key(bound[(nid, socket)]), out[key]), t)
             out[key] = str(v) if v is not None else out[key]
     if not out["font_path"]:
@@ -818,8 +829,9 @@ def text_of(node, nid, params, t, bound=None, src=None, graph=None, number=None)
     for k in ("vars", "styles", "editing"):
         if (src or {}).get(k):
             out[k] = (src or {})[k]
+    get = _getter(params, bound, nid, get)
     for q in text_def(node).params:
-        v = curves.value(bound_value(params, bound, nid, q.name, q.default), t)
+        v = curves.value(get(q.name, q.default), t)
         if q.type == "menu":
             v = dict(TEXT_MENUS[q.name]).get(v, v)
         out[q.name] = v
@@ -875,14 +887,15 @@ def centred(src, w, h, disp, t):
                 cy=curves.value(src.get("cy", 0.0), t) - dy / max(disp[1] / 2, 1e-6), anchor_x=0.0, anchor_y=0.0)
 
 
-def asset_of(node, nid, params, t, bound=None):
+def asset_of(node, nid, params, t, bound=None, get=None):
     """The built-in shape's parameters (assets.at) of shape node nid at clip time t, from the effect's params
-    (bound: binds(graph), the parameters fed by the effect's own)."""
+    (bound: binds(graph), the parameters fed by the effect's own; get: see _getter)."""
     a = node["asset"]
     d = asset_def(node)
+    get = _getter(params, bound, nid, get)
     out = {"key": a["key"], "family": a.get("family") or (assets.get(a["key"]) or assets.ASSETS[0]).family}
     for q in d.params:
-        v = curves.value(bound_value(params, bound, nid, q.name, q.default), t)
+        v = curves.value(get(q.name, q.default), t)
         if q.type == "menu":
             v = next((val for n, val in assets.FIELD_INFO[q.name][2] if n == v), v)
         out[q.name] = v

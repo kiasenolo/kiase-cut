@@ -92,5 +92,97 @@ class IntegerMathTests(unittest.TestCase):
         self.assertIn(ref, nodemenu.placed(nodemenu.PATH_ROOT))
 
 
+class PointNodeTests(unittest.TestCase):
+    """兩點關係, 座標轉換, 曲線上取點: the shader and the CPU alike, angles in degrees."""
+
+    def run_node(self, name, settings, out=""):
+        """(what the shader gives, what the CPU gives) for output `out` of node `name` with its fields set."""
+        try:
+            eng = fx.Engine()
+        except fx.FilterError as exc:
+            raise unittest.SkipTest(str(exc))
+        g = ng.new_graph()
+        n = ng.add_node(g, {"type": ng.FILTER, "ref": N + name})
+        ng.connect(g, n, "output", "src", out or None)
+        params = ng.default_params(g)
+        params.update({n + "." + k: v for k, v in settings.items()})
+        pool = ng.Pool(eng)
+        with eng.ctx:
+            src = eng.ctx.texture((4, 4), 4, bytes(64))
+            errors = []
+            tex, owner = ng.evaluate(eng, g, params, src, 4, 4, pool.alloc, pool.free, errors=errors)
+            self.assertEqual(errors, [])
+            data = np.frombuffer(gpusync.read(tex), {"f4": np.float32, "f2": np.float16}[tex.dtype]).reshape(4, 4, 4)
+            gpu = [float(x) for x in data[2, 2, :3]]
+            if owner is not None:
+                pool.free(owner)
+        e = {"id": "e", "graph": g, "params": params, "sources": {}}
+        kind, cpu = values.Values(render.Renderer(), e, g, 0).out(n, out)
+        return gpu, ([cpu] * 3 if kind == K.FLOAT else list(cpu))
+
+    def same(self, name, settings, out="", want=None):
+        gpu, cpu = self.run_node(name, settings, out)
+        for a, b in zip(gpu, cpu):
+            self.assertAlmostEqual(a, b, delta=1e-3 * max(1.0, abs(b)), msg=f"{name} {settings} {out}: {gpu} / {cpu}")
+        if want is not None:
+            for a, b in zip(cpu, want):
+                self.assertAlmostEqual(a, b, places=4, msg=f"{name} {settings} {out}")
+
+    def test_two_points(self):
+        ab = {"vector_a": [1.0, 2.0, 0.0], "vector_b": [4.0, 6.0, 0.0]}
+        self.same("two_points", ab, "distance", [5.0] * 3)
+        self.same("two_points", ab, "angle", [53.130102] * 3)
+        self.same("two_points", ab, "direction", [0.6, 0.8, 0.0])
+        up = {"vector_a": [0.0, 0.0, 0.0], "vector_b": [0.0, 3.0, 0.0]}
+        self.same("two_points", up, "angle", [90.0] * 3)                      # (straight up: Y is up)
+        self.same("two_points", {"vector_a": [0.0, 0.0, 0.0], "vector_b": [-2.0, 0.0, 0.0]}, "angle", [180.0] * 3)
+        same = {"vector_a": [2.0, 2.0, 2.0], "vector_b": [2.0, 2.0, 2.0]}
+        self.same("two_points", same, "direction", [0.0, 0.0, 0.0])
+        self.same("two_points", same, "angle", [0.0] * 3)
+
+    def test_coords(self):
+        self.same("coords", {"way": "直角→極座標", "vec_in": [3.0, 4.0, 7.0]}, "vector", [53.130102, 5.0, 7.0])
+        self.same("coords", {"way": "直角→極座標", "vec_in": [3.0, 4.0, 7.0]}, "first", [53.130102] * 3)
+        self.same("coords", {"way": "直角→極座標", "vec_in": [3.0, 4.0, 7.0]}, "second", [5.0] * 3)
+        self.same("coords", {"way": "極座標→直角", "vec_in": [90.0, 2.0, 0.0]}, "vector", [0.0, 2.0, 0.0])
+        self.same("coords", {"way": "角度→方向", "vec_in": [180.0, 9.0, 9.0]}, "vector", [-1.0, 0.0, 0.0])
+        self.same("coords", {"way": "方向→角度", "vec_in": [0.0, -5.0, 0.0]}, "first", [-90.0] * 3)
+        self.same("coords", {"way": "方向→角度", "vec_in": [0.0, 0.0, 0.0]}, "first", [0.0] * 3)
+
+    def test_curve_point(self):
+        pts = {"point_a": [0.0, 0.0, 0.0], "point_b": [2.0, 4.0, 0.0], "point_c": [6.0, 4.0, 0.0], "point_d": [8.0, 0.0, 2.0]}
+        self.same("curve_point", {"kind": "兩點直線", "where": 0.25, **pts}, "", [0.5, 1.0, 0.0])
+        self.same("curve_point", {"kind": "兩點直線", "where": 1.5, **pts}, "", [3.0, 6.0, 0.0])        # (past the end)
+        self.same("curve_point", {"kind": "二次貝茲", "where": 0.5, **pts}, "", [2.5, 3.0, 0.0])
+        self.same("curve_point", {"kind": "三次貝茲", "where": 0.5, **pts}, "", [4.0, 3.0, 0.25])
+        self.same("curve_point", {"kind": "三次貝茲", "where": 0.0, **pts}, "", [0.0, 0.0, 0.0])
+        self.same("curve_point", {"kind": "三次貝茲", "where": 1.0, **pts}, "", [8.0, 0.0, 2.0])
+        arc = {"kind": "圓弧", "point_a": [1.0, 1.0, 0.0], "radius": 2.0, "angle_from": 0.0, "angle_to": 180.0}
+        self.same("curve_point", {**arc, "where": 0.5}, "", [1.0, 3.0, 0.0])
+        self.same("curve_point", {**arc, "where": 1.0}, "", [-1.0, 1.0, 0.0])
+
+    def test_linked_into_each_other_on_the_cpu_and_in_the_menus(self):
+        g = ng.new_graph(path=True)
+        e = {"id": "e1", "graph": g, "params": {}, "sources": {}}
+        add = lambda name: ng.add_node(g, {"type": ng.FILTER, "ref": N + name})
+        va, vb, tp, rot, cp, mv = add("vector"), add("vector"), add("two_points"), ng.add_node(g, {"type": ng.SOURCE, "kind": "vector", "op": "rotate"}), \
+            add("curve_point"), ng.add_node(g, {"type": ng.SOURCE, "kind": "vector", "op": "move"})
+        e["params"] = ng.default_params(g)
+        e["params"].update({va + ".vector": [0.0, 0.0, 0.0], vb + ".vector": [0.0, 5.0, 0.0], cp + ".where": 0.5})
+        ng.connect(g, va, tp, "src")
+        ng.connect(g, vb, tp, "b")
+        ng.connect(g, tp, rot, "param:angle", "angle")                       # (face the other point)
+        ng.connect(g, va, cp, "a")
+        ng.connect(g, vb, cp, "b")
+        ng.connect(g, cp, mv, "param:offset")
+        self.assertEqual(validate.errors(g), [])
+        x = values.Values(render.Renderer(), e, g, 0)
+        self.assertAlmostEqual(x.param(rot, "angle"), 90.0)
+        self.assertEqual(x.param(mv, "offset"), [0.0, 2.5])
+        for name in ("two_points", "coords", "curve_point"):
+            self.assertIn(N + name, nodemenu.placed(nodemenu.ROOT))
+            self.assertIn(N + name, nodemenu.placed(nodemenu.PATH_ROOT))
+
+
 if __name__ == "__main__":
     unittest.main()

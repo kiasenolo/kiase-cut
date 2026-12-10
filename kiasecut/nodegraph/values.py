@@ -820,6 +820,70 @@ def _xyz(v, nid, node, out):
     return K.VEC3, [float(s["x"]), float(s["y"]), float(s["z"])]
 
 
+# -- points: 兩點關係, 座標轉換, 曲線上取點 (angles in degrees, 0 along X, counter-clockwise, Y up) - as their shaders ---------------------
+COORD_WAYS = ("直角→極座標", "極座標→直角", "角度→方向", "方向→角度")
+CURVE_KINDS = ("兩點直線", "二次貝茲", "三次貝茲", "圓弧")
+
+
+def angle_of(x, y):
+    return 0.0 if x == 0 and y == 0 else math.degrees(math.atan2(y, x))
+
+
+def two_points(a, b):
+    """(distance, angle, direction) from point a to point b: filters/nodes/two_points.glsl."""
+    d = [b[i] - a[i] for i in range(3)]
+    l = math.sqrt(sum(x * x for x in d))
+    return l, angle_of(d[0], d[1]), ([x / l for x in d] if l > 0 else [0.0, 0.0, 0.0])
+
+
+def coords(way, v):
+    """filters/nodes/coords.glsl."""
+    x, y, z = v
+    if way == COORD_WAYS[1]:
+        return [math.cos(math.radians(x)) * y, math.sin(math.radians(x)) * y, z]
+    if way == COORD_WAYS[2]:
+        return [math.cos(math.radians(x)), math.sin(math.radians(x)), 0.0]
+    if way == COORD_WAYS[3]:
+        return [angle_of(x, y), 0.0, 0.0]
+    return [angle_of(x, y), math.hypot(x, y), z]
+
+
+def curve_point(kind, t, a, b, c, d, radius, angle_from, angle_to):
+    """filters/nodes/curve_point.glsl."""
+    u = 1.0 - t
+    if kind == CURVE_KINDS[1]:
+        w = (u * u, 2.0 * u * t, t * t, 0.0)
+    elif kind == CURVE_KINDS[2]:
+        w = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+    elif kind == CURVE_KINDS[3]:
+        ang = math.radians(angle_from + (angle_to - angle_from) * t)
+        return [a[0] + math.cos(ang) * radius, a[1] + math.sin(ang) * radius, a[2]]
+    else:
+        w = (u, t, 0.0, 0.0)
+    return [a[i] * w[0] + b[i] * w[1] + c[i] * w[2] + d[i] * w[3] for i in range(3)]
+
+
+@node("two_points")
+def _two_points(v, nid, node, out):
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
+    l, ang, direction = two_points(v.vin(nid, "src", s["vector_a"]), v.vin(nid, "b", s["vector_b"]))
+    return (K.VEC3, direction) if out == "direction" else (K.FLOAT, ang if out == "angle" else l)
+
+
+@node("coords")
+def _coords(v, nid, node, out):
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
+    r = coords(s["way"], v.vin(nid, "src", s["vec_in"]))
+    return (K.FLOAT, r[0]) if out == "first" else (K.FLOAT, r[1]) if out == "second" else (K.VEC3, r)
+
+
+@node("curve_point")
+def _curve_point(v, nid, node, out):
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
+    pts = [v.vin(nid, k, s["point_" + k]) for k in "abcd"]
+    return K.VEC3, curve_point(s["kind"], float(v.at(nid, "where", strict=True)), *pts, float(s["radius"]), float(s["angle_from"]), float(s["angle_to"]))
+
+
 @node("compare")
 def _compare(v, nid, node, out):
     s = v.filter_values(nid, fx.for_node(node), strict=True)

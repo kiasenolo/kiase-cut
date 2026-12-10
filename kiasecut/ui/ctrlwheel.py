@@ -1,7 +1,7 @@
 """Ctrl + the wheel over a value changes it, everywhere, and nothing else does (the wheel over a number box, a menu, a slider
 or a check box, Qt's own or ours, scrolls what is under it instead: the event goes on to the box's parent):
 a number goes up / down by 0.01 a notch (a whole number by one), a slider by its step, a check box is ticked by up and cleared by
-down, a menu goes to the previous / next choice. The node editor's own fields (drawn, not widgets) do the same through NodeEditor.ctrl_wheel."""
+down, a menu goes to the previous / next choice. A number box being typed in (it has the focus) takes the wheel without Ctrl too. The node editor's own fields (drawn, not widgets) do the same through NodeEditor.ctrl_wheel."""
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
@@ -68,6 +68,12 @@ def change(w, steps):
         w.setValue(type(v)(new))
 
 
+def focused(w):
+    """Whether number box w is the one being typed in (the wheel alone changes it then)."""
+    f = QApplication.focusWidget()
+    return isinstance(w, (QSpinBox, QDoubleSpinBox)) and f is not None and (f is w or f is w.lineEdit())
+
+
 def _pass_on(w, obj, e):
     """The wheel is not for the value widget w: the widget around it (a scroll area) gets it."""
     parent = w.parentWidget()
@@ -90,7 +96,8 @@ def _wheel(obj, e):
     w = target(obj if hasattr(obj, "parentWidget") else None)
     if w is None:
         return False
-    if e.modifiers() != Qt.ControlModifier:                  # (Ctrl alone changes the value; any other wheel does not)
+    if e.modifiers() != Qt.ControlModifier and not (e.modifiers() == Qt.NoModifier and focused(w)):
+        # (Ctrl alone changes the value, and the wheel alone a focused number box; any other wheel does not)
         _pass_on(w, obj, e)
         return True
     if not w.isEnabled():

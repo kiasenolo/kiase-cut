@@ -253,6 +253,7 @@ class SpinBox(QDoubleSpinBox):
     value it started from, when that is already outside them); typing a number, or dragging
     with Alt held, goes up to the hard limits, which may be none at all."""
     edited = Signal(float)
+    own_drag = True                  # (its drag is its own, not spindrag.py's)
     SCRUB_PX = 3
     UNBOUNDED = 1e9
 

@@ -64,16 +64,21 @@ class CompoundSizeDialog(QDialog):
     compound list. Only its proportions matter: the content stays vector and is drawn at
     whatever size it is shown or exported at."""
 
-    def __init__(self, parent, name, width, height, static=False, title=None):
+    def __init__(self, parent, name, width, height, static=False, title=None, current=None):
+        """current (width, height): change the size of one there is (解析度…) - no name, that size first."""
         super().__init__(parent)
         self.setWindowTitle(title or (tr("新增靜態複合片段") if static else tr("新增複合片段")))
         form = QFormLayout()
         self.name = QLineEdit(name)
-        form.addRow(tr("名稱"), self.name)
+        if current is None:
+            form.addRow(tr("名稱"), self.name)
         self.preset = QComboBox()
-        self.preset.addItem(tr("跟專案（{width} × {height}）").format(width=width, height=height), (width, height))
+        if current is not None:
+            self.preset.addItem(tr("目前（{width} × {height}）").format(width=current[0], height=current[1]), tuple(current))
+        if tuple(current or ()) != (width, height):
+            self.preset.addItem(tr("跟專案（{width} × {height}）").format(width=width, height=height), (width, height))
         for label, w, h in PRESETS:
-            if (w, h) != (width, height):
+            if (w, h) not in ((width, height), tuple(current or ())):
                 self.preset.addItem(tr(label), (w, h))
         self.preset.addItem(tr("自訂…"), None)
         form.addRow(tr("解析度"), self.preset)
@@ -81,7 +86,7 @@ class CompoundSizeDialog(QDialog):
         cl = QHBoxLayout(self.custom)
         cl.setContentsMargins(0, 0, 0, 0)
         self.cw, self.ch = QSpinBox(), QSpinBox()
-        for sb, v in ((self.cw, width), (self.ch, height)):
+        for sb, v in ((self.cw, (current or (width, height))[0]), (self.ch, (current or (width, height))[1])):
             sb.setRange(1, 16384)
             sb.setValue(v)
         cl.addWidget(self.cw)
@@ -92,11 +97,11 @@ class CompoundSizeDialog(QDialog):
         self.custom.setVisible(False)
         self.preset.currentIndexChanged.connect(lambda _i: self.custom.setVisible(self.preset.currentData() is None))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.button(QDialogButtonBox.Ok).setText(tr("建立"))
+        bb.button(QDialogButtonBox.Ok).setText(tr("建立") if current is None else tr("套用"))
         bb.button(QDialogButtonBox.Cancel).setText(tr("取消"))
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
-        self.ratio = RatioPreview((width, height))
+        self.ratio = RatioPreview(tuple(current or (width, height)))
         for sb in (self.cw, self.ch):
             sb.valueChanged.connect(self._preview)
         self.preset.currentIndexChanged.connect(lambda _i: self._preview())

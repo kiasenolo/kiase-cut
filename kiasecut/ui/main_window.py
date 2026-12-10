@@ -421,6 +421,7 @@ class MainWindow(QMainWindow):
         self.compounds.useDeleteRequested.connect(self.delete_use)
         self.compounds.createRequested.connect(self.create_from_panel)
         self.compounds.componentRequested.connect(self.component_kind)
+        self.compounds.sizeRequested.connect(self.resize_compound)
         self.compounds.staticRequested.connect(self.compound_to_static)
         self.compounds.entryRequested.connect(self.open_compound_entry)
         self.compounds.tabRequested.connect(self.open_in_tab)
@@ -3752,6 +3753,20 @@ class MainWindow(QMainWindow):
         kid = self.apply_root(label, make)
         if kid:
             self.open_compound_entry(kid)
+
+    def resize_compound(self, kid):
+        """解析度… of a compound in the compound list: the size dialog with its size first; its content is scaled to look the same."""
+        comp = (self.proj.get("compounds") or {}).get(kid)
+        if comp is None:
+            return
+        dlg = CompoundSizeDialog(self, comp.get("name", ""), self.proj["width"], self.proj["height"],
+                                 title=tr("解析度：{name}").format(name=comp.get("name", "")),
+                                 current=(comp.get("width") or self.proj["width"], comp.get("height") or self.proj["height"]))
+        if dlg.exec() != QDialog.Accepted:
+            return
+        _name, size = dlg.result()
+        if tuple(size) != (comp.get("width"), comp.get("height")):
+            self.apply_root("解析度", edit.resize_compound, kid, size)
 
     def component_kind(self, kid, on):
         """Make a compound a component (元件), or a component a plain compound again (asking

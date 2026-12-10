@@ -2846,6 +2846,96 @@ def set_canvas(root, kid, own, size=None):
     return uses
 
 
+def _times(v, a):
+    """A value (or every key of a curve, with its handles' values) times a, to 6 places; text and other values stay."""
+    if abs(a - 1) < 1e-9:
+        return v
+    if curves.is_animated(v):
+        return dict(v, keys=[[k[0], round(k[1] * a, 6) if isinstance(k[1], (int, float)) else k[1]]
+                             + [round(h * a, 6) if i in (1, 3) and isinstance(h, (int, float)) else h for i, h in enumerate(k[2:])]
+                             for k in v["keys"]])
+    return round(v * a, 6) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+
+def _fit(w, h, W, H):
+    """How much a w x h picture is scaled to fit into a W x H canvas."""
+    return min(W / max(w, 1e-9), H / max(h, 1e-9))
+
+
+def resize_compound(root, kid, size):
+    """解析度: compound kid (a plain, static or component one - not a timeline, nor a group's) becomes size (width, height), looking
+    the same: its content is scaled as a whole by s = how much bigger it gets (the smaller of the two ways) and stays in the middle; when
+    the proportions change, what is left over is empty, or cut off. Clips showing it fit it into their level as before (by its new
+    proportions); compound masks made of it take them too. Positions, 中心點 and 錨點 are in half-canvas units and a text's size in px of
+    a 1080-high canvas, a picture fits the canvas, a shape's size is in canvas px - each is set so that it comes out s times its old
+    size in px. Effects' own px numbers (a blur's size...) are not changed. Returns the compound."""
+    comp = (root.get("compounds") or {}).get(kid)
+    if comp is None:
+        raise EditError(tr("沒有這個複合片段"))
+    if comp.get("fit") or comp.get("canvas") == "parent":
+        raise EditError(tr("時間線和群組的大小跟著外層，不能自己改"))
+    W1, H1 = (int(v) for v in size)
+    if W1 < 1 or H1 < 1 or max(W1, H1) > 16384:
+        raise EditError(tr("大小要在 1 到 16384 像素之間"))
+    W0, H0 = comp.get("width") or root.get("width", 1920), comp.get("height") or root.get("height", 1080)
+    if (W0, H0) == (W1, H1):
+        return comp
+    s = min(W1 / W0, H1 / H0)
+    ax, ay = s * W0 / W1, s * H0 / H1                      # half-canvas units: x, y and the pivots
+    comps = root["compounds"]
+
+    def grows(c):
+        """How much c's scale is multiplied by for it to be s times its old size in px."""
+        if c["type"] == "text":
+            return s * H0 / H1
+        if c["type"] in ("image", "video") and not c.get("asset") and not c.get("viz"):
+            m = c.get("media") or {}
+            if m.get("width") and m.get("height"):
+                return s * _fit(m["width"], m["height"], W0, H0) / _fit(m["width"], m["height"], W1, H1)
+        if c["type"] == "compound":
+            k = comps.get(c.get("compound_id")) or c.get("compound") or {}
+            if k.get("width") and k.get("height"):
+                return s * _fit(k["width"], k["height"], W0, H0) / _fit(k["width"], k["height"], W1, H1)
+        if project.is_group(c):
+            return 1.0                                     # (its picture is the canvas; its clips are changed themselves)
+        return s                                           # shapes, Audio Visualizers: their size is in canvas px
+
+    def level(tracks):
+        clips = [c for t in tracks for c in t["clips"] if c.get("type") not in ("audio", "filter")]
+        r = {c["id"]: grows(c) for c in clips}
+        for c in clips:
+            tf = c.get("transform")
+            if tf is not None:
+                rp = r.get(c.get("parent"), 1.0)           # 父子綁定: its place and size are in its parent's space
+                for k, a in (("x", ax / rp), ("y", ay / rp), ("scale", r[c["id"]] / rp), ("scale_y", r[c["id"]] / rp)):
+                    if k in tf or (k == "scale" and abs(a - 1) > 1e-12):
+                        tf[k] = _times(tf.get(k, 1.0), a)
+                if c.get("type") != "text" or not tf.get("pivot_rel"):    # (a text's can be in its box's widths / heights)
+                    for k in project.PIVOT_KEYS:
+                        if k in tf:
+                            tf[k] = _times(tf[k], ax if k.endswith("x") else ay)
+                if c["type"] in ("image", "video", "compound") and not c.get("asset"):
+                    gone = r[c["id"]] * H1 / H0 / s        # 圓角: px of a 1080-high canvas on the clip's picture before its scale
+                    for k in project.CORNERS:
+                        if k in tf:
+                            tf[k] = _times(tf[k], 1 / gone)
+                for k in ("shadow_x", "shadow_y", "shadow_blur", "shadow_spread"):    # 陰影: canvas px
+                    if k in tf:
+                        tf[k] = _times(tf[k], s)
+            if project.is_group(c) and "tracks" in c:
+                level(c["tracks"])
+    level(comp["tracks"])
+    comp["width"], comp["height"] = W1, H1
+    for k in comps.values():                               # compound masks made of it: its new proportions, fitted into the clip
+        for c in project.walk_clips(k.get("tracks") or []):
+            m = c.get("mask")
+            if m and m.get("kind") == "compound" and m.get("compound_id") == kid:
+                a, b = _aspect(c), W1 / H1
+                m["w"], m["h"] = (1.0, round(a / b, 4)) if b > a else (round(b / a, 4), 1.0)
+    project.link(root)
+    return comp
+
+
 def set_group_matte(proj, clip_id, on=None, show=None, invert=None, body=None):
     """A group's 遮罩: its bottom track's clips cut the clips above them (on), and are drawn
     too (show) - else only their shape counts; invert (反轉遮罩): the clips above are kept

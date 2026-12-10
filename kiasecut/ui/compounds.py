@@ -119,6 +119,7 @@ class CompoundPanel(QWidget):
     libraryRequested = Signal(str)               # compound id: save it in the user's Library
     cloneRequested = Signal(str)                 # compound or timeline id: a copy of it of its own
     thumbnailRequested = Signal(str)             # compound id (_thumbnail): 套用縮圖
+    sizeRequested = Signal(str)                  # compound id: 解析度… (edit.resize_compound)
     exportRequested = Signal(list)               # [(compound id, clip or None)]: 匯出圖片 of static ones
     newFolderRequested = Signal(object)          # parent folder id or None: a new folder
     moveRequested = Signal(str, object)          # compound or folder id, folder id or None (the top)
@@ -419,6 +420,7 @@ class CompoundPanel(QWidget):
             menu.addAction(tr("存到 Library…"), lambda: self.libraryRequested.emit(kid))
             if not fit:
                 comp = self.comps.get(kid) or {}
+                menu.addAction(tr("解析度…"), lambda: self.sizeRequested.emit(kid))
                 if components.is_component(comp):
                     menu.addAction(tr("轉回靜態片段") if comp.get("static") else tr("轉回複合片段"),
                                    lambda: self.componentRequested.emit(kid, False))

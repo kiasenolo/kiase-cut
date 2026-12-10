@@ -973,6 +973,17 @@ def exposed_default(x):
     return copy.deepcopy(x["default"])
 
 
+def used_only(node):
+    """Whether a 參數輸入 node lists only the parameters it is linked from (Blender's Group Input with its unused sockets hidden):
+    a graph can hold many of them, each beside what it feeds, without every one being as long as the whole list."""
+    return node.get("type") == PARAMS and bool(node.get("used_only"))
+
+
+def params_used(graph, nid):
+    """The names of the effect parameters that leave 參數輸入 / 輸入 node nid by a link."""
+    return {l["out"] for l in graph["links"] if l["from"] == nid and l.get("out")}
+
+
 def gives_params(node, out=""):
     """Whether the link leaving `node` at output `out` is an effect parameter: from a 參數輸入, or from the named rows of the 輸入
     (Blender's Group Input: the picture and the parameters on one node)."""

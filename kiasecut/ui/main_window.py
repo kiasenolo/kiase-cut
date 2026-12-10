@@ -642,6 +642,7 @@ class MainWindow(QMainWindow):
         nd.mediaDropped.connect(self.on_node_media)
         nd.frameEdited.connect(self.on_node_frame)
         nd.widthEdited.connect(self.on_node_width)
+        nd.usedOnlyRequested.connect(self.on_node_used_only)
         nd.linesEdited.connect(self.on_node_lines)
         nd.pasteRequested.connect(self.on_node_paste)
         nd.viewerRequested.connect(self.on_node_viewer)
@@ -9229,6 +9230,11 @@ class MainWindow(QMainWindow):
         cid = self.node_clip()
         if cid:
             self.apply("編輯框架", lambda lvl: edit.set_graph_frame(lvl, cid, eid, nid, **change))
+
+    def on_node_used_only(self, eid, nid, on):
+        cid = self.node_clip()
+        if cid:
+            self.apply("參數輸入只列出用到的參數" if on else "參數輸入列出所有參數", lambda lvl: edit.set_graph_node_used_only(lvl, cid, eid, nid, on))
 
     def on_node_width(self, eid, nid, width):
         cid = self.node_clip()

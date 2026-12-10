@@ -2978,6 +2978,8 @@ def add_graph_node(proj, clip_id, effect_id, node, x=0.0, y=0.0):
         d = fx.get(node["ref"])
         values = node.get("set") or {}                   # (a menu choice the node starts with: the search's 數學 ▸ 向下取整)
         node = {"type": nodegraph.FILTER, "ref": node["ref"]}
+    elif node["type"] == nodegraph.PARAMS and any(n.get("type") == nodegraph.PARAMS for n in g["nodes"].values()):
+        node = {**node, "used_only": True}               # (another 參數輸入: it lists what it is used for, the first one lists them all)
     elif node["type"] == nodegraph.SOURCE:
         if node.get("kind") not in nodegraph.SOURCE_KINDS:
             raise EditError(tr("來源節點要是圖片、影片、複合片段、軌道、形狀、文字、波形、頻譜或頻譜資料"))
@@ -3794,6 +3796,18 @@ def set_graph_frame(proj, clip_id, effect_id, nid, label=None, text=None, color=
         node["w"] = max(60.0, float(w))
     if h is not None:
         node["h"] = max(40.0, float(h))
+
+
+def set_graph_node_used_only(proj, clip_id, effect_id, nid, on):
+    """Whether a 參數輸入 node lists only the parameters it is linked from (nodegraph.used_only)."""
+    _, c = find(proj, clip_id)
+    node = _graph(c, effect_id)[1]["nodes"].get(nid)
+    if node is None or node.get("type") != nodegraph.PARAMS:
+        raise EditError(tr("沒有這個節點"))
+    if on:
+        node["used_only"] = True
+    else:
+        node.pop("used_only", None)
 
 
 def set_graph_node_width(proj, clip_id, effect_id, nid, width):

@@ -146,8 +146,10 @@ class NodeItem(QGraphicsItem):
         if node["type"] in (ng.PARAMS, ng.INPUT):
             if node["type"] == ng.INPUT:                       # (Blender's Group Input: the picture, then the parameters)
                 add("out", N_("路徑輪廓") if ng.is_path_graph(self.editor.graph) else N_("圖像"), p="")
+            used = ng.params_used(self.editor.graph, self.nid) if ng.used_only(node) else None
             for x in ng.exposed(self.editor.graph):
-                add("expose", x["label"], p=x, shown=x["label"])
+                if used is None or x["name"] in used:              # (a 參數輸入 that lists only what it is linked from)
+                    add("expose", x["label"], p=x, shown=x["label"])
             add("ghost", N_("（拉出一條線來新增參數）"))
         elif node["type"] == "groupin":
             for i in node["items"]:

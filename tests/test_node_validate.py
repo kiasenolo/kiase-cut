@@ -254,6 +254,40 @@ class EditorTests(unittest.TestCase):
         items = ed.view.items_by_id
         self.assertEqual((items["math1"].out_shape(), items["math2"].out_shape()), ("single", "field"))
 
+    def test_many_parameter_nodes_and_one_that_lists_only_what_it_is_used_for(self):
+        from kiasecut import edit, fx
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_edit import proj
+        p = proj()
+        e = edit.add_effect(p, "c1", fx.GRAPH)
+        add = lambda node: edit.add_graph_node(p, "c1", e["id"], node)
+        first, second, m = add({"type": ng.PARAMS}), add({"type": ng.PARAMS}), add({"type": "filter", "ref": N + "math"})
+        g = e["graph"]
+        self.assertFalse(ng.used_only(g["nodes"][first]))                     # (the first lists them all, another one what it is used for)
+        self.assertTrue(ng.used_only(g["nodes"][second]))
+        a = edit.expose_graph_param(p, "c1", e["id"], first, m, "param:value")
+        b = edit.add_exposed_param(p, "c1", e["id"], "float")
+        edit.connect_graph(p, "c1", e["id"], second, m, "src", b)
+        from kiasecut.ui.node_editor import NodeEditor
+        ed = NodeEditor()
+        ed.show_clip(edit.find(p, "c1")[1])
+        rows = lambda nid: [r["p"]["name"] for r in ed.view.items_by_id[nid].rows if r["kind"] == "expose"]
+        self.assertEqual((rows(first), rows(second)), ([a, b], [b]))
+        self.assertTrue(any(r["kind"] == "ghost" for r in ed.view.items_by_id[second].rows))      # (and the empty socket, to make more)
+        said = []
+        ed.usedOnlyRequested.connect(lambda *x: said.append(x))
+        acts = dict(x for x in ed.node_menu_actions([second]) if x)
+        acts["列出所有參數"]()
+        self.assertEqual(said, [(e["id"], second, False)])
+        edit.set_graph_node_used_only(p, "c1", e["id"], second, False)
+        ed.show_clip(edit.find(p, "c1")[1])
+        ed.rebuild()
+        self.assertEqual(rows(second), [a, b])
+        self.assertIn("只列出用到的參數", dict(x for x in ed.node_menu_actions([second]) if x))
+        r = render.Renderer()
+        e["params"][ng.expose_key(a)], e["params"][ng.expose_key(b)] = 2.0, 3.0
+        self.assertEqual(r.number_of(e, g, m, 0, (1920, 1080), 30.0), 5.0)    # (both nodes give the effect's parameters)
+
     def test_an_error_in_an_event_handler_is_said_not_dropped(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest

@@ -83,6 +83,7 @@ class NodeEditor(QWidget):
     viewerRequested = Signal(str, str, str)                 # effect id, node, output ("" node: the effect's output again)
     pasteRequested = Signal(str, dict, float, float)        # effect id, nodegraph.pack, x, y: nodes pasted
     widthEdited = Signal(str, str, float)                   # effect id, node id, its new width
+    usedOnlyRequested = Signal(str, str, bool)              # effect id, 參數輸入 node, whether it lists only the parameters it is linked from
     linesEdited = Signal(str, str, int)                     # effect id, node id, how many lines tall its words box is
     frameEdited = Signal(str, str, dict)                    # effect id, frame id, what changed (label / text / color / w / h)
     duplicateRequested = Signal(str, list)                  # effect id, node ids
@@ -1446,6 +1447,9 @@ class NodeEditor(QWidget):
             acts.append((tr("進入群組") + "\tTab", lambda: self.enter(one)))
         if one is not None and nodes[one].get("type") == ng.LFO:
             acts.append((tr("編輯 LFO…"), lambda: self.edit_lfo(one)))
+        if one is not None and nodes[one].get("type") == ng.PARAMS:        # (Blender's hide unused sockets, for a Group Input)
+            on = ng.used_only(nodes[one])
+            acts.append((tr("列出所有參數") if on else tr("只列出用到的參數"), lambda: self.usedOnlyRequested.emit(self.eid, one, not on)))
         if one is not None and nodes[one].get("type") == ng.GROUP and nodes[one].get("vfx") in self.vfx_trees:
             acts.append((tr("重新命名 VFX Node…"), lambda: self.renameVfxRequested.emit(nodes[one]["vfx"])))
         shared = [i for i in ids if nodes[i].get("type") == ng.GROUP and nodes[i].get("vfx") and self.vfx_users.get(nodes[i]["vfx"], 0) > 1]

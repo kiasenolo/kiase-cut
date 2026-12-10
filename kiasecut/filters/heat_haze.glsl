@@ -4,6 +4,7 @@
 // @param amount float 6 0 60 "扭曲"
 // @param size float 60 5 400 "波紋大小"
 // @param speed float 1 0 10 "速度"
+// @px amount size
 
 float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);

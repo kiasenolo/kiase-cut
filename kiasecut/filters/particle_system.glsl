@@ -122,6 +122,7 @@
 // @enable sub_size_end sub
 // @enable sub_colors sub
 // @step 10 ewidth eheight speed gravity wind turb turb_scale
+// @px 1080 ewidth eheight speed gravity wind turb turb_scale origin_z ethick speed_z gravity_z size sub_speed sub_size
 
 // A general particle system, stateless like sparks.glsl: where particle i is follows from its number, the time and the settings,
 // so any frame is drawn on its own. Slot i is born again every `life` seconds (staggered by i / count) or, as a burst, all of

@@ -6,6 +6,7 @@
 // @param speed float 1.5 0 10 "擴散速度"
 // @param decay float 0.6 0 3 "往外衰減"
 // @param center vec2 0.5,0.5 0 1 "中心"
+// @px amplitude wavelength
 vec4 effect(vec2 uv) {
     vec2 asp = vec2(resolution.x / resolution.y, 1.0);
     vec2 d = (uv - center) * asp;

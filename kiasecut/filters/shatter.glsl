@@ -25,6 +25,7 @@
 // @param shrink float 0.4 0 1 "縮小"
 // @param seed float 0 0 100 "種子"
 // @step 10 blast gravity wind turbulence
+// @px blast gravity wind turbulence
 
 // The picture is a grid of cols x rows pieces; piece i leaves at its trigger time (the distance from a point, along a
 // direction, or at random, spread over `spread` seconds) and flies for `life` seconds. Where a piece has left the picture is

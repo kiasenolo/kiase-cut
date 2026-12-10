@@ -37,6 +37,7 @@
 // @param colors gradient 0:#ff4d6d,0.2:#ffd166,0.4:#06d6a0,0.6:#4cc9f0,0.8:#b388ff "顏色"
 // @param seed float 0 0 100 "種子"
 // @step 10 speed gravity wind sway
+// @px speed gravity wind sway size
 
 // Nothing is kept from one frame to the next (see sparks.glsl): where a piece is follows from its number, the time and the
 // settings. Piece i is a slot born again every `life` seconds, staggered by i / count (飄落) or, as a burst, all together

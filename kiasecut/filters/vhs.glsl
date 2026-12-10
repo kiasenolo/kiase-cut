@@ -6,6 +6,7 @@
 // @param tracking float 0.5 0 1 "訊號干擾"
 // @param noise float 0.3 0 1 "雜訊"
 // @param seed float 0 0 100 "種子"
+// @px bleed
 
 // Blender's perlin noise (Jenkins lookup3 hash + gradient noise), 3D: x and y are places on the tape,
 // z is the moment (the seed plus the frame, a step of 0.77 per frame - never a whole number, where

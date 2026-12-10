@@ -8,6 +8,7 @@
 // @param IN_Amplitude float 150 -1500 1500 "振幅"
 // @param IN_Thickness float 8 -80 80 "粗細"
 // @param IN_Center float 0.5 0 1 "中心"
+// @px IN_Wavelength IN_Amplitude IN_Thickness
 
 // Made by KIASENOLO in Blender's compositor (a node group) and exported with
 // tools/converters/compositor_to_hyprshade.py; built in as it came out.

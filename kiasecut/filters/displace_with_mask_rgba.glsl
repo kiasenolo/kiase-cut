@@ -18,6 +18,7 @@
 // @param IN_Mask_4_c color #000000ff "遮罩"
 // @param IN_Size_4_v vec2 0,0 -10000 10000 "大小"
 // @param IN_Crop_Edge_4_b bool 0 "裁掉邊緣"
+// @px IN_Size_v IN_Size_2_v IN_Size_3_v IN_Size_4_v
 
 // Made by KIASENOLO in Blender's compositor (a node group) and exported with
 // tools/converters/compositor_to_hyprshade.py; built in as it came out.

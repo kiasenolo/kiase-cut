@@ -6,6 +6,7 @@
 // @param IN_Type_m menu 5 "平坦|帳篷|二次|三次|高斯|快速高斯|Catrom|Mitch" "類型"
 // @param IN_Extend_Bounds_b bool 0 "延伸邊界"
 // @param IN_Separable_b bool 1 "分離"
+// @px IN_Value
 
 // Made by KIASENOLO in Blender's compositor (a node group) and exported with
 // tools/converters/compositor_to_hyprshade.py; built in as it came out.

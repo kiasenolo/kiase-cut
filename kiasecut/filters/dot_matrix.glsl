@@ -6,6 +6,7 @@
 // @param bright bool false "亮度影響大小"
 // @param soft float 1 0 20 "邊緣柔化"
 // @param background color #000000 "底色"
+// @px size soft
 vec4 effect(vec2 uv) {
     float s = max(size, 1.0);
     vec2 px = uv * resolution;

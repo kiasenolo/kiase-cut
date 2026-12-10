@@ -8,6 +8,7 @@
 // @param IN_Separable_b bool 1 "分離"
 // @param IN_Custom_Mask_b bool 0 "用自訂遮罩"
 // @param IN_Custom_Mask_c color #e7e7e7ff "自訂遮罩"
+// @px IN_Value
 
 // Made by KIASENOLO in Blender's compositor (a node group) and exported with
 // tools/converters/compositor_to_hyprshade.py; built in as it came out.

@@ -9,6 +9,7 @@
 // @param radius float 20 0 80 "最大模糊"
 // @param angle float 0 -90 90 "角度"
 // @param saturation float 1.2 0 2 "飽和度"
+// @px radius
 
 // how blurred (canvas px) the picture is at uv: 0 in the band, radius past its fade
 float blur_at(vec2 uv) {

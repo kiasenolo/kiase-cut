@@ -6,6 +6,7 @@
 // @param IN_Size_v vec2 0,0 -10000 10000 "大小"
 // @param IN_Offset_v vec2 -0.5,-0.5 -10 10 "偏移"
 // @param IN_Crop_Edge_b bool 0 "裁掉邊緣"
+// @px IN_Size_v
 
 // Made by KIASENOLO in Blender's compositor (a node group) and exported with
 // tools/converters/compositor_to_hyprshade.py; built in as it came out.

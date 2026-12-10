@@ -5,6 +5,7 @@
 // @param factor vec2 1,1 0.01 20 "縮放"
 // @param rotation float 0 -3600 3600 "旋轉 °"
 // @param anchor vec2 0,0 -1 1 "錨點"
+// @px position
 
 vec4 sample_image(vec2 p) {
     if (!in_picture(p)) return vec4(0.0);

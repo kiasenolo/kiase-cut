@@ -5,6 +5,7 @@
 // @param thickness float 1 0.5 6 "線條粗細"
 // @param neon bool false "黑底亮線"
 // @param amount float 1 0 1 "程度"
+// @px thickness
 float lum(vec2 p) {
     return dot(src(p).rgb, vec3(0.299, 0.587, 0.114));
 }

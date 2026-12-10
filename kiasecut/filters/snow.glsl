@@ -9,6 +9,7 @@
 // @param color color #ffffff "顏色"
 // @param time_offset float 0 0 120 "時間偏移（秒）"
 // @param seed float 0 0 100 "種子"
+// @px size
 
 // one layer: a grid of cells, each holding up to four flakes (雪量 above 1: more than one) that
 // drift within it as the grid falls. Only flakes that were above the picture when the snow began

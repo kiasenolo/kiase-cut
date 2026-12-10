@@ -5,6 +5,7 @@
 // @param angle float 135 0 360 "光的方向"
 // @param distance float 1.5 0.5 8 "厚度"
 // @param keep_color bool false "保留顏色"
+// @px distance
 vec4 effect(vec2 uv) {
     float a = radians(angle);
     vec2 o = vec2(cos(a), -sin(a)) * distance / resolution;

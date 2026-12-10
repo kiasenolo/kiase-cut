@@ -2442,7 +2442,7 @@ class Inspector(QWidget):
         self._asset_form, self._asset_rows = form, {}
         for f in fields:
             info = assets.FIELD_INFO[f]
-            if info[1] == "path":                         # (a pen path's nodes: edited on the canvas)
+            if info[1] in ("path", "geo"):                # (a pen path's nodes: edited on the canvas; an imported radial gradient's shape)
                 continue
             if f in assets.SECTIONS:                      # (a group of the particle system's settings starts here)
                 form.addRow(section(tr(assets.SECTIONS[f], "node")))

@@ -5,6 +5,7 @@
 // @param spacing float 4 1 40 "間距"
 // @param speed float 0 -20 20 "捲動速度"
 // @param flicker float 0.2 0 1 "閃爍"
+// @px spacing
 vec4 effect(vec2 uv) {
     vec4 c = src(uv);
     float y = uv.y * resolution.y / spacing - time * speed;

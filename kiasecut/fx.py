@@ -68,6 +68,8 @@ class Param:
         self.enable = []                         # @enable conditions: (other param, negate, values or None)
         self.show = []                           # @show conditions (the same): a node shows the row only while they hold
         self.step = None                         # @step: how much one step of the number box is (None: by the size of the range)
+        self.px = None                           # @px: the number is a length in px - "canvas" (canvas px) or "1080" (px of a 1080-high
+                                                 # canvas) - that 解析度… (edit.resize_compound) scales with the content; None: it is not
 
     def __repr__(self):
         return f"Param({self.name}, {self.type}, {self.default})"
@@ -123,6 +125,7 @@ class FilterDef:
 
 
 # -- reading filter files ---------------------------------------------------------------------------
+PX_TYPES = ("float", "int", "vec2", "vec3")     # what @px can mark
 HEADER = re.compile(r"^\s*//\s*@(\w+)[ \t]*(.*?)\s*$")
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -327,7 +330,7 @@ def parse(text, ref, fallback_name="效果"):
     head = {}
     params, error = [], None
     panels, panel, enables, inputs, outputs = [], None, [], [], []
-    input_param, alone, skips, steps, bakes = {}, [], [], [], []
+    input_param, alone, skips, steps, bakes, pxs = {}, [], [], [], [], []
     sockets = []
     for line in text.splitlines():
         m = HEADER.match(line)
@@ -395,6 +398,8 @@ def parse(text, ref, fallback_name="效果"):
                 skips.append((line, rest))
             elif key == "step":                           # @step amount name...: the step of those number parameters
                 steps.append((line, rest))
+            elif key == "px":                             # @px [1080] name...: those numbers are px (read once every @param is known)
+                pxs.append((line, rest))
             elif key in ("enable", "show", "use"):         # (read once every @param is known)
                 enables.append((line, rest, key))
             elif key in ("filter", "category", "description"):
@@ -428,6 +433,19 @@ def parse(text, ref, fallback_name="效果"):
                 raise ValueError(tr("@step 要寫：每一步的大小（大於 0）、數字參數的名稱…"))
             for w in words[1:]:
                 by[w].step = float(words[0])
+        except ValueError as exc:
+            error = error or f"{line.strip()}\n{exc}"
+    for line, rest in pxs:
+        try:
+            words = rest.split()
+            unit = "canvas"
+            if words and words[0] == "1080":
+                unit, words = "1080", words[1:]
+            by = {p.name: p for p in params}
+            if not words or any(w not in by or by[w].type not in PX_TYPES for w in words):
+                raise ValueError(tr("@px 要寫：[1080] 以像素為單位的數字參數的名稱…"))
+            for w in words:
+                by[w].px = unit
         except ValueError as exc:
             error = error or f"{line.strip()}\n{exc}"
     input_show, input_use = {}, {}

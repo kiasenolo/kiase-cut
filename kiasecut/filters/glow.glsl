@@ -9,6 +9,7 @@
 // @param tint color #ffffff "光的顏色"
 // @param mode menu 保留色相 "保留色相|濾色|相加|變亮" "混合方式"
 // @param glow_only bool false "只顯示光"
+// @px radius
 
 // The part of a pixel that glows: its own colour, faded in by its brightness (the brightest
 // channel, so saturated lights glow too). Scaling the whole colour keeps its hue.

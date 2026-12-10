@@ -12,6 +12,7 @@
 // @enable uniformity kind == 各向異性
 // @enable sharpness kind == 各向異性
 // @enable eccentricity kind == 各向異性
+// @px size
 
 // Source: the Kuwahara node of Blender's compositor (compositor_kuwahara_classic.glsl, _anisotropic_compute_structure_tensor.glsl,
 // _anisotropic.glsl), rewritten for KiaseCut; the structure tensor is smoothed with the Gaussian of the Blur node,

@@ -26,6 +26,7 @@
 // @param w_gone float 0.05 0 1 "消失"
 // @time spread
 // @time rate != 0
+// @px blk
 
 // The picture is cut into blocks of one fixed size (blk high, aspect times as wide - the rows
 // lie flat; `trend` makes the blocks along a row fail and fail alike, as a run of memory does).

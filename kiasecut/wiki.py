@@ -41,13 +41,14 @@ TYPES = (
     ("bool", N_("布林"), N_("開關：開是 1（整張白）、關是 0（黑）")),
     ("vector", N_("向量"), N_("圖的紅、綠、藍當成 X、Y、Z（整數向量也屬於這一種）")),
     ("menu", N_("選單"), N_("選項的編號，從 0 開始")),
-    ("string", N_("字串"), N_("文字內容。不是圖片：只能接到文字節點的內容")),
+    ("string", N_("字串"), N_("文字內容。不是圖片：接到文字節點的內容和字串節點；接到數字會讀成它寫的數字，數字、顏色、向量接到字串會寫成字")),
     ("font", N_("字體"), N_("字體檔。不是圖片：只能接到文字節點的字體")),
     ("outline", N_("矢量輪廓"), N_("形狀、文字、SVG 圖片、矢量節點給出的路徑。不是圖片：接到矢量節點（相加、布林運算…）")),
     ("sound", N_("聲音"), N_("一條軌道、bus 或 Master 的聲音。不是圖片：只能從「聲音來源」接到分析節點的「聲音」，中間可以經過繞線點")),
+    ("list", N_("列表"), N_("照順序排的好幾個東西，整個列表是同一種：數字、字串、顏色、向量、圖片或路徑。插槽是方的；裝的不是數字時，顏色跟著裡面裝的那一種")),
 )
 FALLBACK_COLORS = {"image": "#c8c85a", "float": "#a0a0a8", "color": "#d6b04a", "string": "#70b870", "font": "#b070b0", "int": "#598c5c",
-                   "bool": "#cca6d6", "vector": "#6363c7", "menu": "#e08a4a", "outline": "#3fc7a8", "sound": "#e8607e"}
+                   "bool": "#cca6d6", "vector": "#6363c7", "menu": "#e08a4a", "outline": "#3fc7a8", "sound": "#e8607e", "list": "#5fd0e0"}
 PARAM_TYPES = {"float": (N_("數值"), "float"), "int": (N_("整數"), "int"), "bool": (N_("開關"), "bool"), "color": (N_("顏色"), "color"),
                "vec2": (N_("二維向量"), "vector"), "vec3": (N_("向量"), "vector"), "menu": (N_("選單"), "menu"), "curve": (N_("曲線"), None),
                "sound": (N_("聲音來源"), "sound"),
@@ -699,13 +700,13 @@ def shapes_row():
     """The three shapes of a socket, drawn, each with what it means."""
     cells = "".join(f'<td align="center" width="170">{dot("float", shape, 28)}<br><b>{esc(tr(n))}</b><br><small>{esc(tr(text))}</small></td>'
                     for shape, n, text in (("single", N_("圓點"), N_("整張圖一個值")), ("field", N_("菱形"), N_("每個像素各一個值（場）")),
-                                           ("either", N_("菱形帶點"), N_("兩種都可以"))))
+                                           ("either", N_("菱形帶點"), N_("兩種都可以")), ("list", N_("方形"), N_("一個列表"))))
     return f'<table cellspacing="0" cellpadding="4"><tr>{cells}</tr></table>'
 
 
 def types_page():
     rows = "".join(f"<tr><td>{dot(k)}</td><td>{esc(tr(name))}</td><td>{esc(tr(text))}</td></tr>" for k, name, text in TYPES)
-    intro = tr("節點插槽上的點，顏色是資料類型。每條連線帶的其實都是一張圖片，數字、顏色、遮罩都是圖片的不同解讀；字串、字體、矢量輪廓和聲音不是圖片，只接特定的節點。")
+    intro = tr("節點插槽上的點，顏色是資料類型。圖片、數字、顏色、遮罩可以互相接，接上去會自動轉換；字串、字體、矢量輪廓、聲音和列表不是圖片，能轉換的才接得上，轉不了的線會變紅。")
     kind = esc(tr("類型", "wiki"))
     return (f"<h1>{esc(tr('資料類型'))}</h1><p>{esc(intro)}</p>"
             + legend_row() + f"<h3>{esc(tr('點的形狀'))}</h3>" + shapes_row() + f"<h3>{kind}</h3>"

@@ -51,7 +51,22 @@ GUIDES_ADV = {
 <h3>Math</h3>
 <p>Utilities ▸ Math has Math (forty operations), Integer Math (whole division, remainder, greatest common divisor…), Statistics (sum, average, largest, smallest and median of any number of inputs), Map Range, Clamp, Compare, Boolean Math and Float Curve. Utilities ▸ Points and Curves has Two Points (distance, angle, direction), Convert Coordinates (cartesian and polar, angle and direction) and Point on Curve (a point between two points, on a Bézier curve, on an arc).</p>
 <h3>Lists</h3>
-<p>A list is a row of numbers (it has a socket colour of its own). Add node menu ▸ List: List (type <code>1, 2, 3</code> yourself), [[node:nodes/list_range|Number Sequence]] (start, step, how many), Item of List, List Length, List Statistics, Sort List, Join Lists, Slice List, Reverse List. A list into a string is written "1, 2, 3"; inside a [[guide:loop_zone|loop zone]], Index picks an item, so each round gets a different number.</p>"""),
+<p>A list is several things in order, all of one kind: numbers, strings, colours, vectors, pictures or paths. A list's socket is <b>square</b>; a list of numbers has a colour of its own, and a list of anything else takes the colour of what it holds. Add node menu ▸ List:</p>
+<ul>
+<li>Making a list: [[node:nodes/list_make|Make List]] (link many wires to the long socket on its left), List (type <code>1, 2, 3</code> yourself), [[node:nodes/list_range|Number Sequence]] (start, step, how many).</li>
+<li>Using it: [[node:nodes/list_item|Item of List]] (it gives whatever the list holds), List Length, List Statistics (numbers only).</li>
+<li>Changing it: Sort List, Join Lists, Slice List, Reverse List - they work whatever the list holds.</li>
+</ul>
+<p>Make List's socket takes many wires: the first linked comes first, a wire let go on a place goes in before what is there, dragging a wire's end to another place reorders, and letting it go in the empty takes it off. The kind is that of the first wire; what is linked after is converted to it, and a wire that cannot be is red. A list linked in gives every one of its items.</p>
+<p>A list linked straight into a socket that takes one thing stands for its first item (a list of numbers into a string is the exception: all of it is written, "1, 2, 3"). Of a list of pictures or paths only the item taken is computed, so switching between sources this way costs no speed. Inside a [[guide:loop_zone|loop zone]], link Iteration to Item of List and each round gets a different item.</p>
+<h3>Example: three lines taking turns</h3>
+<ol>
+<li>Add three String nodes (Input ▸ Constant) and type a line into each.</li>
+<li>Add Make List and drag the three strings one by one onto the long socket on its left; the socket takes the colour of strings.</li>
+<li>Add Item of List, link the list to its List and turn on its wrap option; link its output to the Text of a text node.</li>
+<li>Add Scene Time and link Seconds to Item of List's item number: every second the next line shows, and after the third it starts again.</li>
+</ol>
+<p>Use picture or video nodes instead of the strings and link Item of List to the Output: now the picture changes every second.</p>"""),
 
     "guide:loop_zone": ("Loop zones", """<h1>Loop zones</h1>
 <p>A <b>loop zone</b> runs the nodes inside it several times: a shape copied ten times, each turned a little more; blur stacked layer on layer; a number added to round after round. It is much like Blender's Repeat Zone.</p>

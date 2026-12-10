@@ -27,6 +27,8 @@ def socket_image(colour, shape, size=64):
     c, r = QPointF(size / 2, size / 2), size * 0.36
     if shape == "single":
         p.drawEllipse(c, r, r)
+    elif shape == "list":                                  # (a 列表: a square)
+        p.drawRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r))
     else:
         r *= 1.3
         p.drawPolygon(QPolygonF([c + QPointF(0, -r), c + QPointF(r, 0), c + QPointF(0, r), c + QPointF(-r, 0)]))

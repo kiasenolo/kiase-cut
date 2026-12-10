@@ -12,21 +12,31 @@ RULES = """<h1>Wiring rules</h1>
 <p>Nodes are joined by wires: drag from one node's <b>output</b> to another node's <b>input</b>.</p>
 <h3>Basics</h3>
 <ul>
-<li>An input socket takes only one wire; drag another one in and the new wire replaces the old. An output can have many wires.</li>
+<li>An input socket takes only one wire; drag another one in and the new wire replaces the old. An output can have many wires. The one exception is "[[node:nodes/list_make|Make List]]": the long socket on its left takes many wires.</li>
 <li>Wires cannot form a loop (a node's result cannot come back round to its own input).</li>
 <li>Every node graph has one Input (the clip's picture) and one Output (the effect's result). A Viewer node only makes the editor's preview show that node; it is not exported.</li>
 <li>To tidy wires, use a Reroute; to write notes, use a Frame / note.</li>
 </ul>
 <h3>What connects to what</h3>
-<p>Apart from strings, fonts, vector outlines and sound (see below), a wire always carries a picture, so any picture output can go into any picture input. A socket's type only decides how that picture is read (see "Data types").</p>
+<p>Apart from strings, fonts, vector outlines, sound and lists (see below), a wire always carries a picture, so any picture output can go into any picture input. A socket's type only decides how that picture is read (see "Data types").</p>
 <ul>
 <li><b>A picture into a number socket</b>: the number is the picture's brightness (0 where it is transparent). In a per-pixel socket (diamond) every pixel reads its own point; a single-value socket (circle) reads only the point at the middle of the picture.</li>
 <li><b>A picture into a vector socket</b>: red, green and blue become X, Y and Z. In a grayscale picture all three are the same (float to vector).</li>
 <li><b>Numbers into number parameters</b>: use constant nodes such as Value, Integer, Boolean and Menu, or the results of Scene Time and Math.</li>
 <li><b>Angles</b>: the fields on a node are in degrees, but an angle connected from another node is read as radians (as in Blender).</li>
-<li><b>Strings and fonts</b>: they only go into a text node's Text and Font sockets, and nowhere else.</li>
+<li><b>Strings</b>: they go into a text node's Text and into the nodes of the String menu. A string into a number is read as the number it says (0 when it says none); a number, a color or a vector into a string is written out (a color as #rrggbb). A string is no picture.</li>
+<li><b>Fonts</b>: they only go into a text node's Font.</li>
+<li><b>A wire that cannot work turns red</b>: a wire can be drawn between any two sockets, but where there is no conversion between the two (a string into an image, say) the wire is drawn red with the reason at its middle. While there is a red wire the node effect is not computed and the clip is drawn as without it; take the red wire away and it is back.</li>
 <li><b>Vector outlines</b>: the outlines given by shapes, text, SVG pictures and vector nodes only go into vector nodes (combine, boolean, rotate, move, scale). The picture output of a vector node can still be used as a picture.</li>
-<li><b>Sound</b>: it only goes from a Sound source into the Sound socket of an analysis node (Level → value, Waveform, Spectrum, Spectrum data), possibly through Reroutes. An analysis node outputs an ordinary number or picture. See "[[guide:sound_nodes|Make pictures follow sound]]".</li>
+<li><b>Sound</b>: it goes from a Sound source into the Sound socket of an analysis node (Level → value, Waveform, Spectrum, Spectrum data), possibly through Reroutes. An analysis node outputs an ordinary number or picture. A sound can also go straight into a number socket: it reads the loudness a Level → value node measures with its default settings. See "[[guide:sound_nodes|Make pictures follow sound]]".</li>
+</ul>
+<h3>Lists</h3>
+<p>A list is several things in order, all of one kind: numbers, strings, colors, vectors, pictures or paths. A list's socket is <b>square</b>; a list of numbers has a color of its own, and a list of anything else takes the color of what it holds. How to use them, with an example: "[[guide:nodes_data|String, math and list nodes]]".</p>
+<ul>
+<li><b>Making a list</b>: "[[node:nodes/list_make|Make List]]" puts what is wired into its long socket in the order the wires were made; the kind is that of the first wire and what comes after is converted to it (a wire that cannot be is red). Drag a wire's end along the socket to put it elsewhere. A list of numbers can also be typed into a "[[node:nodes/list_value|List]]" (1, 2, 3) or made by a "[[node:nodes/list_range|Number Sequence]]".</li>
+<li><b>Taking one item</b>: "[[node:nodes/list_item|Item of List]]" gives whatever the list holds, so it goes straight into a socket that takes that kind. Of a list of pictures or paths only the item taken is computed.</li>
+<li><b>A list straight into a socket that takes one thing</b>: its first item is used (a list of numbers into a string is the exception: all of it is written, "1, 2, 3"; into a vector it is its first two or three numbers).</li>
+<li><b>One thing into a list socket</b>: a number, a vector or a string that says numbers becomes a list by itself; anything else (a string, a color, a picture, a path) goes through Make List first.</li>
 </ul>
 <h3>Parameters can be wired too</h3>
 <p>The color, value, switch, integer, menu and vector fields on a node have sockets of their own. Connect a wire to one and the wire decides the field (the field itself is hidden). Curve and gradient fields cannot be wired.</p>
@@ -243,7 +253,7 @@ USAGE = {
     "special:source|vector|connect": ("Joins the points of Points along path with a line, one after another (Closed goes back to the first), in the points' colour. Smooth turns the straight lines into a curve through every point; Fill fills it.", ["Shape (star) → Points along path (7) → ＊ → Viewer: a seven-pointed star"]),
     "special:source|vector|points": ("Takes Points points spaced evenly along every outline (Start and End limit the range), each drawn as a dot in the outline's colour. All the way round a closed outline the last point does not land on the first.", ["Shape (circle) → ＊ (Points 12) → Viewer: a ring of dots"]),
     "special:font||": ("Gives a font file; it only goes into a text node's Font.", ["＊ → Text (Font)"]),
-    "special:string||": ("Gives a piece of text; it only goes into a text node's Text. To change the words, change this node without going into the text node.", ["＊ → Text (Text)"]),
+    "special:string||": ("Gives a piece of text: into a text node's Text, into the nodes of the String menu, or into a Make List. To change the words, change this node without going into the text node.", ["＊ → Text (Text)", "＊, ＊, ＊ → Make List → Item of List → Text (Text): several lines used in turn"]),
     "special:viewer||": ("Connect any node's output to it and the editor's preview shows that node's result, handy for checking the steps in between. It is not exported; what is exported is always the Output node.",
                          ["Any node → ＊: see that node's result"]),
     "special:reroute||": ("A bend in a wire; the picture passes through unchanged. Use it to tidy long or messy wires, or to branch one output to several places.", ["Node → ＊ → several nodes"]),

@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFileDialo
 from .. import shortcuts, theme
 from .. import thumbnail, workspace
 from ..i18n import N_, tr
-from . import ask, inplace
+from . import ask, branchdrag, inplace
 from .viewmode import list_toggle
 
 SETTINGS = ("KiaseCut", "KiaseCut")
@@ -240,6 +240,7 @@ class ProjectManager(QDialog):
         self.tree.setMinimumWidth(150)
         self.tree.itemExpanded.connect(self._expanded)
         self.tree.itemClicked.connect(self._tree_clicked)
+        branchdrag.follow(self.tree, lambda item, _first: self._tree_clicked(item, 0))     # (dragged down the folders: each shown)
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)

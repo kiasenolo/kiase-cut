@@ -139,6 +139,7 @@ class ParamList(QWidget):
         self.list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)
         lay.addWidget(self.list, 1)
+        lay.addStretch(0)                           # (the list folded: the title row stays at the top, the box can still grow)
         self.picture_of = lambda md: None           # the picture a drag carries
         self.list.setAcceptDrops(True)
         PictureDrop(self.list.viewport(), lambda md: self.picture_of(md), self.defaultDropped.emit, self._image_param_at)
@@ -148,6 +149,13 @@ class ParamList(QWidget):
         it = self.list.itemAt(pos)
         p = components.param(self.comp, it.data(ROLE)) if it is not None and self.comp else None
         return p["id"] if p and p["kind"] == "image" else None
+
+    def set_collapsed(self, on):
+        """Only the title row (參數, ＋ 新增參數) when on: the list folded away."""
+        self.list.setVisible(not on)
+
+    def collapsed(self):
+        return self.list.isHidden()
 
     def set_component(self, comp):
         """Show the parameters of comp (a component's content)."""

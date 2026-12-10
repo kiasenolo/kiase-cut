@@ -101,6 +101,22 @@ class LayerDropTests(unittest.TestCase):
         edit.set_layer_order(p, ["c4", "c1", "c2"])
         return p
 
+    def test_params_fold_unless_component(self):
+        """A plain compound shows only the 參數 title row (＋ 新增參數 still there); a component shows its list."""
+        from kiasecut.ui.layers import LayerPanel
+        panel = LayerPanel()
+        panel.resize(300, 500)
+        panel.show()
+        p = self.level()
+        panel.set_layers(p, set(), None)
+        self.assertTrue(panel.params_box.isVisible())
+        self.assertFalse(panel.params.isVisible())
+        self.assertLess(panel.params_box.height(), 60)
+        p["params"] = []
+        p["component"] = True
+        panel.set_layers(p, set(), None)
+        self.assertTrue(panel.params.isVisible())
+
     def test_list_reports_where(self):
         from PySide6.QtCore import QMimeData, QPointF, Qt
         from PySide6.QtGui import QDropEvent

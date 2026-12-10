@@ -426,7 +426,13 @@ class LayerPanel(QWidget):
         super().resizeEvent(e)
         want = Qt.Horizontal if e.size().width() >= 640 else Qt.Vertical        # (a narrow panel: the parameters go under the layers)
         if self.split.orientation() != want:
+            self._fit_params(want)
             self.split.setOrientation(want)
+
+    def _fit_params(self, orientation=None):
+        """Folded 參數 under the layers: no taller than its title row, the layers get the rest."""
+        low = self.params_box.collapsed() and (orientation or self.split.orientation()) == Qt.Vertical
+        self.params_box.setMaximumHeight(self.params_box.layout().sizeHint().height() if low else 16777215)
 
     def rename_current(self):
         """F2: rename the one selected layer; False otherwise."""
@@ -501,6 +507,8 @@ class LayerPanel(QWidget):
         comp = components.is_component(level)
         self.to_component.setVisible(bool(level.get("static")) and not comp)
         self.params_box.setVisible(True)                  # (a plain compound too: a parameter added there makes it a component)
+        self.params_box.set_collapsed(not comp)           # (not a component yet: only its title row and ＋ 新增參數)
+        self._fit_params()
         bound = components.bound(level) if comp else {}
         self.params_box.set_component(level)
         self._filling = True

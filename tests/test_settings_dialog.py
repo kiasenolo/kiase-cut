@@ -41,7 +41,7 @@ class Dialog(unittest.TestCase):
     def test_values_are_unchanged(self):
         dlg, d = self.make()
         v = dlg.values()
-        self.assertEqual({k: v[k] for k in v if k != "inertia"},
+        self.assertEqual({k: v[k] for k in v if k not in ("inertia", "habits")},
                          {"root": d, "autosave_dir": "", "library": d, "copy_library": False, "project_dir": d,
                           "autosave_min": 7, "autosave_limit": 12, "ui_scale": 120, "language": "en", "gpu": False,
                           "node_gl": False, "preview_gl": True, "preview_direct": False, "menu_anim": False,

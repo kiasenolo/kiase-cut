@@ -125,10 +125,11 @@ GUIDES_EDIT = {
 <li><b>[[set:folders/library|Library location]]</b>: can be on another disk or a cloud-synced folder; when changing it, tick Copy the current Library's content to the new location; Restore the default location goes back.</li>
 <li><b>[[set:folders/projects|Default location of new projects]]</b>, <b>[[set:folders/autosave|Auto-save interval]]</b> ({{setting:autosave_min|every 5 minutes}}), <b>[[set:folders/autosave_limit|Auto-save limit]]</b> ({{setting:autosave_limit|30}}), <b>[[set:folders/autosave_dir|Auto-save location]]</b>, <b>[[set:folders/cache_mode|Cache location]]</b> (proxies, waveforms, drawn pictures; move it to a bigger disk when space runs short).</li>
 </ul>
-<h3>Project, editing, questions</h3>
+<h3>Project, editing, habits, questions</h3>
 <ul>
 <li><b>[[set:project|Project and export]]</b>: the resolution and frame rate of new projects, the default export folder.</li>
 <li><b>[[set:edit/snap_default|Edit]]</b>: whether snapping is on when the program starts.</li>
+<li><b>[[set:habits/zoom_anchor|Habits]]</b>: whether the timeline's Ctrl+wheel zoom centres on the mouse pointer (the default) or on a fixed place of the track area (0% is its left edge, so the start of the video stays put); try it on the small timeline below it.</li>
 <li><b>[[set:questions|Questions]]</b>: every question you ticked Don't ask again on is listed here, to turn back on one by one, or all at once with Reset all "Don't ask again".</li>
 </ul>
 <h3>Shortcuts</h3>

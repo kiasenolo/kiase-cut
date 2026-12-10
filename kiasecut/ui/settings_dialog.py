@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from .. import formats, fx, gpu, gpuinfo, gpuselect, i18n, library, workspace
 from ..i18n import N_, tr
-from . import ask, inertia
+from . import ask, habits, inertia
 
 CACHE_CHOICES = ((workspace.CACHE_DEFAULT, N_("預設（使用者的緩存資料夾）")),
                  (workspace.CACHE_PROJECT, N_("專案內")),
@@ -256,6 +256,35 @@ def _edit(dlg):
     dlg.snap_default, row = _check(tr("開啟程式時，自動吸附是開的"))
     dlg.snap_default.setChecked(dlg.init["snap_on"])
     form.addRow("", row)
+    return form
+
+
+@page("habits", N_("使用習慣"))
+def _habits(dlg):
+    from .zoom_preview import ZoomPreview
+    form = _form()
+    dlg.zoom_anchor = QComboBox()
+    for value, text in habits.ZOOM_ANCHORS:
+        dlg.zoom_anchor.addItem(tr(text) + (tr("（預設）") if value == habits.POINTER else ""), value)
+    dlg.zoom_anchor.setCurrentIndex(max(0, dlg.zoom_anchor.findData(habits.state["zoom_anchor"])))
+    form.addRow(tr("時間線縮放的中心"), dlg.zoom_anchor)
+    dlg.zoom_at = QSpinBox()
+    dlg.zoom_at.setRange(0, 100)
+    dlg.zoom_at.setSuffix(" %")
+    dlg.zoom_at.setValue(habits.state["zoom_at"])
+    form.addRow(tr("　固定在"), dlg.zoom_at)
+    form.addRow("", _note(tr("Ctrl+滾輪、觸控板縮放和 Ctrl+中鍵拖曳都會照這裡。0% 是軌道區的最左邊：影片開頭在畫面上時，縮放時它不會跑掉。")))
+    dlg.zoom_preview = ZoomPreview()
+    form.addRow("", dlg.zoom_preview)
+
+    def changed():
+        fixed = dlg.zoom_anchor.currentData() == habits.FIXED
+        dlg.zoom_at.setEnabled(fixed)
+        dlg.zoom_preview.set_mode(dlg.zoom_anchor.currentData(), dlg.zoom_at.value())
+    dlg.zoom_anchor.currentIndexChanged.connect(changed)
+    dlg.zoom_at.valueChanged.connect(changed)
+    dlg.zoom_preview.atChanged.connect(dlg.zoom_at.setValue)
+    changed()
     return form
 
 
@@ -668,7 +697,8 @@ class SettingsDialog(QDialog):
                 "new_size": tuple(self.new_preset.currentData() or (self.new_width.value(), self.new_height.value())),
                 "new_fps": self.new_fps.currentData(),
                 "export_dir": library.norm(self.export_dir.text().strip()) if self.export_dir.text().strip() else "",
-                "snap_on": self.snap_default.isChecked()}
+                "snap_on": self.snap_default.isChecked(),
+                "habits": {"zoom_anchor": self.zoom_anchor.currentData(), "zoom_at": self.zoom_at.value()}}
 
 
 class QuestionsDialog(QDialog):

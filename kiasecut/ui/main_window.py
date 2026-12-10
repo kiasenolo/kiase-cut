@@ -77,7 +77,7 @@ from .browsers import CATEGORY_BROWSER as BROWSER_OF, MinePage, SourceBrowser
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
-from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, symbolfont, touch, typecaret, wheel, wheelkeys
+from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, habits, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, symbolfont, touch, typecaret, wheel, wheelkeys
 from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
@@ -1259,6 +1259,7 @@ class MainWindow(QMainWindow):
         gpu.enabled = str(self.settings().value("gpu", True)).lower() not in ("false", "0")
         node_style.GL_VIEW = node_style.GL_VIEW and str(self.settings().value("node_gl", True)).lower() not in ("false", "0")   # (the node editor's GPU drawing)
         inertia.load(self.settings())
+        habits.load(self.settings())
         self.cache_base = self.cache_base_of(self.cache_mode(), self.cache_custom())
         self.autosave_timer = QTimer(self, interval=self.autosave_min() * 60 * 1000)
         self.autosave_timer.timeout.connect(self._autosave)
@@ -8186,6 +8187,8 @@ class MainWindow(QMainWindow):
         s.setValue("ui_scale", v["ui_scale"])
         inertia.state.update(v["inertia"])
         inertia.save(s)
+        habits.state.update(v["habits"])
+        habits.save(s)
         s.setValue("cache_mode", v["cache_mode"])
         s.setValue("cache_custom_dir", v["cache_custom"])
         self.set_cache_base(self.cache_base_of(v["cache_mode"], v["cache_custom"]))

@@ -241,5 +241,5 @@ GUIDES_MID = {
 </ul>
 <p align="center"><img src="shot:mid_export_more"></p>
 <h3>Faster</h3>
-<p>With an NVIDIA graphics card, H.264 and H.265 are encoded on the card by themselves, several times faster (the switch is GPU acceleration in Settings ▸ System). While exporting, the preview shows the progress, the time left and a button to stop.</p>"""),
+<p>With an NVIDIA graphics card, H.264 and H.265 are encoded on the card by themselves, several times faster (the switch is [[set:system/gpu|GPU acceleration in Settings ▸ System]]). While exporting, the preview shows the progress, the time left and a button to stop.</p>"""),
 }

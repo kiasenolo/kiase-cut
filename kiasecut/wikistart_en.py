@@ -74,8 +74,8 @@ GUIDES_START = {
 <h3>A mistake: undo</h3>
 <p>Ctrl+Z is <b>undo</b>: back to before the last step. Keep pressing it to go back step by step. Went back too far? Ctrl+Y (or Ctrl+Shift+Z) is <b>redo</b>. So there is no need to fear a wrong key while editing.</p>
 <h3>The program crashed: auto-save</h3>
-<p>Every 5 minutes KiaseCut keeps an extra copy of changes not saved yet, an <b>auto-save</b> (in the KiaseCut/auto-save folder of your Documents; your project file is not overwritten). If the program crashes or the power goes, the next start asks whether to open the auto-save; press "Recover", then remember to save with Ctrl+S.</p>
-<p>How often it saves and how many it keeps are in "File ▸ Settings… ▸ Folders and storage". The auto-save is only a safety net: still press Ctrl+S yourself.</p>
+<p>{{setting:autosave_min|Every 5 minutes}} KiaseCut keeps an extra copy of changes not saved yet, an <b>auto-save</b> (in {{setting:autosave_dir|the KiaseCut/auto-save folder of your Documents}}; your project file is not overwritten). If the program crashes or the power goes, the next start asks whether to open the auto-save; press "Recover", then remember to save with Ctrl+S.</p>
+<p>How often it saves and how many it keeps are in [[set:folders/autosave|File ▸ Settings… ▸ Folders and storage]]. The auto-save is only a safety net: still press Ctrl+S yourself.</p>
 <h3>Try it yourself</h3>
 <ol>
 <li>Make a 1920 × 1080, 30 fps project and save it as "My first video".</li>
@@ -247,7 +247,7 @@ GUIDES_START = {
 <li>Press Ctrl+E ("File ▸ Export video…").</li>
 <li>Have a look at these (when in doubt, leave them as they are):
 <ul>
-<li><b>File</b>: where it goes and its name. By default in the Exports folder of the project folder, named after the project.</li>
+<li><b>File</b>: where it goes and its name. {{setting:export_dir|In the Exports folder of the project folder by default}}, named after the project.</li>
 <li><b>Format</b>: "MP4 · H.264 (most compatible)" plays on phones, computers, YouTube and social sites; no need to change it.</li>
 <li><b>Range</b>: "The whole video".</li>
 <li><b>Resolution</b>: 1× is the project's size (1920 × 1080, say). 0.5× is half as big, and a much smaller file.</li>
@@ -257,7 +257,7 @@ GUIDES_START = {
 </ol>
 <p align="center"><img src="shot:start_export"></p>
 <h3>Where the file is</h3>
-<p>Where the "File" field says. By default the Exports folder in the project folder: open it with "File ▸ Open project folder", then Exports.</p>
+<p>Where the "File" field says. {{setting:export_dir|The Exports folder in the project folder by default}}: open it with "File ▸ Open project folder", then Exports.</p>
 <h3>Why it takes a while</h3>
 <p>To export, KiaseCut draws every frame again (at 60 fps one minute is 3600 pictures); with many effects it takes longer. The computer is busy while it exports; that is normal.</p>
 <h3>Just one picture</h3>

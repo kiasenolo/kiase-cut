@@ -146,14 +146,14 @@ GUIDES_BASIC = {
 <li>Nothing to do by hand: videos of 720 lines or more with a whole picture less than once a second get one in the background after import; until it is ready, the original is used.</li>
 <li>Proxies are at most 540 lines high, so they are only used at preview quality 1/2× or 1/4×; at 1× the original is read.</li>
 <li>The export always uses the originals.</li>
-<li>The switch is Preview proxies for long videos in File ▸ Settings… ▸ System (on by default).</li>
+<li>The switch is [[set:system/preview_proxy|Preview proxies for long videos in File ▸ Settings… ▸ System]]; {{setting:preview_proxy|it is on by default}}.</li>
 </ul>
 <h3>RAM preview cache</h3>
-<p>Drawn frames stay in memory, so they show at once when played again or scrubbed to. The <b>green line</b> under the timeline's ruler shows what is ready. While nothing plays, KiaseCut draws the frames after the playhead (or the chosen range) ahead of time. How much memory it may use is set in Settings… ▸ System.</p>
+<p>Drawn frames stay in memory, so they show at once when played again or scrubbed to. The <b>green line</b> under the timeline's ruler shows what is ready. While nothing plays, KiaseCut draws the frames after the playhead (or the chosen range) ahead of time. How much memory it may use is set in [[set:system/ram_share|Settings… ▸ System]].</p>
 <h3>A big cache</h3>
 <p>Waveforms, proxies and drawn pictures are kept in the project's cache. When it takes too much room, File ▸ Clear project cache… removes them; your media and the project are untouched, and they are made again when needed.</p>
 <h3>Still choppy</h3>
-<p>Look at In use under Settings… ▸ System: a name like llvmpipe means the CPU is drawing; see the graphics card part of [[guide:settings|Settings]].</p>
+<p>Look at In use under [[set:system/gpu_used|Settings… ▸ System]]: a name like llvmpipe means the CPU is drawing; see the graphics card part of [[guide:settings|Settings]].</p>
 <h3>Try it yourself</h3>
 <ol>
 <li>Set the preview quality to 1/2× and play the same part again: is it smoother?</li>

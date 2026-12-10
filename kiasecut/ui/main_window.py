@@ -2527,7 +2527,7 @@ class MainWindow(QMainWindow):
         w = self.__dict__.get("_wiki")
         if w is None:
             from .wiki_window import WikiWindow
-            w = self._wiki = WikiWindow(self.settings)
+            w = self._wiki = WikiWindow(self.settings, open_settings=lambda page, field: self.open_settings(self._wiki, page, field))
         if page:
             w.show_page(page)
         if sys.platform == "android" or os.environ.get("KIASECUT_TOOL_COVER"):
@@ -8123,8 +8123,9 @@ class MainWindow(QMainWindow):
     def snap_default(self):
         return str(self.settings().value("snap_default", True)).lower() not in ("false", "0")
 
-    def open_settings(self, over=None):
-        """The settings; over: the window to open them over (the project manager), else this one."""
+    def open_settings(self, over=None, page=None, field=""):
+        """The settings; over: the window to open them over (the project manager, the wiki), else this one; page / field: the page to
+        open at and the setting to point at (the wiki's [[set:page/field|..]] links)."""
         dlg = SettingsDialog(over if isinstance(over, QWidget) else self, self.ulib.root if self.ulib else self.library_root(), self.default_library_root(),
                              self.default_location(), self.autosave_min(), gpu.enabled, self.autosave_limit(),
                              self.autosave_dir or self.autosave_folder(),
@@ -8137,6 +8138,8 @@ class MainWindow(QMainWindow):
                              language=str(self.settings().value("language", i18n.SOURCE)), new_size=default_format()[:2],
                              new_fps=default_format()[2], export_dir=self.default_export_dir(), snap_on=self.snap_default(),
                              **self.ram_cache_settings())
+        if page:
+            QTimer.singleShot(0, dlg, lambda: dlg.show_setting(page, field))
         if dlg.exec() != QDialog.Accepted:
             return
         v = dlg.values()

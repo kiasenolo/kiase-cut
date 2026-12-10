@@ -77,7 +77,7 @@ GUIDES_REF = {
     "guide:faq": ("Common problems", """<h1>Common problems</h1>
 <p>Look here first when something goes wrong or cannot be found.</p>
 <h3>I did something wrong and want to go back</h3>
-<p>Press Ctrl+Z again and again to go back, Ctrl+Y to go forward again. Every 5 minutes the program also keeps an autosave of its own ([[guide:start_project|Your first project]]).</p>
+<p>Press Ctrl+Z again and again to go back, Ctrl+Y to go forward again. {{setting:autosave_min|Every 5 minutes}} the program also keeps an autosave of its own ([[guide:start_project|Your first project]]).</p>
 <h3>A clip is red and says its media is missing</h3>
 <p>The original file was moved, renamed or deleted. In the "Missing assets" window that opens with the project, press "Locate…" to link it again; tick "Copy found files into the project's Media folder" and it will not happen again ([[guide:start_trouble|When something goes wrong]]).</p>
 <h3>No sound</h3>
@@ -103,16 +103,16 @@ GUIDES_REF = {
 <ul>
 <li>While you type in a field, keys go to the field: press Esc or click outside it first.</li>
 <li>Keys for the preview, the timeline and the node editor work while the mouse is over that panel ([[guide:preview|Preview and properties]]).</li>
-<li>The key may have been changed: see [[keys|All shortcuts]], or change it back in the settings ([[guide:settings|Settings]]).</li>
+<li>The key may have been changed: see [[keys|All shortcuts]], or change it back in [[set:shortcuts|Settings ▸ Shortcuts]] ([[guide:settings|Settings]]).</li>
 </ul>
 <h3>Fonts are missing when a project opens</h3>
 <p>The project was made on another computer or system, with fonts this one does not have. The window that opens lets you pick a stand-in for each ([[guide:library|My Library and font replacement]]).</p>
 <h3>The program crashed</h3>
 <p>Open KiaseCut again; it asks whether to recover the autosave: press "Recover", then save with Ctrl+S ([[guide:start_trouble|When something goes wrong]]).</p>
 <h3>The computer has its own graphics card, but the built-in one is used</h3>
-<p>"In use" under Settings ▸ System says which card is used; change it with the "Graphics card" menu on the same page ([[guide:settings|Settings]]).</p>
+<p>"In use" under [[set:system/gpu_used|Settings ▸ System]] says which card is used; change it with the [[set:system/adapter|"Graphics card" menu]] on the same page ([[guide:settings|Settings]]).</p>
 <h3>I want the interface in Chinese</h3>
-<p>Settings ▸ General ▸ Language; it takes effect when the program is opened again ([[guide:settings|Settings]]).</p>
+<p>[[set:general/language|Settings ▸ General ▸ Language]]; it takes effect when the program is opened again ([[guide:settings|Settings]]).</p>
 <h3>On Android</h3>
 <p>The Android version is not stable yet: save often. If it cannot read files, check that "All files access" is on for KiaseCut in the system settings ([[guide:start_android|The Android version]]).</p>
 <h3>Reporting a problem</h3>

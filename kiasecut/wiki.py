@@ -177,14 +177,80 @@ def link(page, text):
 LINK = re.compile(r"\[\[([^|\]]+)\|([^\]]+)\]\]")
 
 
+SET_LINK = "set:"           # [[set:<page>/<field>|text]]: opens 設定 at that page (settings_dialog's @page key), pointing at the
+                            # dialog's widget <field> (WikiWindow.open_settings); drawn with a ⚙ in front
+SETTING = re.compile(r"\{\{setting:(\w+)(?:\|([^}]*))?\}\}")
+
+
+def setting_target(pid):
+    """(page, field) of a [[set:page/field|..]] link."""
+    page, _, field = pid[len(SET_LINK):].partition("/")
+    return page, field
+
+
+def _settings():
+    from PySide6.QtCore import QSettings
+    return QSettings("KiaseCut", "KiaseCut")            # (MainWindow.SETTINGS)
+
+
+def _number(key, default):
+    return lambda s: int(s.value(key, default))
+
+
+def _on(key, default=True):
+    return lambda s: str(s.value(key, default)).lower() not in ("false", "0")
+
+
+def _autosave_dir(s):
+    from . import recovery
+    if s.value("autosave_dir"):
+        return str(s.value("autosave_dir"))
+    return recovery.folder_in(str(s.value("root_dir"))) if s.value("root_dir") else None
+
+
+# {{setting:<name>|what the page says by default}}: the default as written, or, when the user's 設定 differs, the default and what
+# it is now. name: (where in 設定, read(QSettings) -> value (None: as made), the value as made, the value as words)
+SETTING_VALUES = {
+    "autosave_min": ("set:folders/autosave", _number("autosave_min", 5), 5, lambda v: tr("每 {n} 分鐘", "wiki").format(n=v)),
+    "autosave_limit": ("set:folders/autosave_limit", _number("autosave_limit", 30), 30, lambda v: tr("{n} 份", "wiki").format(n=v)),
+    "autosave_dir": ("set:folders/autosave_dir", _autosave_dir, None, str),
+    "export_dir": ("set:project/export_dir", lambda s: str(s.value("export_dir") or "") or None, None, str),
+    "preview_proxy": ("set:system/preview_proxy", _on("preview_proxy"), True, lambda v: tr("開著", "wiki") if v else tr("關著", "wiki")),
+    "inertia_all": ("set:general/inertia_all", _number("inertia_all", 100), 100, lambda v: f"{v}%"),
+}
+
+
+def setting_words(name, said="", store=None):
+    """What {{setting:name|said}} becomes: `said` while the setting is as made; else `said` marked as the default, and what it is
+    now (with a link into 設定)."""
+    where, read, made, words = SETTING_VALUES[name]
+    try:
+        now = read(store if store is not None else _settings())
+    except Exception:                                   # (no Qt, a value that is not a number: as made)
+        now = made
+    if now is None or now == made:
+        return said
+    settings = link(where, tr("設定", "wiki"))
+    if said and (said.startswith("預設") or "by default" in said):          # (a page that already says it is the default)
+        return esc(tr("{said}（{settings}改過，目前是{now}）", "wiki")).replace("{said}", said).replace(
+            "{settings}", settings).replace("{now}", esc(words(now)))
+    if said:
+        return esc(tr("預設{said}（{settings}改過，目前是{now}）", "wiki")).replace("{said}", said).replace(
+            "{settings}", settings).replace("{now}", esc(words(now)))
+    return esc(tr("（{settings}改過，目前是{now}）", "wiki")).replace("{settings}", settings).replace("{now}", esc(words(now)))
+
+
 def expand(text):
-    """[[page|text]] of the guides as links; [[node:blur|..]] is the page of builtin:blur."""
+    """[[page|text]] of the guides as links; [[node:blur|..]] is the page of builtin:blur; [[set:..|..]] opens 設定 (with a ⚙);
+    {{setting:..}} says what a setting is now (setting_words)."""
     def one(m):
         page = m.group(1)
         if page.startswith("node:") and not page.startswith(("node:builtin:", "node:special:")):
             page = "node:builtin:" + page[len("node:"):]
+        if page.startswith(SET_LINK):
+            return link(page, "⚙ " + m.group(2))
         return link(page, m.group(2))
-    return LINK.sub(one, text)
+    return LINK.sub(one, SETTING.sub(lambda m: setting_words(m.group(1), m.group(2) or ""), text))
 
 
 def page_of(url):

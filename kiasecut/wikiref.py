@@ -78,7 +78,7 @@ GUIDES_REF = {
     "guide:faq": ("常見問題", """<h1>常見問題</h1>
 <p>出錯了、找不到東西時先看這裡。</p>
 <h3>按錯了，想回到剛才</h3>
-<p>Ctrl+Z 一直按可以往回，Ctrl+Y 再做回來。程式每 5 分鐘也會替你另外存一份自動存檔（[[guide:start_project|第一個專案]]）。</p>
+<p>Ctrl+Z 一直按可以往回，Ctrl+Y 再做回來。程式{{setting:autosave_min|每 5 分鐘}}也會替你另外存一份自動存檔（[[guide:start_project|第一個專案]]）。</p>
 <h3>片段變成紅色、寫著找不到素材</h3>
 <p>原本的檔案被移走、改名或刪掉了。開專案時的「素材找不到」視窗按「指定檔案…」把它連回來，勾「複製到專案的 Media 資料夾」以後就不會再發生（[[guide:start_trouble|出問題怎麼辦]]）。</p>
 <h3>沒有聲音</h3>
@@ -104,16 +104,16 @@ GUIDES_REF = {
 <ul>
 <li>正在欄位裡打字時，按鍵是給欄位的：按 Esc 或點欄位外面再按。</li>
 <li>預覽、時間線和節點編輯器的鍵，要滑鼠停在那個面板上才有用（[[guide:preview|預覽與屬性]]）。</li>
-<li>鍵可能被改過：看 [[keys|快速鍵一覽]]，或在設定裡改回來（[[guide:settings|自訂設定]]）。</li>
+<li>鍵可能被改過：看 [[keys|快速鍵一覽]]，或在 [[set:shortcuts|設定 ▸ 快速鍵]] 改回來（[[guide:settings|自訂設定]]）。</li>
 </ul>
 <h3>開專案時字體不見了</h3>
 <p>在另一台電腦、另一個系統做的專案，用到的字體這裡沒有。跳出的視窗可以替每個字體選一個替代（[[guide:library|我的 Library 和字體對應]]）。</p>
 <h3>程式當掉了</h3>
 <p>再打開 KiaseCut，它會問要不要回復自動存檔：按「回復」，再 Ctrl+S 存檔（[[guide:start_trouble|出問題怎麼辦]]）。</p>
 <h3>電腦有獨立顯卡，卻用到內建顯卡</h3>
-<p>設定 ▸ 系統 的「正在使用」寫著現在用的顯卡；在同一頁的「顯卡」選單換（[[guide:settings|自訂設定]]）。</p>
+<p>[[set:system/gpu_used|設定 ▸ 系統]] 的「正在使用」寫著現在用的顯卡；在同一頁的 [[set:system/adapter|「顯卡」選單]] 換（[[guide:settings|自訂設定]]）。</p>
 <h3>介面想換成英文</h3>
-<p>設定 ▸ 一般 ▸ 語言 / Language，重新開啟程式後生效（[[guide:settings|自訂設定]]）。</p>
+<p>[[set:general/language|設定 ▸ 一般 ▸ 語言 / Language]]，重新開啟程式後生效（[[guide:settings|自訂設定]]）。</p>
 <h3>在 Android 上</h3>
 <p>Android 版還不穩定，請常存檔。讀不到檔案時，看系統設定裡 KiaseCut 的「所有檔案存取權」有沒有打開（[[guide:start_android|Android 版]]）。</p>
 <h3>回報問題</h3>

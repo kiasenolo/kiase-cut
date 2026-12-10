@@ -175,10 +175,12 @@ class Browser(QTextBrowser):
 
 
 class WikiWindow(QWidget):
-    """settings: a function giving the QSettings the page's zoom is kept in (wiki_zoom), or None."""
-    def __init__(self, settings=None):
+    """settings: a function giving the QSettings the page's zoom is kept in (wiki_zoom), or None. open_settings(page, field): opens
+    設定 at a page, pointing at a setting (the pages' [[set:page/field|..]] links); None leaves those links doing nothing."""
+    def __init__(self, settings=None, open_settings=None):
         super().__init__(None, Qt.Window)
         self.settings = settings
+        self.open_settings = open_settings
         self.setWindowTitle(tr("離線維基"))
         self.resize(1000, 680)
         self.back, self.forward, self.page = [], [], "home"
@@ -256,6 +258,11 @@ class WikiWindow(QWidget):
     def show_page(self, pid, remember=True):
         if not pid:
             return
+        if pid.startswith(wiki.SET_LINK):               # (not a page: 設定 opens there; the page is drawn again after, with what changed)
+            if self.open_settings:
+                self.open_settings(*wiki.setting_target(pid))
+                self.refresh()
+            return
         if remember and pid != self.page:
             self.back.append(self.page)
             self.forward.clear()
@@ -278,6 +285,13 @@ class WikiWindow(QWidget):
                 self.zoom_by(1 if event.angleDelta().y() > 0 else -1)
             return True                                 # (Ctrl+wheel: the page's zoom, not QTextBrowser's own)
         return super().eventFilter(obj, event)
+
+    def refresh(self):
+        """The page drawn again where it was (a setting it tells of may have changed)."""
+        bar = self.view.verticalScrollBar()
+        at = bar.value()
+        self.show_page(self.page, remember=False)
+        bar.setValue(at)
 
     def zoomed(self, font, zoom=None):
         """`font` at the interface's usual size times the page's zoom (or `zoom`)."""

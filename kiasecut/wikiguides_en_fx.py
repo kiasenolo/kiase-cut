@@ -99,7 +99,7 @@ GUIDES_FX = {
 <li>"--" in the window means the selected clips differ in that item.</li>
 <li>Items you have not touched keep each clip's own value.</li>
 <li>"Fade in" makes the size of the swing grow gradually to full; "Time fade in" speeds the swing up gradually from the "Starting speed" to full speed.</li>
-<li>The preview at the bottom of the window works like the timeline: the wheel moves sideways, Ctrl+wheel (or Ctrl+middle-drag) zooms time, middle-drag moves (it glides a little after you let go, following the glide settings in Settings), and double-click returns to the default.</li>
+<li>The preview at the bottom of the window works like the timeline: the wheel moves sideways, Ctrl+wheel (or Ctrl+middle-drag) zooms time, middle-drag moves (it glides a little after you let go, following the [[set:general/inertia_mode|glide settings in Settings]]), and double-click returns to the default.</li>
 </ul>
 <h3>Global parameters</h3>
 <p>In the Global parameters panel (Tools menu ▸ Global parameters), press "+ Add parameter", choose a type and give it a name. Every type can be keyframed on the timeline with ◆; switches, menus, text and fonts change at the next keyframe, and the others change gradually. Numbers and integers can also use expressions and LFOs.</p>

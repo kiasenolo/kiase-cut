@@ -90,6 +90,8 @@ class WikiTests(unittest.TestCase):
             for target, _ in wiki.LINK.findall(body):
                 if target.startswith("node:") and not target.startswith(("node:builtin:", "node:special:")):
                     target = "node:builtin:" + target[5:]
+                if target.startswith(wiki.SET_LINK):
+                    continue                                  # (into 設定: test_settings_links_open_a_setting)
                 with self.subTest(guide=pid, link=target):
                     self.assertIn(target, known)
         self.assertNotIn("[[", wiki.render("guide:first")[1])
@@ -170,6 +172,64 @@ class WikiTests(unittest.TestCase):
         for lang in ("zh", "en"):                                   # (no picture left that no page shows)
             drawn = {f[:-len(".svgz")] for f in os.listdir(os.path.join(wiki.SHOTS, lang))}
             self.assertEqual(drawn, names, lang)
+
+    def test_settings_links_open_a_setting(self):
+        try:
+            from PySide6.QtWidgets import QApplication, QWidget
+            from kiasecut.ui import settings_dialog
+        except ImportError:
+            self.skipTest("no Qt")
+        app = QApplication.instance() or QApplication([])
+        root = tempfile.mkdtemp()
+        dlg = settings_dialog.SettingsDialog(None, root, root, root, 5, root_dir=root)
+        targets = {t for data in (wikidata, wikidata_en) for _, body in data.GUIDES.values()
+                   for t, _ in wiki.LINK.findall(body) if t.startswith(wiki.SET_LINK)}
+        targets |= {where for where, *_ in wiki.SETTING_VALUES.values()}
+        self.assertGreater(len(targets), 15)
+        for target in targets:
+            page, field = wiki.setting_target(target)
+            with self.subTest(link=target):
+                self.assertIn(page, dlg.keys)
+                if field:
+                    self.assertIsInstance(getattr(dlg, field, None), QWidget)
+                dlg.show_setting(page, field)
+                self.assertEqual(dlg.keys[dlg.categories.currentRow()], page)
+        self.assertIn("⚙", wiki.render("guide:settings")[1])
+        dlg.reject()
+        del app
+
+    def test_settings_said_as_they_are_now(self):
+        try:
+            from PySide6.QtCore import QSettings
+        except ImportError:
+            self.skipTest("no Qt")
+        store = QSettings(os.path.join(tempfile.mkdtemp(), "s.ini"), QSettings.IniFormat)
+        self.assertEqual(wiki.setting_words("autosave_min", "每 5 分鐘", store), "每 5 分鐘")      # (as made: as the page says)
+        self.assertEqual(wiki.setting_words("inertia_all", "", store), "")
+        store.setValue("autosave_min", 7)
+        store.setValue("inertia_all", 150)
+        store.setValue("export_dir", "/tmp/somewhere")
+        said = wiki.setting_words("autosave_min", "每 5 分鐘", store)
+        self.assertTrue(said.startswith("預設每 5 分鐘"))
+        self.assertIn("每 7 分鐘", said)
+        self.assertIn(wiki.quote("set:folders/autosave", safe=":"), said)             # (a link to where it is changed)
+        self.assertIn("150%", wiki.setting_words("inertia_all", "", store))
+        said = wiki.setting_words("export_dir", "預設放在專案資料夾的 Exports 裡", store)
+        self.assertTrue(said.startswith("預設放在"))                                   # (the page says 預設 already)
+        self.assertIn("/tmp/somewhere", said)
+        i18n.set_language("en")
+        try:
+            said = wiki.setting_words("autosave_min", "Every 5 minutes", store)
+            self.assertIn("every 7 minutes", said)
+            self.assertNotRegex(re.sub("<[^>]+>", "", said), "[\u3400-\u9fff]")
+        finally:
+            i18n.set_language(i18n.SOURCE)
+        for data in (wikidata, wikidata_en):                          # (every token names a setting that is known)
+            for _, body in data.GUIDES.values():
+                for name, _said in wiki.SETTING.findall(body):
+                    self.assertIn(name, wiki.SETTING_VALUES)
+        for pid in wikidata.GUIDES:
+            self.assertNotIn("{{", wiki.render(pid)[1])
 
     def test_the_help_window_zooms_and_keeps_it(self):
         try:

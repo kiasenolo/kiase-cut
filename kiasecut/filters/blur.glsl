@@ -89,10 +89,59 @@ int taps(float size, out float stride) {
     return int(n);
 }
 
+// line() when every tap is read straight from the picture (no 延伸邊界 / 鏡像邊界 / 線性光, every pixel read, the picture
+// texel for texel under the pass, at most a texel between taps): the same sum, gathered per texel instead of per tap, and two
+// neighbouring texels of the same sign read in one bilinear fetch. The taps are s texels apart (s: texel px per canvas px),
+// each read bilinearly, so tap i gives its weight to the two texels it falls between; taps closer than a texel (a preview
+// smaller than the canvas) share texels, so this reads about s / 2 as often. The texels are gathered as the taps go by: a
+// pair (m, m + 1) is read once no later tap reaches it.
+vec4 pair(vec2 uv, vec2 d, float m, float a, float b) {
+    if (a > 0.0 && b > 0.0) {
+        float o = m + b / (a + b);
+        return (a + b) * (src(uv + d * o) + src(uv - d * o));
+    }
+    vec4 r = vec4(0.0);
+    if (a != 0.0) r += a * (src(uv + d * m) + src(uv - d * m));
+    if (b != 0.0) r += b * (src(uv + d * (m + 1.0)) + src(uv - d * (m + 1.0)));
+    return r;
+}
+
+vec4 line_texels(vec2 uv, vec2 dir, float size, int n, float s) {
+    vec2 d = dir / src_px;
+    float w0 = kern(0.0), total = w0, centre = w0;
+    vec4 acc = vec4(0.0);
+    int base = 1;                       // the pair being gathered: texels base, base + 1 (and base + 2, which the next one starts with)
+    float wa = 0.0, wb = 0.0, wc = 0.0;
+    bool gauss = kind == 4 || kind == 5;
+    float g = 1.0, r = exp(-4.5 / (size * size)), q = r * r;  // (a Gaussian's next weight from the last: exp(-a i^2) = exp(-a (i-1)^2) exp(-a (2i - 1)))
+    for (int j = 1; j <= n; j++) {
+        float w;
+        if (gauss) { g *= r; r *= q; w = g; } else w = kern(float(j) / size);
+        total += 2.0 * w;
+        float x = float(j) * s;
+        int k = int(floor(x));
+        float f = x - float(k);
+        if (k >= base + 2) {            // (k grows by at most 1 a tap)
+            acc += pair(uv, d, float(base), wa, wb);
+            wa = wc; wb = 0.0; wc = 0.0;
+            base += 2;
+        }
+        float lo = w * (1.0 - f), hi = w * f;   // to texels k and k + 1
+        if (k == 0) { centre += 2.0 * lo; wa += hi; }
+        else if (k == base) { wa += lo; wb += hi; }
+        else { wb += lo; wc += hi; }
+    }
+    acc += pair(uv, d, float(base), wa, wb) + pair(uv, d, float(base + 2), wc, 0.0);
+    return result((acc + centre * src(uv)) / total);
+}
+
 vec4 line(vec2 uv, vec2 dir, float size) {
     if (size <= 0.0) return src(uv);
     float stride;
     int n = taps(size, stride);
+    float s = dot(dir, src_px / resolution);
+    if (stride == 1.0 && s <= 1.0 && !extend && !mirror && !linear_light && src_px == pass_px && ov_scale == vec2(1.0) && ov_off == vec2(0.0))
+        return line_texels(uv, dir, size, n, s);
     vec2 d = dir / resolution;
     float w0 = kern(0.0);
     vec4 acc = tap(uv) * w0;

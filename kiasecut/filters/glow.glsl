@@ -24,15 +24,21 @@ vec4 bright(vec4 s) {
 vec4 gauss(vec2 uv, vec2 dir, float sigma, float stride, bool extract) {
     if (sigma < 0.3) return extract ? bright(src(uv)) : src(uv);
     float reach = 3.0 * sigma;
-    vec4 sum = vec4(0.0);
-    float total = 0.0;
-    for (int i = -64; i <= 64; i++) {
+    vec4 c = src(uv);
+    vec4 sum = extract ? bright(c) : c;
+    float total = 1.0;
+    // both sides at once, out to the reach; the weights exp(-0.5 d^2 / sigma^2), d = i * stride, each from the last
+    // (exp(-a i^2) = exp(-a (i-1)^2) exp(-a (2i - 1))): no exp a tap
+    float r = exp(-0.5 * stride * stride / (sigma * sigma)), q = r * r, w = 1.0;
+    vec2 step = dir / resolution;
+    for (int i = 1; i <= 64; i++) {
         float d = float(i) * stride;
-        if (abs(d) > reach) continue;
-        float w = exp(-0.5 * d * d / (sigma * sigma));
-        vec4 s = src(uv + dir * d / resolution);
-        sum += (extract ? bright(s) : s) * w;
-        total += w;
+        if (d > reach) break;
+        w *= r;
+        r *= q;
+        vec4 a = src(uv + step * d), b = src(uv - step * d);
+        sum += (extract ? bright(a) + bright(b) : a + b) * w;
+        total += 2.0 * w;
     }
     return sum / total;
 }

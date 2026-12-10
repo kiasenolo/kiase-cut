@@ -608,6 +608,48 @@ class BuiltinFilterTests(unittest.TestCase):
         self.assertGreater(disc[20, 24], 0)                                            # a radial kernel: on the radius ...
         self.assertEqual(disc[24, 24], 0)                                              # ... but not in the corner of the box
 
+    def test_blur_read_per_texel_is_the_sum_of_every_tap(self):
+        """The blur gathers its taps per texel and reads two texels in one fetch (blur.glsl line_texels): the result is still
+        every tap read bilinearly, a canvas px apart - also in a preview smaller than the canvas, where taps fall between
+        texels - with the picture's edge held at its last pixel."""
+        if self.eng is None:
+            self.skipTest("no OpenGL for filters")
+        d = fx.get("builtin:blur")
+        base = {p.name: fx.uniform_value(p, None, 0) for p in d.params}
+        rng = np.random.default_rng(7)
+        w = 160
+        row = np.clip(np.cumsum(rng.normal(0, 40, (w, 3)), 0) % 512 - 128, 0, 255)
+        row[50:58] = 255                                                       # a hard white bar
+        pic = np.zeros((4, w, 4), np.uint8)
+        pic[..., :3] = row.astype(np.uint8)
+        pic[..., 3] = 255
+        t = pic[0, :, :3].astype(float)
+        kerns = {1: lambda x: np.maximum(1 - x, 0),
+                 4: lambda x: np.exp(-4.5 * x * x),
+                 6: lambda x: np.where(x * 1.6 < 1, 1.5 * (x * 1.6) ** 3 - 2.5 * (x * 1.6) ** 2 + 1,
+                                       np.where(x * 1.6 < 2, -0.5 * (x * 1.6) ** 3 + 2.5 * (x * 1.6) ** 2 - 4 * x * 1.6 + 2, 0))}
+
+        def bilinear(p):                                                       # p: texels from the first one's centre
+            p = np.clip(p, -0.5, w - 0.5)
+            k = np.floor(p).astype(int)
+            f = (p - k)[:, None]
+            return (1 - f) * t[np.clip(k, 0, w - 1)] + f * t[np.clip(k + 1, 0, w - 1)]
+
+        xs = np.arange(w, dtype=float)
+        size = 12.0
+        for kind, kern in kerns.items():
+            for unit in (1.0, 0.7073, 0.37):
+                with self.subTest(kind=kind, unit=unit):
+                    acc, total = t * kern(0.0), kern(0.0)
+                    for i in range(1, int(np.ceil(size)) + 1):
+                        k = float(kern(i / size))
+                        acc = acc + k * (bilinear(xs + i * unit) + bilinear(xs - i * unit))
+                        total += 2 * k
+                    want = np.clip(acc / total, 0, 255)
+                    v = {**base, "radius": size, "radius_y": 0.0, "link_xy": False, "kind": kind}
+                    got = self.eng.run(d, v, pic, unit=unit)[1, :, :3].astype(float)
+                    self.assertLessEqual(np.abs(got - want).max(), 1.5, np.abs(got - want).max())
+
     def test_oil_paint_keeps_edges(self):
         """Kuwahara (as Blender's node): a flat picture stays as it is, and a hard edge stays hard (each pixel takes the
         side it is on), classic and anisotropic."""

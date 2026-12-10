@@ -111,11 +111,12 @@ TEXTURE = ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_curl", "nodes/tex_
 
 TRANSFORM = ["nodes/rotate", "scale", "nodes/transform", "translate", SEP, "nodes/crop", SEP, "nodes/flip", "nodes/map_uv", SEP, "blender_lens_distortion"]
 
+POINTS = ["nodes/two_points", "nodes/coords", "nodes/curve_point"]      # 兩點關係, 座標轉換, 曲線上取點
+
 UTILITIES = [
     menu("數學", ["nodes/boolean_math", "nodes/clamp", "nodes/compare", "nodes/float_curve", "nodes/integer_math", "nodes/map_range", "nodes/math", "nodes/mix"]),
     menu("向量", ["nodes/combine_xyz", "nodes/map_range", "nodes/mix", "nodes/separate_xyz", SEP,
-                  "nodes/vector_curves", "nodes/vector_math", "nodes/vector_rotate", SEP,
-                  "nodes/two_points", "nodes/coords", "nodes/curve_point"]),
+                  "nodes/vector_curves", "nodes/vector_math", "nodes/vector_rotate"]),
     SEP,
     "nodes/normalize",
     SEP,
@@ -123,6 +124,8 @@ UTILITIES = [
     SEP,
     "nodes/index", "nodes/random_value",
     node("迴圈區域（中間的節點做好幾輪）", type=ng.FILTER, ref="builtin:nodes/loop_input"),
+    SEP,
+    menu("點與曲線", POINTS),                 # (KiaseCut's own: after what Blender has)
 ]
 
 # 字串: the nodes that work on words (nodegraph/valuenodes.py) - worked out on the CPU, in a node effect and in a 路徑效果 alike
@@ -157,7 +160,7 @@ PATH_ROOT = [
     menu("輸入", [INPUT[0], SEP, node("輸入（片段的輪廓）", type=ng.INPUT), node("參數輸入（效果自己的參數）", type=ng.PARAMS), SEP, INPUT[-1]]),
     menu("輸出", OUTPUT), menu("路徑", VECTOR),
     menu("工具", UTILITIES[:2] + [SEP, "nodes/switch", "nodes/index_switch", "nodes/menu_switch", SEP,
-                                  node("LFO", type=ng.LFO), "nodes/index", "nodes/random_value"]),
+                                  node("LFO", type=ng.LFO), "nodes/index", "nodes/random_value", SEP, menu("點與曲線", POINTS)]),
     menu("字串", STRINGS), menu("列表", LISTS),
     menu("聲音", [node("電平 → 數值", type=ng.SOUND_LEVEL)]),
     menu("佈局", [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FRAME)]),

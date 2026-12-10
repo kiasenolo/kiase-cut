@@ -1175,4 +1175,5 @@ TEXTS = {
     "方向→角度": "Direction → angle",
     "起始角度 °": "Start angle °",
     "結束角度 °": "End angle °",
+    "node|點與曲線": "Points and Curves",
 }

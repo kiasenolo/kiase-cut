@@ -196,6 +196,8 @@ class WikiTests(unittest.TestCase):
         self.assertFalse(again.smaller.isEnabled())
         again.zoom_by(0)
         self.assertEqual(again.view.zoom, wiki_window.ZOOM)
+        from kiasecut.ui import smoothscroll
+        self.assertFalse(smoothscroll.python_wheel(w.view))           # (so the page's wheel glides as the other panels' do)
         w.close(), again.close()
         del app
 

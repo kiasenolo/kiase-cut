@@ -2,7 +2,7 @@
 (links between pages, 上一頁 / 下一頁). The window is made when first wanted and keeps its place."""
 import os
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QKeySequence, QShortcut, QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSplitter, QTextBrowser, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -154,17 +154,9 @@ ZOOM = 1.25                                                             # (a bit
 
 
 class Browser(QTextBrowser):
-    """The page: it draws the "socket:<colour>:<shape>" images the pages hold (wiki.dot). Ctrl+wheel zooms the page (on_zoom)."""
+    """The page: it draws the "socket:<colour>:<shape>" images the pages hold (wiki.dot). No wheelEvent of its own, so the wheel
+    glides as in every other panel (smoothscroll); Ctrl+wheel zooms through WikiWindow.eventFilter."""
     zoom = 1.0
-    on_zoom = None
-
-    def wheelEvent(self, event):
-        if event.modifiers() & Qt.ControlModifier and self.on_zoom:
-            if event.angleDelta().y():
-                self.on_zoom(1 if event.angleDelta().y() > 0 else -1)
-            event.accept()
-            return
-        super().wheelEvent(event)
 
     def loadResource(self, kind, url):
         if url.scheme() == "socket":
@@ -216,7 +208,7 @@ class WikiWindow(QWidget):
             self.view.zoom = float(settings().value("wiki_zoom", ZOOM)) if settings else ZOOM
         except (TypeError, ValueError):
             self.view.zoom = ZOOM
-        self.view.on_zoom = self.zoom_by
+        self.view.viewport().installEventFilter(self)
         self.smaller, self.bigger = QPushButton("A−"), QPushButton("A+")
         for b, step in ((self.smaller, -1), (self.bigger, 1)):
             b.setToolTip(tr("縮小", "wiki") if step < 0 else tr("放大", "wiki"))
@@ -279,6 +271,13 @@ class WikiWindow(QWidget):
         item = self.items.get(pid)
         if item is not None:
             self.tree.setCurrentItem(item)
+
+    def eventFilter(self, obj, event):
+        if obj is self.view.viewport() and event.type() == QEvent.Wheel and event.modifiers() & Qt.ControlModifier:
+            if event.angleDelta().y():
+                self.zoom_by(1 if event.angleDelta().y() > 0 else -1)
+            return True                                 # (Ctrl+wheel: the page's zoom, not QTextBrowser's own)
+        return super().eventFilter(obj, event)
 
     def zoomed(self, font, zoom=None):
         """`font` at the interface's usual size times the page's zoom (or `zoom`)."""

@@ -2527,7 +2527,7 @@ class MainWindow(QMainWindow):
         w = self.__dict__.get("_wiki")
         if w is None:
             from .wiki_window import WikiWindow
-            w = self._wiki = WikiWindow()
+            w = self._wiki = WikiWindow(self.settings)
         if page:
             w.show_page(page)
         if sys.platform == "android" or os.environ.get("KIASECUT_TOOL_COVER"):

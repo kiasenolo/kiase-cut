@@ -3,7 +3,7 @@
 import os
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QKeySequence, QShortcut, QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSplitter, QTextBrowser, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -116,19 +116,21 @@ def diagram_image(name, scale=2):
     return img
 
 
-def shot_image(name, ratio=1.0):
-    """A screenshot of the pages (wiki.shot_file: an SVG in the interface's language) drawn at its own size times the screen's pixel
-    ratio, so it is as sharp as the window around it; None when there is none."""
+def shot_image(name, ratio=1.0, zoom=1.0, room=None):
+    """A screenshot of the pages (wiki.shot_file: an SVG in the interface's language) drawn at its own size times the page's zoom,
+    but grown no wider than `room` (the page's width), sharp at the screen's pixel ratio; None when there is none."""
     from PySide6.QtSvg import QSvgRenderer
     path = wiki.shot_file(name)
     r = QSvgRenderer(path) if path else None
     if r is None or not r.isValid():
         return None
     size = r.defaultSize()
-    img = QImage(round(size.width() * ratio), round(size.height() * ratio), QImage.Format_ARGB32_Premultiplied)
+    if room and zoom > 1:
+        zoom = max(1.0, min(zoom, room / size.width()))
+    img = QImage(round(size.width() * ratio * zoom), round(size.height() * ratio * zoom), QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
     p = QPainter(img)
-    r.render(p)
+    r.render(p, QRectF(0, 0, img.width(), img.height()))
     p.end()
     img.setDevicePixelRatio(ratio)
     return img
@@ -147,8 +149,23 @@ def arrow_image(size=44):
     return img
 
 
+ZOOMS = (0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6, 1.8, 2.0, 2.3, 2.6)     # (how big the page is drawn: the text and the screenshots)
+ZOOM = 1.25                                                             # (a bit bigger than the interface's own text)
+
+
 class Browser(QTextBrowser):
-    """The page: it draws the "socket:<colour>:<shape>" images the pages hold (wiki.dot)."""
+    """The page: it draws the "socket:<colour>:<shape>" images the pages hold (wiki.dot). Ctrl+wheel zooms the page (on_zoom)."""
+    zoom = 1.0
+    on_zoom = None
+
+    def wheelEvent(self, event):
+        if event.modifiers() & Qt.ControlModifier and self.on_zoom:
+            if event.angleDelta().y():
+                self.on_zoom(1 if event.angleDelta().y() > 0 else -1)
+            event.accept()
+            return
+        super().wheelEvent(event)
+
     def loadResource(self, kind, url):
         if url.scheme() == "socket":
             colour, _, shape = url.path().partition(":")
@@ -161,13 +178,15 @@ class Browser(QTextBrowser):
         if url.scheme() == "diagram" and url.path() in wikidata.DIAGRAMS:
             return diagram_image(url.path())
         if url.scheme() == "shot":                         # (a screenshot wikishots drew: sharp at the screen's pixel ratio)
-            return shot_image(url.path(), self.devicePixelRatioF())
+            return shot_image(url.path(), self.devicePixelRatioF(), self.zoom, self.viewport().width() - 40)
         return super().loadResource(kind, url)
 
 
 class WikiWindow(QWidget):
-    def __init__(self):
+    """settings: a function giving the QSettings the page's zoom is kept in (wiki_zoom), or None."""
+    def __init__(self, settings=None):
         super().__init__(None, Qt.Window)
+        self.settings = settings
         self.setWindowTitle(tr("離線維基"))
         self.resize(1000, 680)
         self.back, self.forward, self.page = [], [], "home"
@@ -191,6 +210,20 @@ class WikiWindow(QWidget):
         self.view.setOpenLinks(False)
         self.view.document().setDefaultStyleSheet(STYLE)
         self.view.anchorClicked.connect(lambda url: self.show_page(wiki.page_of(url.toString())))
+        self.base_size = self.view.font().pointSizeF()          # (-1 when the style gives it in pixels)
+        self.base_pixels = self.view.font().pixelSize()
+        try:
+            self.view.zoom = float(settings().value("wiki_zoom", ZOOM)) if settings else ZOOM
+        except (TypeError, ValueError):
+            self.view.zoom = ZOOM
+        self.view.on_zoom = self.zoom_by
+        self.smaller, self.bigger = QPushButton("A−"), QPushButton("A+")
+        for b, step in ((self.smaller, -1), (self.bigger, 1)):
+            b.setToolTip(tr("縮小", "wiki") if step < 0 else tr("放大", "wiki"))
+            b.clicked.connect(lambda _=False, step=step: self.zoom_by(step))
+        for keys, step in ((("Ctrl+=", "Ctrl++"), 1), (("Ctrl+-",), -1), (("Ctrl+0",), 0)):
+            for k in keys:
+                QShortcut(QKeySequence(k), self, lambda step=step: self.zoom_by(step))
         self.back_btn, self.fwd_btn = QPushButton(tr("◀ 上一頁")), QPushButton(tr("下一頁 ▶"))
         self.back_btn.clicked.connect(lambda: self._step(self.back, self.forward))
         self.fwd_btn.clicked.connect(lambda: self._step(self.forward, self.back))
@@ -198,6 +231,8 @@ class WikiWindow(QWidget):
         bar.addWidget(self.back_btn)
         bar.addWidget(self.fwd_btn)
         bar.addStretch(1)
+        bar.addWidget(self.smaller)
+        bar.addWidget(self.bigger)
         right = QWidget()
         col = QVBoxLayout(right)
         col.setContentsMargins(0, 0, 0, 0)
@@ -211,6 +246,7 @@ class WikiWindow(QWidget):
         lay.addWidget(split)
         self.items = {}
         self._fill(self.tree.invisibleRootItem(), wiki.tree())
+        self.zoom_list()
         self.show_page("home", remember=False)
 
     def _fill(self, parent, nodes):
@@ -233,6 +269,7 @@ class WikiWindow(QWidget):
             self.forward.clear()
         self.page = pid
         kind, text = wiki.render(pid)
+        self.view.document().setDefaultFont(self.zoomed(self.view.font()))
         if kind == "markdown":
             self.view.setMarkdown(text)
         else:
@@ -242,6 +279,38 @@ class WikiWindow(QWidget):
         item = self.items.get(pid)
         if item is not None:
             self.tree.setCurrentItem(item)
+
+    def zoomed(self, font, zoom=None):
+        """`font` at the interface's usual size times the page's zoom (or `zoom`)."""
+        font = QFont(font)
+        zoom = self.view.zoom if zoom is None else zoom
+        if self.base_size > 0:
+            font.setPointSizeF(self.base_size * zoom)
+        else:
+            font.setPixelSize(max(1, round(self.base_pixels * zoom)))
+        return font
+
+    def zoom_list(self):
+        """The tree and the search results grow with the page, but only half as fast (they are only names)."""
+        for w in (self.tree, self.found, self.search):
+            w.setFont(self.zoomed(w.font(), 1 + (self.view.zoom - 1) / 2))
+        self.smaller.setEnabled(self.view.zoom > ZOOMS[0])
+        self.bigger.setEnabled(self.view.zoom < ZOOMS[-1])
+
+    def zoom_by(self, step):
+        """One size bigger (1), smaller (-1) or back to the usual (0): the page is drawn again where it was."""
+        now = min(range(len(ZOOMS)), key=lambda i: abs(ZOOMS[i] - self.view.zoom))
+        zoom = ZOOM if step == 0 else ZOOMS[max(0, min(len(ZOOMS) - 1, now + step))]
+        if zoom == self.view.zoom:
+            return
+        bar = self.view.verticalScrollBar()
+        at = bar.value() / bar.maximum() if bar.maximum() else 0.0
+        self.view.zoom = zoom
+        if self.settings:
+            self.settings().setValue("wiki_zoom", zoom)
+        self.show_page(self.page, remember=False)
+        self.zoom_list()
+        bar.setValue(round(at * bar.maximum()))
 
     def _step(self, source, other):
         if source:

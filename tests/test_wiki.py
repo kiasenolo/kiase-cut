@@ -1,6 +1,7 @@
 """The 說明 Wiki: every page of the tree renders, the legend holds the node editor's own socket colours, and the search finds nodes."""
 import os
 import re
+import tempfile
 import sys
 import unittest
 
@@ -169,6 +170,34 @@ class WikiTests(unittest.TestCase):
         for lang in ("zh", "en"):                                   # (no picture left that no page shows)
             drawn = {f[:-len(".svgz")] for f in os.listdir(os.path.join(wiki.SHOTS, lang))}
             self.assertEqual(drawn, names, lang)
+
+    def test_the_help_window_zooms_and_keeps_it(self):
+        try:
+            from PySide6.QtCore import QSettings
+            from PySide6.QtWidgets import QApplication
+            from kiasecut.ui import wiki_window
+        except ImportError:
+            self.skipTest("no Qt")
+        app = QApplication.instance() or QApplication([])
+        store = QSettings(os.path.join(tempfile.mkdtemp(), "zoom.ini"), QSettings.IniFormat)
+        w = wiki_window.WikiWindow(lambda: store)
+        self.assertEqual(w.view.zoom, wiki_window.ZOOM)                 # (bigger than the interface's text from the start)
+        usual = w.view.document().defaultFont().pointSizeF()
+        w.zoom_by(1)
+        self.assertGreater(w.view.document().defaultFont().pointSizeF(), usual)
+        self.assertGreater(w.view.zoom, wiki_window.ZOOM)
+        small = wiki_window.shot_image("start_screen", 1.0, 1.0)
+        self.assertEqual(wiki_window.shot_image("start_screen", 1.0, 2.0).width(), 2 * small.width())   # (the pictures grow too)
+        again = wiki_window.WikiWindow(lambda: store)
+        self.assertEqual(again.view.zoom, w.view.zoom)                # (kept for the next time)
+        for _ in wiki_window.ZOOMS:
+            again.zoom_by(-1)
+        self.assertEqual(again.view.zoom, wiki_window.ZOOMS[0])
+        self.assertFalse(again.smaller.isEnabled())
+        again.zoom_by(0)
+        self.assertEqual(again.view.zoom, wiki_window.ZOOM)
+        w.close(), again.close()
+        del app
 
     def test_the_help_window_draws_a_screenshot(self):
         try:

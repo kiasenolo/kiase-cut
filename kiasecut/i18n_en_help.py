@@ -67,6 +67,8 @@ TEXTS = {
     "wiki|{level}到這裡結束。下一篇：": "This is the end of {level}. Next: ",
     "wiki|（{level}的第一篇）。": " (the first page of {level}).",
     "wiki|說明": "guide",
+    "wiki|縮小": "Smaller",
+    "wiki|放大": "Bigger",
     "一個複合片段當來源。": "A compound as a source.",
     "一張圖片": "A picture",
     "一張圖片當來源。它在片段上的位置像遮罩一樣擺放。": "A picture as a source. It is placed on the clip like a mask.",

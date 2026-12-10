@@ -15,6 +15,7 @@ NEW = {
     "transient": {"attack": 80.0, "sustain": -60.0, "out": -3.0},
     "pingpong": {"ms": 120.0, "fb": 80.0, "width": 30.0, "lp": 2000.0},
     "dyneq": {"thr": -50.0, "range": 12.0, "freq": 150.0, "q": 4.0},
+    "pitch": {"semi": 7.0, "mix": 70.0},
     "multiband": {"x1": 100.0, "x2": 1000.0, "thr2": -40.0, "ratio2": 10.0, "gain3": 6.0, "byp1": 1.0},
 }
 
@@ -108,6 +109,8 @@ class EveryNewEffect(unittest.TestCase):
         x = np.zeros((SR, 2), np.float32)
         x[SR // 4] = 0.01
         for kind, params in self.kinds():
+            if kind == "pitch" and params:          # (shifted, its taps read at moving delays: PitchShift's own tests)
+                continue
             fx = made(kind, **params)
             y = run(fx, x)
             a = np.abs(y[:, 0])
@@ -313,6 +316,48 @@ class Multiband(unittest.TestCase):
         fx.set("solo3", 1.0)
         b = fx.process(x[512:1024], pos=512)
         self.assertLess(np.abs(np.diff(np.concatenate([a, b])[:, 0])).max(), 0.05)
+
+
+
+@unittest.skipUnless(dsp.available(), f"no sound library: {dsp.error()}")
+class PitchShift(unittest.TestCase):
+    def strongest(self, y):
+        part = y[SR // 2:, 0].astype(float) * np.hanning(len(y) - SR // 2)
+        spectrum = np.abs(np.fft.rfft(part))
+        return np.argmax(spectrum) * SR / len(part)
+
+    def test_at_rest_it_is_only_late(self):
+        fx = made("pitch")
+        self.assertEqual(fx.latency, 1200)
+        x = noise(0.5)
+        np.testing.assert_allclose(fx.process(x)[1200:], x[:-1200], atol=1e-6)
+        np.testing.assert_allclose(made("pitch", semi=5.0, mix=0.0).process(x)[1200:], x[:-1200], atol=1e-6)
+
+    def test_up_and_down(self):
+        for semi, want in ((12.0, 880.0), (-12.0, 220.0), (7.0, 440.0 * 2 ** (7 / 12)), (-5.0, 440.0 * 2 ** (-5 / 12))):
+            y = made("pitch", semi=semi).process(sine(440, 2.0, 0.5))
+            self.assertAlmostEqual(self.strongest(y), want, delta=2.0, msg=semi)
+            self.assertLess(tone_db(y, 440), tone_db(y, want) - 15.0, msg=semi)
+        y = made("pitch", semi=0.0, cents=100.0).process(sine(440, 2.0, 0.5))
+        self.assertAlmostEqual(self.strongest(y), 440.0 * 2 ** (1 / 12), delta=2.0)
+
+    def test_keeps_about_its_level(self):
+        """Halfway through a crossfade the two taps are half a window apart: some frequencies partly cancel there
+        (a delay-line shifter's own limit), up to about 3 dB on average, never more."""
+        for x in (noise(2.0, 0.2), sine(300, 2.0, 0.5), sine(1000, 2.0, 0.5)):
+            for semi in (-7.0, 4.0, 12.0):
+                y = made("pitch", semi=semi).process(x)
+                self.assertLess(abs(rms_db(y[SR:]) - rms_db(x[SR:])), 3.5, msg=semi)
+
+    def test_a_pitch_that_moves_does_not_click(self):
+        fx = made("pitch", semi=2.0)
+        x = sine(300, 1.0, 0.5)
+        parts = []
+        for i in range(0, len(x), 512):
+            fx.set("semi", 2.0 + 3.0 * i / len(x))
+            parts.append(fx.process(x[i:i + 512], pos=i))
+        y = np.concatenate(parts)
+        self.assertLess(np.abs(np.diff(y[2400:, 0])).max(), 0.1)
 
 
 if __name__ == "__main__":

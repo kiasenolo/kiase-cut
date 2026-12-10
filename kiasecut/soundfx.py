@@ -136,6 +136,9 @@ EFFECTS = {
         P("range", "增減範圍", -24.0, 24.0, -6.0, "dB"),
         _ms("at", "啟音", 0.1, 500.0, 5.0), _ms("rt", "釋音", 1.0, 2000.0, 100.0)]},
     "multiband": {"title": "多頻段壓縮", "params": _multiband_params()},
+    "pitch": {"title": "音高變換", "params": [
+        P("semi", "半音", -24.0, 24.0, 0.0, "st"), P("cents", "微調", -100.0, 100.0, 0.0, "cent"),
+        P("mix", "混合", 0.0, 100.0, 100.0, "%")]},
     "clip": {"title": "硬限幅 (Clip)", "visual": "dynamics",
              "params": [P("ceil", "上限", -30.0, 0.0, -1.0, "dB")]},
     "reverb": {"title": "混響", "params": [
@@ -185,10 +188,11 @@ EFFECTS = {
         P("samples", "取樣降低", 1.0, 250.0, 1.0, "×", log=True), P("morph", "Morph", 0.0, 1.0, 0.5)]},
 }
 CATEGORIES = [("增益、EQ 與濾波", ["gain", "eq", "highpass", "lowpass", "filter", "dcblock", "analyzer"]),
-              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "deesser", "transient", "dyneq", "multiband"]),
+              ("動態", ["compressor", "limiter", "gate", "expander", "clip", "transient", "dyneq", "multiband"]),
               ("空間與聲道", ["reverb", "delay", "pingpong", "width", "balance", "swap", "invert", "mono"]),
               ("調變", ["chorus", "flanger", "phaser", "pulsator"]),
-              ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"])]
+              ("失真與色彩", ["saturator", "bass", "exciter", "tape", "crusher"]),
+              ("人聲", ["deesser", "pitch"])]
 # 內建預設: (category, [(name, [(effect, {parameter: value}) ...])]), whole chains made up already (what a parameter is not given is its default)
 PRESETS = (
     (N_("人聲"), [
@@ -252,6 +256,7 @@ KEYWORDS = {"gain": "volume 音量", "highpass": "高通 low cut", "lowpass": "�
             "ms_merge": "mid side merge m/s 中側 合併 立體聲",
             "crossover": "crossover band split 分頻 三段 低頻 中頻 高頻 linkwitz",
             "multiband": "multiband compressor 多頻段 分頻 壓縮 mastering 母帶 crossover",
+            "pitch": "pitch shift 音高 移調 變調 半音 harmonizer chipmunk 變聲",
             "deesser": "de-esser 去齒音 齒音 sibilance 嘶聲 人聲", "reverb": "混響 殘響 room hall", "delay": "延遲 回音 echo",
             "pingpong": "ping pong delay 乒乓 回音 echo stereo 左右",
             "width": "stereo 寬度 mid side 中側", "balance": "pan 平衡 左右", "swap": "左右 交換 flip",
@@ -316,7 +321,7 @@ def new_effect(kind, effect_id):
 
 
 SHORT = {"gain": "Gain", "highpass": "HPF", "lowpass": "LPF", "eq": "EQ", "filter": "Filter", "analyzer": "Analyzer", "dcblock": "DC",
-         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ", "multiband": "Multiband",
+         "compressor": "Comp", "limiter": "Limiter", "gate": "Gate", "expander": "Expander", "clip": "Clip", "deesser": "De-esser", "transient": "Transient", "dyneq": "Dyn EQ", "multiband": "Multiband", "pitch": "Pitch",
          "reverb": "Reverb", "delay": "Delay", "pingpong": "Ping-pong", "width": "Width", "balance": "Balance", "swap": "Swap", "invert": "Invert",
          "mono": "Mono", "chorus": "Chorus", "flanger": "Flanger", "phaser": "Phaser", "pulsator": "Pulsator",
          "saturator": "Saturator", "bass": "Bass", "exciter": "Exciter", "tape": "Tape", "crusher": "Crusher",

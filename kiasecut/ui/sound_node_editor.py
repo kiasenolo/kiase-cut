@@ -86,7 +86,7 @@ SOCKET = {"stereo": "#7438ff", "l": "#e6c84a", "r": "#4ab5e6", "num": "#a1a1a1"}
 HEADS = {"in": "#3f8a5a", "out": "#a8473f", "ext": "#7a55a8", "split": "#b3702f", "merge": "#b3702f", "mix": "#b3702f",
          "crossover": "#b3702f", "ms_split": "#b3702f", "ms_merge": "#b3702f",
          "reroute": "#262626", **{k: "#4a7a3f" for k in soundnumbers.TYPES}}
-CATEGORY_HEADS = ["#3f6fa8", "#8a5a3f", "#3f7f8a", "#6a5a9a", "#8a3f6f"]     # one per soundfx.CATEGORIES, in order
+CATEGORY_HEADS = ["#3f6fa8", "#8a5a3f", "#3f7f8a", "#6a5a9a", "#8a3f6f", "#8a7a3f"]     # one per soundfx.CATEGORIES, in order
 BASICS = ["ext", "split", "merge", "ms_split", "ms_merge", "mix", "crossover", "reroute", "frame"]
 US = 1_000_000
 

@@ -89,6 +89,7 @@ extern const kc_type kc_gain_type, kc_highpass_type, kc_lowpass_type, kc_eq_type
     kc_dcblock_type;
 extern const kc_type kc_compressor_type, kc_expander_type, kc_gate_type, kc_limiter_type, kc_clip_type;
 extern const kc_type kc_deesser_type, kc_transient_type, kc_dyneq_type, kc_multiband_type;
+extern const kc_type kc_pitch_type;
 extern const kc_type kc_reverb_type, kc_delay_type, kc_width_type, kc_balance_type, kc_swap_type, kc_invert_type,
     kc_mono_type, kc_pingpong_type;
 extern const kc_type kc_chorus_type, kc_flanger_type, kc_phaser_type, kc_pulsator_type, kc_saturator_type, kc_bass_type,

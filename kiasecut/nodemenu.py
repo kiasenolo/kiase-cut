@@ -145,7 +145,7 @@ ROOT = [
     SEP,
     menu("去背", KEYING), menu("遮罩", MASK),
     SEP,
-    menu("紋理", TEXTURE), menu("變換", TRANSFORM), menu("工具", UTILITIES), menu("字串", STRINGS),
+    menu("紋理", TEXTURE), menu("變換", TRANSFORM), menu("工具", UTILITIES),
 ]
 # A 路徑效果's: only what works on outlines (the 路徑 menu), the numbers they take, and the input / reroute
 PATH_ROOT = [
@@ -157,7 +157,7 @@ PATH_ROOT = [
     menu("聲音", [node("電平 → 數值", type=ng.SOUND_LEVEL)]),
     menu("佈局", [node("繞線點", type=ng.REROUTE), node("框架／註解", type=ng.FRAME)]),
 ]
-AFTER = [menu("聲音", SOUND), menu("佈局", LAYOUT)]            # (after KiaseCut's own: Blender's Group and Layout come last)
+AFTER = [menu("字串", STRINGS), menu("聲音", SOUND), menu("佈局", LAYOUT)]            # (after KiaseCut's own: Blender's Group and Layout come last)
 
 
 # What the add menu's search finds a node by besides its name and its menu: the names Blender and other programs call it by, and what

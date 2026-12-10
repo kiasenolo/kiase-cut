@@ -241,7 +241,7 @@ class PictureGraphTests(unittest.TestCase):
 class EditorAndMenuTests(unittest.TestCase):
     def test_they_are_in_the_add_menu_of_both_kinds_of_graph(self):
         for ref in valuenodes.REFS:
-            self.assertIn(ref, nodemenu.placed(nodemenu.ROOT), ref)
+            self.assertIn(ref, nodemenu.placed(nodemenu.ROOT + nodemenu.AFTER), ref)
             self.assertIn(ref, nodemenu.placed(nodemenu.PATH_ROOT), ref)
             self.assertIn(ref, fx.builtin_refs(nodes=True))
             self.assertNotIn(ref, fx.builtin_refs())                     # (not in the filter library: nothing to draw)

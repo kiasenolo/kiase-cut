@@ -65,6 +65,24 @@ class ImportTest(unittest.TestCase):
         proj, _ = jianying.import_draft(self.file, folder=os.path.join(home, "mine"))
         self.assertEqual(proj["tracks"][0]["clips"][0]["media"]["path"], kept.replace("\\", "/"))
 
+    def test_detached_sound_silences_the_video(self):
+        """分離音訊: the video clips of a file whose 原聲 is an audio clip play no sound; other videos do."""
+        d = draft()
+        d["materials"]["videos"] += [{"id": f"m{n}", "type": "video", "width": 8, "height": 8, "duration": 9_000_000,
+                                      "path": f"C:/rec/{n}.mp4"} for n in (1, 2)]
+        d["materials"]["audios"] = [{"id": "o", "type": "video_original_sound", "path": "C:/rec/1.mp4",
+                                     "duration": 9_000_000}]
+        d["tracks"] += [{"type": "video", "segments": [seg("m1", 0, 1_000_000), seg("m1", 1_000_000, 1_000_000),
+                                                       seg("m2", 2_000_000, 1_000_000)]},
+                        {"type": "audio", "segments": [seg("o", 0, 2_000_000, volume=2.0)]}]
+        with open(self.file, "w", encoding="utf-8") as fh:
+            json.dump(d, fh)
+        proj, _ = jianying.import_draft(self.file)
+        vids = [c for t in proj["tracks"] for c in t["clips"] if c["type"] == "video"]
+        self.assertEqual([c["volume"] for c in vids], [0.0, 0.0, 1.0])
+        sound = next(c for t in proj["tracks"] for c in t["clips"] if c["type"] == "audio")
+        self.assertEqual((sound["media"]["path"], sound["volume"]), ("C:/rec/1.mp4", 2.0))
+
     def test_media_get_no_folder_of_their_own(self):
         library.add_from_project(self.proj)
         self.assertEqual(library.lib(self.proj)["folders"], [])

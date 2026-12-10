@@ -82,6 +82,11 @@ class Importer:
                     self._src.setdefault(f.lower(), os.path.join(base, f).replace("\\", "/"))
         return self._src
 
+    def _detached(self):
+        """The files whose sound was split off (分離音訊) somewhere in the draft, as the draft writes their paths."""
+        return {a.get("path") for a in self.registry.get("audios", {}).values()
+                if a.get("type") == "video_original_sound"}
+
     def _id(self):
         self._n += 1
         return f"c{self._n}"
@@ -270,6 +275,10 @@ class Importer:
                             c["media"]["duration_us"] = v.get("duration")
                         if c["type"] == "video":
                             c["volume"] = self._param(kfs, "KFTypeVolume", seg.get("volume", 1.0), shift)
+                            # 分離音訊 leaves the video clip as it was and adds a 原聲 audio clip of the same file:
+                            # the video clip is then silent in 剪映
+                            if v["path"] in self._detached():
+                                c["volume"] = 0.0
                     else:
                         self.warnings.append(f"video segment without media skipped ({mid})")
                         continue

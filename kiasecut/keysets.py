@@ -5,13 +5,14 @@ the user's own are files
         {"kiasecut_shortcuts": 1, "name": ..., "keys": {"edit.split": ["Ctrl+B"], "edit.copy": [], ...}}
 
 keys: only the commands whose keys differ from the default (an empty list: no key at all). A set
-is named by its key: "builtin" or "user:<name>"; the active one is remembered in the settings
+is named by its key: "builtin", "preset:<id>" (another editor's keys, keypresets.py: built in too, they cannot be
+changed) or "user:<name>"; the active one is remembered in the settings
 ("shortcut_set"). A set file can be exported / imported anywhere (the same format).
 """
 import json
 import os
 
-from . import shortcuts
+from . import keypresets, shortcuts
 from .i18n import N_, tr
 
 SUBDIR = os.path.join("preset", "shortcut")
@@ -31,8 +32,29 @@ def user_key(name):
     return "user:" + name
 
 
+def preset_key(pid):
+    return "preset:" + pid
+
+
+PRESET_KEYS = tuple(preset_key(pid) for pid, _title, _changes in keypresets.PRESETS)
+
+
+def built_in(key):
+    """Whether the set is one of the program's (they cannot be changed: a change makes a set of the user's)."""
+    return key == BUILTIN or key in PRESET_KEYS
+
+
+def preset_changes(key):
+    """The changes of a built-in set ({} for the default)."""
+    if key.startswith("preset:") and key[7:] in keypresets.BY_KEY:
+        return {cid: list(ks) for cid, ks in keypresets.BY_KEY[key[7:]][1].items()}
+    return {}
+
+
 def title(key):
     kind, _, rest = key.partition(":")
+    if kind == "preset" and rest in keypresets.BY_KEY:
+        return tr(keypresets.BY_KEY[rest][0])
     return tr(BUILTIN_NAME) if kind == BUILTIN else rest
 
 
@@ -41,9 +63,13 @@ def clean_name(name):
     name = "".join("_" if ch in BAD_CHARS or ord(ch) < 32 else ch for ch in name).strip().strip(".")
     if not name:
         raise ValueError(tr("名稱不能是空的"))
-    if name in (BUILTIN_NAME, tr(BUILTIN_NAME)):
+    if name in _built_in_names():
         raise ValueError(tr("「{name}」是內建的組的名稱").format(name=name))
     return name
+
+
+def _built_in_names():
+    return {BUILTIN_NAME, tr(BUILTIN_NAME)} | {t for _pid, t, _c in keypresets.PRESETS} | {tr(t) for _pid, t, _c in keypresets.PRESETS}
 
 
 def path_of(where, name):
@@ -136,7 +162,7 @@ def free_name(where, base):
     """base, or base 2, base 3 ... the first not used by a set."""
     taken = {n.casefold() for n in list_user(where)}
     name, i = base, 1
-    while name.casefold() in taken or name in (BUILTIN_NAME, tr(BUILTIN_NAME)):
+    while name.casefold() in taken or name in _built_in_names():
         i += 1
         name = f"{base} {i}"
     return name
@@ -165,6 +191,8 @@ def load_active(where, settings):
             changes, _ = read(where, key[5:])
         except (ValueError, OSError):
             key = BUILTIN
+    elif key in PRESET_KEYS:
+        changes = preset_changes(key)
     else:
         key = BUILTIN
     shortcuts.set_changes(changes)

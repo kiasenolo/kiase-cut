@@ -364,6 +364,7 @@ class Timeline(QWidget):
         touch.enable(self, hold_left=self._tracks_at, hold_right=self._hold_selects_time, lit=self._light_clip, glide_scale=GLIDE_SCALE)
         self.setFocusPolicy(Qt.ClickFocus)
         self.setAcceptDrops(True)
+        self.zoom_habit = None                          # (使用習慣's own state for the settings page's preview; None: the program's)
         self.drop_at = None                        # (row, us) while library media hovers
         self.hover_playhead = False                # the mouse is on the playhead line (it can be dragged)
         self.paint_span = (-math.inf, math.inf)    # x range being painted (paintEvent)
@@ -1908,7 +1909,7 @@ class Timeline(QWidget):
         self.glide.stop()
         if self.proj and e.button() == Qt.MiddleButton:     # drag the view (Ctrl: zoom it)
             zoom = bool(e.modifiers() & Qt.ControlModifier)
-            zx = habits.zoom_x(e.position().x(), self.header_w, self.width()) if zoom else e.position().x()
+            zx = habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit) if zoom else e.position().x()
             self.drag = {"clip": None, "mode": "zoom" if zoom else "pan", "moved": False, "pos": e.position(),
                          "s": self.scroll_s, "y": self.scroll_y, "px": self.px_per_s, "zx": zx,
                          "at": self._sec(zx), "row": self._row_part(max(RULER_H, e.position().y())),
@@ -2853,7 +2854,7 @@ class Timeline(QWidget):
             part["alt"] = n
         elif mods & Qt.ControlModifier:                  # zoom time around the mouse (or the place 使用習慣 sets)
             part["ctrl"] = n
-            self._wheel_x = habits.zoom_x(e.position().x(), self.header_w, self.width())
+            self._wheel_x = habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit)
         else:                                            # a notch: 80 px sideways, 40 px up / down
             shift = mods & Qt.ShiftModifier
             dx, dy = wheel.pixels(e, 80, 80 if shift else 40)
@@ -2927,7 +2928,7 @@ class Timeline(QWidget):
         f = wheel.pinch(e)
         if f is not None:                                # a touchpad's pinch zooms time
             if self.proj:
-                self.zoom_time(f, habits.zoom_x(e.position().x(), self.header_w, self.width()))
+                self.zoom_time(f, habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit))
                 self.update()
             return True
         return super().event(e)

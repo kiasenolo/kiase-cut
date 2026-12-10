@@ -110,7 +110,7 @@ class ShortcutEditor(QWidget):
                 self.broken[name] = str(exc)
         self.on_disk -= set(self.broken)
         key = str(store.value(keysets.SETTING, keysets.BUILTIN) or keysets.BUILTIN)
-        self.active = key if key == keysets.BUILTIN or key[5:] in self.sets else keysets.BUILTIN
+        self.active = key if keysets.built_in(key) or key[5:] in self.sets else keysets.BUILTIN
         self.items = {}
         self.scope = "main"
         self.undo_stack, self.redo_stack = [], []
@@ -226,7 +226,7 @@ class ShortcutEditor(QWidget):
 
     def _restore(self, snap):
         self.active, self.sets = snap[0], copy.deepcopy(snap[1])
-        if self.active != keysets.BUILTIN and self.active[5:] not in self.sets:
+        if not keysets.built_in(self.active) and self.active[5:] not in self.sets:
             self.active = keysets.BUILTIN
         self._show_set()
         self._enable_undo()
@@ -258,8 +258,8 @@ class ShortcutEditor(QWidget):
 
     # --- the sets ---------------------------------------------------------------------------------
     def changes(self):
-        """The changes of the set in use (a dict that is edited), {} for the built-in one."""
-        return self.sets[self.active[5:]] if self.active != keysets.BUILTIN else {}
+        """The changes of the set in use (a dict that is edited; for a built-in one a copy, {} for the default)."""
+        return keysets.preset_changes(self.active) if keysets.built_in(self.active) else self.sets[self.active[5:]]
 
     def keys_of(self, cid):
         return tuple(self.changes().get(cid, shortcuts.BY_ID[cid].keys))
@@ -273,14 +273,16 @@ class ShortcutEditor(QWidget):
     def _fill_sets(self):
         menu = self.set_box.menu()
         menu.clear()
-        for key in [keysets.BUILTIN] + [keysets.user_key(n) for n in self.set_names()]:
+        for key in [keysets.BUILTIN] + list(keysets.PRESET_KEYS) + [keysets.user_key(n) for n in self.set_names()]:
+            if key in (keysets.PRESET_KEYS[0], keysets.user_key(self.set_names()[0]) if self.sets else None):
+                menu.addSeparator()                  # (the default | other editors' keys | the user's own)
             act = menu.addAction(keysets.title(key))
             act.setCheckable(True)
             act.setChecked(key == self.active)
             act.triggered.connect(lambda _=False, key=key: self.use(key))
 
     def _enable_set_actions(self):
-        user = self.active != keysets.BUILTIN
+        user = not keysets.built_in(self.active)
         for act in self.more_menu.actions():
             if act.text() in (tr("複製"), tr("重新命名…"), tr("刪除")):
                 act.setEnabled(user)
@@ -367,7 +369,7 @@ class ShortcutEditor(QWidget):
     def _free(self, base):
         taken = set(self.sets)
         name, i = base, 1
-        while name in taken or name in (keysets.BUILTIN_NAME, tr(keysets.BUILTIN_NAME)):
+        while name in taken or name in keysets._built_in_names():
             i += 1
             name = f"{base} {i}"
         return name
@@ -480,12 +482,13 @@ class ShortcutEditor(QWidget):
     # --- changing keys ----------------------------------------------------------------------------
     def _writable(self):
         """Whether the keys can be changed: not in the built-in set, which makes its own set first."""
-        if self.active != keysets.BUILTIN:
+        if not keysets.built_in(self.active):
             return True
-        name = self._ask_name(tr("另存為新組"), self._free(tr("我的快速鍵")))
+        base = tr("我的快速鍵") if self.active == keysets.BUILTIN else tr("我的 {name}").format(name=self.title_now())
+        name = self._ask_name(tr("另存為新組"), self._free(base))
         if not name:
             return False
-        self._new_set(name, {})
+        self._new_set(name, self.changes())
         return True
 
     def _ask_reassign(self, key, labels):

@@ -10,7 +10,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kiasecut import fx, nodegraph as ng, nodemenu, noisedata  # noqa: E402
 
 W, H = 64, 40
-NAMES = ["brick", "checker", "curl", "fractal_noise", "gabor", "gradient", "magic", "noise", "points", "voronoi", "voronoi_edge", "wave", "white_noise"]
+NAMES = ["brick", "checker", "gradient", "magic", "truchet", "wave",
+         "ae_fractal", "colored_noise", "curl", "domain_warp", "fractal_noise", "gabor", "loop_noise", "noise", "wavelet",
+         "cells", "hex", "points", "voronoi", "voronoi_edge", "worley",
+         "bayer", "blue_noise", "ign", "white_noise"]                  # (the menu's order: patterns, smooth noise, cells, a number a pixel)
 PTS = [(3, 5), (12, 40), (27, 17), (35, 58)]              # (row, column) of the 64 x 40 picture, top down
 
 # What Blender 5.2 renders for the node at these pixels (its settings are the node's defaults unless the case says): [(red, green, blue)]
@@ -157,6 +160,75 @@ class LinkedVectorTests(unittest.TestCase):
         self.assertEqual(row[0], 0)                                         # (x < 0: the linear gradient is 0)
         self.assertGreater(row[-1], 230)                                    # (x near 1)
         self.assertTrue((np.diff(row[W // 2:]) >= 0).all())
+
+
+class CommonNoiseTests(unittest.TestCase):
+    """The common noises added in 2026-12: every output draws something, and the ones that loop or tile do."""
+    @classmethod
+    def setUpClass(cls):
+        cls.t = TextureNodeTests("test_pixels_match_blender")
+        cls.t.eng = engine()
+
+    def draw(self, name, output=0, **settings):
+        return self.t.draw(name, output, settings)[..., :3].astype(int)
+
+    def test_every_output_draws_a_picture_that_changes(self):
+        for name in ("domain_warp", "ae_fractal", "loop_noise", "wavelet", "cells", "hex", "worley", "truchet", "blue_noise", "bayer", "ign",
+                     "colored_noise"):
+            for i, _ in enumerate(fx.get("builtin:nodes/tex_" + name).outputs or [("", "")]):
+                with self.subTest(name=name, output=i):
+                    self.assertGreater(self.draw(name, i, gap=0.2).std(), 5)          # (gap: 方塊雜訊's Mask, all 1 without seams)
+
+    def test_the_menus_choices_all_draw(self):
+        for name, menu in (("ae_fractal", "noise_type"), ("ae_fractal", "fractal_type"), ("ae_fractal", "overflow"), ("loop_noise", "mode"),
+                           ("wavelet", "method"), ("hex", "shape"), ("worley", "combine"), ("worley", "metric"), ("truchet", "style"),
+                           ("bayer", "size"), ("colored_noise", "kind")):
+            p = next(q for q in fx.get("builtin:nodes/tex_" + name).params if q.name == menu)
+            for choice in p.items:
+                with self.subTest(name=name, choice=choice):
+                    self.assertGreater(self.draw(name, **{menu: choice}).std(), 3)
+
+    def test_loop_noise_comes_back_after_a_period(self):
+        a, b, c = (self.draw("loop_noise", t=t, period=2.0) for t in (0.3, 2.3, 1.3))
+        self.assertLessEqual(np.abs(a - b).max(), 1)
+        self.assertGreater(np.abs(a - c).mean(), 5)
+
+    def test_seamless_tile_meets_itself(self):
+        pic = self.draw("loop_noise", mode="畫面無縫", detail=0)
+        across = np.abs(pic[:, 0] - pic[:, -1]).mean()
+        inside = np.abs(pic[:, W // 2] - pic[:, W // 2 + 1]).mean()
+        self.assertLess(across, inside * 2.5 + 1)
+        self.assertLess(np.abs(pic[0] - pic[-1]).mean(), np.abs(pic[H // 2] - pic[H // 2 + 1]).mean() * 2.5 + 1)
+
+    def test_ae_cycle_evolution_comes_back_after_its_turns(self):
+        a, b, c = (self.draw("ae_fractal", cycle=True, cycles=2, evolution=e) for e in (10, 730, 190))
+        self.assertLessEqual(np.abs(a - b).max(), 1)
+        self.assertGreater(np.abs(a - c).mean(), 5)
+
+    def test_bayer_is_the_bayer_matrix(self):
+        pic = self.draw("bayer", size="4×4")
+        got = np.round(pic[:4, :4, 0] / 255 * 16 - 0.5).astype(int)
+        self.assertEqual(got.tolist(), [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
+
+    def test_the_blue_noise_threshold_is_every_value_once_and_spread_out(self):
+        t = noisedata.blue_noise_threshold()[..., 0]
+        n = noisedata.BLUE_SIZE
+        self.assertEqual(len(np.unique(t)), n * n)
+        on = (t < 0.1).astype(float)                                        # (a threshold: the pixels on have little low frequency)
+        power = np.abs(np.fft.fft2(on - on.mean())) ** 2
+        self.assertLess(power[:4, :4].sum() / power.sum(), 0.01)
+
+    def test_the_wavelet_tile_has_no_coarse_part(self):
+        w = noisedata.wavelet_noise_tile()[..., 0]
+        power = np.abs(np.fft.fft2(w)) ** 2
+        f = np.fft.fftfreq(noisedata.WAVELET_SIZE)
+        coarse = (np.abs(f)[:, None] < 0.1) & (np.abs(f)[None, :] < 0.1)
+        self.assertLess(power[coarse].sum() / power.sum(), 0.03)
+
+    def test_worley_crackle_is_white_cells_and_thin_cracks(self):
+        pic = self.draw("worley", combine="碎裂")[..., 0]
+        self.assertGreater((pic > 200).mean(), 0.7)
+        self.assertGreater((pic < 128).mean(), 0.002)
 
 
 if __name__ == "__main__":

@@ -107,8 +107,14 @@ KEYING = ["chroma_key", "value_key"]
 
 MASK = ["nodes/rounded_square_mask"]
 
-TEXTURE = ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_curl", "nodes/tex_fractal_noise", "nodes/tex_gabor", "nodes/tex_gradient",
-           "nodes/tex_magic", "nodes/tex_noise", "nodes/tex_points", "nodes/tex_voronoi", "nodes/tex_voronoi_edge", "nodes/tex_wave", "nodes/tex_white_noise", "blender_sensor_noise"]
+TEXTURE = ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_gradient", "nodes/tex_magic", "nodes/tex_truchet", "nodes/tex_wave",
+           SEP,       # (smooth noise)
+           "nodes/tex_ae_fractal", "nodes/tex_colored_noise", "nodes/tex_curl", "nodes/tex_domain_warp", "nodes/tex_fractal_noise", "nodes/tex_gabor",
+           "nodes/tex_loop_noise", "nodes/tex_noise", "nodes/tex_wavelet",
+           SEP,       # (cells)
+           "nodes/tex_cells", "nodes/tex_hex", "nodes/tex_points", "nodes/tex_voronoi", "nodes/tex_voronoi_edge", "nodes/tex_worley",
+           SEP,       # (a random number at every pixel: grain and dithering)
+           "nodes/tex_bayer", "nodes/tex_blue_noise", "nodes/tex_ign", "nodes/tex_white_noise", "blender_sensor_noise"]
 
 TRANSFORM = ["nodes/rotate", "scale", "nodes/transform", "translate", SEP, "nodes/crop", SEP, "nodes/flip", "nodes/map_uv", SEP, "blender_lens_distortion"]
 
@@ -206,6 +212,18 @@ ALIASES = {
     "nodes/tex_noise": "noise perlin fbm cloud 雜訊 噪訊 噪點 雲",
     "nodes/tex_fractal_noise": "noise value simplex perlin fbm turbulence ridged ridge fractal fire lightning 雜訊 噪聲 分形 湍流 山脊 火焰 閃電",
     "nodes/tex_white_noise": "noise random 白雜訊 隨機 噪點",
+    "nodes/tex_domain_warp": "domain warp warped noise marble smoke cloud swirl ink 域扭曲 扭曲 大理石 煙 雲 墨水 雜訊 噪聲",
+    "nodes/tex_ae_fractal": "after effects ae fractal noise turbulent evolution loop block spline 分形雜訊 碎形 湍流 演化 循環 雜訊 噪聲",
+    "nodes/tex_loop_noise": "loop loopable seamless tileable simplex 4d animated noise 循環 無縫 拼貼 動態 雜訊 噪聲",
+    "nodes/tex_wavelet": "wavelet sparse convolution band limited noise 小波 稀疏卷積 雜訊 噪聲",
+    "nodes/tex_cells": "cell noise block mosaic pixel tiles grid random 方塊 馬賽克 像素 磁磚 格子 雜訊 噪聲",
+    "nodes/tex_hex": "hexagon hex triangle honeycomb grid low poly tiles 六角 六角形 蜂巢 三角 三角形 低多邊形 磁磚",
+    "nodes/tex_worley": "worley cellular voronoi f1 f2 crackle cracks cells 細胞 龜裂 碎裂 裂紋 雜訊 噪聲",
+    "nodes/tex_truchet": "truchet maze 10 print tiles arcs 迷宮 拼貼 弧線 管線",
+    "nodes/tex_blue_noise": "blue noise dither threshold void and cluster 藍噪聲 藍雜訊 抖動 門檻 顆粒",
+    "nodes/tex_bayer": "bayer ordered dither matrix threshold retro pixel 有序抖動 抖動 網點 像素風 復古",
+    "nodes/tex_ign": "interleaved gradient noise ign dither jimenez 交錯梯度 抖動 噪聲",
+    "nodes/tex_colored_noise": "pink brown brownian red blue violet white noise 1/f spectrum random walk wobble 粉紅 布朗 紅 藍 紫 白 雜訊 噪聲 頻譜 晃動",
     "nodes/tex_voronoi": "cell worley 細胞 沃羅諾伊",
     "nodes/tex_voronoi_edge": "voronoi worley cell crack f2 f1 edge 細胞 裂紋 龜裂 龜甲 邊緣",
     "nodes/tex_curl": "curl noise flow streamline lic velocity fluid 流線 流場 速度場 煙 流體 扭曲",
@@ -260,6 +278,8 @@ ALIASES = {
 PRESETS = {
     "nodes/tex_points": ("distribution", "white noise points|blue noise points"),
     "nodes/tex_fractal_noise": ("basis", "value|simplex|perlin"),
+    "nodes/tex_colored_noise": ("kind", "white noise|pink noise|brown noise|blue noise|violet noise|custom spectrum"),
+    "nodes/tex_hex": ("shape", "hexagon|triangle"),
     "nodes/math": ("op", "add|subtract|multiply|divide|multiply add|power|logarithm|square root|inverse square root|absolute|exponent|minimum|maximum|"
                          "less than|greater than|sign|compare|smooth minimum|smooth maximum|round|floor|ceil ceiling|truncate|fraction|truncated modulo|"
                          "floored modulo|wrap|snap|ping pong|sine sin|cosine cos|tangent tan|arcsine arcsin|arccosine arccos|arctangent arctan|"

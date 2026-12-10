@@ -18,9 +18,10 @@ Options (a dict; DEFAULTS):
   frames     the frames (框架)
   outline    the selection's outline
   text_paths SVG only: the words as outlines (True) or as text a program can still edit (False)
+  simplify   簡化顯示: the nodes as the editor draws them zoomed far out (a head and a box, nothing inside)
 
-Every item is drawn with all its details (the editor's zoomed-out boxes are for the screen only:
-NodeEditor.exporting is set while drawing, node_items.py reads it).
+Every item is drawn with all its details whatever the scale, unless simplify asks for the zoomed-out boxes
+(NodeEditor.exporting is set while drawing, node_items.py reads it).
 """
 import math
 import re
@@ -37,7 +38,7 @@ from .node_items import FrameItem, Link, draw_border
 from .node_style import CANVAS, GRID, LINK_BORDER, WRONG
 
 DEFAULTS = {"format": "svg", "selection": True, "scale": 1.0, "grid": False, "thumbs": True, "errors": True,
-            "frames": True, "outline": False, "text_paths": True}
+            "frames": True, "outline": False, "text_paths": True, "simplify": False}
 TILE = 1024                    # (a tile's side, in pixels / SVG units)
 STRIP_BYTES = 64 << 20         # (a PNG's strip of rows at most this big: wide pictures get lower strips)
 MARGIN = 16.0                  # (round what is drawn, in graph units)
@@ -87,6 +88,8 @@ def _paint_item(p, base, it, opts):
         o.exposedRect = it.boundingRect()
         it.paint(p, o, None)
     p.restore()
+    if opts.get("simplify"):                            # (簡化顯示: not the widgets in a node either)
+        return
     for ch in sorted(it.childItems(), key=lambda c: c.zValue()):
         if ch.isVisible():
             _paint_item(p, base, ch, opts)
@@ -134,7 +137,7 @@ def drawn(editor, opts):
     for it in view.scene().items(Qt.AscendingOrder):
         if it.parentItem() is None and id(it) in wanted:
             out.append(Drawn(_whole_rect(it), it.zValue(), lambda p, base, it=it: _paint_item(p, base, it, opts)))
-    if opts.get("errors", True):
+    if opts.get("errors", True) and not opts.get("simplify"):      # (the view writes no reasons zoomed out either)
         for ln in links:
             if ln.problem:
                 def reason(p, base, ln=ln):
@@ -204,7 +207,7 @@ class _Drawing:
 
     def __enter__(self):
         self.editor.exporting = {"selection": self.opts.get("outline", False), "errors": self.opts.get("errors", True),
-                                 "thumbs": self.opts.get("thumbs", True)}
+                                 "thumbs": self.opts.get("thumbs", True), "simplify": self.opts.get("simplify", False)}
 
     def __exit__(self, *exc):
         self.editor.exporting = None

@@ -10,7 +10,7 @@ from ..i18n import N_, tr
 from . import node_export as nx
 
 CHECKS = (("grid", N_("背景格線")), ("thumbs", N_("節點縮圖")), ("errors", N_("錯誤的紅框和原因")),
-          ("frames", N_("框架")), ("outline", N_("選取外框")), ("text_paths", N_("文字轉成路徑")))
+          ("frames", N_("框架")), ("outline", N_("選取外框")), ("text_paths", N_("文字轉成路徑")), ("simplify", N_("簡化顯示")))
 SCALES = (1, 2, 4)
 MAX_SCALE = 32.0
 

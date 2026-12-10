@@ -1548,6 +1548,7 @@ TEXTS = {
     "錯誤的紅框和原因": "Red outlines of errors and their reasons",
     "選取外框": "Selection outline",
     "文字轉成路徑": "Text as outlines",
+    "簡化顯示": "Simplified (as zoomed out)",
     "節點編輯器沒有打開的節點圖": "No node graph is open in the node editor",
     "匯出節點圖失敗：{exc}": "Could not export the node graph: {exc}",
     "已匯出節點圖：{out}": "Exported the node graph: {out}",

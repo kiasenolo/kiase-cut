@@ -530,7 +530,7 @@ class NodeItem(QGraphicsItem):
 
     def paint(self, p, option, widget=None):
         ex = exporting(self)
-        lod = 1.0 if ex else option.levelOfDetailFromTransform(p.worldTransform())      # (匯出節點圖: always every detail)
+        lod = (FAR * 0.75 if ex.get("simplify") else 1.0) if ex else option.levelOfDetailFromTransform(p.worldTransform())   # (匯出節點圖: every detail, or 簡化顯示 as zoomed out)
         selected, error = shown_selected(self), shown_error(self)
         if lod < FAR:                                       # (zoomed far out: a box in the node's colour, its rows are too small to read)
             col = QColor(WRONG) if error else head_colour(self.node)

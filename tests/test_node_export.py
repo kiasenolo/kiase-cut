@@ -102,6 +102,27 @@ class NodeExportTests(unittest.TestCase):
         APP.processEvents()
         self.assertTrue(near == self.png(ed, "far.png"))
 
+    def test_simplified(self):
+        """簡化顯示: the boxes of the editor zoomed far out (no words, no sockets); not ticked: every detail at any scale."""
+        ed, _ids = self.editor()
+        full = self.png(ed, "full.png", frames=False)               # (a frame has no zoomed-out look: its label stays)
+        simple = self.png(ed, "simple.png", simplify=True, frames=False)
+        self.assertEqual(full.size(), simple.size())
+        self.assertFalse(full == simple)
+        white = QColor("white").rgb()
+        words = lambda img: sum(1 for y in range(img.height()) for x in range(img.width()) if img.pixel(x, y) == white)  # noqa: E731
+        self.assertGreater(words(full), 50)                          # (the heads' words)
+        self.assertEqual(words(simple), 0)
+        for k in (0.1, 0.25, 4):                                     # (any scale: every detail, as at 1×)
+            ed.exporting = None
+            with nx._Drawing(ed, dict(nx.DEFAULTS, scale=k)):
+                self.assertEqual(ed.exporting["simplify"], False)
+        small = self.png(ed, "small.png", scale=0.25)
+        small_simple = self.png(ed, "small_simple.png", scale=0.25, simplify=True)
+        self.assertFalse(small == small_simple)
+        self.assertNotIn("<text", self.svg(ed, "s.svg", simplify=True, text_paths=False, frames=False)[0])
+        self.assertIn("<text", self.svg(ed, "f.svg", text_paths=False)[0])
+
     def test_the_svg_reads_back_one_group_a_tile(self):
         ed, _ids = self.editor()
         text, size, path = self.svg(ed, tile=300)
@@ -211,7 +232,8 @@ class NodeExportTests(unittest.TestCase):
         dlg = NodeExportDialog(None, ed, os.path.join(self.tmp, "g"))
         self.assertEqual((dlg.range.currentData(), dlg.fmt.currentData()), (True, "svg"))     # (some selected: those)
         self.assertEqual({k: b.isChecked() for k, b in dlg.checks.items()},
-                         {"grid": False, "thumbs": True, "errors": True, "frames": True, "outline": False, "text_paths": True})
+                         {"grid": False, "thumbs": True, "errors": True, "frames": True, "outline": False, "text_paths": True,
+                          "simplify": False})
 
     def test_the_canvas_menu_and_the_shortcut(self):
         ed, _ids = self.editor()

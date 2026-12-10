@@ -189,6 +189,8 @@ PRESETS = (
     (N_("人聲"), [
         (N_("人聲清晰"), [("highpass", {"f": 90.0}), ("compressor", {"thr": -20.0, "ratio": 3.0, "at": 15.0, "rt": 120.0}),
                           ("exciter", {"drive": 2.0})]),
+        (N_("人聲（含去齒音）"), [("highpass", {"f": 90.0}), ("deesser", {}),
+                                 ("compressor", {"thr": -20.0, "ratio": 3.0, "at": 15.0, "rt": 120.0})]),
         (N_("電話聲"), [("highpass", {"f": 400.0}), ("lowpass", {"f": 3400.0}), ("saturator", {"drive": 2.0, "mix": 40.0})]),
         (N_("收音機廣播"), [("highpass", {"f": 200.0}), ("lowpass", {"f": 6000.0}),
                             ("compressor", {"thr": -24.0, "ratio": 6.0}), ("saturator", {"drive": 3.0, "mix": 50.0})]),
@@ -214,6 +216,8 @@ PRESETS = (
     ]),
     (N_("音量"), [
         (N_("母帶限幅"), [("compressor", {"thr": -14.0, "ratio": 2.0, "knee": 12.0}), ("limiter", {"gain": 3.0, "ceil": -1.0})]),
+        (N_("Podcast 母帶"), [("dcblock", {}), ("multiband", {"thr1": -24.0, "thr2": -20.0, "ratio2": 2.0, "thr3": -24.0}),
+                              ("limiter", {"gain": 3.0, "ceil": -1.0})]),
         (N_("夜間模式（壓小音量差）"), [("compressor", {"thr": -30.0, "ratio": 8.0, "mk": 6.0}), ("limiter", {"ceil": -3.0})]),
         (N_("去掉低頻轟隆"), [("highpass", {"f": 100.0})]),
         (N_("低音加強"), [("bass", {})]),

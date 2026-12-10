@@ -184,13 +184,16 @@ class Values:
             return self.params.get(G.expose_key(name), default)
         return self.params.get(G.param_key(nid, p.name), default)
 
-    def linked(self, nid, sock, clamp=False):
-        """What is linked into socket `sock` of node nid, as the socket's kind; None when nothing is, or it is not known here."""
+    def linked(self, nid, sock, clamp=False, strict=False):
+        """What is linked into socket `sock` of node nid, as the socket's kind; None when nothing is, or it is not known here
+        (strict: NotHere then - a value node fed by a picture gives a picture, it does not fall back on its own field)."""
         link = self.link_into(nid, sock)
         if link is None:
             return None
         got = self.out(*link)
         if got is None:
+            if strict:
+                raise NotHere
             return None
         p = sock.param
         v = self.converted(got, link, sock.kind, p, (nid, sock.name))
@@ -199,6 +202,41 @@ class Values:
         if clamp and p is not None and p.type in ("int", "float") and sock.kind in K.NUMBERS and not isinstance(v, bool):
             v = min(max(v, p.lo), p.hi)          # (kept inside the parameter's own range: a 面積 into 陣列's 份數 asks for millions)
         return v
+
+    def from_parameter(self, link):
+        """Whether link (node, output) hands on a parameter of the effect: a row of a 參數輸入 / the 輸入, straight or through 繞線."""
+        seen = set()
+        while link is not None and link not in seen:
+            seen.add(link)
+            node = self.node(link[0])
+            if node is None:
+                return False
+            if G.gives_params(node, link[1]):
+                return True
+            if node.get("type") != G.REROUTE:
+                return False
+            link = self.feed(link[0], "src")
+        return False
+
+    def stored(self, nid, p):
+        """What the picture graph gives a filter as parameter p of node nid when no picture is read for it: the effect parameter
+        linked into it (as the parameter's kind), else the value of the group input that feeds it, else its own as stored (None:
+        nothing is)."""
+        sock = self.sockets(nid).get(G.PARAM + p.name)
+        if sock is not None:
+            link = self.feed(nid, sock.name)
+            if link is None:
+                d = NT.of(self.node(nid)).definition(self.node(nid))
+                alias = next((a for a, pn in getattr(d, "input_param", {}).items() if pn == p.name), None) if d is not None else None
+                link = self.feed(nid, alias) if alias else None
+            if link is not None and self.from_parameter(link):
+                v = self.converted(self.out(*link), link, sock.kind, sock.param, (nid, sock.name))
+                if v is not None:
+                    return v
+        name = self.group_binds().get((nid, G.PARAM + p.name))
+        if name is not None:
+            return self.params.get(G.expose_key(name))
+        return self.params.get(G.param_key(nid, p.name))
 
     def socket_of(self, nid, name):
         """The input socket that stands for parameter `name` of node nid: "param:<name>" (None: the node has no such parameter)."""
@@ -212,31 +250,34 @@ class Values:
             got = self._socks[nid] = {s.name: s for s in NT.of(node).inputs(node, self.graph, nid)} if node is not None else {}
         return got
 
-    def param(self, nid, name, default=None):
+    def param(self, nid, name, default=None, strict=False):
         """Parameter `name` of node nid: what is linked into its socket, as the parameter's kind; else what it is set to (as stored:
-        a keyframed one is read by the caller)."""
+        a keyframed one is read by the caller). strict: see linked."""
         sock = self.socket_of(nid, name)
         if sock is None:
             return self.params.get(G.param_key(nid, name), default)
         node = self.node(nid)
         if G.is_vecop(node) and sock.kind == K.INT:                # (a path node's whole number takes the number as it comes: the
             sock = NT.Socket(sock.name, sock.label, K.FLOAT, sock.shape, sock.param)     # node itself rounds it, or counts with the fraction)
-        v = self.linked(nid, sock, clamp=G.is_vecop(node))
+        v = self.linked(nid, sock, clamp=G.is_vecop(node), strict=strict)
         if v is None and sock.param is not None:                   # (the number input that stands for it: 數學's A is "src")
             d = NT.of(node).definition(node)
             alias = next((s for s, pn in getattr(d, "input_param", {}).items() if pn == name), None) if d is not None else None
             link = self.feed(nid, alias) if alias else None
             if link is not None:
-                v = self.converted(self.out(*link), link, sock.kind, sock.param, (nid, alias))
+                got = self.out(*link)
+                if got is None and strict:
+                    raise NotHere
+                v = self.converted(got, link, sock.kind, sock.param, (nid, alias))
         if v is not None:
             return v
         if sock.param is None:
             return self.params.get(G.param_key(nid, name), default)
         return self.own(nid, sock.param, default)
 
-    def at(self, nid, name, default=None):
+    def at(self, nid, name, default=None, strict=False):
         """param(...) read at the clip's time (a keyframed value: what it is now)."""
-        return curves.value(self.param(nid, name, default), self.t)
+        return curves.value(self.param(nid, name, default, strict), self.t)
 
     def input(self, nid, socket):
         """What socket `socket` of node nid holds now, as its own kind (see the module's words)."""
@@ -281,9 +322,10 @@ class Values:
         return "" if v is None else str(v)
 
     # -- a filter node's settings ----------------------------------------------------------------------------------------------
-    def filter_values(self, nid, d):
+    def filter_values(self, nid, d, strict=False):
         """{parameter: value} filter node nid (filter d) has now: what is linked into a parameter (or into the input that stands for
-        one) worked out here, else what it is set to; a menu's value is the name of its choice (as fx.named gives it)."""
+        one) worked out here, else what it is set to; a menu's value is the name of its choice (as fx.named gives it). strict: NotHere
+        when something linked in is not known here."""
         socks = self.sockets(nid)
         sock_of = {name: sock for sock, name in d.input_param.items()}
         out = {}
@@ -293,19 +335,22 @@ class Values:
             if sock is not None:
                 link = self.feed(nid, sock.name) or (self.feed(nid, sock_of[q.name]) if q.name in sock_of else None)
                 if link is not None:
-                    v = self.converted(self.out(*link), link, sock.kind, sock.param, (nid, sock.name))
+                    got = self.out(*link)
+                    if got is None and strict:
+                        raise NotHere
+                    v = self.converted(got, link, sock.kind, sock.param, (nid, sock.name))
             if v is None:
                 v = curves.value(self.own(nid, sock.param if sock is not None and sock.param is not None else q), self.t)
             out[q.name] = v
         return fx.named(d, out)
 
-    def switch_pick(self, nid, node):
+    def switch_pick(self, nid, node, strict=False):
         """The input a 切換 / 索引切換 / 選單切換 node passes on now (its @use that holds), None for none (an index past its inputs); a
         muted one passes on its first."""
         if node.get("mute"):
             return "src"
         d = fx.for_node(node)
-        vals = self.filter_values(nid, d)
+        vals = self.filter_values(nid, d, strict)
         return next((sock for sock, conds in d.input_use.items() if fx._holds(conds, vals)), None)
 
     # -- every node's value ------------------------------------------------------------------------------------------------------
@@ -333,6 +378,9 @@ class Values:
             got = self.out(*link) if link else None
             v = self.converted(got, link, kind, None, (nid, G.WORD_VALUE)) if got is not None else None
             return kind, (str(v) if v is not None else str(node.get("value", "")))
+        if t == G.SOUND_LEVEL:                                     # (measured beforehand: the evaluator of pictures holds this frame's
+            key = G.param_key(nid, "value")                        # number in the effect's params while it runs)
+            return (K.FLOAT, float(curves.value(self.params[key], self.t))) if key in self.params else None
         if t == G.SOUND_SOURCE:
             return K.SOUND, G.sound_value(*G.sound_choice(self.e["graph"], self.e.get("sources"), self.params, nid))
         if G.is_vecop(node):
@@ -345,7 +393,9 @@ class Values:
             return K.INT, (int(at[0 if out == "index" else 1]) if at else 0)
         if ref == Z.INDEX:                                         # (索引: the innermost zone's, 0 outside one)
             zoned = self._zoned()
-            at = list(zoned.values())[-1] if zoned else (0, 0)
+            if not zoned:                                          # (an unrolled copy of a picture zone holds its round itself)
+                return K.INT, int(float(self.at(nid, "count" if out == "total" else "at", 0) or 0))
+            at = list(zoned.values())[-1]
             return K.INT, int(at[1] if out == "total" else at[0])
         if ref == Z.RANDOM:
             return K.FLOAT, self._random(nid, node)
@@ -376,7 +426,7 @@ class Values:
     def _random(self, nid, node):
         """隨機值: in a zone, its ID is the index."""
         d = fx.for_node(node)
-        vals = {q.name: self.at(nid, q.name) for q in d.params}
+        vals = {q.name: self.at(nid, q.name, strict=True) for q in d.params}
         for name in ("id", "seed", "min_f", "max_f", "min_i", "max_i", "probability"):
             link = self.feed(nid, G.PARAM + name)
             if link is not None:
@@ -391,6 +441,8 @@ class Values:
             vals["id"] = inner[0]
             for i, _n in outer:
                 salt = (salt * 31 + i + 1) % 2147483647
+        elif not zoned:                                            # (an unrolled copy of a picture zone: its zone is in its own 區域)
+            salt = int(float(vals.get("salt") or 0))
         return float(Z.random_value(vals, salt))
 
     def lfo_seconds(self, nid):
@@ -429,7 +481,7 @@ class Values:
 
     def vector_math(self, nid, d):
         """(vector, number) a 向量數學 node gives: filters/nodes/vector_math.glsl's calc(). NotHere when an input cannot be worked out."""
-        v = self.filter_values(nid, d)
+        v = self.filter_values(nid, d, strict=True)
         a, b, c = self.vin(nid, "src", (0.0, 0.0, 0.0)), self.vin(nid, "b", v["vector_b"]), self.vin(nid, "c", v["vector_c"])
         s = float(v["vec_scale"])
         each = lambda f, *vs: [f(*xs) for xs in zip(*vs)]
@@ -495,41 +547,41 @@ def node(*names):
 
 @node("value")
 def _value(v, nid, node, out):
-    return K.FLOAT, float(v.at(nid, "value"))
+    return K.FLOAT, float(v.at(nid, "value", strict=True))
 
 
 @node("math")
 def _math(v, nid, node, out):
     from .. import soundnumbers
 
-    a, b, c = (float(v.at(nid, name)) for name in ("value_a", "value", "value3"))     # (A, B, C: what is linked in, else the field)
+    a, b, c = (float(v.at(nid, name, strict=True)) for name in ("value_a", "value", "value3"))     # (A, B, C: what is linked in, else the field)
     try:
-        r = float(soundnumbers._MATH[v.at(nid, "op", "相加")](a, b, c))
+        r = float(soundnumbers._MATH[v.at(nid, "op", "相加", strict=True)](a, b, c))
     except (KeyError, ValueError, OverflowError, ZeroDivisionError, TypeError):
         return K.FLOAT, 0.0
-    if v.at(nid, "clamp_on", False):
+    if v.at(nid, "clamp_on", False, strict=True):
         r = min(max(r, 0.0), 1.0)
     return K.FLOAT, (r if r == r and abs(r) != float("inf") else 0.0)
 
 
 @node("integer")
 def _integer(v, nid, node, out):
-    return K.INT, int(round(float(v.filter_values(nid, fx.for_node(node))["value"])))
+    return K.INT, int(round(float(v.filter_values(nid, fx.for_node(node), strict=True)["value"])))
 
 
 @node("boolean")
 def _boolean(v, nid, node, out):
-    return K.BOOL, bool(v.filter_values(nid, fx.for_node(node))["value"])
+    return K.BOOL, bool(v.filter_values(nid, fx.for_node(node), strict=True)["value"])
 
 
 @node("menu")
 def _menu(v, nid, node, out):
-    return K.MENU, v.filter_values(nid, fx.for_node(node))["choice"]
+    return K.MENU, v.filter_values(nid, fx.for_node(node), strict=True)["choice"]
 
 
 @node("rgb")
 def _rgb(v, nid, node, out):
-    c = v.filter_values(nid, fx.for_node(node))["color"]
+    c = v.filter_values(nid, fx.for_node(node), strict=True)["color"]
     return K.COLOR, [float(x) for x in (list(c) + [1.0])[:4]]
 
 
@@ -542,7 +594,7 @@ def _time(v, nid, node, out):
 
 @node("switch", "index_switch", "menu_switch")
 def _switch(v, nid, node, out):
-    pick = v.switch_pick(nid, node)
+    pick = v.switch_pick(nid, node, strict=True)
     if out.startswith("sel_"):                                         # (選單切換's "is this option the chosen one")
         return K.BOOL, pick == out[4:]
     if not pick:
@@ -561,7 +613,7 @@ def _switch(v, nid, node, out):
 @node("separate_xyz")
 def _separate_xyz(v, nid, node, out):
     link = v.feed(nid, "src")
-    vec = v.vector(*link) if link is not None else v.filter_values(nid, fx.for_node(node))["vec_in"]
+    vec = v.vector(*link) if link is not None else v.filter_values(nid, fx.for_node(node), strict=True)["vec_in"]
     if vec is None:
         raise NotHere
     return K.FLOAT, float(vec["xyz".index(out) if out in ("x", "y", "z") else 0])
@@ -575,25 +627,25 @@ def _vector_math(v, nid, node, out):
 
 @node("vector")
 def _vector(v, nid, node, out):
-    return K.VEC3, [float(x) for x in v.filter_values(nid, fx.for_node(node))["vector"]][:3]
+    return K.VEC3, [float(x) for x in v.filter_values(nid, fx.for_node(node), strict=True)["vector"]][:3]
 
 
 @node("integer_vector", "combine_xyz")
 def _xyz(v, nid, node, out):
-    s = v.filter_values(nid, fx.for_node(node))
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
     return K.VEC3, [float(s["x"]), float(s["y"]), float(s["z"])]
 
 
 @node("compare")
 def _compare(v, nid, node, out):
-    s = v.filter_values(nid, fx.for_node(node))
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
     a, b, eps = v.given(nid, "src", float(s["value_a"])), v.given(nid, "b", float(s["value"])), float(s["epsilon"])
     return K.BOOL, bool({"等於": abs(a - b) <= eps, "不等於": abs(a - b) > eps, "小於": a < b, "小於等於": a <= b, "大於": a > b}.get(s["op"], a >= b))
 
 
 @node("boolean_math")
 def _boolean_math(v, nid, node, out):
-    s = v.filter_values(nid, fx.for_node(node))
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
     a, b = bool(s["a"]), bool(s["b"])
     return K.BOOL, bool({"且": a and b, "或": a or b, "非": not a, "不且": not (a and b), "不或": not (a or b), "互斥或": a != b, "互斥不或": a == b,
                          "蘊含": (not a) or b}.get(s["op"], a and not b))
@@ -601,14 +653,14 @@ def _boolean_math(v, nid, node, out):
 
 @node("clamp")
 def _clamp(v, nid, node, out):
-    s = v.filter_values(nid, fx.for_node(node))
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
     a, lo, hi = v.given(nid, "src"), float(s["lo"]), float(s["hi"])
     return K.FLOAT, (min(max(a, lo), hi) if s["mode"] == "最小最大" else min(max(a, min(lo, hi)), max(lo, hi)))
 
 
 @node("map_range")
 def _map_range(v, nid, node, out):
-    s = v.filter_values(nid, fx.for_node(node))
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
     if s["data_type"] == "浮點":
         return K.FLOAT, remap(v.given(nid, "src"), s["from_min"], s["from_max"], s["to_min"], s["to_max"], s["steps"], s["mode"], s["clamp_on"])
     if s["data_type"] == "向量":
@@ -621,14 +673,14 @@ def _map_range(v, nid, node, out):
 @node("float_curve")
 def _float_curve(v, nid, node, out):
     from .. import soundnumbers
-    s = v.filter_values(nid, fx.for_node(node))
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
     x = float(s["value"])
     return K.FLOAT, x + (soundnumbers._through_curve(s["curve"], x) - x) * float(s["fac"])
 
 
 @node("mix")
 def _mix(v, nid, node, out):
-    s = v.filter_values(nid, fx.for_node(node))
+    s = v.filter_values(nid, fx.for_node(node), strict=True)
     if s["data_type"] == "浮點":
         f = min(max(float(s["fac"]), 0.0), 1.0) if s["clamp_fac"] else float(s["fac"])
         a, b = v.given(nid, "src"), v.given(nid, "b")

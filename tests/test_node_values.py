@@ -66,7 +66,11 @@ class ValuesTest(unittest.TestCase):
         self.link(blur, m, "src")
         x = self.vals()
         self.assertIsNone(x.out(blur))
-        self.assertEqual(x.number(m), 0.5 + 0.5)                  # (A falls back to its own field: 0.5, plus B's 0.5)
+        self.assertIsNone(x.number(m))                             # (a picture in: a picture out - not its own field's 0.5 + 0.5)
+        move = self.add(type=ng.SOURCE, kind="vector", op="move")
+        self.set(move, "offset", [7.0, 8.0])
+        self.link(m, move, "param:offset")
+        self.assertEqual(x.param(move, "offset"), [7.0, 8.0])      # (what asks for it keeps its own)
 
     # -- effect parameters and bends are ordinary values ---------------------------------------------------------------------
     def test_an_effect_parameter_is_an_output_of_its_kind(self):
@@ -166,7 +170,7 @@ class ValuesTest(unittest.TestCase):
     def test_a_loop_of_links_does_not_recurse_for_ever(self):
         a, b = self.add("math"), self.add("math")
         self.link(a, b, "src"), self.link(b, a, "src")
-        self.assertEqual(self.vals().number(a), 1.5)               # (b's A is not known: its field, 0.5 + 0.5; then a's 1 + 0.5)
+        self.assertIsNone(self.vals().number(a))
 
     def test_keyframed_values_are_read_at_the_time(self):
         v, m = self.add("value"), self.add("math")

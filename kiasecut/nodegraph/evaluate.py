@@ -8,6 +8,7 @@ from .. import assets, curves, dashes, dynamic, fuse, fx, gpusync, sysmem
 from ..i18n import tr
 from .graph import *
 from .graph import _MISSING, _bare, _copyable, _measured
+from . import values as _values
 from . import zones as _zones
 
 
@@ -440,6 +441,9 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
     out = next((i for i, n in nodes.items() if n["type"] == OUTPUT), None)
     if out is None:
         return None, None
+    # the values the CPU can work out (values.py): effect parameters, constants, number nodes - a picture is read only where one is linked
+    vals = _values.Values(None, {"graph": raw, "params": params, "sources": None}, graph, t, (w, h), fps,
+                          binds={k: v for k, v in bound.items() if v.startswith("@")})
     feed = {(l["to"], l["socket"]): (l["from"], l.get("out") or "") for l in links if l["from"] in nodes and l["to"] in nodes
             and not gives_params(nodes[l["from"]], l.get("out")) and nodes[l["from"]]["type"] not in WORDS
             and nodes[l["from"]]["type"] != SOUND_SOURCE}        # (the node and the output it gives; words and sounds are no picture)
@@ -470,6 +474,17 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
         if p is not None and (p.type in CONTROL_TYPES + VECTOR_TYPES or (drawn and p.type in fx.SOURCE_TYPES)):
             del feed[(to, sock)]                              # (read once, a number: the picture itself is not drawn for it)
             if to not in reach:
+                continue
+            typed = vals.sockets(to).get(sock)
+            known = vals.linked(to, typed) if typed is not None else None      # (one value the CPU works out: no picture is drawn to read it)
+            if known is not None:
+                if drawn:
+                    key = param_key(to, p.name)
+                    if _given is not None:
+                        _given.setdefault(key, params.get(key, _MISSING))
+                    params[key] = known
+                else:
+                    ctrl[(to, p.name)] = known
                 continue
             if drawn:
                 if p.type == "color":
@@ -519,8 +534,7 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
         got = settings.get(n)
         if got is None:
             got = settings[n] = {p.name: fx.uniform_value(menu_constant_param(graph, n, p), ctrl[(n, p.name)] if (n, p.name) in ctrl else
-                                                          params.get(expose_key(bound[(n, PARAM + p.name)]))
-                                                          if (n, PARAM + p.name) in bound else params.get(param_key(n, p.name)), t)
+                                                          vals.stored(n, p), t)
                                  for p in d.params}
         return got
 

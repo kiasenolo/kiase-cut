@@ -1278,6 +1278,18 @@ class NodeEditor(QWidget):
             elif hit is None and old:
                 self.unplug(old[0], old[1], None)
             return
+        if into and ng.is_list_maker(self.node_of(into[1])):  # onto the long socket of a 組成列表: one more item, at the place it is let go
+            it = self.view.items_by_id.get(into[1])
+            held = list(it.pill or ()) if it is not None else []
+            at = held.index(into[2]) if into[2] in held else len(held)
+            if old and old[0] == into[1]:                   # (one of its own links, dragged to another place)
+                at = it.slot_at(pos) if it is not None else at
+                if old[1] in held and min(at, len(held) - 1) != held.index(old[1]):
+                    self.itemRequested.emit(self.eid, into[1], "place", old[1], str(min(at, len(held) - 1)), "", "")
+            elif src != into[1]:
+                moved = "\x1f".join(old) if old and old[0] != PORT_OUT else ""
+                self.itemRequested.emit(self.eid, into[1], "insert", moved, "" if into[2] == GHOST_ITEM else str(at), src, out)
+            return
         if into and into[2] == GHOST_ITEM:                  # onto the empty socket of a Menu Switch: a new option with the link in it
             if src != into[1] and not (self.node_of(src)["type"] in (ng.PARAMS,) or ng.gives_params(self.node_of(src), out)):
                 self.itemRequested.emit(self.eid, into[1], "add", "", "", src, out)

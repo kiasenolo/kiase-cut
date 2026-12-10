@@ -3400,6 +3400,11 @@ def node_item(proj, clip_id, effect_id, nid, action, sock="", name="", src="", o
             nodegraph.remove_item(g, e["params"], nid, sock)
         elif action in ("up", "down"):
             nodegraph.move_item(g, e["params"], nid, sock, -1 if action == "up" else 1)
+        elif action == "insert":                             # (組成列表: a link let go on its socket - sock: "<node>\x1f<socket>" it was picked up from, name: the place)
+            old = tuple(sock.split("\x1f", 1)) if "\x1f" in sock else None
+            sock = nodegraph.list_insert(g, nid, src, out or None, int(name) if name != "" else None, old)
+        elif action == "place":                              # (... one of its links dragged to another place: name)
+            nodegraph.list_place(g, nid, sock, int(name or 0))
         else:
             raise EditError(tr("不知道這個動作"))
     except nodegraph.GraphError as exc:

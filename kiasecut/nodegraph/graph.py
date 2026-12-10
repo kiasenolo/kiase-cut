@@ -223,6 +223,63 @@ def move_item(graph, params, nid, sock, delta):
     _settle_items(graph, params, nid, old)
 
 
+MAKE_LIST = "builtin:nodes/list_make"
+
+
+def is_list_maker(node):
+    """Whether node is a 組成列表: its inputs are one socket that takes many links (each its own item, in order)."""
+    return node is not None and node.get("type") == FILTER and node.get("ref") == MAKE_LIST
+
+
+def list_links(graph, nid):
+    """[(item socket, from, output)] of the links into 組成列表 nid, in the order of its items."""
+    node = graph["nodes"][nid]
+    into = {l["socket"]: l for l in graph["links"] if l["to"] == nid}
+    return [(s, into[s]["from"], into[s].get("out") or "") for s, _n in dynamic.items_of(node, "list_make") if s in into]
+
+
+def _list_set(graph, nid, sources):
+    """組成列表 nid holds the links from `sources` [(from, output)], in that order: its items are made anew, one for each (two
+    at least, as any node with inputs to add), the ones nothing is linked into gone."""
+    node = graph["nodes"][nid]
+    socks = ["src" if k == 0 else f"i{k + 1}" for k in range(max(2, len(sources)))]
+    node["items"] = [{"sock": s, "name": f"選項 {k + 1}"} for k, s in enumerate(socks)]
+    node["next_item"] = len(socks)
+    graph["links"] = [l for l in graph["links"] if l["to"] != nid]
+    for s, (src, out) in zip(socks, sources):
+        connect(graph, src, nid, s, out or None)
+
+
+def list_insert(graph, nid, src, out=None, at=None, old=None):
+    """A link from output `out` of src let go on 組成列表 nid: a new item, the last one - or item number `at`. old: (node, socket)
+    the link was picked up from, freed in the same step. Returns the item's socket."""
+    if not is_list_maker(graph["nodes"].get(nid)):
+        raise GraphError(tr("這個節點沒有選項"))
+    if src == nid or src not in graph["nodes"]:
+        raise GraphError(tr("找不到這個節點"))
+    if old is not None:
+        disconnect(graph, old[0], old[1])
+    now = [(a, o) for _s, a, o in list_links(graph, nid)]
+    k = len(now) if at is None else min(max(int(at), 0), len(now))
+    now.insert(k, (src, out or ""))
+    _list_set(graph, nid, now)
+    return "src" if k == 0 else f"i{k + 1}"
+
+
+def list_place(graph, nid, sock, at):
+    """The item on socket `sock` of 組成列表 nid goes to place `at` (from 0) among the linked ones."""
+    if not is_list_maker(graph["nodes"].get(nid)):
+        raise GraphError(tr("這個節點沒有選項"))
+    held = list_links(graph, nid)
+    i = next((k for k, (s, _a, _o) in enumerate(held) if s == sock), None)
+    if i is None:
+        raise GraphError(tr("找不到這個選項"))
+    now = [(a, o) for _s, a, o in held]
+    it = now.pop(i)
+    now.insert(min(max(int(at), 0), len(now)), it)
+    _list_set(graph, nid, now)
+
+
 def default_params(graph):
     """{"<node>.<param>": default} of every filter node of the graph, and of the effect's own parameters."""
     out = {expose_key(x["name"]): exposed_default(x) for x in exposed(graph)}

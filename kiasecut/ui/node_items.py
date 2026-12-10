@@ -51,6 +51,7 @@ class NodeItem(QGraphicsItem):
         self.has_out = node["type"] != "groupout" and ng.has_output(node)
         self.error = None                                   # what is wrong with the node (nodegraph.validate): a red head, the reason on hover
         self.rows = []
+        self.pill = None                                    # a 組成列表's item sockets with a link, in order: drawn as one long socket
         self.linked = {l["socket"] for l in editor.graph["links"] if l["to"] == nid}
         if node["type"] == ng.FILTER:                       # (a number input is fed through its parameter too)
             d = ng.node_def(node)
@@ -199,7 +200,10 @@ class NodeItem(QGraphicsItem):
             shown = lambda name: fx.shown(d, name, named)            # (@show: only the rows the settings use)
             if ng.valuenodes.is_format(node):                        # (格式化: its template, typed here as a 字串 node's words - its {names} are the inputs below)
                 add("string", "", h=ROW * self.lines())
-            if node["type"] == ng.FILTER:
+            self.pill = [sk for sk, _a, _o in ng.list_links(self.editor.graph, self.nid)] if ng.is_list_maker(node) and self.nid in self.editor.graph["nodes"] else None
+            if self.pill is not None:                                # (組成列表: one long socket, a place on it for every link and one more for the next)
+                add("image", N_("項目"), GHOST_ITEM, h=ROW * (len(self.pill) + 1))
+            elif node["type"] == ng.FILTER:
                 pair = next((q for q in d.params if q.name == d.input_param.get("src")), None)
                 if shown("src") and not (ng.is_constant(node) and "src" not in self.linked):       # (a constant reads no picture: its input is only there while an old link uses it)
                     named_by_user = ng.is_dynamic(node)
@@ -346,6 +350,8 @@ class NodeItem(QGraphicsItem):
         return [(name, label) for name, label in outs if fx.shown(d, name, named)]
 
     def row_of(self, socket):
+        if self.pill is not None and socket in self.pill:         # (a link of a 組成列表: on its one long socket)
+            socket = GHOST_ITEM
         r = next((r for r in self.rows if r["socket"] == socket), None)
         if r is None and socket.startswith(ng.PARAM):             # (a number input's box: a link of its parameter ends on the row of the input)
             r = next((r for r in self.rows if r["kind"] == "param" and r["p"] is not None and r["socket"]
@@ -353,8 +359,18 @@ class NodeItem(QGraphicsItem):
         return r
 
     def input_pos(self, socket):
+        if self.pill is not None and (socket == GHOST_ITEM or socket in self.pill):     # (組成列表: the link's place on the long socket; a new one after the last)
+            r = self.row_of(GHOST_ITEM)
+            k = self.pill.index(socket) if socket in self.pill else len(self.pill)
+            return self.mapToScene(QPointF(0, r["y"] + ROW * (k + 0.5) if r else HEAD))
         r = self.row_of(socket)
         return self.mapToScene(QPointF(0, r["y"] + ROW / 2 if r else HEAD))
+
+    def slot_at(self, pos):
+        """The place (from 0) on a 組成列表's long socket that scene point pos is at."""
+        r = self.row_of(GHOST_ITEM)
+        y = self.mapFromScene(pos).y() - (r["y"] if r else HEAD)
+        return min(max(int(y // ROW), 0), len(self.pill or ()))
 
     def output_pos(self, out=""):
         if self.node["type"] in (ng.PARAMS, ng.INPUT):
@@ -378,6 +394,9 @@ class NodeItem(QGraphicsItem):
         zone = self._zone_colour(out=out)
         if zone is not None:
             return zone
+        held = self._list_colour(out=out)
+        if held is not None:
+            return held
         if t in ng.WORDS:
             return SOCKET_COLORS["string" if t == ng.STRING else "font"]
         if t in SOUND_NODES:
@@ -399,6 +418,48 @@ class NodeItem(QGraphicsItem):
         if ng.is_asset(self.node) or ng.is_text(self.node) or ng.is_vecop(self.node) or (t == ng.SOURCE and self.node.get("kind") == "image"):
             return SOCKET_COLORS["outline"]
         return SOCKET_COLORS["image"]
+
+    def _list_kind(self, out=None, sock=None):
+        """What output `out` / input `sock` holds when it has to do with a 列表: ("list", kind of its items) for a socket that
+        carries a list, ("item", kind) for a 取第幾項's output (one item of the list linked in); None for any other socket.
+        The kind is "outline" for outlines, K's name otherwise; numbers: "float"."""
+        node = self.node
+        if node["type"] != ng.FILTER:
+            return None
+        graph = self.editor.graph
+        reader = getattr(self.editor.view, "reader", None)
+        if reader is None or self.nid not in reader.nodes:
+            reader = None
+        if self.pill is not None and sock is not None:
+            held = reader.items(self.nid) if reader else ("float", False)
+            return "list", ("outline" if held[0] == "outline" else held[0])
+        d = fx.for_node(node)
+        if out is not None:
+            if getattr(d, "item_of", None):
+                got = reader.source(self.nid, out) if reader else None
+                return ("item", got[1].kind) if got else ("item", "float")
+            if d.socket_types.get(("out", out)) != "list":
+                return None
+            return "list", (reader.items(self.nid, out)[0] if reader else "float")
+        name = sock[len(ng.PARAM):] if sock.startswith(ng.PARAM) else None
+        p = next((q for q in d.params if q.name == name), None)
+        if p is None or getattr(p, "kind", None) != "list":
+            return None
+        up = reader.feed.get((self.nid, sock)) if reader else None
+        return "list", (reader.items_at(up)[0] if up else "float")
+
+    def _list_colour(self, out=None, sock=None):
+        got = self._list_kind(out, sock)
+        if got is None or (got[0] == "list" and got[1] == "float"):  # (a list of numbers keeps the list's own colour)
+            return None if got is None else SOCKET_COLORS["list"]
+        return SOCKET_COLORS["outline"] if got[1] == "outline" else type_color(got[1])
+
+    def sock_shape_of(self, out=None, sock=None):
+        """The shape the socket is drawn with: a square for one that carries a 列表, else out_shape / in_shape."""
+        got = self._list_kind(out, sock)
+        if got is not None and got[0] == "list":
+            return "list"
+        return self.out_shape(out) if out is not None else self.in_shape(sock)
 
     def _zone_colour(self, out=None, sock=None):
         """The colour of output `out` / input `sock` of a 迴圈區域's end, which carries whatever is linked in: that of what really
@@ -454,6 +515,9 @@ class NodeItem(QGraphicsItem):
         zone = self._zone_colour(sock=sock)
         if zone is not None:
             return zone
+        held = self._list_colour(sock=sock)
+        if held is not None:
+            return held
         if self.node["type"] == ng.LFO:
             return SOCKET_COLORS["float"]
         if self.node["type"] in SOUND_NODES or (sock == ng.SOUND_SOCKET and ng.is_soundpic(self.node)):
@@ -483,8 +547,11 @@ class NodeItem(QGraphicsItem):
 
     def sockets(self):
         """[(socket name, scene point)] of the sockets a link can end at."""
-        return [(r["socket"], self.input_pos(r["socket"])) for r in self.rows
-                if r["socket"] and r["kind"] in ("image", "param", "text", "font", "sndchannel")]
+        got = [(r["socket"], self.input_pos(r["socket"])) for r in self.rows
+               if r["socket"] and r["kind"] in ("image", "param", "text", "font", "sndchannel")]
+        if self.pill:                                               # (every link on a 組成列表's long socket can be picked up at its place)
+            got = [(sk, self.input_pos(sk)) for sk in self.pill] + got
+        return got
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.ItemPositionHasChanged and self.scene() is not None:
@@ -597,7 +664,7 @@ class NodeItem(QGraphicsItem):
                 elif self.node["type"] == ng.LFO and ng.LFO_TIME not in self.linked:       # (its time linked: worked out while rendering)
                     label += tr("　{v:.2f}").format(v=self.editor.lfo_number(self.nid))
                 p.drawText(row, Qt.AlignVCenter | Qt.AlignRight, label)
-                self._socket(p, QPointF(self.w, y + ROW / 2), self.out_colour(r["p"] or ""), self.out_shape(r["p"] or ""))
+                self._socket(p, QPointF(self.w, y + ROW / 2), self.out_colour(r["p"] or ""), self.sock_shape_of(out=r["p"] or ""))
                 continue
             if kind in ("expose", "ghost"):
                 ghost = kind == "ghost"
@@ -626,12 +693,16 @@ class NodeItem(QGraphicsItem):
             linked = r["socket"] and r["socket"] in self.linked
             p.drawText(QRectF(10, y, self.w * LABEL_W - 6, ROW) if self.has_field(r) else row, Qt.AlignVCenter | Qt.AlignLeft,
                        fm_elide(p, r["shown"], self.w * LABEL_W - 8 if self.has_field(r) else self.w - 20))
-            if ghost:
+            if ghost and self.pill is not None:                     # (Blender's multi-input socket: a long pill, every link at its own place)
+                p.setPen(QPen(QColor(0, 0, 0, 160), 1))
+                p.setBrush(QColor(self.in_colour(GHOST_ITEM)))
+                p.drawRoundedRect(QRectF(-SOCKET_R, y + ROW / 2 - SOCKET_R, 2 * SOCKET_R, r["h"] - ROW + 2 * SOCKET_R), SOCKET_R, SOCKET_R)
+            elif ghost:
                 p.setPen(QPen(QColor(DASH), 1, Qt.DashLine))
                 p.setBrush(Qt.NoBrush)
                 p.drawEllipse(QPointF(0, y + ROW / 2), SOCKET_R, SOCKET_R)
             elif r["socket"]:
-                self._socket(p, QPointF(0, y + ROW / 2), self.in_colour(r["socket"]), self.in_shape(r["socket"]))
+                self._socket(p, QPointF(0, y + ROW / 2), self.in_colour(r["socket"]), self.sock_shape_of(sock=r["socket"]))
             if not self.has_field(r):
                 continue
             self._field(p, r, vals, field_bg, text, dim)
@@ -805,6 +876,9 @@ class NodeItem(QGraphicsItem):
         p.setBrush(QColor(colour))
         if shape == "single":
             p.drawEllipse(at, SOCKET_R, SOCKET_R)
+            return
+        if shape == "list":                                         # (a 列表: a square)
+            p.drawRect(QRectF(at.x() - SOCKET_R, at.y() - SOCKET_R, 2 * SOCKET_R, 2 * SOCKET_R))
             return
         r = SOCKET_R * 1.3
         p.drawPolygon(QPolygonF([at + QPointF(0, -r), at + QPointF(r, 0), at + QPointF(0, r), at + QPointF(-r, 0)]))

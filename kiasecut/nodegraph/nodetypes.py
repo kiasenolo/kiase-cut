@@ -340,7 +340,8 @@ def _filter_sockets(d):
     if getattr(d, "cpu_only", False):                       # (a value node made in Python - valuenodes.py: every input a parameter's socket, one value each)
         outs = [Socket(o, label, K.of_param_type(d.socket_types.get(("out", o), "float")), SINGLE) for o, label in (d.outputs or [("", d.out_label)])]
         own = lambda name: K.of_param_type(d.socket_types.get(("in", name), "string"))     # (inputs with no field: a 接合's strings, a 格式化's values)
-        ins = ([Socket("src", d.src_label, own("src"), SINGLE)] if d.dynamic else []) + [Socket(n, label, own(n), SINGLE) for n, label in d.inputs]
+        shape = lambda name: EITHER if own(name) == ANY else SINGLE      # (組成列表 takes a picture as it is: no value read off its middle)
+        ins = ([Socket("src", d.src_label, own("src"), shape("src"))] if d.dynamic else []) + [Socket(n, label, own(n), shape(n)) for n, label in d.inputs]
         d._sockets = (ins + [_param_socket(p, SINGLE) for p in d.params], outs)
         return d._sockets
     by_name = {p.name: p for p in d.params}

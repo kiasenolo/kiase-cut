@@ -9051,7 +9051,8 @@ class MainWindow(QMainWindow):
     def on_node_item(self, eid, nid, action, sock, name, src, out):
         cid = self.node_clip()
         if cid:
-            label = {"add": tr("新增選項"), "rename": tr("重新命名選項"), "remove": tr("刪除選項")}.get(action, tr("移動選項"))
+            label = {"add": tr("新增選項"), "rename": tr("重新命名選項"), "remove": tr("刪除選項"), "insert": tr("接進列表"),
+                     "place": tr("調整列表順序")}.get(action, tr("移動選項"))
             self.apply(label, lambda lvl: edit.node_item(lvl, cid, eid, nid, action, sock, name, src, out))
 
     def bake_vector_node(self, eid, nid):

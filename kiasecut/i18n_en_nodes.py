@@ -1127,6 +1127,8 @@ TEXTS = {
     "列表": "List",
     "數列": "Number Sequence",
     "取第幾項": "Item of List",
+    "組成列表": "Make List",
+    "項目": "Item",
     "列表長度": "List Length",
     "列表統計": "List Statistics",
     "排序列表": "Sort List",

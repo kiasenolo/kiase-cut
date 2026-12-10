@@ -270,11 +270,12 @@ TEXTS = {
     # -- 列表節點 (nodegraph/valuenodes.py)
     "節點用：一串數字，用逗號隔開打在欄位裡（1, 2, 3）。接到數字的插槽是它的第一個數字，接到字串會寫成「1, 2, 3」，向量和它互相轉換": "For nodes: a row of numbers, typed into the field with commas between them (1, 2, 3). Into a number socket it is its first number, into a string it is written \"1, 2, 3\"; a vector and it turn into each other",
     "節點用：從「開始」起，每次加「間隔」，一共幾個數字的列表（0, 1, 2, 3…）": "For nodes: the list of so many numbers from Start, adding Step each time (0, 1, 2, 3…)",
-    "節點用：列表的第幾個數字（從 0 開始，負的從最後面數）。超過範圍是 0；打開「超過就從頭再數」就繞回去。配迴圈區域的「第幾次」可以一項一項拿": "For nodes: one number of the list (from 0; a negative one counts from the end). Past its ends it is 0; with \"Wrap around\" on it is counted round again. With a loop zone's round the items are taken one by one",
-    "節點用：列表有幾個數字": "For nodes: how many numbers the list has",
+    "節點用：列表的第幾項（從 0 開始，負的從最後面數）。列表裝什麼，拿出來的就是什麼：數字、字串、顏色、向量、圖像或路徑。超過範圍時數字列表是 0、其他的是空的；打開「超過就從頭再數」就繞回去。配迴圈區域的「第幾次」可以一項一項拿": "For nodes: one item of the list (from 0; a negative one counts from the end). It is whatever the list holds: a number, a string, a colour, a vector, an image or a path. Past the ends a list of numbers gives 0 and any other list nothing; with \"Wrap around\" on it is counted round again. With a loop zone's Iteration it takes the items one by one",
+    "節點用：列表有幾項": "For nodes: how many items the list has",
     "節點用：列表所有數字的總和、平均、最大、最小或中位數。空的列表是 0": "For nodes: the sum, the average, the largest, the smallest or the median of the numbers of the list. An empty list gives 0",
-    "節點用：把列表的數字從小排到大（打開「反向」就從大排到小）": "For nodes: the numbers of the list from the smallest to the largest (the other way round with Reverse on)",
-    "節點用：把 B 接在 A 後面成為一個列表。數字接進來就是只有一個數字的列表，所以也能拿來把一個數字加到列表最後面": "For nodes: B after A, as one list. A number linked in is a list of that one number, so this also puts a number at the end of a list",
+    "節點用：把列表從小排到大（打開「反向」就從大排到小）。字串照字的順序排；圖像和路徑的列表不能比大小，只有「反向」會把它倒過來": "For nodes: the list from the smallest to the largest (the other way round with Reverse on). Strings go in the order of their letters; a list of images or paths cannot be compared, only Reverse turns it round",
+    "節點用：把 B 接在 A 後面成為一個列表。數字接進來就是只有一個數字的列表，所以也能拿來把一個數字加到列表最後面。兩邊裝的東西不一樣時，B 的每一項先轉成 A 的那一種": "For nodes: B after A, as one list. A number linked in is a list of that one number, so this also puts a number at the end of a list. When the two hold different things, every item of B is first converted to what A holds",
+    "節點用：把接進來的東西排成一個列表。一個插槽可以接很多條線，先接的排前面（把線頭在插槽上拖到別的位置可以調順序）。整個列表是同一種東西，看第一條線接的是什麼：數字、字串、顏色、向量、圖像或路徑；後面接的會轉成那一種。接進來的如果本身是列表，它的每一項都排進來": "For nodes: what is linked in, as one list. The one socket takes many links, the first linked first (drag a link's end along the socket to put it elsewhere). The whole list is of one kind, that of the first link: numbers, strings, colours, vectors, images or paths; what is linked after is converted to it. A list linked in gives every one of its items",
     "節點用：從第幾項開始取幾項。位置從 0 開始，負的從最後面數": "For nodes: so many items from a position. Positions start at 0; a negative one counts from the end",
     "節點用：把列表倒過來": "For nodes: the list backwards",
     # -- 整數數學

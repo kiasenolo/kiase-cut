@@ -224,6 +224,69 @@ class TypedListTests(ListNodeTests):
         self.assertEqual(self.vals().picked((item, "")), values.EMPTY)                       # (no such item)
         self.assertEqual(width(mv), 0)                                                       # (no such item: nothing)
 
+    def test_links_are_put_in_taken_out_and_moved(self):
+        a, b, c = self.words("a", "b", "c")
+        m = self.node("list_make")
+        got = lambda: list(self.vals().out(m)[1])
+        self.assertEqual(ng.list_insert(self.g, m, a), "src")
+        self.assertEqual(ng.list_insert(self.g, m, b), "i2")
+        ng.list_insert(self.g, m, c)                                                         # (the order they were linked in)
+        self.assertEqual(got(), ["a", "b", "c"])
+        ng.list_insert(self.g, m, a, at=1)                                                   # (let go on the second place: before what was there)
+        self.assertEqual(got(), ["a", "a", "b", "c"])
+        ng.disconnect(self.g, m, "i2")                                                       # (a link taken off: the rest close up at the next change)
+        self.assertEqual(got(), ["a", "b", "c"])
+        ng.list_place(self.g, m, "i4", 0)                                                    # (the last one dragged to the top)
+        self.assertEqual(got(), ["c", "a", "b"])
+        self.assertEqual([s for s, _a, _o in ng.list_links(self.g, m)], ["src", "i2", "i3"])
+        text = ng.add_node(self.g, {"type": ng.SOURCE, "kind": "text"})
+        ng.connect(self.g, a, text, ng.TEXT_SOCKET)
+        ng.list_insert(self.g, m, a, old=(text, ng.TEXT_SOCKET))                             # (a link moved here from another socket)
+        self.assertEqual(got(), ["c", "a", "b", "a"])
+        self.assertFalse([l for l in self.g["links"] if l["to"] == text])
+        with self.assertRaises(ng.GraphError):
+            ng.list_insert(self.g, text, a)
+
+    def test_the_editor_draws_one_long_socket(self):
+        from PySide6.QtCore import QPointF
+        from kiasecut.ui import node_style
+        from kiasecut.ui.node_editor import NodeEditor
+        e = fx.new_effect(fx.GRAPH, "e1")
+        g = self.g = e["graph"]
+        self.e = e
+        a, b = (ng.add_node(g, {"type": ng.STRING, "value": w}, -300, 100 + 80 * k) for k, w in enumerate("ab"))
+        m = ng.add_node(g, {"type": ng.FILTER, "ref": N + "list_make"}, 0, 150)
+        item = ng.add_node(g, {"type": ng.FILTER, "ref": N + "list_item"}, 300, 150)
+        ng.list_insert(g, m, a)
+        ng.list_insert(g, m, b)
+        ng.connect(g, m, item, "param:items")
+        e["params"] = ng.default_params(g)
+        ed = NodeEditor()
+        ed.resize(900, 500)
+        ed.show_clip({"id": "c1", "type": "image", "effects": [e]})
+        asked = []
+        ed.itemRequested.connect(lambda *x: asked.append(x[1:]))
+        it = ed.view.items_by_id[m]
+        self.assertEqual(it.pill, ["src", "i2"])
+        self.assertEqual(sorted(sk for _l, _a, to, sk, _o in ed.view.link_items if to == m), ["i2", "src"])     # (both links are drawn)
+        socks = dict(it.sockets())
+        self.assertEqual(list(socks), ["src", "i2", node_style.GHOST_ITEM])                  # (a place for each link, one more for the next)
+        self.assertLess(socks["src"].y(), socks["i2"].y())
+        self.assertLess(socks["i2"].y(), socks[node_style.GHOST_ITEM].y())
+        string = node_style.SOCKET_COLORS["string"]                                          # (the colour of what the list holds, a square)
+        self.assertEqual([it.in_colour("src"), it.out_colour(""), ed.view.items_by_id[item].in_colour("param:items"),
+                          ed.view.items_by_id[item].out_colour("")], [string] * 4)
+        self.assertEqual([it.sock_shape_of(out=""), ed.view.items_by_id[item].sock_shape_of(sock="param:items"),
+                          ed.view.items_by_id[item].sock_shape_of(out="")], ["list", "list", "single"])
+        ed.drop_link(a, "", None, ("in", m, node_style.GHOST_ITEM), socks[node_style.GHOST_ITEM], None)       # (a new link: the last item)
+        ed.drop_link(a, "", None, ("in", m, "i2"), socks["i2"], None)                                         # (let go on a link's place: before it)
+        ed.drop_link(b, "", (m, "i2"), ("in", m, "src"), socks["src"], None)                                  # (its own link dragged to the top)
+        ed.drop_link(b, "", (m, "i2"), ("in", m, "i2"), socks["i2"], None)                                    # (let go where it was: nothing)
+        ed.drop_link(a, "", (item, "param:items"), ("in", m, node_style.GHOST_ITEM), socks[node_style.GHOST_ITEM], None)
+        self.assertEqual(asked, [(m, "insert", "", "", a, ""), (m, "insert", "", "1", a, ""), (m, "place", "i2", "0", "", ""),
+                                 (m, "insert", item + "\x1fparam:items", "", a, "")])
+        ed.grab()
+
 
 class PictureListTests(unittest.TestCase):
     """A 列表 of pictures in a node effect: the evaluator of pictures reads the item asked for (the others are not drawn)."""

@@ -755,6 +755,8 @@ def words(d, text):
         return text
     if d.ref in GRAPHS:
         return tr(text, "filter")
+    if text == d.name and known(text, "fxname"):               # (a name that is another's word: 暗角 the effect is not the CRT's 暗角)
+        return tr(text, "fxname")
     if not d.ref.startswith(BUILTIN):                       # one nodegraph.py makes (a text node ...): "node|..." (its 中 is Middle)
         return tr(text, "node")
     if d.ref.startswith(BUILTIN + "nodes/") and known(text, "nodes"):      # a node filter's own: 裁切's 高 is a height, not "high"

@@ -128,7 +128,8 @@ UTILITIES = [
 STRINGS = ["nodes/str_join", "nodes/str_slice", "nodes/str_replace", "nodes/str_length", "nodes/str_find", "nodes/str_match", SEP,
            "nodes/str_split", "nodes/str_line", "nodes/str_lines", SEP,
            "nodes/str_case", "nodes/str_trim", "nodes/str_reverse", "nodes/str_repeat", SEP,
-           "nodes/str_typewriter"]
+           "nodes/str_typewriter", SEP,
+           "nodes/str_number", "nodes/str_time"]
 
 SOUND = [node("聲音來源", type=ng.SOUND_SOURCE), node("電平 → 數值", type=ng.SOUND_LEVEL),
          node("波形", type=ng.SOURCE, kind="waveform"), node("頻譜", type=ng.SOURCE, kind="spectrum"),

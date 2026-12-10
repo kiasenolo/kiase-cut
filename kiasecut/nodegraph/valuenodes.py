@@ -136,5 +136,72 @@ define("str_typewriter", N_("打字機"), N_("節點用：照進度一個字一�
        [text(), fx.Param("progress", "float", 1.0, 0.0, 1.0, N_("進度"))], [("", "string", N_("字串"))],
        lambda s, out: _typed(s["text"], s["progress"]))
 
+# -- numbers and times written out -------------------------------------------------------------------------------------------------
+TIME_STYLES = (N_("時:分:秒"), N_("分:秒.百分秒"), N_("時間碼（時:分:秒:格）"))
+
+
+def _number(v, decimals, digits, thousands, sign):
+    """Number v written with `decimals` places after the point, at least `digits` digits before it (zeros in front), a comma every
+    three digits when asked, and a + in front of a positive one when asked."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        v = 0.0
+    if v != v or abs(v) == float("inf"):
+        v = 0.0
+    decimals = min(max(int(decimals), 0), 12)
+    body = f"{abs(v):.{decimals}f}"
+    whole, _, frac = body.partition(".")
+    whole = whole.rjust(min(max(int(digits), 1), 32), "0")
+    if thousands:                                                  # (in threes from the right, the zeros in front too)
+        parts = []
+        while len(whole) > 3:
+            parts.insert(0, whole[-3:])
+            whole = whole[:-3]
+        whole = ",".join([whole] + parts)
+    negative = v < 0 and float(body) != 0.0
+    return ("-" if negative else "+" if sign and not negative else "") + whole + ("." + frac if frac else "")
+
+
+def _time(seconds, style, fps):
+    """Seconds written as a time: 00:01:23, 1:23.45 or the timecode 00:01:23:15 (the last part: the frame of the second, at fps)."""
+    try:
+        t = float(seconds)
+    except (TypeError, ValueError):
+        t = 0.0
+    if t != t or abs(t) == float("inf"):
+        t = 0.0
+    neg, t = ("-" if t < 0 else ""), abs(t)
+    if style == TIME_STYLES[1]:
+        cs = int(round(t * 100))
+        return f"{neg}{cs // 6000}:{cs // 100 % 60:02d}.{cs % 100:02d}"
+    if style == TIME_STYLES[2]:
+        rate = max(1, int(round(fps)))
+        frames = int(round(t * rate))
+        s = frames // rate
+        return f"{neg}{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}:{frames % rate:02d}"
+    s = int(t)
+    return f"{neg}{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}"
+
+
+define("str_number", N_("數字轉文字"), N_("節點用：把數字寫成字，可以指定小數幾位、整數至少幾位（前面補 0）、要不要千分位的逗號、正數要不要寫 +。直接把數字接到字串也行，那樣是原樣寫出（最多四位小數）"),
+       [fx.Param("value", "float", 0.0, -1e12, 1e12, N_("數值")), whole("decimals", N_("小數位數"), 0, 0, 12), whole("digits", N_("整數至少幾位"), 1, 1, 32),
+        fx.Param("thousands", "bool", False, label=N_("千分位逗號")), fx.Param("sign", "bool", False, label=N_("正數寫 +"))],
+       [("", "string", N_("字串"))], lambda s, out: _number(s["value"], s["decimals"], s["digits"], s["thousands"], s["sign"]))
+
+
+def _define_time():
+    d = define("str_time", N_("時間格式"), N_("節點用：把秒數寫成時間：時:分:秒（00:01:23）、分:秒.百分秒（1:23.45），或時間碼（00:01:23:15，最後是那一秒的第幾格，照專案的影格率）。秒數接「場景時間」的秒就是片段的時間"),
+               [fx.Param("seconds", "float", 0.0, -1e9, 1e9, N_("秒")), fx.Param("style", "menu", TIME_STYLES[0], label=N_("樣式"), items=list(TIME_STYLES))],
+               [("", "string", N_("字串"))], lambda s, out: "")
+
+    def run(v, nid, node, out):                                    # (the timecode needs the frame rate: the evaluator's)
+        s = v.filter_values(nid, d, strict=True)
+        return K.STRING, _time(s["seconds"], s["style"], v.fps)
+    values.FILTERS["str_time"] = run
+
+
+_define_time()
+
 REFS = tuple(fx.BUILTIN + "nodes/" + n for n in ("str_join", "str_length", "str_slice", "str_replace", "str_find", "str_match", "str_split", "str_line",
-                                                 "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter"))
+                                                 "str_lines", "str_case", "str_trim", "str_reverse", "str_repeat", "str_typewriter", "str_number", "str_time"))

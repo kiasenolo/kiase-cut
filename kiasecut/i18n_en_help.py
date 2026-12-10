@@ -266,4 +266,6 @@ TEXTS = {
     "節點用：把字串倒過來": "For nodes: the string backwards",
     "節點用：把字串重複幾次接在一起": "For nodes: the string a number of times, one after the other",
     "節點用：照進度一個字一個字打出來：進度 0 是空的，1 是整個字串。進度自己打關鍵幀或接 LFO、場景時間": "For nodes: typed out character by character as the progress says: 0 is nothing, 1 the whole string. Keyframe the progress, or link an LFO or the Scene Time into it",
+    "節點用：把數字寫成字，可以指定小數幾位、整數至少幾位（前面補 0）、要不要千分位的逗號、正數要不要寫 +。直接把數字接到字串也行，那樣是原樣寫出（最多四位小數）": "For nodes: a number written out with a set number of decimals, at least so many digits before the point (zeros in front), a comma every three digits if wanted, and a + before a positive one if wanted. A number can go straight into a string too: it is then written as it is (four decimals at most)",
+    "節點用：把秒數寫成時間：時:分:秒（00:01:23）、分:秒.百分秒（1:23.45），或時間碼（00:01:23:15，最後是那一秒的第幾格，照專案的影格率）。秒數接「場景時間」的秒就是片段的時間": "For nodes: seconds written as a time: h:mm:ss (00:01:23), m:ss.cc (1:23.45), or the timecode (00:01:23:15, its last part the frame of that second, at the frame rate of the project). With the Scene Time's seconds linked in it is the time of the clip",
 }

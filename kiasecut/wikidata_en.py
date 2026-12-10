@@ -264,6 +264,10 @@ USAGE = {
         ["String \"★\" → ＊ (count from a Math) → Text (Text): that many stars"]),
     "nodes/str_typewriter": ("Typed out character by character as the progress says: 0 is nothing, 1 the whole string. Keyframe the progress, or link an LFO or the Scene Time (clip progress) into it.",
         ["String → ＊ (progress from the Scene Time's clip progress) → Text (Text): a typing effect"]),
+    "nodes/str_number": ("Writes a number out with a set number of decimals, at least so many digits before the point (zeros in front), commas every three digits, and a + before a positive one if you want. A number linked straight into a string is written as it is; go through this node for a fixed width (a score board, a countdown).",
+        ["Math → ＊ (0 decimals, at least 3 digits) → Text (Text): 007, 008, 009…"]),
+    "nodes/str_time": ("Writes seconds as a time: 00:01:23, 1:23.45, or the timecode 00:01:23:15 (its last part is the frame of that second, at the frame rate of the project).",
+        ["Scene Time (seconds) → ＊ (timecode) → Text (Text): a running timecode on the picture"]),
 }
 
 GUIDES = {**GUIDES_EDIT, **GUIDES_FX}

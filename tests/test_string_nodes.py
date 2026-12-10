@@ -104,6 +104,35 @@ class EachNodeTests(Graph):
             self.assertEqual(self.got("str_typewriter", text="abcd", progress=progress), (K.STRING, want), progress)
 
 
+class WrittenOutTests(Graph):
+    def test_number_to_string(self):
+        say = lambda value, **kw: self.got("str_number", value=value, **kw)[1]
+        self.assertEqual(say(1234567.891, decimals=2, thousands=True), "1,234,567.89")
+        self.assertEqual(say(5, digits=3), "005")
+        self.assertEqual(say(7.26, decimals=1, sign=True), "+7.3")
+        self.assertEqual(say(-7.26, decimals=1, sign=True), "-7.3")
+        self.assertEqual(say(-0.004, decimals=2), "0.00")                   # (no -0.00)
+        self.assertEqual(say(1234, digits=8, thousands=True), "00,001,234")
+        self.assertEqual(say(999.999, decimals=2, thousands=True), "1,000.00")
+        self.assertEqual(say(0.5), "0")                                      # (rounds half to even, as Python writes it)
+        v, n = self.node("value", value=41.5), self.add("str_number")
+        ng.connect(self.g, v, n, "param:value")
+        self.assertEqual(self.out(n), (K.STRING, "42"))
+
+    def test_time_format(self):
+        say = lambda seconds, style: self.got("str_time", seconds=seconds, style=style)[1]
+        self.assertEqual(say(83.456, "時:分:秒"), "00:01:23")
+        self.assertEqual(say(3723.0, "時:分:秒"), "01:02:03")
+        self.assertEqual(say(83.456, "分:秒.百分秒"), "1:23.46")
+        self.assertEqual(say(59.999, "分:秒.百分秒"), "1:00.00")
+        self.assertEqual(say(-5.25, "分:秒.百分秒"), "-0:05.25")
+        self.assertEqual(say(83.5, "時間碼（時:分:秒:格）"), "00:01:23:15")       # (30 fps: the evaluator's)
+        t, n = self.add("time"), self.node("str_time", style="時間碼（時:分:秒:格）")
+        ng.connect(self.g, t, n, "param:seconds", "seconds")
+        at = lambda us: values.Values(self.r, self.e, ng.flatten(self.g), us, (1920, 1080), 24.0).out(n)[1]
+        self.assertEqual((at(0), at(1_500_000), at(61_000_000)), ("00:00:00:00", "00:00:01:12", "00:01:01:00"))
+
+
 class WiringTests(Graph):
     def test_numbers_colours_and_ticks_are_written_out_into_a_string_input(self):
         v, rgb, b, join = self.node("value", value=12.5), self.node("rgb", color=[1.0, 0.0, 0.0, 1.0]), self.node("boolean", value=True), self.add("str_join")

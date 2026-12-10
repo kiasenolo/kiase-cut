@@ -1112,4 +1112,12 @@ TEXTS = {
     "那一段": "Piece",
     "nodes|段數": "Pieces",
     "那一行": "Line",
+    "數字轉文字": "Number to String",
+    "時間格式": "Format Time",
+    "整數至少幾位": "Digits at least",
+    "千分位逗號": "Thousands commas",
+    "正數寫 +": "+ before a positive",
+    "時:分:秒": "h:mm:ss",
+    "分:秒.百分秒": "m:ss.cc",
+    "時間碼（時:分:秒:格）": "Timecode (h:m:s:frame)",
 }

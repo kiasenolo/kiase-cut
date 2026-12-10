@@ -31,7 +31,7 @@ import threading
 from PySide6.QtGui import QImage
 
 from . import gpu, proxies
-from .build import find_ffmpeg
+from .build import find_ffmpeg, find_ffprobe
 
 US = 1_000_000
 AHEAD_S = 2.0                 # a request this far after the stream's position reads on to it
@@ -55,10 +55,7 @@ def info(path):
     with _info_lock:
         if path in _info:
             return _info[path]
-    ff = find_ffmpeg() or "ffmpeg"
-    ffprobe = os.path.join(os.path.dirname(ff), os.path.basename(ff).replace("ffmpeg", "ffprobe"))
-    if not os.path.exists(ffprobe):
-        ffprobe = "ffprobe"
+    ffprobe = find_ffprobe()
     res = None
     try:
         r = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",

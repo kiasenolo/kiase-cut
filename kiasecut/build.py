@@ -62,9 +62,21 @@ def android_program(name):
     return None
 
 
+_ffprobe = []
+
+
 def find_ffprobe():
-    """What to run as ffprobe: the app's own on Android, else the one on PATH."""
-    return android_program("ffprobe") or "ffprobe"
+    """What to run as ffprobe: the app's own on Android, else the one beside find_ffmpeg()'s ffmpeg, else the one on
+    PATH. (Not PATH first: the Windows installer's ffprobe is in its mlt\\bin, never on PATH, and a bare "ffprobe" then
+    only worked once some other program's PATH entry reached KiaseCut, i.e. after a reboot or a new sign-in.)"""
+    if not _ffprobe:
+        p = android_program("ffprobe")
+        ff = None if p else find_ffmpeg()
+        if ff:
+            c = os.path.join(os.path.dirname(ff), os.path.basename(ff).replace("ffmpeg", "ffprobe"))
+            p = c if os.path.exists(c) else None
+        _ffprobe.append(p or shutil.which("ffprobe") or "ffprobe")
+    return _ffprobe[0]
 
 
 def find_ffmpeg():

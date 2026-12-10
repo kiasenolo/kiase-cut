@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import threading
 
-from .build import find_ffmpeg
+from .build import find_ffmpeg, find_ffprobe
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MAX_LINES = 540               # a proxy is at most this tall
@@ -47,9 +47,7 @@ def proxy_path(proxy_dir, path):
 
 
 def _ffprobe():
-    ff = find_ffmpeg() or "ffmpeg"
-    p = os.path.join(os.path.dirname(ff), os.path.basename(ff).replace("ffmpeg", "ffprobe"))
-    return p if os.path.exists(p) else "ffprobe"
+    return find_ffprobe()
 
 
 def key_frame_gap(path, seconds=30):

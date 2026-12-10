@@ -704,6 +704,11 @@ TEXTS = {
     "自動存檔失敗：{exc}": "Auto-save failed: {exc}",
     "工作區沒存到專案檔：{exc}": "The workspace could not be saved to the project file: {exc}",
     "回復自動存檔": "Recover auto-save",
+    "第一次使用 KiaseCut": "Using KiaseCut for the first time",
+    "要不要先看「入門」？從來沒剪過片也看得懂：剪片是什麼、畫面上有什麼，一步步做出第一支影片。\n\n之後隨時可以按 F1（說明 ▸ 離線維基）再打開。":
+        "Read \"Getting started\" first? It needs no editing at all: what editing is, what is on the screen, and your first video step by step.\n\nPress F1 (Help ▸ Offline Wiki) to open it again any time.",
+    "看入門": "Getting started",
+    "不用": "No, thanks",
     "KiaseCut 上次沒有正常結束，留下了尚未儲存的修改。\n\n專案：{v}\n自動存檔時間：{when}\n\n要打開自動存檔的內容嗎？打開後記得儲存（Ctrl+S）。": "KiaseCut did not close properly last time and left changes that were not saved.\n\nProject: {v}\nAuto-saved: {when}\n\nOpen the auto-saved content? Remember to save after opening it (Ctrl+S).",
     "回復": "Recover",
     "不要": "Don't",

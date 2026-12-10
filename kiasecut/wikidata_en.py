@@ -2,6 +2,7 @@
 change it here too. The interface's words (menus, panels, nodes, parameters) are written as the English interface shows them."""
 from .wikiguides_en import GUIDES_EDIT
 from .wikiguides_en_fx import GUIDES_FX
+from .wikistart_en import GUIDES_START
 
 RULES = """<h1>Wiring rules</h1>
 <p>Nodes are joined by wires: drag from one node's <b>output</b> to another node's <b>input</b>.</p>
@@ -307,13 +308,14 @@ USAGE = {
         ["List → ＊ → Item of List"]),
 }
 
-GUIDES = {**GUIDES_EDIT, **GUIDES_FX}
+GUIDES = {**GUIDES_START, **GUIDES_EDIT, **GUIDES_FX}
 
 SECTIONS = {
     "sec:start": ("Getting started", "Never edited a video before? No problem: what editing is, what is on the screen, and your first video step by step.",
-                  ["guide:overview"]),
+                  ["guide:start_what", "guide:start_screen", "guide:start_project", "guide:start_media", "guide:start_cut", "guide:start_text",
+                   "guide:start_music", "guide:start_export", "guide:start_android", "guide:start_trouble", "guide:words"]),
     "sec:basic": ("Basics", "After a video or two: the timeline at your fingertips, text styles, adding effects, simple keyframe animation.",
-                  ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:compound", "guide:effects",
+                  ["guide:overview", "guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:compound", "guide:effects",
                    "guide:keyframes"]),
     "sec:mid": ("Intermediate", "Effects and motion: the design tools, the pen and paths, the sound page and the mixer.",
                 ["guide:design", "guide:pen", "guide:sound"]),

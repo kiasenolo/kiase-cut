@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListWidget, QListWidgetI
 from .. import wiki, wikidata, wikidemo
 from ..i18n import tr
 
-STYLE = "table {border-color: #555555;} th {background-color: #2a2a2a;} code {color: #c8c85a;} a {color: #6a9fd0;}"
+STYLE = ("table {border-color: #555555;} th {background-color: #2a2a2a;} code {color: #c8c85a;} a {color: #6a9fd0;} "
+         ".android {background-color: #1e2a24;}")            # (在 Android 上: a box of its own on the pages)
 
 
 def socket_image(colour, shape, size=64):
@@ -115,6 +116,24 @@ def diagram_image(name, scale=2):
     return img
 
 
+def shot_image(name, ratio=1.0):
+    """A screenshot of the pages (wiki.shot_file: an SVG in the interface's language) drawn at its own size times the screen's pixel
+    ratio, so it is as sharp as the window around it; None when there is none."""
+    from PySide6.QtSvg import QSvgRenderer
+    path = wiki.shot_file(name)
+    r = QSvgRenderer(path) if path else None
+    if r is None or not r.isValid():
+        return None
+    size = r.defaultSize()
+    img = QImage(round(size.width() * ratio), round(size.height() * ratio), QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    r.render(p)
+    p.end()
+    img.setDevicePixelRatio(ratio)
+    return img
+
+
 def arrow_image(size=44):
     img = QImage(size, size, QImage.Format_ARGB32)
     img.fill(Qt.transparent)
@@ -141,6 +160,8 @@ class Browser(QTextBrowser):
             return img if not img.isNull() else None
         if url.scheme() == "diagram" and url.path() in wikidata.DIAGRAMS:
             return diagram_image(url.path())
+        if url.scheme() == "shot":                         # (a screenshot wikishots drew: sharp at the screen's pixel ratio)
+            return shot_image(url.path(), self.devicePixelRatioF())
         return super().loadResource(kind, url)
 
 

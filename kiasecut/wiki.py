@@ -158,6 +158,16 @@ HOME_EN = """<h1>Offline Wiki</h1>
 The node and effect pages are made from what the program knows about itself, so they match the version you are using.</p>"""
 
 
+SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wikishots")       # (wikishots.py draws them, one folder a language)
+SHOT = re.compile(r'src="shot:(\w+)"')
+
+
+def shot_file(name, lang=None):
+    """The screenshot `name` of the pages in the language (the interface's), or None when it is not drawn."""
+    path = os.path.join(SHOTS, lang or ("en" if language() == "en" else "zh"), name + ".svgz")
+    return path if os.path.exists(path) else None
+
+
 def link(page, text):
     return f'<a href="{SCHEME}{quote(page, safe=":")}">{html.escape(text)}</a>'
 

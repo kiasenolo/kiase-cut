@@ -122,6 +122,41 @@ class WikiTests(unittest.TestCase):
         for sec in data.LEVELS + ("sec:edit", "sec:fx", "sec:nodes"):
             self.assertIn(sec, linked)
 
+    def test_the_screenshots_of_the_pages_are_drawn(self):
+        for lang, data in (("zh", wikidata), ("en", wikidata_en)):
+            for pid, (_, body) in data.GUIDES.items():
+                for name in wiki.SHOT.findall(body):
+                    with self.subTest(lang=lang, guide=pid, shot=name):
+                        self.assertIsNotNone(wiki.shot_file(name, lang), "run python -m kiasecut.wikishots " + name)
+        names = {n for _, body in wikidata.GUIDES.values() for n in wiki.SHOT.findall(body)}
+        self.assertTrue(names)
+        from kiasecut import wikishots
+        self.assertLessEqual(names, set(wikishots.SHOTS))
+        for lang in ("zh", "en"):                                   # (no picture left that no page shows)
+            drawn = {f[:-len(".svgz")] for f in os.listdir(os.path.join(wiki.SHOTS, lang))}
+            self.assertEqual(drawn, names, lang)
+
+    def test_the_help_window_draws_a_screenshot(self):
+        try:
+            from PySide6.QtWidgets import QApplication
+            from kiasecut.ui import wiki_window
+        except ImportError:
+            self.skipTest("no Qt")
+        app = QApplication.instance() or QApplication([])
+        img = wiki_window.shot_image("start_screen", 2.0)
+        self.assertIsNotNone(img)
+        self.assertEqual(img.devicePixelRatio(), 2.0)
+        self.assertGreater(img.width(), 1000)
+        self.assertIsNone(wiki_window.shot_image("no_such_picture"))
+        del app
+
+    def test_every_start_page_ends_with_something_to_try(self):
+        for pid in wikidata.SECTIONS["sec:start"][2]:
+            if pid != "guide:words":
+                with self.subTest(guide=pid):
+                    self.assertIn("自己試試看", wikidata.GUIDES[pid][1])
+                    self.assertIn("Try it yourself", wikidata_en.GUIDES[pid][1])
+
     def test_search_shows_a_guides_level(self):
         found = [title for pid, title, _ in wiki.search("節點效果") if pid == "guide:first"]
         self.assertTrue(found)
@@ -207,6 +242,62 @@ class WikiTests(unittest.TestCase):
         self.assertEqual(wiki.search("  "), [])
 
 
+class FirstStartTests(unittest.TestCase):
+    """要不要看入門？ is asked on the first start only, and 看入門 opens the first level."""
+    def ask(self, settings, answer):
+        from unittest import mock
+        try:
+            from PySide6.QtCore import QSettings  # noqa: F401
+            from PySide6.QtWidgets import QApplication
+            from kiasecut.ui import main_window
+        except ImportError:
+            self.skipTest("no Qt")
+        QApplication.instance() or QApplication([])
+        opened, asked = [], []
+
+        class Box:
+            AcceptRole = RejectRole = Question = 0
+
+            def __init__(self, *a, **k):
+                self.buttons = []
+                asked.append(a)
+
+            def addButton(self, text, role):
+                self.buttons.append(text)
+                return text
+
+            def exec(self):
+                pass
+
+            def clickedButton(self):
+                return self.buttons[0] if answer == "yes" else self.buttons[1]
+        win = mock.Mock()
+        win.settings.return_value = settings
+        win.open_wiki = lambda page=None: opened.append(page)
+        with mock.patch.object(main_window, "QMessageBox", Box):
+            main_window.MainWindow.offer_start_guide(win)
+        return asked, opened
+
+    def test_asked_once(self):
+        import tempfile
+        from PySide6.QtCore import QSettings
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = QSettings(os.path.join(tmp, "s.ini"), QSettings.IniFormat)
+            asked, opened = self.ask(settings, "yes")
+            self.assertEqual((len(asked), opened), (1, ["sec:start"]))
+            asked, opened = self.ask(settings, "yes")
+            self.assertEqual((asked, opened), ([], []))
+
+    def test_no_thanks_opens_nothing(self):
+        import tempfile
+        from PySide6.QtCore import QSettings
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = QSettings(os.path.join(tmp, "s.ini"), QSettings.IniFormat)
+            asked, opened = self.ask(settings, "no")
+            self.assertEqual((len(asked), opened), (1, []))
+            self.assertEqual(self.ask(settings, "no")[0], [])
+
+
 CHINESE = re.compile("[　-〿㐀-鿿＀-／：-？]")      # (and full-width punctuation)
 
 
@@ -239,7 +330,8 @@ class EnglishWikiTests(unittest.TestCase):
     def test_the_pages_have_the_same_parts(self):
         def parts(body):
             tags = {tag: len(re.findall(f"<{tag}[ >]", body)) for tag in ("h1", "h3", "p", "li", "tr", "td", "th", "code")}
-            return tags, sorted(target for target, _ in wiki.LINK.findall(body)), re.findall(r'src="diagram:(\w+)"', body)
+            return (tags, sorted(target for target, _ in wiki.LINK.findall(body)), re.findall(r'src="diagram:(\w+)"', body),
+                    wiki.SHOT.findall(body), body.count('class="android"'))
         pages_ = {"rules": (wikidata.RULES, wikidata_en.RULES)}
         pages_.update({pid: (body, wikidata_en.GUIDES[pid][1]) for pid, (_, body) in wikidata.GUIDES.items()})
         for pid, (chinese, english) in pages_.items():

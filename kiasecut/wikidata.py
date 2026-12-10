@@ -772,9 +772,10 @@ LEVELS = ("sec:start", "sec:basic", "sec:mid", "sec:adv")
 REFERENCE = "sec:ref"
 SECTIONS = {
     "sec:start": ("入門", "從來沒剪過片也沒關係：剪片在做什麼、畫面上有什麼，一步步做出第一支影片。",
-                  ["guide:overview"]),
+                  ["guide:start_what", "guide:start_screen", "guide:start_project", "guide:start_media", "guide:start_cut", "guide:start_text",
+                   "guide:start_music", "guide:start_export", "guide:start_android", "guide:start_trouble", "guide:words"]),
     "sec:basic": ("初階", "剪過一兩支以後：熟練時間線、文字樣式、加效果、簡單的關鍵幀動畫。",
-                  ["guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:compound", "guide:effects",
+                  ["guide:overview", "guide:controls", "guide:project", "guide:editing", "guide:preview", "guide:compound", "guide:effects",
                    "guide:keyframes"]),
     "sec:mid": ("中階", "想做出效果和動態：設計工具、鋼筆與路徑、聲音頁和混音台。",
                 ["guide:design", "guide:pen", "guide:sound"]),
@@ -794,6 +795,16 @@ SECTIONS = {
 LEVEL_OF = {pid: sec for sec in LEVELS for pid in SECTIONS[sec][2]}
 # 先看: the pages to read before a guide (shown under its title with its level)
 BEFORE = {
+    "guide:start_screen": ["guide:start_what"],
+    "guide:start_project": ["guide:start_screen"],
+    "guide:start_media": ["guide:start_project"],
+    "guide:start_cut": ["guide:start_media"],
+    "guide:start_text": ["guide:start_cut"],
+    "guide:start_music": ["guide:start_cut"],
+    "guide:start_export": ["guide:start_text", "guide:start_music"],
+    "guide:start_android": ["guide:start_screen"],
+    "guide:start_trouble": ["guide:start_project"],
+    "guide:overview": ["guide:start_export"],
     "guide:controls": ["guide:overview"],
     "guide:project": ["guide:overview"],
     "guide:editing": ["guide:project"],
@@ -1226,3 +1237,6 @@ GUIDES.update({
 <li>全局參數架可以放自己定義的參數，綁到好幾個片段的參數上統一調整。</li>
 </ul>"""),
 })
+
+from .wikistart import GUIDES_START  # noqa: E402  (入門: a file of its own)
+GUIDES = {**GUIDES_START, **GUIDES}

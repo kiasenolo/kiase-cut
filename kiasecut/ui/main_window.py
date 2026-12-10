@@ -2507,12 +2507,29 @@ class MainWindow(QMainWindow):
         proc.errorOccurred.connect(done)
         proc.start(sys.executable, ["-m", "kiasecut.wikibuild"])
 
-    def open_wiki(self):
-        """說明: the wiki window (one), or over the whole window on Android as the tools are."""
+    def offer_start_guide(self):
+        """The first start only: 要不要看入門？ (the wiki's first level). Asked once, whatever the answer (設定 keeps it)."""
+        s = self.settings()
+        if str(s.value("asked_start_guide", "")).lower() in ("true", "1"):
+            return
+        s.setValue("asked_start_guide", "true")
+        box = QMessageBox(QMessageBox.Question, tr("第一次使用 KiaseCut"),
+                          tr("要不要先看「入門」？從來沒剪過片也看得懂：剪片是什麼、畫面上有什麼，一步步做出第一支影片。\n\n之後隨時可以按 F1（說明 ▸ 離線維基）再打開。"),
+                          parent=self)
+        yes = box.addButton(tr("看入門"), QMessageBox.AcceptRole)
+        box.addButton(tr("不用"), QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is yes:
+            self.open_wiki("sec:start")
+
+    def open_wiki(self, page=None):
+        """說明: the wiki window (one), or over the whole window on Android as the tools are; page: the page it shows (a wiki page id)."""
         w = self.__dict__.get("_wiki")
         if w is None:
             from .wiki_window import WikiWindow
             w = self._wiki = WikiWindow()
+        if page:
+            w.show_page(page)
         if sys.platform == "android" or os.environ.get("KIASECUT_TOOL_COVER"):
             from .tools import ToolCover
             cover = self.__dict__.get("_wiki_cover")
@@ -10065,6 +10082,7 @@ def run(argv):
                 win.import_draft_file(a)
         else:                                        # no project: pick one first
             QTimer.singleShot(0, win.show_project_manager)
+        QTimer.singleShot(0, win.offer_start_guide)      # (the first start only: 要不要看入門？)
 
     splash.after(go)
     return app.exec()

@@ -4,13 +4,17 @@ KiaseCut's own - 內建素材 shapes and paths, text - so a picture drawn in Lun
 A .free file is a zip: document.json (pages, colour variables), pages/<id>.json (the layers) and a preview. A layer is
 {"_t": kind, "transform": [x, y] or [a, b, x, c, d, y] (the 2 x 3 matrix to its parent: x' = a x + b y + x), "size": [w, h],
 "fills": [{"color" | "colorId" | "gradient"}], "borders": [...], "layers": [...]}, the first in a list the lowest.
-Colours are hex of 1 (grey, one digit), 2 (grey), 3 (rgb, a digit each), 4 (rgba), 6 or 8 digits.
+Colours are hex of 1 (grey, one digit), 2 (grey), 3 (rgb, a digit each), 4 (rgba), 6 or 8 digits. A layer's one fill or border
+can also be written short: "fill" (a colour) / "fillId" (a colour variable), "border" with "thickness" and "linePos".
 
 How each kind arrives:
   FRAME (top level)  the component (its fill as a 純色 layer under the rest - also with backgroundInExport off, as Lunacy's
                      exported pictures have it)
   RECT               a 矩形 (rotated and flipped by the clip); one whose corners were moved (edited) a 路徑
-  TRIANGLE, PATH     a 路徑 (points are fractions of the layer's size; only straight segments)
+  TRIANGLE, PATH,    a 路徑: the points are fractions of the layer's size, [x, y], [x, y, mode, corner radius] or with the
+  LINE, POLYGON      Bézier handles too (also fractions, where they are, not offsets): [..., out x, out y] (the handle towards the
+                     next point; the one from the last is at the point) or [..., out x, out y, in x, in y]. A corner radius rounds
+                     a corner between straight sides. "open" (a LINE's): a line, not filled.
   SHAPE              one 路徑 of all the outlines inside it, filled even-odd (as Lunacy draws them: a smaller outline inside a
                      letter is its hole; touching pieces join)
   TEXT               a text in a fixed 文字框 the layer's size, the font found by its PostScript name (one not installed is kept
@@ -32,7 +36,7 @@ import struct
 import zipfile
 
 from .. import assets, edit, fonts, project, textlayout
-from ..i18n import tr
+from ..i18n import N_, tr
 
 US = 1_000_000
 EXT = ".free"
@@ -127,6 +131,94 @@ def decompose(m):
     return rot, sx, sy
 
 
+# -- layers' fills and outlines ---------------------------------------------------------------------------------------
+PATH_KINDS = ("RECT", "PATH", "TRIANGLE", "LINE", "POLYGON")
+
+
+def fills_of(l):
+    """A layer's fills: its "fills", or the one written short ("fill" / "fillId")."""
+    if l.get("fills"):
+        return l["fills"]
+    if l.get("fillId") or isinstance(l.get("fill"), str):
+        return [{"color": l.get("fill", "0"), "colorId": l.get("fillId")}]
+    return []
+
+
+def borders_of(l):
+    """A layer's borders: its "borders", or the one written short ("border", "thickness", "linePos")."""
+    if l.get("borders"):
+        return l["borders"]
+    if l.get("borderId") or isinstance(l.get("border"), str):
+        return [{"color": l.get("border", "0"), "colorId": l.get("borderId"), "thickness": l.get("thickness", 1),
+                 "pos": l.get("linePos", 0)}]
+    return []
+
+
+def subpaths(l):
+    """The outline of a RECT / PATH / TRIANGLE / LINE / POLYGON layer in its own px: [{"nodes": [[x, y, in dx, in dy, out dx,
+    out dy], ...], "closed": bool}] (the handles as offsets from their node, as KiaseCut's paths have them); Unsupported for
+    another kind or one without points."""
+    kind = l.get("_t")
+    w, h = (float(v) for v in (l.get("size") or (0, 0)))
+    if kind == "RECT" and not (l.get("edited") and l.get("points")):
+        return [{"nodes": [[0.0, 0.0, 0, 0, 0, 0], [w, 0.0, 0, 0, 0, 0], [w, h, 0, 0, 0, 0], [0.0, h, 0, 0, 0, 0]], "closed": True}]
+    if kind not in PATH_KINDS:
+        raise Unsupported(kind)
+    pts = l.get("points") or ([[0.5, 0], [1, 1], [0, 1]] if kind == "TRIANGLE" else None)
+    if not pts or any(not isinstance(p, list) or len(p) not in (2, 4, 6, 8) for p in pts):
+        raise Unsupported(kind)
+    nodes, radii = [], []
+    for p in pts:
+        x, y = float(p[0]) * w, float(p[1]) * h
+        ox, oy = (float(p[4]) * w - x, float(p[5]) * h - y) if len(p) >= 6 else (0.0, 0.0)
+        ix, iy = (float(p[6]) * w - x, float(p[7]) * h - y) if len(p) >= 8 else (0.0, 0.0)
+        nodes.append([x, y, ix, iy, ox, oy])
+        radii.append(float(p[3]) if len(p) >= 4 else 0.0)
+    closed = not l.get("open")
+    if closed and len(nodes) > 2 and abs(nodes[0][0] - nodes[-1][0]) < 1e-6 and abs(nodes[0][1] - nodes[-1][1]) < 1e-6:
+        last = nodes.pop()                                # (the last point on the first: one node, the way in is the last's)
+        radii.pop()
+        if not any(nodes[0][2:4]):
+            nodes[0][2:4] = last[2:4]
+    if any(radii):
+        nodes = _rounded(nodes, radii, closed)
+    return [{"nodes": nodes, "closed": closed}]
+
+
+def _rounded(nodes, radii, closed):
+    """nodes with each corner of radius r > 0 between straight sides (no handles) rounded: two nodes on its sides, joined by
+    the circle's arc (a cubic)."""
+    out, n = [], len(nodes)
+    for i, node in enumerate(nodes):
+        r = radii[i]
+        has_sides = closed or 0 < i < n - 1
+        if r <= 0 or not has_sides or any(node[2:6]):
+            out.append(node)
+            continue
+        prev, nxt = nodes[i - 1], nodes[(i + 1) % n]
+        if any(prev[4:6]) or any(nxt[2:4]):
+            out.append(node)
+            continue
+        ux, uy = prev[0] - node[0], prev[1] - node[1]
+        vx, vy = nxt[0] - node[0], nxt[1] - node[1]
+        lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+        if lu < 1e-9 or lv < 1e-9:
+            out.append(node)
+            continue
+        ux, uy, vx, vy = ux / lu, uy / lu, vx / lv, vy / lv
+        theta = math.acos(max(-1.0, min(1.0, ux * vx + uy * vy)))       # the angle inside the corner
+        if theta < 1e-6 or theta > math.pi - 1e-6:
+            out.append(node)
+            continue
+        t = min(r / math.tan(theta / 2), lu / 2, lv / 2)                  # how far along each side the arc starts
+        rad = t * math.tan(theta / 2)
+        k = 4 / 3 * math.tan((math.pi - theta) / 4) * rad                # the arc's handles
+        a = [node[0] + ux * t, node[1] + uy * t, 0.0, 0.0, -ux * k, -uy * k]
+        b = [node[0] + vx * t, node[1] + vy * t, -vx * k, -vy * k, 0.0, 0.0]
+        out += [a, b]
+    return out
+
+
 # -- fonts ------------------------------------------------------------------------------------------------------------
 def _ps_names(path):
     """The PostScript names (name ID 6) of the faces of a font file, {name: face index}."""
@@ -213,13 +305,13 @@ class Builder:
 
     def fill(self, l):
         """The colour of a layer's (topmost shown) plain fill, None when it has none; Unsupported for a gradient or picture."""
-        shown = [f for f in l.get("fills") or [] if f.get("enabled", True) is not False and f.get("visible", True) is not False]
+        shown = [f for f in fills_of(l) if f.get("enabled", True) is not False and f.get("visible", True) is not False]
         if any("gradient" in f or "image" in f or f.get("type") not in (None, 0) for f in shown):
             raise Unsupported("fill")
         return self.colour(shown[-1]) if shown else None
 
     def border(self, l):
-        shown = [b for b in l.get("borders") or [] if b.get("enabled", True) is not False]
+        shown = [b for b in borders_of(l) if b.get("enabled", True) is not False]
         if not shown:
             return None
         b = shown[-1]
@@ -256,23 +348,9 @@ class Builder:
             self.place(self.asset_clip(p, tr("背景")), self.cw / 2, self.ch / 2)
 
     def outlines(self, l, m):
-        """The outlines (lists of canvas px points, closed) of a path-like layer under matrix m (frame px -> canvas)."""
+        """The outlines of a path-like layer under matrix m (frame px -> canvas): [{"nodes": [[x, y, in dx, in dy, out dx, out dy],
+        ...], "closed": bool}] in canvas px (as assets.path_params takes them)."""
         kind = l.get("_t")
-        w, h = l.get("size") or (0, 0)
-        if kind in ("PATH", "TRIANGLE") or (kind == "RECT" and l.get("edited") and l.get("points")):
-            pts = l.get("points")
-            if not pts and kind == "TRIANGLE":
-                pts = [[0.5, 0], [1, 1], [0, 1]]
-            if not pts:
-                raise Unsupported(kind)
-            if any(not isinstance(p, list) or len(p) != 2 for p in pts):
-                raise Unsupported("curve")
-            out = [apply(m, p[0] * w, p[1] * h) for p in pts]
-            if len(out) > 2 and out[0] == out[-1]:
-                out.pop()
-            return [out]
-        if kind == "RECT":
-            return [[apply(m, 0, 0), apply(m, w, 0), apply(m, w, h), apply(m, 0, h)]]
         if kind in ("SHAPE", "GROUP"):
             out = []
             for ch in l.get("layers") or []:
@@ -280,14 +358,17 @@ class Builder:
                     continue
                 out += self.outlines(ch, mul(m, matrix(ch)))
             return out
-        raise Unsupported(kind)
+        lin = lambda dx, dy: (m[0] * dx + m[1] * dy, m[3] * dx + m[4] * dy)
+        return [{"nodes": [[*apply(m, n[0], n[1]), *lin(n[2], n[3]), *lin(n[4], n[5])] for n in sub["nodes"]], "closed": sub["closed"]}
+                for sub in subpaths(l)]
 
     def path_layer(self, l, m, fill, border, name):
-        subs = [{"nodes": [[x, y, 0, 0, 0, 0] for x, y in o], "closed": True} for o in self.outlines(l, m) if len(o) > 2]
+        subs = [sub for sub in self.outlines(l, m) if len(sub["nodes"]) > (2 if sub["closed"] else 1)]
         if not subs:
             return
         p, (cx, cy) = assets.path_params(subs)
-        p.update(fill=fill is not None, color=fill or [1.0, 1.0, 1.0, 1.0], stroke_on=False, stroke_align="center")
+        closed = subs[0]["closed"]
+        p.update(fill=fill is not None and closed, color=fill or [1.0, 1.0, 1.0, 1.0], stroke_on=False, stroke_align="center")
         if border:
             p.update(border)
         self.place(self.asset_clip(p, name), cx, cy)
@@ -298,8 +379,8 @@ class Builder:
             return
         kind = l.get("_t")
         m = mul(parent, matrix(l))
-        name = l.get("name") or tr({"RECT": "矩形", "PATH": "路徑", "TRIANGLE": "三角形", "SHAPE": "形狀",
-                                     "TEXT": "文字"}.get(kind, "圖層"))
+        name = l.get("name") or tr({"RECT": "矩形", "PATH": "路徑", "TRIANGLE": "三角形", "SHAPE": "形狀", "LINE": N_("直線"),
+                                     "POLYGON": "多邊形", "TEXT": "文字"}.get(kind, "圖層"))
         opacity = float(l.get("opacity", 1.0))
         if kind in ("GROUP", "INSTANCE", "FRAME", "COMPONENT"):
             kids = l.get("layers") or []
@@ -310,7 +391,7 @@ class Builder:
                 kids = self.overridden(comp.get("layers") or [], l.get("overrides") or [])
             if opacity < 1 or any(ch.get("mask") for ch in kids) or (kind in ("FRAME", "COMPONENT") and l.get("clipContent")):
                 return self.svg_layer(l, parent, name)
-            if kind in ("FRAME", "COMPONENT") and (l.get("fills") or l.get("borders")):
+            if kind in ("FRAME", "COMPONENT") and (fills_of(l) or borders_of(l)):
                 self.box(dict(l, _t="RECT"), m, name)
             for ch in kids:
                 self.layer(ch, m)
@@ -326,8 +407,12 @@ class Builder:
         if fill is None and border is None:
             return
         if kind == "RECT" and not (l.get("edited") and l.get("points")):
-            return self.box(l, m, name, fill, border, opacity)
-        if kind in ("RECT", "PATH", "TRIANGLE", "SHAPE"):
+            radii = {float(p[3]) for p in l.get("points") or [] if isinstance(p, list) and len(p) >= 4}
+            if len(radii) > 1:                              # (corners of different radii: a path)
+                l = dict(l, edited=True)
+            else:
+                return self.box(dict(l, radius=l.get("radius") or (radii.pop() if radii else 0)), m, name, fill, border, opacity)
+        if kind in PATH_KINDS + ("SHAPE",):
             try:
                 return self.path_layer(l, m, fill, border, name)
             except Unsupported:
@@ -442,8 +527,8 @@ class SvgWriter:
         return f"l{self.n}"
 
     def paint(self, l, defs):
-        shown = [f for f in l.get("fills") or [] if f.get("enabled", True) is not False]
-        if not shown:
+        shown = [f for f in fills_of(l) if f.get("enabled", True) is not False]
+        if not shown or l.get("open"):
             return 'fill="none"'
         f = shown[-1]
         if "gradient" in f:
@@ -469,7 +554,7 @@ class SvgWriter:
         return f'fill="{_hex(c)}" fill-opacity="{c[3]:.4f}"'
 
     def stroke(self, l):
-        b = next((x for x in reversed(l.get("borders") or []) if x.get("enabled", True) is not False), None)
+        b = next((x for x in reversed(borders_of(l)) if x.get("enabled", True) is not False), None)
         if not b:
             return ""
         c = self.b.colour(b)
@@ -478,17 +563,9 @@ class SvgWriter:
     def d(self, l):
         """The SVG path of a path-like layer in its own px."""
         kind = l.get("_t")
-        w, h = l.get("size") or (0, 0)
-        if kind == "RECT" and not (l.get("edited") and l.get("points")):
-            return f"M0 0H{w}V{h}H0Z"
-        if kind in ("RECT", "PATH", "TRIANGLE"):
-            pts = l.get("points") or ([[0.5, 0], [1, 1], [0, 1]] if kind == "TRIANGLE" else None)
-            if not pts or any(len(p) != 2 for p in pts):
-                raise Unsupported("curve")
-            return "M" + "L".join(f"{p[0] * w:.3f} {p[1] * h:.3f}" for p in pts) + "Z"
         if kind == "SHAPE":
             return _joined(self, l)
-        raise Unsupported(kind)
+        return " ".join(_svg_d(sub) for sub in subpaths(l))
 
     def element(self, l, defs):
         if l.get("visible") is False or l.get("hidden"):
@@ -505,7 +582,7 @@ class SvgWriter:
                     raise Unsupported("instance")
                 kids = self.b.overridden(comp.get("layers") or [], l.get("overrides") or [])
             inner, clip = [], None
-            if kind in ("FRAME", "COMPONENT") and l.get("fills"):
+            if kind in ("FRAME", "COMPONENT") and fills_of(l):
                 w, h = l.get("size") or (0, 0)
                 inner.append(f'<path d="M0 0H{w}V{h}H0Z" {self.paint(l, defs)}/>')
             for ch in kids:
@@ -559,26 +636,41 @@ def _joined(w, l):
 
 
 def _moved_d(d, m):
-    """A path d of M / L / H / V / Z (absolute) moved by matrix m."""
+    """A path d of M / L / C / H / V / Z (absolute) moved by matrix m."""
     out, x, y = [], 0.0, 0.0
-    for cmd, args in re.findall(r"([MLHVZ])([^MLHVZ]*)", d):
+    for cmd, args in re.findall(r"([MLCHVZ])([^MLCHVZ]*)", d):
         nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?(?:e-?\d+)?", args)]
-        if cmd in "ML":
+        if cmd in "MLC":
+            pairs = []
             for i in range(0, len(nums) - 1, 2):
                 x, y = nums[i], nums[i + 1]
-                px, py = apply(m, x, y)
-                out.append(f"{cmd if i == 0 else 'L'}{px:.3f} {py:.3f}")
+                pairs.append("%.3f %.3f" % apply(m, x, y))
+            if cmd == "C":
+                out.append("C" + " ".join(pairs))
+            else:
+                out += [f"{cmd if i == 0 else 'L'}{q}" for i, q in enumerate(pairs)]
         elif cmd == "H":
             x = nums[0]
-            px, py = apply(m, x, y)
-            out.append(f"L{px:.3f} {py:.3f}")
+            out.append("L%.3f %.3f" % apply(m, x, y))
         elif cmd == "V":
             y = nums[0]
-            px, py = apply(m, x, y)
-            out.append(f"L{px:.3f} {py:.3f}")
+            out.append("L%.3f %.3f" % apply(m, x, y))
         else:
             out.append("Z")
     return "".join(out)
+
+
+def _svg_d(sub):
+    """SVG path d of one outline of subpaths()."""
+    nodes = sub["nodes"]
+    out = ["M%.3f %.3f" % (nodes[0][0], nodes[0][1])]
+    pairs = list(zip(nodes, nodes[1:])) + ([(nodes[-1], nodes[0])] if sub["closed"] else [])
+    for a, b in pairs:
+        if any(a[4:6]) or any(b[2:4]):
+            out.append("C%.3f %.3f %.3f %.3f %.3f %.3f" % (a[0] + a[4], a[1] + a[5], b[0] + b[2], b[1] + b[3], b[0], b[1]))
+        else:
+            out.append("L%.3f %.3f" % (b[0], b[1]))
+    return "".join(out) + ("Z" if sub["closed"] else "")
 
 
 def _hex(c):

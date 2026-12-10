@@ -399,6 +399,7 @@ TEXTS = {
     "羽化": "Feather",
     "圓角矩形": "Rounded rectangle",
     "三角形": "Triangle",
+    "直線": "Line",
     "六邊形": "Hexagon",
     "星形": "Star",
     "愛心": "Heart",

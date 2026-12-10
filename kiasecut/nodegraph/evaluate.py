@@ -497,14 +497,16 @@ def _evaluate(eng, graph, params, src_tex, w, h, alloc, free, t=0, duration=1, f
             todo += [f[0] for f in feeds_of.get(n, ())]
     for (to, sock), f in list(feed.items()):
         p = param_of(graph, to, sock) if sock.startswith(PARAM) else None
-        if p is not None and p.type == "curve" and is_curve_constant(nodes[f[0]]):     # (a curve constant: its curve is the parameter's, not a picture)
-            del feed[(to, sock)]
-            if to in reach:
-                key, src_key = param_key(to, p.name), param_key(f[0], "curve")
-                if _given is not None:
-                    _given.setdefault(key, params.get(key, _MISSING))
-                params[key] = copy.deepcopy(params.get(src_key, fx.for_node(nodes[f[0]]).params[0].default))
-            continue
+        if p is not None and p.type == "curve":             # (a curve constant, straight or through 繞線: its curve is the parameter's, not a picture)
+            c = through_reroutes(graph, f[0])
+            if is_curve_constant(nodes[c]):
+                del feed[(to, sock)]
+                if to in reach:
+                    key, src_key = param_key(to, p.name), param_key(c, "curve")
+                    if _given is not None:
+                        _given.setdefault(key, params.get(key, _MISSING))
+                    params[key] = copy.deepcopy(params.get(src_key, fx.for_node(nodes[c]).params[0].default))
+                continue
         drawn = nodes[to]["type"] == SOURCE and is_drawn(nodes[to])      # (a shape / text node: its fields are read once)
         if p is not None and (p.type in CONTROL_TYPES + VECTOR_TYPES or (drawn and p.type in fx.SOURCE_TYPES)):
             del feed[(to, sock)]                              # (read once, a number: the picture itself is not drawn for it)

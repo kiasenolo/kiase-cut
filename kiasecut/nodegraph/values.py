@@ -659,6 +659,92 @@ def _math(v, nid, node, out):
     return K.FLOAT, (r if r == r and abs(r) != float("inf") else 0.0)
 
 
+INTEGER_OPS = ("相加", "相減", "相乘", "相除（去尾）", "乘加", "絕對值", "負號", "次方", "最小", "最大", "正負號", "相除（四捨五入）", "相除（向下）",
+               "相除（向上）", "取餘（向下）", "取餘", "最大公因數", "最小公倍數", "階乘", "位元且", "位元或", "位元互斥或", "位元非", "左移", "右移")
+
+
+def _i32(x):
+    """x as the shader's whole numbers hold it: 32 bits, going round past their ends."""
+    return (int(x) + 2147483648) % 4294967296 - 2147483648
+
+
+def integer_math(op, a, b, c):
+    """filters/nodes/integer_math.glsl's calc(): keep the two alike."""
+    a, b, c = _i32(a), _i32(b), _i32(c)
+
+    def cut(x, y):                                                 # (towards zero)
+        if y == 0:
+            return 0
+        q = abs(x) // abs(y)
+        return -q if (x < 0) != (y < 0) else q
+    i = INTEGER_OPS.index(op) if op in INTEGER_OPS else 0
+    if i == 0:
+        r = a + b
+    elif i == 1:
+        r = a - b
+    elif i == 2:
+        r = a * b
+    elif i == 3:
+        r = cut(a, b)
+    elif i == 4:
+        r = a * b + c
+    elif i == 5:
+        r = abs(a)
+    elif i == 6:
+        r = -a
+    elif i == 7:
+        r = 0 if b < 0 else 1
+        for _ in range(min(b, 64) if b > 0 else 0):
+            r = _i32(r * a)
+    elif i == 8:
+        r = min(a, b)
+    elif i == 9:
+        r = max(a, b)
+    elif i == 10:
+        r = (a > 0) - (a < 0)
+    elif 11 <= i <= 15:
+        if b == 0:
+            r = 0
+        else:
+            q = cut(a, b)
+            left = a - q * b
+            same = (a < 0) == (b < 0)
+            if i == 11:
+                r = q + (1 if same else -1) if abs(left) * 2 >= abs(b) else q
+            elif i == 12:
+                r = q - 1 if left != 0 and not same else q
+            elif i == 13:
+                r = q + 1 if left != 0 and same else q
+            elif i == 14:
+                r = left + b if left != 0 and not same else left
+            else:
+                r = left
+    elif i in (16, 17):
+        g = math.gcd(abs(a), abs(b))
+        r = g if i == 16 else (0 if g == 0 else abs(cut(a, g) * b))
+    elif i == 18:
+        r = math.factorial(min(max(a, 0), 12))
+    elif i == 19:
+        r = a & b
+    elif i == 20:
+        r = a | b
+    elif i == 21:
+        r = a ^ b
+    elif i == 22:
+        r = ~a
+    elif i == 23:
+        r = a << min(max(b, 0), 31)
+    else:
+        r = a >> min(max(b, 0), 31)
+    return _i32(r)
+
+
+@node("integer_math")
+def _integer_math(v, nid, node, out):
+    a, b, c = (int(math.floor(float(v.at(nid, name, strict=True)) + 0.5)) for name in ("value_a", "value", "value3"))
+    return K.INT, integer_math(v.at(nid, "op", INTEGER_OPS[0], strict=True), a, b, c)
+
+
 @node("integer")
 def _integer(v, nid, node, out):
     return K.INT, int(round(float(v.filter_values(nid, fx.for_node(node), strict=True)["value"])))

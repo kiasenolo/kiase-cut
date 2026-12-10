@@ -112,7 +112,7 @@ TEXTURE = ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_curl", "nodes/tex_
 TRANSFORM = ["nodes/rotate", "scale", "nodes/transform", "translate", SEP, "nodes/crop", SEP, "nodes/flip", "nodes/map_uv", SEP, "blender_lens_distortion"]
 
 UTILITIES = [
-    menu("數學", ["nodes/boolean_math", "nodes/clamp", "nodes/compare", "nodes/float_curve", "nodes/map_range", "nodes/math", "nodes/mix"]),
+    menu("數學", ["nodes/boolean_math", "nodes/clamp", "nodes/compare", "nodes/float_curve", "nodes/integer_math", "nodes/map_range", "nodes/math", "nodes/mix"]),
     menu("向量", ["nodes/combine_xyz", "nodes/map_range", "nodes/mix", "nodes/separate_xyz", SEP,
                   "nodes/vector_curves", "nodes/vector_math", "nodes/vector_rotate"]),
     SEP,

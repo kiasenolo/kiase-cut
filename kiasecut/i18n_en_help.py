@@ -278,4 +278,6 @@ TEXTS = {
     "節點用：把 B 接在 A 後面成為一個列表。數字接進來就是只有一個數字的列表，所以也能拿來把一個數字加到列表最後面": "For nodes: B after A, as one list. A number linked in is a list of that one number, so this also puts a number at the end of a list",
     "節點用：從第幾項開始取幾項。位置從 0 開始，負的從最後面數": "For nodes: so many items from a position. Positions start at 0; a negative one counts from the end",
     "節點用：把列表倒過來": "For nodes: the list backwards",
+    # -- 整數數學
+    "節點用：照 Blender 的「整數數學」節點（Integer Math）：A、B、C 都當成整數（圖進來讀明度再四捨五入），做整數的運算：相除有去尾、四捨五入、向下、向上四種，取餘有兩種，還有最大公因數、最小公倍數、階乘和位元運算。除以 0 是 0，階乘只算到 12": "For nodes: as Blender's Integer Math node: A, B and C are taken as whole numbers (a picture is read by its brightness and rounded) and worked on as such: four ways to divide (cut, rounded, down, up), two kinds of what is left over, the greatest common divisor, the least common multiple, the factorial and the bit operations. Dividing by 0 gives 0; the factorial goes up to 12",
 }

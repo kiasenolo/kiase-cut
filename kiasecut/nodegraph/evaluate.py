@@ -114,7 +114,7 @@ def thumb_tap(store, size=96, memo=None):
 WIDE = sysmem.scaled("f4", "f2")                            # (not on a tablet: not every one samples 32-bit floats smoothly, and they are twice the memory)
 BIG_NUMBER = 256                                            # (past it 16-bit floats are a quarter apart or more)
 NUMBER_NODES = ("value", "integer", "vector", "integer_vector")                                  # (builtin:nodes/...) a number given by hand
-MEASURE_NODES = ("coordinate", "time", "image_info")                                             # numbers that get big, or need their fraction
+MEASURE_NODES = ("coordinate", "time", "image_info", "integer_math")                             # numbers that get big, or need their fraction (a whole number must stay whole)
 TOOL_NODES = ("math", "compare", "boolean_math", "vector_math", "map_range", "clamp", "float_curve", "vector_curves", "mix", "combine", "combine_xyz",
               "separate_xyz", "separate_color", "vector_rotate", "rgb_to_bw", "switch", "index_switch", "menu_switch",
               "flip", "crop", "rotate", "transform")        # nodes whose result is as big as what they are given

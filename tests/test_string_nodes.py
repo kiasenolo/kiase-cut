@@ -87,12 +87,12 @@ class EachNodeTests(Graph):
         f = edit.add_graph_node(p, "c1", e["id"], {"type": "filter", "ref": N + "str_format"})
         a, b = (edit.add_graph_node(p, "c1", e["id"], {"type": "filter", "ref": N + "value"}) for _ in range(2))
         g = e["graph"]
-        self.assertEqual([s for s, _l in ng.sockets(g["nodes"][f])], ["t:分數", "t:總分"])                # (the template it starts with)
-        edit.connect_graph(p, "c1", e["id"], a, f, "t:分數")
-        edit.connect_graph(p, "c1", e["id"], b, f, "t:總分")
-        edit.set_graph_string(p, "c1", e["id"], f, "{分數} 分")
-        self.assertEqual([(l["from"], l["socket"]) for l in g["links"] if l["to"] == f], [(a, "t:分數")])
-        self.assertEqual(g["nodes"][f]["value"], "{分數} 分")
+        self.assertEqual([s for s, _l in ng.sockets(g["nodes"][f])], ["t:a", "t:b"])                # (the template it starts with)
+        edit.connect_graph(p, "c1", e["id"], a, f, "t:a")
+        edit.connect_graph(p, "c1", e["id"], b, f, "t:b")
+        edit.set_graph_string(p, "c1", e["id"], f, "{a} 分")
+        self.assertEqual([(l["from"], l["socket"]) for l in g["links"] if l["to"] == f], [(a, "t:a")])
+        self.assertEqual(g["nodes"][f]["value"], "{a} 分")
 
     def test_length(self):
         self.assertEqual(self.got("str_length", text="你好 ab\n"), (K.INT, 6))
@@ -400,7 +400,7 @@ class EditorAndMenuTests(unittest.TestCase):
         rows = lambda nid: [(r["kind"], r["socket"]) for r in ed.view.items_by_id[nid].rows if r["kind"] in ("image", "string", "param")]
         self.assertEqual([s for _k, s in rows(join)][:2], ["src", "i2"])
         self.assertTrue(any(r["kind"] == "image" and r["socket"] not in ("src", "i2") for r in ed.view.items_by_id[join].rows))    # (the empty socket to add one)
-        self.assertEqual(rows(f), [("string", None), ("image", "t:分數"), ("image", "t:總分")])
+        self.assertEqual(rows(f), [("string", None), ("image", "t:a"), ("image", "t:b")])
         self.assertEqual([s for _k, s in rows(st)][:2], ["src", "i2"])
         sent = []
         ed.stringEdited.connect(lambda *x: sent.append(x))

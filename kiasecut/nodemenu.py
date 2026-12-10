@@ -8,6 +8,7 @@ for the nodes that are not filters, or SHAPES (the built-in shapes, a submenu)."
 # SPDX-FileCopyrightText: Blender Authors (original, GPL-2.0-or-later); KiaseCut
 # SPDX-License-Identifier: GPL-3.0-or-later
 from . import nodegraph as ng
+from .i18n import N_
 
 SEP = "-"
 SHAPES = "@shapes"
@@ -112,6 +113,7 @@ TEXTURE = ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_curl", "nodes/tex_
 TRANSFORM = ["nodes/rotate", "scale", "nodes/transform", "translate", SEP, "nodes/crop", SEP, "nodes/flip", "nodes/map_uv", SEP, "blender_lens_distortion"]
 
 POINTS = ["nodes/two_points", "nodes/coords", "nodes/curve_point"]      # 兩點關係, 座標轉換, 曲線上取點
+N_("點與曲線")                             # (the name of their menu: translated as the other words of the interface are)
 
 UTILITIES = [
     menu("數學", ["nodes/boolean_math", "nodes/clamp", "nodes/compare", "nodes/float_curve", "nodes/integer_math", "nodes/map_range", "nodes/math", "nodes/mix",

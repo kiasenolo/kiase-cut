@@ -1183,4 +1183,7 @@ TEXTS = {
     "專案": "Project",
     "時間碼": "Timecode",
     "時間線時間": "Timeline Time",
+    "點與曲線": "Points and Curves",
+    "數值 {n}": "Value {n}",
+    "字串 {n}": "String {n}",
 }

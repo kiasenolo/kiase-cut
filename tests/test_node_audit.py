@@ -124,7 +124,7 @@ SINKS = {
     "LFO 時間": node_socket(lambda g: ng.add_node(g, {"type": ng.LFO}), ng.LFO_TIME),
     "繞線": node_socket(lambda g: ng.add_node(g, {"type": ng.REROUTE}), "src"),
     "預覽": node_socket(lambda g: ng.add_node(g, {"type": ng.VIEWER}), "src"),
-    "接合字串 A": node_socket(lambda g: filt(g, "str_join"), "src"), "格式化 值": node_socket(lambda g: filt(g, "str_format"), "t:分數"),
+    "接合字串 A": node_socket(lambda g: filt(g, "str_join"), "src"), "格式化 值": node_socket(lambda g: filt(g, "str_format"), "t:a"),
     "多輸入統計 2": node_socket(lambda g: filt(g, "stats"), "i2"), "打字機 進度": node_socket(lambda g: filt(g, "str_typewriter"), "param:amount"),
     "擷取字串 位置": node_socket(lambda g: filt(g, "str_slice"), "param:start"), "比對字串 方式": node_socket(lambda g: filt(g, "str_match"), "param:mode"),
     "排序列表 列表": node_socket(lambda g: filt(g, "list_sort"), "param:items"), "取第幾項 第幾項": node_socket(lambda g: filt(g, "list_item"), "param:index"),

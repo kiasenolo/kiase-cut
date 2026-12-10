@@ -203,12 +203,14 @@ class NodeItem(QGraphicsItem):
                 pair = next((q for q in d.params if q.name == d.input_param.get("src")), None)
                 if shown("src") and not (ng.is_constant(node) and "src" not in self.linked):       # (a constant reads no picture: its input is only there while an old link uses it)
                     named_by_user = ng.is_dynamic(node)
-                    first = d.src_label if named_by_user else self.say(d.src_label)
+                    counted = {"stats": N_("數值 {n}"), "str_join": N_("字串 {n}")}.get(d.dynamic)       # (inputs only numbered: said in the interface's language)
+                    first = tr(counted).format(n=1) if counted else d.src_label if named_by_user else self.say(d.src_label)
                     add("param", d.src_label, "src", pair, shown=first) if pair is not None else add("image", d.src_label, "src", shown=first)
-                for name, label in d.inputs:
+                counted = {"stats": N_("數值 {n}"), "str_join": N_("字串 {n}")}.get(d.dynamic)
+                for k, (name, label) in enumerate(d.inputs):
                     if shown(name):
                         pair = next((q for q in d.params if q.name == d.input_param.get(name)), None)
-                        said = label if ng.is_dynamic(node) else self.say(label)      # (a Menu Switch's options are the user's names)
+                        said = tr(counted).format(n=k + 2) if counted else label if ng.is_dynamic(node) or ng.valuenodes.is_format(node) else self.say(label)      # (a Menu Switch's options, a 格式化's names: the user's)
                         if pair is not None:                       # (a number input: its box on the row, gone while a link feeds it)
                             add("param", label, name, pair, shown=said)
                         else:

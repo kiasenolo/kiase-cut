@@ -168,7 +168,7 @@ import re as _re
 
 FORMAT_SOCKET = "t:"                           # (the socket of {name}: "t:name")
 _FIELD = _re.compile(r"\{\{|\}\}|\{([^{}:]*)(?::([^{}]*))?\}")
-FORMAT_START = "得分 {分數} / {總分}"
+FORMAT_START = "{a} / {b}"
 
 
 def template_names(template):

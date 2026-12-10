@@ -95,7 +95,9 @@ class LunacyTest(unittest.TestCase):
     def test_shape_turned_group_and_text(self):
         root = project.new(1920, 1080, 30.0)
         ids, _ = lunacy.import_file(root, self.file, self.media)
-        shape, text = layers(root, ids[1])                   # (a see-through frame: no background)
+        group, text = layers(root, ids[1])                   # (a see-through frame: no background)
+        self.assertEqual((group["type"], group.get("blend")), ("group", "pass_through"))   # (Lunacy's group kept, 穿透 as there)
+        (shape,) = [t["clips"][0] for t in group["tracks"]]
         p = shape["asset"]
         self.assertEqual((p["family"], len(p["paths"]), p["color"][:3]), ("path", 2, [0x4c / 255, 0xaf / 255, 0x50 / 255]))
         # the group's turn moved the letter to x 70 - 130, y 20 - 80: its middle at (100, 50), the frame's own
@@ -111,7 +113,8 @@ class LunacyTest(unittest.TestCase):
         """A Lunacy mask: a group clip whose 遮罩 is the mask's shape (opaque, not shown), the mask's own fill drawn under it."""
         root = project.new(200, 100, 30.0)
         ids, _ = lunacy.import_file(root, self.file, self.media)
-        shown, group = layers(root, ids[2])
+        (outer,) = layers(root, ids[2])                      # (the group the mask is in, kept)
+        shown, group = [t["clips"][0] for t in outer["tracks"]]
         self.assertEqual((shown["asset"]["family"], shown["asset"]["color"]), ("rect", [1, 1, 1, 1]))
         self.assertEqual((group["type"], group["matte"]["on"], group["matte"]["show"]), ("group", True, False))
         mask, blue = [t["clips"][0] for t in group["tracks"]]
@@ -419,6 +422,19 @@ class StressTest(unittest.TestCase):
         self.assertAlmostEqual(spec["box_w"], 150 * 1080 / 100, places=1)  # (1.5 x, its left edge kept)
         self.assertAlmostEqual(c["transform"]["x"], (75 - 100) / 100)
 
+
+    def test_groups_kept_and_blur_sees_through(self):
+        """Lunacy's groups stay groups (by name, nested as they were); a background blur in one still blurs what is under it."""
+        red = {"_t": "RECT", "id": "a", "size": [100, 100], "fill": "F00"}
+        blue = {"_t": "RECT", "id": "b", "transform": [100, 0], "size": [100, 100], "fill": "00F"}
+        glass = {"_t": "RECT", "id": "c", "transform": [50, 0], "size": [100, 100], "blur": {"type": 3, "radius": 20}}
+        inner = {"_t": "GROUP", "id": "g2", "name": "Inner", "size": [200, 100], "layers": [glass]}
+        root, kid = self.build([red, blue, {"_t": "GROUP", "id": "g1", "name": "Outer", "size": [200, 100], "layers": [inner]}])
+        _bg, _r, _b, outer = layers(root, kid)
+        (mid,) = [t["clips"][0] for t in outer["tracks"]]
+        self.assertEqual((outer["name"], mid["name"], mid["blend"]), ("Outer", "Inner", "pass_through"))
+        r, _g, b, _a = self.draw(root, kid).getpixel((100, 50))
+        self.assertTrue(60 < r < 200 and 60 < b < 200, (r, b))              # (red and blue blurred together)
 
     def test_linear_gradient_is_native(self):
         """A linear gradient: KiaseCut's own at the angle from Lunacy's start to its end, the stops moved to where those fall

@@ -22,9 +22,9 @@ How each kind arrives:
   OVAL               a 路徑; an arc (startAngle, angle - taken round a whole turn: -270° is 90°) a slice of it, with a
                      ratio a ring
   blendMode          the clip's 混合模式 (Sketch's numbers); one KiaseCut has not: an SVG
-  GROUP, INSTANCE    their layers, moved as they are (an INSTANCE shows its COMPONENT's, with the texts' overrides); a group
-                     with an opacity or a blur is a group clip with them; a mask (and a frame that cuts what is in it) is a
-                     group clip whose 遮罩 is the mask's shape
+  GROUP, INSTANCE    a group clip of their layers, by the same name (an INSTANCE shows its COMPONENT's, with the texts'
+                     overrides): 穿透 when plain, as in Lunacy; one with an opacity or a blur has them (and is not 穿透); a
+                     mask (and a frame that cuts what is in it) is a group clip whose 遮罩 is the mask's shape
   a picture fill     an image clip (covering, fitted or stretched) cut to the layer's outline by a 路徑 mask
   a blur             a 模糊 effect: a layer's on it, a background blur on what is under it (套用至背景)
   SHAPE of a TEXT    the text; with other layers, combined by their boolOp (text as outlines: vector.text_layers)
@@ -717,8 +717,9 @@ class Builder:
                 else:
                     self.layer(kids[i], m)
                     i += 1
-        if as_group or opacity < 1 or cut:                 # (masks alone make groups of their own: what is beside them stays
-            self.grouped(n, name, opacity=opacity, force=as_group or cut)   # here, so a 背景模糊 sees what is under it)
+        g = self.grouped(n, name, opacity=opacity, force=True)          # (the layers' tree kept as it is in Lunacy)
+        if g is not None and not (as_group or opacity < 1 or cut):    # (a plain group: 穿透, as Lunacy's are - what is in it
+            g["blend"] = "pass_through"                                 # draws straight on what is under it, so a 背景模糊 sees it)
 
     def masked(self, mask, kids, m, name):
         """A group clip of kids cut by mask - its 遮罩, which cuts by the mask clip's alpha: so the mask is in the group opaque and

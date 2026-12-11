@@ -307,13 +307,14 @@ class PenMixin:
     def pen_can_edit(self):
         box = self.selected_box()
         return (box is not None and self.pen is None and not self.multi() and not getattr(box, "group", False)
-                and not getattr(box, "locked", False) and (box.clip.get("asset") or {}).get("family") == "path"
+                and getattr(box, "pxf", None) is None and not getattr(box, "locked", False) and (box.clip.get("asset") or {}).get("family") == "path"
                 and not self.mask_mode and self.drag is None)
 
     def pen_edit(self, box=None):
         """Edit the paths of the selected path clip (box) on the canvas."""
         box = box or self.selected_box()
-        if box is None or not self.interactive or self.pen is not None or (box.clip.get("asset") or {}).get("family") != "path":
+        if box is None or not self.interactive or self.pen is not None or (box.clip.get("asset") or {}).get("family") != "path" \
+                or getattr(box, "pxf", None) is not None:      # (its nodes are on the canvas: not in moved, scaled or turned groups)
             return False
         self.pen = {"paths": [], "cur": None, "edit": box.clip["id"], "box": box, "sel": set(), "drag": None, "hover": None}
         self._pen_load(box)

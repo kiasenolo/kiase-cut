@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
 
 from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gizmos, gpu, i18n, keybatch, layouts, lfo, library, lights, mesh, models, parenting, prewarm, project, recovery, winjob,
                mapping, nodegraph, rack, racklinks, relink, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
-from .. import keysets, liveedit, shortcuts, theme
+from .. import keysets, liveedit, mousemap, shortcuts, theme
 from ..client import EngineClient
 from ..i18n import N_, tr
 from ..importers import jianying, lunacy
@@ -78,7 +78,7 @@ from .browsers import CATEGORY_BROWSER as BROWSER_OF, LazyPage, MinePage, Source
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
-from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, habits, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, softkeyboard, symbolfont, touch, typecaret, wheel, wheelkeys
+from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, habits, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, mousebind, previewlock, sashtouch, softdrag, softkeyboard, symbolfont, touch, typecaret, wheel, wheelkeys
 from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
@@ -1289,6 +1289,7 @@ class MainWindow(QMainWindow):
         self.start_font_scan()
         splash.step(70, "Building the menus and layout")
         keysets.load_active(keysets.folder_in(self.app_root()), self.settings())          # (快速鍵: the set in use, before the menus read it)
+        mousemap.load_active(mousemap.folder_in(self.app_root()), self.settings())        # (按鍵行為: the set in use)
         self._menus()
         self._global_menu()
         look.finish()                   # the style sheet (run), now the widgets are built: before the layout is measured
@@ -10207,6 +10208,7 @@ def run(argv):
     softdrag.install()                              # a finger's drags (the library to the timeline) are made by the program on Android
     menuanim.install()                              # menus open from big and blurred to what they are
     winmenu.install()                               # menus are drawn in the window (winmenu.py): the bar's titles, the system's own menus
+    mousebind.install()                             # 按鍵行為: side buttons as other buttons, commands on buttons (mousemap.py); last: first in line
     # the logo (images/app-Icon.svg beside the package; images.free is its Lunacy source) on every window;
     # Wayland desktops take the icon from kiasecut.desktop instead, found by this name
     app.setDesktopFileName("kiasecut")

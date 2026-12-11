@@ -14,6 +14,10 @@ import os
 import sys
 
 P = C.c_void_p
+# MLT modules the engine never uses and does not load: the LADSPA module looks through every LADSPA, LV2 and VST2 plug-in on
+# the system when it registers (1.6 s of the engine's 1.8 s start here, and 6 s with the CPU busy, the first time a jump
+# needs a picture from it - the preview waited that long). Its file name without the extension, as MLT_REPOSITORY_DENY wants
+DENY = ("libmltladspa",)
 
 
 def locate():
@@ -51,6 +55,8 @@ def env(base=None):
         e["MLT_PROFILES_PATH"] = os.path.join(loc["data"], "profiles")
     if loc["repository"]:
         e["MLT_REPOSITORY"] = loc["repository"]
+    deny = [d for d in e.get("MLT_REPOSITORY_DENY", "").split(":") if d]
+    e["MLT_REPOSITORY_DENY"] = ":".join(deny + [d for d in DENY if d not in deny])
     return e
 
 

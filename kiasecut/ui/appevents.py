@@ -15,11 +15,13 @@ class _Hub(QObject):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
-        self.watchers = {}          # event type -> [(key, fn, first)], those that go first, then the others, the newest first of each
+        self.watchers = {}          # id(event type) -> [(key, fn, first)], those that go first, then the others, the newest first of each
+        # (by id(): every event in the program comes here, and an enum member as a key runs Python - enum.Enum.__hash__ - at each
+        # look-up; a member is one object for good, so its id() is as good a key)
         app.installEventFilter(self)
 
     def eventFilter(self, obj, e):
-        fns = self.watchers.get(e.type())
+        fns = self.watchers.get(id(e.type()))
         if fns:
             for _key, fn, _first in list(fns):
                 if fn(obj, e):
@@ -43,7 +45,7 @@ def watch(owner, types, fn, first=False):
         _hub = _Hub(app)
     hub, key = _hub, id(owner)
     for t in types:
-        fns = hub.watchers.setdefault(t, [])
+        fns = hub.watchers.setdefault(id(t), [])
         fns.insert(0 if first else sum(1 for x in fns if x[2]), (key, fn, first))
     owner.destroyed.connect(lambda _o=None: hub.drop(key))
 

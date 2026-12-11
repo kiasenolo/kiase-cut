@@ -1,0 +1,112 @@
+"""The user's own KiaseCut settings in KiaseDesign: 使用習慣 (habits), 按鍵行為 (mouse bindings, mousemap) and 快速鍵
+(shortcuts), loaded at start and edited with KiaseCut's own editors.
+
+- 快速鍵: KiaseDesign's commands are added to KiaseCut's one registry (shortcuts.add_command) with Lunacy's keys as their
+  defaults - that is the "Lunacy keyset" - and the window's QActions are bound to them (shortcuts.bind), so the user's set
+  (keysets.load_active) and the 快速鍵 editor change them. The registry is one namespace for both programs: KiaseCut's
+  commands are listed in the editor too, and the sets are saved in KiaseCut's settings (WALLS.md #9).
+- 按鍵行為: the user's set is used (mousemap.load_active); with none chosen yet, the built-in Lunacy / Figma preset (the
+  wheel scrolls, Ctrl + wheel zooms, Shift + wheel scrolls sideways, the middle button pans). The canvas's wheel follows it.
+- 使用習慣: habits.load. The settings dialog is KiaseCut's SettingsDialog with every other page hidden (it has no way to
+  build only some pages; WALLS.md #9).
+"""
+import os
+
+from PySide6.QtCore import QSettings, QStandardPaths
+from PySide6.QtWidgets import QDialog
+
+from kiasecut import keysets, mousemap, shortcuts
+from kiasecut.i18n import N_
+
+GROUP = N_("KiaseDesign")
+# (id, label, keys) - Lunacy's keys
+COMMANDS = (
+    ("design.tool.select", N_("選取工具"), ("V",)), ("design.tool.zoom", N_("縮放工具"), ("K",)),
+    ("design.tool.eyedropper", N_("滴管"), ("I",)), ("design.tool.artboard", N_("畫板工具"), ("A",)),
+    ("design.tool.slice", N_("切圖工具"), ("E",)), ("design.tool.rect", N_("矩形工具"), ("R",)),
+    ("design.tool.line", N_("直線工具"), ("L",)), ("design.tool.ellipse", N_("橢圓工具"), ("O",)),
+    ("design.tool.text", N_("文字工具"), ("T",)), ("design.tool.pen", N_("鋼筆工具"), ("P",)),
+    ("design.tool.image", N_("圖片工具"), ("M",)),
+    ("design.panel.layers", N_("圖層面板"), ("Alt+1",)), ("design.panel.components", N_("元件面板"), ("Alt+2",)),
+    ("design.panel.styles", N_("樣式／變數面板"), ("Alt+3",)),
+    ("design.bool.union", N_("聯集"), ("Ctrl+Shift+U",)), ("design.bool.subtract", N_("差集"), ("Ctrl+Shift+P",)),
+    ("design.bool.intersect", N_("交集"), ("Ctrl+Shift+I",)), ("design.bool.xor", N_("排除"), ("Ctrl+Shift+X",)),
+    ("design.undo", N_("復原（設計）"), ("Ctrl+Z",)), ("design.redo", N_("重做（設計）"), ("Ctrl+Shift+Z", "Ctrl+Y")),
+    ("design.delete", N_("刪除圖層"), ("Delete", "Backspace")), ("design.group", N_("群組（設計）"), ("Ctrl+G",)),
+    ("design.up", N_("上移一層"), ("Ctrl+]",)), ("design.down", N_("下移一層"), ("Ctrl+[",)),
+    ("design.zoom100", N_("100%"), ("Ctrl+0",)), ("design.fit_all", N_("全部顯示"), ("Ctrl+1",)),
+    ("design.fit_selection", N_("顯示選取"), ("Ctrl+2",)), ("design.fit_width", N_("符合寬度"), ("Ctrl+3",)),
+    ("design.fit_height", N_("符合高度"), ("Ctrl+4",)), ("design.zoom_in", N_("放大（設計）"), ("Ctrl+=", "Ctrl++")),
+    ("design.zoom_out", N_("縮小（設計）"), ("Ctrl+-",)), ("design.rulers", N_("尺規"), ("Ctrl+R",)),
+    ("design.grid", N_("格線（設計）"), ("Ctrl+'",)), ("design.new", N_("新增文件"), ("Ctrl+N",)),
+    ("design.close_tab", N_("關閉分頁"), ("Ctrl+W",)), ("design.next_tab", N_("下一個分頁"), ("Ctrl+Tab",)),
+    ("design.prev_tab", N_("上一個分頁"), ("Ctrl+Shift+Tab",)), ("design.settings", N_("偏好設定…"), ("Ctrl+,",)),
+)
+SETTINGS = ("KiaseCut", "KiaseCut")                    # (the user's KiaseCut settings: what is to be included)
+
+
+def register():
+    """KiaseDesign's commands in the registry (once)."""
+    for cid, label, keys in COMMANDS:
+        if cid not in shortcuts.BY_ID:
+            shortcuts.add_command(cid, label, GROUP, keys)
+
+
+def app_root(settings):
+    """KiaseCut's root folder (MainWindow.app_root: 設定 > 根資料夾, else Documents/KiaseCut) - where the sets are."""
+    s = settings.value("root_dir")
+    if s:
+        return str(s)
+    docs = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or os.path.expanduser("~")
+    return os.path.join(docs, "KiaseCut")
+
+
+def load():
+    """The user's 使用習慣, 快速鍵 set and 按鍵行為 set (Lunacy's when they never chose one). Returns the mouse set's key."""
+    from kiasecut.ui import habits
+    register()
+    st = QSettings(*SETTINGS)
+    root = app_root(st)
+    habits.load(st)
+    keysets.load_active(keysets.folder_in(root), st)
+    if st.value(mousemap.SETTING) is None:
+        key = mousemap.preset_key("lunacy")
+        mousemap.state.set(key, mousemap.preset_rows(key))
+    else:
+        key = mousemap.load_active(mousemap.folder_in(root), st)
+    shortcuts.apply()
+    return key
+
+
+PAGES = ("habits", "shortcuts", "mouse")
+
+
+def dialog(parent):
+    """KiaseCut's settings dialog showing only 使用習慣, 快速鍵 and 按鍵行為 (the other pages are KiaseCut's)."""
+    from kiasecut.ui.settings_dialog import PAGES as ALL, SettingsDialog
+    st = QSettings(*SETTINGS)
+    root = app_root(st)
+    dlg = SettingsDialog(parent, root, root, root, 5, root_dir=root)
+    keys = [k for k, *_ in ALL]
+    for i, k in enumerate(keys):
+        it = dlg.categories.item(i)
+        if it is not None:
+            it.setHidden(k not in PAGES)
+    first = keys.index(PAGES[0])
+    dlg.categories.setCurrentRow(first)
+    return dlg
+
+
+def run_dialog(parent):
+    """The dialog; on OK the habits are saved and used, the editors have saved the sets (SettingsDialog._accept)."""
+    from kiasecut.ui import habits
+    dlg = dialog(parent)
+    if dlg.exec() != QDialog.Accepted:
+        return False
+    v = dlg.values()
+    st = QSettings(*SETTINGS)
+    habits.state.update(v["habits"])
+    habits.save(st)
+    habits.apply()
+    shortcuts.apply()
+    return True

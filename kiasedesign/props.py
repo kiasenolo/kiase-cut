@@ -1,0 +1,775 @@
+"""The right panel, Lunacy v15's: not one tall card but small cards stacked with gaps - the tabs 設計 / 匯出 in a card of their
+own at the top, then one card a section. The stack is as tall as what it holds and scrolls only when that is taller than
+the window.
+
+設計
+  nothing selected   平台 (the dropdown on the right, a small icon) · 工作區 (swatch, hex, opacity %, reset)
+  the artboard       align / distribute · 自訂尺寸 ⌄ presets (+ portrait / landscape / fit) · X Y with flips · W H with the
+                     aspect lock · rotation, corner radius, individual / smooth corners · 剪輯內容 — then the cards 自動佈局,
+                     圖層 (opacity and blend mode in its title row), 填色, 邊框, 選取範圍, 效果, 佈局指南
+  a layer            the same without the presets and 剪輯內容, and a folded 約束條件 card
+匯出                 the layer (type, name, colour format; width / height / left / top; colour) · 匯出 rows (scale, suffix,
+                     format, delete; + adds one) and 匯出已選擇的 · CSS (copy, expand)
+
+KiaseCut's Inspector cannot be shaped like this (WALLS.md #5): this is a thin panel of its own, reusing the kit's pieces -
+inspector.SpinBox (number fields you drag), preview.Box (X / Y / W / H), fx / edit, and the whole of KiaseCut's 效果 panel
+(ui/effects_panel.py EffectsPanel: every built-in effect, node effects, 套用至背景 / 隱藏本體) inside the 效果 card.
+"""
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+                               QScrollArea, QSizePolicy, QTabBar, QToolButton, QVBoxLayout, QWidget)
+
+from kiasecut import edit, project, theme
+from kiasecut.i18n import N_, tr
+from kiasecut.ui.effects_panel import EffectsPanel
+from kiasecut.ui.inspector import SpinBox
+from kiasecut.ui.preview import Box
+
+from .cards import GAP, Card, drawn_icon
+
+BLENDS = [(m, m.replace("_", " ").title()) for m in edit.BLEND_MODES]
+ALIGN_H = (("left", N_("靠左")), ("hcenter", N_("水平置中")), ("right", N_("靠右")))
+ALIGN_V = (("top", N_("靠上")), ("vcenter", N_("垂直置中")), ("bottom", N_("靠下")))
+PLATFORMS = (N_("網頁"), "iOS", "Android")
+PRESETS = (("1280 × 840", 1280, 840), ("Desktop 1440 × 1024", 1440, 1024), ("MacBook 1512 × 982", 1512, 982),
+           ("iPhone 15 393 × 852", 393, 852), ("Android 360 × 800", 360, 800), ("iPad 834 × 1194", 834, 1194),
+           ("A4 595 × 842", 595, 842), ("Instagram 1080 × 1080", 1080, 1080), ("Full HD 1920 × 1080", 1920, 1080))
+EXPORT_FORMATS = ("PNG", "JPG", "WEBP", "SVG")
+COLOR_FORMATS = ("HEX", "RGB", "HSL")
+ARTBOARD = "@artboard"                          # (the selection when the artboard itself is picked)
+
+
+def hexof(v):
+    """A colour as #rrggbb: a built-in asset's are strings, a text's [r, g, b] 0 - 1 (WALLS.md #6)."""
+    if isinstance(v, str):
+        return v if v.startswith("#") else "#" + v
+    try:
+        return QColor.fromRgbF(*[float(x) for x in v[:3]]).name()
+    except (TypeError, ValueError):
+        return "#ffffff"
+
+
+def rgba_hex(col):
+    """#rrggbb, or #rrggbbaa when it is see-through (a built-in asset's colours: assets.clean_color)."""
+    c = QColor(col)
+    return c.name() if c.alpha() == 255 else c.name() + f"{c.alpha():02x}"
+
+
+def qcolour(text):
+    """A colour from #rrggbb / #rrggbbaa (alpha last, as assets.py writes it)."""
+    t = str(text)
+    if len(t) == 9 and t.startswith("#"):
+        c = QColor(t[:7])
+        c.setAlpha(int(t[7:], 16))
+        return c
+    return QColor(t)
+
+
+def fmt_colour(col, f):
+    c = QColor(col)
+    return {"HEX": c.name().upper(), "RGB": f"rgb({c.red()}, {c.green()}, {c.blue()})",
+            "HSL": f"hsl({max(0, c.hslHue())}, {round(c.hslSaturationF() * 100)}%, {round(c.lightnessF() * 100)}%)"}[f]
+
+
+def is_boolean(c):
+    return project.is_group(c) and bool((c.get("matte") or {}).get("boolean"))
+
+
+def icon_button(name, tip="", slot=None, enabled=True, checkable=False, text=None):
+    b = QToolButton()
+    if text is not None:
+        b.setText(text)
+    else:
+        b.setIcon(drawn_icon(name))
+    b.setAutoRaise(True)
+    b.setToolTip(tip)
+    b.setEnabled(enabled)
+    b.setCheckable(checkable)
+    b.setFixedSize(24, 24)
+    if slot is not None:
+        (b.toggled if checkable else b.clicked).connect(slot)
+    return b
+
+
+class Section(Card):
+    """One card: a title row (its words, then what sits at its right) and a body. folded: the body starts closed, the title
+    row has a chevron."""
+
+    def __init__(self, title, right=(), folded=None, parent=None):
+        super().__init__("section", parent)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 6, 8, 8)
+        lay.setSpacing(4)
+        head = QHBoxLayout()
+        head.setSpacing(2)
+        self.title = QLabel(title)
+        self.title.setStyleSheet(theme.sheet("font-weight: bold;"))
+        head.addWidget(self.title)
+        head.addStretch(1)
+        for w in right:
+            head.addWidget(w)
+        self.fold = None
+        if folded is not None:
+            self.fold = icon_button("chevron", tr("展開 / 收起"), checkable=True)
+            self.fold.setChecked(not folded)
+            head.addWidget(self.fold)
+        lay.addLayout(head)
+        self.body = QWidget()
+        self.form = QVBoxLayout(self.body)
+        self.form.setContentsMargins(0, 0, 0, 0)
+        self.form.setSpacing(4)
+        lay.addWidget(self.body)
+        if self.fold is not None:
+            self.body.setVisible(self.fold.isChecked())
+            self.fold.toggled.connect(self.body.setVisible)
+        self.head = head
+
+
+class Swatch(QPushButton):
+    """A colour square: a click opens the colour picker (DesignPanel.pick)."""
+
+    def __init__(self, colour="#ffffff"):
+        super().__init__()
+        self.setFixedSize(22, 22)
+        self.set(colour)
+
+    def set(self, colour):
+        self.colour = colour
+        c = qcolour(colour)
+        self.setStyleSheet(f"background: rgba({c.red()}, {c.green()}, {c.blue()}, {c.alpha()}); border: 1px solid #555;")
+
+
+class DesignPanel(QWidget):
+    """The stack of cards (a widget with no look of its own: the cards are what show)."""
+    heightChanged = Signal()
+
+    def __init__(self, win, parent=None):
+        super().__init__(parent)
+        self.win = win
+        self.clip_ids = []
+        self.kind = None                         # "none" / "artboard" / "layer"
+        self._key = None
+        self.fields = {}
+        self.aspect_locked = False
+        self.show_all_colours = False
+        self.colour_format = "HEX"
+        self.export_rows = [{"scale": 1.0, "suffix": "", "format": "PNG"}]
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(GAP)
+        self.tab_card = Card("tabs")
+        tl = QHBoxLayout(self.tab_card)
+        tl.setContentsMargins(6, 4, 6, 4)
+        self.tabs = QTabBar()
+        self.tabs.setExpanding(True)
+        self.tabs.setDrawBase(False)
+        for name in (tr("設計"), tr("匯出")):
+            self.tabs.addTab(name)
+        self.tabs.currentChanged.connect(lambda _i: (setattr(self, "_key", None), self.refresh()))
+        tl.addWidget(self.tabs)
+        lay.addWidget(self.tab_card)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QScrollArea.NoFrame)
+        self.scroll.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        lay.addWidget(self.scroll, 1)
+        # KiaseCut's 效果 panel, made once and moved into each new 效果 card
+        self.effects = EffectsPanel()
+        self.effects.setMinimumWidth(0)                     # (it asks for KiaseCut's side panel's width)
+        self.effects.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.column = None
+
+    # -- how tall it wants to be -----------------------------------------------------------------------
+    def content_height(self):
+        """The tabs' card and every card under it, at the width they have (words wrap): what the stack wants."""
+        col = 0
+        if self.column is not None:
+            lay = self.column.layout()
+            w = self.scroll.viewport().width() or self.width() or 284
+            col = lay.heightForWidth(w) if lay.hasHeightForWidth() else lay.sizeHint().height()
+        return self.tab_card.sizeHint().height() + GAP + col + 4
+
+    def wanted_width(self, base):
+        """base, or wider while the 效果 card holds effects: KiaseCut's effect form needs ~350 px (its labels, number fields,
+        ◆ and 使用遮罩 in one row) and clips its fields when squeezed (WALLS.md #5)."""
+        clips = self.win.session.selected_clips()
+        if self.tabs.currentIndex() != 0 or self.kind != "layer" or not any(c.get("effects") for c in clips):
+            return base
+        bar = self.scroll.verticalScrollBar().sizeHint().width()
+        return max(base, self.effects.minimumSizeHint().width() + 20 + bar)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if e.size().width() != e.oldSize().width():
+            self.heightChanged.emit()
+
+    # -- the selection ---------------------------------------------------------------------------------
+    def refresh(self):
+        s = self.win.session
+        clips = s.selected_clips()
+        art = getattr(s, "artboard_selected", False)
+        self.kind = "artboard" if art else "layer" if clips else "none"
+        c = clips[0] if clips else None
+        key = (self.kind, self.tabs.currentIndex(), tuple(k["id"] for k in clips), c and c["type"],
+               c and (c.get("asset") or {}).get("family"), s.kid, self.show_all_colours, len(self.export_rows))
+        self.clip_ids = [k["id"] for k in clips]
+        if key != self._key:
+            self._key = key
+            self._rebuild()
+        self._fill()
+        if self.kind == "layer" and self.tabs.currentIndex() == 0:
+            self.effects.show_clips(clips, s.frame_us, s.root["fps"])
+        QTimer.singleShot(0, self.heightChanged.emit)          # (measured again once the cards have laid out)
+
+    def _rebuild(self):
+        self.fields = {}
+        for w in (self.effects, self.effects.add_btn, self.effects.cat_bar):
+            if w.parent() is not None:
+                w.setParent(None)                            # (kept: they go into the new 效果 card)
+        col = QWidget()
+        col.setAttribute(Qt.WA_TranslucentBackground)
+        self.form = QVBoxLayout(col)
+        self.form.setContentsMargins(0, 0, 0, 0)
+        self.form.setSpacing(GAP)
+        s = self.win.session
+        clips = s.selected_clips()
+        if self.tabs.currentIndex() == 1:
+            self._build_export(clips)
+        elif self.kind == "none":
+            self._build_nothing()
+        else:
+            self._build_layer(clips)
+        self.form.addStretch(1)
+        for box in col.findChildren(QComboBox):             # (a combo's longest item must not set the column's width)
+            box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            box.setMinimumContentsLength(4)
+        self.scroll.setWidget(col)
+        self.column = col
+        self.heightChanged.emit()
+
+    def add(self, section):
+        self.form.addWidget(section)
+        return section
+
+    def number(self, key, label, lo, hi, step=1.0, decimals=0, suffix="", enabled=True):
+        """A labelled number field (inspector.SpinBox): self.fields[key]; edited -> self.set_value(key, value)."""
+        box = QWidget()
+        lay = QHBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(3)
+        if label:
+            tag = QLabel(label)
+            tag.setStyleSheet(theme.sheet("color: @text_muted;"))
+            tag.setFixedWidth(14)
+            lay.addWidget(tag)
+        sp = SpinBox()
+        sp.set_limits(lo, hi)
+        sp.setDecimals(decimals)
+        sp.setSingleStep(step)
+        sp.setSuffix(suffix)
+        sp.setButtonSymbols(SpinBox.NoButtons)
+        sp.edited.connect(lambda v, k=key: self.set_value(k, v))
+        sp.setEnabled(enabled)
+        lay.addWidget(sp, 1)
+        self.fields[key] = sp
+        return box
+
+    def swatch(self, key):
+        sw = Swatch()
+        sw.clicked.connect(lambda _=False, k=key, b=sw: self.pick(k, b))
+        self.fields[key] = sw
+        return sw
+
+    # -- nothing selected ------------------------------------------------------------------------------
+    def _build_nothing(self):
+        sec = self.add(Section(tr("平台"), [icon_button("settings", tr("平台的尺寸預設"), enabled=False)]))
+        plat = QComboBox()
+        for p in PLATFORMS:
+            plat.addItem(tr(p), p)
+        plat.activated.connect(lambda i: self.win.set_platform(plat.itemData(i)))
+        self.fields["platform"] = plat
+        sec.head.insertWidget(2, plat)
+        sec.body.hide()
+        sec = self.add(Section(tr("工作區"), [icon_button("styles", tr("工作區的顏色"), enabled=False)]))
+        row = QHBoxLayout()
+        row.addWidget(self.swatch("workspace"))
+        self.fields["workspace_hex"] = QLabel()
+        row.addWidget(self.fields["workspace_hex"], 1)
+        row.addWidget(self.number("workspace_opacity", "", 0, 100, 1, 0, "%"))
+        row.addWidget(icon_button("reset", tr("回到預設"), lambda: self.win.set_workspace(None, 100)))
+        sec.form.addLayout(row)
+
+    # -- the artboard or a layer -----------------------------------------------------------------------
+    def _build_layer(self, clips):
+        art = self.kind == "artboard"
+        c = clips[0] if clips else None
+        a = (c or {}).get("asset") or {}
+        pos = self.add(Section(tr("畫板") if art else tr("位置")))
+        pos.title.hide()
+        row = QHBoxLayout()
+        row.setSpacing(1)
+        for how, name in ALIGN_H:
+            row.addWidget(icon_button("align_" + how, tr(name), lambda _=False, h=how: self.win.align(h)))
+        dist = icon_button("dist_h", tr("水平平均分佈（選兩個以上）"), lambda: self.win.distribute(), enabled=len(clips) >= 2)
+        self.fields["dist_h"] = dist
+        row.addWidget(dist)
+        row.addSpacing(6)
+        for how, name in ALIGN_V:
+            row.addWidget(icon_button("align_" + how, tr(name), lambda _=False, h=how: self.win.align(h)))
+        dist = icon_button("dist_v", tr("垂直平均分佈（選兩個以上）"), lambda: self.win.distribute(), enabled=len(clips) >= 2)
+        self.fields["dist_v"] = dist
+        row.addWidget(dist)
+        row.addStretch(1)
+        for i in range(row.count()):
+            w = row.itemAt(i).widget()
+            if w is not None and art:
+                w.setEnabled(False)                            # (one artboard a page: nothing to line it up with)
+        pos.form.addLayout(row)
+        if art:
+            row = QHBoxLayout()
+            preset = QComboBox()
+            preset.addItem(tr("自訂尺寸"), None)
+            for name, w, h in PRESETS:
+                preset.addItem(name, (w, h))
+            preset.activated.connect(lambda i: preset.itemData(i) and self.set_value("preset", preset.itemData(i)))
+            self.fields["preset"] = preset
+            row.addWidget(preset, 1)
+            row.addWidget(icon_button("plus", tr("把這個尺寸存成預設（尚未實作）"), enabled=False))
+            row.addWidget(icon_button("portrait", tr("直向"), lambda: self.set_value("portrait", True)))
+            row.addWidget(icon_button("landscape", tr("橫向"), lambda: self.set_value("landscape", True)))
+            row.addWidget(icon_button("fit", tr("符合內容（尚未實作）"), enabled=False))
+            pos.form.addLayout(row)
+        g = QGridLayout()
+        g.setHorizontalSpacing(6)
+        g.addWidget(self.number("X", "X", -1e5, 1e5, enabled=not art), 0, 0)
+        g.addWidget(self.number("Y", "Y", -1e5, 1e5, enabled=not art), 0, 1)
+        flips = QHBoxLayout()
+        flips.setSpacing(0)
+        flips.addWidget(icon_button("flip_h", tr("水平翻轉"), lambda: self.flip("flip_h"), enabled=not art))
+        flips.addWidget(icon_button("flip_v", tr("垂直翻轉"), lambda: self.flip("flip_v"), enabled=not art))
+        g.addLayout(flips, 0, 2)
+        g.addWidget(self.number("W", "W", 0, 1e5), 1, 0)
+        g.addWidget(self.number("H", "H", 0, 1e5), 1, 1)
+        lock = icon_button("link" if self.aspect_locked else "unlink", tr("鎖定長寬比"), checkable=True)
+        lock.setChecked(self.aspect_locked)
+
+        def locked(on, b=lock):
+            self.aspect_locked = on
+            b.setIcon(drawn_icon("link" if on else "unlink"))
+        lock.toggled.connect(locked)
+        self.fields["aspect"] = lock
+        g.addWidget(lock, 1, 2)
+        g.addWidget(self.number("rotation", "∠", -3600, 3600, 1, 1, "°", enabled=not art), 2, 0)
+        g.addWidget(self.number("radius", "◜", 0, 8192, enabled="radius" in a), 2, 1)
+        corners = QHBoxLayout()
+        corners.setSpacing(0)
+        corners.addWidget(icon_button("corners", tr("個別圓角（KiaseCut 的形狀只有一個圓角）"), enabled=False))
+        corners.addWidget(icon_button("smooth", tr("平滑圓角（尚未實作）"), enabled=False))
+        g.addLayout(corners, 2, 2)
+        g.setColumnStretch(0, 1)
+        g.setColumnStretch(1, 1)
+        pos.form.addLayout(g)
+        if art:
+            clip = QCheckBox(tr("剪輯內容"))
+            clip.clicked.connect(lambda on: self.set_value("clip_content", bool(on)))
+            self.fields["clip_content"] = clip
+            pos.form.addWidget(clip)
+        else:
+            sec = self.add(Section(tr("約束條件"), folded=True))
+            sec.form.addWidget(self._note(tr("KiaseCut 的模型沒有約束條件（WALLS.md #10）")))
+        self.add(Section(tr("自動佈局"), [icon_button("plus", tr("自動佈局（尚未實作）"), enabled=False)]))
+        opacity = self.number("opacity", "", 0, 100, 1, 0, "%", enabled=not art)
+        opacity.setFixedWidth(64)
+        blend = QComboBox()
+        for m, name in BLENDS:
+            blend.addItem(name, m)
+        blend.activated.connect(lambda i: self.set_value("blend", blend.itemData(i)))
+        blend.setEnabled(not art)
+        self.fields["blend"] = blend
+        self.add(Section(tr("圖層"), [opacity, blend]))
+        paint = art or bool(a) or bool((c or {}).get("text"))
+        fill = self.add(Section(tr("填色"), [icon_button("styles", tr("顏色樣式（尚未實作）"), enabled=False),
+                                             icon_button("plus", tr("加入填色（只能有一個：WALLS.md #6）"),
+                                                         lambda: self.set_value("fill", True), enabled=paint)]))
+        if paint:
+            fill.form.addLayout(self._paint_row("color", "fill", paint))
+        else:
+            fill.form.addWidget(self._note(tr("群組沒有自己的填色：選它裡面的圖層（KiaseCut 的群組只是容器）")))
+        stroke = self.add(Section(tr("邊框"), [icon_button("plus", tr("加入邊框"), lambda: self.set_value("stroke_on", True),
+                                                           enabled=paint and not art)]))
+        if not art and paint:
+            row = self._paint_row("stroke_color", "stroke_on", paint)
+            row.insertWidget(2, self.number("stroke", "", 0, 1000, 1, 1))
+            stroke.form.addLayout(row)
+        elif not art:
+            stroke.form.addWidget(self._note(tr("群組沒有自己的邊框")))
+        used = self.add(Section(tr("選取範圍")))
+        more = QLabel(f"<a href='#'>{tr('收起') if self.show_all_colours else tr('顯示全部')}</a>")
+        more.linkActivated.connect(lambda _l: self.toggle_colours())
+        used.head.insertWidget(2, more)
+        self.fields["used"] = used
+        self.fields["used_more"] = more
+        ef = self.effects
+        ef.add_btn.setText("")                               # (its ＋ 新增效果: the card's ＋; the menu is KiaseCut's, every built-in effect)
+        ef.add_btn.setIcon(drawn_icon("plus"))
+        ef.add_btn.setAutoRaise(True)
+        ef.add_btn.setToolTip(tr("新增效果（KiaseCut 的全部內建效果、節點效果、路徑效果）"))
+        ef.add_btn.setEnabled(not art)
+        fx = self.add(Section(tr("效果"), [ef.add_btn]))
+        if art:
+            fx.form.addWidget(self._note(tr("畫板（KiaseCut 的層級）不能有效果：效果在圖層上（WALLS.md #10）")))
+        else:
+            fx.form.addWidget(ef.cat_bar)                      # (視覺 / 路徑: shown by EffectsPanel for an outline)
+            fx.form.addWidget(ef)
+            ef.show()
+        self.add(Section(tr("佈局指南"), [icon_button("plus", tr("佈局指南（尚未實作）"), enabled=False)]))
+
+    @staticmethod
+    def _note(text):
+        lab = QLabel(text)
+        lab.setWordWrap(True)
+        lab.setStyleSheet(theme.sheet("color: @text_muted;"))
+        return lab
+
+    def _paint_row(self, colour_key, on_key, enabled):
+        """A fill / stroke row: swatch, its name (hex), eye, trash."""
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        sw = self.swatch(colour_key)
+        sw.setEnabled(enabled)
+        row.addWidget(sw)
+        name = QLabel()
+        self.fields[colour_key + "_name"] = name
+        row.addWidget(name, 1)
+        eye = icon_button("eye", tr("顯示 / 隱藏"), checkable=True)
+        eye.toggled.connect(lambda on, k=on_key: self.set_value(k, bool(on)))
+        eye.setEnabled(enabled)
+        self.fields[on_key] = eye
+        row.addWidget(eye)
+        row.addWidget(icon_button("trash", tr("移除"), lambda _=False, k=on_key: self.set_value(k, False), enabled=enabled))
+        return row
+
+    def toggle_colours(self):
+        self.show_all_colours = not self.show_all_colours
+        self.refresh()
+
+    # -- 匯出 ------------------------------------------------------------------------------------------
+    def _build_export(self, clips):
+        c = clips[0] if clips else None
+        top = self.add(Section(""))
+        head = top.head
+        kind = QLabel("▢" if c is None else "T" if c.get("text") else "▣" if project.is_group(c) else "◆")
+        head.insertWidget(0, kind)
+        top.title.setText(c.get("name", "") if c else self.win.session.level().get("name", ""))
+        fmt = QComboBox()
+        for f in COLOR_FORMATS:
+            fmt.addItem(f)
+        fmt.setCurrentText(self.colour_format)
+        fmt.activated.connect(lambda _i: (setattr(self, "colour_format", fmt.currentText()), self._fill()))
+        head.addWidget(fmt)
+        g = QGridLayout()
+        for i, (k, name) in enumerate((("ew", "Width"), ("eh", "Height"), ("ex", "Left"), ("ey", "Top"))):
+            lab = QLabel(name)
+            lab.setStyleSheet(theme.sheet("color: @text_muted;"))
+            g.addWidget(lab, i // 2, (i % 2) * 2)
+            v = QLabel()
+            self.fields[k] = v
+            g.addWidget(v, i // 2, (i % 2) * 2 + 1)
+        top.form.addLayout(g)
+        row = QHBoxLayout()
+        sw = Swatch()
+        sw.setEnabled(False)
+        self.fields["export_colour"] = sw
+        row.addWidget(sw)
+        self.fields["export_colour_text"] = QLabel()
+        self.fields["export_colour_text"].setTextInteractionFlags(Qt.TextSelectableByMouse)
+        row.addWidget(self.fields["export_colour_text"], 1)
+        top.form.addLayout(row)
+        exp = self.add(Section(tr("匯出"), [icon_button("plus", tr("新增一列"), self.add_export_row)]))
+        self.fields["export_rows"] = []
+        for i, r in enumerate(self.export_rows):
+            row = QHBoxLayout()
+            scale = QComboBox()
+            for k in (0.5, 1, 1.5, 2, 3, 4):
+                scale.addItem(f"{k:g}x", float(k))
+            scale.setCurrentIndex(max(0, scale.findData(float(r["scale"]))))
+            scale.activated.connect(lambda _j, i=i, b=scale: self.export_rows[i].update(scale=b.currentData()))
+            suffix = QLineEdit(r["suffix"])
+            suffix.setPlaceholderText(tr("後綴"))
+            suffix.textChanged.connect(lambda t, i=i: self.export_rows[i].update(suffix=t))
+            form = QComboBox()
+            for f in EXPORT_FORMATS:
+                form.addItem(f)
+            form.setCurrentText(r["format"])
+            form.activated.connect(lambda _j, i=i, b=form: self.export_rows[i].update(format=b.currentText()))
+            row.addWidget(scale)
+            row.addWidget(suffix, 1)
+            row.addWidget(form)
+            row.addWidget(icon_button("trash", tr("刪除這一列"), lambda _=False, i=i: self.remove_export_row(i)))
+            exp.form.addLayout(row)
+            self.fields["export_rows"].append((scale, suffix, form))
+        go = QPushButton(tr("匯出已選擇的") if clips else tr("匯出畫板"))
+        go.clicked.connect(lambda: self.win.export_selected(self.export_rows))
+        self.fields["export_go"] = go
+        exp.form.addWidget(go)
+        css = self.add(Section("CSS", [icon_button("copy", tr("複製"), self.copy_css),
+                                       icon_button("expand", tr("展開"), lambda: self._expand_css())], folded=False))
+        text = QPlainTextEdit()
+        text.setReadOnly(True)
+        text.setFixedHeight(110)
+        self.fields["css"] = text
+        css.form.addWidget(text)
+
+    def add_export_row(self):
+        self.export_rows.append({"scale": 2.0, "suffix": "@2x", "format": "PNG"})
+        self.refresh()
+
+    def remove_export_row(self, i):
+        if 0 <= i < len(self.export_rows):
+            del self.export_rows[i]
+        self.refresh()
+
+    def _expand_css(self):
+        t = self.fields["css"]
+        t.setFixedHeight(110 if t.height() > 110 else 260)
+        self.heightChanged.emit()
+
+    def copy_css(self):
+        QGuiApplication.clipboard().setText(self.fields["css"].toPlainText())
+        self.win.toast(tr("CSS 已複製"))
+
+    # -- values ----------------------------------------------------------------------------------------
+    def box_of(self, c):
+        """The layer's box on the canvas (the preview's, a group's included), or one made for it."""
+        pv = self.win.preview
+        b = next((b for b in pv.visible_boxes() if b.clip["id"] == c["id"]), None)
+        if b is None:
+            lvl = self.win.session.level()
+            b = Box(c, lvl["width"], lvl["height"], 0)
+        return b
+
+    def colours_used(self, clips):
+        """[(colour hex, share %)] of the fills, strokes and texts of clips (the whole artboard when it is the selection)."""
+        count = {}
+        for c in clips:
+            for k in project.walk_clips([{"clips": [c]}]) if project.is_group(c) else [c]:
+                a, t = k.get("asset") or {}, k.get("text") or {}
+                for paint, on, key in ((a, "fill", "color"), (a, "stroke_on", "stroke_color"), (t, "fill", "color")):
+                    if paint and paint.get(on, on == "fill") and key in paint and not isinstance(paint[key], dict):
+                        col = hexof(paint[key]).lower()
+                        count[col] = count.get(col, 0) + 1
+        total = sum(count.values()) or 1
+        return sorted(((c, round(100 * n / total)) for c, n in count.items()), key=lambda x: -x[1])
+
+    def _fill(self):
+        f = self.fields
+        s = self.win.session
+        clips = s.selected_clips()
+        lvl = s.level()
+        if self.tabs.currentIndex() == 1:
+            self._fill_export(clips, lvl)
+            return
+        if self.kind == "none":
+            if "workspace" in f:
+                col, op = self.win.workspace
+                f["workspace"].set(col)
+                f["workspace_hex"].setText(col.upper())
+                f["workspace_opacity"].show_value(op)
+                f["platform"].setCurrentIndex(max(0, f["platform"].findData(self.win.platform)))
+            return
+        if self.kind == "artboard":
+            vals = {"X": 0, "Y": 0, "W": lvl["width"], "H": lvl["height"], "rotation": 0, "radius": 0, "opacity": 100}
+            paint = {"fill": lvl.get("design_fill_on", True), "color": lvl.get("design_fill", "#ffffff")}
+            f["clip_content"].setChecked(lvl.get("design_clip", True))
+            sizes = (lvl["width"], lvl["height"])
+            f["preset"].setCurrentIndex(max(0, f["preset"].findData(sizes)))
+            used = self.colours_used(project.walk_clips(lvl["tracks"]))
+        else:
+            c = clips[0]
+            b = self.box_of(c)
+            tf = c.get("transform") or {}
+            vals = {"X": b.cx - b.w / 2, "Y": b.cy - b.h / 2, "W": b.w, "H": b.h, "rotation": tf.get("rotation", 0.0),
+                    "radius": (c.get("asset") or {}).get("radius", 0), "opacity": 100 * tf.get("opacity", 1.0)}
+            paint = c.get("asset") or c.get("text") or {}
+            f["blend"].setCurrentIndex(max(0, f["blend"].findData(c.get("blend", "normal"))))
+            used = self.colours_used(clips)
+        for k, v in vals.items():
+            if k in f and not f[k].hasFocus() and not isinstance(v, (list, dict)):
+                f[k].show_value(round(float(v), 2))
+        for colour_key, on_key in (("color", "fill"), ("stroke_color", "stroke_on")):
+            if colour_key in f:
+                col = hexof(paint.get(colour_key, "#ffffff"))
+                f[colour_key].set(col)
+                f[colour_key + "_name"].setText(col.upper())
+                on = bool(paint.get(on_key, on_key == "fill"))
+                eye = f[on_key]
+                eye.blockSignals(True)
+                eye.setChecked(on)
+                eye.setIcon(drawn_icon("eye" if on else "eye_off"))
+                eye.blockSignals(False)
+        if "stroke" in f and not isinstance(paint.get("stroke", 0), (list, dict)):
+            f["stroke"].show_value(float(paint.get("stroke", 0)))
+        sec = f["used"]
+        while sec.form.count():
+            it = sec.form.takeAt(0)
+            if it.layout() is not None:
+                while it.layout().count():
+                    w = it.layout().takeAt(0).widget()
+                    if w is not None:
+                        w.deleteLater()
+        shown = used if self.show_all_colours else used[:3]
+        for col, pct in shown:
+            row = QHBoxLayout()
+            sw = Swatch(col)
+            sw.setEnabled(False)
+            row.addWidget(sw)
+            row.addWidget(QLabel(col.upper()), 1)
+            row.addWidget(QLabel(f"{pct}%"))
+            sec.form.addLayout(row)
+        f["used_more"].setVisible(len(used) > 3)
+        self.fields["used_count"] = len(shown)
+
+    def _fill_export(self, clips, lvl):
+        f = self.fields
+        if clips:
+            b = self.box_of(clips[0])
+            w, h, x, y = b.w, b.h, b.cx - b.w / 2, b.cy - b.h / 2
+            paint = clips[0].get("asset") or clips[0].get("text") or {}
+            col = hexof(paint.get("color", "#ffffff"))
+            radius = (clips[0].get("asset") or {}).get("radius", 0)
+            opacity = (clips[0].get("transform") or {}).get("opacity", 1.0)
+        else:
+            w, h, x, y = lvl["width"], lvl["height"], 0, 0
+            col, radius, opacity = lvl.get("design_fill", "#ffffff"), 0, 1.0
+        for k, v in (("ew", w), ("eh", h), ("ex", x), ("ey", y)):
+            f[k].setText(f"{round(v)} px")
+        f["export_colour"].set(col)
+        f["export_colour_text"].setText(fmt_colour(col, self.colour_format))
+        css = [f"width: {round(w)}px;", f"height: {round(h)}px;", f"left: {round(x)}px;", f"top: {round(y)}px;",
+               f"background: {fmt_colour(col, self.colour_format).lower() if self.colour_format != 'HEX' else col.lower()};"]
+        if radius:
+            css.append(f"border-radius: {round(radius)}px;")
+        if opacity != 1.0:
+            css.append(f"opacity: {opacity:g};")
+        f["css"].setPlainText("\n".join(css))
+
+    # -- edits -----------------------------------------------------------------------------------------
+    def set_value(self, key, v):
+        """A field changed: the edit (one undo step; a number typed again soon after joins it)."""
+        s = self.win.session
+        if key == "workspace_opacity":
+            self.win.set_workspace(self.win.workspace[0], v)
+            return
+        if self.kind == "artboard":
+            self._set_artboard(key, v)
+            return
+        clips = s.selected_clips()
+        if not clips:
+            return
+        c = clips[0]
+        cid = c["id"]
+        b = self.box_of(c)
+        a = c.get("asset") or {}
+        changes = []                                     # [(group, key, value)]
+        if key == "X":
+            changes.append(("transform", "x", b.x_at(v + b.w / 2)))
+        elif key == "Y":
+            changes.append(("transform", "y", b.y_at(v + b.h / 2)))
+        elif key in ("W", "H"):
+            k = v / max(1e-6, b.w if key == "W" else b.h)
+            if a and "w" in a:
+                sc = (c.get("transform") or {}).get("scale", 1.0) or 1.0
+                changes.append(("asset", key.lower(), v / sc))
+                if self.aspect_locked:
+                    other = "h" if key == "W" else "w"
+                    changes.append(("asset", other, a.get(other, 0) * k))
+            else:
+                changes.append(("transform", "scale", (c.get("transform") or {}).get("scale", 1.0) * k))
+        elif key == "rotation":
+            changes.append(("transform", "rotation", v))
+        elif key == "radius":
+            changes.append(("asset", "radius", v))
+        elif key == "opacity":
+            changes.append(("transform", "opacity", v / 100))
+        elif key == "blend":
+            changes.append(("clip", "blend", v))
+        elif key in ("fill", "stroke_on", "stroke"):
+            changes.append(("asset" if a else "text", key, v))
+        elif key in ("color", "stroke_color"):
+            val = v if a else [round(x, 4) for x in qcolour(v).getRgbF()[:3]]
+            changes.append(("asset" if a else "text", key, val))
+        elif key == "fill_type" and v == "image":
+            from PySide6.QtWidgets import QFileDialog
+            path, _ = QFileDialog.getOpenFileName(self, tr("填充圖片"), "", tr("圖片 (*.png *.jpg *.jpeg *.webp *.bmp)"))
+            if not path:
+                return
+            changes += [("asset", "fill_type", "image"), ("asset", "fill_image", path)]
+        elif key == "fill_type":
+            kind, gtype = {"solid": ("solid", None), "linear": ("gradient", "linear"), "radial": ("gradient", "radial"),
+                           "image": ("image", None)}[v]
+            changes.append(("asset", "fill_type", kind))
+            if gtype:
+                changes.append(("asset", "fill_gtype", gtype))
+        if not changes:
+            return
+        ids = [k["id"] for k in clips] if key in ("opacity", "blend", "fill", "stroke_on") else [cid]
+
+        def fn(level):
+            for i in ids:
+                for g, k, val in changes:
+                    edit.set_param(level, i, g, k, val, 0)
+        s.apply(tr("調整"), fn, merge=("panel", tuple(ids), key))
+
+    def _set_artboard(self, key, v):
+        """The artboard's own values: size, fill, 剪輯內容 (the compound's width / height; design_* are KiaseDesign's keys)."""
+        s = self.win.session
+        lvl = s.level()
+        w, h = lvl["width"], lvl["height"]
+        new = {}
+        if key == "W":
+            new = {"width": round(v), "height": round(h * v / w) if self.aspect_locked else h}
+        elif key == "H":
+            new = {"height": round(v), "width": round(w * v / h) if self.aspect_locked else w}
+        elif key == "preset":
+            new = {"width": v[0], "height": v[1]}
+        elif key == "portrait" and w > h or key == "landscape" and h > w:
+            new = {"width": h, "height": w}
+        elif key == "fill":
+            new = {"design_fill_on": bool(v)}
+        elif key == "color":
+            new = {"design_fill": v}
+        elif key == "clip_content":
+            new = {"design_clip": bool(v)}
+        if new:
+            new = {k: max(1, x) if k in ("width", "height") else x for k, x in new.items()}
+            s.apply(tr("畫板"), lambda level: level.update(new), merge=("artboard", key))
+
+    def flip(self, key):
+        c = self.win.session.selected_clips()[0]
+        on = not (c.get("transform") or {}).get(key)
+        self.win.session.apply(tr("翻轉"), lambda lvl: edit.set_param(lvl, c["id"], "transform", key, on, 0))
+
+    def pick(self, key, button):
+        """The colour picker under a swatch: every colour tried is set at once (one undo step while it is open)."""
+        from .colorpicker import popup
+        s = self.win.session
+        if key == "workspace":
+            pick = popup(button, self.win.workspace[0], beside=self, alpha=False, types=False)
+            pick.changed.connect(lambda col: self.win.set_workspace(col.name(), self.win.workspace[1]))
+            self.picker = pick
+            return pick
+        clips = s.selected_clips()
+        a = (clips[0].get("asset") or {}) if clips else {}
+        fill_type = {"gradient": a.get("fill_gtype", "linear")}.get(a.get("fill_type"), a.get("fill_type", "solid"))
+        pick = popup(button, qcolour(button.colour), beside=self, alpha=bool(a), fill_type=fill_type, types=bool(a) and key == "color")
+        pick.changed.connect(lambda col, k=key: self.set_value(k, rgba_hex(col)))
+        pick.typeChosen.connect(lambda t: self.set_value("fill_type", t))
+        pick.variableRequested.connect(self.win.add_colour_variable)
+        self.picker = pick
+        return pick
+
+    def sizeHint(self):
+        return QSize(300, self.content_height())

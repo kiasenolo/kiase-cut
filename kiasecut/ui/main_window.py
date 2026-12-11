@@ -2290,6 +2290,13 @@ class MainWindow(QMainWindow):
     SETTINGS = ("KiaseCut", "KiaseCut")
     OLD_SETTINGS = ("tesetoa", "tesetoa")           # the program's earlier name: carried over once
 
+    def keep_setting(self, key, value):
+        """settings().setValue(key, value) when it is another value: each write rewrites the whole settings file (~5 ms),
+        and switching a page wrote the same panels several times."""
+        s = self.settings()
+        if s.value(key) != value:
+            s.setValue(key, value)
+
     @property
     def vfx(self):
         """The built-in VFX page (made the first time it is shown or asked for)."""
@@ -6760,7 +6767,7 @@ class MainWindow(QMainWindow):
         else:
             self.use_layout(getattr(self, "_edit_layout", None) or layouts.builtin_key("edit"))
             back = self.layout_key
-        self.settings().setValue("layout", self.layout_key if not on else back)
+        self.keep_setting("layout", self.layout_key if not on else back)
         self.layout_tabs.setVisible(not on)
         self.layout_plus.setVisible(not on)
         self._layers_shown = False
@@ -9909,8 +9916,7 @@ class MainWindow(QMainWindow):
         """Remember the panels as they are now for the layout they are in (each layout keeps
         its own arrangement while switching between them, as Blender's workspaces)."""
         if self.layout_key:
-            self.settings().setValue("layout_live/" + self.layout_key,
-                                     json.dumps(layouts.pack(self.panels.state(), self.panels.closed())))
+            self.keep_setting("layout_live/" + self.layout_key, json.dumps(layouts.pack(self.panels.state(), self.panels.closed())))
 
     def start_layout(self):
         key = str(self.settings().value("layout", ""))
@@ -9935,7 +9941,7 @@ class MainWindow(QMainWindow):
             if got is not None:
                 self.statusBar().showMessage(tr("佈局「{v}」用不了，面板照預設排").format(v=layouts.title(key)), 6000)
         self.layout_key = key
-        self.settings().setValue("layout", key)
+        self.keep_setting("layout", key)
         self._update_side_tabs(self.timeline.selected_clips_primary_first())
         self._fill_layout_tabs()
 

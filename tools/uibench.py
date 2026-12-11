@@ -17,7 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import benchhome  # noqa: E402
 import startbench  # noqa: E402  (its sampler)
 
-OPS = ["open project", "seek 1 frame (scrub)", "select a clip (inspector)", "timeline zoom step", "timeline repaint",
+OPS = ["open project", "seek 1 frame (scrub)", "select a clip (inspector)", "timeline zoom step", "zoom: painting alone", "zoom: paints per step",
+       "timeline repaint", "timeline painting alone",
        "layout switch", "page 剪輯/聲音/製圖", "page 剪輯 → 聲音", "page 聲音 → 製圖", "page 製圖 → 剪輯",
        "undo + redo", "mouse move over preview", "mouse move over timeline"]
 
@@ -76,10 +77,24 @@ def child(argv):
             prof.enable()
         clips = list(project.walk_clips(win.proj["tracks"]))[:40]
         tl = win.timeline
+        painted = []                                    # (the time inside the timeline's paintEvent: the rest is waiting for the screen)
+        real_paint = type(tl)._paint                    # (paintEvent itself cannot be wrapped once Qt knows the class)
+
+        def paint(self, p):
+            t0 = time.perf_counter()
+            real_paint(self, p)
+            painted.append((time.perf_counter() - t0) * 1000)
+        type(tl)._paint = paint
         timed("seek 1 frame (scrub)", lambda i: win.seek(100 + i), 40)
         timed("select a clip (inspector)", lambda i: tl.select(clips[i % len(clips)]), 40)
+        del painted[:]
         timed("timeline zoom step", lambda i: (tl.zoom_time(1.1 if i % 2 else 1 / 1.1, 600), tl.update()), 40)
+        res["zoom: painting alone"] = statistics.median(painted) if painted else 0.0
+        res["zoom: paints per step"] = len(painted) / 40
+        del painted[:]
         timed("timeline repaint", lambda i: tl.repaint(), 40)
+        res["timeline painting alone"] = statistics.median(painted) if painted else 0.0
+        res["timeline painting alone worst"] = max(painted) if painted else 0.0
         keys = win.layout_keys()[:4]
         timed("layout switch", lambda i: win.use_layout(keys[i % len(keys)]), 8)
         win.use_layout(keys[0])
@@ -151,7 +166,7 @@ def main(argv):
     res = benchhome.interleave(__file__, args_for, sources, a.runs, root)
     keys = []
     for k in OPS:
-        keys += [k] if k == "open project" or "→" in k else [k, k + " worst"]
+        keys += [k] if k.startswith(("open project", "zoom: ")) or "→" in k else [k, k + " worst"]
     benchhome.table(res, keys)
 
 

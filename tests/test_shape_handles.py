@@ -195,17 +195,45 @@ class Ellipse(Handles):
 
     def test_label_shows_the_value(self):
         pt = self.handles()["sweep"]
+        mouse(self.pv, "move", self.ellipse_pt(200, 3.0))
+        before = self.pv.grab().toImage()
         mouse(self.pv, "move", pt)
         self.assertEqual(self.pv.shape_hover, ("e", "sweep"))
         self.assertEqual(shapehandles.label("arc_sweep", 50.0), "弧掃 50%")
-        img = self.pv.grab().toImage()                                     # (drawn: a blue tag up and right of the handle)
-        r = self.pv._rect()
-        sx, sy = r.x() + pt.x() / W * r.width(), r.y() + pt.y() / H * r.height()
-        blue = [(x, y) for x in range(int(sx) + 6, int(sx) + 70) for y in range(int(sy) - 30, int(sy) - 6)
-                if img.pixelColor(x, y).blue() > 200 and img.pixelColor(x, y).red() < 90]
-        self.assertGreater(len(blue), 40)
+        img = self.pv.grab().toImage()                 # (drawn: light words up and right of the handle, no blue tag)
+        sx, sy = self.screen(pt)
+        area = [(x, y) for x in range(int(sx) + 8, int(sx) + 90) for y in range(int(sy) - 26, int(sy) - 2)]
+        drawn = [q for q in area if img.pixelColor(*q) != before.pixelColor(*q)]
+        light = [q for q in drawn if min(img.pixelColor(*q).getRgb()[:3]) > 140]
+        blue = [q for q in area if img.pixelColor(*q).blue() > 200 and img.pixelColor(*q).red() < 90]
+        self.assertGreater(len(light), 10, f"{len(drawn)} px drawn, {len(light)} light")
+        self.assertLess(len(blue), 60)                 # (the old tag filled hundreds; a few: the text's own fringes)
         mouse(self.pv, "move", self.ellipse_pt(200, 3.0))
         self.assertIsNone(self.pv.shape_hover)
+
+    def screen(self, pt):
+        r = self.pv._rect()
+        return r.x() + pt.x() / W * r.width(), r.y() + pt.y() / H * r.height()
+
+    def test_handles_look_like_the_previews_own(self):
+        """White round handles ringed in near-black (as the 圓角 handles), the one held in their pressed blue."""
+        def colour(img, pt):
+            x, y = self.screen(pt)
+            return img.pixelColor(round(x), round(y)).name()
+        hs = self.handles()
+        img = self.pv.grab().toImage()
+        for key, pt in hs.items():
+            self.assertEqual(colour(img, pt), "#ffffff", key)
+        out = os.environ.get("SHAPE_HANDLES_SHOT")
+        if out:
+            img.save(os.path.join(out, "idle.png"))
+        mouse(self.pv, "press", hs["sweep"])
+        img = self.pv.grab().toImage()
+        self.assertEqual(colour(img, hs["sweep"]), shapehandles.PRESSED)
+        self.assertEqual(colour(img, hs["start"]), "#ffffff")
+        if out:
+            img.save(os.path.join(out, "dragged.png"))
+        mouse(self.pv, "release", hs["sweep"])
 
     def test_labels_in_english(self):
         i18n.set_language("en")

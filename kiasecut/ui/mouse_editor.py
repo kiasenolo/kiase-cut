@@ -9,8 +9,8 @@ written until the settings' OK (`commit`), as on the 快速鍵 page."""
 import copy
 import os
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QTransform
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPainterPath, QPen, QShortcut, QTransform
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSizePolicy,
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
@@ -297,6 +297,58 @@ class TestPad(QFrame):
         e.accept()
 
 
+# --- picking rows through the cells' widgets ---------------------------------------------------------------
+class RowPicker(QObject):
+    """A press on a cell's widget (a box, a key cap) picks its row as a press on the row would: Ctrl+click adds or
+    takes it away, Shift+click picks from the last one to it (the widget then does nothing), a plain click picks
+    only it (and the widget opens as before), a right click on a row not picked picks only it."""
+
+    def __init__(self, table, menu):
+        super().__init__(table)
+        self.table = table
+        self.menu = menu
+
+    def eventFilter(self, obj, e):
+        if e.type() == QEvent.ContextMenu and obj.property("row") is not None:
+            self.menu(self.table.viewport().mapFromGlobal(e.globalPos()))
+            return True
+        if e.type() != QEvent.MouseButtonPress:
+            return False
+        r = obj.property("row")
+        if r is None:
+            return False
+        table, model = self.table, self.table.selectionModel()
+        index = table.model().index(r, 0)
+        mods = e.modifiers()
+        rows_ = QItemSelectionModel.Rows
+        table.setFocus(Qt.MouseFocusReason)           # (Ctrl+C / Ctrl+V then go to the table)
+        if e.button() == Qt.RightButton:
+            if r not in picked_rows(table):
+                model.setCurrentIndex(index, QItemSelectionModel.ClearAndSelect | rows_)
+            return False
+        if e.button() != Qt.LeftButton:
+            return False
+        if mods & Qt.ShiftModifier:
+            start = table.currentRow() if table.currentRow() >= 0 else r
+            span = QItemSelection(table.model().index(min(start, r), 0),
+                                  table.model().index(max(start, r), table.columnCount() - 1))
+            model.select(span, QItemSelectionModel.ClearAndSelect | rows_)
+            model.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
+            return True
+        if mods & Qt.ControlModifier:
+            how = QItemSelectionModel.Deselect if r in picked_rows(table) else QItemSelectionModel.Select
+            model.select(QItemSelection(index, table.model().index(r, table.columnCount() - 1)), how | rows_)
+            model.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
+            return True
+        if r not in picked_rows(table) or len(picked_rows(table)) > 1:
+            model.setCurrentIndex(index, QItemSelectionModel.ClearAndSelect | rows_)
+        return False
+
+
+def picked_rows(table):
+    return sorted({i.row() for i in table.selectionModel().selectedRows()})
+
+
 # --- the page -----------------------------------------------------------------------------------------------
 class MouseEditor(QWidget):
     def __init__(self, root_dir, store):
@@ -341,8 +393,13 @@ class MouseEditor(QWidget):
         self.table.setHorizontalHeaderLabels([tr(c) if c else "" for c in COLUMNS])
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setSelectionMode(QTableWidget.SingleSelection)
+        self.table.setSelectionMode(QTableWidget.ExtendedSelection)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.picker = RowPicker(self.table, self._row_menu)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._row_menu)
+        for keys, fn in ((QKeySequence.Copy, self.copy_rows), (QKeySequence.Paste, self.paste_rows)):
+            QShortcut(keys, self.table, fn, context=Qt.WidgetWithChildrenShortcut)
         head = self.table.horizontalHeader()
         for col in range(len(COLUMNS)):
             head.setSectionResizeMode(col, QHeaderView.ResizeToContents)
@@ -529,6 +586,7 @@ class MouseEditor(QWidget):
         clash = mousemap.conflicts(rows)
         self.shown = [i for i, b in enumerate(rows) if self.button is ALL_BUTTONS or b.button == self.button]
         sel = self.table.currentRow()
+        picked = picked_rows(self.table)
         self.table.setRowCount(0)
         self.table.setRowCount(len(self.shown))
         for r, i in enumerate(self.shown):
@@ -536,6 +594,8 @@ class MouseEditor(QWidget):
         self.table.setColumnHidden(BUTTON, self.button is not ALL_BUTTONS)
         if 0 <= sel < len(self.shown):
             self.table.selectRow(sel)
+        if len(picked) > 1:
+            self._pick_rows([r for r in picked if r < len(self.shown)])
         self.reset_btn.setEnabled(self.active != mousemap.BUILTIN)
         self._enable_buttons()
 
@@ -560,8 +620,10 @@ class MouseEditor(QWidget):
         action.activated.connect(lambda _n, i=i, w=action: self._action_picked(i, w.currentData()))
         self.table.setCellWidget(r, ACTION, action)
         for w in (area, button, gesture, action):
-            w.setFocusPolicy(Qt.StrongFocus)
+            w.setFocusPolicy(Qt.TabFocus)             # (a click: the RowPicker picks the row, not the focus)
+        for w in (area, button, caps, gesture, action, *caps.caps.values()):
             w.setProperty("row", r)
+            w.installEventFilter(self.picker)
 
     @staticmethod
     def _combo(choices, current):
@@ -624,14 +686,86 @@ class MouseEditor(QWidget):
         self.table.selectRow(len(self.shown) - 1)
 
     def remove_row(self):
-        r = self.table.currentRow()
-        if not 0 <= r < len(self.shown) or not self._writable():
+        picked = self.picked() or [r for r in [self.table.currentRow()] if 0 <= r < len(self.shown)]
+        if not picked or not self._writable():
             return
-        del self.rows()[self.shown[r]]
+        for i in sorted((self.shown[r] for r in picked), reverse=True):
+            del self.rows()[i]
+        self.table.clearSelection()
         self._refresh()
 
+    # --- 複製／貼上 -----------------------------------------------------------------------------------------------
+    clip = []                                         # (the rows copied: kept while the program runs)
+
+    def picked(self):
+        """The rows picked in the table (their places in the table)."""
+        return [r for r in picked_rows(self.table) if r < len(self.shown)]
+
+    def _pick_rows(self, rows_):
+        model = self.table.selectionModel()
+        sel = QItemSelection()
+        for r in rows_:
+            sel.select(self.table.model().index(r, 0), self.table.model().index(r, self.table.columnCount() - 1))
+        model.select(sel, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+
+    def copy_rows(self):
+        rows = self.rows()
+        got = [rows[self.shown[r]] for r in self.picked()]
+        if got:
+            MouseEditor.clip = got
+
+    @staticmethod
+    def moved(b, button):
+        """Binding b on another button: area, keys, gesture and action kept where they fit that button (a gesture it
+        does not have becomes its first one, an action that no longer fits becomes 不做事)."""
+        if button is ALL_BUTTONS or button == b.button:
+            return b
+        b = b._replace(button=button)
+        if b.gesture not in mousemap.gestures_of(button):
+            b = b._replace(gesture=mousemap.gestures_of(button)[0])
+        if not mousemap.valid(b) or b.action in mousemap.ACTIONS and not (
+                mousemap.can(b.area, b.action, b.gesture) or b.area == "all"):
+            b = b._replace(action=mousemap.NONE)
+        return b
+
+    def paste_rows(self, button=None):
+        """Add the rows copied onto `button` (None: the button picked on the drawing; with 全部 each keeps its own)."""
+        if not MouseEditor.clip or not self._writable():
+            return
+        target = self.button if button is None else button
+        new = [self.moved(b, target) for b in MouseEditor.clip]
+        rows = self.rows()
+        start = len(rows)
+        rows.extend(new)
+        if target is not ALL_BUTTONS and target != self.button:
+            self.pick_button(target)
+        else:
+            self._refresh()
+        self._pick_rows([r for r, i in enumerate(self.shown) if i >= start])
+
+    def _row_menu(self, pos):
+        menu = QMenu(self)
+        copy_act = menu.addAction(tr("複製"))
+        copy_act.setShortcut(QKeySequence.Copy)
+        copy_act.setEnabled(bool(self.picked()))
+        copy_act.triggered.connect(self.copy_rows)
+        paste_act = menu.addAction(tr("貼上"))
+        paste_act.setShortcut(QKeySequence.Paste)
+        paste_act.setEnabled(bool(MouseEditor.clip))
+        paste_act.triggered.connect(lambda: self.paste_rows())
+        to = menu.addMenu(tr("貼上到"))
+        to.setEnabled(bool(MouseEditor.clip))
+        for b in mousemap.BUTTON_IDS:
+            to.addAction(mousemap.button_text(b)).triggered.connect(lambda _=False, b=b: self.paste_rows(b))
+        menu.addSeparator()
+        remove = menu.addAction(tr("移除"))
+        remove.setEnabled(bool(self.picked()))
+        remove.triggered.connect(self.remove_row)
+        self.row_menu = menu                          # (for the tests)
+        menu.popup(self.table.viewport().mapToGlobal(pos))
+
     def _enable_buttons(self):
-        self.remove_btn.setEnabled(0 <= self.table.currentRow() < len(self.shown))
+        self.remove_btn.setEnabled(bool(self.picked()) or 0 <= self.table.currentRow() < len(self.shown))
 
     # --- 按這裡測試 ----------------------------------------------------------------------------------------------
     def _tried(self, button, mods, gesture):

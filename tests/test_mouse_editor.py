@@ -40,6 +40,7 @@ class EditorTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         self.addCleanup(mousemap.state.set, mousemap.BUILTIN, mousemap.default())
         self.store = Store()
+        self.addCleanup(setattr, MouseEditor, "clip", [])
         self.ed = self.make()
 
     def make(self):
@@ -167,6 +168,104 @@ class EditorTests(unittest.TestCase):
         self.ed.reset_btn.click()
         self.assertEqual(self.ed.active, mousemap.BUILTIN)
         self.assertFalse(self.ed.reset_btn.isEnabled())
+
+
+    # --- 多選、複製、貼上 ------------------------------------------------------------------------------------------
+    def middle_rows(self):
+        return [b for b in self.ed.rows() if b.button == "middle"]
+
+    def test_ctrl_and_shift_click_on_the_boxes_pick_many_rows(self):
+        self.ed.pick_button("middle")
+        n = self.ed.table.rowCount()
+        self.assertGreaterEqual(n, 3)
+        box = lambda r: self.ed.table.cellWidget(r, ACTION)
+        caps0 = self.ed.table.cellWidget(0, 3)
+        QTest.mouseClick(caps0, Qt.LeftButton, NONE, QPoint(caps0.width() - 2, 3))   # (beside the key caps)
+        self.assertEqual(self.ed.picked(), [0])
+        QTest.mouseClick(box(2), Qt.LeftButton, Qt.ControlModifier, QPoint(5, 5))
+        self.assertEqual(self.ed.picked(), [0, 2])
+        QTest.mouseClick(box(2), Qt.LeftButton, Qt.ControlModifier, QPoint(5, 5))
+        self.assertEqual(self.ed.picked(), [0])
+        QTest.mouseClick(box(n - 1), Qt.LeftButton, Qt.ShiftModifier, QPoint(5, 5))
+        self.assertEqual(self.ed.picked(), list(range(2, n)))        # (from the row clicked last)
+        caps = self.ed.table.cellWidget(1, 3).caps["alt"]
+        was = caps.isChecked()
+        QTest.mouseClick(caps, Qt.LeftButton, Qt.ControlModifier, QPoint(3, 3))
+        self.assertEqual(caps.isChecked(), was)                    # (a key cap Ctrl+clicked: the row, not the key)
+        self.assertEqual(self.ed.picked(), list(range(1, n)))
+        self.assertEqual(self.ed.active, mousemap.BUILTIN)        # (picking changes nothing)
+
+    def test_copy_all_of_the_middle_button_onto_side_button_1(self):
+        self.ed.pick_button("middle")
+        self.ed.table.selectAll()
+        self.ed.table.setFocus()
+        QTest.keyClick(self.ed.table, Qt.Key_C, Qt.ControlModifier)
+        self.assertEqual(self.ed.clip, self.middle_rows())
+        self.ed.pick_button("back")
+        QTest.keyClick(self.ed.table, Qt.Key_V, Qt.ControlModifier)
+        self.assertEqual(self.ed.active, "user:Mine")              # (a built-in set: one's own first)
+        back = [b for b in self.ed.rows() if b.button == "back"]
+        self.assertEqual(back, [b._replace(button="back") for b in self.middle_rows()])
+        self.assertEqual(self.ed.picked(), list(range(len(back))))      # (the rows pasted are picked)
+        self.assertEqual(len(self.ed.rows()), len(mousemap.default()) + len(back))
+
+    def test_paste_onto_a_button_from_the_menu_and_the_conflict_mark(self):
+        self.ed.use("preset:blender")
+        self.ed.pick_button("middle")
+        self.ed._pick_rows([0])
+        self.ed._row_menu(QPoint(5, 5))
+        menu = self.ed.row_menu
+        acts = {a.text(): a for a in menu.actions()}
+        acts["複製"].trigger()
+        menu.close()
+        one = self.ed.clip[0]
+        self.ed._row_menu(QPoint(5, 5))
+        to = next(a.menu() for a in self.ed.row_menu.actions() if a.menu())
+        next(a for a in to.actions() if a.text() == "側鍵 2").trigger()
+        self.ed.row_menu.close()
+        self.assertEqual(self.ed.button, "forward")                # (the drawing shows the button pasted onto)
+        self.assertEqual(self.ed.rows()[-1], one._replace(button="forward"))
+        self.ed.paste_rows()                                        # (the same again: the same press twice)
+        marks = [self.ed.table.item(r, MARK).text() for r in range(self.ed.table.rowCount())]
+        self.assertEqual(marks[-2:], ["●", "●"])
+
+    def test_a_row_pasted_on_the_wheel_fits_it(self):
+        self.ed.pick_button("middle")
+        self.ed._pick_rows([0])
+        self.ed.copy_rows()
+        one = self.ed.clip[0]
+        self.ed.paste_rows("wheel")
+        got = self.ed.rows()[-1]
+        self.assertEqual((got.area, got.button, got.mods, got.gesture), (one.area, "wheel", one.mods, "wheel"))
+        self.assertTrue(mousemap.valid(got))
+        self.ed.paste_rows("back")                                   # (Side 1 cannot act as itself)
+        self.assertTrue(mousemap.valid(self.ed.rows()[-1]))
+
+    def test_paste_with_everything_shown_keeps_each_rows_button(self):
+        self.ed.pick_button("middle")
+        self.ed.table.selectAll()
+        self.ed.copy_rows()
+        self.ed.pick_button(None)
+        self.ed.paste_rows()
+        self.assertEqual(self.ed.rows()[-len(self.ed.clip):], self.ed.clip)
+
+    def test_remove_takes_every_row_picked(self):
+        self.ed.pick_button("middle")
+        n = self.ed.table.rowCount()
+        self.ed._pick_rows([0, 1])
+        self.ed.remove_row()
+        self.assertEqual(self.ed.table.rowCount(), n - 2)
+
+    def test_the_menu_comes_up_over_a_box(self):
+        from PySide6.QtGui import QContextMenuEvent
+        self.ed.pick_button("middle")
+        box = self.ed.table.cellWidget(1, ACTION)
+        QTest.mousePress(box, Qt.RightButton, NONE, QPoint(5, 5))
+        self.assertEqual(self.ed.picked(), [1])
+        self.ed.row_menu = None
+        APP.sendEvent(box, QContextMenuEvent(QContextMenuEvent.Mouse, QPoint(5, 5), box.mapToGlobal(QPoint(5, 5))))
+        self.assertIsNotNone(self.ed.row_menu)
+        self.ed.row_menu.close()
 
 
 if __name__ == "__main__":

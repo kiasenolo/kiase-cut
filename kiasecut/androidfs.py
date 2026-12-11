@@ -2,7 +2,8 @@
 
 The system's own file chooser gives content:// addresses, which neither ffmpeg nor the project files can use, so the app
 uses Qt's own file dialog (ui/androidfiles.py) on real paths - which needs "all files access" (MANAGE_EXTERNAL_STORAGE),
-a switch the user turns on once in the app's settings page - which request_all_files() opens by itself at start-up."""
+a switch the user turns on in the app's settings page - which request_all_files() opens by itself at start-up whenever
+can_read() finds it off (after a reinstall too: nothing about it is saved)."""
 import os
 from .i18n import N_
 
@@ -10,13 +11,48 @@ SHARED = "/storage/emulated/0"
 FOLDERS = ("DCIM", "Movies", "Download", "Pictures", "Music", "Documents")
 
 
+_granted = False            # once the system said yes (Android stops the app when a permission is taken back)
+
+
 def can_read():
-    """Whether the app may list the shared storage (DCIM is always there on a phone or tablet)."""
-    try:
-        os.listdir(os.path.join(SHARED, "DCIM"))
+    """Whether the app may read the shared storage. Asked of the system each time (Environment.isExternalStorageManager,
+    Android 11+), never kept anywhere: Android takes the permission away on an uninstall, and a reinstall must ask again.
+    Listing DCIM is no test there - scoped storage lets any app list it (its folders, without the videos), so a reinstalled
+    app took that for the permission and never opened the settings page. Only before Android 11 (or without JNI) is the
+    listing what decides, where it does fail without the permission."""
+    global _granted
+    if _granted:
         return True
-    except OSError:
-        return False
+    manager = _storage_manager()
+    if manager is None:
+        try:
+            os.listdir(os.path.join(SHARED, "DCIM"))
+            manager = True
+        except OSError:
+            manager = False
+    _granted = manager
+    return manager
+
+
+CALL_STATIC_BOOLEAN_A = 119    # slot of the JNI function table (jni.h)
+
+
+def _storage_manager():
+    """Environment.isExternalStorageManager(): True / False from the system, None when it cannot be asked (not Android,
+    Android 10 or older, or no JNI)."""
+    import sys
+    if sys.platform != "android":
+        return None
+    try:
+        import ctypes
+        from .haptic import _Jni
+        j = _Jni()
+        env = j.cls("android/os/Environment")
+        mid = j.static_method(env, "isExternalStorageManager", "()Z")     # (NoSuchMethodError before Android 11)
+        return bool(j.call_a(CALL_STATIC_BOOLEAN_A, ctypes.c_ubyte, env, mid))
+    except Exception as exc:
+        print("isExternalStorageManager not asked:", exc, flush=True)
+        return None
 
 
 def documents():

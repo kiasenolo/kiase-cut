@@ -276,7 +276,7 @@ GUIDES_START = {
 <ol>
 <li>Download the Android APK from the Releases page of KiaseCut on GitHub.</li>
 <li>Open the file on the tablet to install it. The system asks whether to allow "installing unknown apps"; allow it, or it will not install.</li>
-<li>The first time it opens, KiaseCut opens the system's settings page: turn on "All files access" (manage all files) for it and come back. Without it KiaseCut cannot read your videos or save projects.</li>
+<li>The first time it opens (and again after a reinstall), KiaseCut opens the system's settings page: turn on "All files access" (manage all files) for it and come back. Without it KiaseCut cannot read your videos or save projects.</li>
 </ol>
 <h3>Fingers for the mouse</h3>
 <table border="1" cellspacing="0" cellpadding="4">

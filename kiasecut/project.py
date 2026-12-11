@@ -222,7 +222,32 @@ def load(path, keep_original=True):
     p["format"] = FORMAT
     root = os.path.dirname(os.path.abspath(path))
     _map_paths(p, lambda s: to_abs(s, root))              # media paths are stored relative to the project folder
-    return normalize(p)
+    p = normalize(p)
+    loop = shows_itself(p)
+    if loop is not None:                                   # (drawing it never ended: the program crashed)
+        raise ValueError(f"{path}: compound {loop} shows itself (the file is damaged)")
+    return p
+
+
+def shows_itself(p):
+    """A compound of p that shows itself at some depth (only a damaged file has one: the editor refuses it), or None."""
+    comps = p.get("compounds") or {}
+    refs = {k: {ref_of(c) for t in all_tracks(comp.get("tracks") or [], inline=False) for c in t["clips"] if ref_of(c) in comps}
+            for k, comp in comps.items()}
+    done, path = set(), set()
+
+    def visit(k):
+        path.add(k)
+        for r in refs[k]:
+            if r in path or (r not in done and visit(r) is not None):
+                return r if r in path else k
+        path.discard(k)
+        done.add(k)
+        return None
+    for k in comps:
+        if k not in done and visit(k) is not None:
+            return k
+    return None
 
 
 def original_copy(path, version):

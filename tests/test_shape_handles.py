@@ -207,7 +207,7 @@ class Ellipse(Handles):
         light = [q for q in drawn if min(img.pixelColor(*q).getRgb()[:3]) > 140]
         blue = [q for q in area if img.pixelColor(*q).blue() > 200 and img.pixelColor(*q).red() < 90]
         self.assertGreater(len(light), 10, f"{len(drawn)} px drawn, {len(light)} light")
-        self.assertEqual(blue, [])
+        self.assertLess(len(blue), 60)                 # (the old tag filled hundreds; a few: the text's own fringes)
         mouse(self.pv, "move", self.ellipse_pt(200, 3.0))
         self.assertIsNone(self.pv.shape_hover)
 

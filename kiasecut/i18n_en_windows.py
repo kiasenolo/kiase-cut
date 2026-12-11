@@ -1696,6 +1696,7 @@ TEXTS = {
     "新增": "Add",
     "行為": "Does",
     "還原預設": "Back to the default",
+    "貼上到": "Paste onto",
     "（由 {who} 儲存）": " (saved by {who})",
     "這個專案需要較新版本的 KiaseCut 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 KiaseCut 只到 {mine}。": "This project needs a newer KiaseCut{who}: file format {v} needs a program that reads format {need}, this KiaseCut reads up to {mine}.",
     "儲存它的是 {who}。": "It was saved by {who}.",

@@ -906,7 +906,7 @@ TEXTS = {
     "垂直翻轉（Shift+V）": "Flip vertically (Shift+V)",
     "水平翻轉（Shift+H）": "Flip horizontally (Shift+H)",
     "鋼筆工具（P）": "Pen tool (P)",
-    "路徑運算：先選兩個以上的形狀或文字（Ctrl+點）": "Path operation: first select two or more shapes or texts (Ctrl+click)",
+    "路徑運算：先選兩個以上的形狀、文字或布林群組（Shift+點）": "Path operation: first select two or more shapes, texts or boolean groups (Shift+click)",
     "轉成路徑：這個布林群組現在沒有東西": "Convert to path: this boolean group has nothing in it now",
     "沒有這個運算": "There is no such operation",
     "路徑運算：{name}": "Path operation: {name}",

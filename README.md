@@ -247,7 +247,7 @@ AI來了也沒輒 claude直接說 沒辦法 但可以嘗試換軟體或者直接
 # 然後以下 全AI生 對於有興趣瞭解的人 可以看看 也推薦看看
 ## 執行
 
-需要 Python 3.11+、`pip install PySide6 numpy Pillow moderngl`（moderngl 負責跑效果器 預覽和匯出都用它）、
+需要 Python 3.11+、`pip install PySide6 numpy Pillow moderngl pyclipper`（moderngl 負責跑效果器 預覽和匯出都用它；pyclipper 讓路徑運算很複雜的路徑也一下就算好 沒有它就退回 Qt 的算法）、
 PATH 裡有 ffmpeg 還有 MLT 7：  
 Windows 用 Kdenlive 或 Shotcut 裡面那份（會自動找 找不到就把 `KIASECUT_MLT` 設成它的安裝資料夾）  
 Linux 用系統套件（`mlt` / `libmlt7`）  
@@ -343,6 +343,7 @@ how KiaseCut carries it. The license texts are in `LICENSES/` (`GPL-2.0-or-later
 The full list of what a build carries, with the license texts, is `THIRD-PARTY-NOTICES.md`.
 
 Used, not included: PySide6 / Qt (LGPL-3.0), MLT (LGPL-2.1), FFmpeg (LGPL or GPL, by
-build), numpy (BSD), Pillow (MIT-CMU), moderngl (MIT). An executable from
+build), numpy (BSD), Pillow (MIT-CMU), moderngl (MIT), pyclipper (MIT; the Clipper library
+inside it: BSL-1.0). An executable from
 `build_exec.bat --bundle-mlt` also carries Kdenlive's MLT, Qt and FFmpeg: hand on their
 licenses with it (Kdenlive's `share/` holds them).

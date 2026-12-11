@@ -6,7 +6,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-python -c "import PySide6,numpy,PIL,moderngl" 2>nul
+python -c "import PySide6,numpy,PIL,moderngl,pyclipper" 2>nul
 if errorlevel 1 (
   call :install
   if errorlevel 1 exit /b 1
@@ -30,11 +30,11 @@ if errorlevel 1 (
   echo Some packages ^(moderngl/glcontext, PySide6^) have no prebuilt files for it,
   echo so pip would try to compile them and fail.
   echo Please install Python 3.12 or 3.13 from python.org, then run this again.
-  echo ^(If both are installed, run:  py -3.13 -m pip install PySide6 numpy Pillow moderngl^)
+  echo ^(If both are installed, run:  py -3.13 -m pip install PySide6 numpy Pillow moderngl pyclipper^)
   pause
   exit /b 1
 )
-python -m pip install PySide6 numpy Pillow moderngl
+python -m pip install PySide6 numpy Pillow moderngl pyclipper
 exit /b 0
 
 :mlt

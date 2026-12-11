@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -163,6 +164,74 @@ class VersionTests(unittest.TestCase):
         project.save(proj(), self.path)
         project.load(self.path)
         self.assertEqual(os.listdir(self.dir), ["片.kiasecut.json"])
+
+
+class WindowTests(unittest.TestCase):
+    """What the editor shows: a message box for each case, and a save that keeps a newer file's data."""
+
+    def setUp(self):
+        from PySide6.QtWidgets import QApplication
+        from kiasecut import assets, library
+        from kiasecut.ui.main_window import MainWindow
+        self.app = QApplication.instance() or QApplication([])
+        self.tmp = library.norm(tempfile.mkdtemp(prefix="version-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.file = self.tmp + "/one/one.kiasecut.json"
+        os.makedirs(self.tmp + "/one")
+        p = project.new(640, 360, 30)
+        workspace.ensure_info(p, self.file)
+        params = assets.make(assets.get("solid.2"), "#808080", "#000000", 640, 360)
+        path = assets.store(workspace.media_dir(self.tmp + "/one"), params)
+        c = library.place_item(p, assets.item(params, path), None, 0)
+        c["asset"] = params
+        workspace.save(p, self.file, backup=False)
+        self.win = MainWindow()
+        self.addCleanup(self.close_window)
+
+    def close_window(self):
+        self.win.dirty = False
+        if self.win.proj is not None:
+            self.win.close_project()
+        self.win.close()
+
+    def rewrite(self, **kw):
+        with open(self.file, encoding="utf-8") as fh:
+            d = json.load(fh)
+        d.update(kw)
+        with open(self.file, "w", encoding="utf-8") as fh:
+            json.dump(d, fh, ensure_ascii=False)
+
+    def test_too_new_says_update_and_does_not_open(self):
+        from PySide6.QtWidgets import QMessageBox
+        self.rewrite(version=99, min_reader=99, written_by="KiaseCut 9.0")
+        before = open(self.file, encoding="utf-8").read()
+        with mock.patch.object(QMessageBox, "warning") as warn, mock.patch.object(QMessageBox, "critical") as crit:
+            self.assertFalse(self.win.open_path(self.file))
+        self.assertEqual(warn.call_count, 1)
+        crit.assert_not_called()
+        self.assertIn("請先更新 KiaseCut", warn.call_args[0][2])
+        self.assertIn("KiaseCut 9.0", warn.call_args[0][2])
+        self.assertIsNone(self.win.proj)
+        self.assertEqual(open(self.file, encoding="utf-8").read(), before)
+
+    def test_newer_opens_with_a_note_and_saves_what_it_does_not_know(self):
+        from PySide6.QtWidgets import QMessageBox
+        self.rewrite(version=99, min_reader=project.VERSION, written_by="KiaseCut 9.0", future_project=UNKNOWN)
+        with mock.patch.object(QMessageBox, "information") as info:
+            self.assertTrue(self.win.open_path(self.file))
+        notes = [c for c in info.call_args_list if "較新版本" in c[0][1]]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("KiaseCut 9.0", notes[0][0][2])
+        self.assertTrue(self.win.save_project())
+        with open(self.file, encoding="utf-8") as fh:
+            d = json.load(fh)
+        self.assertEqual((d["version"], d["min_reader"], d["future_project"]), (99, project.VERSION, UNKNOWN))
+
+    def test_current_opens_without_a_note(self):
+        from PySide6.QtWidgets import QMessageBox
+        with mock.patch.object(QMessageBox, "information") as info:
+            self.assertTrue(self.win.open_path(self.file))
+        self.assertFalse([c for c in info.call_args_list if "較新版本" in c[0][1]])
 
 
 if __name__ == "__main__":

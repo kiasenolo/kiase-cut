@@ -1225,8 +1225,9 @@ def normalize(p):
         for c in all_clips(p):
             _tighten_pivot(c)
     lfo_moved = p.get("version", VERSION) < 11
-    stamp_version(p, who=False)                            # (a newer program's file keeps its numbers: its data is kept; written_by
-                                                           # says what wrote it until it is saved again)
+    stamp_version(p, who=False)                            # (a newer program's file keeps its numbers: its data is kept)
+    if not newer(p):                                       # (written_by is said again at each save; a newer program's is kept
+        p.pop("written_by", None)                          # to name it when the project opens)
     p = link(p)
     if lfo_moved:                                          # static clips' LFOs swung whatever 讀取時間 said: those that have any read the time
         from . import components

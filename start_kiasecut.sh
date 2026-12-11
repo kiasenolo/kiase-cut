@@ -4,29 +4,70 @@
 #   ./start_kiasecut.sh [project.kiasecut.json | draft_content.dec.json]
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
-PY=""
-for c in python3.13 python3.12 python3.11 python3; do
-    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-        PY="$c"
-        break
-    fi
-done
-if [ -z "$PY" ]; then
-    echo "Python 3.11+ not found. Install it, e.g.: sudo apt install python3 python3-venv"
-    exit 1
-fi
+# KiaseCut runs on Python 3.13 in .venv beside this file. An existing .venv that already has everything is used as it is;
+# otherwise .venv is made from an installed python3.13, or - asked first - from a private copy fetched with uv into .python/
+# (nothing on the system changes, no sudo).
+PYVER=3.13
+UV_VER=0.13.14
+PKGS="PySide6 numpy Pillow moderngl pyclipper"
+VPY=.venv/bin/python
 
-if [ ! -x .venv/bin/python ]; then
-    echo "Setting up .venv (first run only)..."
-    if ! "$PY" -m venv .venv; then
-        echo "Could not make a virtual environment. Install venv, e.g.: sudo apt install python3-venv"
-        rm -rf .venv
-        exit 1
+if ! { [ -x "$VPY" ] && "$VPY" -c "import PySide6, numpy, PIL, moderngl, pyclipper" 2>/dev/null; }; then
+    if [ -x "$VPY" ]; then                     # an existing .venv (any version): try to complete it first, never thrown away unasked
+        echo "Installing the missing Python packages..."
+        if ! "$VPY" -m pip install $PKGS; then
+            if "$VPY" -c 'import sys; sys.exit(sys.version_info[:2] == (3, 13))' 2>/dev/null; then
+                printf 'The packages do not install on this .venv (%s). Make .venv again with Python %s? [Y/n] ' "$("$VPY" -V 2>&1)" "$PYVER"
+                read -r ans
+                case "$ans" in n|N) exit 1;; *) rm -rf .venv;; esac
+            else
+                exit 1
+            fi
+        fi
     fi
-fi
-if ! .venv/bin/python -c "import PySide6, numpy, PIL, moderngl, pyclipper" 2>/dev/null; then
-    .venv/bin/python -m pip install --upgrade pip
-    .venv/bin/python -m pip install PySide6 numpy Pillow moderngl pyclipper || exit 1
+    if [ ! -x "$VPY" ]; then
+        if command -v "python$PYVER" >/dev/null 2>&1; then
+            echo "Setting up .venv with python$PYVER (first run only)..."
+            if ! "python$PYVER" -m venv .venv; then
+                echo "Could not make a virtual environment. Install venv, e.g.: sudo apt install python$PYVER-venv"
+                rm -rf .venv
+                exit 1
+            fi
+        else
+            echo "KiaseCut needs Python $PYVER, and it is not installed."
+            echo "It can get its own copy into this folder (.python/, about 30 MB download): nothing else changes, no sudo."
+            printf 'Download Python %s for KiaseCut now? [Y/n] ' "$PYVER"
+            read -r ans
+            case "$ans" in n|N) echo "Install Python $PYVER yourself, then run this again."; exit 1;; esac
+            UV=$(command -v uv)
+            if [ -z "$UV" ]; then
+                UV="$PWD/.tools/uv/uv"
+                if [ ! -x "$UV" ]; then
+                    case "$(uname -m)" in
+                        x86_64) ARCH=x86_64; SHA=7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595;;
+                        aarch64|arm64) ARCH=aarch64; SHA=491d65a789c851fd4c05d7bcd053086bcfd0c949f4bacf80dff267da2d2b16bc;;
+                        *) echo "No uv download for $(uname -m): install Python $PYVER yourself."; exit 1;;
+                    esac
+                    echo "Getting uv $UV_VER (the tool that downloads Python)..."
+                    tmp=$(mktemp) || exit 1
+                    url="https://github.com/astral-sh/uv/releases/download/$UV_VER/uv-$ARCH-unknown-linux-gnu.tar.gz"
+                    if ! curl -fsSL -o "$tmp" "$url" 2>/dev/null && ! wget -qO "$tmp" "$url"; then
+                        echo "Downloading uv failed. Check the internet connection."; rm -f "$tmp"; exit 1
+                    fi
+                    if [ "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$SHA" ]; then
+                        echo "The uv download does not match its checksum: not used."; rm -f "$tmp"; exit 1
+                    fi
+                    mkdir -p .tools/uv && tar -xzf "$tmp" -C .tools/uv --strip-components=1 && rm -f "$tmp"
+                fi
+            fi
+            export UV_PYTHON_INSTALL_DIR="$PWD/.python"
+            "$UV" python install "$PYVER" || { echo "Downloading Python $PYVER failed."; exit 1; }
+            "$UV" venv --seed --python "$PYVER" .venv || { echo "Making .venv failed."; exit 1; }
+        fi
+        echo "Installing the Python packages (first run only)..."
+        "$VPY" -m pip install --upgrade pip
+        "$VPY" -m pip install $PKGS || exit 1
+    fi
 fi
 
 # ffmpeg and MLT 7 are needed for export and video previews: install what is missing (asks first)

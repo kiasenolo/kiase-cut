@@ -32,13 +32,15 @@ from kiasecut.ui.layers import THUMB_H
 from kiasecut.ui.node_editor import NodeEditor
 
 from . import document, prefs
-from .canvas import Canvas, Navigator
+from kiasecut.ui.canvas import Navigation, Tools
+
+from .canvas import Canvas
 from .cards import GAP
 from .context import ContextBar
 from .props import DesignPanel
 from .rail import IconRail, SidePanel
 from .session import DesignSession
-from .toolcard import SHAPE_KEYS, TOOLS, ToolCard, next_in_group
+from .toolcard import GROUPS, SHAPE_KEYS, TOOLS, ToolCard
 from .topbar import TopBar
 
 # -- the window's docks: the stage (canvas + cards) and the node editor -----------------------------------------------
@@ -91,13 +93,15 @@ class DesignWindow(QMainWindow):
         self.setWindowTitle("KiaseDesign")
         self.docs = []
         self.current = -1
-        self.tool = "select"
+        # the tool in use and the way round the canvas: the library's canvas interaction layer (WALLS.md #8)
+        self.canvas_tools = Tools(lambda: self.preview, SHAPE_KEYS, [[t[0] for t in tools] for _g, tools in GROUPS],
+                                  works=lambda tool: TOOLS[tool][4], parent=self)
         self.rail_page = None                              # the side panel shown (None: closed, as it opens)
         self.side_w = SIDE_W
         self.platform = "網頁"
         self.workspace = (theme.hex("pv_surround"), 100.0)
-        self._switching = False
-        self.nav = Navigator(self)
+        self.nav = Navigation(self.canvas_tools, self)
+        self.nav.textAt.connect(lambda x, y: self.add_text((x, y)))
 
         # -- the stage and its cards -------------------------------------------------------------------
         self.stage = Stage(self)
@@ -113,6 +117,7 @@ class DesignWindow(QMainWindow):
         self.layers = lp = self.layers_page.panel
         self.tools = ToolCard(st)
         self.tools.toolChosen.connect(self.set_tool)
+        self.canvas_tools.changed.connect(self.tools.sync)      # (the card shows the tool in use)
         self.context = ContextBar(self, st)
         self.context.hide()
         self.design = DesignPanel(self, st)
@@ -204,10 +209,9 @@ class DesignWindow(QMainWindow):
         self.stage.canvases.addWidget(pv)
         self.nav.watch(pv)
         pv.shapeDrawn.connect(lambda key, rect: self.add_shape(key, rect))
-        pv.shapeToolToggled.connect(lambda on: on or self._tool_ended())
-        pv.penToggled.connect(lambda on: on or self._tool_ended())
+        self.canvas_tools.watch(pv)                      # (a shape / a path done, V over the canvas: back to 選取)
+        pv.surround = self._surround()
         pv.penFinished.connect(self.on_pen_finished)
-        pv.selectToolRequested.connect(lambda: self.set_tool("select"))      # (V over the canvas: KiaseCut's 快速鍵 preview.select)
         pv.regionChanged.connect(lambda _r, d=doc: d is self.doc and self.place_label())          # (the view moved or zoomed)
 
     @property
@@ -432,47 +436,28 @@ class DesignWindow(QMainWindow):
 
     # -- view ----------------------------------------------------------------------------------------
     def zoom_percent_now(self):
-        pv = self.preview
-        return pv._rect().width() / max(1, pv.W) * 100
-
-    def _scale_1(self):
-        """Screen px per canvas px at the Preview's zoom 1."""
-        pv = self.preview
-        return pv._fit_size()[0] / max(1, pv.W)
-
-    def _centre_on(self, cx, cy, at):
-        """Move the view so canvas point (cx, cy) is at widget point at."""
-        pv = self.preview
-        r = pv._rect()
-        pv.pan += at - QPointF(r.x() + cx / pv.W * r.width(), r.y() + cy / pv.H * r.height())
-        pv._view_changed()
+        return self.preview.zoom_percent()
 
     def fit_rect(self, l, r, t, b, margin=0.92):
         """Canvas rectangle (left, right, top, bottom) fitted in the part of the canvas no card covers."""
-        pv = self.preview
-        vis = self.visible_rect()
-        s = min(vis.width() * margin / max(1.0, r - l), vis.height() * margin / max(1.0, b - t))
-        pv.zoom = max(0.01, s / self._scale_1())
-        self._centre_on((l + r) / 2, (t + b) / 2, vis.center())
+        self.preview.fit_canvas_rect(l, r, t, b, self.visible_rect(), margin)
 
     def fit_all(self):
         self.fit_rect(0, self.preview.W, 0, self.preview.H)
 
     def fit_selection(self):
-        boxes = self.preview._picked_boxes()
-        if boxes:
-            self.fit_rect(*self.preview._union(boxes))
+        r = self.preview.selection_rect()
+        if r:
+            self.fit_rect(*r)
 
     def fit_side(self, side):
         pv = self.preview
         vis = self.visible_rect()
         s = vis.width() * 0.95 / pv.W if side == "w" else vis.height() * 0.95 / pv.H
-        pv.zoom = max(0.01, s / self._scale_1())
-        self._centre_on(pv.W / 2, pv.H / 2, vis.center())
+        pv.set_zoom_percent(s * 100, vis)
 
     def zoom_percent(self, p):
-        self.preview.zoom = max(0.01, p / 100 / self._scale_1())
-        self._centre_on(self.preview.W / 2, self.preview.H / 2, self.visible_rect().center())
+        self.preview.set_zoom_percent(p, self.visible_rect())
 
     def zoom_by(self, k):
         self.preview.zoom_to(self.preview.zoom * k, self.visible_rect().center())
@@ -483,7 +468,7 @@ class DesignWindow(QMainWindow):
             pv.show_rulers = on
         else:
             pv.show_grid = on
-        pv._view_changed()
+        pv.view_changed()
 
     def set_light(self, on):
         """淺色 / 深色: a theme of the whole program (theme.use is global: every window, KiaseCut's too; WALLS.md #9)."""
@@ -492,63 +477,51 @@ class DesignWindow(QMainWindow):
         self.tools.sync(self.tool)
         if not self.workspace_custom():
             self.workspace = (theme.hex("pv_surround"), 100.0)
+        for d in self.docs:                                  # (a chosen colour less than opaque is mixed with the new window colour)
+            d.canvas.preview.surround = self._surround()
         self.refresh()
 
     def workspace_custom(self):
         return getattr(self, "_workspace_set", False)
 
     def set_workspace(self, colour, opacity):
-        """工作區: the colour round the artboard. The Preview reads it from a module constant that a theme sets
-        (preview.SURROUND): it is the same for every canvas, and a theme change puts it back (WALLS.md #14)."""
-        from PySide6.QtGui import QColor
-        from kiasecut.ui import preview as pvmod
+        """工作區: the colour round the artboard - each canvas's own (Preview.surround); the theme's when it was never
+        chosen (it then follows a theme change)."""
         self._workspace_set = colour is not None
         colour = colour or theme.hex("pv_surround")
         self.workspace = (colour, float(opacity))
-        c, under = QColor(colour), theme.q("window")
-        k = max(0.0, min(1.0, opacity / 100))
-        mixed = QColor.fromRgbF(*(a * k + b * (1 - k) for a, b in zip(c.getRgbF()[:3], under.getRgbF()[:3])))
-        pvmod.SURROUND = mixed.name()
         for d in self.docs:
+            d.canvas.preview.surround = self._surround()
             d.canvas.preview.update()
         self.design.refresh()
+
+    def _surround(self):
+        """The colour the canvases show round the artboard (None: the theme's)."""
+        from PySide6.QtGui import QColor
+        colour, opacity = self.workspace
+        if not self.workspace_custom() and opacity >= 100:
+            return None
+        c, under = QColor(colour), theme.q("window")
+        k = max(0.0, min(1.0, opacity / 100))
+        return QColor.fromRgbF(*(a * k + b * (1 - k) for a, b in zip(c.getRgbF()[:3], under.getRgbF()[:3]))).name()
 
     def set_platform(self, p):
         self.platform = p
 
     # -- tools ---------------------------------------------------------------------------------------
+    @property
+    def tool(self):
+        return self.canvas_tools.tool
+
     def key_tool(self, tool):
         """A tool's key: that tool; pressed again while it is in use, the next one of its group."""
-        self.set_tool(next_in_group(tool) if self.tool == tool else tool)
+        self.set_tool(self.canvas_tools.next_in_group(tool) if self.tool == tool else tool)
 
     def set_tool(self, tool):
         if not TOOLS[tool][4]:
             self.toast(tr("{name}：尚未實作").format(name=tr(TOOLS[tool][1])))
             return
-        pv = self.preview
-        self._switching = True
-        try:
-            pv.shape_end()
-            if pv.pen is not None:                               # (MainWindow.toggle_pen: a path being drawn is kept)
-                pv._pen_finish() if pv.pen["edit"] is None else pv.pen_end()
-            self.tool = tool
-            if tool in SHAPE_KEYS:
-                pv.shape_begin(SHAPE_KEYS[tool])
-            elif tool == "pen":
-                pv.pen_begin()
-        finally:
-            self._switching = False
-        cursors = {"hand": Qt.OpenHandCursor, "zoom": Qt.CrossCursor, "text": Qt.IBeamCursor}
-        if tool in cursors:
-            pv.setCursor(cursors[tool])
-        elif tool == "select":
-            pv.unsetCursor()
-        self.tools.sync(tool)
-
-    def _tool_ended(self):
-        if not self._switching and self.preview.shape_tool is None and self.preview.pen is None and self.tool in (*SHAPE_KEYS, "pen"):
-            self.tool = "select"
-            self.tools.sync("select")
+        self.canvas_tools.set(tool)
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape and self.tool != "select":

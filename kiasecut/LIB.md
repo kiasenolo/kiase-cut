@@ -8,8 +8,8 @@ the boundary runs inside the `kiasecut` package, and `tests/test_lib_boundary.py
 
 | Layer | What | May import |
 |---|---|---|
-| **core** | every module of `kiasecut/` outside `kiasecut/ui/`: the top-level modules (`project`, `edit`, `render`, `glrender`, `renderexport`, `cli`, `assets`, `theme`, `wiki`, ...) and the subpackages `nodegraph/`, `filters/`, `dsp/`, `importers/` (`look/` and `wikishots/` hold only data). Project data, rendering, effects, nodes, sound, text, the help's text. | Python, numpy, moderngl, pyclipper (`pathops`, optional: Qt's booleans without it), **QtCore, QtGui** (and other non-widget Qt modules such as QtSvg), other core modules. |
-| **ui** | `kiasecut/ui/`: the widgets kit and KiaseCut's own window (`main_window.py`), and the tools that drive that window (`ui/wikishots.py`). | Everything: the core, QtWidgets, QtOpenGLWidgets, ... |
+| **core** | every module of `kiasecut/` outside `kiasecut/ui/`: the top-level modules (`project`, `edit`, `render`, `glrender`, `renderexport`, `cli`, `assets`, `theme`, `wiki`, `session` (the editing session: project, history, open level, selection), `canvasgeo` (the canvas geometry), ...) and the subpackages `nodegraph/`, `filters/`, `dsp/`, `importers/` (`look/` and `wikishots/` hold only data). Project data, rendering, effects, nodes, sound, text, the help's text. | Python, numpy, moderngl, pyclipper (`pathops`, optional: Qt's booleans without it), **QtCore, QtGui** (and other non-widget Qt modules such as QtSvg), other core modules. |
+| **ui** | `kiasecut/ui/`: the widgets kit (with `canvas.py`, the canvas interaction layer round a Preview) and KiaseCut's own window (`main_window.py`), and the tools that drive that window (`ui/wikishots.py`). | Everything: the core, QtWidgets, QtOpenGLWidgets, ... |
 | **app layer** | the entry points that start the window: `kiasecut/__main__.py` only. | Everything. |
 
 The rule: **a core module never loads Qt's widgets** (`PySide6.QtWidgets`, `PySide6.QtOpenGLWidgets` or any other

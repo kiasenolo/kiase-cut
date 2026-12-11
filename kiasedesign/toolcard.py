@@ -179,10 +179,3 @@ class ToolCard(Card):
             b.setToolTip(tip(key) + (tr("\n按住、右鍵或點右下角：更多工具") if b.many else ""))
             b.setEnabled(any(t[4] for t in dict(GROUPS)[group]))
             b.setChecked(group == g)
-
-
-def next_in_group(tool):
-    """The tool after `tool` in its group that works (pressing its key again)."""
-    g = TOOLS[tool][0]
-    keys = [t[0] for t in dict(GROUPS)[g] if t[4]]
-    return keys[(keys.index(tool) + 1) % len(keys)] if tool in keys else tool

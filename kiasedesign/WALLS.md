@@ -23,15 +23,33 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 | `rail.py` | 最左邊的圖示列（圖層 Alt+1、元件 Alt+2、樣式／變數 Alt+3）和它打開的側面板（一次一個、再按一次收起、預設收起、寬度可拖）。圖層頁 = 頁面下拉 + 搜尋 + KiaseCut 的 `LayerPanel`。 |
 | `toolcard.py` | 直立工具列：一組一個按鈕，右下角小三角形的按鈕有往右展開的工具列；同一個鍵再按一次換到同組下一個工具；Esc 回選取。 |
 | `context.py` | 情境工具列：畫布上方中間，有選取時才出現；布林運算下拉（Ctrl+Shift+U / P / I / X）、拼合、建立元件、編輯路徑。 |
-| `props.py` | 右側面板（設計 / 匯出）：沒選東西時是平台、工作區；選了圖層時依序是對齊 / 分佈、X Y W H、翻轉、長寬比鎖、旋轉、圓角、約束、元件、樣式、不透明度 / 混合、填色、邊框、效果。 |
+| `props.py` | 右側面板：一張張小卡片疊起來（設計 / 匯出分頁自己一張卡片），高度跟著內容、超過視窗才捲動。沒選東西：平台、工作區；選畫板（點畫板名稱）：對齊 / 分佈、自訂尺寸預設、X Y＋翻轉、W H＋長寬比鎖、旋轉 / 圓角、剪輯內容，再來是自動佈局、圖層、填色、邊框、選取範圍、效果、佈局指南；選圖層：同上但沒有尺寸預設與剪輯內容，多一張收起的約束條件。效果卡片裡是 KiaseCut 的整個效果面板。匯出：圖層資訊、匯出列（倍率、後綴、格式）、CSS。 |
+| `colorpicker.py` | Lunacy 式顏色選擇器：填色類型、飽和度 / 明度方塊、滴管、色相、不透明度、格式（Hex / RGB / HSL / HSB）＋數值＋%、建立顏色變數。 |
+| `prefs.py` | 使用者自己的 KiaseCut 設定：使用習慣、按鍵行為（沒選過就用 Lunacy / Figma 預設）、快速鍵（KiaseDesign 的指令登記進 KiaseCut 的快速鍵表，預設鍵是 Lunacy 的）；偏好設定對話框。 |
 | `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布（自己用 CPU renderer 畫圖推給它）；`Navigator` 是 Lunacy 的畫布操作（滾輪捲動、Ctrl+滾輪縮放、空白鍵 / 手、右鍵平移、縮放工具、文字工具點一下）。 |
 | `session.py` | 最小的 editing session：文件、`edit.History`（undo / redo）、選取、拖曳中的暫時數值、頁面。**全部是從 `main_window.py` 改寫來的**（見牆 2、3、4）。 |
 | `document.py` | 寫死的小文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕）與空白文件。 |
 | `cards.py`、`app.py`、`shots.py` | 卡片、啟動、離屏截圖。 |
 
-能用的：選取在畫布 / 圖層 / 右側面板同步、移動 undo / redo、右側面板改數值、路徑運算（情境工具列與選單）、矩形 / 直線 /
+能用的：KiaseCut 的全部內建效果（效果欄位、節點效果、路徑效果）與「套用至背景」「隱藏本體」、匯出 PNG / JPG / WEBP / SVG（SVG 只有內建形狀）、
+顏色變數、畫板尺寸 / 填色 / 剪輯內容、使用者的快速鍵 / 按鍵行為 / 使用習慣，以及：選取在畫布 / 圖層 / 右側面板同步、移動 undo / redo、右側面板改數值、路徑運算（情境工具列與選單）、矩形 / 直線 /
 箭頭 / 橢圓 / 三角形 / 多邊形 / 星形工具、鋼筆、文字工具、縮放工具、手、多文件分頁（各自的選取與 undo）、多頁面、圖層搜尋、
-節點編輯器顯示選取物件的節點圖。沒有檔案格式、不能存檔。測試：`tests/test_kiasedesign_skeleton.py`（19 個）。
+節點編輯器顯示選取物件的節點圖。沒有檔案格式、不能存檔。測試：`tests/test_kiasedesign_skeleton.py`（34 個）。
+
+## 第三輪（使用者的修改清單）
+
+| # | 要求 | 狀態 |
+|---|---|---|
+| 1 | 圖示列只到最後一個圖示 | 完成（`IconRail.sizeHint`） |
+| 2 | 圖示列左邊有被擠住的文字 | **離屏重現不出來**；唯一有「鋼筆 / 鉛筆」字樣的是工具列的展開列（舊版是 `Qt.Popup` 視窗、有文字）。已改成視窗裡的子元件、只有圖示、關閉就刪掉；測試檢查圖示列左邊沒有任何元件。需要使用者在桌面上確認（見下方「沒辦法驗證的」） |
+| 3 | 圖層面板高度可拖、最小 = 圖示列、預設剛好放下內容 | 完成（下緣可拖） |
+| 4 | 眼睛 / 鎖圖示、群組只有一個箭頭、名稱太長用「…」 | 完成（填完列表後改 `LayerRow`：牆 12） |
+| 5、9 | 右側面板改成一張張小卡片 | 完成；匯出分頁完成。雲端、原型設計沒做（照指示） |
+| 6 | 展開列只有圖示 | 完成（名稱和鍵在提示） |
+| 7 | 所有卡片都是直角 | 完成 |
+| 8 | Lunacy 式顏色選擇器 | 完成，KiaseCut 的選擇器只重用了方塊和棋盤格（牆 16） |
+| 10 | 使用者自己的使用習慣、按鍵行為、快速鍵（Lunacy 鍵） | 完成，但都存在 KiaseCut 的設定裡、編輯器裡也看得到 KiaseCut 的指令（牆 9） |
+| 11 | 效果的「套用至背景」「隱藏本體」、KiaseCut 全部內建效果 | 完成：效果卡片裡就是 KiaseCut 的效果面板（`EffectsPanel`），新增選單是 KiaseCut 自己的（全部 78 個內建效果＋節點效果＋路徑效果） |
 
 ---
 
@@ -107,9 +125,12 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
     什麼都沒選時寫「在時間軸上選一個片段」；`show_clips()` 一定要播放頭時間和 fps；狀態放在類別上（兩個 app 會共用）。
   - 沒有 X / Y / W / H（KiaseCut 存的是中心點的半畫布單位和縮放）；「沒選東西時顯示什麼」不能換。
   - 56 個訊號，每個都要 window 接一段 glue。
-- **骨架怎麼繞過**：自己做一個薄的面板（`props.py`）。重用 kit 的零件：`inspector.SpinBox`（可拖曳改值的數字欄）、
-  `colorpick.pick_color`、`preview.Box`（算 X / Y / W / H）、`fx.label`、`edit.set_param`。KiaseCut 的效果欄位放在「效果」裡，
-  節點效果有「節點編輯器…」按鈕打開浮動視窗。
+- **骨架怎麼繞過**：自己做一疊小卡片（`props.py`）。重用 kit 的零件：`inspector.SpinBox`（可拖曳改值的數字欄）、
+  `preview.Box`（算 X / Y / W / H）、`edit.set_param`，以及**整個 `EffectsPanel`**（效果卡片的內容）。
+- **EffectsPanel 能放進卡片，但有縫**：它要求 300 px 的最小寬度（KiaseCut 側面板的寬）→ 骨架把它設成 0；它的「＋ 新增效果」和
+  「視覺 / 路徑」分頁在另一個元件 `header` 裡（KiaseCut 的 MainWindow 把它放在捲動區外面）→ 骨架把按鈕搬到卡片標題、分頁搬到卡片裡；
+  它有 35 個訊號，KiaseCut 的 MainWindow 接了 30 多個（骨架接了 15 個，`effectDropped` / 拖放、VFX Node 存檔、預設檔、自訂效果檔沒接）；◆ 關鍵幀還在。
+  它的 sizeHint 在 `show_clips()` 之前是 48 px，所以卡片疊的高度要等它填好再量一次。
 - **正確修法**（UI kit）：Inspector 拆成「區段」元件（形變、外觀、文字、素材參數、效果…），app 用一份清單決定要哪些、什麼順序；
   時間 / 關鍵幀是一個開關（`features={"time": False, "keys": False}`）；X / Y / W / H 的換算放到 core（`Box` 的那套搬出 preview）；
   數值寫入的 glue（批量、中心點換算）搬到 editing session。
@@ -144,8 +165,10 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
   - 滾輪是縮放還是捲動，由 KiaseCut 的「按鍵行為」設定決定（`mousebind.pick("preview", …)`），app 不能自己定。
   - 縮放 % 沒有公開的 API：Preview 的 `zoom` 是「1 = 剛好放進元件」，要換算成 % 得用私有的 `_rect()` / `_fit_size()`。
   - Preview 的快速鍵（V、P…）是 KiaseCut 的登錄表，和 app 自己的鍵會撞。
-- **骨架怎麼繞過**：自己寫 `toolcard.ToolCard`；`canvas.Navigator` 是 Preview 上的 event filter，接管滾輪、空白鍵 / 手、右鍵平移、
-  縮放工具、文字工具的點擊；縮放 % 用私有函式算。未做的工具（滴管、畫板、切圖、鉛筆、圖片）放著但停用。
+- **骨架怎麼繞過**：自己寫 `toolcard.ToolCard`；滾輪交給 Preview 自己（照使用者的按鍵行為；沒選過就用 KiaseCut 內建的
+  「Lunacy / Figma」預設，`prefs.load`），`canvas.Navigator` 只管「滾輪縮放」開關、空白鍵 / 手、右鍵平移、縮放工具、文字工具；
+  縮放 % 用私有函式算。展開列原本是 `Qt.Popup` 視窗：offscreen 下 Qt 會自己把它關掉，Wayland 上位置由系統決定 →
+  改成視窗裡的子元件（`cards.Floating`，牆 16）。未做的工具（滴管、畫板、切圖、鉛筆、圖片）放著但停用。
 - **正確修法**（canvas interaction）：`Tools` 物件（目前工具、開始 / 結束、結果變成 session 的編輯），ToolStrip 和 ToolCard 都綁它；
   Preview 的導覽（滾輪、平移、縮放 %、符合）變成可設定的 `Navigation` 物件，公開 `zoom_percent()` / `set_zoom_percent()`；
   手 / 縮放 / 文字工具放進 canvas interaction；快速鍵登錄表讓 app 註冊自己的指令。
@@ -159,9 +182,16 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
     `habits.state` 是全域的。KiaseDesign 會讀寫 KiaseCut 的設定。
   - 主題只有內建的深色；`theme.use()` 是整個程式共用的（所有視窗一起變）；要跟著主題變的顏色得用 `theme.bind` 綁模組常數或自己在
     paint 時讀，style sheet 裡的 `@role` 要整份重套（`look.restyle`）。
+- **使用者要的「帶入自己的 KiaseCut 設定」**：做到了，正因為設定是共用的。快速鍵：`shortcuts.add_command` 可以登記新指令 →
+  KiaseDesign 的 38 個指令用 Lunacy 的鍵當預設、用 `shortcuts.bind` 綁到視窗的動作，使用者的快速鍵組（`keysets.load_active`）照常套上去，
+  快速鍵編輯器也改得到。但**登記表只有一張**：KiaseCut 的 150 多個指令也列在編輯器裡、Ctrl+Z 之類會被當成衝突；快速鍵組存在 KiaseCut 的設定裡，
+  兩個程式共用。按鍵行為：`mousemap` 已經有「Lunacy / Figma」預設，直接用。使用習慣：`habits.load`。
+  偏好設定對話框：`SettingsDialog` 不能只建某幾頁 → 整個建出來、把其他分類藏起來（它要的根資料夾、Library 等參數也要給）；
+  `MainWindow.app_root()` 是 window 的方法 → 抄進 `prefs.app_root`。
 - **骨架怎麼繞過**：`app.py` 抄了需要的那幾行；設定共用 KiaseCut 的；淺色主題是 `window.LIGHT`（自己定的一組顏色）＋
   `theme.use()` ＋ `look.restyle()`；卡片在 paint 時讀主題色，所以切換時跟著變。
-- **正確修法**（UI kit）：`kiasecut.ui.boot(app, settings)`；設定物件由 app 傳入、鍵依 app 分開；內建一套淺色主題，
+- **正確修法**（UI kit）：`kiasecut.ui.boot(app, settings)`；設定物件由 app 傳入、鍵依 app 分開；快速鍵登錄表分 app（或指令帶 app 標籤，
+  編輯器只列這個 app 的）；`SettingsDialog(pages=[...])`；內建一套淺色主題，
   主題可以只套在某個視窗（或至少由 app 決定預設）。
 
 ### 10. 模型裡沒有「畫板 / 頁面」、約束、元件庫、共用樣式　【core + canvas interaction】
@@ -170,7 +200,9 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 - **壞在哪**：KiaseCut 裡一張圖 = 一個靜態複合片段，它的寬高就是「畫板」；沒有「頁面」、也沒有一頁上放好幾個畫板；
   `Preview.set_scene()` 一次只顯示一個層級；層級沒有自己的底色（畫板的白底）；沒有約束（resizing constraints）；
   元件是「靜態元件」（複合片段＋參數），沒有元件庫面板；沒有共用樣式（全局參數架最接近變數）。
-- **骨架怎麼繞過**：頁面 = 另一個靜態複合片段，清單放在 `root["pages"]`（新增頁面可以 undo）；一頁一個畫板；
+- **骨架怎麼繞過**：頁面 = 另一個靜態複合片段，清單放在 `root["pages"]`（新增頁面可以 undo）；一頁一個畫板；點畫板名稱 = 選取畫板
+  （`session.artboard_selected`，選取模型沒有「層級本身」這種東西）；畫板的填色、剪輯內容存成複合片段上 KiaseDesign 自己的鍵
+  （`design_fill`、`design_fill_on`、`design_clip`），在 `canvas.redraw` 自己畫；畫板的不透明度 / 混合 / 邊框 / 效果 / 旋轉 / 位置停用；
   畫板名稱是疊在 Preview 上的 `QLabel`，跟著 `regionChanged` 移動；白底在 `canvas.redraw` 自己墊；畫板工具、約束、元件、樣式先停用 / 放說明。
 - **正確修法**：core 加「頁面」：多個畫板放在頁面座標上，畫板有自己的底色；約束、共用樣式進模型；canvas interaction 讓 Preview
   顯示整頁（多個層級）、畫出畫板名稱，並在畫板之間切換編輯目標。
@@ -192,10 +224,13 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
   - 它自己的按鈕列（文字 / 形狀 / 上移 / 下移…）、「轉為元件」、參數清單、標題都是固定的；按鈕列甚至不是屬性（只能用 `findChildren`
     找 `FlowLayout` 藏起來），而且 `set_layers()` 每次都把「轉為元件」和參數清單再顯示出來。
   - 縮圖是 hook：`lp.thumb = MainWindow.layer_thumb`；25 個訊號的處理在 MainWindow；`layers.py` 會 import `ui/timeline.py`。
+  - 眼睛和鎖是文字（●／○／🔒／·），不是圖示；群組列有 ▸ / ▾ 按鈕，**又**有群組的類型字元「▾」，看起來像兩個箭頭；名稱不會截斷
+    （列尾有一個 stretch 把空間吃掉）。
 - **骨架怎麼繞過**：`rail.LayersPage`：頁面下拉、搜尋欄（填完列表後把不符的列藏起來，群組自動展開）、填完後在子圖層的列裡插入運算圖示、
-  每次 `set_layers` 後再藏一次；同步版的縮圖；抄了上移 / 下移 / 群組 / 刪除 / 路徑運算。
-- **正確修法**：UI kit：`LayerPanel` 的工具列、元件區、標題做成可選的；加 `set_filter()`；`LayerRow` 加「前綴圖示」的位置；MIME 常數搬出
-  timeline.py。editing session：圖層操作（排序、上下移、移入群組）變成 session 的方法。
+  每次 `set_layers` 後再藏一次；填完後把眼睛 / 鎖換成畫出來的圖示（`cards.drawn_icon`）、群組的類型字元換掉、拿掉列尾的 stretch 讓名字用「…」截斷；
+  同步版的縮圖；抄了上移 / 下移 / 群組 / 刪除 / 路徑運算。
+- **正確修法**：UI kit：`LayerPanel` 的工具列、元件區、標題做成可選的；加 `set_filter()`；`LayerRow` 加「前綴圖示」的位置、眼睛 / 鎖用圖示、
+  群組不要第二個箭頭、名稱用 elide；MIME 常數搬出 timeline.py。editing session：圖層操作（排序、上下移、移入群組）變成 session 的方法。
 
 ### 13. Dock 系統的小縫　【UI kit】
 
@@ -220,7 +255,39 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 - **骨架怎麼繞過**：小三角形改成按鈕裡的子元件（`toolcard.Corner`）。
 - **正確修法**（UI kit）：Fader 畫完之後呼叫一個 hook（例如按鈕的 `paint_extra(painter)`），或讓按鈕可以標記「自己畫」而不被接手。
 
+### 16. 彈出的東西：`Qt.Popup` 視窗靠不住，KiaseCut 的 `inplace.Overlay` 是模態的；顏色選擇器排不成 Lunacy 的　【UI kit】
+
+- **試了什麼**：工具列的展開列、顏色選擇器。
+- **壞在哪**：
+  - `Qt.Popup` 是另一個視窗：位置用全域座標算（Wayland 上由系統決定），offscreen 下 Qt 會在事件迴圈裡自己把它關掉。
+  - KiaseCut 自己的彈出框（`inplace.Overlay`，顏色選擇器用的）是視窗裡的子元件，但 `run()` 是模態的（自己跑一個事件迴圈等它關掉）。
+  - KiaseCut 的 `ColorPopup` 是固定的排法（預設色、最近用過、方塊＋直立色相條、透明度、hex），沒有填色類型、色相條只能直立（`_Field("h")`）、
+    沒有格式選單。
+  - 「建立顏色變數」：最接近的是全局參數架（`edit.add_rack_param`，種類 color），但名稱只能是運算式名稱（英文、數字、_），而且填色還不能綁到它
+    （要透過屬性運算式）。角度、菱形漸變 KiaseCut 沒有。
+- **骨架怎麼繞過**：`cards.Floating`：非模態、視窗裡的子元件、點外面或 Esc 關掉並刪除。`colorpicker.ColorPicker` 自己排，重用 `colorpick._Field`
+  （方塊）和 `_checker`（棋盤格）；顏色變數叫 color1、color2…；角度 / 菱形停用；圖片填色用 `fill_type = image` ＋ 選檔。
+- **正確修法**（UI kit）：`inplace.Overlay` 加非模態用法；`ColorPopup` 拆成零件（方塊、色相條可橫可直、透明度、格式欄、填色類型列）讓 app 自己排；
+  顏色變數：全局參數架加「顏色樣式」並能直接綁到填色（core）。
+
+### 17. 匯出：KiaseCut 的匯出是影片的　【core】
+
+- **試了什麼**：Lunacy 的匯出卡片（倍率、後綴、格式）、CSS。
+- **壞在哪**：KiaseCut 的匯出（`renderexport`）是整段影片 / 圖片序列；沒有「一個圖層各自匯出、裁到它的範圍」；SVG 只有內建形狀有（`assets.svg`），
+  文字、群組、畫板沒有向量輸出。
+- **骨架怎麼繞過**：`window.export_files`：每個圖層單獨畫一張、裁到它的外框；PNG / JPG / WEBP 用 `QImage.save`；SVG 只寫內建形狀；CSS 自己組。
+- **正確修法**（core）：`renderexport` 加「單一圖層 / 範圍」的靜態匯出；向量輸出（SVG / PDF）走 `render` 的路徑（`clip_outline` 已經有外框）。
+
 ---
+
+## 沒辦法驗證的（這個環境沒有桌面）
+
+- **牆 2 那串被擠住的文字**：offscreen 在 1000×700、1280×720、1600×960、1920×1080、150% 縮放都重現不出來，視窗裡圖示列左邊沒有任何元件（測試有檢查）。
+  推測是舊版 `Qt.Popup` 的展開列（唯一有「鋼筆 / 鉛筆」字的元件）；已改。請在桌面上確認。
+- Preview 在真的桌面上是 `QOpenGLWidget`（offscreen 是一般元件）：卡片疊在 GL 元件上的效果、滴管抓 GL 畫面的顏色（用的是 `window.grab()`）。
+- 偏好設定按「確定」會寫進使用者真正的 KiaseCut 設定（測試只開對話框，不按確定）。
+- 快速鍵、按鍵行為讀的是使用者真正的設定；CI 的乾淨環境裡是預設值。
+- 拖曳面板寬度 / 高度、展開列「按住」打開，都只用訊號測，沒有真的拖滑鼠。
 
 ## 直接重用、沒有撞牆的
 
@@ -228,7 +295,8 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
   `set_track_flag`、`delete_many`、`add_text`、`add_effect`、`remove_effect`、`set_effect_enabled`、`add_compound`、節點圖的 `edit.*`、
   `assets.make / store / item / path_params`、`library.place_item`、`render.Renderer`（不開視窗也能畫、透明底）、`fx.label`。
 - **UI kit**：`look.apply` + `theme`（一行就有整套外觀；`theme.use` + `look.restyle` 就能換主題）、`docks.Panels` / `Spec` / `dockmodel`、
-  `LayerPanel.set_layers`、`inspector.SpinBox`、`colorpick.pick_color`、`preview.Box`、`Preview` 的選取 / 控制點 / 拖曳 / 對齊 /
+  `LayerPanel.set_layers`、`EffectsPanel`（整個）、`inspector.SpinBox`、`colorpick._Field`、`preview.Box`、`shortcuts.add_command / bind`、
+  `keysets.load_active`、`mousemap`（含 Lunacy 預設）、`habits`、`SettingsDialog` 的三頁、`Preview` 的選取 / 控制點 / 拖曳 / 對齊 /
   分佈 / 形狀工具 / 鋼筆（全部用訊號講話）、`NodeEditor.show_clip`、`icons.icon`（含 `shape:<key>`）、`pentool.OPS`、`i18n.tr`。
 - 沒有建立、也不需要：`MainWindow`、`Timeline` 元件、`Player`、`Inspector`（換成自己的薄面板）。
 
@@ -244,6 +312,9 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 | `document._shape`、`window.add_shape`、`on_pen_finished` | `on_shape_drawn`、`place_asset`、`new_asset`、`store_asset`、`add_path_clips` | 6 |
 | `toolcard.ToolCard`、`window.set_tool / key_tool / boolean`、`canvas.Navigator` | `ToolStrip`、`select_tool`、`toggle_pen`、`path_boolean` | 8 |
 | `app.make_app`、`window.set_light` | `run`、`ui_language`、theme_editor 的套用 | 9 |
+| `prefs.load / app_root / run_dialog` | `app_root`、啟動時的 `habits.load` / `keysets.load_active` / `mousemap.load_active`、`open_settings` | 9 |
+| `window._wire_effects`、`on_backdrop` | `ef.*` 的 30 多個連線、`fx_each`、`on_fx_param_edited`、`on_backdrop_chosen` | 5 |
+| `window.export_files`、`add_colour_variable` | （KiaseCut 沒有） | 16、17 |
 | `DesignSession.pages / add_page / set_page` | （KiaseCut 沒有） | 10 |
 | `window.node_edit` + 6 個連線 | `node_clip`、`on_node_*`、`fx_each` | 11 |
 | `window.layer_thumb`、`layer_action`、`restack`、群組展開 | `layer_thumb`、`layer_action`、`restack_layers`、`pick_in_group` | 12 |

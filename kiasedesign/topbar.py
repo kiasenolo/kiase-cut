@@ -81,8 +81,14 @@ class TopBar(QWidget):
         self._build_menus()
 
     def act(self, menu, text, slot, keys=None, checkable=False, enabled=True):
+        """A menu entry; keys: a command id of prefs.COMMANDS ("design.…": its keys are the user's 快速鍵, kept in step by
+        shortcuts.bind) or a key sequence."""
         a = QAction(text, self.win)
-        if keys:
+        if isinstance(keys, str) and keys.startswith("design."):
+            from kiasecut import shortcuts
+            shortcuts.bind(keys, a)
+            a.setShortcutContext(Qt.WindowShortcut)
+        elif keys:
             a.setShortcut(QKeySequence(keys))
             a.setShortcutContext(Qt.WindowShortcut)
         a.setCheckable(checkable)
@@ -95,23 +101,24 @@ class TopBar(QWidget):
     def _build_menus(self):
         w = self.win
         m = self.menus.addMenu(tr("檔案"))
-        self.act(m, tr("新增文件"), w.new_document, "Ctrl+N")
-        self.act(m, tr("關閉分頁"), lambda: w.close_document(w.current), "Ctrl+W")
+        self.act(m, tr("新增文件"), w.new_document, "design.new")
+        self.act(m, tr("關閉分頁"), lambda: w.close_document(w.current), "design.close_tab")
         m.addSeparator()
-        self.act(m, tr("匯出畫板…"), lambda: w.design._export())
+        self.act(m, tr("偏好設定…（使用習慣、快速鍵、按鍵行為）"), w.open_settings, "design.settings")
+        m.addSeparator()
+        self.act(m, tr("匯出…"), lambda: w.design.tabs.setCurrentIndex(1))
         m = self.menus.addMenu(tr("編輯"))
-        self.act(m, tr("復原"), w.undo, QKeySequence.Undo)
-        self.act(m, tr("重做"), w.redo, "Ctrl+Shift+Z")
-        self.act(m, tr("刪除"), lambda: w.layer_action("delete"), "Delete")
+        self.act(m, tr("復原"), w.undo, "design.undo")
+        self.act(m, tr("重做"), w.redo, "design.redo")
+        self.act(m, tr("刪除"), lambda: w.layer_action("delete"), "design.delete")
         m = self.menus.addMenu(tr("圖層"))
-        self.act(m, tr("群組"), lambda: w.layer_action("group"), "Ctrl+G")
-        self.act(m, tr("上移一層"), lambda: w.layer_action("up"), "Ctrl+]")
-        self.act(m, tr("下移一層"), lambda: w.layer_action("down"), "Ctrl+[")
+        self.act(m, tr("群組"), lambda: w.layer_action("group"), "design.group")
+        self.act(m, tr("上移一層"), lambda: w.layer_action("up"), "design.up")
+        self.act(m, tr("下移一層"), lambda: w.layer_action("down"), "design.down")
         sub = m.addMenu(tr("布林運算"))
         from kiasecut.ui import pentool
-        from .context import KEYS
         for name, op in pentool.OPS:
-            self.act(sub, tr(name), lambda _=False, op=op, name=name: w.boolean(op, name), KEYS[op])
+            self.act(sub, tr(name), lambda _=False, op=op, name=name: w.boolean(op, name), "design.bool." + op)
         m = self.menus.addMenu(tr("文字"))
         self.act(m, tr("加入文字"), w.add_text)
         m = self.menus.addMenu(tr("檢視"))
@@ -120,8 +127,8 @@ class TopBar(QWidget):
         self.act(m, tr("關於 KiaseDesign（實驗：見 WALLS.md）"), lambda: None, enabled=False)
         # 更多選項
         o = QMenu(self.options)
-        self.rulers = self.act(o, tr("尺規"), lambda on: w.set_view("rulers", on), "Ctrl+R", checkable=True)
-        self.grid = self.act(o, tr("格線"), lambda on: w.set_view("grid", on), "Ctrl+'", checkable=True)
+        self.rulers = self.act(o, tr("尺規"), lambda on: w.set_view("rulers", on), "design.rulers", checkable=True)
+        self.grid = self.act(o, tr("格線"), lambda on: w.set_view("grid", on), "design.grid", checkable=True)
         self.act(o, tr("版面格線（尚未實作）"), lambda: None, enabled=False)
         self.act(o, tr("切圖（尚未實作）"), lambda: None, enabled=False)
         self.options.setMenu(o)
@@ -136,15 +143,15 @@ class TopBar(QWidget):
             holder = QMenu(self)
             acts = []
             for p in ZOOMS:
-                acts.append(self.act(holder, f"{p}%", lambda _=False, p=p: w.zoom_percent(p), "Ctrl+0" if p == 100 else None))
+                acts.append(self.act(holder, f"{p}%", lambda _=False, p=p: w.zoom_percent(p), "design.zoom100" if p == 100 else None))
             acts.append(None)
-            acts.append(self.act(holder, tr("放大"), lambda: w.zoom_by(1.25), "Ctrl+="))
-            acts.append(self.act(holder, tr("縮小"), lambda: w.zoom_by(0.8), "Ctrl+-"))
+            acts.append(self.act(holder, tr("放大"), lambda: w.zoom_by(1.25), "design.zoom_in"))
+            acts.append(self.act(holder, tr("縮小"), lambda: w.zoom_by(0.8), "design.zoom_out"))
             acts.append(None)
-            acts.append(self.act(holder, tr("全部顯示"), w.fit_all, "Ctrl+1"))
-            acts.append(self.act(holder, tr("顯示選取"), w.fit_selection, "Ctrl+2"))
-            acts.append(self.act(holder, tr("符合寬度"), lambda: w.fit_side("w"), "Ctrl+3"))
-            acts.append(self.act(holder, tr("符合高度"), lambda: w.fit_side("h"), "Ctrl+4"))
+            acts.append(self.act(holder, tr("全部顯示"), w.fit_all, "design.fit_all"))
+            acts.append(self.act(holder, tr("顯示選取"), w.fit_selection, "design.fit_selection"))
+            acts.append(self.act(holder, tr("符合寬度"), lambda: w.fit_side("w"), "design.fit_width"))
+            acts.append(self.act(holder, tr("符合高度"), lambda: w.fit_side("h"), "design.fit_height"))
             acts.append(None)
             self.right_pan = self.act(holder, tr("右鍵平移"), lambda on: setattr(w.nav, "right_pan", on), checkable=True)
             self.right_pan.setChecked(w.nav.right_pan)

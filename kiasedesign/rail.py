@@ -5,14 +5,15 @@ The 圖層 page is KiaseCut's LayerPanel (ui/layers.py) with a page dropdown and
 and LayerPanel has not - a filter, the operation icon of a boolean group's children - is put on its rows after it has
 filled them, and its own buttons (文字 / 形狀 / 上移 ..., 轉為元件, 參數) are hidden by looking for them (WALLS.md #12)."""
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QStackedWidget, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from kiasecut import edit, project
 from kiasecut.i18n import N_, tr
 from kiasecut.ui.flowlayout import FlowLayout
 from kiasecut.ui.layers import PARENT, ROLE, LayerPanel
 
-from .cards import Card, Grip, glyph_icon
+from .cards import Card, Grip, drawn_icon, glyph_icon
 
 PAGES = (("layers", N_("圖層"), "☰", "Alt+1"), ("components", N_("元件"), "❖", "Alt+2"), ("styles", N_("樣式／變數"), "◐", "Alt+3"))
 OP_GLYPHS = {"union": "∪", "subtract": "−", "intersect": "∩", "xor": "⊻"}
@@ -42,10 +43,13 @@ class IconRail(Card):
             b.clicked.connect(lambda _=False, k=key: self.toggled.emit(k))
             lay.addWidget(b)
             self.buttons[key] = b
-        lay.addStretch(1)
 
     def sizeHint(self):
-        return QSize(64, 200)
+        """As tall as its icons (it ends right after the last one)."""
+        lay = self.layout()
+        h = lay.contentsMargins().top() + lay.contentsMargins().bottom()
+        h += sum(b.sizeHint().height() for b in self.buttons.values()) + lay.spacing() * (len(self.buttons) - 1)
+        return QSize(64, h)
 
     def sync(self, page):
         for k, b in self.buttons.items():
@@ -108,8 +112,62 @@ class LayersPage(QWidget):
         self.panel.set_layers(level, selected, primary)
         self.panel.to_component.hide()                      # (set_layers shows them again)
         self.panel.params_box.hide()
+        self._fix_rows()
         self._op_icons()
         self.apply_filter()
+
+    def _fix_rows(self):
+        """LayerRow as Lunacy has it: the eye and the lock as icons (LayerRow writes ● / ○ / 🔒 / ·), one disclosure arrow on a
+        group (LayerRow has its ▸ / ▾ button and also the group's type glyph ▾), long names cut with "…" (WALLS.md #12)."""
+        from PySide6.QtWidgets import QSizePolicy
+        lst = self.panel.list
+        for i in range(lst.count()):
+            it = lst.item(i)
+            row = lst.itemWidget(it)
+            if row is None or getattr(row, "fixed", False):
+                continue
+            row.fixed = True
+            hidden = row.eye.text() == "○"
+            locked = row.lock.text() != "·"
+            row.eye.setText("")
+            row.eye.setIcon(drawn_icon("eye_off" if hidden else "eye"))
+            row.lock.setText("")
+            row.lock.setIcon(drawn_icon("lock" if locked else "unlock"))
+            row.lock.setProperty("faint", not locked)
+            if not locked:
+                eff = QGraphicsOpacityEffect(row.lock)
+                eff.setOpacity(0.35)
+                row.lock.setGraphicsEffect(eff)
+            for lab in row.findChildren(QLabel):
+                if row.arrow is not None and lab.text() in ("▾", "▸"):
+                    c = edit.find(self.level, it.data(ROLE))[1]
+                    lab.setText(OP_GLYPHS.get((c.get("matte") or {}).get("boolean"), "▢"))       # (a group: its kind, not a second arrow)
+            row.full_name = row.name.text()
+            lay = row.layout()
+            last = lay.itemAt(lay.count() - 1)
+            if last is not None and last.spacerItem() is not None:
+                lay.removeItem(last)                         # (LayerRow's trailing stretch: the name takes the room instead)
+            lay.setStretchFactor(row.name, 1)
+            row.name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            row.name.setMinimumWidth(20)
+            row.name.installEventFilter(self)
+
+    def eventFilter(self, obj, e):
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.Resize and isinstance(obj, QLabel) and obj.parent() is not None:
+            full = getattr(obj.parent(), "full_name", None)
+            if full is not None:
+                el = obj.fontMetrics().elidedText(full, Qt.ElideRight, max(10, obj.width()))
+                if el != obj.text():
+                    obj.setText(el)
+                    obj.setToolTip(full if el != full else "")
+        return False
+
+    def content_height(self):
+        """How tall the page wants to be: its fields and every layer row."""
+        lst = self.panel.list
+        rows = sum(lst.sizeHintForRow(i) + 2 * lst.spacing() for i in range(lst.count()) if not lst.item(i).isHidden())
+        return self.pages.sizeHint().height() + self.search.sizeHint().height() + rows + 40
 
     def _op_icons(self):
         """A boolean group's children: its operation's icon before their name (LayerRow has no place for one)."""
@@ -128,6 +186,7 @@ class LayersPage(QWidget):
                 lab.setFixedWidth(12)
                 row.layout().insertWidget(row.layout().indexOf(row.name), lab)
                 row.op_icon = lab
+                row.full_name = row.full_name if getattr(row, "full_name", None) else row.name.text()
 
     def apply_filter(self):
         """Rows whose name has the words typed (and the groups they are in); the others hidden."""
@@ -138,7 +197,7 @@ class LayersPage(QWidget):
             for i in range(lst.count()):
                 it = lst.item(i)
                 row = lst.itemWidget(it)
-                if row is not None and words in row.name.text().lower():
+                if row is not None and words in getattr(row, "full_name", row.name.text()).lower():
                     keep.add(it.data(ROLE))
                     p = it.data(PARENT)
                     while p:
@@ -163,6 +222,7 @@ class Placeholder(QWidget):
 class SidePanel(Card):
     """The panel the rail opens: its pages in a stack, a title, the grip on its right edge."""
     widthDragged = Signal(int)
+    heightDragged = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__("side", parent)
@@ -181,6 +241,8 @@ class SidePanel(Card):
             self.stack.addWidget(w)
         self.grip = Grip(self)
         self.grip.moved.connect(self.widthDragged)
+        self.vgrip = Grip(self, vertical=True)
+        self.vgrip.moved.connect(self.heightDragged)
 
     def show_page(self, key):
         self.stack.setCurrentWidget(self.pages[key])
@@ -189,3 +251,9 @@ class SidePanel(Card):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.grip.setGeometry(self.width() - 6, 10, 6, self.height() - 20)
+        self.vgrip.setGeometry(10, self.height() - 6, self.width() - 20, 6)
+
+    def content_height(self):
+        page = self.stack.currentWidget()
+        inner = page.content_height() if hasattr(page, "content_height") else page.sizeHint().height()
+        return self.title.sizeHint().height() + inner + 30

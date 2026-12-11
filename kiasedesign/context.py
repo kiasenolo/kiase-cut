@@ -1,17 +1,16 @@
 """The context tool bar: a card at the top middle of the canvas, there only while something is selected, holding what fits
 the selection - 布林運算 (two or more shapes, or a boolean group), 拼合 (a boolean group), 建立元件, 編輯路徑 (one shape)."""
-from PySide6.QtCore import QSize
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QToolButton
 
-from kiasecut import project
+from kiasecut import project, shortcuts
 from kiasecut.i18n import tr
 from kiasecut.ui import pentool
 
 from .cards import Card
 from .props import is_boolean
 
-KEYS = {"union": "Ctrl+Shift+U", "subtract": "Ctrl+Shift+P", "intersect": "Ctrl+Shift+I", "xor": "Ctrl+Shift+X"}
 
 
 class ContextBar(Card):
@@ -29,7 +28,8 @@ class ContextBar(Card):
         self.actions = {}
         for name, op in pentool.OPS:
             act = QAction(tr(name), menu)
-            act.setShortcut(QKeySequence(KEYS[op]))               # (shown; the window's own shortcuts do the work)
+            shortcuts.bind("design.bool." + op, act)              # (shown here: the menu bar's entries do the work)
+            act.setShortcutContext(Qt.WidgetShortcut)
             act.setShortcutVisibleInContextMenu(True)
             act.triggered.connect(lambda _=False, op=op, name=name: win.boolean(op, name))
             menu.addAction(act)

@@ -74,11 +74,18 @@ class Canvas(QObject):
             gpu.enabled = was
         # (a video's canvas is black round the picture: the margin is drawn clear instead, so the workspace colour shows
         #  there, and the artboard gets its own white under its layers - KiaseCut's levels have no fill of their own)
+        #  (its fill: design_fill / design_fill_on, KiaseDesign's own keys on the compound; 剪輯內容 design_clip: what lies
+        #  outside the artboard is not drawn)
+        lvl = self.session.level()
         out = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
         out.fill(Qt.transparent)
         p = QPainter(out)
         mx, my = img.width() * MARGIN / (1 + 2 * MARGIN), img.height() * MARGIN / (1 + 2 * MARGIN)
-        p.fillRect(QRectF(mx, my, img.width() - 2 * mx, img.height() - 2 * my), QColor(ARTBOARD_FILL))
+        board = QRectF(mx, my, img.width() - 2 * mx, img.height() - 2 * my)
+        if lvl.get("design_fill_on", True):
+            p.fillRect(board, QColor(lvl.get("design_fill", ARTBOARD_FILL)))
+        if lvl.get("design_clip", True):
+            p.setClipRect(board)
         p.drawImage(0, 0, img)
         p.end()
         img = out
@@ -107,11 +114,11 @@ class Canvas(QObject):
 
 
 class Navigator(QObject):
-    """Lunacy's way round the canvas, over the Preview's own (Blender's: the wheel zooms, the middle button pans): the wheel
-    scrolls (Shift: sideways), Ctrl+wheel zooms - or the wheel zooms with 滾輪縮放 on; Space held or the hand tool: a left drag
-    pans; 右鍵平移: a right drag pans; the zoom tool: a click zooms in (Alt: out); the text tool: a click puts a text there.
-    It is an event filter on the Preview, since the Preview takes its wheel's meaning from KiaseCut's 按鍵行為 settings
-    (mousebind.pick) and has no hand / zoom tool (WALLS.md #8)."""
+    """Lunacy's way round the canvas, over the Preview's own. The wheel is the Preview's: it follows the user's 按鍵行為 set
+    (mousebind.pick; prefs.load picks Lunacy / Figma's when they never chose one: the wheel scrolls, Shift sideways, Ctrl
+    zooms) - 滾輪縮放 makes it zoom whatever the set says. Space held or the hand tool: a left drag pans; 右鍵平移: a right drag
+    pans; the zoom tool: a click zooms in (Alt: out); the text tool: a click puts a text there. An event filter on the
+    Preview, which has no hand / zoom / text tool (WALLS.md #8)."""
 
     def __init__(self, win):
         super().__init__(win)
@@ -129,20 +136,11 @@ class Navigator(QObject):
         return self.space or self.win.tool == "hand"
 
     def eventFilter(self, pv, e):
-        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtCore import QEvent, Qt
         t = e.type()
-        if t == QEvent.Wheel:
-            mods = e.modifiers()
+        if t == QEvent.Wheel and self.wheel_zoom:              # (滾輪縮放 on: the wheel zooms, whatever the set says)
             d = e.angleDelta()
-            n = (d.y() or d.x()) / 120
-            if mods & Qt.ControlModifier or self.wheel_zoom:
-                pv.zoom_to(pv.zoom * 1.25 ** n, e.position())
-            elif mods & Qt.ShiftModifier:
-                pv.pan += QPointF(n * 60, 0)
-                pv._view_changed()
-            else:
-                pv.pan += QPointF(d.x() / 2, d.y() / 2)
-                pv._view_changed()
+            pv.zoom_to(pv.zoom * 1.25 ** ((d.y() or d.x()) / 120), e.position())
             return True
         if t == QEvent.MouseButtonPress:
             b = e.button()

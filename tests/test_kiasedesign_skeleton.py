@@ -17,7 +17,10 @@ from kiasedesign.app import make_app  # noqa: E402
 
 APP = make_app([])
 
-from kiasecut import project  # noqa: E402
+import shiboken6  # noqa: E402
+from PySide6.QtWidgets import QLabel  # noqa: E402
+
+from kiasecut import edit, fx, project  # noqa: E402
 from kiasedesign import shots  # noqa: E402
 from kiasedesign.window import DesignWindow  # noqa: E402
 
@@ -144,8 +147,11 @@ class SkeletonTests(unittest.TestCase):
         shots.settle()
         self.assertIn(star["id"], layer_ids(self.w))
         self.assertEqual(self.w.nodes.clip["id"], star["id"])
-        effect = star["effects"][0]["id"]
-        self.assertIn("nodes:" + effect, self.w.design.fields)         # (效果: its node effect opens the node editor)
+        from PySide6.QtWidgets import QPushButton
+        opens = [b for b in self.w.design.effects.findChildren(QPushButton) if b.text() == "開啟節點編輯器"]
+        self.assertEqual(len(opens), 1, "效果: KiaseCut's 效果 panel, its node effect opens the node editor")
+        opens[0].click()
+        self.assertTrue(self.w.panels.docks["nodes"].isVisible())
 
     def test_boolean_children_show_their_operation(self):
         self.w.pick("Hole")
@@ -187,7 +193,7 @@ class SkeletonTests(unittest.TestCase):
     def test_a_panel_edit_is_undone(self):
         rect = self.w.pick("Rectangle")
         shots.settle()
-        self.w.design._set("W", 420.0)
+        self.w.design.set_value("W", 420.0)
         self.assertEqual(self.w.session.clip(rect["id"])["asset"]["w"], 420.0)
         self.assertEqual(round(self.w.design.fields["W"].value()), 420)
         self.w.undo()
@@ -298,6 +304,213 @@ class SkeletonTests(unittest.TestCase):
         self.assertEqual(self.w.layers_page.pages.count(), 2)
         s.undo()
         self.assertEqual(s.kid, first)
+
+
+class LunacyRoundThreeTests(unittest.TestCase):
+    """The user's third list: the rail and the layers panel as tall as they need, layer rows with icons and cut names,
+    the right panel as small cards, the artboard's own values, the colour picker, the flyouts, 匯出, effects with
+    套用至背景 / 隱藏本體, the user's KiaseCut settings and Lunacy's keys."""
+
+    setUp, close, x = SkeletonTests.setUp, SkeletonTests.close, SkeletonTests.x
+
+    def test_the_rail_ends_after_its_last_icon(self):
+        w = self.w
+        last = list(w.rail.buttons.values())[-1]
+        self.assertLess(w.rail.height(), 260)
+        self.assertLessEqual(last.geometry().bottom(), w.rail.height())
+        self.assertGreater(last.geometry().bottom(), w.rail.height() - 20)
+
+    def test_nothing_hides_left_of_the_rail(self):
+        """(The user saw clipped words left of the rail.) No widget but the canvas starts left of the rail's left edge."""
+        from PySide6.QtCore import QRect
+        from PySide6.QtWidgets import QWidget
+        w = self.w
+        w.toggle_rail("layers")
+        w.tools.open_flyout("shape").close()
+        shots.settle()
+        rail_x = w.rail.mapTo(w, QPoint()).x()
+        stage_y = w.stage.mapTo(w, QPoint()).y()
+        for c in w.findChildren(QWidget):
+            if not c.isVisible() or c.window() is not w or c is w.preview or c.isAncestorOf(w.rail) or w.preview.isAncestorOf(c):
+                continue
+            g = QRect(c.mapTo(w, QPoint()), c.size())
+            if g.top() > stage_y:
+                self.assertGreaterEqual(g.left(), rail_x, f"{type(c).__name__} {c.objectName()} at {g}")
+
+    def test_the_layers_panel_fits_its_rows_and_its_bottom_edge_is_dragged(self):
+        w = self.w
+        w.toggle_rail("layers")
+        shots.settle()
+        h = w.side.height()
+        self.assertLess(h, w.stage.height() - 100, "as tall as its layers, not the window")
+        self.assertGreaterEqual(h, w.rail.height())
+        w.side.vgrip.moved.emit(120)
+        self.assertEqual(w.side.height(), h + 120)
+        w.side.vgrip.moved.emit(-5000)
+        self.assertEqual(w.side.height(), w.rail.height(), "no shorter than the rail")
+
+    def test_layer_rows_have_icons_one_arrow_and_cut_names(self):
+        w = self.w
+        w.toggle_rail("layers")
+        rect = named(w, "Rectangle")
+        w.session.apply("改名", lambda lvl: edit.rename_clip(lvl, rect["id"], "A very long layer name that cannot fit in the row"))
+        shots.settle(4)
+        lst = w.layers.list
+        for i in range(lst.count()):
+            row = lst.itemWidget(lst.item(i))
+            self.assertEqual((row.eye.text(), row.lock.text()), ("", ""))
+            self.assertFalse(row.eye.icon().isNull())
+            arrows = [lab for lab in row.findChildren(QLabel) if lab.text() in ("▾", "▸")]
+            self.assertEqual(arrows, [], "a group row has its one ▸ / ▾ button, no second arrow")
+        row = lst.itemWidget(lst.item(layer_ids(w).index(rect["id"])))
+        self.assertTrue(row.name.text().endswith("…"), row.name.text())
+        self.assertEqual(row.full_name, "A very long layer name that cannot fit in the row")
+
+    def test_the_right_panel_is_small_cards_as_tall_as_they_are(self):
+        from kiasedesign.props import Section
+        w = self.w
+        w.pick("Rectangle")
+        shots.settle(4)
+        cards = [c for c in w.design.column.findChildren(Section) if c.parent() is w.design.column]
+        titles = [c.title.text() for c in cards]
+        for t in ("約束條件", "自動佈局", "圖層", "填色", "邊框", "選取範圍", "效果", "佈局指南"):
+            self.assertIn(t, titles)
+        self.assertLess(titles.index("圖層"), titles.index("填色"))
+        self.assertLess(titles.index("填色"), titles.index("邊框"))
+        self.assertLessEqual(w.design.height(), w.stage.height())
+        w.session.select(set())
+        shots.settle(4)
+        self.assertLess(w.design.height(), 300, "nothing selected: two small cards, not the window's height")
+        self.assertIn("platform", w.design.fields)
+        self.assertIn("workspace", w.design.fields)
+
+    def test_the_constraints_card_starts_folded(self):
+        from kiasedesign.props import Section
+        self.w.pick("Ellipse")
+        shots.settle()
+        sec = next(c for c in self.w.design.column.findChildren(Section) if c.title.text() == "約束條件")
+        self.assertFalse(sec.body.isVisible())
+        sec.fold.click()
+        self.assertTrue(sec.body.isVisible())
+
+    def test_the_artboard_is_picked_by_its_name_and_sized(self):
+        w = self.w
+        QTest.mouseClick(w.label, Qt.LeftButton)
+        shots.settle()
+        self.assertTrue(w.session.artboard_selected)
+        f = w.design.fields
+        for k in ("preset", "clip_content", "X", "W"):
+            self.assertIn(k, f)
+        self.assertEqual(round(f["W"].value()), 1280)
+        w.design.set_value("W", 1440)
+        self.assertEqual(w.session.level()["width"], 1440)
+        self.assertEqual(w.preview.W, 1440)
+        w.design.set_value("portrait", True)
+        lvl = w.session.level()
+        self.assertLess(lvl["width"], lvl["height"])
+        w.design.set_value("clip_content", False)
+        self.assertFalse(w.session.level()["design_clip"])
+        w.undo()
+        w.undo()
+        w.undo()
+        self.assertEqual(w.session.level()["width"], 1280)
+
+    def test_a_fill_row_hides_and_comes_back(self):
+        w = self.w
+        rect = w.pick("Rectangle")
+        shots.settle()
+        w.design.fields["fill"].click()
+        self.assertFalse(w.session.clip(rect["id"])["asset"]["fill"])
+        w.design.set_value("fill", True)
+        self.assertTrue(w.session.clip(rect["id"])["asset"]["fill"])
+
+    def test_the_colour_picker(self):
+        from PySide6.QtGui import QColor
+        w = self.w
+        rect = w.pick("Rectangle")
+        shots.settle()
+        pick = w.design.pick("color", w.design.fields["color"])
+        shots.settle()
+        self.assertTrue(pick.isVisible())
+        self.assertEqual(list(pick.types), ["solid", "linear", "radial", "angular", "diamond", "image"])
+        self.assertFalse(pick.types["angular"].isEnabled())
+        self.assertTrue(pick.op.isVisible() and pick.pct.isVisible())
+        from kiasedesign.props import hexof
+        pick.set_color(QColor("#ff0000"))
+        self.assertEqual(hexof(w.session.clip(rect["id"])["asset"]["color"]), "#ff0000")
+        pick.a = 0.5
+        pick._moved()
+        self.assertAlmostEqual(w.session.clip(rect["id"])["asset"]["color"][3], 0.5, delta=0.01)
+        pick.types["linear"].click()
+        a = w.session.clip(rect["id"])["asset"]
+        self.assertEqual((a["fill_type"], a["fill_gtype"]), ("gradient", "linear"))
+        pick.variable.click()
+        rack = w.session.root.get("rack") or []
+        self.assertEqual(rack[-1]["kind"], "color")
+        pick.format.setCurrentText("RGB")
+        pick._show()
+        self.assertEqual(pick.value.text(), "255, 0, 0")
+        QTest.mouseClick(w.preview, Qt.LeftButton, Qt.NoModifier, QPoint(5, 5))      # (a click outside closes it)
+        shots.settle()
+        self.assertFalse(shiboken6.isValid(pick) and pick.isVisible())
+
+    def test_flyouts_are_icons_with_tooltips(self):
+        f = self.w.tools.open_flyout("shape")
+        for key, b in f.buttons.items():
+            self.assertEqual(b.text(), "")
+            self.assertFalse(b.icon().isNull())
+        self.assertIn("R", f.buttons["rect"].toolTip())
+        self.assertIn("矩形", f.buttons["rect"].toolTip())
+        self.assertIs(f.parentWidget(), self.w, "inside the window, not a window of its own")
+
+    def test_cards_have_square_corners(self):
+        from kiasedesign import cards
+        self.assertEqual(cards.RADIUS, 0)
+
+    def test_effects_every_builtin_and_backdrop(self):
+        w = self.w
+        ell = w.pick("Ellipse")
+        shots.settle()
+        ef = w.design.effects
+        self.assertTrue(w.design.column.isAncestorOf(ef))
+        refs = fx.builtin_refs()
+        self.assertGreater(len(refs), 50)
+        ef.addRequested.emit([ell["id"]], refs[0])
+        self.assertEqual(w.session.clip(ell["id"])["effects"][0]["filter"], refs[0])
+        w.on_backdrop([ell["id"]], True, None)
+        self.assertEqual(project.backdrop_of(w.session.clip(ell["id"])), (True, False))
+        w.on_backdrop([ell["id"]], None, True)
+        self.assertEqual(project.backdrop_of(w.session.clip(ell["id"])), (True, True))
+        ef.add_btn.menu().aboutToShow.emit()                       # (KiaseCut's own menu of every effect)
+        self.assertGreater(len(ef.add_btn.menu().actions()), 5)
+
+    def test_export_files_and_css(self):
+        import tempfile
+        w = self.w
+        w.pick("Rectangle")
+        w.design.tabs.setCurrentIndex(1)
+        shots.settle()
+        self.assertIn("width: 300px;", w.design.fields["css"].toPlainText())
+        folder = tempfile.mkdtemp()
+        done = w.export_files(folder, [{"scale": 2.0, "suffix": "@2x", "format": "PNG"},
+                                       {"scale": 1.0, "suffix": "", "format": "SVG"}])
+        self.assertEqual(sorted(os.path.basename(p) for p in done), ["Rectangle.svg", "Rectangle@2x.png"])
+        from PySide6.QtGui import QImage
+        self.assertEqual(QImage(os.path.join(folder, "Rectangle@2x.png")).width(), 600)
+
+    def test_lunacy_keys_are_commands_of_the_registry(self):
+        from kiasecut import shortcuts
+        self.assertEqual(list(shortcuts.keys("design.tool.rect")), ["R"])
+        self.assertEqual(list(shortcuts.keys("design.tool.ellipse")), ["O"])
+        QTest.keyClick(self.w, Qt.Key_O)
+        self.assertEqual(self.w.tool, "ellipse")
+
+    def test_the_settings_dialog_has_the_users_pages(self):
+        from kiasedesign import prefs
+        dlg = prefs.dialog(self.w)
+        shown = [dlg.categories.item(i).text() for i in range(dlg.categories.count()) if not dlg.categories.item(i).isHidden()]
+        self.assertEqual(shown, ["使用習慣", "快速鍵", "按鍵行為"])
+        dlg.deleteLater()
 
 
 if __name__ == "__main__":

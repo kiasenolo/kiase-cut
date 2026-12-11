@@ -5,13 +5,15 @@ triangle) listing its tools. Pressing a tool's key again while it is in use goes
 KiaseCut's ToolStrip (ui/toolstrip.py) could not be used: it reads MainWindow's attributes (WALLS.md #8)."""
 from PySide6.QtCore import QPoint, QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter, QPolygonF
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QToolButton, QVBoxLayout, QWidget
+
+import shiboken6
 
 from kiasecut import theme
 from kiasecut.i18n import N_, tr
 from kiasecut.ui import icons
 
-from .cards import Card, glyph_icon
+from .cards import Card, Floating, glyph_icon
 
 # (tool key, name, key on the keyboard or "", icon: a kit icon name or "glyph:<char>", it works)
 GROUPS = [
@@ -109,28 +111,24 @@ class GroupButton(QToolButton):
         self.flyoutRequested.emit()
 
 
-class Flyout(QFrame):
-    """A group's tools in a row, to the right of its button."""
+class Flyout(Floating):
+    """A group's tools in a row to the right of its button: icons only, the name and key in each one's tooltip. Inside the
+    window (cards.Floating), deleted when it closes."""
     chosen = Signal(str)
 
-    def __init__(self, group, parent=None):
-        super().__init__(parent, Qt.Popup)
-        self.setObjectName("flyout")
-        self.setStyleSheet(theme.sheet("QFrame#flyout { background: @raised; border: 1px solid @border; border-radius: 8px; }"))
+    def __init__(self, group, button):
+        super().__init__(button, "flyout")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setContentsMargins(4, 4, 4, 4)
         lay.setSpacing(2)
         self.buttons = {}
         for key, *_ in dict(GROUPS)[group]:
             b = QToolButton()
             b.setObjectName("tool")
             b.setAutoRaise(True)
-            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setIcon(tool_icon(key))
-            b.setIconSize(QSize(22, 22))
-            b.setMinimumSize(52, 60)
-            name, k = TOOLS[key][1], TOOLS[key][2]
-            b.setText(tr(name).split("（")[0] + (f"\n{k}" if k else "\n "))
+            b.setIconSize(QSize(20, 20))
+            b.setFixedSize(34, 34)
             b.setToolTip(tip(key))
             b.setEnabled(TOOLS[key][4])
             b.clicked.connect(lambda _=False, k=key: (self.chosen.emit(k), self.close()))
@@ -163,14 +161,12 @@ class ToolCard(Card):
 
     def open_flyout(self, group):
         """The group's tools in a row to the right of its button (returns the Flyout)."""
-        if self.flyout is not None:
+        if self.flyout is not None and shiboken6.isValid(self.flyout):
             self.flyout.close()
-        f = self.flyout = Flyout(group, self)
-        f.chosen.connect(self.toolChosen)
         b = self.buttons[group]
-        f.adjustSize()
-        f.move(b.mapToGlobal(QPoint(b.width() + 10, 0)))
-        f.show()
+        f = self.flyout = Flyout(group, b)
+        f.chosen.connect(self.toolChosen)
+        f.place(b.mapToGlobal(QPoint(b.width() + 10, 0)))
         return f
 
     def sync(self, tool):

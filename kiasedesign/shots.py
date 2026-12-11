@@ -39,9 +39,10 @@ def desktop(win, extra=()):
 
 
 def save(win, folder):
-    """default-layout.png (the rail closed, as it opens), rail-layers.png (圖層 open), shape-selected.png (a shape picked:
-    the context tool bar and the 設計 sections), shape-flyout.png (the shapes' flyout open), node-editor-floating.png and
-    node-editor-docked.png."""
+    """default-layout.png (the rail's panel closed, as it opens), rail-layers.png (圖層 open), shape-selected.png (a shape:
+    the context tool bar and the 設計 cards), artboard-selected.png (the artboard picked by its name), shape-flyout.png,
+    color-picker.png, effects.png (KiaseCut's 效果 panel in the 效果 card, 套用至背景 on), export-tab.png, and
+    node-editor-floating.png / node-editor-docked.png."""
     os.makedirs(folder, exist_ok=True)
     out = lambda name: os.path.join(folder, name)            # noqa: E731
     win.show()
@@ -60,12 +61,31 @@ def save(win, folder):
     win.pick("Ellipse")
     settle(6)
     grab(win).save(out("shape-selected.png"))
+    win.session.select_artboard()
+    settle(6)
+    grab(win).save(out("artboard-selected.png"))
+    win.pick("Rectangle")
+    settle(6)
+    pick = win.design.pick("color", win.design.fields["color"])
+    settle(6)
+    grab(win).save(out("color-picker.png"))
+    pick.close()
     win.pick(None)
     settle()
     f = win.tools.open_flyout("shape")
     settle(6)
-    desktop(win, [f]).save(out("shape-flyout.png"))
+    grab(win).save(out("shape-flyout.png"))
     f.close()
+    star = win.pick("Star")
+    win.on_backdrop([star["id"]], True, None)
+    settle(8)
+    grab(win).save(out("effects.png"))
+    win.session.undo()
+    win.pick("Rectangle")
+    win.design.tabs.setCurrentIndex(1)
+    settle(6)
+    grab(win).save(out("export-tab.png"))
+    win.design.tabs.setCurrentIndex(0)
     win.toggle_rail("layers")
     win.fit_all()
     win.pick("Star")

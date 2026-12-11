@@ -22,6 +22,7 @@ class DesignSession(QObject):
         self.history = edit.History(root)    # (core: reused as it is)
         self.selected_ids = set()
         self.primary = None
+        self.artboard_selected = False       # the artboard itself picked (its label): the right panel shows its values
         self.live = None                     # (clip id, group, {key: value}) or ({clip id: {x, y}},) while dragging
         self.frame_us = 0                    # the frame time-varying effects are frozen at (KiaseDesign is static). Only 0 works
         #                                     today: a static compound's layers last one frame from 0 (WALLS.md #7)
@@ -136,9 +137,14 @@ class DesignSession(QObject):
     def select(self, ids, primary=None):
         ids = set(ids or ())
         primary = primary if primary in ids else next(iter(sorted(ids)), None)
-        if ids == self.selected_ids and primary == self.primary:
+        if ids == self.selected_ids and primary == self.primary and not self.artboard_selected:
             return
-        self.selected_ids, self.primary = ids, primary
+        self.selected_ids, self.primary, self.artboard_selected = ids, primary, False
+        self.selectionChanged.emit()
+
+    def select_artboard(self):
+        """The artboard itself (Lunacy: a click on its name above it)."""
+        self.selected_ids, self.primary, self.artboard_selected = set(), None, True
         self.selectionChanged.emit()
 
     # -- values being dragged (KiaseCut: livesync.py's holds, owned by MainWindow.sync) ----------------

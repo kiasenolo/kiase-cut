@@ -1,9 +1,10 @@
-"""Lunacy's parameter handles on a selected shape (a built-in asset clip) on the preview's canvas.
+"""Parameter handles on a selected shape (a built-in asset clip) on the preview's canvas, as Lunacy has them.
 
-Besides the frame's handles, small blue dots sit on the shape itself; dragging one changes a parameter of the shape
+Besides the frame's handles, round handles sit on the shape itself, drawn as the preview's own (the 圓角 handles':
+white, blue while dragged); dragging one changes a parameter of the shape
 (assets.FIELDS), shown live (paramsLive, group "asset") and one edit on release (paramsCommitted: one undo step; a
 keyframed parameter gets its key at the playhead, as an edit in the inspector does). While the pointer is over one, or
-drags it, a blue label beside it says the value, named as the inspector names the field (assets.FIELD_INFO, tr()).
+drags it, the value is written beside it as the preview writes its own while dragging (圓角, the angle), named as the inspector names the field (assets.FIELD_INFO, tr()).
 
 - 橢圓 (ellipse): 弧掃 (arc_sweep) at the arc's end on the outer rim - turned about the centre, back past the start it
   goes below 0 (an anticlockwise arc); 開始 (arc_start) on the start edge - turned about the centre; 比例 (ratio) on the
@@ -20,18 +21,17 @@ lifted box, _in_box) the mouse is taken back into it, so they follow the shape h
 the shape tool or masks are being edited, for a locked clip, or when the shape is too small on screen."""
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QPen
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor
 
 from .. import assets
 from ..i18n import tr
 
-COLOR = "#2f7bff"                     # (Lunacy's blue: the dots and their label)
+PRESSED = "#5881fe"                   # (a handle held: as the preview's 圓角 handles)
 FAMILIES = ("ellipse", "star", "polygon", "rect")
 INSET_PX = 12                         # screen px a handle on the outline sits inside it
 FLOOR_PX = 14                         # screen px a radius / ratio handle keeps from its corner / the centre at 0
 MIN_PX = 40                           # a shape smaller than this on screen (its short side) shows none
-DOT_PX = 4.0                          # the dot's radius, screen px
 FIELDS = {"sweep": "arc_sweep", "start": "arc_start", "ratio": "ratio", "inner": "inner", "count": "points",
           "sides": "sides", "sradius": "radius", "radius0": "radius", "radius1": "radius", "radius2": "radius",
           "radius3": "radius"}
@@ -318,17 +318,14 @@ class ShapeHandlesMixin:
         hover = self.shape_hover[1] if self.shape_hover and self.shape_hover[0] == box.clip["id"] else None
         shown = dragged or hover
         q = assets.at(box.clip["asset"], box.t)
+        tag = None
         for key, pt in hs:
             pt = box.cmap(pt)
-            r = DOT_PX * k * (1.25 if key == shown else 1.0)           # (white ringed in blue, on any colour; blue when held)
-            p.setPen(QPen(QColor(0, 0, 0, 110), 3.5 * k))
-            p.setBrush(Qt.NoBrush)
-            p.drawEllipse(pt, r, r)
-            p.setPen(QPen(QColor(COLOR), 2 * k))
-            p.setBrush(QColor(COLOR if key == shown else "#ffffff"))
-            p.drawEllipse(pt, r, r)
+            self._handle(p, pt, k, round_=True, color=PRESSED if key == dragged else "#ffffff")
             if key == shown:
-                self._paint_shape_label(p, pt, label(FIELDS[key], q[FIELDS[key]]), k)
+                tag = pt, label(FIELDS[key], q[FIELDS[key]])
+        if tag is not None:                                             # (over the handles)
+            self._paint_shape_label(p, *tag, k)
         p.setBrush(Qt.NoBrush)
 
     @staticmethod
@@ -338,17 +335,9 @@ class ShapeHandlesMixin:
 
     @staticmethod
     def _paint_shape_label(p, pt, text, k):
-        """A blue tag with the value, beside the handle at pt."""
+        """The value beside the handle at pt, as the preview writes 圓角 or the angle while dragging."""
         f = p.font()
-        f.setPixelSize(max(1, round(12 * k)))
-        f.setBold(True)
+        f.setPixelSize(max(1, round(14 * k)))
         p.setFont(f)
-        fm = QFontMetricsF(f)
-        pad = 5 * k
-        r = QRectF(pt.x() + 10 * k, pt.y() - 10 * k - fm.height() - pad, fm.horizontalAdvance(text) + 2 * pad, fm.height() + pad)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(COLOR))
-        p.drawRoundedRect(r, 3 * k, 3 * k)
         p.setPen(QColor("#ffffff"))
-        p.drawText(r, Qt.AlignCenter, text)
-        p.setBrush(Qt.NoBrush)
+        p.drawText(pt + QPointF(12 * k, -8 * k), text)

@@ -4508,8 +4508,8 @@ class MainWindow(QMainWindow):
             label = tr("編輯路徑") if "paths" in (values.get("asset") or {}) else tr("調整大小")
         elif group.startswith("fx:"):
             label = tr("效果控制點")
-        elif group == "asset":
-            label = tr("粒子控制點")
+        elif group == "asset":                          # a particle object's handles, or a shape's own (shapehandles.py)
+            label = tr("粒子控制點") if any(k.startswith(assets.PT) for k in values) else tr("形狀控制點")
         elif group == "camera":
             label = tr("攝影機")
         else:

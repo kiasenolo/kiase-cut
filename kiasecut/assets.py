@@ -18,7 +18,7 @@ or radial; across the shape's w x h box - a radial one can have its own shape, f
 covering the box) or one of Blender's textures (textures.py, in the two colours, at *_scale and
 moved by *_seed and *_z, a third direction the 3D patterns change smoothly along). stroke_align puts the outline inside
 the shape's edge, on it or outside it; join shapes its corners (miter, round, bevel). An
-ellipse can be an arc (arc_start °, clockwise from 3 o'clock; arc_sweep % of the full turn)
+ellipse can be an arc (arc_start °, clockwise from 3 o'clock; arc_sweep % of the full turn, < 0: anticlockwise)
 with a hole (ratio: the inner radius, % of the outer), as in Lunacy; a parallelogram leans
 by skew °; a rectangle's and a star's corners are rounded by radius px (a star's inner ones
 curve inwards). 角框 (corners) is only the corners of its box: from each corner that is on a
@@ -83,7 +83,7 @@ FIELD_INFO = {
     "points": ("角數", "number", 3, 24, 1, 0),
     "inner": ("內徑 %", "number", 5, 95, 1, 0),
     "arc_start": ("開始 °", "number", -360, 360, 1, 0),
-    "arc_sweep": ("弧掃 %", "number", 0, 100, 1, 1),
+    "arc_sweep": ("弧掃 %", "number", -100, 100, 1, 1),
     "ratio": ("比例 %", "number", 0, 100, 1, 1),
     "fade": ("邊緣淡出 %", "number", 0, 100, 1, 0),
     "skew": ("斜度 °", "number", -80, 80, 1, 0),
@@ -891,9 +891,12 @@ def _rect_d(w, h, r):
 
 def _ellipse_d(w, h, start, sweep, ratio):
     """An ellipse filling w x h; as Lunacy's: an arc from start ° (clockwise from 3 o'clock)
-    over sweep % of a turn, with a hole of ratio % of the radius."""
+    over sweep % of a turn (< 0: anticlockwise, as Lunacy's sweep handle dragged back past the start), with a hole of
+    ratio % of the radius."""
     cx, cy, rx, ry = w / 2, h / 2, w / 2, h / 2
-    sweep = min(max(sweep, 0.0), 100.0) / 100 * 360
+    sweep = min(max(sweep, -100.0), 100.0) / 100 * 360
+    if sweep < 0:                                   # (the same arc, drawn from its other end)
+        start, sweep = start + sweep, -sweep
     k = min(max(ratio, 0.0), 100.0) / 100           # (100: no fill left, only the outline)
     n = _num
     pt = lambda a, s=1.0: (cx + rx * s * math.cos(math.radians(a)), cy + ry * s * math.sin(math.radians(a)))

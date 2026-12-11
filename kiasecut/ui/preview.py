@@ -99,6 +99,9 @@ words take up (a clip box's eight handles, the ring at its centre, the round han
 own side's 文字框 (box_w / box_h of the node, group "multi": {"fx:<effect id>": {...}}), a corner both - or, with no
 box, scales its 字號; a double click types its words (sourceTextEdited) unless a string node gives them.
 
+A selected shape (a built-in asset: 橢圓, 星形, 多邊形, 矩形) also has Lunacy's blue handles on itself - 弧掃, 開始, 比例,
+內徑, 角數, 邊數, 圓角 - with its value in a blue label beside the one under the pointer (shapehandles.py).
+
 Every drag shows live (paramsLive) and becomes one edit on release (paramsCommitted), in
 the project's units: transform x / y in half-canvas units (y up), scale, clockwise degrees;
 mask cx / cy in half-material units (y up), w / h as fractions of the material, feather.
@@ -135,6 +138,7 @@ from ..i18n import N_, tr
 from .. import theme
 from . import appevents, icons, motion, mousebind, randomdialog, touch, typecaret, viewglide, wheel
 from .pentool import PenMixin
+from .shapehandles import ShapeHandlesMixin
 from .timeline import timecode
 from .view3d import View3D
 from .zoomglide import ZoomGlide
@@ -855,7 +859,7 @@ def paint_locked(p, rect):
     p.restore()
 
 
-class Preview(PenMixin, _Surface):
+class Preview(ShapeHandlesMixin, PenMixin, _Surface):
     def mouse_area(self):
         """按鍵行為's area (mousemap.py): the 3D view's while it is on."""
         return "view3d" if self.view3d_on else "preview"
@@ -2456,6 +2460,7 @@ class Preview(PenMixin, _Surface):
                 f.setPixelSize(round(14 * k))
                 p.setFont(f)
                 p.drawText(to(dict(self.radius_handles(lb, lk))[self.drag["corner"]]) + QPointF(12 * k, -8 * k), tr("圓角 {v}").format(v=f"{v:g}"))
+        self.paint_shape_handles(p, box, k)
         an, d = to(lb.anchor_pt()), 4 * k                         # 錨點: a diamond
         diamond = QPolygonF([an + QPointF(0, -d), an + QPointF(d, 0), an + QPointF(0, d), an + QPointF(-d, 0)])
         for w, col in ((3 * k, "#111114"), (1.25 * k, "#fcfe67")):
@@ -2918,6 +2923,10 @@ class Preview(PenMixin, _Surface):
                 self.drag = {"kind": "scale", "box": box, "m0": bm, "moved": False, "side": side,
                              "others": snap_others(self.visible_boxes(), {box.clip["id"]}), **lx}
                 return
+            if (key := self.shape_handle_hit(box, bm, bk)) is not None:     # a shape's own handles (形狀參數: 弧掃, 角數...)
+                self.drag = {"box": box, "m0": bm, "moved": False, **self.shape_drag(box, key, bm, bk), **lx}
+                self.update()
+                return
             if self._has_radius_handles(box):
                 corner = self._radius_hit(box, bm, bk)
                 if corner is not None:
@@ -3146,6 +3155,8 @@ class Preview(PenMixin, _Surface):
             return "transform", self._anchor_values(box, d, m)
         if kind == "radius":
             return "transform", self._radius_values(box, d, m, e.modifiers())
+        if kind == "shapeparam":
+            return self.shape_handle_values(box, d, m, e.modifiers())
         if kind == "rotate":
             c = box.pivot_pt()                                 # (中心點: it turns about its pivot)
             a0 = math.degrees(math.atan2(d["m0"].y() - c.y(), d["m0"].x() - c.x()))
@@ -3465,8 +3476,8 @@ class Preview(PenMixin, _Surface):
     def leaveEvent(self, e):
         if self.view3d_on:
             self.view3d.hover(None)
-        if self.gap_hover:
-            self.gap_hover = None
+        if self.gap_hover or self.shape_hover:
+            self.gap_hover = self.shape_hover = None
             self.update()
         super().leaveEvent(e)
 
@@ -3486,6 +3497,7 @@ class Preview(PenMixin, _Surface):
         lbox, bm, bk = self._in_box(box, m, k)          # (a clip inside groups: its handles in its group's canvas)
         cur = Qt.ArrowCursor
         hover = None
+        shape_hover = None
         mbox = self.mask_box(lbox)
         if self.gizmo_hit(lbox, bm, bk) is not None:
             cur = Qt.PointingHandCursor
@@ -3519,12 +3531,17 @@ class Preview(PenMixin, _Surface):
                 sx, sy = side
                 cur = (Qt.SizeHorCursor if not sy else Qt.SizeVerCursor if not sx else
                        Qt.SizeFDiagCursor if sx == sy else Qt.SizeBDiagCursor)
+            elif not group and (key := self.shape_handle_hit(lbox, bm, bk)) is not None:
+                cur, shape_hover = Qt.PointingHandCursor, (box.clip["id"], key)
             elif self._has_radius_handles(lbox) and self._radius_hit(lbox, bm, bk) is not None:
                 cur = Qt.PointingHandCursor
             elif grabs(box, x, y):
                 cur = Qt.SizeAllCursor
         if hover != self.gap_hover:                      # the gap bars show while over the selection
             self.gap_hover = hover
+            self.update()
+        if shape_hover != self.shape_hover:              # (a shape's handle: its value shows beside it)
+            self.shape_hover = shape_hover
             self.update()
         self.setCursor(cur)
 

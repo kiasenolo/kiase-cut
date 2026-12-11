@@ -65,6 +65,9 @@ def change(w, steps):
             new = round(new, max(w.decimals(), 2))
         if getattr(w, "mixed", False):
             w.mixed = False
+        if new != v:
+            from . import motion
+            motion.hop_of(w).kick(1 if new > v else -1)
         w.setValue(type(v)(new))
 
 

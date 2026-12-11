@@ -402,13 +402,18 @@ class Hop(QObject):
         """The number went up (1) or down (-1)."""
         if not direction or (self.edit is not None and not self.edit.isVisible()):
             return
-        running = self.anim.state() == QVariantAnimation.Running
-        if running and direction == self.dir and self.anim.currentTime() < HOP_MS * 0.3:
-            return                            # (a hop that has only just begun goes on: a fast drag is not a shiver)
-        self.anim.stop()
+        self.anim.stop()                      # (every change starts again from the offset: a fast drag or wheel keeps it there)
         self.dir = 1 if direction > 0 else -1
         self._set(self.dir * HOP_PX)
         self.anim.start()
+
+
+def hop_of(spin):
+    """The Hop of a number box (QAbstractSpinBox): its own (the panels' SpinBox), or one made for its line edit."""
+    h = getattr(spin, "_hop", None)
+    if h is None:
+        h = spin._hop = Hop(spin.lineEdit())
+    return h
 
 
 # -- check boxes and radio buttons ----------------------------------------------------------------------------------------

@@ -184,6 +184,14 @@ class ValueWheel(unittest.TestCase):
         self.wheel(NONE)
         self.assertGreater(self.spin.value(), was)
 
+    def test_the_wheel_makes_the_number_hop(self):
+        from kiasecut.ui import motion
+        self.wheel(CTRL)
+        self.assertEqual(motion.hop_of(self.spin).off, motion.HOP_PX)
+        self.spin.setValue(5)
+        self.wheel(CTRL)
+        self.assertEqual(motion.hop_of(self.spin).off, motion.HOP_PX)       # (again from the offset)
+
 
 class NodeWheel(unittest.TestCase):
     """The sound node editor's view (the VFX one does the same, with the fields' Ctrl+wheel first)."""

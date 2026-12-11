@@ -70,6 +70,9 @@ def _event(obj, e):
         if v != spin.value() or getattr(spin, "mixed", False):
             if getattr(spin, "mixed", False):
                 spin.mixed = False
+            if v != spin.value():
+                from . import motion
+                motion.hop_of(spin).kick(1 if v > spin.value() else -1)
             spin.setValue(v)
         return True
     if t == QEvent.MouseButtonRelease and e.button() == Qt.LeftButton:

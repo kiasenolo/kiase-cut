@@ -1170,18 +1170,20 @@ class Renderer:
             img.setText("rect", repr(rect))
         img.fill(Qt.transparent if clear else QColor("black"))
         p = QPainter(img)
-        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        p.translate(tx, ty)
-        p.scale(width / view["width"], height / view["height"])
-        self.begin(view)
-        self.names = rack.values(view, frame / view["fps"] * US)
-        self.draw_tracks(p, view["tracks"], view["width"], view["height"], view["fps"],
-                         frame / view["fps"] * US, width / view["width"], view.get("camera"))
-        if clear and not alpha:
-            p.resetTransform()
-            p.setCompositionMode(QPainter.CompositionMode_DestinationOver)
-            p.fillRect(img.rect(), QColor("black"))
-        p.end()
+        try:                                     # (an error with the painter still on img: Qt crashes the program when img goes)
+            p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+            p.translate(tx, ty)
+            p.scale(width / view["width"], height / view["height"])
+            self.begin(view)
+            self.names = rack.values(view, frame / view["fps"] * US)
+            self.draw_tracks(p, view["tracks"], view["width"], view["height"], view["fps"],
+                             frame / view["fps"] * US, width / view["width"], view.get("camera"))
+            if clear and not alpha:
+                p.resetTransform()
+                p.setCompositionMode(QPainter.CompositionMode_DestinationOver)
+                p.fillRect(img.rect(), QColor("black"))
+        finally:
+            p.end()
         return img
 
     def draw_content(self, p, comp, W, H, fps, t_us, px_per_unit, through=False):

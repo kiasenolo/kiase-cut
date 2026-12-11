@@ -7,6 +7,10 @@ finer than a pixel at the scale they are drawn at) and combined by Clipper (Angu
 licence, through the pyclipper package). Where pyclipper is not there (a build without it) Qt's operations are used as
 before.
 
+Clipper lets go of Python's lock while it works, so a long one in the preview's render thread leaves the interface free
+(measured: the main thread never waited more than 10 ms while Clipper spent minutes on a polygon of a million points). What
+holds the lock (turning outlines into numbers and back) goes with the points, and they are kept to MAX_POINTS (_lean).
+
 Results are kept (keyed by what went in: the outlines, their fill rules, the operation and the flattening), so a group
 that does not change is not worked out again on every frame - dragging an operand works it out once per change.
 
@@ -34,7 +38,7 @@ KEEP = 64                       # results kept (at most)
 KEEP_POINTS = 4_000_000         # and points in them all (~100 MB): a path crossing itself everywhere can give millions
 _cache = OrderedDict()
 _lock = threading.Lock()
-stats = {"clipper": 0, "qt": 0, "kept": 0}          # (how results were got: for tests and tools/stress.py)
+stats = {"clipper": 0, "qt": 0, "kept": 0, "lean": 0}          # (how results were got: for tests and tools/stress.py)
 
 _ELEM = np.dtype([("type", ">i4"), ("x", ">f8"), ("y", ">f8")])
 
@@ -113,6 +117,14 @@ def path_of(polys, fill=Qt.OddEvenFill):
 # of 500 000 points took 36 s in one go, and well under a second piece by piece.
 PIECE = 64                      # polygons in an operand beyond which it is cut in pieces
 PIECE_POINTS = 4096             # points in one piece (at most)
+# A result can also come out as a few polygons of a million points, nearly all of them in slivers far thinner than a px -
+# a path crossing itself everywhere, in a nest of groups (stress seed 392395135: one polygon of 1 135 683 points). Clipper
+# then took minutes over the next 8-point operand. So:
+CLEAN_AT = 20_000               # points in an operand / result beyond which it keeps only those it needs (simplified)
+MAX_POINTS = 250_000            # and beyond which (a safety net, lossy) ever fewer until it has fewer than these
+# A path of 1500 points crossing itself everywhere XORed with two rectangles took Clipper 20 s, the path on its own 1.4 s
+# and then the XOR (of 625 polygons: in pieces, _step) no time (stress seed 448955963). So:
+ALONE_AT = 500                  # points in an operand beyond which it is first worked out on its own
 
 
 def _rule(path):
@@ -137,6 +149,70 @@ def _execute(ct, subj, subj_rule, clip=(), clip_rule=None):
         return []
     got = c.Execute(ct, subj_rule, subj_rule if clip_rule is None else clip_rule)
     return [np.array(p, np.int64) for p in got]
+
+
+def simplified(p, eps, rounds=64):
+    """Closed polygon p (n x 2) keeping only the points it needs to stay within eps of itself (Douglas - Peucker: every
+    point dropped is within eps of the line that replaces it, measured from the points kept, so nothing creeps). All the
+    stretches of the outline are split a round at a time with numpy; what is still unsplit after `rounds` keeps all its
+    points (exact, merely not as lean)."""
+    n = len(p)
+    if n < 4:
+        return p
+    pts = np.vstack([p, p[:1]]).astype(np.float64)
+    keep = np.zeros(n + 1, bool)
+    far = int(np.argmax(((pts[:n] - pts[0]) ** 2).sum(1)))
+    keep[[0, far, n]] = True
+    s, e = np.array([0, far]), np.array([far, n])
+    for _ in range(rounds):
+        on = e - s > 1
+        s, e = s[on], e[on]
+        if not len(s):
+            break
+        inner = e - s - 1
+        start = np.concatenate([[0], np.cumsum(inner)[:-1]])
+        seg = np.repeat(np.arange(len(s)), inner)
+        idx = s[seg] + np.arange(len(seg)) - start[seg] + 1
+        a, b, q = pts[s[seg]], pts[e[seg]], pts[idx]
+        ab, aq = b - a, q - a                           # (how far from the stretch between them, not its line: the
+        ln2 = (ab * ab).sum(1)                          # outline may run past its ends and back)
+        u = np.clip((aq * ab).sum(1) / np.where(ln2 > 0, ln2, 1.0), 0.0, 1.0)
+        off = aq - u[:, None] * ab
+        d = np.hypot(off[:, 0], off[:, 1])
+        top = np.maximum.reduceat(d, start)
+        split = top > eps
+        if not split.any():
+            break
+        hit = (d == top[seg]) & split[seg]
+        _, first = np.unique(seg[hit], return_index=True)
+        k = idx[np.flatnonzero(hit)[first]]
+        keep[k] = True
+        s, e = np.concatenate([s[split], k]), np.concatenate([k, e[split]])
+    else:
+        for a_, b_ in zip(s, e):                        # (still unsplit: all their points)
+            keep[a_:b_] = True
+    return p[keep[:n]]
+
+
+def _lean(polys, tol):
+    """polys (int64 arrays) with, when they have more than CLEAN_AT points, the points each needs to stay within tol of
+    itself (1/UNIT units: the flattening, far below a picture px) - which takes away the slivers thinner than that, and
+    with them nearly all the points of a path crossing itself everywhere (one of 1 768 259 points: 1 500 points). While
+    still more than MAX_POINTS: within twice as far (the safety net: lossy, but nothing stands still for minutes). A few
+    thousand points (any ordinary outline) stay exactly as they are. (Clipper's own CleanPolygons ate a circle of 600 000
+    points whole: each point dropped measured from the next, one by one.)"""
+    n = sum(len(p) for p in polys)
+    if n <= CLEAN_AT:
+        return polys
+    eps = max(float(tol), 1.0)
+    for _ in range(24):
+        got = [q.tolist() for q in (simplified(p, eps) for p in polys) if len(q) >= 3]
+        got = [np.array(q, np.int64) for q in pyclipper.CleanPolygons(got, eps) if len(q) >= 3]
+        stats["lean"] += 1
+        if sum(len(p) for p in got) <= MAX_POINTS:
+            return got
+        eps *= 2
+    return got
 
 
 def _boxes(polys):
@@ -196,20 +272,25 @@ def _step(op, a, a_rule, b, b_rule):
 
 
 def _clipper(op, qpaths, flat):
-    ints = [_ints(q, flat) for q in qpaths]
+    tol = 0.5 * UNIT / flat                             # (the flattening, in 1/UNIT units)
+    ints = [_lean(_ints(q, flat), tol) for q in qpaths]
     rules = [_rule(q) for q in qpaths]
     eo, nz = pyclipper.PFT_EVENODD, pyclipper.PFT_NONZERO
+    alone = [False] * len(ints)                         # (already worked out on its own)
     try:
+        for i, p in enumerate(ints):
+            if sum(len(x) for x in p) > ALONE_AT:       # a long outline first on its own (by its rule: the same region)
+                ints[i], rules[i], alone[i] = _lean(_execute(pyclipper.CT_UNION, p, rules[i]), tol), eo, True
         if op == "union" and len(ints) > 4:
             # many outlines: each on its own (by its fill rule: outer edges one way round, holes the other), then all at once
             parts = []
-            for p, r in zip(ints, rules):
-                parts += _execute(pyclipper.CT_UNION, p, r) if p else []
-            got = _execute(pyclipper.CT_UNION, parts, nz) if parts else []
+            for p, r, done in zip(ints, rules, alone):
+                parts += (list(p) if done else _execute(pyclipper.CT_UNION, p, r)) if p else []
+            got = _lean(_execute(pyclipper.CT_UNION, _lean(parts, tol), nz), tol) if parts else []
         else:
             got, rule = ints[0], rules[0]
             for p, r in zip(ints[1:], rules[1:]):
-                got = _step(op, got, rule, p, r)
+                got = _lean(_step(op, got, rule, p, r), tol)
                 rule = eo
     except pyclipper.ClipperException:
         return None

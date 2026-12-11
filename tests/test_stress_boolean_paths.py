@@ -7,6 +7,7 @@ project and picture, undo brings back every earlier state, redo every later one,
 mouse on the canvas, and so do a path's points inside it."""
 import math
 import os
+import random
 import shutil
 import sys
 import tempfile
@@ -240,8 +241,7 @@ class SelfCrossing(unittest.TestCase):
                 self.assertLess(t.secs, 1.0, f"{op} of an 800-point self-crossing path took {t.secs:.2f} s")
                 self.assertTrue(lit(img).any())
 
-    def test_1500_points_in_a_nest(self):
-        rng, seed = sk.seeded("self-crossing nest")
+    def nest_of_1500(self, rng, seed):
         p, groups, operands = sk.nested_booleans(rng, depth=4, per_level=1)
         c = edit.find(p, operands[0])[1]
         pts = [(960 + 400 * math.cos(a * 2.618), 540 + 400 * math.sin(a * 2.618)) for a in range(1500)]
@@ -253,6 +253,37 @@ class SelfCrossing(unittest.TestCase):
             _, errors = cpu(p)
         self.assertEqual(errors, [], f"seed {seed}")
         self.assertLess(t.secs, 10.0, f"seed {seed}")
+
+    def test_1500_points_in_a_nest(self):
+        self.nest_of_1500(*sk.seeded("self-crossing nest"))
+
+    def test_1500_points_in_a_nest_seeds_that_stood_still(self):
+        """Seeds that once took minutes: one result a polygon of a million points nearly all a hair from the one before
+        (392395135), an XOR of the path with two rectangles in one go (448955963)."""
+        for seed in (392395135, 448955963):
+            with self.subTest(seed=seed):
+                self.nest_of_1500(random.Random(seed), seed)
+
+    def test_a_dense_outline_keeps_its_shape(self):
+        """An outline of 600 000 points (a circle) is made leaner, not eaten (Clipper's CleanPolygons left nothing of it):
+        half of it after the subtract, within a fraction of a px, quickly and with few points."""
+        from PySide6.QtGui import QPainterPath
+        a = np.linspace(0, 2 * math.pi, 600_000, endpoint=False)
+        circle = pathops.path_of([np.c_[960 + 400 * np.cos(a), 540 + 400 * np.sin(a)]])
+        right = QPainterPath()
+        right.addRect(960, 0, 2000, 2000)
+        pathops.forget()
+        with sk.Timer() as t:
+            got = pathops.combine("subtract", [circle, right])
+        self.assertLess(t.secs, 3.0)
+        self.assertLess(got.elementCount(), pathops.MAX_POINTS)
+        polys = pathops.polygons(got)
+        self.assertEqual(len(polys), 1)
+        x, y = polys[0][:, 0], polys[0][:, 1]
+        area = abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))) / 2
+        self.assertAlmostEqual(area / (math.pi * 400 ** 2 / 2), 1.0, delta=0.002)
+        r = np.hypot(x - 960, y - 540)
+        self.assertLess(np.abs(r[x < 959] - 400).max(), 0.2)
 
     def test_an_unchanged_group_is_worked_out_once(self):
         """Frame after frame of the same group: one boolean; a change of an operand: one more."""

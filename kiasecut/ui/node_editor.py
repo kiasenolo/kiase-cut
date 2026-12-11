@@ -18,7 +18,7 @@ import numpy as np
 import os
 import shiboken6
 from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QFont, QKeySequence
+from PySide6.QtGui import QAction, QColor, QFont, QKeySequence
 from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QHBoxLayout, QLabel, QDoubleSpinBox, QMenu, QPushButton, QSplitter, QTabBar, QVBoxLayout, QWidget
 
 from .. import assets, curves, dynamic, fx, liveedit, menugroups, nodegraph as ng, nodemenu, soundmeter, vfxtree
@@ -962,6 +962,9 @@ class NodeEditor(QWidget):
             cur = self.field_number(nid, row, cell)
             if cur is not None:
                 self.set_number(nid, row, cell, cur + steps * (1 if q.type == "int" else 0.01))
+                after = self.field_number(nid, row, cell)
+                if after is not None and after != cur:
+                    item.hop(row, cell).kick(1 if after > cur else -1)
         return True
 
     def field_clicked(self, item, row, cell, global_pos):
@@ -1058,6 +1061,9 @@ class NodeEditor(QWidget):
         n = 3 if q.type == "vec3" else 2 if q.type == "vec2" else 1
         box = item.field_rect(row, cell, n)
         le = QLineEdit(number_text(q, self.field_number(item.nid, row, cell)))
+        le.setFrame(False)
+        le.setAlignment(Qt.AlignCenter)                  # (where the number is drawn: the box looks the same, now with a caret)
+        self._field_look(le)
         # numbers only, and no input method: with a 注音 / 拼音 one on, the digit keys were taken as letters (the box showed nothing typed);
         # a spin box says the same to the system by itself, a plain line edit over the graph does not
         le.setInputMethodHints(Qt.ImhFormattedNumbersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
@@ -1069,11 +1075,13 @@ class NodeEditor(QWidget):
         le.selectAll()
         le.setFocus()
         self.edit_proxy = proxy
+        self._typing(item, (row["y"], cell))
 
         def finish(keep):
             if self.edit_proxy is not proxy:
                 return
             self.edit_proxy = None
+            self._typing(item, None)
             text = le.text()
             QTimer.singleShot(0, lambda: drop_proxy(proxy))
             if keep:
@@ -1158,20 +1166,43 @@ class NodeEditor(QWidget):
         hit = next((f["name"] for f in self.fonts if f["path"] == path), None)
         return hit or (os.path.splitext(os.path.basename(path or ""))[0] or tr("（預設字體）"))
 
+    def _field_look(self, widget):
+        """An edit box over a node's field looks like the field itself: no frame or background of its own (the field's box is
+        drawn under it), the node's font and ink, no scroll bars."""
+        from . import node_style
+        widget.setFont(self.view.viewport().font())
+        widget.setProperty("kcField", "node")              # (motion.py's outline: the node draws the field's box itself)
+        widget.setAttribute(Qt.WA_TranslucentBackground, True)
+        name = "QTextEdit" if hasattr(widget, "viewport") else "QLineEdit"
+        widget.setStyleSheet(f"{name} {{ background: transparent; border: none; padding: 0; margin: 0; color: {QColor(node_style.INK).name()}; }}")
+        if hasattr(widget, "viewport"):
+            widget.viewport().setAutoFillBackground(False)
+            widget.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            widget.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+    def _typing(self, item, key):
+        """The field (row y, cell) of item being typed in (None: none): it draws its box but not its words."""
+        if shiboken6.isValid(item):
+            item.typing = key
+            item.update()
+
     def _inline(self, item, row, widget):
         """Put `widget` over the field of `row` of item, in the node editor itself: returns the proxy and a finish(keep) that
         takes it away again (a press anywhere else keeps what is typed, as for a number)."""
         box = item.field_rect(row)
-        widget.setFixedSize(round(box.width()), round(box.height()))        # (as big as the field it covers)
+        extra = getattr(widget, "extra_h", 0)                 # (room under the field's box: a words box's last line is a whole ROW)
+        widget.setFixedSize(round(box.width()), round(box.height()) + extra)        # (as big as the field it covers)
         proxy = self.view.scene().addWidget(widget)
         proxy.setZValue(10)
         proxy.setPos(item.mapToScene(box.topLeft()))
         self.edit_proxy = proxy
+        self._typing(item, (row["y"], 0))
 
         def finish(keep, then=None):
             if self.edit_proxy is not proxy:
                 return
             self.edit_proxy = None
+            self._typing(item, None)
             QTimer.singleShot(0, lambda: drop_proxy(proxy))
             if keep and then is not None:
                 then()
@@ -1182,7 +1213,9 @@ class NodeEditor(QWidget):
         """The words of a string or a text typed in right in the node: Enter keeps them (Shift+Enter makes a new line), Esc
         or leaving does not, a press elsewhere in the editor does."""
         from PySide6.QtWidgets import QPlainTextEdit
-        ed = WordsEdit()
+        from .node_panel import FieldWords
+        ed = FieldWords(ROW)
+        self._field_look(ed)
         ed.setPlainText(old)
         proxy, finish = self._inline(item, row, ed)
 

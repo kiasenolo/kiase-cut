@@ -59,6 +59,7 @@ class NodeItem(QGraphicsItem):
         self.drag = None                                    # a field being dragged: {...}
         self._hover = None                                  # where the mouse is over the node (a field under it has the lighter outline)
         self.hops = {}                                      # (row y, cell) -> motion.Hop: a number that hops as it is dragged
+        self.typing = None                                  # (row y, cell) of the field being typed in: its box is drawn, its words are the edit box's
         self.w = max(MIN_WIDTH, float(node.get("width", LEVEL_WIDTH if node["type"] == ng.SOUND_LEVEL else WIDTH)))
         self.sizing = None                                  # while widened: (scene x at the press, width then)
         self.grip = None                                    # while a words box is dragged taller: {scene y at the press, its lines then}
@@ -759,6 +760,8 @@ class NodeItem(QGraphicsItem):
                 for k in (4, 8):
                     p.drawLine(QPointF(box.right() - k - 1, box.bottom() - 2), QPointF(box.right() - 2, box.bottom() - k - 1))
             p.setPen(text)
+            if self.typing == (r["y"], 0):                          # (the edit box over it shows the words)
+                return
             src = self.editor.sources.get(self.nid) or {}
             if kind in ("string", "text") and r["h"] > ROW:         # (all the lines, one under the other)
                 lines = str(self.node.get("value", "") if kind == "string" else src.get("content", ng.TEXT_CONTENT)).split("\n")[:MAX_LINES]
@@ -780,14 +783,16 @@ class NodeItem(QGraphicsItem):
             box = self.field_rect(r)
             self._box(p, box, bg)
             p.setPen(text if not dim else QColor(text.red(), text.green(), text.blue(), 110))
-            self._number_text(p, box, self.hopped(box, r), number_text(q, v))
+            if self.typing != (r["y"], 0):
+                self._number_text(p, box, self.hopped(box, r), number_text(q, v))
         elif q.type in ("vec2", "vec3"):
             n = 3 if q.type == "vec3" else 2
             for i in range(n):
                 box = self.field_rect(r, i, n)
                 self._box(p, box, bg)
                 p.setPen(text)
-                self._number_text(p, box, self.hopped(box, r, i), number_text(q, (list(v) + [0.0] * 3)[i]))
+                if self.typing != (r["y"], i):
+                    self._number_text(p, box, self.hopped(box, r, i), number_text(q, (list(v) + [0.0] * 3)[i]))
         elif q.type == "bool":
             box = QRectF(self.w - 10 - ROW + 4, r["y"] + 4, ROW - 8, ROW - 8)
             hot = self._hover is not None and box.contains(self._hover)
@@ -805,8 +810,9 @@ class NodeItem(QGraphicsItem):
             box = self.field_rect(r)
             self._box(p, box, bg)
             p.setPen(text)
-            p.drawText(box.adjusted(6, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                       p.fontMetrics().elidedText(str(v if v is not None else "").replace("\n", " ⏎ "), Qt.ElideRight, int(box.width() - 12)))
+            if self.typing != (r["y"], 0):
+                p.drawText(box.adjusted(6, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                           p.fontMetrics().elidedText(str(v if v is not None else "").replace("\n", " ⏎ "), Qt.ElideRight, int(box.width() - 12)))
         elif q.type == "color":
             box = self.field_rect(r)
             c = (list(v) + [1.0] * 4)[:4]

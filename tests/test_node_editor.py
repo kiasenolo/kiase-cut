@@ -15,7 +15,7 @@ QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, tempfile.mkdtemp(
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QDropEvent, QImage  # noqa: E402
+from PySide6.QtGui import QColor, QDropEvent, QImage, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLineEdit, QTabBar  # noqa: E402
 
@@ -864,6 +864,56 @@ class NodeEditorTests(unittest.TestCase):
         QTest.qWait(motion.HOP_MS + 100)
         self.assertEqual(hop.off, 0.0)
         self.assertEqual(it.hopped(box, row), box)
+
+    def test_every_change_starts_the_hop_again_and_the_wheel_hops_too(self):
+        from kiasecut.ui import motion
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 150)
+            e["params"].update(ng.default_params(e["graph"]))
+        ed = self.make(build)
+        it = ed.view.items_by_id["math1"]
+        row = next(r for r in it.rows if r["kind"] == "param" and r["p"].name == "value")
+        hop = it.hop(row, 0)
+        hop.kick(1)
+        QTest.qWait(30)
+        self.assertLess(hop.off, motion.HOP_PX)
+        hop.kick(1)                                                         # (a change right after: back to the offset, not skipped)
+        self.assertEqual(hop.off, motion.HOP_PX)
+        QTest.qWait(motion.HOP_MS + 100)
+        at = ed.view.mapFromScene(it.mapToScene(it.field_rect(row).center()))
+        e = QWheelEvent(QPointF(at), ed.view.viewport().mapToGlobal(QPointF(at)), QPoint(), QPoint(0, -120), Qt.NoButton,
+                        Qt.ControlModifier, Qt.NoScrollPhase, False)
+        self.assertTrue(ed.ctrl_wheel(ed.view, e))
+        self.assertEqual(ed.view.items_by_id["math1"].hops[(row["y"], 0)].off, -motion.HOP_PX)   # (down: smaller, it hops down)
+
+    def test_the_edit_box_is_the_field_itself(self):
+        def build(e):
+            ng.add_node(e["graph"], {"type": ng.STRING, "value": "a\nb", "lines": 2}, 0, 150, base="s")
+            ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/math"}, 0, 400)
+            e["params"].update(ng.default_params(e["graph"]))
+        ed = self.make(build)
+        it = ed.view.items_by_id["s1"]
+        r = next(r for r in it.rows if r["kind"] == "string")
+        ed.field_clicked(it, r, 0, QPointF(0, 0))
+        box = ed.edit_proxy.widget()
+        self.assertEqual(it.typing, (r["y"], 0))                           # (the node draws the box, not the words under it)
+        self.assertTrue(box.testAttribute(Qt.WA_TranslucentBackground))
+        self.assertEqual(box.verticalScrollBarPolicy(), Qt.ScrollBarAlwaysOff)
+        self.assertEqual(box.width(), round(it.field_rect(r).width()))
+        self.assertEqual(box.toPlainText(), "a\nb")
+        lay = box.document().documentLayout()
+        first, second = (lay.blockBoundingRect(box.document().findBlockByNumber(i)) for i in (0, 1))
+        self.assertAlmostEqual(second.top() - first.top(), 22, delta=1)       # (a line every ROW, as the node draws them)
+        QTest.keyClick(box, Qt.Key_Escape)
+        self.assertIsNone(it.typing)
+        m = ed.view.items_by_id["math1"]
+        row = next(r for r in m.rows if r["kind"] == "param" and r["p"].name == "value")
+        ed.field_clicked(m, row, 0, QPointF(0, 0))
+        le = ed.edit_proxy.widget()
+        self.assertEqual((m.typing, le.hasFrame(), le.alignment() & Qt.AlignHCenter), ((row["y"], 0), False, Qt.AlignHCenter))
+        QTest.keyClick(le, Qt.Key_Escape)
+        ed.edit_finish(False)
+        self.assertIsNone(m.typing)
 
     def test_number_scrub_is_endless_and_gives_the_pointer_back(self):
         from kiasecut.ui import wrapdrag

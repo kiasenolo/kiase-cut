@@ -39,7 +39,8 @@ def sheet():
     return (f"\nQSpinBox::up-button, QSpinBox::down-button {{ width: {SPIN_BUTTON}px; }}"
             f"\nQComboBox::drop-down {{ width: {SPIN_BUTTON + 6}px; }}"
             f"\nQRadioButton, QCheckBox {{ min-height: {MIN}px; }}"
-            f"\nQMenu::item {{ padding: {MENU_PAD}px 30px {MENU_PAD}px 28px; }}\n")
+            f"\nQMenu::item {{ padding: {MENU_PAD}px 30px {MENU_PAD}px 28px; }}"
+            f"\nQTreeView::branch:has-children {{ padding: 10px {(INDENT - 16) // 2}px; }}\n")     # (the arrow stays 16 px wide)
 
 
 def grown(kind, option, size):

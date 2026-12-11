@@ -59,7 +59,7 @@ ACTIONS = {
     "backdrop": (N_("移動背景圖"), ("drag",)),
     "scroll": (N_("捲動"), ("wheel",)),
     "hscroll": (N_("橫向捲動"), ("wheel",)),
-    "zoom_v": (N_("縱向縮放（軌道高度、數值範圍）"), ("wheel",)),
+    "zoom_v": (N_("縱向縮放"), ("wheel",)),         # (the timeline's track height, the curves' value range)
     "value": (N_("改值"), ("wheel",)),
 }
 NONE = "none"

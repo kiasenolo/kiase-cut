@@ -145,7 +145,8 @@ class _Watcher:
         return True
 
     def __call__(self, obj, e):
-        if self.sending or not (self.need or self.remap or self.eaten or self.click) or not isinstance(obj, QWidget):
+        if self.sending or not (self.need or self.remap or self.eaten or self.click) or not isinstance(obj, QWidget) \
+                or getattr(obj, "mouse_raw", False):        # (按鍵行為's page: the buttons as they are, to be shown)
             return False
         t = e.type()
         if t == QEvent.MouseMove:

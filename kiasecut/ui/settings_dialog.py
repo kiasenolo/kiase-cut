@@ -354,6 +354,16 @@ def _shortcuts(dlg):
     return lay
 
 
+@page("mouse", N_("按鍵行為"))
+def _mouse(dlg):
+    from .mouse_editor import MouseEditor
+    dlg.mouse_editor = MouseEditor(dlg.init["root_dir"], _store())
+    lay = QVBoxLayout()
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.addWidget(dlg.mouse_editor)
+    return lay
+
+
 @page("theme", N_("主題"))
 def _theme(dlg):
     from .theme_editor import ThemeEditor
@@ -726,6 +736,7 @@ class SettingsDialog(QDialog):
         if self.adapter.isEnabled():
             _store().setValue(gpuselect.SETTING, self.adapter.currentData() or "")
         self.shortcut_editor.commit()
+        self.mouse_editor.commit()
         self.theme_editor.commit()
         self.accept()
 

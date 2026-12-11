@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
 
 from .. import assets, components, mapping
 from ..i18n import tr
+from ..project import clip_name                 # noqa: F401  (a core function: the ui imports it from here)
 from .library import PictureDrop
 from . import inplace
 from .menukeys import Menu
@@ -36,16 +37,6 @@ class DragList(QListWidget):
 
     def supportedDropActions(self):
         return Qt.CopyAction
-
-
-def clip_name(c):
-    """What a clip (a layer) is called in the lists."""
-    name = c.get("name") or ""
-    if c["type"] == "text" and not c.get("named"):
-        name = (c["text"].get("content") or "").replace("\n", " ")[:30]
-    if c.get("asset"):
-        name = name or assets.name_of(c["asset"])
-    return name or c["type"]
 
 
 def value_text(p, v):

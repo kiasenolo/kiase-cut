@@ -643,6 +643,17 @@ def all_tracks(tracks, inline=True):
                 yield from all_tracks(c["tracks"])
 
 
+def clip_name(c):
+    """What a clip (a layer) is called in the lists."""
+    name = c.get("name") or ""
+    if c["type"] == "text" and not c.get("named"):
+        name = (c["text"].get("content") or "").replace("\n", " ")[:30]
+    if c.get("asset"):
+        from kiasecut import assets                              # (here, not at the top: project.py is read before the rest)
+        name = name or assets.name_of(c["asset"])
+    return name or c["type"]
+
+
 def mix_of(view):
     """What holds the buses and master of the level a view (or the project) shows (soundfx.py):
     the view itself when it carries them (an open compound's), else the root compound."""

@@ -65,14 +65,12 @@ def has_followers(root):
 
 def candidates(level_tracks):
     """[(id, name)] of the clips of a level that can be followed."""
-    from .ui.params import clip_name
-    return [(c["id"], clip_name(c)) for c in _clips(level_tracks) if is_path(c)]
+    return [(c["id"], project.clip_name(c)) for c in _clips(level_tracks) if is_path(c)]
 
 
 def look_candidates(level_tracks):
     """[(id, name)] of the clips of a level a 相機 object can look at: whatever has a place."""
-    from .ui.params import clip_name
-    return [(c["id"], clip_name(c)) for c in _clips(level_tracks) if c.get("transform") is not None]
+    return [(c["id"], project.clip_name(c)) for c in _clips(level_tracks) if c.get("transform") is not None]
 
 
 def _outline(path_clip):

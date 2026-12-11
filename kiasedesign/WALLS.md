@@ -27,7 +27,7 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 | `colorpicker.py` | Lunacy 式顏色選擇器：填色類型、飽和度 / 明度方塊、滴管、色相、不透明度、格式（Hex / RGB / HSL / HSB）＋數值＋%、建立顏色變數。 |
 | `prefs.py` | 使用者自己的 KiaseCut 設定：使用習慣、按鍵行為（沒選過就用 Lunacy / Figma 預設）、快速鍵（KiaseDesign 的指令登記進 KiaseCut 的快速鍵表，預設鍵是 Lunacy 的）；偏好設定對話框。 |
 | `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布（自己用 CPU renderer 畫圖推給它）；`Navigator` 是 Lunacy 的畫布操作（滾輪捲動、Ctrl+滾輪縮放、空白鍵 / 手、右鍵平移、縮放工具、文字工具點一下）。 |
-| `session.py` | 最小的 editing session：文件、`edit.History`（undo / redo）、選取、拖曳中的暫時數值、頁面。**全部是從 `main_window.py` 改寫來的**（見牆 2、3、4）。 |
+| `session.py` | KiaseDesign 的 editing session：**繼承函式庫的 `kiasecut/session.py`**（文件、undo / redo、打開的層級、選取模型都是函式庫的），自己只加頁面、選到畫板本身、拖曳中的暫時數值、凍結的影格（見牆 2、3、4）。 |
 | `document.py` | 寫死的小文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕）與空白文件。 |
 | `cards.py`、`app.py`、`shots.py`、`qa.py` | 卡片、啟動、離屏截圖、介面檢查。 |
 
@@ -74,7 +74,12 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
   支援 PR #12 的鎖定版面。`Spec` 可以說某個群組不要標題列。`Panels` 告訴 host 被蓋住的邊距（`covered_insets()`），
   Preview 加 `set_insets()`，讓 `view_fit` / 縮放 % 以沒被蓋住的區域為準。
 
-### 2. 選取狀態住在「時間軸」這個元件裡　【editing session】
+### 2. 選取狀態住在「時間軸」這個元件裡　【editing session】　✅ 已解（編輯工作階段層）
+
+> **已解**：`kiasecut/session.py` 的 `Selection`（只用 QtCore）是獨立的選取模型（ids、primary、`changed` 訊號、`set` / `clear` / `prune`）。
+> KiaseCut 的 `Timeline` 的 `selected_id` / `selected_ids` 現在就是 session 的 `Selection` 的欄位（`Timeline(selection=...)`），
+> KiaseDesign 的畫布、圖層、右側面板直接看同一個 `Selection`；`DesignSession` 不再自己存選取。
+> 還沒做：KiaseCut 的 Preview / LayerPanel / Inspector 仍由 MainWindow 的 `refresh_inspector()` 轉發（為了零行為改變，沒有改成各自接 `changed`）；鎖定過濾還在 `Timeline.set_selection`。
 
 - **試了什麼**：畫布點一個形狀，圖層面板和右側面板跟著選到它；文件分頁各自記得自己的選取。
 - **壞在哪**：KiaseCut 沒有獨立的選取模型。選取是 `Timeline` 元件自己的屬性（`timeline.selected_id`、`selected_ids`、
@@ -86,7 +91,13 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 - **正確修法**：editing session 層放一個只用 QtCore 的 `Selection`（ids、primary、打開的群組、鎖定過濾），
   Timeline、LayerPanel、Preview、右側面板都只是它的 view。
 
-### 3. 「做一次編輯」的流程全在 MainWindow；MainWindow 一次只有一個專案　【editing session】
+### 3. 「做一次編輯」的流程全在 MainWindow；MainWindow 一次只有一個專案　【editing session】　✅ 大部分已解（編輯工作階段層）
+
+> **已解**：`kiasecut/session.py` 的 `Session(proj, path_ids)`：`proj`、`history`、`path_ids`、`container()`、`view()`、`editing_static()`、`open_kid()`、
+> `run()`（經過 undo 歷史；靜態層級 `flatten_static`；複合片段跟著內容變長）、`apply()`、`undo()` / `redo()`、`keep_level()`，訊號 `projectChanged` / `levelChanged` / `edited`。
+> 一個視窗可以有很多個 session（KiaseDesign 每個文件分頁一個）。KiaseCut 的 `MainWindow.proj` / `history` / `path_ids` 是 `self.session` 的屬性，
+> `container()` / `view()` / `editing_static()` / `open_kid()` / `_do()` / `do_undo()` / `do_redo()` / `after_edit()` 的層級檢查都委派給它；`walk_path`、`OPEN_PREFIX` 搬到 session（main_window 照樣匯出）。
+> 還在 MainWindow：編輯失敗的狀態列訊息、`after_edit()` 重新整理每個 view、live 數值（`sync`）；全域狀態（`edit.ROOTS`、`gpu.enabled`、`preview.SURROUND`、Inspector 類別屬性、節點 `CLIPBOARD`）沒動。
 
 - **試了什麼**：移動、改數值、群組、路徑運算、新增頁面都要能 undo；多個文件分頁。
 - **壞在哪**：`edit.History`（core）本身可以直接用，**但**「編輯 → 靜態複合片段要 `flatten_static` → 失敗時狀態列訊息 →
@@ -326,8 +337,8 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 
 | 骨架裡 | 對應 main_window.py | 牆 |
 |---|---|---|
-| `DesignSession.select / selected_clips / _prune` | `timeline.set_selection`、`refresh_inspector`、`after_edit` | 2 |
-| `DesignSession.apply / apply_root / undo / redo / view / level`、`Document` | `apply`、`apply_root`、`_do`、`after_edit`、`view`、`container` | 3 |
+| ~~`DesignSession.select / selected_clips / _prune`~~ → `session.Selection`、`Session.selected_clips / prune_selection`（函式庫） | `timeline.set_selection`、`refresh_inspector`、`after_edit` | 2 ✅ |
+| ~~`DesignSession.apply / apply_root / undo / redo / view / level`~~ → `Session.run / apply / undo / redo / view / container`（函式庫）；骨架只剩頁面、畫板選取、`Document` | `apply`、`apply_root`、`_do`、`after_edit`、`view`、`container` | 3 ✅ |
 | `DesignSession.set_live / shown_view`、`Canvas.redraw` | `sync.holds`（livesync）、`snapshot`、Player / worker | 4 |
 | `Canvas.on_params / on_moves` | `on_preview_params`、`on_preview_moves`（去掉 parenting / 批量 / take_commit） | 4 |
 | `props.DesignPanel._set`、`_flip` | `on_param_edited`、`on_text_edited` | 5 |
@@ -346,7 +357,7 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 
 1. **UI kit：docks.py 的「疊在畫布上」模式**（牆 1）：卡片也是 dock，能拖、會存、受鎖定版面管；Preview 知道被蓋住的邊距。
    這是 KiaseDesign 版面的前提，排第一。
-2. **editing session 層**（只用 QtCore）：`Session`（多個並存）、`Selection`、holds、snapshot、圖層操作、`NodeGraphController`、
+2. ✅（PR：編輯工作階段層）**editing session 層**（只用 QtCore）：`Session`、`Selection` 已抽出；holds / snapshot、圖層操作、`NodeGraphController`、拼合 / 建立元件、數值寫入的 glue 還沒搬。原計畫：`Session`（多個並存）、`Selection`、holds、snapshot、圖層操作、`NodeGraphController`、
    拼合 / 建立元件、數值寫入的 glue。→ 牆 2、3、4、5、11、12。
 3. **core 補洞**：`edit.add_shape` / `add_path` 不需要檔案、單位統一、填色 / 外框清單、靜態層級的設計時間、頁面與多畫板、畫板底色、約束。
    → 牆 6、7、10。

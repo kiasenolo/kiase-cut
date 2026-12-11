@@ -5,8 +5,10 @@ One watcher on the whole program does it for every scroll area - panels, lists, 
 dialogs - so none needs code of its own. The area dragged is the nearest one around the press
 that can scroll at all: a text box or list with nothing to scroll hands it on to the panel it
 sits in. Widgets that drag their own view with the middle button (the timeline, the preview, the
-curve editor) are not in a scroll area and keep it, as does a scroll area whose keeps_middle(event) says yes (the node editor,
-on Alt). A press on a scroll bar is left to it.
+curve editor) are not in a scroll area and keep it. Which button and keys drag is 按鍵行為's (mousemap.py): 平移畫面 in
+the area of the scroll area (its `mouse_area`, else 面板・清單) - the middle button by default, any keys held; a scroll area
+whose own view does something else with them keeps the press (the node editor's Alt: its background picture). A press
+on a scroll bar is left to it.
 
 The drag is endless (無邊界, wrapdrag.py), as number fields and the timeline are: the pointer
 reaching an edge of the area's view jumps to the other side (the ways it scrolls) and the
@@ -19,7 +21,7 @@ from PySide6.QtCore import QEvent, QObject, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QPlainTextEdit, QWidget
 
-from . import appevents, inertia, wheel
+from . import appevents, inertia, mousebind, wheel
 from .wrapdrag import WrapDrag
 
 
@@ -85,6 +87,11 @@ def _area_at(w):
     return None
 
 
+def _mouse_area(area):
+    a = getattr(area, "mouse_area", None)
+    return (a() if callable(a) else a) if a is not None else "panel"
+
+
 class _Drag(QObject):
     def __init__(self, app):
         super().__init__(app)
@@ -109,11 +116,13 @@ class _Drag(QObject):
             self._stop_glide()                                # (a touch of the content stops it)
         if e.type() == QEvent.Wheel:
             return False
-        if self.area is not None or e.button() != Qt.MiddleButton or not isinstance(obj, QWidget):
+        if self.area is not None or not isinstance(obj, QWidget) or e.button() == Qt.LeftButton:
             return False
         area = _area_at(obj)
-        if area is None or (hasattr(area, "keeps_middle") and area.keeps_middle(e)):     # (a view with a drag of its own, on a modifier)
+        where = _mouse_area(area) if area is not None else None
+        if area is None or mousebind.pick(where, e, mousebind.drags(where)) != "pan":     # (not 平移畫面 here: the view's own)
             return False
+        self.button = e.button()
         vp = area.viewport()
         h, v = area.horizontalScrollBar(), area.verticalScrollBar()
         axes = ("x" if h.maximum() > h.minimum() else "") + ("y" if v.maximum() > v.minimum() else "")
@@ -128,12 +137,13 @@ class _Drag(QObject):
         area.destroyed.connect(self._end)
         QGuiApplication.setOverrideCursor(Qt.ClosedHandCursor)
         self.app.installEventFilter(self)            # moves and the release, only while dragging
+        QTimer.singleShot(0, appevents.first_in_line)    # (按鍵行為's remap sees them before this filter: a side button's moves are the middle one's)
         return True
 
     def eventFilter(self, obj, e):
         t = e.type()
         if t == QEvent.MouseMove:
-            if not e.buttons() & Qt.MiddleButton:    # (the release went somewhere unseen)
+            if not mousebind.held(e.buttons()) & self.button:    # (the release went somewhere unseen)
                 self._end()
                 return False
             self.last = self.wrap.pos(e)             # (viewport coordinates, past its edges)
@@ -153,7 +163,8 @@ class _Drag(QObject):
             else:
                 self._scroll(-nx * h.singleStep() * 3, -ny * v.singleStep() * 3)
             return True
-        if t == QEvent.MouseButtonRelease and e.button() == Qt.MiddleButton:
+        if t == QEvent.MouseButtonRelease and mousebind.as_button(e.button()) == self.button:
+            mousebind.forget(e.button())             # (a remapped button's release, seen here first)
             self._end(glide=True)
             return True
         if t in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):     # (any other press: the drag is over,

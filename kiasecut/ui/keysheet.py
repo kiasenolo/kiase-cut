@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QAbstractScrollArea, QCheckBox, QHBoxLayout, QLab
 
 from .. import curves, shortcuts, theme
 from ..i18n import tr
-from . import viewglide, wheel, zoomglide
+from . import mousebind, viewglide, wheel, zoomglide
 from .wrapdrag import WrapDrag
 from .curve_editor import CURVE_COLORS, EASE_SIDES, EASES, PRESETS, CurveEditor, holder, param_rows
 from .toolbarscroll import ToolbarScroll
@@ -49,6 +49,7 @@ def group_title(g, label):
 
 
 class SheetCanvas(QAbstractScrollArea):
+    mouse_area = "keysheet"                                  # (按鍵行為: mousemap.py)
     keysChanged = Signal(str, list, bool)
     seekRequested = Signal(float)           # clip time, us
     addAtPlayhead = Signal(str, list)
@@ -576,7 +577,7 @@ class SheetCanvas(QAbstractScrollArea):
         if self.drag is not None and self.drag["kind"] == "scale":
             self._end_scale(e.button() == Qt.LeftButton)
             return
-        if e.button() == Qt.MiddleButton:
+        if mousebind.pick(self.mouse_area, e, ("pan",)) == "pan":     # (按鍵行為: the middle button)
             self.drag = {"kind": "pan", "pos": pos, "t0": self.t0, "t1": self.t1}
             return
         if e.button() != Qt.LeftButton or self.clip is None:
@@ -811,7 +812,9 @@ class SheetCanvas(QAbstractScrollArea):
         mods = e.modifiers()
         pad = wheel.touchpad(e)
         n = self.line_at(pos.y())
-        if mods & Qt.AltModifier and n is not None and self.items[n][0] == "graph":     # the values of that graph: zoom, Shift: move
+        graph = n is not None and self.items[n][0] == "graph"
+        act = mousebind.pick(self.mouse_area, e, ("zoom_v", "zoom", "scroll", "hscroll") if graph else ("zoom", "scroll", "hscroll"))
+        if act == "zoom_v":                                  # (按鍵行為: Alt) the values of that graph: zoom, Shift: move
             ri = self.items[n][1]
             lo, hi = self.gr[ri]
             if mods & Qt.ShiftModifier:
@@ -822,18 +825,18 @@ class SheetCanvas(QAbstractScrollArea):
                 f = 0.8 ** wheel.notch(e)
                 self.gzoom[ri] = (a - (a - lo) * f, a + (hi - a) * f)
             self._layout()
-        elif mods & Qt.ControlModifier:
+        elif act == "zoom":
             self.glide.stop()
             if pad:                                          # (a touchpad is smooth already: at once)
                 self._zoom_by(wheel.notch(e), pos.x())
             else:
                 self.zoom_glide.add(wheel.notch(e), pos.x())
-        elif mods & Qt.ShiftModifier:
+        elif act == "hscroll":
             self.glide.stop()
             dx, dy = wheel.pixels(e, self.area_w() / 10, self.area_w() / 10)
             dx = dy if abs(dy) >= abs(dx) else dx
             (self._scroll_time if pad else self.time_glide.add)(dx, None)
-        else:
+        elif act == "scroll":
             self.glide.stop()
             dx, dy = wheel.pixels(e, 0, ROW_H)
             if dy:

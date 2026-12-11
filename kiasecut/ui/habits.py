@@ -1,8 +1,9 @@
 """使用習慣: how the program behaves for people used to other ways. Where the timeline's Ctrl+wheel (and a touchpad's
 pinch) zooms around: the mouse pointer (預設), or a fixed place of the time area, given as a percent of its width (0 % is
 its left edge: with the start of the video in view it stays where it is). And the CHOICES: a scroll bar under the tracks,
-what Delete does, where a clip added from a list goes, what the node editor's wheel does, whether the wheel alone changes a
-value, what a click on empty track space does. Saved in the program's settings (load / save); the places that do these ask
+what Delete does, where a clip added from a list goes, what a click on empty track space does. (What the node editors'
+wheel does and whether the wheel alone changes a value were here too: they are 按鍵行為's now, mousemap.py, which moves
+a changed one over.) Saved in the program's settings (load / save); the places that do these ask
 `state` each time."""
 
 from ..i18n import N_
@@ -15,8 +16,6 @@ CHOICES = {
     "hscroll": ((False, N_("不顯示")), (True, N_("顯示"))),
     "delete": (("gap", N_("留下空隙")), ("close", N_("後面的片段補上空隙"))),
     "add_at": (("playhead", N_("播放頭的位置（新的軌道）")), ("end", N_("接在軌道最後面"))),
-    "node_wheel": (("zoom", N_("縮放（像 Blender）")), ("scroll", N_("捲動畫面，Ctrl+滾輪縮放"))),
-    "value_wheel": (("ctrl", N_("要按住 Ctrl")), ("direct", N_("直接改"))),
     "empty_click": (("seek", N_("播放頭移過去")), ("deselect", N_("只取消選取"))),
     "start": (("manager", N_("開啟專案管理器")), ("last", N_("直接開啟上次的專案"))),
     "follow": ((False, N_("關")), (True, N_("開"))),
@@ -80,9 +79,3 @@ def apply():
     lengths.state["still_us"] = round(state["still_s"] * 1_000_000)
     lengths.state["text_us"] = round(state["text_s"] * 1_000_000)
 
-
-def value_wheel(mods):
-    """Whether a wheel with these keys held changes the value under it: Ctrl alone, or (直接改) no key too."""
-    from PySide6.QtCore import Qt
-    mods = mods & ~Qt.KeypadModifier
-    return mods == Qt.ControlModifier or state["value_wheel"] == "direct" and mods == Qt.NoModifier

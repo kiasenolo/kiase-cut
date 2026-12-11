@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QScrollBar, QGraphicsItem, QGraphics
 from .. import gizmos, nodegraph as ng, shortcuts
 from .. import theme
 from . import node_style
-from . import habits, touch, viewglide
+from . import mousebind, touch, viewglide
 from .wheel import pinch as wheel_pinch
 from .wrapdrag import WrapDrag
 from .zoomglide import ZoomGlide
@@ -69,6 +69,7 @@ class DragButton(QPushButton):
 
 
 class GraphView(QGraphicsView):
+    mouse_area = "node"                          # (按鍵行為: mousemap.py)
     backdropToggled = Signal()                   # the preview picture behind the nodes was shown or hidden
     backdropWidth = Signal(int)                  # px the preview picture is wide on screen (0: not seen)
     gizmoLive = Signal(str, str, dict)           # clip id, group, {key: value}: a handle of the preview picture is dragged
@@ -108,6 +109,8 @@ class GraphView(QGraphicsView):
         self.fits = {}                           # (node, link) -> whether the node could go into the link, for the drag going on
         self.press_at = {}
         self.panning = None                      # the point of a middle-button drag moving the view
+        self.zooming = None                      # a Ctrl + middle-button drag zooming it (按鍵行為): (the point, the press)
+        self.nav_button = Qt.MiddleButton        # the button of that drag
         self.backdrop = None                      # preview image shown behind the nodes
         self.backdrop_visible = False
         self.backdrop_w = 0
@@ -266,14 +269,22 @@ class GraphView(QGraphicsView):
             self.editor.edit_finish(True)
             self.setFocus()
         self.glide.stop()
-        if e.button() == Qt.MiddleButton and e.modifiers() & Qt.AltModifier:
+        nav = mousebind.pick(self.mouse_area, e, ("backdrop", "pan", "zoom"))     # (按鍵行為: the middle button by default)
+        if nav is not None:
+            self.nav_button = e.button()
+        if nav == "backdrop":                            # (Alt: the preview picture behind)
             self.backdrop_panning = e.position()
             self.setCursor(Qt.ClosedHandCursor)
             e.accept()
             return
-        if e.button() == Qt.MiddleButton:                # (the wheel pressed and dragged moves the view)
+        if nav == "pan":                                 # (the wheel pressed and dragged moves the view)
             self.panning = e.position()
             self.setCursor(Qt.ClosedHandCursor)
+            return
+        if nav == "zoom":
+            self.zooming = (e.position(), e.position().toPoint())
+            self.setCursor(Qt.SizeVerCursor)
+            e.accept()
             return
         if e.button() == Qt.LeftButton and e.modifiers() & Qt.ControlModifier and e.modifiers() & Qt.ShiftModifier:
             # Ctrl + Shift + click: the preview shows this node; again: its next output, and after the last, the effect's
@@ -493,6 +504,11 @@ class GraphView(QGraphicsView):
             self.backdrop_offset += e.position() - self.backdrop_panning
             self.backdrop_panning = e.position()
             self.viewport().update()
+            return
+        if self.zooming is not None:                     # up: nearer
+            dy = e.position().y() - self.zooming[0].y()
+            self.zooming = (e.position(), self.zooming[1])
+            self.zoom_by(1.005 ** -dy, self.zooming[1])
             return
         if self.panning is not None:
             d = e.position() - self.panning
@@ -844,12 +860,17 @@ class GraphView(QGraphicsView):
             self.swallow = False
             e.accept()
             return
-        if self.backdrop_panning is not None and e.button() == Qt.MiddleButton:
+        if self.backdrop_panning is not None and e.button() == self.nav_button:
             self.backdrop_panning = None
             self.unsetCursor()
             e.accept()
             return
-        if self.panning is not None and e.button() == Qt.MiddleButton:
+        if self.zooming is not None and e.button() == self.nav_button:
+            self.zooming = None
+            self.unsetCursor()
+            e.accept()
+            return
+        if self.panning is not None and e.button() == self.nav_button:
             self.panning = None
             self.unsetCursor()
             self.glide.release()
@@ -1054,26 +1075,24 @@ class GraphView(QGraphicsView):
         super().hideEvent(e)
         self._report_backdrop()
 
-    def keeps_middle(self, e):
-        """Alt + the middle button moves the preview picture: middledrag.py leaves that press to this view."""
-        return bool(e.modifiers() & Qt.AltModifier)
-
     @guarded
     def wheelEvent(self, e):
         """The wheel zooms (towards the pointer), as Blender's 2D views; Shift+wheel scrolls sideways, as on the timeline and in
         the curve editor, and Ctrl+wheel up / down; a touchpad's two fingers scroll both ways (Ctrl zooms them)."""
         from . import wheel
-        ctrl, shift = bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier)
-        if habits.value_wheel(e.modifiers()) and self.editor.ctrl_wheel(self, e):
+        ctrl = bool(e.modifiers() & Qt.ControlModifier)
+        if mousebind.value_wheel(e.modifiers()) and self.editor.ctrl_wheel(self, e):
             return                                         # (Ctrl + the wheel over a field changes its value, as in the panels)
         if e.modifiers() & Qt.AltModifier and isinstance(self.itemAt(e.position().toPoint()), QGraphicsProxyWidget):
             return super().wheelEvent(e)                   # (Alt over a curve in a node: the curve's own zoom)
-        scroll = habits.state["node_wheel"] == "scroll"      # (使用習慣: the wheel scrolls, Ctrl + it zooms)
+        act = mousebind.pick(self.mouse_area, e, ("zoom", "scroll", "hscroll"))     # (按鍵行為: zoom, Shift / Ctrl scroll)
         if wheel.touchpad(e) and not ctrl:
             dx, dy = wheel.pixels(e, 60, 60)
-        elif scroll and not ctrl or not scroll and (ctrl or shift):
+        elif act in ("scroll", "hscroll"):
             n = wheel.notch(e) * 60                        # (Shift: the picture moves with the wheel's top going left)
-            dx, dy = (n, 0.0) if shift else (0.0, n)
+            dx, dy = (n, 0.0) if act == "hscroll" else (0.0, n)
+        elif act is None:
+            return
         else:
             if wheel.touchpad(e):
                 self.zoom_by(1.15 ** wheel.notch(e), e.position().toPoint())

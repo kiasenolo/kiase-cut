@@ -1,0 +1,173 @@
+"""The 按鍵行為 page (ui/mouse_editor.py): a built-in set is not changed (the first change makes one of the user's), rows are
+added, changed and removed, two rows for one press are marked, 按這裡測試 says which binding fires, the drawing picks a
+button, and OK writes the sets and puts the one chosen in use."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from kiasecut import mousemap  # noqa: E402
+from kiasecut.mousemap import B  # noqa: E402
+from kiasecut.ui.mouse_editor import ACTION, MARK, MouseEditor  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+NONE = Qt.KeyboardModifier.NoModifier
+
+
+class Store:
+    def __init__(self, **values):
+        self.values = dict(values)
+
+    def value(self, key, default=None):
+        return self.values.get(key, default)
+
+    def setValue(self, key, value):
+        self.values[key] = value
+
+
+class EditorTests(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="mouse-page-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.addCleanup(mousemap.state.set, mousemap.BUILTIN, mousemap.default())
+        self.store = Store()
+        self.ed = self.make()
+
+    def make(self):
+        ed = MouseEditor(self.root, self.store)
+        ed._ask_name = lambda *_a: "Mine"
+        ed.resize(760, 640)
+        ed.show()
+        QTest.qWaitForWindowExposed(ed)
+        self.addCleanup(ed.close)
+        return ed
+
+    def test_starts_on_kiasecut_default(self):
+        self.assertEqual((self.ed.active, self.ed.rows()), (mousemap.BUILTIN, mousemap.default()))
+        self.assertEqual(self.ed.table.rowCount(), len(mousemap.default()))
+
+    def test_a_change_to_a_built_in_set_makes_ones_own(self):
+        self.ed.use("preset:blender")
+        self.ed.change(0, action="none")
+        self.assertEqual(self.ed.active, "user:Mine")
+        self.assertEqual(self.ed.rows()[0].action, "none")
+        self.assertEqual(mousemap.preset_rows("preset:blender")[1:], self.ed.rows()[1:])
+        self.assertNotEqual(mousemap.preset_rows("preset:blender")[0].action, "none")      # (the preset as it was)
+
+    def test_no_name_no_change(self):
+        self.ed._ask_name = lambda *_a: None
+        self.ed.change(0, action="none")
+        self.assertEqual((self.ed.active, self.ed.rows()), (mousemap.BUILTIN, mousemap.default()))
+
+    def test_add_change_remove_and_the_conflict_mark(self):
+        self.ed.pick_button("back")
+        self.assertEqual(self.ed.table.rowCount(), 0)
+        self.ed.add_row()
+        self.ed.add_row()
+        self.assertEqual(self.ed.table.rowCount(), 2)
+        marks = [self.ed.table.item(r, MARK).text() for r in range(2)]
+        self.assertEqual(marks, ["●", "●"])                        # (the same press twice)
+        i = self.ed.shown[1]
+        self.ed.change(i, mods=frozenset({"ctrl"}))
+        self.assertEqual([self.ed.table.item(r, MARK).text() for r in range(2)], ["", ""])
+        self.ed.change(self.ed.shown[0], action="remap:middle")
+        self.assertEqual(self.ed.rows()[self.ed.shown[0]], B("all", "back", "", "drag", "remap:middle"))
+        self.ed.table.selectRow(1)
+        self.ed.remove_row()
+        self.assertEqual(self.ed.table.rowCount(), 1)
+
+    def test_an_action_that_does_not_fit_becomes_nothing(self):
+        i = next(n for n, b in enumerate(self.ed.rows()) if b.area == "timeline" and b.button == "wheel")
+        self.ed.change(i, area="panel")                            # (a panel does not zoom with the wheel)
+        self.assertEqual(self.ed.rows()[i].action, "none")
+        self.ed.change(i, button="middle")                         # (a wheel's gesture is no gesture of a button)
+        self.assertEqual(self.ed.rows()[i].gesture, "drag")
+
+    def test_action_choices_fit_the_area(self):
+        texts = lambda b: [v for v, _t in self.ed.action_choices(b)]
+        self.assertIn("orbit", texts(B("view3d", "middle", "", "drag", "pan")))
+        self.assertNotIn("orbit", texts(B("timeline", "middle", "", "drag", "pan")))
+        self.assertNotIn("remap:middle", texts(B("all", "middle", "", "click", "none")))
+        self.assertIn("remap:middle", texts(B("all", "back", "", "drag", "none")))
+
+    def test_a_command_is_picked(self):
+        self.ed._pick_command = lambda current: "edit.undo"
+        self.ed.pick_button("forward")
+        self.ed.add_row()
+        self.ed._action_picked(self.ed.shown[0], mousemap.COMMAND)
+        self.assertEqual(self.ed.rows()[self.ed.shown[0]].action, "cmd:edit.undo")
+        self.assertEqual(self.ed.table.cellWidget(0, ACTION).currentText(), "指令：復原")
+
+    def test_the_test_pad_says_what_fires(self):
+        self.ed.test_area.setCurrentIndex(self.ed.test_area.findData("timeline"))
+        QTest.mousePress(self.ed.pad, Qt.MiddleButton, Qt.ControlModifier, QPoint(20, 20))
+        self.assertEqual(self.ed.pad.label.text(), "時間線：Ctrl+中鍵 拖曳 → 縮放畫面")
+        QTest.mouseRelease(self.ed.pad, Qt.MiddleButton, Qt.ControlModifier, QPoint(20, 20))
+        self.assertEqual(self.ed.pad.label.text(), "時間線：Ctrl+中鍵 拖曳 → 縮放畫面")      # (no click of its own)
+        QTest.mouseClick(self.ed.pad, Qt.BackButton, NONE, QPoint(20, 20))
+        self.assertIn("沒有設定", self.ed.pad.label.text())
+
+    def test_the_test_pad_sees_a_remapped_button_as_itself(self):
+        from kiasecut.ui import mousebind
+        mousebind.install()
+        mousemap.state.set("user:x", mousemap.default() + [B("all", "back", "", "drag", "remap:middle")])
+        QTest.mousePress(self.ed.pad, Qt.BackButton, NONE, QPoint(20, 20))
+        QTest.mouseRelease(self.ed.pad, Qt.BackButton, NONE, QPoint(20, 20))
+        self.assertIn("側鍵 1", self.ed.pad.label.text())
+
+    def test_the_drawing_picks_a_button(self):
+        got = []
+        self.ed.mouse.picked.connect(got.append)
+        for b, rect in self.ed.mouse.legend():
+            QTest.mouseClick(self.ed.mouse, Qt.LeftButton, NONE, rect.center().toPoint())
+        self.assertEqual(got, [None] + list(mousemap.BUTTON_IDS))
+        shapes, _body = self.ed.mouse.shapes()
+        QTest.mouseClick(self.ed.mouse, Qt.LeftButton, NONE, shapes["right"].boundingRect().center().toPoint() + QPoint(4, 4))
+        self.assertEqual(got[-1], "right")
+        QTest.mouseClick(self.ed.mouse, Qt.ForwardButton, NONE, shapes["left"].boundingRect().center().toPoint())
+        self.assertEqual(got[-1], "forward")                       # (a real button pressed on the drawing: that one)
+        self.assertTrue(all(b.button == "forward" for b in (self.ed.rows()[i] for i in self.ed.shown)))
+
+    def test_ok_writes_and_uses_the_set(self):
+        self.ed.pick_button("back")
+        self.ed.add_row()
+        self.ed.change(self.ed.shown[0], action="remap:middle")
+        self.ed.commit()
+        self.assertEqual(self.store.values[mousemap.SETTING], "user:Mine")
+        self.assertEqual(mousemap.state.key, "user:Mine")
+        self.assertIn(B("all", "back", "", "drag", "remap:middle"), mousemap.rows())
+        self.assertEqual(mousemap.read(mousemap.folder_in(self.root), "Mine")[0], self.ed.rows())
+        again = self.make()                                         # (opened again: the set chosen)
+        self.assertEqual((again.active, again.rows()), ("user:Mine", self.ed.rows()))
+        again.delete = lambda: (again.sets.pop("Mine"), again.use(mousemap.BUILTIN))
+        again.delete()
+        again.commit()
+        self.assertEqual(mousemap.list_user(mousemap.folder_in(self.root)), [])
+        self.assertEqual(mousemap.state.key, mousemap.BUILTIN)
+
+    def test_export_and_import(self):
+        self.ed.use("preset:premiere")
+        path = os.path.join(self.root, "x.json")
+        self.ed.export_file(path)
+        self.ed.import_file(path)
+        self.assertEqual(self.ed.active, "user:Premiere _ Resolve")
+        self.assertEqual(self.ed.rows(), mousemap.preset_rows("preset:premiere"))
+
+    def test_reset_goes_back_to_the_default(self):
+        self.ed.use("preset:lunacy")
+        self.ed.reset_btn.click()
+        self.assertEqual(self.ed.active, mousemap.BUILTIN)
+        self.assertFalse(self.ed.reset_btn.isEnabled())
+
+
+if __name__ == "__main__":
+    unittest.main()

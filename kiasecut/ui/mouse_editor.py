@@ -1,0 +1,667 @@
+"""The 按鍵行為 page of the settings (the map: kiasecut/mousemap.py): a mouse drawn with its buttons - click one (or its
+name beside it, or press it on the drawing) to see what it does - a table of the bindings (區域 | 修飾鍵 | 動作 | 行為;
+the modifier keys as key caps, a red mark on two rows that say different things for the same press), the set in use at
+the top (KiaseCut 預設, the other programs', the user's own; ⋯: 另存為新組, 複製, 重新命名, 刪除, 匯入, 匯出) with
+還原預設, and 按這裡測試: a press, a click, a double click or the wheel there says which binding fires in the area chosen.
+
+A built-in set cannot be changed: the first change asks for the name of a set of one's own made from it. Nothing is
+written until the settings' OK (`commit`), as on the 快速鍵 page."""
+import copy
+import os
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QTransform
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSizePolicy,
+                               QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
+
+from .. import mousemap, shortcuts, theme
+from ..i18n import N_, tr
+from . import mousebind
+
+ALL_BUTTONS = None                    # (the drawing's "全部": every button's rows)
+COLUMNS = ("", N_("區域"), N_("按鍵"), N_("修飾鍵"), N_("動作"), N_("行為"))
+MARK, AREA, BUTTON, MODS, GESTURE, ACTION = range(6)
+
+
+# --- the drawing ------------------------------------------------------------------------------------------
+class MouseView(QWidget):
+    """A mouse seen from above, its buttons and their names beside it; picked(button id or None: all)."""
+    picked = Signal(object)
+    mouse_raw = True                  # (按鍵行為's watcher leaves its presses alone: a side button is itself here)
+
+    def __init__(self):
+        super().__init__()
+        self.selected = ALL_BUTTONS
+        self.counts = {}
+        self.hover = None
+        self.setMouseTracking(True)
+        self.setMinimumSize(300, 190)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def set_counts(self, counts):
+        self.counts = dict(counts)
+        self.update()
+
+    def set_selected(self, button):
+        self.selected = button
+        self.update()
+
+    # the mouse is drawn in a 100 x 160 box, scaled into the left of the widget
+    def _k(self):
+        return min((self.height() - 12) / 160.0, 1.2)
+
+    def _map(self, path):
+        k = self._k()
+        return QTransform().translate(16, 6).scale(k, k).map(path)
+
+    def shapes(self):
+        """{button: its path on the widget}, and the body's."""
+        body = QPainterPath()
+        body.addRoundedRect(QRectF(10, 4, 80, 152), 40, 46)
+        top = QPainterPath()
+        top.addRect(QRectF(0, 0, 100, 62))
+        left = QPainterPath()
+        left.addRect(QRectF(0, 0, 49, 62))
+        right = QPainterPath()
+        right.addRect(QRectF(51, 0, 49, 62))
+        wheel = QPainterPath()
+        wheel.addRoundedRect(QRectF(43, 16, 14, 30), 7, 7)
+        arrows = QPainterPath()                            # (the wheel turned: arrows over it)
+        arrows.addRect(QRectF(43, 4, 14, 11))
+        fwd = QPainterPath()
+        fwd.addRoundedRect(QRectF(5, 70, 9, 20), 3, 3)
+        back = QPainterPath()
+        back.addRoundedRect(QRectF(5, 94, 9, 20), 3, 3)
+        out = {"left": body.intersected(left).subtracted(wheel), "right": body.intersected(right).subtracted(wheel),
+               "middle": wheel, "wheel": arrows, "forward": fwd, "back": back}
+        return {k: self._map(v) for k, v in out.items()}, self._map(body)
+
+    def legend(self):
+        """[(button or None, its row's rect)]: the names beside the mouse, 全部 first."""
+        x = 16 + 100 * self._k() + 26
+        rows = [ALL_BUTTONS] + list(mousemap.BUTTON_IDS)
+        h = min(24.0, (self.height() - 8) / len(rows))
+        return [(b, QRectF(x, 4 + i * h, max(80.0, self.width() - x - 4), h)) for i, b in enumerate(rows)]
+
+    def _at(self, pos):
+        for b, r in self.legend():
+            if r.contains(pos):
+                return b, True
+        shapes, body = self.shapes()
+        for b in ("wheel", "middle", "forward", "back", "left", "right"):
+            if shapes[b].contains(pos):
+                return b, True
+        return None, body.contains(pos)
+
+    def mouseMoveEvent(self, e):
+        b, hit = self._at(e.position())
+        hover = b if hit else "-"
+        if hover != self.hover:
+            self.hover = hover
+            self.setCursor(Qt.PointingHandCursor if hit else Qt.ArrowCursor)
+            self.update()
+
+    def leaveEvent(self, e):
+        self.hover = "-"
+        self.update()
+        super().leaveEvent(e)
+
+    def mousePressEvent(self, e):
+        real = mousebind.button_name(e.button())
+        b, hit = self._at(e.position())
+        if real not in (None, "left") and self.shapes()[1].contains(e.position()):
+            b, hit = real, True                            # (a real button pressed on the drawing: that one)
+        if hit:
+            self.set_selected(b)
+            self.picked.emit(b)
+
+    def wheelEvent(self, e):
+        if self.shapes()[1].contains(e.position()):
+            self.set_selected("wheel")
+            self.picked.emit("wheel")
+        e.accept()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        shapes, body = self.shapes()
+        accent, frame, text, muted = theme.q("accent"), theme.q("frame"), theme.q("text"), theme.q("text_muted")
+        p.setPen(QPen(frame, 1.5))
+        p.setBrush(theme.q("raised"))
+        p.drawPath(body)
+        for b in ("left", "right", "middle", "forward", "back", "wheel"):
+            on = self.selected == b
+            lit = self.hover == b
+            fill = QColor(accent) if on else theme.q("panel_alt") if b != "wheel" else QColor(0, 0, 0, 0)
+            if lit and not on:
+                fill = theme.q("frame")
+            if b == "wheel":
+                if on or lit:
+                    p.setBrush(QColor(accent) if on else theme.q("frame"))
+                    p.setPen(Qt.NoPen)
+                    p.drawPath(shapes[b])
+                self._arrows(p, shapes[b].boundingRect(), text if on else muted)
+                continue
+            p.setBrush(fill)
+            p.setPen(QPen(frame, 1.2))
+            p.drawPath(shapes[b])
+        p.setPen(QPen(frame, 1.2))                         # (the line between the two buttons)
+        k = self._k()
+        p.drawLine(QPointF(16 + 50 * k, 6 + 4 * k), QPointF(16 + 50 * k, 6 + 62 * k))
+        f = QFont(self.font())
+        for b, r in self.legend():
+            on = self.selected == b
+            if on or self.hover == b:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(accent) if on else theme.q("panel_alt"))
+                p.drawRoundedRect(r.adjusted(0, 1, 0, -1), 4, 4)
+            f.setBold(on)
+            p.setFont(f)
+            p.setPen(text if on else muted if not self.counts.get(b) and b is not ALL_BUTTONS else text)
+            name = tr("全部") if b is ALL_BUTTONS else mousemap.button_text(b)
+            n = sum(self.counts.values()) if b is ALL_BUTTONS else self.counts.get(b, 0)
+            p.drawText(r.adjusted(8, 0, -8, 0), Qt.AlignVCenter | Qt.AlignLeft, name)
+            p.drawText(r.adjusted(8, 0, -8, 0), Qt.AlignVCenter | Qt.AlignRight, str(n) if n else "")
+        p.end()
+
+    @staticmethod
+    def _arrows(p, r, colour):
+        p.setPen(QPen(colour, 1.4))
+        cx = r.center().x()
+        for y, d in ((r.top() + 1, 1), (r.bottom() - 1, -1)):
+            p.drawLine(QPointF(cx - 3, y + 3 * d), QPointF(cx, y))
+            p.drawLine(QPointF(cx + 3, y + 3 * d), QPointF(cx, y))
+
+
+# --- the modifier keys as key caps ------------------------------------------------------------------------
+class KeyCaps(QWidget):
+    changed = Signal(frozenset)
+
+    def __init__(self, mods):
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(2, 1, 2, 1)
+        lay.setSpacing(3)
+        self.caps = {}
+        for m, name in mousemap.MODS:
+            cap = QToolButton()
+            cap.setText(name)
+            cap.setCheckable(True)
+            cap.setChecked(m in mods)
+            cap.setFocusPolicy(Qt.NoFocus)
+            cap.setStyleSheet(
+                "QToolButton, QToolButton:!checked { border: 1px solid %s; border-bottom-width: 2px; border-radius: 4px;"
+                " padding: 0 4px; color: %s; background: transparent; }"
+                "QToolButton:checked { background: %s; color: %s; border-color: %s; }"
+                % (theme.css("frame"), theme.css("text_faint"), theme.css("panel_alt"), theme.css("text"), theme.css("handle")))
+            cap.toggled.connect(self._toggled)
+            self.caps[m] = cap
+            lay.addWidget(cap)
+        lay.addStretch(1)
+
+    def mods(self):
+        return frozenset(m for m, cap in self.caps.items() if cap.isChecked())
+
+    def _toggled(self, _on):
+        self.changed.emit(self.mods())
+
+
+# --- a command to run --------------------------------------------------------------------------------------
+class CommandPicker(QDialog):
+    def __init__(self, parent, current=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("執行快速鍵指令"))
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(tr("搜尋命令或按鍵"))
+        self.search.setClearButtonEnabled(True)
+        self.list = QListWidget()
+        for cmd in shortcuts.COMMANDS:
+            keys = shortcuts.text(cmd.id)
+            item = QListWidgetItem(f"{tr(cmd.group)} ▸ {tr(cmd.label)}" + (f"    {keys}" if keys else ""))
+            item.setData(Qt.UserRole, cmd.id)
+            self.list.addItem(item)
+            if cmd.id == current:
+                self.list.setCurrentItem(item)
+        self.search.textChanged.connect(self._filter)
+        self.list.itemDoubleClicked.connect(lambda _i: self.accept())
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay = QVBoxLayout(self)
+        lay.addWidget(self.search)
+        lay.addWidget(self.list, 1)
+        lay.addWidget(buttons)
+        self.resize(460, 480)
+
+    def _filter(self, text):
+        text = text.strip().casefold()
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            item.setHidden(bool(text) and text not in item.text().casefold())
+
+    def chosen(self):
+        item = self.list.currentItem()
+        return item.data(Qt.UserRole) if item is not None and not item.isHidden() else None
+
+
+# --- 按這裡測試 ---------------------------------------------------------------------------------------------
+class TestPad(QFrame):
+    """Press a button (keys held), click, double click or turn the wheel here: `tried(button, mods, gesture)`."""
+    tried = Signal(str, frozenset, str)
+    mouse_raw = True                  # (the watcher leaves its presses alone)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("mouseTestPad")
+        self.setStyleSheet("QFrame#mouseTestPad { border: 1px dashed %s; border-radius: 6px; }" % theme.css("handle"))
+        self.setMinimumHeight(56)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.label = QLabel(tr("按這裡測試"), self)
+        self.label.setAlignment(Qt.AlignCenter)
+        self.label.setWordWrap(True)
+        self.label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        lay = QVBoxLayout(self)
+        lay.addWidget(self.label)
+        self.press = None
+
+    def say(self, text):
+        self.label.setText(text)
+
+    def _send(self, e, gesture):
+        b = mousebind.button_name(e.button())
+        if b is not None:
+            self.tried.emit(b, mousebind.mods_of(e.modifiers()), gesture)
+
+    def mousePressEvent(self, e):
+        self.press = e.position()
+        self._send(e, "drag")
+        e.accept()
+
+    def mouseReleaseEvent(self, e):
+        if self.press is not None and (e.position() - self.press).manhattanLength() < 4:
+            self._send(e, "click")
+        self.press = None
+        e.accept()
+
+    def mouseDoubleClickEvent(self, e):
+        self.press = None
+        self._send(e, "double")
+        e.accept()
+
+    def wheelEvent(self, e):
+        self.tried.emit("wheel", mousebind.mods_of(e.modifiers()), "wheel")
+        e.accept()
+
+    def contextMenuEvent(self, e):
+        e.accept()
+
+
+# --- the page -----------------------------------------------------------------------------------------------
+class MouseEditor(QWidget):
+    def __init__(self, root_dir, store):
+        super().__init__()
+        self.where = mousemap.folder_in(root_dir) if root_dir else ""
+        self.store = store
+        self.sets, self.broken = {}, {}
+        self.on_disk = set(mousemap.list_user(self.where)) if self.where else set()
+        for name in self.on_disk:
+            try:
+                self.sets[name], _ = mousemap.read(self.where, name)
+            except (ValueError, OSError) as exc:
+                self.broken[name] = str(exc)
+        self.on_disk -= set(self.broken)
+        key = str(store.value(mousemap.SETTING, mousemap.BUILTIN) or mousemap.BUILTIN)
+        self.active = key if mousemap.built_in(key) or key[5:] in self.sets else mousemap.BUILTIN
+        self.button = ALL_BUTTONS
+        self.shown = []                               # the indexes of the rows in the table, top to bottom
+        self.pressed_found = False                    # (按這裡測試: the press had a drag binding)
+
+        self.set_box = QPushButton()
+        self.set_box.setMenu(QMenu(self.set_box))
+        self.set_box.menu().aboutToShow.connect(self._fill_sets)
+        more = QToolButton()
+        more.setText("⋯")
+        more.setPopupMode(QToolButton.InstantPopup)
+        more.setMenu(QMenu(more))
+        self.more_menu = more.menu()
+        for entry in ((tr("另存為新組…"), self.save_as), (tr("複製"), self.duplicate), (tr("重新命名…"), self.rename),
+                      (tr("刪除"), self.delete), None, (tr("匯入…"), self.import_file), (tr("匯出…"), self.export_file)):
+            if entry is None:
+                self.more_menu.addSeparator()
+            else:
+                self.more_menu.addAction(entry[0]).triggered.connect(lambda _=False, fn=entry[1]: fn())
+        self.more_menu.aboutToShow.connect(self._enable_set_actions)
+        self.reset_btn = QPushButton(tr("還原預設"))
+        self.reset_btn.clicked.connect(lambda: self.use(mousemap.BUILTIN))
+
+        self.mouse = MouseView()
+        self.mouse.picked.connect(self.pick_button)
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels([tr(c) if c else "" for c in COLUMNS])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        head = self.table.horizontalHeader()
+        for col in range(len(COLUMNS)):
+            head.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        head.setSectionResizeMode(ACTION, QHeaderView.Stretch)
+        self.table.itemSelectionChanged.connect(self._enable_buttons)
+        self.add_btn = QPushButton(tr("新增"))
+        self.add_btn.clicked.connect(self.add_row)
+        self.remove_btn = QPushButton(tr("移除"))
+        self.remove_btn.clicked.connect(self.remove_row)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.status.setStyleSheet("color: %s;" % theme.css("text_muted"))
+        self.test_area = QComboBox()
+        for a, name in mousemap.AREAS:
+            self.test_area.addItem(tr(name), a)
+        self.test_area.setCurrentIndex(self.test_area.findData("timeline"))
+        self.pad = TestPad()
+        self.pad.tried.connect(self._tried)
+
+        top = QHBoxLayout()
+        top.addWidget(self.set_box, 1)
+        top.addWidget(more)
+        top.addWidget(self.reset_btn)
+        side = QVBoxLayout()
+        side.addWidget(self.add_btn)
+        side.addWidget(self.remove_btn)
+        side.addStretch(1)
+        middle = QHBoxLayout()
+        middle.addWidget(self.table, 1)
+        middle.addLayout(side)
+        test = QHBoxLayout()
+        test.addWidget(self.test_area)
+        test.addWidget(self.pad, 1)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(top)
+        lay.addWidget(self.mouse)
+        lay.addLayout(middle, 1)
+        lay.addWidget(self.status)
+        lay.addLayout(test)
+        self._show_set()
+
+    # --- the sets ---------------------------------------------------------------------------------------------
+    def rows(self):
+        """The bindings of the set in use (a list that is edited; a built-in set's: a copy)."""
+        return mousemap.preset_rows(self.active) if mousemap.built_in(self.active) else self.sets[self.active[5:]]
+
+    def title_now(self):
+        return mousemap.title(self.active)
+
+    def _fill_sets(self):
+        menu = self.set_box.menu()
+        menu.clear()
+        names = sorted(self.sets, key=str.casefold)
+        for key in [mousemap.BUILTIN] + list(mousemap.PRESET_KEYS) + [mousemap.user_key(n) for n in names]:
+            if key == mousemap.PRESET_KEYS[0] or names and key == mousemap.user_key(names[0]):
+                menu.addSeparator()
+            act = menu.addAction(mousemap.title(key))
+            act.setCheckable(True)
+            act.setChecked(key == self.active)
+            act.triggered.connect(lambda _=False, key=key: self.use(key))
+
+    def _enable_set_actions(self):
+        user = not mousemap.built_in(self.active)
+        for act in self.more_menu.actions():
+            if act.text() in (tr("複製"), tr("重新命名…"), tr("刪除")):
+                act.setEnabled(user)
+
+    def use(self, key):
+        self.active = key
+        self._show_set()
+
+    def _show_set(self):
+        self.set_box.setText(self.title_now())
+        self.status.setText("")
+        self._refresh()
+
+    def _free(self, base):
+        return mousemap.free_name(self.sets, base)
+
+    def _ask_name(self, title_, default):
+        """The name of a new set of the user's, or None. A hook for the tests."""
+        while True:
+            name, ok = QInputDialog.getText(self, title_, tr("組的名稱"), text=default)
+            if not ok:
+                return None
+            try:
+                name = mousemap.clean_name(name)
+            except ValueError as exc:
+                QMessageBox.warning(self, title_, str(exc))
+                continue
+            if name in self.sets:
+                QMessageBox.warning(self, title_, tr("已經有叫「{new}」的組").format(new=name))
+                default = self._free(name)
+                continue
+            return name
+
+    def _new_set(self, name, rows):
+        self.sets[name] = list(rows)
+        self.active = mousemap.user_key(name)
+        self._show_set()
+
+    def save_as(self):
+        name = self._ask_name(tr("另存為新組"), self._free(self.title_now()))
+        if name:
+            self._new_set(name, self.rows())
+
+    def duplicate(self):
+        name = self._ask_name(tr("複製"), self._free(self.title_now()))
+        if name:
+            self._new_set(name, self.rows())
+
+    def rename(self):
+        if mousemap.built_in(self.active):
+            return
+        old = self.active[5:]
+        name = self._ask_name(tr("重新命名"), old)
+        if name:
+            self.sets[name] = self.sets.pop(old)
+            self.active = mousemap.user_key(name)
+            self._show_set()
+
+    def delete(self):
+        if mousemap.built_in(self.active):
+            return
+        name = self.active[5:]
+        if QMessageBox.question(self, tr("刪除"), tr("刪除「{name}」？").format(name=name)) != QMessageBox.Yes:
+            return
+        del self.sets[name]
+        self.active = mousemap.BUILTIN
+        self._show_set()
+
+    def import_file(self, path=None):
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, tr("匯入按鍵行為檔"), "", "KiaseCut mouse (*.json)")
+        if not path:
+            return
+        try:
+            data = mousemap._load(path)
+            rows, notes = mousemap.parse(data)
+            name = self._free(mousemap.clean_name(str(data.get("name") or os.path.splitext(os.path.basename(path))[0])))
+        except ValueError as exc:
+            QMessageBox.warning(self, tr("匯入按鍵行為檔"), str(exc))
+            return
+        self._new_set(name, rows)
+        if notes:
+            self.status.setText("\n".join(notes))
+
+    def export_file(self, path=None):
+        if path is None:
+            path, _ = QFileDialog.getSaveFileName(self, tr("匯出按鍵行為檔"), self.title_now() + mousemap.EXT,
+                                                  "KiaseCut mouse (*.json)")
+        if not path:
+            return
+        try:
+            mousemap.export_to(path, self.title_now(), self.rows())
+        except OSError as exc:
+            QMessageBox.warning(self, tr("匯出按鍵行為檔"), str(exc))
+
+    def _writable(self):
+        """Whether the rows can be changed: a built-in set makes a set of the user's first."""
+        if not mousemap.built_in(self.active):
+            return True
+        base = tr("我的按鍵行為") if self.active == mousemap.BUILTIN else tr("我的 {name}").format(name=self.title_now())
+        name = self._ask_name(tr("另存為新組"), self._free(base))
+        if not name:
+            self._refresh()                          # (the cell that was changed shows the set's value again)
+            return False
+        self._new_set(name, self.rows())
+        return True
+
+    # --- the table ----------------------------------------------------------------------------------------------
+    def pick_button(self, button):
+        self.button = button
+        self.mouse.set_selected(button)
+        self._refresh()
+
+    def _refresh(self):
+        rows = self.rows()
+        counts = {}
+        for b in rows:
+            counts[b.button] = counts.get(b.button, 0) + 1
+        self.mouse.set_counts(counts)
+        clash = mousemap.conflicts(rows)
+        self.shown = [i for i, b in enumerate(rows) if self.button is ALL_BUTTONS or b.button == self.button]
+        sel = self.table.currentRow()
+        self.table.setRowCount(0)
+        self.table.setRowCount(len(self.shown))
+        for r, i in enumerate(self.shown):
+            self._fill_row(r, i, rows[i], i in clash)
+        self.table.setColumnHidden(BUTTON, self.button is not ALL_BUTTONS)
+        if 0 <= sel < len(self.shown):
+            self.table.selectRow(sel)
+        self.reset_btn.setEnabled(self.active != mousemap.BUILTIN)
+        self._enable_buttons()
+
+    def _fill_row(self, r, i, b, clash):
+        mark = QTableWidgetItem("●" if clash else "")
+        mark.setForeground(theme.q("danger"))
+        mark.setToolTip(tr("和另一行的區域、按鍵、修飾鍵、動作都一樣") if clash else "")
+        self.table.setItem(r, MARK, mark)
+        area = self._combo([(a, tr(n)) for a, n in mousemap.AREAS], b.area)
+        area.activated.connect(lambda _n, i=i, w=area: self.change(i, area=w.currentData()))
+        self.table.setCellWidget(r, AREA, area)
+        button = self._combo([(x, tr(n)) for x, n in mousemap.BUTTONS], b.button)
+        button.activated.connect(lambda _n, i=i, w=button: self.change(i, button=w.currentData()))
+        self.table.setCellWidget(r, BUTTON, button)
+        caps = KeyCaps(b.mods)
+        caps.changed.connect(lambda mods, i=i: self.change(i, mods=mods))
+        self.table.setCellWidget(r, MODS, caps)
+        gesture = self._combo([(g, mousemap.gesture_text(g)) for g in mousemap.gestures_of(b.button)], b.gesture)
+        gesture.activated.connect(lambda _n, i=i, w=gesture: self.change(i, gesture=w.currentData()))
+        self.table.setCellWidget(r, GESTURE, gesture)
+        action = self._combo(self.action_choices(b), b.action)
+        action.activated.connect(lambda _n, i=i, w=action: self._action_picked(i, w.currentData()))
+        self.table.setCellWidget(r, ACTION, action)
+        for w in (area, button, gesture, action):
+            w.setFocusPolicy(Qt.StrongFocus)
+            w.setProperty("row", r)
+
+    @staticmethod
+    def _combo(choices, current):
+        box = QComboBox()
+        for value, text in choices:
+            box.addItem(text, value)
+        box.setCurrentIndex(max(0, box.findData(current)))
+        return box
+
+    @staticmethod
+    def action_choices(b):
+        """[(action, words)] fit for binding b's area, button and gesture (its own action always among them)."""
+        out = [(a, tr(ACTIONS_WORDS[a])) for a in mousemap.ACTIONS if mousemap.can(b.area, a, b.gesture)
+               or b.area == "all" and b.gesture in mousemap.ACTIONS[a][1]]
+        out.append((mousemap.NONE, tr(mousemap.NONE_TEXT)))
+        if b.gesture == "drag" and b.button in mousemap.PRESS_BUTTONS:
+            out += [(mousemap.REMAP + x, mousemap.action_text(mousemap.REMAP + x)) for x in mousemap.PRESS_BUTTONS if x != b.button]
+        if b.action.startswith(mousemap.COMMAND):
+            out.append((b.action, mousemap.action_text(b.action)))
+        out.append((mousemap.COMMAND, tr("執行快速鍵指令…")))
+        if b.action not in [v for v, _t in out]:
+            out.insert(0, (b.action, mousemap.action_text(b.action)))
+        return out
+
+    def _action_picked(self, i, action):
+        if action == mousemap.COMMAND:
+            current = self.rows()[i].action
+            cid = self._pick_command(current[len(mousemap.COMMAND):] if current.startswith(mousemap.COMMAND) else None)
+            if not cid:
+                self._refresh()
+                return
+            action = mousemap.COMMAND + cid
+        self.change(i, action=action)
+
+    def _pick_command(self, current):
+        """The id of a command to run, or None. A hook for the tests."""
+        dlg = CommandPicker(self, current)
+        return dlg.chosen() if dlg.exec() == QDialog.Accepted else None
+
+    def change(self, i, **parts):
+        """Change row i (area, button, mods, gesture, action): an action that no longer fits becomes 不做事."""
+        old = self.rows()[i]
+        if not self._writable():
+            return
+        b = old._replace(**parts)
+        if b.gesture not in mousemap.gestures_of(b.button):
+            b = b._replace(gesture=mousemap.gestures_of(b.button)[0])
+        if not mousemap.valid(b) or b.action in mousemap.ACTIONS and not (
+                mousemap.can(b.area, b.action, b.gesture) or b.area == "all"):
+            b = b._replace(action=mousemap.NONE)
+        self.rows()[i] = b
+        self._refresh()
+
+    def add_row(self):
+        if not self._writable():
+            return
+        button = self.button or "middle"
+        self.rows().append(mousemap.Binding("all", button, frozenset(), mousemap.gestures_of(button)[0], mousemap.NONE))
+        self._refresh()
+        self.table.selectRow(len(self.shown) - 1)
+
+    def remove_row(self):
+        r = self.table.currentRow()
+        if not 0 <= r < len(self.shown) or not self._writable():
+            return
+        del self.rows()[self.shown[r]]
+        self._refresh()
+
+    def _enable_buttons(self):
+        self.remove_btn.setEnabled(0 <= self.table.currentRow() < len(self.shown))
+
+    # --- 按這裡測試 ----------------------------------------------------------------------------------------------
+    def _tried(self, button, mods, gesture):
+        area = self.test_area.currentData()
+        keys = "+".join(([mousemap.mods_text(mods)] if mods else []) + [mousemap.button_text(button)])
+        found = mousemap.candidates(self.rows(), area, button, mods, gesture)
+        if gesture == "drag":
+            self.pressed_found = bool(found)
+            if not found:                                  # (a press with nothing for a drag: the click's, if any)
+                return
+        elif gesture == "click" and not found and self.pressed_found:
+            return                                         # (the drag's binding stays said)
+        if not found:
+            self.pad.say(tr("{keys} {gesture}：沒有設定，照原本的做法").format(keys=keys, gesture=mousemap.gesture_text(gesture)))
+            return
+        self.pad.say(mousemap.describe(found[0]))
+
+    # --- OK -----------------------------------------------------------------------------------------------------
+    def commit(self):
+        """Write the sets, remember the one in use, and use it."""
+        if self.where:
+            try:
+                for name in self.on_disk - set(self.sets):
+                    mousemap.remove(self.where, name)
+                for name, rows in self.sets.items():
+                    mousemap.write(self.where, name, rows)
+            except OSError as exc:
+                QMessageBox.warning(self, tr("按鍵行為"), str(exc))
+        self.store.setValue(mousemap.SETTING, self.active)
+        mousemap.state.set(self.active, copy.copy(self.rows()))
+
+
+ACTIONS_WORDS = {a: words for a, (words, _g) in mousemap.ACTIONS.items()}

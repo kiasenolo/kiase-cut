@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor, QCursor, QPen, QPolygonF
 
 from .. import assets, camera, curves, fx, gizmos, lights, project
 from ..i18n import N_, tr
+from . import mousebind
 
 ORBIT_PER_PX = 0.4            # degrees a screen px of drag turns the view
 ZOOM_PER_PX = 0.006           # (exponent of the distance)
@@ -591,10 +592,9 @@ class View3D:
                 self.lit = None
                 self.hover(e.position())
             return True
-        if e.button() == Qt.MiddleButton:
-            mods = e.modifiers()
-            kind = "zoom" if mods & Qt.ControlModifier else "pan" if mods & Qt.ShiftModifier else "orbit"
-            self.nav = {"kind": kind, "pos": e.position()}
+        kind = mousebind.pick("view3d", e, ("zoom", "pan", "orbit"))     # (按鍵行為: the middle button; Ctrl, Shift)
+        if kind is not None:
+            self.nav = {"kind": kind, "pos": e.position(), "button": e.button()}
             self.p.setCursor(Qt.SizeVerCursor if kind == "zoom" else Qt.SizeAllCursor)
             return True
         return False
@@ -636,7 +636,7 @@ class View3D:
             self.lit = None
             self.hover(e.position())
             return True
-        if self.nav is not None and e.button() == Qt.MiddleButton:
+        if self.nav is not None and e.button() == self.nav["button"]:
             self.nav = None
             self.lit = None
             self.p.unsetCursor()

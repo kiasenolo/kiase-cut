@@ -7,7 +7,7 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
                                QScrollBar, QSpinBox)
 
-from . import appevents, habits, wheel
+from . import appevents, mousebind, wheel
 
 STEP = 0.01                                        # a notch of a decimal number
 
@@ -99,8 +99,8 @@ def _wheel(obj, e):
     w = target(obj if hasattr(obj, "parentWidget") else None)
     if w is None:
         return False
-    if not habits.value_wheel(e.modifiers()) and not (e.modifiers() == Qt.NoModifier and focused(w)):
-        # (Ctrl alone changes the value - with 使用習慣's 直接改 the wheel alone too - and the wheel alone a focused number box;
+    if not mousebind.value_wheel(e.modifiers()) and not (e.modifiers() == Qt.NoModifier and focused(w)):
+        # (按鍵行為's 數值欄位: Ctrl alone changes the value - and the wheel alone a focused number box;
         # any other wheel does not)
         _pass_on(w, obj, e)
         return True

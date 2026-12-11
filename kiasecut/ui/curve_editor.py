@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout,
 from .. import shortcuts, theme
 from .. import assets, components, curves, edit, fx, soundfx, textanim, textvars
 from ..i18n import N_, tr
-from . import touch, viewglide, wheel
+from . import mousebind, touch, viewglide, wheel
 from .inspector import PARAMS, PLACE_ROWS, SpinBox
 from .toolbarscroll import ToolbarScroll
 from .wrapdrag import WrapDrag
@@ -204,6 +204,7 @@ def holder(c, group):
 
 
 class CurveCanvas(QWidget):
+    mouse_area = "curve"                                     # (按鍵行為: mousemap.py)
     keysLive = Signal(list)          # [(curve index, keys)] while dragging
     keysCommitted = Signal(list)     # the same on release / delete / add
     seekRequested = Signal(float)    # clip time, us
@@ -753,8 +754,9 @@ class CurveCanvas(QWidget):
     def mousePressEvent(self, e):
         pos = e.position()
         self.glide.stop()
-        if e.button() == Qt.MiddleButton:                    # Ctrl: zoom, else move the view
-            zoom = bool(e.modifiers() & Qt.ControlModifier)
+        nav = mousebind.pick(self.mouse_area, e, ("pan", "zoom"))     # (按鍵行為) the middle button: Ctrl: zoom, else move the view
+        if nav is not None:
+            zoom = nav == "zoom"
             self.drag = {"kind": "zoom" if zoom else "pan", "pos": pos, "t0": self.t0, "t1": self.t1,
                          "v": self.vrange, "at": (self.t_of(pos.x()), self.p_of(pos.y(), self.lane_at(pos.y())))}
             return
@@ -965,10 +967,13 @@ class CurveCanvas(QWidget):
 
     def wheelEvent(self, e):
         pos = e.position()
-        mods = e.modifiers()
-        if mods & (Qt.AltModifier | Qt.ControlModifier):
+        act = mousebind.pick(self.mouse_area, e, ("zoom_v", "zoom", "scroll", "hscroll"))     # (按鍵行為: Alt, Ctrl, Shift)
+        if act is None:
+            e.accept()
+            return
+        if act in ("zoom_v", "zoom"):
             f = 0.8 ** wheel.notch(e)
-            if mods & Qt.AltModifier:                        # zoom values around the mouse
+            if act == "zoom_v":                              # zoom values around the mouse
                 a = self.p_of(pos.y(), self.lane_at(pos.y()))
                 lo, hi = self.vrange
                 self.vrange = (a - (a - lo) * f, a + (hi - a) * f)
@@ -976,7 +981,7 @@ class CurveCanvas(QWidget):
                 self.zoom_time(f, pos.x())
         else:                                                # a notch: a tenth of the view
             pw, ph = max(1, self.width() - self.L - self.R), self._ph()
-            shift = mods & Qt.ShiftModifier
+            shift = act == "hscroll"
             dx, dy = wheel.pixels(e, pw / 10, (pw if shift else ph) / 10)
             if shift:                                        # left / right
                 dx, dy = dy if abs(dy) >= abs(dx) else dx, 0.0

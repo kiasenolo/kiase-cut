@@ -1381,6 +1381,7 @@ TEXTS = {
     "要按住 Ctrl": "Hold Ctrl",
     "直接改": "Wheel alone",
     "游標在數字框、選單、勾選框和節點的欄位上時。": "With the pointer over a number box, a menu, a check box or a node's field.",
+    "開啟程式時，跟隨播放頭是開的": "Follow playhead is on when the program starts",
     "圖片的預設長度": "Default picture length",
     "也是形狀、路徑和靜態片段的。": "Also for shapes, paths and static clips.",
     "文字的預設長度": "Default text length",

@@ -285,6 +285,10 @@ def _edit(dlg):
     dlg.snap_default, row = _check(tr("開啟程式時，自動吸附是開的"))
     dlg.snap_default.setChecked(dlg.init["snap_on"])
     form.addRow("", row)
+    box, row = _check(tr("開啟程式時，跟隨播放頭是開的"))
+    box.setChecked(bool(habits.state["follow"]))
+    dlg.habit_boxes["follow"] = dlg.habit_follow = box
+    form.addRow("", row)
     form.addRow(tr("圖片的預設長度"), _habit_number(dlg, "still_s", tr(" 秒"), 1))
     form.addRow("", _note(tr("也是形狀、路徑和靜態片段的。")))
     form.addRow(tr("文字的預設長度"), _habit_number(dlg, "text_s", tr(" 秒"), 1))

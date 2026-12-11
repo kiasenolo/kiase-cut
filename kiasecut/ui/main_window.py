@@ -1035,7 +1035,9 @@ class MainWindow(QMainWindow):
         tools.addWidget(self.snap_btn)
         self.follow_btn = tool("follow", tr("跟隨播放頭：播放時時間線連續捲動，播放頭停在畫面左邊約三成處。\n播放中拖動或左右捲動時間線會自動關掉"),
                                lambda: None, checkable=True)
-        self.follow_btn.setChecked(False)
+        habits.load(self.settings())                     # (also loaded with the rest below; 跟隨's start is needed now)
+        self.follow_btn.setChecked(bool(habits.state["follow"]))
+        self.timeline.follow_play = self.follow_btn.isChecked()
         self.follow_btn.toggled.connect(self.set_follow_play)
         tools.addWidget(self.follow_btn)
         tools.addSpacing(10)

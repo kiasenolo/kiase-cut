@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("KIASECUT_NO_WIKI_DEMOS", "1")
 
+from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from kiasecut import assets, edit, lengths, library, project, workspace  # noqa: E402
@@ -145,6 +146,28 @@ class Window(unittest.TestCase):
         w.settings().setValue("recent", [self.tmp + "/gone/gone.kiasecut.json", self.file])
         w.start_without_file()                              # (the last one is gone: the manager)
         self.assertEqual((shown, w.proj), ([True], None))
+
+
+class FollowAtStart(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(lambda: habits.save(QSettings("KiaseCut", "KiaseCut")))     # (after the state is back: cleanups go last first)
+        keep_state(self)
+
+    def make(self, on):
+        from kiasecut.ui.main_window import MainWindow
+        habits.state["follow"] = on
+        habits.save(QSettings(*MainWindow.SETTINGS))       # (tests/__init__.py keeps the settings in a folder of their own)
+        w = MainWindow()
+        self.addCleanup(w.close)
+        return w
+
+    def test_off_by_default_or_on(self):
+        w = self.make(False)
+        self.assertEqual((w.follow_btn.isChecked(), w.timeline.follow_play), (False, False))
+        w = self.make(True)
+        self.assertEqual((w.follow_btn.isChecked(), w.timeline.follow_play), (True, True))
+        w.follow_btn.setChecked(False)
+        self.assertFalse(w.timeline.follow_play)
 
 
 if __name__ == "__main__":

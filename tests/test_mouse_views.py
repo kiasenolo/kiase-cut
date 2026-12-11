@@ -33,7 +33,7 @@ class AsBefore(unittest.TestCase):
     def same(self, view):
         got = mg.run([view])[view]
         wrong = {k: (got[k], GOLDEN[view][k]) for k in GOLDEN[view] if got.get(k) != GOLDEN[view][k]}
-        self.assertEqual(wrong, {})
+        self.assertEqual(wrong, {}, f"view sizes here: {mg.geometry()[view]}")
 
     def test_timeline(self):
         self.same("timeline")

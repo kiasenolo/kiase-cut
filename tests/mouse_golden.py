@@ -4,7 +4,10 @@ test_mouse_views.py sends them again with KiaseCut 預設 and wants the very sam
 
     QT_QPA_PLATFORM=offscreen python tests/mouse_golden.py > tests/mouse_golden.json
 
-on the program before the views asked the map (main, 955490c)."""
+on the program before the views asked the map (main, 955490c). The node editors' scroll bars are written down as how far
+they moved from where the view started: where a new view starts (it centres its scene) is the layout's, not the mouse's,
+and is a pixel apart from one machine to another.
+`geometry()` says the views' sizes, for a failure's message."""
 import itertools
 import json
 import os
@@ -83,9 +86,11 @@ def node():
     APP.processEvents()
     v = ed.view
 
+    h0, v0 = v.horizontalScrollBar().value(), v.verticalScrollBar().value()
+
     def state():
         t = v.transform()
-        return {"k": r(t.m11()), "h": v.horizontalScrollBar().value(), "v": v.verticalScrollBar().value(),
+        return {"k": r(t.m11()), "h": v.horizontalScrollBar().value() - h0, "v": v.verticalScrollBar().value() - v0,
                 "bx": r(v.backdrop_offset.x()), "by": r(v.backdrop_offset.y())}
     return v.viewport(), state
 
@@ -96,10 +101,12 @@ def sound_node():
     v.resize(600, 400)
     v.show()
 
+    h0, v0 = v.horizontalScrollBar().value(), v.verticalScrollBar().value()
+
     def state():
         t = v.transform()
-        return {"k": r(t.m11()), "dx": r(t.dx()), "dy": r(t.dy()), "h": v.horizontalScrollBar().value(),
-                "v": v.verticalScrollBar().value()}
+        return {"k": r(t.m11()), "dx": r(t.dx()), "dy": r(t.dy()), "h": v.horizontalScrollBar().value() - h0,
+                "v": v.verticalScrollBar().value() - v0}
     return v.viewport(), state
 
 
@@ -132,6 +139,16 @@ VIEWS = {"timeline": timeline, "preview": preview, "view3d": lambda: preview(Tru
 SPOTS = {"timeline": ((500, 200), (440, 170)), "preview": ((400, 260), (340, 230)), "view3d": ((400, 260), (340, 230)),
          "node": ((400, 250), (340, 220)), "sound_node": ((300, 200), (240, 170)), "curve": ((400, 200), (340, 170)),
          "keysheet": ((400, 60), (340, 40))}
+
+
+def geometry():
+    """The sizes the views had here (a failure on another machine: told apart from a layout of its own)."""
+    out = {}
+    for name, make in VIEWS.items():
+        w, _state = make()
+        out[name] = (w.width(), w.height())
+        w.window().close()
+    return out
 
 
 def settle():

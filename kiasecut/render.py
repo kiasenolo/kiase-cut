@@ -1725,6 +1725,7 @@ class Renderer:
                 pic = self.matte_image(src, comp, t, self.matte_k(src, t, disp, comp, wt), fps)
                 return upload(image_to_array(pic)), source_map(self.centred_source(src, disp, t), t, disp, wt, w, h), None
             errors = []
+            owner = None
             try:
                 tex, owner = nodegraph.evaluate(eng, e["graph"], e["params"], upload(arr), w, h, pool.alloc, pool.free,
                                                 t=t, duration=duration, fps=fps, unit=unit, picture=picture, errors=errors,
@@ -1736,6 +1737,8 @@ class Renderer:
                 self.errors.append(tr("節點效果：{exc}").format(exc=exc))
                 out = None
             finally:
+                if owner is not None:              # (the result's texture: back to the pool, which lets go of all it made)
+                    pool.free(owner)
                 for tex in texs:
                     tex.release()
                 pool.close()

@@ -177,7 +177,7 @@ class Pool:
             self.fbo = eng.ctx.framebuffer(color_attachments=[self.tex])
 
     def __init__(self, eng):
-        self.eng, self.spare = eng, []
+        self.eng, self.spare, self.made = eng, [], []
 
     def alloc(self, w, h, dtype="f2"):
         for i, it in enumerate(self.spare):
@@ -186,6 +186,7 @@ class Pool:
                 break
         else:
             it = Pool.Item(self.eng, w, h, dtype)
+            self.made.append(it)
         it.fbo.clear(0.0, 0.0, 0.0, 0.0)
         return it
 
@@ -193,10 +194,13 @@ class Pool:
         self.spare.append(it)
 
     def close(self):
-        for it in self.spare:
+        """Let go of every texture this pool made - the ones handed back and the ones still out (the result's): moderngl frees
+        nothing when its Python object goes, so one left out stayed on the card (the CPU renderer lost a picture-sized
+        texture a frame this way: 16 MB a frame at 1080p, gigabytes within minutes of playback)."""
+        for it in self.made:
             it.fbo.release()
             it.tex.release()
-        self.spare = []
+        self.spare, self.made = [], []
 
 
 def viewed(graph):

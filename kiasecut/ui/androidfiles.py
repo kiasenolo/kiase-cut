@@ -84,9 +84,11 @@ def _pick(parent, caption, directory, name_filter, mode):
     from . import filepicker
     folder, name = _start(directory)
     dlg = filepicker.FilePicker(parent, caption, folder, name_filter, mode, name)
-    top = (parent.window() if parent is not None else None) or next(iter(QApplication.topLevelWidgets()), None)
-    if top is not None and top is not dlg:
-        dlg.resize(int(top.width() * 0.9), int(top.height() * 0.9))
+    screen = (parent.screen() if parent is not None else None) or QApplication.primaryScreen()
+    if screen is not None:                          # (9/10 of the screen, in its middle: the window may not be shown yet)
+        area = screen.availableGeometry()
+        w, h = int(area.width() * 0.92), int(area.height() * 0.9)
+        dlg.setGeometry(area.x() + (area.width() - w) // 2, area.y() + (area.height() - h) // 2, w, h)
     ok = dlg.exec()
     return (dlg.selected_files(), dlg.selected_filter()) if ok else ([], "")
 

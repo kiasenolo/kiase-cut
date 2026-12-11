@@ -107,6 +107,7 @@ from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QImage, QPainte
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEdit, QPlainTextEdit, QScrollBar, QTextEdit, QToolTip, QWidget
 
 from .. import build, components, curves, edit, project, shortcuts, waveform
+from ..session import Selection
 from ..i18n import tr
 from .. import theme
 from . import appevents, habits, inertia, mousebind, touch, touchsize, viewglide, wheel
@@ -349,8 +350,13 @@ class Timeline(QWidget):
     vzoomChanged = Signal(float)
     viewMovedByHand = Signal()                       # dragged (middle button) or scrolled sideways: playback stops following
 
-    def __init__(self, parent=None):
+    # the selection is a model of its own (session.Selection), shared with the editing session: these are its fields
+    _primary = property(lambda self: self.selection.primary, lambda self, cid: setattr(self.selection, "primary", cid))
+    selected_ids = property(lambda self: self.selection.ids, lambda self, ids: setattr(self.selection, "ids", ids))
+
+    def __init__(self, parent=None, selection=None):
         super().__init__(parent)
+        self.selection = Selection() if selection is None else selection
         self.proj = None
         self.fps = 60.0
         self.edit_fps = None                       # 時間線精度 (frames per second), None: the project's

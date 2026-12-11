@@ -61,3 +61,26 @@ class RequestTest(unittest.TestCase):
         from kiasecut import androidfs
         if sys.platform != "android":
             self.assertFalse(androidfs.request_all_files())
+
+
+class CanReadTest(unittest.TestCase):
+    def test_system_answer_wins_over_listing(self):
+        """Android 11+: DCIM can be listed without the permission, so the system's answer decides (a reinstall asks again)."""
+        from unittest import mock
+        from kiasecut import androidfs
+        with mock.patch.object(androidfs, "_granted", False), mock.patch("os.listdir", return_value=["Camera"]):
+            with mock.patch.object(androidfs, "_storage_manager", return_value=False):
+                self.assertFalse(androidfs.can_read())
+            with mock.patch.object(androidfs, "_storage_manager", return_value=True):
+                self.assertTrue(androidfs.can_read())
+
+    def test_listing_decides_without_the_system(self):
+        from unittest import mock
+        from kiasecut import androidfs
+        with mock.patch.object(androidfs, "_granted", False), mock.patch.object(androidfs, "_storage_manager", return_value=None):
+            with mock.patch("os.listdir", side_effect=PermissionError):
+                self.assertFalse(androidfs.can_read())
+            with mock.patch("os.listdir", return_value=[]):
+                self.assertTrue(androidfs.can_read())
+        if sys.platform != "android":
+            self.assertIsNone(androidfs._storage_manager())

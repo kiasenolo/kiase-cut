@@ -277,7 +277,7 @@ GUIDES_START = {
 <ol>
 <li>在 KiaseCut 的 GitHub 發佈頁 (Releases) 下載 Android 的 APK 檔。</li>
 <li>在平板上打開那個檔案安裝。系統會問要不要允許「安裝不明來源的應用程式」，要允許才裝得上。</li>
-<li>第一次打開時，KiaseCut 會打開系統的設定頁，請把「所有檔案存取權」（管理所有檔案）打開，再回到 KiaseCut。沒有這個權限就讀不到你的影片、存不了專案。</li>
+<li>第一次打開時（刪除重裝後也一樣），KiaseCut 會打開系統的設定頁，請把「所有檔案存取權」（管理所有檔案）打開，再回到 KiaseCut。沒有這個權限就讀不到你的影片、存不了專案。</li>
 </ol>
 <h3>手指怎麼對應滑鼠</h3>
 <table border="1" cellspacing="0" cellpadding="4">

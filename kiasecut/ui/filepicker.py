@@ -235,7 +235,7 @@ class Pictures(QObject):
         self.asked = []
         self.lock = threading.Lock()
         self.wake = threading.Event()
-        self.thread = None
+        self.worker = None
         self.closed = False
 
     def get(self, path):
@@ -245,9 +245,9 @@ class Pictures(QObject):
             if path in self.asked:
                 self.asked.remove(path)
             self.asked.append(path)
-        if self.thread is None:
-            self.thread = threading.Thread(target=self._run, name="picker pictures", daemon=True)
-            self.thread.start()
+        if self.worker is None:
+            self.worker = threading.Thread(target=self._run, name="picker pictures", daemon=True)
+            self.worker.start()
         self.wake.set()
         return None
 

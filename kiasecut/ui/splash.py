@@ -1,6 +1,7 @@
 """啟動畫面: while the program starts, one of the pictures in images/boot-up/ (picked at random) in a 943 x 376
 window, with the version beside the "KiaseCut" the picture holds and how far starting has come at the bottom left.
-It closes as the main window appears.
+It closes as the main window appears, or as soon as any dialog shows before that (a message, 要不要看入門？, 復原, the
+project manager): the picture stays on top of other windows, and on Windows it covered them.
 
 The places are those of the template the pictures are made from (5030 x 2010, black bars at top and bottom), so
 everything here is in the template's pixels. The progress words are always English, whatever the interface's
@@ -11,10 +12,10 @@ import os
 import random
 import time
 
-from PySide6.QtCore import QRectF, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QRectF, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QImageReader, QPainter, QPainterPath,
                            QPixmap, QTransform)
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
 from .. import __version__, commitid
 
@@ -142,6 +143,7 @@ class Splash(QWidget):
         self.deleteLater()
         if _current is self:
             _current = None
+            _unwatch()
         self.then()
 
     def paintEvent(self, event):
@@ -186,12 +188,50 @@ class Splash(QWidget):
             painter.fillPath(self._outline(self.status, STATUS_AT, SMALL, TEMPLATE_W - 2 * LEFT), white)
 
 
+class _DialogWatch(QObject):
+    """While the picture is up: a dialog showing (any QDialog, so QMessageBox and QFileDialog too) puts it away first."""
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Show and isinstance(obj, QDialog) and obj.isWindow() and _current is not None:
+            _yield()
+        return False
+
+
+_watch = None
+
+
+def _unwatch():
+    global _watch
+    if _watch is not None:
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(_watch)
+        _watch = None
+
+
+def _yield():
+    """A dialog shows: the picture goes now (多欣賞幾秒 ends too, and what was to follow it runs)."""
+    global _current
+    current = _current
+    if current is None:
+        return
+    if current.lingering:
+        current.end()                            # (closes, forgets it, calls then())
+    else:
+        _current = None
+        current.close()
+        current.deleteLater()
+    _unwatch()
+
+
 def show():
     """Put the start-up picture up (after the QApplication exists)."""
-    global _current
+    global _current, _watch
     screen = QApplication.primaryScreen()
     _current = Splash(screen.devicePixelRatio() if screen else 1.0)
     _current.show()
+    _watch = _DialogWatch()
+    QApplication.instance().installEventFilter(_watch)
     QApplication.processEvents()                 # (once, before there is anything else to run: it gets painted)
 
 
@@ -207,6 +247,7 @@ def finish(window):
         _current.finish(window)
         _current.deleteLater()
         _current = None
+        _unwatch()
 
 
 def after(then):

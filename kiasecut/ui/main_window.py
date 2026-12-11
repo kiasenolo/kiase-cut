@@ -325,6 +325,17 @@ def newer_note(parent, proj):
                             + tr("\n\n可以照常開啟和編輯，但新版加入的部分內容在這裡可能不會顯示。儲存時這些內容會原樣保留。"))
 
 
+def repaired_note(parent, path):
+    """Once, as a project opens whose canvas size or frame rate could not be used (project.repair_canvas): what was put in
+    their place (saved so when the project is saved)."""
+    if not project.repaired:
+        return
+    lines = "\n".join(tr("{field}：{was} → {now}").format(field=field, was=was, now=now) for field, was, now in project.repaired)
+    QMessageBox.warning(parent, tr("專案檔已修正"),
+                        tr("這個專案檔的畫布大小或影格速率不能用（檔案可能被手動改過或已損壞），已經換成可以用的值：\n\n{lines}\n\n{path}\n\n儲存專案時會存成新的值。")
+                        .format(lines=lines, path=path))
+
+
 class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
@@ -2859,6 +2870,7 @@ class MainWindow(QMainWindow):
             self.close_compile_progress()
             return False
         newer_note(self, proj)
+        repaired_note(self, fn)
         if old_format and library.external_media(proj, self.root):
             self.collect_external(ask=True)
         return True

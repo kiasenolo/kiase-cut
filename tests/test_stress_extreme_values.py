@@ -250,9 +250,8 @@ class HandEditedFile(unittest.TestCase):
                 self.open_with(mutate)
 
     def test_bad_canvas_and_fps_are_refused_or_repaired(self):
-        """BUG (found by these tests): a file with width 0 / fps 0 / fps NaN opens, and every frame then fails with a bare
-        ZeroDivisionError / ValueError - load should refuse it (a ValueError naming the field) or put a sane value back.
-        Listed in tests/known_failing.txt until that is done."""
+        """A file with width 0 / fps 0 / fps NaN opened, and every frame then failed with a bare ZeroDivisionError /
+        ValueError (found by these tests): load refuses it (a ValueError naming the field) or puts a sane value back."""
         for label in ("width 0", "fps 0", "fps NaN", "width NaN"):
             with self.subTest(case=label):
                 d = self.stored()
@@ -267,6 +266,23 @@ class HandEditedFile(unittest.TestCase):
                 for k in ("width", "height", "fps"):
                     self.assertTrue(math.isfinite(p[k]) and p[k] > 0, f"{label}: {k} = {p[k]} was opened as it is")
                 render.Renderer().render(p, 0, W, H)
+
+    def test_the_repair_is_said_and_sane(self):
+        """project.load puts fps 30 and 1920 x 1080 (or the bad side 16:9 of the good one) in place of what cannot be used,
+        and says so in project.repaired (the main window shows it); a good file has nothing to say."""
+        def opened(**kw):
+            d = self.stored()
+            d.update(kw)
+            path = os.path.join(self.dir, "r.kiasecut.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(d, fh)
+            p = project.load(path)
+            return (p["width"], p["height"], p["fps"]), sorted(f for f, _, _ in project.repaired)
+        self.assertEqual(opened(), ((1920, 1080, 30), []))
+        self.assertEqual(opened(width=0, height=0, fps=NAN), ((1920, 1080, 30.0), ["fps", "height", "width"]))
+        self.assertEqual(opened(width=1280, height=-720, fps=0), ((1280, 720, 30.0), ["fps", "height"]))
+        self.assertEqual(opened(width="abc", height=720, fps=INF), ((1280, 720, 30.0), ["fps", "width"]))
+        self.assertEqual(opened(fps=24), ((1920, 1080, 24), []))
 
     def test_set_param_refuses_non_finite_numbers(self):
         """BUG (found by these tests): set_param stores NaN / infinity (from an expression, a pasted value, a script) and the

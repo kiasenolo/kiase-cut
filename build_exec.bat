@@ -3,8 +3,8 @@ rem Build KiaseCut into an executable on Windows: app-build-exec\kiasecut\kiasec
 rem folder with the program and its Python, Qt, numpy... beside it, and the render engine in
 rem engine\; copy the whole folder). What goes in: packaging\kiasecut.spec.
 rem MLT and ffmpeg are not built in: the machine running it needs Kdenlive (or Shotcut)
-rem installed, as when run from source - unless built with --bundle-mlt, which copies
-rem Kdenlive's bin, lib\mlt and share\mlt into app-build-exec\kiasecut\mlt (several hundred MB).
+rem installed, as when run from source - unless built with --bundle-mlt, which copies what
+rem MLT and ffmpeg need from Kdenlive into app-build-exec\kiasecut\mlt (tools\mlt_bundle.py, ~160 MB).
 rem   build_exec.bat [--bundle-mlt]      (set KIASECUT_NOPAUSE=1 to skip the pauses: build_installer.bat does)
 setlocal
 cd /d "%~dp0"
@@ -44,14 +44,9 @@ if /i "%~1"=="--bundle-mlt" (
     echo Kdenlive not found ^(Program Files or %LOCALAPPDATA%\Programs^): nothing to bundle.
     goto :fail
   )
-  echo Copying Kdenlive's MLT and ffmpeg from %KDEN% ...
-  robocopy "%KDEN%\bin" "%OUT%\kiasecut\mlt\bin" /e /nfl /ndl /njh /njs >nul
-  robocopy "%KDEN%\lib\mlt" "%OUT%\kiasecut\mlt\lib\mlt" /e /nfl /ndl /njh /njs >nul
-  robocopy "%KDEN%\share\mlt" "%OUT%\kiasecut\mlt\share\mlt" /e /nfl /ndl /njh /njs >nul
-  rem Kdenlive's own interface translations (~100 languages) are not used: keep zh-TW/CN and en-US/GB
-  if exist "%OUT%\kiasecut\mlt\bin\data\locale" for /d %%L in ("%OUT%\kiasecut\mlt\bin\data\locale\*") do (
-    echo %%~nxL|findstr /x /i "zh_TW zh_CN en_US en_GB en" >nul || rmdir /s /q "%%L"
-  )
+  echo Copying what MLT and ffmpeg need from %KDEN% ...
+  rem (only melt, ffmpeg, ffprobe, MLT's modules and the DLLs they load: tools\mlt_bundle.py - not Kdenlive's whole bin)
+  python tools\mlt_bundle.py "%KDEN%" "%OUT%\kiasecut\mlt" || goto :fail
 ) else (
   if not defined KDEN echo Warning: neither Kdenlive nor Shotcut found here ^(needed to run it^)
 )

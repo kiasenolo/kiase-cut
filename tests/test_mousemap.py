@@ -95,7 +95,7 @@ class Finding(unittest.TestCase):
 
     def test_words(self):
         b = B("timeline", "middle", "ctrl", "drag", "zoom")
-        self.assertEqual(mousemap.describe(b), "時間線：Ctrl+中鍵 拖曳 → 縮放")
+        self.assertEqual(mousemap.describe(b), "時間線：Ctrl+中鍵 拖曳 → 縮放畫面")
         self.assertEqual(mousemap.action_text("remap:middle"), "當成中鍵")
         self.assertEqual(mousemap.action_text("cmd:edit.undo"), "指令：復原")
 

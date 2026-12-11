@@ -10164,8 +10164,7 @@ def run(argv):
         dialogframe.install()                       # a title bar, a ✕ and an outline on every dialog (the system gives none)
         touch.install_scrolling()                   # one finger scrolls every list and panel; a hold first, then it drags
     look.apply(app, sheet=False)                    # the same on every platform; MainWindow puts the style sheet on
-    if sys.platform == "android":
-        symbolfont.install()                        # ✎ ☰ ✦ ◧ …: drawn as empty boxes there without it
+    symbolfont.install()                            # ▸ ✎ ✕ ⌫ …: the program's own symbol font (Android drew empty boxes)
     middledrag.install()                            # 中鍵拖拽 on every scroll area
     fontkeep.install()                              # the fonts painters are given stay loaded
     escapekey.install()                             # Esc leaves a field; on Android the Back key is Esc

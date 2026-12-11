@@ -1,20 +1,25 @@
-"""The signs the interface writes as text (✎ ☰ ✦ ◧ …) on Android, where they were drawn as empty boxes: the system has
-them in its Noto Sans Symbols, which the program loads itself, under a family name of its own.
+"""The signs the interface writes as text (▸ ▾ ✎ ✕ ↺ ⌫ ◧ …): a font of them comes with the program
+(look/fonts/KiaseSymbols.ttf, cut from Noto Sans Symbols, Symbols 2 and Math by tools/make_symbol_font.py) and is loaded on
+every platform. Android drew most of them as empty boxes without it: its own fonts have them only in a cut-down file.
 
-The name is the point: the system comes with more than one file of that family (parts of the font, each with its own
-signs), and in the running program a font loaded under the system's name was still not the one asked: the family found
-had none of the signs. Under its own name Qt finds it for every font that lacks one of them. So the file's bytes are given
-to Qt with the name in them changed (as long as the old one, so nothing in the file moves)."""
+The name is the point: a font loaded under the name of a system family was, in the running program on Android, not the one
+asked (the system has more than one file of that family, each with other signs). Under a name of its own Qt finds it for every
+font that lacks one of the signs. On Android the system's symbol font is loaded too, as a spare (signs added to the program
+before the font is cut again), its bytes given to Qt with the name in them changed (as long as the old one, so nothing in the
+file moves)."""
 import glob
 import os
+import sys
 
 from PySide6.QtCore import QByteArray
 from PySide6.QtGui import QFontDatabase, QRawFont
 
+BUNDLED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "look", "fonts", "KiaseSymbols.ttf")
+FAMILY = "Kiase Sans Symbol"
 FOLDER = "/system/fonts"
 PATTERN = "NotoSansSymbols*"
 WANTED = "✎☰✦◧"
-SYSTEM_NAME, OWN_NAME = "Noto Sans Symbols", "Kiase Sans Symbol"
+SYSTEM_NAME, OWN_NAME = "Noto Sans Symbols", "Kiase Sys Symbols"
 
 
 def files(folder=FOLDER):
@@ -32,11 +37,19 @@ def renamed(data):
     return data.replace(SYSTEM_NAME.encode("utf-16-be"), OWN_NAME.encode("utf-16-be"))
 
 
-def install(folder=FOLDER):
-    """Load the first such file; the families it adds (none: there is no such font here)."""
-    for path in files(folder):
+def install(folder=None, bundled=BUNDLED):
+    """Load the program's symbol font and (on Android, or from folder when given) the system's spare; the families added."""
+    out = []
+    if bundled and os.path.isfile(bundled):
+        loaded = QFontDatabase.addApplicationFont(bundled)
+        if loaded >= 0:
+            out += QFontDatabase.applicationFontFamilies(loaded)
+    if folder is None and sys.platform == "android":
+        folder = FOLDER
+    for path in files(folder) if folder else []:
         with open(path, "rb") as f:
             loaded = QFontDatabase.addApplicationFontFromData(QByteArray(renamed(f.read())))
         if loaded >= 0:
-            return QFontDatabase.applicationFontFamilies(loaded)
-    return []
+            out += QFontDatabase.applicationFontFamilies(loaded)
+            break
+    return out

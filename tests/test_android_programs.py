@@ -29,6 +29,7 @@ class AndroidProgramTests(unittest.TestCase):
     def tearDown(self):
         build.android_program.cache_clear()
         build._ffmpeg.clear()
+        build._ffprobe.clear()
 
     def test_found_next_to_the_apps_libraries(self):
         maps = maps_of("/system/lib64/libc.so", os.path.join(self.dir.name, "libQt6Core_arm64-v8a.so"))
@@ -41,7 +42,9 @@ class AndroidProgramTests(unittest.TestCase):
         with mock.patch.object(sys, "platform", "android"), \
                 mock.patch("builtins.open", mock.mock_open(read_data=maps_of("/system/lib64/libc.so"))):
             self.assertIsNone(build.android_program("ffmpeg"))
-            self.assertEqual(build.find_ffprobe(), "ffprobe")           # (falls back to PATH)
+            with mock.patch.object(build, "find_ffmpeg", return_value=None), mock.patch("shutil.which", return_value=None):
+                build._ffprobe.clear()
+                self.assertEqual(build.find_ffprobe(), "ffprobe")       # (falls back to PATH)
 
     def test_directory_can_be_given(self):
         with mock.patch.object(sys, "platform", "android"), \

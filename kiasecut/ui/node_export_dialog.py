@@ -67,12 +67,12 @@ class NodeExportDialog(QDialog):
         k = float(st["scale"])
         self.scale.setCurrentText(f"{k:g}×")
         self.scale.currentTextChanged.connect(self._update)
-        self.size = QLabel()
+        self.size_label = QLabel()
         srow = QWidget()
         sl = QHBoxLayout(srow)
         sl.setContentsMargins(0, 0, 0, 0)
         sl.addWidget(self.scale)
-        sl.addWidget(self.size, 1)
+        sl.addWidget(self.size_label, 1)
         form.addRow(tr("倍率", "nodeexport"), srow)
         self.compress = QComboBox()
         for key, text in COMPRESS:
@@ -107,12 +107,12 @@ class NodeExportDialog(QDialog):
         size = nx.size_of(self.editor, dict(self.options(), scale=k or 1.0))
         ok = k is not None and size is not None
         if size is None:
-            self.size.setText("")
+            self.size_label.setText("")
         elif png and max(size) > nx.MAX_SIDE:
             ok = False
-            self.size.setText(tr("{w} × {h} 像素，太大了（每邊最多 {n} 像素）").format(w=size[0], h=size[1], n=nx.MAX_SIDE))
+            self.size_label.setText(tr("{w} × {h} 像素，太大了（每邊最多 {n} 像素）").format(w=size[0], h=size[1], n=nx.MAX_SIDE))
         else:
-            self.size.setText(tr("{w} × {h} 像素").format(w=size[0], h=size[1]))
+            self.size_label.setText(tr("{w} × {h} 像素").format(w=size[0], h=size[1]))
         self.bb.button(QDialogButtonBox.Ok).setEnabled(ok and bool(self.path.text().strip()))
 
     def _browse(self):

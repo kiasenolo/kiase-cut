@@ -2742,9 +2742,15 @@ def move_into_group(root, level, clip_ids, group_id, track_id=None, start_us=Non
     picked = [(t, c) for t, c in picked if not any(t is x for x in g["tracks"])]   # (already in it)
     if not picked:
         raise EditError(tr("片段已經在這個群組裡"))
+    kid = g.get("compound_id")
     for t, c in picked:
         if c is g or (project.is_group(c) and any(k is g for k in project.walk_clips(c["tracks"]))):
             raise EditError(tr("群組不能放進自己裡面"))
+        # (a copy of the group - Ctrl+D, a paste: 關聯, the same content - or anything showing its content, at any depth,
+        # would have the group show itself)
+        if kid and any(project.contains(root, h["compound_id"], kid) for h in project.compound_holders(c)
+                       if h["compound_id"] in root.get("compounds", {})):
+            raise EditError(tr("這個片段顯示的就是這個群組的內容（例如群組的複本）：不能放進群組裡"))
     into = [g] + _groups_around(level, gt)
     for x in into:
         _flat_group(x)                                             # (refused before anything changes)

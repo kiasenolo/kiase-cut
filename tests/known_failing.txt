@@ -19,5 +19,4 @@ test_stress_extreme_values::HandEditedFile.test_bad_canvas_and_fps_are_refused_o
 test_stress_extreme_values::HandEditedFile.test_set_param_refuses_non_finite_numbers   # set_param stores NaN / inf; the clip vanishes with "cannot convert float NaN to integer"
 test_stress_weird_files::WeirdFiles.test_absurd_versions_give_a_clear_error   # version "abc" / None, tracks a string ...: bare TypeError / AttributeError from project.load
 test_stress_undo::EditBugs.test_paste_a_group_after_ungrouping_it   # KeyError in paste_clips (project.contains of a compound that is gone)
-test_stress_undo::EditBugs.test_move_a_duplicate_of_a_group_into_the_group   # RecursionError: the group would show itself
 test_stress_undo::EditBugs.test_known_seeds   # ungroup KeyError 'tracks' / 'k4', paste KeyError, move_into_group RecursionError after random edits

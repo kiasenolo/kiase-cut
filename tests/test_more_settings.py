@@ -164,6 +164,30 @@ class Window(unittest.TestCase):
         self.assertEqual(w.container().get("note_test"), 24)
 
 
+    def test_playhead_after_adding(self):
+        self.open()
+        w = self.win
+        ident = assets.ident("solid.2", "#ff0000", "#000000")
+        w.seek(0)
+        wait(0.2)
+        w.place_asset(ident, "", 4 * S)                    # (the default: the playhead stays)
+        wait(0.2)
+        self.assertEqual(w.pos, 0)
+        habits.state["after_add"] = "end"
+        w.place_asset(ident, "", S)
+        wait(0.3)
+        self.assertEqual(w.pos, round((S + lengths.still_us()) / S * w.fps))
+        w.place_asset(ident, "", 10 * S)                   # (the last clip: its last frame, the end of the video being past it)
+        wait(0.3)
+        self.assertEqual(w.pos, round((10 * S + lengths.still_us()) / S * w.fps) - 1)
+        self.assertIsNone(w.added_watch)
+        w.seek(0)
+        wait(0.2)
+        w.apply("split", lambda lvl: None)                  # (an edit that is no adding leaves the playhead alone)
+        wait(0.2)
+        self.assertEqual(w.pos, 0)
+
+
 class UndoLimit(unittest.TestCase):
     def test_default_and_trim(self):
         h = edit.History(proj())

@@ -7,6 +7,7 @@ clip shows (a _thumbnail, a mask's) can be edited too. Every edit runs through o
 history on the whole project, applied to whichever level is open.
 """
 import copy
+import functools
 import hashlib
 import json
 import shiboken6
@@ -289,6 +290,19 @@ class _Transport:
         self.win.player.worker.set_alone(samples)
 
 
+def _adds_clips(fn):
+    """A MainWindow method that adds clips at once (from a list, a drop): with 加入片段後播放頭 移到新片段的結尾 the playhead goes
+    to their end (MainWindow.watch_added); nothing is waited for after it returns."""
+    @functools.wraps(fn)
+    def run(self, *a, **k):
+        self.watch_added()
+        try:
+            return fn(self, *a, **k)
+        finally:
+            self.added_watch = None
+    return run
+
+
 class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
@@ -349,6 +363,8 @@ class MainWindow(QMainWindow):
         self.font_dlg = None            # the 字體對應 window while it is open
         self.closing = False
         self.centre_drop = None         # media dropped on the picture of a timeline: (clips before, (x, y), when)
+        self.seek_when_loaded = None    # a frame to go to once the player has the project as just edited (after_added)
+        self.added_watch = None         # clips are being added and the playhead goes to their end after (加入片段後播放頭): (clips before, when)
         self.layer_drop_at = None       # media dropped on the layer list: (layers above, layers before, when, where, group)
         self.group_drop_at = None       # media dropped on a group's lane: (group, its track, start, clips before, when)
         self.autosave_dir = None        # recovery: the autosave folder once this program's session began
@@ -3371,6 +3387,7 @@ class MainWindow(QMainWindow):
         self.dirty = True
         self._place_dropped_layers()
         self._centre_dropped()
+        self.after_added()
         self._place_into_group()
         self.meter.set_gain(self.proj.get("master_gain", 1.0))
         try:
@@ -5308,6 +5325,31 @@ class MainWindow(QMainWindow):
             if tf is not None and not curves.is_animated(tf.get("x")) and not curves.is_animated(tf.get("y")):
                 tf["x"], tf["y"] = x, y
 
+    def watch_added(self):
+        """Clips are about to be added (from a list, by a drop): with 加入片段後播放頭 移到新片段的結尾 (設定 ▸ 使用習慣), the playhead
+        goes to the end of the new ones once they are there (after_added) - for files, after they are imported."""
+        if habits.state["after_add"] == "end" and self.proj:
+            self.added_watch = ({c["id"] for c in project.walk_clips(self.container()["tracks"])}, time.monotonic())
+
+    def after_added(self):
+        """After an edit: the end of the clips watch_added waits for, the playhead put there."""
+        pend = self.added_watch
+        if not pend:
+            return
+        before, when = pend
+        if time.monotonic() - when > 120:                # (an import that never came)
+            self.added_watch = None
+            return
+        level = self.container()
+        new = [c for c in project.walk_clips(level["tracks"]) if c["id"] not in before]
+        if not new:
+            return
+        self.added_watch = None
+        starts = edit.abs_starts(level)
+        end = max(starts.get(c["id"], c["start_us"]) + c["duration_us"] for c in new)
+        self.seek_when_loaded = round(end / US * self.fps)      # (the player has the old length until the edit reaches it: on_loaded)
+        self.seek(self.seek_when_loaded)
+
     def _place_idents(self, idents, tid, start):
         """Media / assets / compounds by their drag idents, onto the level at start."""
         media = [i for i in idents if i.startswith("m")]
@@ -5986,6 +6028,8 @@ class MainWindow(QMainWindow):
         """Files (or folders of them) dragged in: they join the media library where they are,
         and the timeline too when dropped there
         (place = (track id, start us, across): stacked, or one after another with Alt)."""
+        if place is not None:
+            self.watch_added()
         saved = [p for p in paths if p.lower().endswith(userlib.COMPOUND_EXT) and os.path.isfile(p)]
         for p in saved if place is not None else ():    # compounds saved in a Library: onto the timeline
             self.place_library_compound(p, place[0], place[1])
@@ -6191,6 +6235,7 @@ class MainWindow(QMainWindow):
             return
         self.save_compound_to_library(c["compound_id"], folder, c)
 
+    @_adds_clips
     def place_compound(self, kid, track_id, start_us):
         if not self.proj:
             return
@@ -6222,6 +6267,7 @@ class MainWindow(QMainWindow):
         if ok:
             self.apply_root("重新命名複合片段", edit.rename_compound, kid, name)
 
+    @_adds_clips
     def place_media(self, item_id, track_id, start_us):
         if not self.proj:
             return
@@ -6247,6 +6293,7 @@ class MainWindow(QMainWindow):
                         lambda root: library.place(self.container(root), root, item_id, track_id or None, start_us),
                         select=lambda c: c["id"])
 
+    @_adds_clips
     def place_media_many(self, item_ids, track_id, start_us, across):
         """Several media items dragged together: stacked on tracks of their own, or (Alt,
         across) one after another; one undo step, and they end up selected."""
@@ -6335,6 +6382,7 @@ class MainWindow(QMainWindow):
         path = self.store_asset(params)
         return (params, path) if path else None
 
+    @_adds_clips
     def place_asset(self, ident, track_id, start_us):
         if ident.startswith(textpresets.PREFIX):           # a text preset of the 內建素材 tab: a new text clip with those looks
             style = textpresets.fields(ident)
@@ -7146,6 +7194,9 @@ class MainWindow(QMainWindow):
     # -- playback ---------------------------------------------------------------------------------
     def on_loaded(self, info):
         self.length = info["length"]
+        if self.seek_when_loaded is not None:
+            frame, self.seek_when_loaded = self.seek_when_loaded, None
+            self.seek(frame)
         if self.audio_page_open():
             self.audio_page.refresh()                   # (it arrives after every change of what is shown)
         if not self.statusBar().currentMessage():        # (it arrives after every edit: never hide what an edit said)

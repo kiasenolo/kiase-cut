@@ -1394,6 +1394,8 @@ TEXTS = {
     "開啟程式時": "On start",
     "開啟專案管理器": "Open the Project Manager",
     "直接開啟上次的專案": "Open the last project",
+    "加入片段後播放頭": "Playhead after adding a clip",
+    "從清單加入或拖放到時間線、預覽上時。": "When added from a list or dropped on the timeline or the preview.",
     "留在原地": "Stays where it is",
     "移到新片段的結尾": "Moves to the end of the new clip",
     "分:秒.格（01:23.45）": "Min:sec.frame (01:23.45)",

@@ -134,6 +134,8 @@ def _general(dlg):
     dlg.menu_anim.setChecked(init["menu_anim"])
     form.addRow("", menu_anim_row)
 
+    form.addRow(tr("開啟程式時"), _habit_combo(dlg, "start"))
+
     dlg.splash_extra = QSpinBox()
     dlg.splash_extra.setRange(0, 10)
     dlg.splash_extra.setSuffix(tr(" 秒"))

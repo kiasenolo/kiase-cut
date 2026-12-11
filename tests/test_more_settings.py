@@ -97,5 +97,55 @@ class StillLengths(unittest.TestCase):
         self.assertEqual(clip["duration_us"], 1.5 * S)
 
 
+class Window(unittest.TestCase):
+    """A window with a project of three 1 s pictures on one track."""
+    def setUp(self):
+        from kiasecut.ui.main_window import MainWindow
+        keep_state(self)
+        self.tmp = library.norm(tempfile.mkdtemp(prefix="more-settings-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.file = self.tmp + "/one/one.kiasecut.json"
+        os.makedirs(self.tmp + "/one")
+        p = project.new(640, 360, 30)
+        workspace.ensure_info(p, self.file)
+        params = assets.make(assets.get("solid.2"), "#808080", "#000000", 640, 360)
+        path = assets.store(workspace.media_dir(self.tmp + "/one"), params)
+        for at in (0, S, 2 * S):
+            c = library.place_item(p, assets.item(params, path), p["tracks"][0]["id"] if p["tracks"] else None, at)
+            c["asset"] = params
+            c["duration_us"] = S
+        workspace.save(p, self.file, backup=False)
+        self.win = w = MainWindow()
+        self.addCleanup(self.close_window)
+        w.resize(1400, 900)
+
+    def open(self):
+        self.win.show()
+        self.assertTrue(self.win.open_path(self.file))
+        wait()
+
+    def close_window(self):
+        self.win.dirty = False
+        if self.win.proj is not None:
+            self.win.close_project()
+        self.win.close()
+
+    def test_start_opens_the_manager_or_the_last_project(self):
+        w = self.win
+        shown = []
+        w.show_project_manager = lambda: shown.append(True)
+        w.settings().setValue("recent", [self.file])
+        w.start_without_file()                              # (the default: the manager)
+        self.assertEqual((shown, w.proj), ([True], None))
+        habits.state["start"] = "last"
+        shown.clear()
+        w.start_without_file()
+        self.assertEqual((shown, w.path and library.norm(w.path)), ([], self.file))
+        w.close_project()
+        w.settings().setValue("recent", [self.tmp + "/gone/gone.kiasecut.json", self.file])
+        w.start_without_file()                              # (the last one is gone: the manager)
+        self.assertEqual((shown, w.proj), ([True], None))
+
+
 if __name__ == "__main__":
     unittest.main()

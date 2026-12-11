@@ -1384,6 +1384,7 @@ TEXTS = {
     "圖片的預設長度": "Default picture length",
     "也是形狀、路徑和靜態片段的。": "Also for shapes, paths and static clips.",
     "文字的預設長度": "Default text length",
+    "開啟程式時": "On start",
     "開啟專案管理器": "Open the Project Manager",
     "直接開啟上次的專案": "Open the last project",
     "留在原地": "Stays where it is",

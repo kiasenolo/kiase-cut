@@ -2337,6 +2337,21 @@ class MainWindow(QMainWindow):
             return self.open_path(path)
         return False
 
+    def start_without_file(self):
+        """The program started with no project given: 開啟程式時 (設定 ▸ 一般) opens the project manager, or the last project
+        of 最近 - the manager when that one is gone or does not open."""
+        last = next(iter(self.recent()), "")
+        if habits.state["start"] == "last" and last and os.path.isfile(last):
+            if sys.platform == "android":
+                self.showFullScreen()
+            else:
+                self.show()
+            splash.finish(self)
+            if self.open_recent(last):
+                return
+            self.hide()
+        self.show_project_manager()
+
     def show_project_manager(self):
         """Every project with its thumbnail; open one, or start / find another. One manager at a time: while it is open, asking for
         it again (the editor window closed by hand) brings that one forward."""
@@ -10138,8 +10153,8 @@ def run(argv):
                 win.open_path(os.path.abspath(a))
             else:
                 win.import_draft_file(a)
-        else:                                        # no project: pick one first
-            QTimer.singleShot(0, win.show_project_manager)
+        else:                                        # no project: pick one first (or the last one, 開啟程式時)
+            QTimer.singleShot(0, win.start_without_file)
         QTimer.singleShot(0, win.offer_start_guide)      # (the first start only: 要不要看入門？)
 
     splash.after(go)

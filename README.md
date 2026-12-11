@@ -93,11 +93,10 @@ ffmpeg也會跟著kdenlive一起來 ffmpeg也是我爸爸
 其實如果你有裝Shotcut也是可以的 但是你要額外配置ffmpeg  
 我這邊懶惰教 索性kdenlive 解決一切  
 
-然後去裝python 然後加到環境變數  
-連接：https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe  
-**然後 切記 切記 切記**  
-**勾選下面的 `Add python.exe to PATH`**  
-**你不勾 用不了**  
+Python 不用自己裝  
+KiaseCut 固定用 Python 3.13：電腦上已經有 3.13 就直接用  
+沒有的話 第一次打開 `start_kiasecut.bat` 會問你要不要下載一份 KiaseCut 自己用的 3.13（放在資料夾裡的 `.python`）  
+不會動到你電腦上其他版本的 Python 也不用管理員權限 不用設環境變數  
 ### Arch Linux
 裝這四個基礎套件  
 `sudo pacman -S git python mlt ffmpeg`  
@@ -247,13 +246,13 @@ AI來了也沒輒 claude直接說 沒辦法 但可以嘗試換軟體或者直接
 # 然後以下 全AI生 對於有興趣瞭解的人 可以看看 也推薦看看
 ## 執行
 
-需要 Python 3.11+、`pip install PySide6 numpy Pillow moderngl pyclipper`（moderngl 負責跑效果器 預覽和匯出都用它；pyclipper 讓路徑運算很複雜的路徑也一下就算好 沒有它就退回 Qt 的算法）、
+需要 Python 3.13（啟動腳本會自己準備：已經裝了就用 沒裝就問你要不要下載一份 KiaseCut 自己用的）、`pip install PySide6 numpy Pillow moderngl pyclipper`（moderngl 負責跑效果器 預覽和匯出都用它；pyclipper 讓路徑運算很複雜的路徑也一下就算好 沒有它就退回 Qt 的算法）、
 PATH 裡有 ffmpeg 還有 MLT 7：  
 Windows 用 Kdenlive 或 Shotcut 裡面那份（會自動找 找不到就把 `KIASECUT_MLT` 設成它的安裝資料夾）  
 Linux 用系統套件（`mlt` / `libmlt7`）  
 
-或者直接用 `start_kiasecut.bat`（Windows：缺套件會幫你裝）  
-`./start_kiasecut.sh`（Linux：第一次會把套件裝進 `.venv` ffmpeg 或 MLT 沒裝會警告 後面的參數會原封不動傳進去）  
+或者直接用 `start_kiasecut.bat`（Windows）／`./start_kiasecut.sh`（Linux）：第一次會用 Python 3.13 建一個 `.venv` 把套件裝進去（已經有能用的 `.venv` 就照用 不會亂刪）  
+ffmpeg 或 MLT 沒裝會問你要不要裝 Windows 用 winget 裝完馬上就能用 不用重開視窗 後面的參數會原封不動傳進去  
 `update.bat` / `./update.sh` 會把最新版拉進 git 資料夾（只做 fast-forward 你在資料夾裡改的東西不會被蓋掉）下次啟動會補裝缺的套件  
 
 ```

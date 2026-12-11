@@ -617,9 +617,10 @@ class GLRenderer(render.Renderer):
         (穿透): what tgt has is under them, not a clear layer."""
         matte = (comp.get("matte") or {}) if comp.get("group") else {}
         if matte.get("boolean"):                              # 布林群組 (as render.draw_content): its shapes as one path
-            got = render.boolean_path(comp, t_us, W, H, fps)
+            scale = math.sqrt(abs(base.determinant())) or 1.0
+            got = render.boolean_path(comp, t_us, W, H, fps, scale=scale)
             if got:
-                img, rect = render.boolean_image(got[0], got[1], math.sqrt(abs(base.determinant())) or 1.0)
+                img, rect = render.boolean_image(got[0], got[1], scale)
                 tex, straight = self.gl.frame_texture(img)
                 self.gl.draw(tgt, tex, straight, rect, base)
             return

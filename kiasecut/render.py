@@ -1193,7 +1193,7 @@ class Renderer:
         (穿透): what p has is under them, not a clear layer."""
         matte = (comp.get("matte") or {}) if comp.get("group") else {}
         if matte.get("boolean"):                              # 布林群組: one path of its shapes, not its clips
-            got = boolean_path(comp, t_us, W, H, fps)
+            got = boolean_path(comp, t_us, W, H, fps, scale=px_scale(p))
             if got:
                 p.fillPath(got[0], vector._qcolor_of(got[1]))
             return
@@ -1982,7 +1982,7 @@ def group_content(g, W, H):
 BOOLEAN_NOT = project.BOOLEAN_NOT
 
 
-def clip_outline(c, t, W, H, fps=30.0, depth=0):
+def clip_outline(c, t, W, H, fps=30.0, depth=0, scale=1.0):
     """(QPainterPath of clip c at its time t, in its own space (centre origin, y down), colour #rrggbb[aa]) when it is a shape, a text
     or a boolean group, else None - what 路徑運算 takes."""
     if depth > 8:
@@ -1997,16 +1997,17 @@ def clip_outline(c, t, W, H, fps=30.0, depth=0):
         if layers:
             return layers[0].path, assets.hex_of(layers[0].fill) if layers[0].fill else "#ffffff"
     elif project.is_group(c) and (c.get("matte") or {}).get("boolean"):
-        got = boolean_path(group_content(c, W, H), project.source_time(c, t), W, H, fps, depth + 1)
+        got = boolean_path(group_content(c, W, H), project.source_time(c, t), W, H, fps, depth + 1, scale)
         if got:
             return got[0].translated(-W / 2, -H / 2), got[1]
     return None
 
 
-def boolean_path(comp, t_us, W, H, fps=30.0, depth=0):
+def boolean_path(comp, t_us, W, H, fps=30.0, depth=0, scale=1.0):
     """(QPainterPath in canvas px (top left origin), colour) of a boolean group's content at group time t_us: its operands (shapes,
     texts, boolean groups on its picture tracks, the bottom track's first) put where they are drawn - their own transforms, keyframes
-    and all - and combined by the group's operation; painted as the first operand. None when nothing is there."""
+    and all - and combined by the group's operation; painted as the first operand. None when nothing is there. scale: picture px
+    per canvas px where it is drawn (curves are made of lines finer than a picture px: vector.combine_paths)."""
     op = (comp.get("matte") or {}).get("boolean") or "union"
     paths, colour = [], None
     for tr_ in project.matte_tracks(comp["tracks"]):
@@ -2016,15 +2017,21 @@ def boolean_path(comp, t_us, W, H, fps=30.0, depth=0):
             if not on_frame(c, t_us, fps):
                 continue
             t = project.stepped(c, t_us - c["start_us"])
-            got = clip_outline(c, t, W, H, fps, depth)
+            got = clip_outline(c, t, W, H, fps, depth, scale)
             if got is None:
                 continue
             paths.append(clip_world(c, t, W, H).map(got[0]))
             colour = colour or got[1]
     if not paths:
         return None
-    path = vector.combine_paths(op, paths)
+    path = vector.combine_paths(op, paths, scale)
     return (path, colour) if not path.isEmpty() else None
+
+
+def px_scale(p):
+    """Picture px per unit of painter p's present transform (the larger way)."""
+    m = p.worldTransform()
+    return max(math.hypot(m.m11(), m.m12()), math.hypot(m.m21(), m.m22()), 1e-9)
 
 
 def boolean_image(path, colour, scale):

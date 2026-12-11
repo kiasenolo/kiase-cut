@@ -19,6 +19,7 @@ KiaseCut 本身是 GPL-3.0-or-later（見 `LICENSE`）。這份清單列出打�
 | Pillow | 13.0 | MIT-CMU | `LICENSES/third-party/Pillow-LICENSE.txt` |
 | moderngl | 5.13 | MIT | `LICENSES/third-party/moderngl-LICENSE.txt` |
 | glcontext | 3.1 | MIT | `LICENSES/third-party/glcontext-LICENSE.txt` |
+| pyclipper (with Angus Johnson's Clipper library inside it) | 1.4 | MIT (pyclipper), BSL-1.0 (Clipper) | `LICENSES/third-party/pyclipper-LICENSE.txt` |
 | Breeze icons (`kiasecut/look/icons/`, KDE) | 6.30 | LGPL-3.0-or-later | `LICENSES/LGPL-3.0-or-later.txt` |
 | Shaders from Blender (`kiasecut/filters/`) | 5.2 | GPL-2.0-or-later / CC0 (Blender Studio assets) | `LICENSES/GPL-2.0-or-later.txt`, `LICENSES/CC0-1.0.txt` |
 | Hack Nerd Font Regular (`kiasecut/look/fonts/`, the start-up picture's text) | Hack 3.003, Nerd Fonts 3.4.0 | MIT AND Bitstream-Vera (Hack), OFL-1.1 (the patched font) | `LICENSES/third-party/HackNerdFont-LICENSE.txt` |

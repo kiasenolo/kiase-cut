@@ -64,7 +64,7 @@ COLLECT(app_exe, app.binaries, app.datas, name="kiasecut")
 
 eng = Analysis([os.path.join(SPECPATH, "engine_entry.py")], pathex=[ROOT],
                hiddenimports=["kiasecut.engine"],
-               excludes=["tkinter", "PySide6", "shiboken6", "numpy", "PIL", "moderngl", "glcontext"])
+               excludes=["tkinter", "PySide6", "shiboken6", "numpy", "PIL", "moderngl", "glcontext", "pyclipper"])
 eng.binaries = no_mlt(eng.binaries)
 eng_exe = EXE(PYZ(eng.pure), eng.scripts, [], exclude_binaries=True, name="kiasecut-engine",
               console=True)

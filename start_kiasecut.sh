@@ -24,9 +24,9 @@ if [ ! -x .venv/bin/python ]; then
         exit 1
     fi
 fi
-if ! .venv/bin/python -c "import PySide6, numpy, PIL, moderngl" 2>/dev/null; then
+if ! .venv/bin/python -c "import PySide6, numpy, PIL, moderngl, pyclipper" 2>/dev/null; then
     .venv/bin/python -m pip install --upgrade pip
-    .venv/bin/python -m pip install PySide6 numpy Pillow moderngl || exit 1
+    .venv/bin/python -m pip install PySide6 numpy Pillow moderngl pyclipper || exit 1
 fi
 
 # ffmpeg and MLT 7 are needed for export and video previews: install what is missing (asks first)

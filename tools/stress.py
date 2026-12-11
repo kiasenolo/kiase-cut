@@ -33,12 +33,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
 PRESETS = {
-    "tiny": dict(layers=[100], timeline=[(0.25, 200)], nodes=[30], booleans=[50, 100, 150, 200], nests=[4, 6],
+    "tiny": dict(layers=[100], timeline=[(0.25, 200)], nodes=[30], booleans=[100, 200, 400, 800], nests=[4, 6],
                  ui=True, minutes=0.5, size=(640, 360), timeout=300),
-    "home": dict(layers=[1000, 5000], timeline=[(3.0, 3000)], nodes=[100, 300], booleans=[100, 200, 300, 400, 600, 800],
+    "home": dict(layers=[1000, 5000], timeline=[(3.0, 3000)], nodes=[100, 300], booleans=[200, 400, 800, 1500, 3000],
                  nests=[4, 6, 8, 12], ui=True, minutes=30.0, size=(1920, 1080), timeout=1800),
     "big": dict(layers=[1000, 5000, 10000], timeline=[(3.0, 3000), (6.0, 10000)], nodes=[300, 1000],
-                booleans=[100, 200, 400, 800, 1200], nests=[4, 8, 12, 16], ui=True, minutes=60.0, size=(1920, 1080), timeout=3600),
+                booleans=[400, 800, 1500, 3000, 6000], nests=[4, 8, 12, 16], ui=True, minutes=60.0, size=(1920, 1080), timeout=3600),
 }
 PARTS = ("layers", "timeline", "nodes", "booleans", "ui", "longrun")
 
@@ -277,14 +277,14 @@ def part_boolean_one(args, sk):
     """One size of a self-crossing path in a boolean group (the parent runs each in a process of its own: Qt's boolean
     cannot be stopped)."""
     import math
-    from kiasecut import edit, render
+    from kiasecut import edit, pathops, render
     n, op = args["points"], args.get("op", "union")
     pts = [(960 + 400 * math.cos(a * 2.618), 540 + 400 * math.sin(a * 2.618)) for a in range(n)]
     p = sk.project_of([sk.path_clip("a", [sk.polygon(pts)]), sk.shape("b", w=900, h=500)])
     g = edit.make_group(p, p, ["a", "b"])
     edit.set_group_boolean(p, g["id"], op)
     ms = timed(lambda: render.Renderer().render(p, 0, 320, 180))[0]
-    return {"points": n, "ms": ms}
+    return {"points": n, "ms": ms, "engine": "Clipper" if pathops.available() else "Qt"}
 
 
 def part_nest_one(args, sk):
@@ -669,14 +669,15 @@ def main(argv):
                                        ("frame_ms_median", "一格 ms"), ("node_param_edit_ms", "改一個節點參數 ms"), ("rss_mb", "記憶體 MB")]))
         if "booleans" in only and renderer == modes[-1][1] and mlabel == modes[-1][0]:
             report.append("\n## 路徑運算的複雜度\n\n一條處處自我交叉的路徑（每條邊都和大部分其他邊相交）和一個矩形做路徑運算，"
-                          "CPU 畫一格的時間。Qt 的 QPainterPath 布林運算時間增長得比交點數快得多；畫面在這段時間完全停住。\n")
+                          "CPU 畫一格的時間（第一次算，不是記住的結果）。kiasecut/pathops.py 用 Clipper（pyclipper）算；沒有 pyclipper 時退回 Qt 的 "
+                          "QPainterPath 布林運算：它的時間增長得比交點數快得多（800 點約 30 秒），畫面在這段時間完全停住。\n")
             rows = []
             for n in pre["booleans"]:
                 res = go("boolean_one", dict(points=n), {}, f"路徑運算 {n} 點", t=min(timeout, 600))
-                rows.append(dict(points=n, ms=res.get("ms", ""), status=res["status"]))
+                rows.append(dict(points=n, ms=res.get("ms", ""), engine=res.get("engine", ""), status=res["status"]))
                 if res["status"] != "完成":
                     break
-            report.append(table(rows, [("points", "路徑的點"), ("ms", "一格 ms"), ("status", "狀態")]))
+            report.append(table(rows, [("points", "路徑的點"), ("ms", "一格 ms"), ("engine", "算法"), ("status", "狀態")]))
             if rows:
                 summary.append("路徑運算：" + "，".join(f"{r_['points']} 點 {fmt(r_['ms'])} ms" for r_ in rows))
             rows = []

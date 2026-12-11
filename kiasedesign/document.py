@@ -56,7 +56,7 @@ def build():
         edit.set_group_boolean(level, g["id"], "subtract")
         edit.rename_clip(level, g["id"], "Boolean")
         s1 = _shape(root, level, "shape.star", "#8a4fd1", "#000000", "Star", 0.5, -0.4, 200, 200)
-        s2 = _shape(root, level, "shape.rect", "#222222", "#000000", "Badge", 0.62, -0.62, 160, 50)
+        s2 = _shape(root, level, "shape.roundrect", "#ffd34d", "#000000", "Badge", 0.62, -0.62, 160, 50)
         edit.add_effect(level, s1["id"], fx.GRAPH)          # (a node effect: what the node editor shows when the star is picked)
         g2 = edit.make_group(root, level, [s1["id"], s2["id"]])
         edit.rename_clip(level, g2["id"], "Group")

@@ -16,7 +16,7 @@ colorpick._checker for the opacity slider's checkerboard (WALLS.md #16).
 Fill types map onto a built-in asset's fill_type / fill_gtype (assets.PAINT_TYPES, GRADIENT_TYPES): solid, linear, radial
 and image exist; angular and diamond do not (disabled). 建立顏色變數 makes a colour of the 全局參數架 (edit.add_rack_param).
 """
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLineEdit, QPushButton, QSpinBox, QToolButton,
                                QVBoxLayout, QWidget)
@@ -30,6 +30,8 @@ TYPES = (("solid", N_("純色"), True), ("linear", N_("線性漸變"), True), ("
          ("angular", N_("角度漸變（KiaseCut 沒有）"), False), ("diamond", N_("菱形漸變（KiaseCut 沒有）"), False),
          ("image", N_("圖片"), True))
 FORMATS = ("Hex", "RGB", "HSL", "HSB")
+WIDTH = 248                                     # (the square, the sliders' row and every other row: one width)
+DROPPER = 26
 
 
 class _Slider(QWidget):
@@ -40,7 +42,7 @@ class _Slider(QWidget):
         super().__init__()
         self.pop, self.kind = pop, kind
         self.setFixedHeight(12)
-        self.setMinimumWidth(150)
+        self.setFixedWidth(WIDTH - DROPPER - 6)
         self.setCursor(Qt.PointingHandCursor)
 
     def paintEvent(self, _e):
@@ -94,6 +96,7 @@ class ColorPicker(Floating):
         self.alpha = alpha
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 10)
+        self.setFixedWidth(WIDTH + 20 + 2)
         lay.setSpacing(8)
         top = QHBoxLayout()
         top.setSpacing(2)
@@ -122,11 +125,13 @@ class ColorPicker(Floating):
         close.clicked.connect(self.close)
         top.addWidget(close)
         lay.addLayout(top)
-        self.sv = _Field(self, "sv", QSize(230, 150))
+        self.sv = _Field(self, "sv", QSize(WIDTH, 150))
         self.sv.moved.connect(self._moved)
         lay.addWidget(self.sv)
         row = QHBoxLayout()
+        row.setSpacing(6)
         self.dropper = QToolButton()
+        self.dropper.setFixedSize(DROPPER, DROPPER)
         self.dropper.setIcon(drawn_icon("drop"))
         self.dropper.setToolTip(tr("滴管"))
         self.dropper.clicked.connect(self.start_dropper)
@@ -263,11 +268,11 @@ class ColorPicker(Floating):
         return super().eventFilter(obj, e)
 
 
-def popup(anchor, color, **kw):
-    """A ColorPicker under the widget anchor (a swatch), shown; returns it. Its parent is the anchor's window, not the
-    swatch: the right panel builds its cards again after an edit, and the picker must outlive the swatch it came from."""
+def popup(anchor, color, beside=None, **kw):
+    """A ColorPicker for the widget anchor (a swatch), shown; returns it. beside: a widget (the right panel) it opens to the
+    left of, never over (Lunacy's way), its top level with the anchor's; it is kept inside the window (shifted up when it
+    would run past the bottom, to the anchor's right when there is no room on the left)."""
     pick = ColorPicker(color, anchor, **kw)
     pick.adjustSize()
-    g = anchor.mapToGlobal(anchor.rect().bottomLeft())
-    pick.place(g - QPoint(pick.width() - anchor.width(), -4))
+    pick.place_beside(anchor, beside)
     return pick

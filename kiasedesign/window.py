@@ -27,7 +27,7 @@ from kiasecut import assets, edit, fx, gpu, library, project, shortcuts, theme
 from kiasecut.i18n import N_, tr
 from kiasecut.ui import look, pentool
 from kiasecut.ui.docks import Panels, Spec
-from kiasecut.ui.dockmodel import Group
+from kiasecut.ui.dockmodel import Group, Split
 from kiasecut.ui.layers import THUMB_H
 from kiasecut.ui.node_editor import NodeEditor
 
@@ -44,7 +44,7 @@ from .topbar import TopBar
 # -- the window's docks: the stage (canvas + cards) and the node editor -----------------------------------------------
 DESIGN = Spec(("canvas", "nodes"), {"canvas": N_("畫布"), "nodes": N_("節點")}, {"nodes": N_("選取有節點效果的物件")},
               arrange=lambda ident: (Group(["canvas"]), ()))
-RAIL_W, SIDE_W, RIGHT_W = 64, 260, 284
+RAIL_W, SIDE_W, RIGHT_W = 64, 260, 300
 
 LIGHT = {"window": "#e9e9ec", "panel": "#ffffff", "panel_alt": "#f3f3f5", "bar": "#f0f0f2", "chrome": "#f7f7f8",
          "raised": "#ffffff", "line": "#d0d0d4", "border": "#d9d9de", "frame": "#b9b9c0", "groove": "#c8c8ce",
@@ -281,6 +281,10 @@ class DesignWindow(QMainWindow):
         g = self.panels.layout.group_of("nodes")
         if g is not None and self.panels.layout.float_of(g) is not None:
             self.panels.dock_back(g)
+            root = self.panels.layout.root
+            if isinstance(root, Split) and len(root.children) == 2:       # (docks.dock_back puts it at the edge, narrow:
+                root.sizes = [0.6, 0.4]                                 #  its tool bar wants room)
+                self.panels.rebuild()
             self._canvas_title()
 
     def open_nodes(self, eid=None):
@@ -319,8 +323,9 @@ class DesignWindow(QMainWindow):
         th = self.tools.sizeHint().height()
         self.tools.setGeometry(x, GAP, self.tools.sizeHint().width(), min(th, H - 2 * GAP))
         left = x + self.tools.sizeHint().width() + GAP
-        self.design.setGeometry(W - GAP - RIGHT_W, GAP, RIGHT_W, min(self.design.content_height(), H - 2 * GAP))
-        right = W - 2 * GAP - RIGHT_W
+        rw = min(self.design.wanted_width(RIGHT_W), W // 3)
+        self.design.setGeometry(W - GAP - rw, GAP, rw, min(self.design.content_height(), H - 2 * GAP))
+        right = W - 2 * GAP - rw
         cw = self.context.sizeHint().width()
         self.context.setGeometry(round(left + (right - left - cw) / 2), GAP, cw, 40)
         self.toast_label.adjustSize()

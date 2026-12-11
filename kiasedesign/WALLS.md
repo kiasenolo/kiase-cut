@@ -29,12 +29,12 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 | `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布（自己用 CPU renderer 畫圖推給它）；`Navigator` 是 Lunacy 的畫布操作（滾輪捲動、Ctrl+滾輪縮放、空白鍵 / 手、右鍵平移、縮放工具、文字工具點一下）。 |
 | `session.py` | 最小的 editing session：文件、`edit.History`（undo / redo）、選取、拖曳中的暫時數值、頁面。**全部是從 `main_window.py` 改寫來的**（見牆 2、3、4）。 |
 | `document.py` | 寫死的小文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕）與空白文件。 |
-| `cards.py`、`app.py`、`shots.py` | 卡片、啟動、離屏截圖。 |
+| `cards.py`、`app.py`、`shots.py`、`qa.py` | 卡片、啟動、離屏截圖、介面檢查。 |
 
 能用的：KiaseCut 的全部內建效果（效果欄位、節點效果、路徑效果）與「套用至背景」「隱藏本體」、匯出 PNG / JPG / WEBP / SVG（SVG 只有內建形狀）、
 顏色變數、畫板尺寸 / 填色 / 剪輯內容、使用者的快速鍵 / 按鍵行為 / 使用習慣，以及：選取在畫布 / 圖層 / 右側面板同步、移動 undo / redo、右側面板改數值、路徑運算（情境工具列與選單）、矩形 / 直線 /
 箭頭 / 橢圓 / 三角形 / 多邊形 / 星形工具、鋼筆、文字工具、縮放工具、手、多文件分頁（各自的選取與 undo）、多頁面、圖層搜尋、
-節點編輯器顯示選取物件的節點圖。沒有檔案格式、不能存檔。測試：`tests/test_kiasedesign_skeleton.py`（34 個）。
+節點編輯器顯示選取物件的節點圖。沒有檔案格式、不能存檔。測試：`tests/test_kiasedesign_skeleton.py`（38 個）。
 
 ## 第三輪（使用者的修改清單）
 
@@ -131,6 +131,9 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
   「視覺 / 路徑」分頁在另一個元件 `header` 裡（KiaseCut 的 MainWindow 把它放在捲動區外面）→ 骨架把按鈕搬到卡片標題、分頁搬到卡片裡；
   它有 35 個訊號，KiaseCut 的 MainWindow 接了 30 多個（骨架接了 15 個，`effectDropped` / 拖放、VFX Node 存檔、預設檔、自訂效果檔沒接）；◆ 關鍵幀還在。
   它的 sizeHint 在 `show_clips()` 之前是 48 px，所以卡片疊的高度要等它填好再量一次。
+  **有效果時它至少要 350 px 寬**（一列放標籤、數字欄、◆、「使用遮罩」），比 Lunacy 的右側面板寬；擠窄時它不換行也不截斷，數字欄的開頭和效果名稱直接被切掉
+  （第四輪 QA 看到的）→ 骨架讓右側面板在選取有效果時變寬到它要的寬度（最多視窗的三分之一），沒效果時是 300 px。
+  正確修法：EffectsPanel 的參數列在窄的時候改成兩行（標籤一行、欄位一行），效果名稱用 elide。
 - **正確修法**（UI kit）：Inspector 拆成「區段」元件（形變、外觀、文字、素材參數、效果…），app 用一份清單決定要哪些、什麼順序；
   時間 / 關鍵幀是一個開關（`features={"time": False, "keys": False}`）；X / Y / W / H 的換算放到 core（`Box` 的那套搬出 preview）；
   數值寫入的 glue（批量、中心點換算）搬到 editing session。
@@ -235,7 +238,8 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 ### 13. Dock 系統的小縫　【UI kit】
 
 - **能用的**：`Spec` 可以給自己的面板、標題、排列；節點編輯器浮動、停靠回去都正常（測試有驗）。
-- **小縫**：`Spec.arrange(ident)` 不能描述浮動（排好後再 `float_dock()`、自己設位置）；關窗時 Dock 的訊號打到已刪除的 `Panels`
+- **小縫**：`dock_back` 把浮動的群組放回視窗邊緣時很窄（節點編輯器的工具列在 1280 寬的視窗裡被切掉）→ 骨架停靠後把比例設成 6:4；
+  `Spec.arrange(ident)` 不能描述浮動（排好後再 `float_dock()`、自己設位置）；關窗時 Dock 的訊號打到已刪除的 `Panels`
   （`RuntimeError: Signal source has been deleted`，骨架用 `shutdown()` 繞過）；停靠回去時有 `QStackedWidget` 警告；工具列要
   「橫躺 / 直立」靠 duck typing（`set_lying`）。
 - **正確修法**（UI kit）：`arrange` 回傳含浮動的 `Layout`；`Panels` 在 `destroyed` 時斷訊號；工具列介面寫清楚。
@@ -267,7 +271,10 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
     （要透過屬性運算式）。角度、菱形漸變 KiaseCut 沒有。
 - **骨架怎麼繞過**：`cards.Floating`：非模態、視窗裡的子元件、點外面或 Esc 關掉並刪除。`colorpicker.ColorPicker` 自己排，重用 `colorpick._Field`
   （方塊）和 `_checker`（棋盤格）；顏色變數叫 color1、color2…；角度 / 菱形停用；圖片填色用 `fill_type = image` ＋ 選檔。
-- **正確修法**（UI kit）：`inplace.Overlay` 加非模態用法；`ColorPopup` 拆成零件（方塊、色相條可橫可直、透明度、格式欄、填色類型列）讓 app 自己排；
+- **位置**：Lunacy 的選擇器開在右側面板的左邊、絕不蓋住面板。第三輪的版本開在色塊下面、往左對齊，結果蓋住了右側卡片（使用者看到的）→
+  `cards.Floating.place_beside`：開在指定元件（右側面板）的左邊、上緣對齊色塊、超出視窗底就往上移、左邊放不下就翻到右邊；測試從每個色塊、兩種視窗大小檢查。
+  方塊原本是固定 230 px、色相 / 不透明度條比它寬 → 全部用同一個寬度（`colorpicker.WIDTH`）。
+- **正確修法**（UI kit）：`inplace.Overlay` 加非模態用法、加「開在某個元件旁邊」的定位；`ColorPopup` 拆成零件（方塊、色相條可橫可直、透明度、格式欄、填色類型列）讓 app 自己排；
   顏色變數：全局參數架加「顏色樣式」並能直接綁到填色（core）。
 
 ### 17. 匯出：KiaseCut 的匯出是影片的　【core】
@@ -279,6 +286,21 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 - **正確修法**（core）：`renderexport` 加「單一圖層 / 範圍」的靜態匯出；向量輸出（SVG / PDF）走 `render` 的路徑（`clip_outline` 已經有外框）。
 
 ---
+
+## 第四輪：介面檢查（`python -m kiasedesign.qa`）
+
+`kiasedesign/qa.py` 把每個面板、卡片、展開列、彈出框、分頁都走一遍（圖示列三頁、右側面板的「沒選 / 畫板 / 形狀 / 文字 / 群組 / 布林 / 兩個以上」、
+匯出、加了效果、顏色選擇器從每個色塊、四個展開列、節點編輯器浮動 / 停靠、偏好設定三頁），在 1600×960 和 1280×720 各拍一張，並檢查卡片互相重疊、
+彈出框蓋到右側面板或超出視窗、卡片跑出畫布區。截圖總表：`shots/qa-1600x960.png`、`shots/qa-1280x720.png`。修好的：
+
+1. 顏色選擇器的方塊比色相 / 不透明度條窄 → 同一個寬度。
+2. 顏色選擇器蓋住右側卡片 → 開在右側面板左邊、留在視窗內（新測試）。
+3. 星形下面的深色長方形：不是殘留的元件，是範例文件裡的「Badge」圖層（#222222 的長方形），看起來像殘留物 → 改成黃色圓角膠囊。
+4. 效果卡片裡的文字 / 欄位被切掉 → 原因是 KiaseCut 的效果面板有效果時要 350 px（牆 5）；右側面板在有效果時變寬。
+5. 對齊列的分佈按鈕：原本是文字字元（很小、看起來像停用）→ 改成畫出來的圖示，選兩個以上就能按（新測試）。
+6. 畫板的右側卡片比欄寬（尺寸預設的長名稱撐開下拉選單）→ 下拉選單不再用最長的項目決定寬度（新測試）。
+7. 群組 / 布林群組顯示了不存在的白色填色 / 0 寬邊框 → 改成說明文字。
+8. 節點編輯器停靠回去時太窄 → 停靠後給它四成寬度。
 
 ## 沒辦法驗證的（這個環境沒有桌面）
 

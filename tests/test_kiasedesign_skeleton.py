@@ -454,6 +454,63 @@ class LunacyRoundThreeTests(unittest.TestCase):
         shots.settle()
         self.assertFalse(shiboken6.isValid(pick) and pick.isVisible())
 
+    def test_the_colour_picker_never_covers_the_right_panel_and_stays_in_the_window(self):
+        """From every swatch (a layer's fill and stroke, the artboard's fill, the workspace), at 1600 x 960 and 1280 x 720."""
+        from PySide6.QtCore import QRect
+        w = self.w
+        cases = (("Rectangle", "color"), ("Rectangle", "stroke_color"), ("Title", "color"), (None, "workspace"), ("@artboard", "color"))
+        for size in ((1600, 960), (1280, 720)):
+            w.resize(*size)
+            shots.settle(4)
+            for layer, key in cases:
+                if layer == "@artboard":
+                    w.session.select_artboard()
+                elif layer:
+                    w.pick(layer)
+                else:
+                    w.session.select(set())
+                shots.settle(4)
+                pick = w.design.pick(key, w.design.fields[key])
+                shots.settle()
+                r = QRect(pick.mapTo(w, QPoint()), pick.size())
+                panel = QRect(w.design.mapTo(w, QPoint()), w.design.size())
+                self.assertTrue(w.rect().contains(r), (size, layer, key, r))
+                self.assertFalse(r.intersects(panel), (size, layer, key, r, panel))
+                self.assertEqual(pick.sv.width(), pick.hue.width() + pick.dropper.width() + 6, "one width for the square and the sliders' row")
+                pick.close()
+                shots.settle()
+
+    def test_distribute_needs_two_layers_and_has_icons(self):
+        w = self.w
+        w.pick("Rectangle")
+        shots.settle()
+        f = w.design.fields
+        self.assertFalse(f["dist_h"].isEnabled())
+        self.assertFalse(f["dist_h"].icon().isNull())
+        r, e = named(w, "Rectangle"), named(w, "Ellipse")
+        w.session.select({r["id"], e["id"]}, r["id"])
+        shots.settle()
+        self.assertTrue(w.design.fields["dist_h"].isEnabled() and w.design.fields["dist_v"].isEnabled())
+
+    def test_the_right_panel_does_not_clip_its_cards(self):
+        """Every card's contents fit its width (the artboard's long size presets, KiaseCut's effect form once an effect is in)."""
+        w = self.w
+        for pick in ("@artboard", "Rectangle", "Group"):
+            w.session.select_artboard() if pick == "@artboard" else w.pick(pick)
+            shots.settle(4)
+            col = w.design.column
+            self.assertLessEqual(col.minimumSizeHint().width(), w.design.scroll.viewport().width() + 1, pick)
+        ell = w.pick("Ellipse")
+        w.design.effects.addRequested.emit([ell["id"]], fx.builtin_refs()[1])
+        shots.settle(6)
+        self.assertGreaterEqual(w.design.effects.width(), w.design.effects.minimumSizeHint().width() - 1)
+
+    def test_a_group_has_no_fill_rows(self):
+        w = self.w
+        w.pick("Group")
+        shots.settle()
+        self.assertNotIn("color", w.design.fields)
+
     def test_flyouts_are_icons_with_tooltips(self):
         f = self.w.tools.open_flyout("shape")
         for key, b in f.buttons.items():

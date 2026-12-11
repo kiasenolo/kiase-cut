@@ -219,6 +219,26 @@ def _draw(p, name, ink):
     elif name == "settings":
         p.drawEllipse(P(8, 8), 2.5, 2.5)
         p.drawEllipse(P(8, 8), 5.5, 5.5)
+    elif name.startswith("align_"):
+        how = name[6:]
+        p.setBrush(ink)
+        if how in ("left", "hcenter", "right"):
+            x = {"left": 2.5, "hcenter": 8, "right": 13.5}[how]
+            p.drawLine(P(x, 1.5), P(x, 14.5))
+            for y, w in ((3.5, 8), (9.5, 5)):
+                left = {"left": 4, "hcenter": 8 - w / 2, "right": 12 - w}[how]
+                p.drawRect(QRectF(left, y, w, 3))
+        else:
+            y = {"top": 2.5, "vcenter": 8, "bottom": 13.5}[how]
+            p.drawLine(P(1.5, y), P(14.5, y))
+            for x, h in ((3.5, 8), (9.5, 5)):
+                top = {"top": 4, "vcenter": 8 - h / 2, "bottom": 12 - h}[how]
+                p.drawRect(QRectF(x, top, 3, h))
+    elif name in ("dist_h", "dist_v"):
+        p.setBrush(ink)
+        for k in (2.5, 13.5):
+            p.drawLine(P(k, 2), P(k, 14)) if name == "dist_h" else p.drawLine(P(2, k), P(14, k))
+        p.drawRect(QRectF(6.5, 4, 3, 8) if name == "dist_h" else QRectF(4, 6.5, 8, 3))
     elif name == "chevron":
         p.drawPolyline(QPolygonF([P(4, 6), P(8, 10), P(12, 6)]))
 
@@ -247,6 +267,21 @@ class Floating(QFrame):
         p = win.mapFromGlobal(at_global)
         x = max(0, min(p.x(), win.width() - self.width()))
         y = max(0, min(p.y(), win.height() - self.height()))
+        self.move(x, y)
+        self.show()
+        self.raise_()
+
+    def place_beside(self, anchor, beside=None, gap=8):
+        """Shown next to anchor: left of the widget beside (or of the anchor) with a gap, its top level with the anchor's,
+        inside the window - shifted up near the bottom, flipped to the right when the left has no room."""
+        win = self.parentWidget()
+        self.adjustSize()
+        a = QRect(anchor.mapTo(win, QPoint(0, 0)), anchor.size())
+        b = QRect(beside.mapTo(win, QPoint(0, 0)), beside.size()) if beside is not None else a
+        x = b.left() - gap - self.width()
+        if x < gap:
+            x = b.right() + gap + 1 if b.right() + gap + self.width() < win.width() - gap else gap
+        y = max(gap, min(a.top(), win.height() - gap - self.height()))
         self.move(x, y)
         self.show()
         self.raise_()

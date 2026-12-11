@@ -29,8 +29,8 @@ from kiasecut.ui.preview import Box
 from .cards import GAP, Card, drawn_icon
 
 BLENDS = [(m, m.replace("_", " ").title()) for m in edit.BLEND_MODES]
-ALIGN_H = (("left", "⇤", N_("靠左")), ("hcenter", "⇔", N_("水平置中")), ("right", "⇥", N_("靠右")))
-ALIGN_V = (("top", "⤒", N_("靠上")), ("vcenter", "⇕", N_("垂直置中")), ("bottom", "⤓", N_("靠下")))
+ALIGN_H = (("left", N_("靠左")), ("hcenter", N_("水平置中")), ("right", N_("靠右")))
+ALIGN_V = (("top", N_("靠上")), ("vcenter", N_("垂直置中")), ("bottom", N_("靠下")))
 PLATFORMS = (N_("網頁"), "iOS", "Android")
 PRESETS = (("1280 × 840", 1280, 840), ("Desktop 1440 × 1024", 1440, 1024), ("MacBook 1512 × 982", 1512, 982),
            ("iPhone 15 393 × 852", 393, 852), ("Android 360 × 800", 360, 800), ("iPad 834 × 1194", 834, 1194),
@@ -192,6 +192,15 @@ class DesignPanel(QWidget):
             col = lay.heightForWidth(w) if lay.hasHeightForWidth() else lay.sizeHint().height()
         return self.tab_card.sizeHint().height() + GAP + col + 4
 
+    def wanted_width(self, base):
+        """base, or wider while the 效果 card holds effects: KiaseCut's effect form needs ~350 px (its labels, number fields,
+        ◆ and 使用遮罩 in one row) and clips its fields when squeezed (WALLS.md #5)."""
+        clips = self.win.session.selected_clips()
+        if self.tabs.currentIndex() != 0 or self.kind != "layer" or not any(c.get("effects") for c in clips):
+            return base
+        bar = self.scroll.verticalScrollBar().sizeHint().width()
+        return max(base, self.effects.minimumSizeHint().width() + 20 + bar)
+
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if e.size().width() != e.oldSize().width():
@@ -234,6 +243,9 @@ class DesignPanel(QWidget):
         else:
             self._build_layer(clips)
         self.form.addStretch(1)
+        for box in col.findChildren(QComboBox):             # (a combo's longest item must not set the column's width)
+            box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            box.setMinimumContentsLength(4)
         self.scroll.setWidget(col)
         self.column = col
         self.heightChanged.emit()
@@ -299,13 +311,17 @@ class DesignPanel(QWidget):
         pos.title.hide()
         row = QHBoxLayout()
         row.setSpacing(1)
-        for how, g, name in ALIGN_H:
-            row.addWidget(icon_button(None, tr(name), lambda _=False, h=how: self.win.align(h), text=g))
-        row.addWidget(icon_button(None, tr("水平平均分佈"), lambda: self.win.distribute(), enabled=len(clips) > 2, text="⇹"))
+        for how, name in ALIGN_H:
+            row.addWidget(icon_button("align_" + how, tr(name), lambda _=False, h=how: self.win.align(h)))
+        dist = icon_button("dist_h", tr("水平平均分佈（選兩個以上）"), lambda: self.win.distribute(), enabled=len(clips) >= 2)
+        self.fields["dist_h"] = dist
+        row.addWidget(dist)
         row.addSpacing(6)
-        for how, g, name in ALIGN_V:
-            row.addWidget(icon_button(None, tr(name), lambda _=False, h=how: self.win.align(h), text=g))
-        row.addWidget(icon_button(None, tr("垂直平均分佈"), lambda: self.win.distribute(), enabled=len(clips) > 2, text="⇳"))
+        for how, name in ALIGN_V:
+            row.addWidget(icon_button("align_" + how, tr(name), lambda _=False, h=how: self.win.align(h)))
+        dist = icon_button("dist_v", tr("垂直平均分佈（選兩個以上）"), lambda: self.win.distribute(), enabled=len(clips) >= 2)
+        self.fields["dist_v"] = dist
+        row.addWidget(dist)
         row.addStretch(1)
         for i in range(row.count()):
             w = row.itemAt(i).widget()
@@ -363,10 +379,7 @@ class DesignPanel(QWidget):
             pos.form.addWidget(clip)
         else:
             sec = self.add(Section(tr("約束條件"), folded=True))
-            note = QLabel(tr("KiaseCut 的模型沒有約束條件（WALLS.md #10）"))
-            note.setWordWrap(True)
-            note.setEnabled(False)
-            sec.form.addWidget(note)
+            sec.form.addWidget(self._note(tr("KiaseCut 的模型沒有約束條件（WALLS.md #10）")))
         self.add(Section(tr("自動佈局"), [icon_button("plus", tr("自動佈局（尚未實作）"), enabled=False)]))
         opacity = self.number("opacity", "", 0, 100, 1, 0, "%", enabled=not art)
         opacity.setFixedWidth(64)
@@ -381,13 +394,18 @@ class DesignPanel(QWidget):
         fill = self.add(Section(tr("填色"), [icon_button("styles", tr("顏色樣式（尚未實作）"), enabled=False),
                                              icon_button("plus", tr("加入填色（只能有一個：WALLS.md #6）"),
                                                          lambda: self.set_value("fill", True), enabled=paint)]))
-        fill.form.addLayout(self._paint_row("color", "fill", paint))
+        if paint:
+            fill.form.addLayout(self._paint_row("color", "fill", paint))
+        else:
+            fill.form.addWidget(self._note(tr("群組沒有自己的填色：選它裡面的圖層（KiaseCut 的群組只是容器）")))
         stroke = self.add(Section(tr("邊框"), [icon_button("plus", tr("加入邊框"), lambda: self.set_value("stroke_on", True),
                                                            enabled=paint and not art)]))
-        if not art:
+        if not art and paint:
             row = self._paint_row("stroke_color", "stroke_on", paint)
             row.insertWidget(2, self.number("stroke", "", 0, 1000, 1, 1))
             stroke.form.addLayout(row)
+        elif not art:
+            stroke.form.addWidget(self._note(tr("群組沒有自己的邊框")))
         used = self.add(Section(tr("選取範圍")))
         more = QLabel(f"<a href='#'>{tr('收起') if self.show_all_colours else tr('顯示全部')}</a>")
         more.linkActivated.connect(lambda _l: self.toggle_colours())
@@ -402,15 +420,19 @@ class DesignPanel(QWidget):
         ef.add_btn.setEnabled(not art)
         fx = self.add(Section(tr("效果"), [ef.add_btn]))
         if art:
-            note = QLabel(tr("畫板（KiaseCut 的層級）不能有效果：效果在圖層上（WALLS.md #10）"))
-            note.setWordWrap(True)
-            note.setEnabled(False)
-            fx.form.addWidget(note)
+            fx.form.addWidget(self._note(tr("畫板（KiaseCut 的層級）不能有效果：效果在圖層上（WALLS.md #10）")))
         else:
             fx.form.addWidget(ef.cat_bar)                      # (視覺 / 路徑: shown by EffectsPanel for an outline)
             fx.form.addWidget(ef)
             ef.show()
         self.add(Section(tr("佈局指南"), [icon_button("plus", tr("佈局指南（尚未實作）"), enabled=False)]))
+
+    @staticmethod
+    def _note(text):
+        lab = QLabel(text)
+        lab.setWordWrap(True)
+        lab.setStyleSheet(theme.sheet("color: @text_muted;"))
+        return lab
 
     def _paint_row(self, colour_key, on_key, enabled):
         """A fill / stroke row: swatch, its name (hex), eye, trash."""
@@ -735,14 +757,14 @@ class DesignPanel(QWidget):
         from .colorpicker import popup
         s = self.win.session
         if key == "workspace":
-            pick = popup(button, self.win.workspace[0], alpha=False, types=False)
+            pick = popup(button, self.win.workspace[0], beside=self, alpha=False, types=False)
             pick.changed.connect(lambda col: self.win.set_workspace(col.name(), self.win.workspace[1]))
             self.picker = pick
             return pick
         clips = s.selected_clips()
         a = (clips[0].get("asset") or {}) if clips else {}
         fill_type = {"gradient": a.get("fill_gtype", "linear")}.get(a.get("fill_type"), a.get("fill_type", "solid"))
-        pick = popup(button, qcolour(button.colour), alpha=bool(a), fill_type=fill_type, types=bool(a) and key == "color")
+        pick = popup(button, qcolour(button.colour), beside=self, alpha=bool(a), fill_type=fill_type, types=bool(a) and key == "color")
         pick.changed.connect(lambda col, k=key: self.set_value(k, rgba_hex(col)))
         pick.typeChosen.connect(lambda t: self.set_value("fill_type", t))
         pick.variableRequested.connect(self.win.add_colour_variable)
@@ -750,4 +772,4 @@ class DesignPanel(QWidget):
         return pick
 
     def sizeHint(self):
-        return QSize(284, self.content_height())
+        return QSize(300, self.content_height())

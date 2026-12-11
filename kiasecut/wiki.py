@@ -32,7 +32,7 @@ def listed(texts):
     return tr("、", "wiki").join(texts)
 
 
-# What the socket dots mean, in the order of the legend: (key of ui/node_editor.SOCKET_COLORS, name, what it is)
+# What the socket dots mean, in the order of the legend: (key of nodegraph/kinds.SOCKET_COLORS, name, what it is)
 TYPES = (
     ("image", N_("圖片"), N_("預乘透明度的 RGBA 圖：所有連線其實都是它，下面幾種只是對這張圖的不同解讀")),
     ("color", N_("顏色"), N_("RGBA 原樣；顏色常數是整張圖一個顏色")),
@@ -47,8 +47,6 @@ TYPES = (
     ("sound", N_("聲音"), N_("一條軌道、bus 或 Master 的聲音。不是圖片：只能從「聲音來源」接到分析節點的「聲音」，中間可以經過繞線點")),
     ("list", N_("列表"), N_("照順序排的好幾個東西，整個列表是同一種：數字、字串、顏色、向量、圖片或路徑。插槽是方的；裝的不是數字時，顏色跟著裡面裝的那一種")),
 )
-FALLBACK_COLORS = {"image": "#c8c85a", "float": "#a0a0a8", "color": "#d6b04a", "string": "#70b870", "font": "#b070b0", "int": "#598c5c",
-                   "bool": "#cca6d6", "vector": "#6363c7", "menu": "#e08a4a", "outline": "#3fc7a8", "sound": "#e8607e", "list": "#5fd0e0"}
 PARAM_TYPES = {"float": (N_("數值"), "float"), "int": (N_("整數"), "int"), "bool": (N_("開關"), "bool"), "color": (N_("顏色"), "color"),
                "vec2": (N_("二維向量"), "vector"), "vec3": (N_("向量"), "vector"), "menu": (N_("選單"), "menu"), "curve": (N_("曲線"), None),
                "sound": (N_("聲音來源"), "sound"),
@@ -161,7 +159,7 @@ HOME_EN = """<h1>Offline Wiki</h1>
 The node and effect pages are made from what the program knows about itself, so they match the version you are using.</p>"""
 
 
-SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wikishots")       # (wikishots.py draws them, one folder a language)
+SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wikishots")       # (ui/wikishots.py draws them, one folder a language)
 SHOT = re.compile(r'src="shot:(\w+)"')
 
 
@@ -322,11 +320,7 @@ def page_of(url):
 
 def colors():
     """The socket dots' colours - the node editor's own, so the legend is what is drawn there."""
-    try:
-        from .ui.node_editor import SOCKET_COLORS
-        return SOCKET_COLORS
-    except Exception:                                             # (no Qt: the same colours, written out)
-        return FALLBACK_COLORS
+    return ng.kinds.SOCKET_COLORS
 
 
 def dot(kind, shape="single", size=14):

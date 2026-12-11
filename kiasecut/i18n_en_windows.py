@@ -1688,4 +1688,13 @@ TEXTS = {
     "新增": "Add",
     "行為": "Does",
     "還原預設": "Back to the default",
+    "（由 {who} 儲存）": " (saved by {who})",
+    "這個專案需要較新版本的 KiaseCut 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 KiaseCut 只到 {mine}。": "This project needs a newer KiaseCut{who}: file format {v} needs a program that reads format {need}, this KiaseCut reads up to {mine}.",
+    "儲存它的是 {who}。": "It was saved by {who}.",
+    "需要更新 KiaseCut": "KiaseCut needs updating",
+    "這個專案需要較新版本的 KiaseCut 才能開啟，請先更新 KiaseCut。{who}\n\n{path}\n（專案格式 {v}，至少要能讀格式 {need}；這個 KiaseCut 能讀到格式 {mine}）": "This project needs a newer version of KiaseCut. Please update KiaseCut first. {who}\n\n{path}\n(Project format {v}, needs a reader of format {need} or later; this KiaseCut reads up to format {mine})",
+    "較新版本的專案": "Project from a newer version",
+    "這個專案是用較新版本的 KiaseCut（{who}）儲存的。": "This project was saved by a newer version of KiaseCut ({who}).",
+    "這個專案是用較新版本的 KiaseCut 儲存的。": "This project was saved by a newer version of KiaseCut.",
+    "\n\n可以照常開啟和編輯，但新版加入的部分內容在這裡可能不會顯示。儲存時這些內容會原樣保留。": "\n\nYou can open and edit it as usual, but some content added by the newer version may not show here. That content is kept as it is when you save.",
 }

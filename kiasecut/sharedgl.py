@@ -25,10 +25,10 @@ def wanted(setting=True):
         return False
     try:
         import moderngl                                          # noqa: F401
-        from PySide6.QtOpenGLWidgets import QOpenGLWidget        # noqa: F401
     except ImportError:
         return False
-    return True
+    import importlib.util                                        # (QOpenGLWidget is there: looked up, not imported - a core module loads no widgets, LIB.md)
+    return importlib.util.find_spec("PySide6.QtOpenGLWidgets") is not None
 
 
 def widgets_supported():
@@ -44,10 +44,9 @@ def widgets_supported():
 
 def configure_application():
     """Before the QApplication: one share group for all of Qt's GL contexts, and a core 3.3 default format (what moderngl needs)."""
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QCoreApplication, Qt
     from PySide6.QtGui import QSurfaceFormat
-    from PySide6.QtWidgets import QApplication
-    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+    QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)      # (QApplication's setAttribute is this one: no widgets needed, LIB.md)
     fmt = QSurfaceFormat()
     fmt.setVersion(3, 3)
     fmt.setProfile(QSurfaceFormat.CoreProfile)

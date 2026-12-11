@@ -164,10 +164,10 @@ class WikiTests(unittest.TestCase):
             for pid, (_, body) in data.GUIDES.items():
                 for name in wiki.SHOT.findall(body):
                     with self.subTest(lang=lang, guide=pid, shot=name):
-                        self.assertIsNotNone(wiki.shot_file(name, lang), "run python -m kiasecut.wikishots " + name)
+                        self.assertIsNotNone(wiki.shot_file(name, lang), "run python -m kiasecut.ui.wikishots " + name)
         names = {n for _, body in wikidata.GUIDES.values() for n in wiki.SHOT.findall(body)}
         self.assertTrue(names)
-        from kiasecut import wikishots
+        from kiasecut.ui import wikishots
         self.assertLessEqual(names, set(wikishots.SHOTS))
         for lang in ("zh", "en"):                                   # (no picture left that no page shows)
             drawn = {f[:-len(".svgz")] for f in os.listdir(os.path.join(wiki.SHOTS, lang))}

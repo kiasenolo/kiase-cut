@@ -127,7 +127,13 @@ def parser():
 def load(path):
     if not os.path.isfile(path):
         raise CliError(f"找不到專案檔：{path}")
-    proj = project.load(path)
+    try:
+        proj = project.load(path, keep_original=False)   # (rendering only: the file is not saved, so not copied either)
+    except project.TooNew as exc:
+        raise CliError(f"{exc}\n請更新 KiaseCut。") from None
+    if project.newer(proj):
+        who = proj.get("written_by") or "檔案格式 {}".format(proj["version"])
+        print(f"注意：這個專案是較新版本的 KiaseCut（{who}）儲存的，新版加入的部分內容在這裡可能不會出現。", file=sys.stderr)
     # built-in assets are drawn again rather than looked for, as when the editor opens the project
     assets.restore_project(proj, workspace.media_dir(workspace.root_of(path)))
     return proj

@@ -1,6 +1,6 @@
 """入門: the wiki's pages for people who have never edited a video (the first level, wikidata.SECTIONS["sec:start"]). Each one
 explains the words it uses, says why a step is done, and ends with 自己試試看 and the next page. English: wikistart_en.py (the same
-pages with the same parts: tests/test_wiki.py holds them to each other). Pictures: <img src="shot:name"> (wikishots.py draws them)."""
+pages with the same parts: tests/test_wiki.py holds them to each other). Pictures: <img src="shot:name"> (ui/wikishots.py draws them)."""
 
 GUIDES_START = {
     "guide:start_what": ("剪片是什麼", """<h1>剪片是什麼</h1>

@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor
 
 from .. import fx, nodegraph as ng, shortcuts
 from .. import theme
+from ..nodegraph.kinds import SOCKET_COLORS      # noqa: F401  (core: the help draws the same dots, wiki.py)
 
 ZOOM_MIN, ZOOM_MAX = 0.05, 3.0                       # the node graph's zoom (set_view_state and 全部顯示 reach down to the same)
 
@@ -36,9 +37,6 @@ GHOST_ITEM = "\0newitem"                       # the empty input of a Menu Switc
 GHOST_IN = "\0newsocket"                       # the empty input of a 群組輸出: drag a link into it to make a group output
 PORT_IN, PORT_OUT = "\0gin", "\0gout"            # the ids of the 群組輸入 / 群組輸出 boxes drawn inside a group
 CATEGORY_COLORS = ("#3f6fa8", "#7a55a8", "#a8843f", "#3f8f9a", "#a8553f", "#5f8f3f", "#8f3f78")
-SOCKET_COLORS = {"image": "#c8c85a", "float": "#a0a0a8", "color": "#d6b04a", "other": "#6a9fd0", "string": "#70b870", "font": "#b070b0",
-                 "int": "#598c5c", "bool": "#cca6d6", "vector": "#6363c7", "menu": "#e08a4a",
-                 "outline": "#3fc7a8", "sound": "#e8607e", "list": "#5fd0e0"}     # (an outline - a shape, a text, an SVG, a vector node: what 相加 and 布林 take)     # (Blender's socket colours for the numbers, switches and vectors)
 LINK_COLOR = "#b3b3b3"                           # (a link with no types to colour it)
 # the interface's greys (Color(n) is white times n): the canvas under everything, a node's body, its head, a field and its outline
 CANVAS = "#080808"

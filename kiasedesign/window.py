@@ -16,14 +16,16 @@ the canvas are not docks - the dock system cannot put a panel over another (WALL
 
 Each document tab has its own session (document, undo history, selection) and its own canvas; the panels show the tab in front.
 """
+import collections
 import os
+import pickle
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QStackedWidget,
                                QTextEdit, QWidget)
 
-from kiasecut import assets, edit, fx, gpu, library, project, shortcuts, theme
+from kiasecut import assets, edit, fonts, fx, gpu, library, project, shortcuts, theme
 from kiasecut.i18n import N_, tr
 from kiasecut.ui import look, pentool
 from kiasecut.ui.docks import Panels, Spec
@@ -42,6 +44,8 @@ from .rail import IconRail, SidePanel
 from .session import DesignSession
 from .toolcard import GROUPS, SHAPE_KEYS, TOOLS, ToolCard
 from .topbar import TopBar
+
+THUMBS_KEPT = 5000         # layer thumbnails kept (a few KB each)
 
 # -- the window's docks: the stage (canvas + cards) and the node editor -----------------------------------------------
 DESIGN = Spec(("canvas", "nodes"), {"canvas": N_("畫布"), "nodes": N_("節點")}, {"nodes": N_("選取有節點效果的物件")},
@@ -92,6 +96,7 @@ class DesignWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("KiaseDesign")
         self.docs = []
+        self._thumbs = collections.OrderedDict()           # the layers' small pictures (layer_thumb), the least recently used going first
         self.current = -1
         # the tool in use and the way round the canvas: the library's canvas interaction layer (WALLS.md #8)
         self.canvas_tools = Tools(lambda: self.preview, SHAPE_KEYS, [[t[0] for t in tools] for _g, tools in GROUPS],
@@ -409,7 +414,24 @@ class DesignWindow(QMainWindow):
         self.relayout()
 
     def layer_thumb(self, c, level):
-        """A layer's small picture (MainWindow.layer_thumb, without its cache and its thread)."""
+        """A layer's small picture (MainWindow.layer_thumb, without its thread), kept until the layer, the artboard's size
+        or the fonts change (as MainWindow's: a thousand layers drew a thousand of them at every refresh)."""
+        try:
+            key = pickle.dumps((c, level["width"], level["height"], self.session.root["fps"], fonts.map_key()),
+                               pickle.HIGHEST_PROTOCOL)
+        except (pickle.PicklingError, TypeError, ValueError, RecursionError):
+            key = None
+        if key is not None and key in self._thumbs:
+            self._thumbs.move_to_end(key)
+            return self._thumbs[key]
+        pix = self._draw_thumb(c, level)
+        if key is not None and pix is not None:
+            self._thumbs[key] = pix
+            while len(self._thumbs) > THUMBS_KEPT:
+                self._thumbs.popitem(last=False)
+        return pix
+
+    def _draw_thumb(self, c, level):
         bw, bh = round(THUMB_H * 16 / 9), THUMB_H
         k = min(bw / level["width"], bh / level["height"])
         w, h = max(2, round(level["width"] * k)), max(2, round(level["height"] * k))

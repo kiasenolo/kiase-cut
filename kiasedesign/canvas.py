@@ -23,7 +23,8 @@ class Canvas(SessionCanvas):
     def __init__(self, session):
         pv = Preview(interactive=True)
         pv.accept_media = True                             # (a static compound's layers: what MainWindow._update_layers sets)
-        source = StaticFrameSource(session.shown_view, lambda: session.frame_us, MARGIN, under=lambda p, board: self._under(p, board))
+        source = StaticFrameSource(session.shown_view, lambda: session.frame_us, MARGIN, under=lambda p, board: self._under(p, board),
+                                   moving=session.live_ids)
         super().__init__(session, pv, source)
         source.setParent(self)
 
@@ -32,7 +33,8 @@ class Canvas(SessionCanvas):
         return self.source.renderer
 
     def redraw(self):
-        """Draw the artboard now (not once the event loop comes round)."""
+        """Draw the artboard now (not once the event loop comes round), even if nothing it is drawn from changed."""
+        self.source.forget()
         self.source.draw()
 
     def _under(self, p, board):

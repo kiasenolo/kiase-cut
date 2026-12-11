@@ -30,13 +30,16 @@ of their properties (文字內容, 文字顏色, a shape's colours, 圖片, 顯�
 parameter that is there (one parameter can set several layers), 解除參數 lets it go; a layer a
 parameter sets is marked ❖. A plain static compound has 轉為元件 at the top.
 """
-from PySide6.QtCore import QEvent, QItemSelectionModel, QSize, Qt, Signal
+import io
+import pickle
+
+from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QSplitter, QVBoxLayout, QWidget)
 
 from .. import theme
-from .. import assets, components, edit, project
+from .. import assets, components, edit, fonts, project
 from ..i18n import tr
 from .params import ParamList, bound_tip, clip_name, param_menu
 from .timeline import FX_MIME, MEDIA_MIME, group_menu
@@ -353,6 +356,7 @@ class LayerPanel(QWidget):
         self.thumb = None               # thumb(clip, level) -> QPixmap or None: a layer's small picture
         self.opened = set()             # groups open in the list
         self._shown = None              # (level, selected ids, primary): what the list shows
+        self._row_sigs = []             # (what each row was made from: set_layers makes again only the rows that changed)
         box = QHBoxLayout(self)
         box.setContentsMargins(6, 4, 6, 4)
         self.split = QSplitter(Qt.Horizontal)       # the layers | a component's parameters: drag the line between
@@ -501,8 +505,22 @@ class LayerPanel(QWidget):
             menu.addAction(text, lambda f=flag, on=on: self.flagsToggled.emit([t[0] for t in tracks], f, on))
         menu.exec(where)
 
+    @staticmethod
+    def _sig_of(obj):
+        """Bytes that are the same for the same content (whichever dicts are one object: an undo makes new ones), or None."""
+        out = io.BytesIO()
+        pickler = pickle.Pickler(out, pickle.HIGHEST_PROTOCOL)
+        pickler.fast = True
+        try:
+            pickler.dump(obj)
+        except (ValueError, RecursionError, pickle.PicklingError, TypeError):
+            return None
+        return out.getvalue()
+
     def set_layers(self, level, selected_ids, primary):
-        """Show the layers of level (a static compound's content), selection included."""
+        """Show the layers of level (a static compound's content), selection included. A row (its widget, its thumbnail)
+        is made again only when what it shows changed: a pick only selects other rows, a move makes one row again. Every
+        row was made anew each time - a thousand layers took 2 s for a pick, and as long for a move."""
         self._shown = (level, set(selected_ids), primary)
         comp = components.is_component(level)
         self.to_component.setVisible(bool(level.get("static")) and not comp)
@@ -511,46 +529,85 @@ class LayerPanel(QWidget):
         self._fit_params()
         bound = components.bound(level) if comp else {}
         self.params_box.set_component(level)
-        self._filling = True
-        bar = self.list.verticalScrollBar().value()
-        self.list.clear()
         tracks = {c["id"]: t for t in project.all_tracks(level["tracks"]) for c in t["clips"]}
+        entries = []                                      # [(clip, track, depth, parent, locked, opened, shown, mask)] in list order
 
-        def add(holder, depth, parent, at_us, locked):
+        def walk(holder, depth, parent, at_us, locked):
             masked = parent and (holder.get("matte") or {}).get("on")
             bottom = next(iter(project.matte_tracks(holder["tracks"])), None) if masked else None
             for c in edit.layers(holder):
                 t = tracks[c["id"]]
                 lock = locked or project.locked(t)
-                it = QListWidgetItem()
-                it.setData(ROLE, c["id"])
-                it.setData(TRACK, (t["id"], {"hidden": bool(t.get("hidden")), "locked": bool(t.get("locked"))}))
-                it.setData(PARENT, parent)
-                it.setData(KIND, c["type"])
-                it.setData(MATTE, {k: bool((c.get("matte") or {}).get(k)) for k in ("on", "invert")}
-                           if project.is_group(c) else None)
-                it.setSizeHint(QSize(200, THUMB_H + 6))
-                if lock:
-                    it.setFlags(it.flags() & ~Qt.ItemIsSelectable)
-                self.list.addItem(it)
-                group = project.is_group(c)
-                opened = c["id"] in self.opened if group else None
-                row = LayerRow(c, t, c["start_us"] <= at_us < c["start_us"] + c["duration_us"], depth,
-                               self.thumb(c, level) if self.thumb else None, opened,
-                               holder["matte"] if t is bottom else None, bound.get(c["id"], ()))
-                row.eye.clicked.connect(lambda _=False, t=t: self.flagToggled.emit(t["id"], "hidden", not t.get("hidden")))
-                row.lock.clicked.connect(lambda _=False, t=t: self.flagToggled.emit(t["id"], "locked", not t.get("locked")))
-                if row.arrow is not None:
-                    row.arrow.clicked.connect(lambda _=False, g=c["id"]: self.toggle_group(g))
-                self.list.setItemWidget(it, row)
-                it.setSelected(c["id"] in selected_ids)
-                if c["id"] == primary:
-                    self.list.setCurrentItem(it, QItemSelectionModel.NoUpdate)
+                opened = c["id"] in self.opened if project.is_group(c) else None
+                entries.append((c, t, depth, parent, lock, opened, c["start_us"] <= at_us < c["start_us"] + c["duration_us"],
+                                holder["matte"] if t is bottom else None))
                 if opened:                                  # (its clips' times are its own)
-                    add(c, depth + 1, c["id"], at_us - c["start_us"], lock)
-        add(level, 0, "", 0, False)
-        self.list.verticalScrollBar().setValue(bar)
-        self._filling = False
+                    walk(c, depth + 1, c["id"], at_us - c["start_us"], lock)
+        walk(level, 0, "", 0, False)
+        common = (level["width"], level["height"], fonts.map_key(), id(self.thumb))
+        sigs = [self._sig_of((common, c, {k: v for k, v in t.items() if k != "clips"}, depth, parent, lock, opened, shown, mask,
+                              bound.get(c["id"], ()))) for c, t, depth, parent, lock, opened, shown, mask in entries]
+        self._filling = True
+        try:
+            same_rows = len(sigs) == self.list.count() and \
+                all(self.list.item(i).data(ROLE) == e[0]["id"] for i, e in enumerate(entries))
+            if same_rows:
+                for i, (e, sig) in enumerate(zip(entries, sigs)):
+                    if sig is None or sig != self._row_sigs[i]:
+                        it = self.list.item(i)
+                        self._fill_item(it, *e)
+                        self.list.setItemWidget(it, self._row(it, level, bound, *e))
+                self._row_sigs = sigs
+                current = None
+                for i, e in enumerate(entries):
+                    it = self.list.item(i)
+                    on = e[0]["id"] in selected_ids
+                    if it.isSelected() != on:
+                        it.setSelected(on)
+                    if e[0]["id"] == primary:
+                        current = it
+                if current is not None:
+                    self.list.setCurrentItem(current, QItemSelectionModel.NoUpdate)
+                else:
+                    self.list.selectionModel().setCurrentIndex(QModelIndex(), QItemSelectionModel.NoUpdate)
+                return
+            bar = self.list.verticalScrollBar().value()
+            self.list.clear()
+            rows = []
+            for e in entries:
+                it = QListWidgetItem()
+                self._fill_item(it, *e)
+                it.setSizeHint(QSize(200, THUMB_H + 6))
+                self.list.addItem(it)
+                rows.append((it, self._row(it, level, bound, *e)))
+                it.setSelected(e[0]["id"] in selected_ids)
+                if e[0]["id"] == primary:
+                    self.list.setCurrentItem(it, QItemSelectionModel.NoUpdate)
+            for it, row in rows:                            # (once all the rows are in: put in between, each widget laid
+                self.list.setItemWidget(it, row)            # all the ones before it out again - 540 ms for a thousand, now 25)
+            self._row_sigs = sigs
+            self.list.verticalScrollBar().setValue(bar)
+        finally:
+            self._filling = False
+
+    @staticmethod
+    def _fill_item(it, c, t, depth, parent, lock, opened, shown, mask):
+        it.setData(ROLE, c["id"])
+        it.setData(TRACK, (t["id"], {"hidden": bool(t.get("hidden")), "locked": bool(t.get("locked"))}))
+        it.setData(PARENT, parent)
+        it.setData(KIND, c["type"])
+        it.setData(MATTE, {k: bool((c.get("matte") or {}).get(k)) for k in ("on", "invert")}
+                   if project.is_group(c) else None)
+        flags = it.flags()
+        it.setFlags(flags & ~Qt.ItemIsSelectable if lock else flags | Qt.ItemIsSelectable)
+
+    def _row(self, it, level, bound, c, t, depth, parent, lock, opened, shown, mask):
+        row = LayerRow(c, t, shown, depth, self.thumb(c, level) if self.thumb else None, opened, mask, bound.get(c["id"], ()))
+        row.eye.clicked.connect(lambda _=False, t=t: self.flagToggled.emit(t["id"], "hidden", not t.get("hidden")))
+        row.lock.clicked.connect(lambda _=False, t=t: self.flagToggled.emit(t["id"], "locked", not t.get("locked")))
+        if row.arrow is not None:
+            row.arrow.clicked.connect(lambda _=False, g=c["id"]: self.toggle_group(g))
+        return row
 
     def toggle_group(self, gid):
         """Open or close a group in the list."""

@@ -15,6 +15,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import benchhome  # noqa: E402
+import startbench  # noqa: E402  (its sampler)
 
 OPS = ["open project", "seek 1 frame (scrub)", "select a clip (inspector)", "timeline zoom step", "timeline repaint",
        "layout switch", "page 剪輯/聲音/製圖", "page 剪輯 → 聲音", "page 聲音 → 製圖", "page 製圖 → 剪輯",
@@ -27,6 +28,7 @@ def child(argv):
     benchhome.source_path()
     path = argv[argv.index("--project") + 1]
     prof_out = argv[argv.index("--profile") + 1] if "--profile" in argv else None
+    sample_out = argv[argv.index("--sample") + 1] if "--sample" in argv else None
     from PySide6.QtCore import QPoint, QTimer
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
@@ -56,11 +58,15 @@ def child(argv):
 
     def run():
         settle()
+        if sample_out:
+            startbench.start_sampler(sample_out)
         t = time.perf_counter()
         win.path = path
         win.set_project(project.load(path))
         settle()
         res["open project"] = (time.perf_counter() - t) * 1000
+        if sample_out:
+            startbench.write_samples(sample_out)
         for _ in range(20):
             settle()
         prof = None
@@ -126,6 +132,7 @@ def main(argv):
     ap.add_argument("sources", nargs="*", help="label=path of source trees to time (default: this one)")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--profile")
+    ap.add_argument("--sample", help="one run, the main thread's stack every 2 ms while the project opens, written here")
     ap.add_argument("--home", default=benchhome.DEFAULT_ROOT)
     a = ap.parse_args(argv)
     sources = benchhome.parse_sources(a.sources)
@@ -133,6 +140,10 @@ def main(argv):
 
     def args_for(_label):
         return ["--project", benchhome.copy_project(a.project, root)]     # a fresh copy for every run
+    if a.sample:
+        src = next(iter(sources.values()))
+        print(benchhome.run_child(__file__, args_for(None) + ["--sample", os.path.abspath(a.sample)], root, src))
+        return
     if a.profile:
         src = next(iter(sources.values()))
         print(benchhome.run_child(__file__, args_for(None) + ["--profile", os.path.abspath(a.profile)], root, src))

@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QCo
                                QToolButton, QTreeView, QWidget)
 
 MIN = 34                 # px: an icon button, check box, combo or number box (about 4.7 mm on the tablet)
+BIG = 40                 # px: a widget whose property touchBig is set, and its tabs (the timeline's tabs and edit buttons: the user's
+                         # choice, as they were at first)
 FONT = 1.15              # the style sheet's font sizes times this
 ROW = 36                 # px: a row of a list or tree
 INDENT = 28              # px: a tree's indentation, where its arrows are pressed
@@ -55,10 +57,12 @@ def fonts(sheet_text):
     return re.sub(r"font-size:\s*(\d+)px", lambda m: f"font-size: {round(int(m.group(1)) * FONT)}px", sheet_text)
 
 
-def grown(kind, option, size):
+def grown(kind, option, size, widget=None):
     """size (what the style made for a widget of this kind) at least as big as a finger needs."""
     if not _on:
         return size
+    if widget is not None and widget.property("touchBig"):
+        return size.expandedTo(QSize(0, BIG) if kind == QStyle.CT_TabBarTab else QSize(BIG, BIG))
     if kind == QStyle.CT_PushButton and isinstance(option, QStyleOptionButton) and option.text:
         return size                                   # (a button with words: as on the desktop)
     if kind in (QStyle.CT_PushButton, QStyle.CT_ToolButton):
@@ -79,6 +83,8 @@ def polish(widget):
     if isinstance(widget, (QCheckBox, QRadioButton, QComboBox, QAbstractSpinBox)):     # (the style sheet sizes these: not grown())
         if widget.minimumHeight() < MIN and widget.maximumHeight() >= MIN:
             widget.setMinimumHeight(MIN)
+    elif isinstance(widget, QAbstractButton) and widget.property("touchBig"):
+        widget.setMinimumSize(max(widget.minimumWidth(), BIG), max(widget.minimumHeight(), BIG))
     elif isinstance(widget, QAbstractButton):
         if widget.text() and not isinstance(widget, (QCheckBox, QRadioButton)) and not isinstance(widget, QToolButton):
             return

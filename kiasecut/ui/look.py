@@ -417,7 +417,7 @@ class Style(wheel.Style):
         elif kind == QStyle.CT_MenuItem and not isinstance(widget, QMenu) \
                 and option.menuItemType != QStyleOptionMenuItem.Separator:
             size.setHeight(size.height() + 6)         # a combo box's list
-        return touchsize.grown(kind, option, size)    # (Android: big enough for a finger)
+        return touchsize.grown(kind, option, size, widget)    # (Android: big enough for a finger)
 
     @staticmethod
     def _line(option):

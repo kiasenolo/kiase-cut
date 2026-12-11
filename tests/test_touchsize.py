@@ -89,6 +89,24 @@ class TouchSizeTests(unittest.TestCase):
         touchsize.set_on(True)
         self.assertEqual(TitleBar._tall(), 22)
 
+    def test_touch_big_widgets_keep_the_first_size(self):
+        touchsize.set_on(True)
+        look.apply(APP)
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        b = QPushButton()
+        b.setProperty("touchBig", True)
+        tabs = QTabBar()
+        tabs.setProperty("touchBig", True)
+        tabs.addTab("時間線 1")
+        lay.addWidget(b)
+        lay.addWidget(tabs)
+        w.show()
+        APP.processEvents()
+        self.assertGreaterEqual(b.height(), touchsize.BIG)
+        self.assertGreaterEqual(tabs.tabRect(0).height(), touchsize.BIG)
+        w.close()
+
     def test_words_are_bigger_on_android(self):
         touchsize.set_on(False)
         self.assertEqual(touchsize.fonts("a { font-size: 12px; }"), "a { font-size: 12px; }")

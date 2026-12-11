@@ -968,6 +968,8 @@ class MainWindow(QMainWindow):
         self.tl_tabs.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tl_tabs.customContextMenuRequested.connect(self._timeline_menu)
         add_tl = tool("plus", tr("新增分頁"), self.add_blank_tab)
+        for w in (self.tl_tabs, add_tl):
+            w.setProperty("touchBig", True)                # (Android: as big as at first, the user's choice; touchsize.BIG)
         tl_icon = QLabel()
         tl_icon.setPixmap(icons.icon("timeline").pixmap(16, 16))
         tabs_row.addWidget(tl_icon)
@@ -1001,6 +1003,7 @@ class MainWindow(QMainWindow):
                 tools.addSpacing(10)
                 continue
             b = tool(ic, tip, getattr(self, "do_" + key))
+            b.setProperty("touchBig", True)
             tools.addWidget(b)
             self.buttons[key] = b
         tools.addSpacing(28)                             # (the edit buttons, then the settings: a wider gap between the two groups)

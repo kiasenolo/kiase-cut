@@ -109,7 +109,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEd
 from .. import build, components, curves, edit, project, shortcuts, waveform
 from ..i18n import tr
 from .. import theme
-from . import appevents, habits, inertia, touch, touchsize, viewglide, wheel
+from . import appevents, habits, inertia, mousebind, touch, touchsize, viewglide, wheel
 from .params import param_menu
 from .menukeys import Menu
 from .wrapdrag import WrapDrag
@@ -309,6 +309,7 @@ def time_text(us, fps, tb=None):
 
 
 class Timeline(QWidget):
+    mouse_area = "timeline"                          # (按鍵行為: mousemap.py)
     seekRequested = Signal(int)                      # frame
     clipSelected = Signal(object)                    # clip dict or None (the primary selection)
     groupMoveRequested = Signal(list, int, int)      # clip ids, shift us, rows down (negative: up)
@@ -1968,6 +1969,17 @@ class Timeline(QWidget):
             if e.button() in (Qt.LeftButton, Qt.RightButton):
                 self._grab_end(e.button() == Qt.LeftButton)
             return
+        nav = mousebind.pick(self.mouse_area, e, ("pan", "zoom")) if self.proj else None    # (按鍵行為: the middle button by default)
+        if nav is not None:                                   # drag the view (Ctrl: zoom it)
+            self.glide.stop()
+            zoom = nav == "zoom"
+            zx = habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit) if zoom else e.position().x()
+            self.drag = {"clip": None, "mode": "zoom" if zoom else "pan", "moved": False, "pos": e.position(),
+                         "s": self.scroll_s, "y": self.scroll_y, "px": self.px_per_s, "zx": zx,
+                         "at": self._sec(zx), "row": self._row_part(max(RULER_H, e.position().y())),
+                         "vz": self.vzoom, "heights": dict(self.heights)}
+            self.setCursor(Qt.SizeAllCursor if zoom else Qt.ClosedHandCursor)
+            return
         if self.proj and e.button() == Qt.RightButton and e.position().x() >= self.header_w:
             # right-drag selects time; a right click without moving opens the menu (on release)
             t0 = self._region_edge(e.position().x())
@@ -1978,15 +1990,6 @@ class Timeline(QWidget):
             self.drag = {"clip": None, "mode": "region", "moved": False, "pos": e.position(), "t0": t0}
             return
         self.glide.stop()
-        if self.proj and e.button() == Qt.MiddleButton:     # drag the view (Ctrl: zoom it)
-            zoom = bool(e.modifiers() & Qt.ControlModifier)
-            zx = habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit) if zoom else e.position().x()
-            self.drag = {"clip": None, "mode": "zoom" if zoom else "pan", "moved": False, "pos": e.position(),
-                         "s": self.scroll_s, "y": self.scroll_y, "px": self.px_per_s, "zx": zx,
-                         "at": self._sec(zx), "row": self._row_part(max(RULER_H, e.position().y())),
-                         "vz": self.vzoom, "heights": dict(self.heights)}
-            self.setCursor(Qt.SizeAllCursor if zoom else Qt.ClosedHandCursor)
-            return
         if not self.proj or e.button() != Qt.LeftButton:
             return
         mk = self._marker_at(e.position())
@@ -2920,15 +2923,15 @@ class Timeline(QWidget):
         if not self.proj:
             return
         n = wheel.notch(e)                               # Alt / Shift may turn the wheel sideways
-        mods = e.modifiers()
+        act = mousebind.pick(self.mouse_area, e, ("zoom_v", "zoom", "scroll", "hscroll"))     # (按鍵行為: Alt, Ctrl, Shift by default)
         part = {}
-        if mods & Qt.AltModifier:                        # track height
+        if act == "zoom_v":                              # track height
             part["alt"] = n
-        elif mods & Qt.ControlModifier:                  # zoom time around the mouse (or the place 使用習慣 sets)
+        elif act == "zoom":                              # zoom time around the mouse (or the place 使用習慣 sets)
             part["ctrl"] = n
             self._wheel_x = habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit)
-        else:                                            # a notch: 80 px sideways, 40 px up / down
-            shift = mods & Qt.ShiftModifier
+        elif act is not None:                            # a notch: 80 px sideways, 40 px up / down
+            shift = act == "hscroll"
             dx, dy = wheel.pixels(e, 80, 80 if shift else 40)
             if shift:                                    # left / right
                 dx, dy = dy if abs(dy) >= abs(dx) else dx, 0.0

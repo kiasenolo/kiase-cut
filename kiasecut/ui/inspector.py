@@ -46,7 +46,7 @@ from .. import soundfx
 from .. import assets, camera, lights, mesh, mesh3d, parenting, textures, build, components, curves, edit, lfo, mapping, menugroups, normalize, project, textanim, textlayout, textvars, viz
 from .. import fonts as fontlib
 from ..i18n import N_, tr
-from . import icons, linkmark, look, motion, typecaret
+from . import habits, icons, linkmark, look, motion, typecaret
 from .colorpick import pick_color, qcolor, rgba
 from .library import PictureDrop
 from . import ask
@@ -242,7 +242,7 @@ def key_button(clicked):
 class SpinBox(QDoubleSpinBox):
     """Number input that ignores the mouse wheel, so scrolling the panel never edits.
 
-    Press and drag up / down to change the value (a step per 2 px; Shift for tenths, Ctrl
+    Press and drag up / down to change the value (a step per 2 px - 設定 ▸ 使用習慣; Shift for tenths, Ctrl
     for tens of steps); the pointer hides and wraps at the window's top and bottom, so a drag
     never runs out of room, and comes back on the field (wrapdrag.py); a click without dragging
     starts typing. It can show "--" (values
@@ -300,7 +300,7 @@ class SpinBox(QDoubleSpinBox):
                 return True
             self._scrub["moved"] = True
             k = 0.1 if e.modifiers() & Qt.ShiftModifier else 10 if e.modifiers() & Qt.ControlModifier else 1
-            v = self._scrub["v"] + round(dy / 2) * self.singleStep() * k
+            v = self._scrub["v"] + round(dy / habits.state["drag_px"]) * self.singleStep() * k
             lo, hi = self.minimum(), self.maximum()
             if self.soft and not e.modifiers() & Qt.AltModifier:      # Alt: past the soft limits
                 lo = max(lo, min(self.soft[0], self._scrub["v"]))

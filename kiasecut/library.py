@@ -15,7 +15,7 @@ import uuid
 
 from PIL import Image
 
-from . import assets, edit, project, svgimage, workspace
+from . import assets, edit, lengths, project, svgimage, workspace
 from .i18n import tr
 from .build import find_ffprobe
 
@@ -230,9 +230,9 @@ def clip_from(it, start_us):
     if it["kind"] in ("video", "audio"):
         c["media"]["duration_us"] = it.get("duration_us")
         c["volume"] = 1.0
-        c["duration_us"] = it.get("duration_us") or IMAGE_DEFAULT_US
+        c["duration_us"] = it.get("duration_us") or lengths.still_us()
     else:
-        c["duration_us"] = IMAGE_DEFAULT_US
+        c["duration_us"] = lengths.still_us()
     return c
 
 

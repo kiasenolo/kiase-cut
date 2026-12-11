@@ -196,11 +196,27 @@ def level_stretch(keys, t, tol_db=0.05):
     return (after - 1, after) if abs(db(a) - db(b)) <= tol_db else None
 
 
-def timecode(us, fps):
-    """mm:ss.ff, the frame number as wide as the largest one (240 per second: .000 - .239)."""
+def clock_code(us, fps):
+    """mm:ss.ff, the frame number as wide as the largest one (240 per second: .000 - .239): the ruler's labels and
+    file names, whatever 時間顯示格式 is."""
     s = us / US
     n = max(1, int(fps))
     return f"{int(s // 60):02d}:{int(s % 60):02d}.{int(round((s % 1) * fps)) % n:0{max(2, len(str(n - 1)))}d}"
+
+
+def timecode(us, fps):
+    """A time as 時間顯示格式 (設定 ▸ 一般) shows it: mm:ss.ff (clock_code), hh:mm:ss:ff, seconds or a frame count."""
+    form = habits.state["time_format"]
+    if form == "seconds":
+        return tr("{s} 秒").format(s=f"{us / US:.2f}")
+    if form == "frames":
+        return str(int(round(us / US * fps)))
+    if form == "hmsf":
+        n = max(1, int(fps))
+        frames = int(round(us / US * fps))
+        secs, f = divmod(frames, n) if fps == n else (int(us // US), int(round((us / US % 1) * fps)) % n)
+        return f"{secs // 3600:02d}:{secs // 60 % 60:02d}:{secs % 60:02d}:{f:0{max(2, len(str(n - 1)))}d}"
+    return clock_code(us, fps)
 
 
 def group_menu(menu, level, skip, pick, span=None, when=None):
@@ -1190,7 +1206,7 @@ class Timeline(QWidget):
                 x = self._x(t)
                 if x >= self.header_w and self.paint_span[0] - RULER_LABEL_W <= x <= self.paint_span[1] + 2:     # (a moving playhead repaints only near it; 2: a line's soft edge)
                     p.drawLine(int(x), RULER_H - 6, int(x), RULER_H)
-                    label = timecode(t * US, self.fps)
+                    label = clock_code(t * US, self.fps)          # (the ruler keeps mm:ss whatever 時間顯示格式 is)
                     p.drawText(int(x) + 3, RULER_H - 9, label if step < 1 else label[:5])
                 n += 1
         if self.mark_in is not None or self.mark_out is not None:

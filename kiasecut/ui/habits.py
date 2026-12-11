@@ -18,9 +18,23 @@ CHOICES = {
     "node_wheel": (("zoom", N_("縮放（像 Blender）")), ("scroll", N_("捲動畫面，Ctrl+滾輪縮放"))),
     "value_wheel": (("ctrl", N_("要按住 Ctrl")), ("direct", N_("直接改"))),
     "empty_click": (("seek", N_("播放頭移過去")), ("deselect", N_("只取消選取"))),
+    "start": (("manager", N_("開啟專案管理器")), ("last", N_("直接開啟上次的專案"))),
+    "follow": ((False, N_("關")), (True, N_("開"))),
+    "after_add": (("stay", N_("留在原地")), ("end", N_("移到新片段的結尾"))),
+    "time_format": (("mmss", N_("分:秒.格（01:23.45）")), ("hmsf", N_("時:分:秒:格（00:01:23:45）")),
+                    ("seconds", N_("秒（83.75 秒）")), ("frames", N_("格數（5025）"))),
 }
 
-state = {"zoom_anchor": POINTER, "zoom_at": 0, **{k: v[0][0] for k, v in CHOICES.items()}}
+# key: (default, lowest, highest): numbers, saved like the CHOICES (a float default: a float)
+NUMBERS = {
+    "still_s": (5.0, 0.1, 3600.0),          # a new picture / shape / path / static compound, in seconds
+    "text_s": (3.0, 0.1, 3600.0),           # a new text
+    "drag_px": (2, 1, 50),                  # px a step when dragging a number
+    "undo_limit": (200, 10, 9999),          # undo steps kept
+}
+
+state = {"zoom_anchor": POINTER, "zoom_at": 0, **{k: v[0][0] for k, v in CHOICES.items()},
+         **{k: v[0] for k, v in NUMBERS.items()}}
 
 
 def zoom_x(pointer_x, left, right, own=None):
@@ -44,13 +58,27 @@ def load(settings):
         if isinstance(options[0][0], bool):
             v = v in (True, "true", "1", 1)
         state[key] = v if v in [o[0] for o in options] else options[0][0]
+    for key, (default, lo, hi) in NUMBERS.items():
+        try:
+            v = type(default)(float(settings.value("habit_" + key, default)))
+        except (TypeError, ValueError):
+            v = default
+        state[key] = max(lo, min(hi, v))
+    apply()
 
 
 def save(settings):
     settings.setValue("zoom_anchor", state["zoom_anchor"])
     settings.setValue("zoom_at", state["zoom_at"])
-    for key in CHOICES:
+    for key in (*CHOICES, *NUMBERS):
         settings.setValue("habit_" + key, state[key])
+
+
+def apply():
+    """Hand the values the program's core reads to it (the lengths of new still clips): after load and after 設定's 確定."""
+    from .. import lengths
+    lengths.state["still_us"] = round(state["still_s"] * 1_000_000)
+    lengths.state["text_us"] = round(state["text_s"] * 1_000_000)
 
 
 def value_wheel(mods):

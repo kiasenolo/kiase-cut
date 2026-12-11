@@ -118,6 +118,8 @@ GUIDES_EDIT = {
 <li><b>[[set:general/language|Language]]</b>: Chinese or English, after a restart.</li>
 <li><b>[[set:general/ui_scale|Interface scale]]</b>: the whole interface (text, buttons, spacing) bigger or smaller, for high-resolution screens or text that is too small; after a restart.</li>
 <li><b>[[set:general/splash_extra|Linger on the splash screen]]</b>: keeps the start-up animation on a few seconds longer. The glide settings are on this page too (see Glide below).</li>
+<li><b>[[set:general/habit_start|On start]]</b>: open the Project Manager (the default), or the last project straight away (the Project Manager when it cannot be found).</li>
+<li><b>[[set:general/habit_time_format|Time format]]</b>: the playhead time, lengths, a clip's start in Properties and so on read as min:sec.frame (the default), hr:min:sec:frame, seconds or frames; the timeline ruler stays as it is, and a BPM timebase still shows bars.beats.parts.</li>
 </ul>
 <h3>Folders and storage</h3>
 <ul>
@@ -128,8 +130,8 @@ GUIDES_EDIT = {
 <h3>Project, editing, habits, questions</h3>
 <ul>
 <li><b>[[set:project|Project and export]]</b>: the resolution and frame rate of new projects, the default export folder.</li>
-<li><b>[[set:edit/snap_default|Edit]]</b>: whether snapping is on when the program starts.</li>
-<li><b>[[set:habits/zoom_anchor|Habits]]</b>: whether the timeline's Ctrl+wheel zoom centres on the mouse pointer (the default) or on a fixed place of the track area (0% is its left edge, so the start of the video stays put); try it on the small timeline below it.</li>
+<li><b>[[set:edit/snap_default|Edit]]</b>: whether snapping and Follow playhead are on when the program starts; how long a new picture (also shapes, paths and static clips; 5 seconds by default) and a new text (3 seconds) are; [[set:edit/habit_undo_limit|Undo steps kept]] (200 by default; each step keeps a copy of the whole project, so many take a lot of memory).</li>
+<li><b>[[set:habits/zoom_anchor|Habits]]</b>: whether the timeline's Ctrl+wheel zoom centres on the mouse pointer (the default) or on a fixed place of the track area (0% is its left edge, so the start of the video stays put); try it on the small timeline below it. The same page also has: a scroll bar under the tracks, whether Delete leaves a gap or lets later clips close it (Shift+Delete does the other), whether a clip added from a list goes at the playhead or at the end of the track, whether a click on empty track space moves the playhead, whether the node editor's wheel zooms or scrolls, whether changing a value with the wheel needs Ctrl, whether the playhead stays or moves to the end of a newly added clip, and [[set:habits/habit_drag_px|how many pixels a number drag moves per step]] (2 by default, node fields too).</li>
 <li><b>[[set:questions|Questions]]</b>: every question you ticked Don't ask again on is listed here, to turn back on one by one, or all at once with Reset all "Don't ask again".</li>
 </ul>
 <h3>Shortcuts</h3>

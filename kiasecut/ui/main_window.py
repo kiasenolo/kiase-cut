@@ -7,6 +7,7 @@ clip shows (a _thumbnail, a mask's) can be edited too. Every edit runs through o
 history on the whole project, applied to whichever level is open.
 """
 import copy
+import functools
 import hashlib
 import json
 import shiboken6
@@ -88,7 +89,7 @@ from .pentool import PenBar
 from .preview import GL_DEFAULT as PREVIEW_GL_DEFAULT, FullscreenPreview, Preview
 from .preview import base_size as preview_base_size
 from .timebase import button_text, edit_timebase
-from .timeline import MEDIA_MIME, US, Timeline, time_text, timebase_of, timecode
+from .timeline import MEDIA_MIME, US, Timeline, clock_code, time_text, timebase_of, timecode
 from .menukeys import Menu, keyed
 
 
@@ -289,6 +290,22 @@ class _Transport:
         self.win.player.worker.set_alone(samples)
 
 
+def _adds_clips(fn):
+    """A MainWindow method that adds clips at once (from a list, a drop): with 加入片段後播放頭 移到新片段的結尾 the playhead goes
+    to their end (MainWindow.watch_added); nothing is waited for after it returns."""
+    @functools.wraps(fn)
+    def run(self, *a, **k):
+        watch = getattr(self, "watch_added", None)      # (tests run these methods on stand-ins of the window)
+        if watch is not None:
+            watch()
+        try:
+            return fn(self, *a, **k)
+        finally:
+            if watch is not None:
+                self.added_watch = None
+    return run
+
+
 class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
@@ -349,6 +366,8 @@ class MainWindow(QMainWindow):
         self.font_dlg = None            # the 字體對應 window while it is open
         self.closing = False
         self.centre_drop = None         # media dropped on the picture of a timeline: (clips before, (x, y), when)
+        self.seek_when_loaded = None    # a frame to go to once the player has the project as just edited (after_added)
+        self.added_watch = None         # clips are being added and the playhead goes to their end after (加入片段後播放頭): (clips before, when)
         self.layer_drop_at = None       # media dropped on the layer list: (layers above, layers before, when, where, group)
         self.group_drop_at = None       # media dropped on a group's lane: (group, its track, start, clips before, when)
         self.autosave_dir = None        # recovery: the autosave folder once this program's session began
@@ -1035,7 +1054,9 @@ class MainWindow(QMainWindow):
         tools.addWidget(self.snap_btn)
         self.follow_btn = tool("follow", tr("跟隨播放頭：播放時時間線連續捲動，播放頭停在畫面左邊約三成處。\n播放中拖動或左右捲動時間線會自動關掉"),
                                lambda: None, checkable=True)
-        self.follow_btn.setChecked(False)
+        habits.load(self.settings())                     # (also loaded with the rest below; 跟隨's start is needed now)
+        self.follow_btn.setChecked(bool(habits.state["follow"]))
+        self.timeline.follow_play = self.follow_btn.isChecked()
         self.follow_btn.toggled.connect(self.set_follow_play)
         tools.addWidget(self.follow_btn)
         tools.addSpacing(10)
@@ -2337,6 +2358,21 @@ class MainWindow(QMainWindow):
             return self.open_path(path)
         return False
 
+    def start_without_file(self):
+        """The program started with no project given: 開啟程式時 (設定 ▸ 一般) opens the project manager, or the last project
+        of 最近 - the manager when that one is gone or does not open."""
+        last = next(iter(self.recent()), "")
+        if habits.state["start"] == "last" and last and os.path.isfile(last):
+            if sys.platform == "android":
+                self.showFullScreen()
+            else:
+                self.show()
+            splash.finish(self)
+            if self.open_recent(last):
+                return
+            self.hide()
+        self.show_project_manager()
+
     def show_project_manager(self):
         """Every project with its thumbnail; open one, or start / find another. One manager at a time: while it is open, asking for
         it again (the editor window closed by hand) brings that one forward."""
@@ -2417,7 +2453,7 @@ class MainWindow(QMainWindow):
         self._thumb_renderer = None
         self.sound_meter.forget()
         self.pos = self.length = 0
-        self.time_lbl.setText("00:00.00")
+        self.time_lbl.setText(timecode(0, 30))
         self.dur_lbl.setText("")
         self.timeline.mark_in = self.timeline.mark_out = None
         self.timeline.set_project(None)
@@ -2925,7 +2961,7 @@ class MainWindow(QMainWindow):
             panel.pending.clear()
         self.proj = proj
         fonts.use_map(self.font_map_here())          # before anything draws its texts
-        self.history = edit.History(proj)
+        self.history = edit.History(proj, habits.state["undo_limit"])
         self.sound_meter.forget()
         self.meter.set_gain(proj.get("master_gain", 1.0))
         self.dirty = False
@@ -3354,6 +3390,7 @@ class MainWindow(QMainWindow):
         self.dirty = True
         self._place_dropped_layers()
         self._centre_dropped()
+        self.after_added()
         self._place_into_group()
         self.meter.set_gain(self.proj.get("master_gain", 1.0))
         try:
@@ -5291,6 +5328,31 @@ class MainWindow(QMainWindow):
             if tf is not None and not curves.is_animated(tf.get("x")) and not curves.is_animated(tf.get("y")):
                 tf["x"], tf["y"] = x, y
 
+    def watch_added(self):
+        """Clips are about to be added (from a list, by a drop): with 加入片段後播放頭 移到新片段的結尾 (設定 ▸ 使用習慣), the playhead
+        goes to the end of the new ones once they are there (after_added) - for files, after they are imported."""
+        if habits.state["after_add"] == "end" and self.proj:
+            self.added_watch = ({c["id"] for c in project.walk_clips(self.container()["tracks"])}, time.monotonic())
+
+    def after_added(self):
+        """After an edit: the end of the clips watch_added waits for, the playhead put there."""
+        pend = self.added_watch
+        if not pend:
+            return
+        before, when = pend
+        if time.monotonic() - when > 120:                # (an import that never came)
+            self.added_watch = None
+            return
+        level = self.container()
+        new = [c for c in project.walk_clips(level["tracks"]) if c["id"] not in before]
+        if not new:
+            return
+        self.added_watch = None
+        starts = edit.abs_starts(level)
+        end = max(starts.get(c["id"], c["start_us"]) + c["duration_us"] for c in new)
+        self.seek_when_loaded = round(end / US * self.fps)      # (the player has the old length until the edit reaches it: on_loaded)
+        self.seek(self.seek_when_loaded)
+
     def _place_idents(self, idents, tid, start):
         """Media / assets / compounds by their drag idents, onto the level at start."""
         media = [i for i in idents if i.startswith("m")]
@@ -5969,6 +6031,8 @@ class MainWindow(QMainWindow):
         """Files (or folders of them) dragged in: they join the media library where they are,
         and the timeline too when dropped there
         (place = (track id, start us, across): stacked, or one after another with Alt)."""
+        if place is not None:
+            self.watch_added()
         saved = [p for p in paths if p.lower().endswith(userlib.COMPOUND_EXT) and os.path.isfile(p)]
         for p in saved if place is not None else ():    # compounds saved in a Library: onto the timeline
             self.place_library_compound(p, place[0], place[1])
@@ -6174,6 +6238,7 @@ class MainWindow(QMainWindow):
             return
         self.save_compound_to_library(c["compound_id"], folder, c)
 
+    @_adds_clips
     def place_compound(self, kid, track_id, start_us):
         if not self.proj:
             return
@@ -6205,6 +6270,7 @@ class MainWindow(QMainWindow):
         if ok:
             self.apply_root("重新命名複合片段", edit.rename_compound, kid, name)
 
+    @_adds_clips
     def place_media(self, item_id, track_id, start_us):
         if not self.proj:
             return
@@ -6230,6 +6296,7 @@ class MainWindow(QMainWindow):
                         lambda root: library.place(self.container(root), root, item_id, track_id or None, start_us),
                         select=lambda c: c["id"])
 
+    @_adds_clips
     def place_media_many(self, item_ids, track_id, start_us, across):
         """Several media items dragged together: stacked on tracks of their own, or (Alt,
         across) one after another; one undo step, and they end up selected."""
@@ -6318,6 +6385,7 @@ class MainWindow(QMainWindow):
         path = self.store_asset(params)
         return (params, path) if path else None
 
+    @_adds_clips
     def place_asset(self, ident, track_id, start_us):
         if ident.startswith(textpresets.PREFIX):           # a text preset of the 內建素材 tab: a new text clip with those looks
             style = textpresets.fields(ident)
@@ -7129,6 +7197,9 @@ class MainWindow(QMainWindow):
     # -- playback ---------------------------------------------------------------------------------
     def on_loaded(self, info):
         self.length = info["length"]
+        if self.seek_when_loaded is not None:
+            frame, self.seek_when_loaded = self.seek_when_loaded, None
+            self.seek(frame)
         if self.audio_page_open():
             self.audio_page.refresh()                   # (it arrives after every change of what is shown)
         if not self.statusBar().currentMessage():        # (it arrives after every edit: never hide what an edit said)
@@ -8025,7 +8096,7 @@ class MainWindow(QMainWindow):
         view = json.loads(json.dumps(self.view()))
         view["fps"] = self.proj["fps"]
         name = workspace.project_name(self.path) if self.path else "KiaseCut"
-        stamp = timecode(self.playhead_us(), self.fps).replace(":", "-")
+        stamp = clock_code(self.playhead_us(), self.fps).replace(":", "-")
         folder = (self.default_export_dir() or workspace.exports_dir(self.root)) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
         try:
             last = json.loads(self.settings().value("still_spec", "") or "{}")
@@ -8224,6 +8295,13 @@ class MainWindow(QMainWindow):
         inertia.save(s)
         habits.state.update(v["habits"])
         habits.save(s)
+        habits.apply()
+        if self.history:
+            self.history.set_limit(habits.state["undo_limit"])
+        if self.proj:                                    # (時間顯示格式)
+            self.show_time()
+            self.refresh_inspector()
+        self.timeline.update()
         self.label_delete_actions()
         self.timeline.update_hbar()
         s.setValue("cache_mode", v["cache_mode"])
@@ -10137,8 +10215,8 @@ def run(argv):
                 win.open_path(os.path.abspath(a))
             else:
                 win.import_draft_file(a)
-        else:                                        # no project: pick one first
-            QTimer.singleShot(0, win.show_project_manager)
+        else:                                        # no project: pick one first (or the last one, 開啟程式時)
+            QTimer.singleShot(0, win.start_without_file)
         QTimer.singleShot(0, win.offer_start_guide)      # (the first start only: 要不要看入門？)
 
     splash.after(go)

@@ -216,17 +216,115 @@ def load(path, keep_original=True):
     if not isinstance(p, dict) or (p.get("format") != FORMAT and p.get("format") not in OLD_FORMATS):
         raise ValueError(f"{path} is not a KiaseCut project")
     check_readable(p, path)
+    damage = _damage(p)
+    if damage:
+        raise ValueError(f"{path}: {damage} (the file is damaged)")
     _note_name(path)
-    if keep_original and versions(p)[0] < VERSION:
-        original_copy(path, versions(p)[0])
+    p["version"], p["min_reader"] = versions(p)            # (as numbers: "abc", None, "99", [] were compared with ints)
+    if keep_original and p["version"] < VERSION:
+        original_copy(path, p["version"])
     p["format"] = FORMAT
+    global repaired
+    repaired = repair_canvas(p)
     root = os.path.dirname(os.path.abspath(path))
-    _map_paths(p, lambda s: to_abs(s, root))              # media paths are stored relative to the project folder
-    p = normalize(p)
+    try:
+        _map_paths(p, lambda s: to_abs(s, root))          # media paths are stored relative to the project folder
+        p = normalize(p)
+    except (TypeError, AttributeError, KeyError, IndexError) as exc:   # (a structure _damage does not look into)
+        raise ValueError(f"{path}: the file is damaged ({type(exc).__name__}: {exc})") from exc
     loop = shows_itself(p)
     if loop is not None:                                   # (drawing it never ended: the program crashed)
         raise ValueError(f"{path}: compound {loop} shows itself (the file is damaged)")
     return p
+
+
+def _damage(p):
+    """What is wrong with the shape of a loaded file's timelines (compounds, tracks, clips not of the kinds they must be), or
+    "" - looked at before anything walks them, so that a damaged file is said to be damaged, not a bare TypeError."""
+    comps = p.get("compounds")
+    if comps is not None and not isinstance(comps, dict):
+        return "compounds is not a table"
+    holders = [("compound " + str(k), c) for k, c in (comps or {}).items()]
+    holders += [("timeline " + str(i), t) for i, t in enumerate(p.get("timelines") or [])] if isinstance(p.get("timelines"), list) \
+        else []
+    if "tracks" in p:
+        holders.append(("project", p))
+
+    def tracks_of(where, holder, depth=0):
+        if not isinstance(holder, dict):
+            return f"{where} is not a table"
+        tracks = holder.get("tracks", [])
+        if not isinstance(tracks, list):
+            return f"the tracks of {where} are not a list"
+        for t in tracks:
+            if not isinstance(t, dict) or not isinstance(t.get("clips", []), list):
+                return f"a track of {where} is not a track"
+            for c in t.get("clips", []):
+                if not isinstance(c, dict):
+                    return f"a clip of {where} is not a clip"
+                if "tracks" in c and depth < 64:                 # (an old group: its clips inside it)
+                    bad = tracks_of(f"group {c.get('id')}", c, depth + 1)
+                    if bad:
+                        return bad
+                if isinstance(c.get("compound"), dict) and depth < 64:   # (version 1: a compound's content inside its clip)
+                    bad = tracks_of(f"compound clip {c.get('id')}", c["compound"], depth + 1)
+                    if bad:
+                        return bad
+        return ""
+    for where, holder in holders:
+        bad = tracks_of(where, holder)
+        if bad:
+            return bad
+    return ""
+
+
+repaired = []                     # [(field, what the file said, what it is now)] of the project last loaded: repair_canvas
+
+
+def _size(v):
+    """A canvas side of a file as a whole number of pixels, or None when it is none (0, negative, NaN, infinity, not a number)."""
+    try:
+        v = float(v) if not isinstance(v, bool) else None
+    except (TypeError, ValueError):
+        return None
+    return int(round(v)) if v is not None and math.isfinite(v) and v >= 1 else None
+
+
+def _rate(v):
+    try:
+        v = float(v) if not isinstance(v, bool) else None
+    except (TypeError, ValueError):
+        return None
+    return v if v is not None and math.isfinite(v) and v > 0 else None
+
+
+def repair_canvas(p):
+    """The canvas size and frame rate of a loaded file put right where they cannot be used (a hand-edited or damaged file:
+    0, negative, NaN, infinity, not a number - every frame would fail): fps 30; the size 1920 x 1080, or the bad side 16:9 of
+    the good one; a compound's own canvas, the project's. Returns [(field, what the file said, what it is now)] (missing
+    ones are filled in without a word)."""
+    out = []
+    w, h = _size(p.get("width")), _size(p.get("height"))
+    if w is None and h is None:
+        w, h = 1920, 1080
+    elif w is None:
+        w = max(2, int(round(h * 16 / 9 / 2)) * 2)
+    elif h is None:
+        h = max(2, int(round(w * 9 / 16 / 2)) * 2)
+    for key, now, good in (("width", w, _size), ("height", h, _size), ("fps", 30.0, _rate)):
+        if key not in p:
+            p[key] = now
+        elif good(p[key]) is None:
+            out.append((key, p[key], now))
+            p[key] = now
+    for kid, comp in (p.get("compounds") or {}).items():
+        if not isinstance(comp, dict) or comp.get("fit"):
+            continue                                       # (a timeline has the project's canvas: link gives it)
+        for key, now in (("width", w), ("height", h)):
+            if key in comp and _size(comp[key]) is None:
+                out.append((f"{kid}.{key}", comp[key], now))
+                comp[key] = now
+    return out
 
 
 def shows_itself(p):

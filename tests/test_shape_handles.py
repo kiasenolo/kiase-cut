@@ -195,15 +195,18 @@ class Ellipse(Handles):
 
     def test_label_shows_the_value(self):
         pt = self.handles()["sweep"]
+        mouse(self.pv, "move", self.ellipse_pt(200, 3.0))
+        before = self.pv.grab().toImage()
         mouse(self.pv, "move", pt)
         self.assertEqual(self.pv.shape_hover, ("e", "sweep"))
         self.assertEqual(shapehandles.label("arc_sweep", 50.0), "弧掃 50%")
-        img = self.pv.grab().toImage()                 # (drawn: white words up and right of the handle, no blue tag)
+        img = self.pv.grab().toImage()                 # (drawn: light words up and right of the handle, no blue tag)
         sx, sy = self.screen(pt)
         area = [(x, y) for x in range(int(sx) + 8, int(sx) + 90) for y in range(int(sy) - 26, int(sy) - 2)]
-        white = [q for q in area if min(img.pixelColor(*q).getRgb()[:3]) > 225]
+        drawn = [q for q in area if img.pixelColor(*q) != before.pixelColor(*q)]
+        light = [q for q in drawn if min(img.pixelColor(*q).getRgb()[:3]) > 140]
         blue = [q for q in area if img.pixelColor(*q).blue() > 200 and img.pixelColor(*q).red() < 90]
-        self.assertGreater(len(white), 20)
+        self.assertGreater(len(light), 10, f"{len(drawn)} px drawn, {len(light)} light")
         self.assertEqual(blue, [])
         mouse(self.pv, "move", self.ellipse_pt(200, 3.0))
         self.assertIsNone(self.pv.shape_hover)

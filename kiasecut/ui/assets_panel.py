@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QListWidg
 
 from .. import assets, camera, fx, mesh, textlayout, textpresets, viz
 from ..i18n import N_, tr
+from . import habits
 from .colorpick import hex_of, pick_color, qcolor
 from .timeline import MEDIA_MIME
 from .menukeys import Menu
@@ -687,5 +688,5 @@ class AssetsPanel(QWidget):
         if it is None:
             return
         menu = Menu(self)
-        menu.addAction(tr("在播放頭加入"), lambda: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
+        menu.addAction(tr("在播放頭加入") if habits.state["add_at"] != "end" else tr("接在軌道最後面"), lambda: self.addRequested.emit(self.ident(it.data(ROLE_KEY))))
         menu.exec(lst.viewport().mapToGlobal(pos))

@@ -395,7 +395,7 @@ class MainWindow(QMainWindow):
         lb.moveRequested.connect(self.move_library)
         lb.revealRequested.connect(self.reveal)
         lb.relinkRequested.connect(lambda ident: self.relink_media(item=ident))
-        lb.addRequested.connect(lambda iid: self.place_media(iid, "", self.edge_us()))
+        lb.addRequested.connect(lambda iid: self.place_media(iid, *self.add_spot()))
         lb.filesDropped.connect(lambda paths, folder: self.drop_files(paths, folder))
         lb.collectRequested.connect(lambda: self.collect_external(ask=False))
 
@@ -446,7 +446,7 @@ class MainWindow(QMainWindow):
             panel.deleteRequested.connect(lambda idents, k=key: self.ul_delete(k, idents))
             panel.moveRequested.connect(lambda ident, to, k=key: self.ul_move(k, ident, to))
             panel.revealRequested.connect(lambda ident, k=key: self.ul_reveal(k, ident))
-            panel.addRequested.connect(lambda ident: self.place_media(ident, "", self.edge_us()))
+            panel.addRequested.connect(lambda ident: self.place_media(ident, *self.add_spot()))
             panel.filesDropped.connect(lambda paths, folder, k=key: self.ul_drop(k, paths, folder))
             panel.extra_menu = lambda menu, ident, k=key: self.ul_menu(k, menu, ident)
         splash.step(30, "Loading filters and built-in assets")
@@ -455,7 +455,7 @@ class MainWindow(QMainWindow):
         self.vfx.applyRequested.connect(self.apply_filter_to_selected)
         self.vfx.docRequested.connect(self.show_filter_doc)
         self.assets = AssetsPanel()
-        self.assets.addRequested.connect(lambda ident: self.place_asset(ident, "", self.edge_us()))
+        self.assets.addRequested.connect(lambda ident: self.place_asset(ident, *self.add_spot()))
         # the browser panels by kind (問17): each with 本專案 / 我的 Library / 內建, the Library's categories spread among them
         ul, cats = self.ulpanel.panels, dict(userlib.CATEGORIES)
 
@@ -1368,6 +1368,8 @@ class MainWindow(QMainWindow):
         add(m, N_("反轉排序（上下顛倒）"), self.do_reverse_rows)
         add(m, N_("刪除"), self.do_delete)
         add(m, N_("波紋刪除（後面的片段補上空隙）"), self.do_ripple_delete)
+        self._delete_actions = m.actions()[-2:]
+        self.label_delete_actions()
         add(m, N_("移到上面的軌道"), lambda: self.do_move_rows(-1))
         add(m, N_("移到下面的軌道"), lambda: self.do_move_rows(1))
         add(m, N_("編輯遮罩（開／關）"), self.toggle_mask_edit)
@@ -3430,6 +3432,26 @@ class MainWindow(QMainWindow):
         f = US / self.proj["fps"] if self.proj else US / self.fps
         return round(self.playhead_us() / f) * f
 
+    def add_spot(self):
+        """(track id, time) where a clip added from a list goes (a double click, 加到播放頭): the playhead, on a track of its
+        own ("" lets the placing make one) - or, with 使用習慣's 接在軌道最後面, after the last clip of the selected clip's track,
+        else of the bottom picture track (a sound goes on a sound track of its own at that time)."""
+        if habits.state["add_at"] != "end" or not self.proj:
+            return "", self.edge_us()
+        level = self.container()
+        sel = self.timeline.selected_clips_primary_first()
+        track = None
+        if sel:
+            try:
+                track = edit.find(level, sel[0]["id"])[0]
+            except edit.EditError:
+                pass
+        if track is None:
+            track = next((t for t in level["tracks"] if t["kind"] != "audio"), None)
+        if track is None:
+            return "", 0
+        return track["id"], max((edit.end(c) for c in track["clips"]), default=0)
+
     def do_split(self):
         if not self.proj:
             return
@@ -3468,15 +3490,6 @@ class MainWindow(QMainWindow):
             if ends_at:
                 self.seek(round(max(ends_at) / US * self.fps))
 
-    def do_ripple_delete(self):
-        """Shift+Delete: the selected clips go and the later clips of their tracks close up."""
-        ids = [c["id"] for c in self.timeline.selected_clips()]
-        if not ids:
-            self.do_delete()                             # (tracks picked by their headers)
-            return
-        self.timeline.selected_id = None
-        self.apply("波紋刪除", edit.ripple_delete, ids)
-
     def do_rename(self):
         """F2: rename what has the keyboard focus (an item of a panel's list), else the selected
         clip, else the one track picked by its header."""
@@ -3508,6 +3521,28 @@ class MainWindow(QMainWindow):
         self.on_clip_action("make_compound", ids[0])
 
     def do_delete(self):
+        """Delete: the selected clips go, leaving their places empty - or, with 使用習慣's 後面的片段補上空隙, as Shift+Delete
+        (which then leaves the places empty)."""
+        self._delete(habits.state["delete"] == "close")
+
+    def do_ripple_delete(self):
+        """Shift+Delete: the selected clips go and the later clips of their tracks close up (or the other way: do_delete)."""
+        self._delete(habits.state["delete"] != "close")
+
+    def label_delete_actions(self):
+        """The 編輯 menu's 刪除 and 波紋刪除 say what they do with 使用習慣's choice for Delete (it swaps them)."""
+        swapped = habits.state["delete"] == "close"
+        texts = ((N_("刪除（後面的片段補上空隙）"), N_("刪除（留下空隙）")) if swapped
+                 else (N_("刪除"), N_("波紋刪除（後面的片段補上空隙）")))
+        for a, text in zip(getattr(self, "_delete_actions", ()), texts):
+            a.setText(tr(text))
+
+    def _delete(self, ripple):
+        if ripple and self.timeline.selected_clips():
+            ids = [c["id"] for c in self.timeline.selected_clips()]
+            self.timeline.selected_id = None
+            self.apply("波紋刪除", edit.ripple_delete, ids)
+            return
         if self.timeline.selected_tracks and not self.editing_static():     # tracks picked by their headers
             self.delete_tracks([t["id"] for t in self.timeline.rows if t["id"] in self.timeline.selected_tracks])
             return
@@ -8189,6 +8224,8 @@ class MainWindow(QMainWindow):
         inertia.save(s)
         habits.state.update(v["habits"])
         habits.save(s)
+        self.label_delete_actions()
+        self.timeline.update_hbar()
         s.setValue("cache_mode", v["cache_mode"])
         s.setValue("cache_custom_dir", v["cache_custom"])
         self.set_cache_base(self.cache_base_of(v["cache_mode"], v["cache_custom"]))

@@ -365,6 +365,7 @@ class Timeline(QWidget):
         self.setFocusPolicy(Qt.ClickFocus)
         self.setAcceptDrops(True)
         self.zoom_habit = None                          # (使用習慣's own state for the settings page's preview; None: the program's)
+        self.hscroll_habit = None                       # (the same for the 橫向捲軸: True / False, None: the program's)
         self.drop_at = None                        # (row, us) while library media hovers
         self.hover_playhead = False                # the mouse is on the playhead line (it can be dragged)
         self.paint_span = (-math.inf, math.inf)    # x range being painted (paintEvent)
@@ -383,6 +384,9 @@ class Timeline(QWidget):
         self.vbar = QScrollBar(Qt.Vertical, self)
         self.vbar.hide()
         self.vbar.valueChanged.connect(self._on_vscroll)
+        self.hbar = QScrollBar(Qt.Horizontal, self)      # 使用習慣's 橫向捲軸: under the tracks, in ms (update_hbar)
+        self.hbar.hide()
+        self.hbar.valueChanged.connect(self._on_hscroll)
         self.wrap = WrapDrag(self, self._wrap_area)
         appevents.watch(self, (QEvent.ShortcutOverride, QEvent.KeyPress), self._grab_filter)    # (G: see _grab_target)
         self.rows_end = RULER_H
@@ -764,7 +768,7 @@ class Timeline(QWidget):
 
     def _layout(self):
         """Row positions for the current heights and vertical scroll; updates the scroll bar."""
-        view = max(1, self.height() - RULER_H)
+        view = max(1, self.height() - RULER_H - self._hbar_h())
         content = sum(self.row_h(i) for i in range(len(self.rows))) + AUDIO_H   # room to drop below
         top = max(0, content - view)
         self.scroll_y = min(max(0, self.scroll_y), top)
@@ -781,6 +785,38 @@ class Timeline(QWidget):
             self.tops.append(y)
             y += self.row_h(i)
         self.rows_end = y
+
+    HBAR_H = 12
+
+    def _hbar_h(self):
+        on = habits.state["hscroll"] if self.hscroll_habit is None else self.hscroll_habit
+        return self.HBAR_H if on and self.proj else 0
+
+    def update_hbar(self):
+        """The horizontal scroll bar (使用習慣) where scroll_s is: the time to scroll through is the clips' end, or the view
+        past it, plus half a view of room."""
+        on = bool(self._hbar_h())
+        if on == self.hbar.isHidden():
+            self.hbar.setVisible(on)
+            self._layout()
+        if not on:
+            return
+        view_s = max(0.001, (self.width() - self.header_w) / self.px_per_s)
+        end_s = max((c["start_us"] + c["duration_us"] for t in self.rows for c in t["clips"]), default=0) / US
+        total = max(end_s, self.scroll_s + view_s) + view_s / 2
+        self.hbar.blockSignals(True)
+        self.hbar.setRange(0, round((total - view_s) * 1000))
+        self.hbar.setPageStep(round(view_s * 1000))
+        self.hbar.setSingleStep(max(1, round(view_s * 100)))
+        self.hbar.setValue(round(self.scroll_s * 1000))
+        self.hbar.blockSignals(False)
+        right = self.width() - (self.vbar.width() if self.vbar.isVisible() else 0)
+        self.hbar.setGeometry(self.header_w, self.height() - self.HBAR_H, max(0, right - self.header_w), self.HBAR_H)
+
+    def _on_hscroll(self, v):
+        self.scroll_s = v / 1000
+        self.viewMovedByHand.emit()
+        self.update()
 
     def _on_vscroll(self, v):
         self.scroll_y = v
@@ -1124,6 +1160,7 @@ class Timeline(QWidget):
 
     def _paint(self, p):
         p.fillRect(self.rect(), theme.q("chrome"))
+        self.update_hbar()                               # (wherever scroll_s or the zoom was changed from)
         if not self.proj:
             p.setPen(QColor("#777"))
             p.drawText(self.rect(), Qt.AlignCenter, tr("檔案 > 匯入剪映草稿"))
@@ -2006,7 +2043,7 @@ class Timeline(QWidget):
                 self._seek_to(pos.x())
                 self.update()
                 return
-            # empty track space: a click seeks and clears, a drag draws a selection box
+            # empty track space: a click seeks (unless 使用習慣 says no) and clears, a drag draws a selection box
             self.drag = {"clip": None, "mode": "band", "moved": False, "x0": pos.x(), "y0": pos.y(),
                          "base": set(self.selected_ids) if adding else set(), "remove": None}
             return
@@ -2429,7 +2466,8 @@ class Timeline(QWidget):
             if not d["moved"] and d["clip"] is None:
                 if not d["base"]:
                     self.select(None)
-                self._seek_to(e.position().x())
+                if habits.state["empty_click"] != "deselect":    # (使用習慣: or it only clears the selection)
+                    self._seek_to(e.position().x())
             self.update()
             return
         if d["mode"] == "group":

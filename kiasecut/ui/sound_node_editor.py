@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyW
 from .. import theme
 from .. import curves, edit, fx, i18n, lfo, project, rack, soundedit, soundfx, soundnodes, soundnumbers
 from ..i18n import N_, tr
-from . import sound_follow, touch, viewglide, wheel
+from . import habits, sound_follow, touch, viewglide, wheel
 from .wheel import pinch as wheel_pinch
 from .zoomglide import ZoomGlide
 from . import inplace
@@ -953,9 +953,10 @@ class GraphView(QGraphicsView):
         scrolls sideways, Ctrl + wheel up and down; a touchpad's two fingers scroll both ways (Ctrl zooms them)."""
         self.glide.stop()
         ctrl, shift = bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier)
+        scroll = habits.state["node_wheel"] == "scroll"      # (使用習慣: the wheel scrolls, Ctrl + it zooms)
         if wheel.touchpad(e) and not ctrl:
             dx, dy = wheel.pixels(e, 60, 60)
-        elif ctrl or shift:
+        elif scroll and not ctrl or not scroll and (ctrl or shift):
             n = wheel.notch(e) * 60
             dx, dy = (n, 0.0) if shift else (0.0, n)
         else:

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QScrollBar, QGraphicsItem, QGraphics
 from .. import gizmos, nodegraph as ng, shortcuts
 from .. import theme
 from . import node_style
-from . import touch, viewglide
+from . import habits, touch, viewglide
 from .wheel import pinch as wheel_pinch
 from .wrapdrag import WrapDrag
 from .zoomglide import ZoomGlide
@@ -1064,13 +1064,14 @@ class GraphView(QGraphicsView):
         the curve editor, and Ctrl+wheel up / down; a touchpad's two fingers scroll both ways (Ctrl zooms them)."""
         from . import wheel
         ctrl, shift = bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier)
-        if e.modifiers() == Qt.ControlModifier and self.editor.ctrl_wheel(self, e):
+        if habits.value_wheel(e.modifiers()) and self.editor.ctrl_wheel(self, e):
             return                                         # (Ctrl + the wheel over a field changes its value, as in the panels)
         if e.modifiers() & Qt.AltModifier and isinstance(self.itemAt(e.position().toPoint()), QGraphicsProxyWidget):
             return super().wheelEvent(e)                   # (Alt over a curve in a node: the curve's own zoom)
+        scroll = habits.state["node_wheel"] == "scroll"      # (使用習慣: the wheel scrolls, Ctrl + it zooms)
         if wheel.touchpad(e) and not ctrl:
             dx, dy = wheel.pixels(e, 60, 60)
-        elif ctrl or shift:
+        elif scroll and not ctrl or not scroll and (ctrl or shift):
             n = wheel.notch(e) * 60                        # (Shift: the picture moves with the wheel's top going left)
             dx, dy = (n, 0.0) if shift else (0.0, n)
         else:

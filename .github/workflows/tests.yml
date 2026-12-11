@@ -63,8 +63,9 @@ jobs:
           melt --version | head -1 || true
           ffmpeg -version | head -1 || true
 
+      # -t 600: test_every_node takes ~5 min on this machine's software OpenGL; a hung file is stopped after 10.
       - name: Run the tests (shard ${{ matrix.shard }} of 4)
-        run: python tools/run_tests.py --ci --shard ${{ matrix.shard }}/4 -j 2 -t 240 --json results-${{ matrix.shard }}.json
+        run: python tools/run_tests.py --ci --shard ${{ matrix.shard }}/4 -j 2 -t 600 --json results-${{ matrix.shard }}.json
 
       - uses: actions/upload-artifact@v4
         if: always()

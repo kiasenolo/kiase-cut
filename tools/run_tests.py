@@ -231,7 +231,8 @@ def main(argv):
             extra = f" [known: {res['known']}]" if res["status"] == "known" else ""
             msg = f"{res['status']:9} {name} ({res['secs']:.0f} s) {res['note']}{extra}"
             if res["status"] in BAD:
-                msg += "\n" + "\n".join("          " + ln for ln in tail(res["text"], 12).splitlines())
+                msg += "".join(f"\n          failed: {t}" for t in dict.fromkeys(res["failed"]))
+                msg += "\n" + "\n".join("          " + ln for ln in tail(res["text"], 20).splitlines())
             print(msg, flush=True)
         else:
             print(f"ok        {name} ({res['secs']:.0f} s)", flush=True)

@@ -464,7 +464,7 @@ class LayerPanel(QWidget):
         booleans = [c for c in picked if project.is_group(c) and (c.get("matte") or {}).get("boolean")]
         if booleans or sum(1 for c in picked if project.boolean_operand(c)) >= 2:     # 路徑運算 (非破壞性): a boolean group of them
             sub = menu.addMenu(tr("路徑運算"))
-            now = {(c.get("matte") or {}).get("boolean") for c in booleans}
+            now = {(c.get("matte") or {}).get("boolean") for c in booleans} if len(picked) == 1 else set()   # (more: a new one)
             for name, op in pentool.OPS:
                 act = sub.addAction(tr(name), lambda op=op: self.actionRequested.emit("bool:" + op))
                 act.setCheckable(True)

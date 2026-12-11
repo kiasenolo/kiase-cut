@@ -5778,17 +5778,20 @@ class MainWindow(QMainWindow):
         return [c for c in project.walk_clips(self.container()["tracks"]) if c["id"] in ids and keep(c)]
 
     def path_boolean(self, op, name):
-        """路徑運算 (非破壞性): the selected shapes / texts (two or more) go into a new boolean group, drawn as one path -
-        聯集, 差集 (the lowest one minus the others), 交集 or 排除 - painted as the lowest; they stay as they are inside it,
-        so they can still be moved, turned and animated. A selected boolean group changes its operation instead.
+        """路徑運算 (非破壞性): the selected shapes / texts / boolean groups (two or more) go into a new boolean group, drawn
+        as one path - 聯集, 差集 (the lowest one minus the others), 交集 or 排除 - painted as the lowest; they stay as they are
+        inside it, so they can still be moved, turned and animated, and a boolean group among them is combined as the one
+        path it draws (nested: a boolean of booleans). One boolean group selected alone changes its operation instead.
         轉成路徑 makes it a path of its own (to_path)."""
         done = [c for c in self.selected_clips_of(lambda c: project.is_group(c) and (c.get("matte") or {}).get("boolean"))]
-        if done and len(self.timeline.selected_ids) == len(done):
+        if len(done) == 1 and len(self.timeline.selected_ids) == 1:
             self.apply("路徑運算：{name}".format(name=name), lambda lvl: [edit.set_group_boolean(lvl, g["id"], op) for g in done])
             return
-        ids = [c["id"] for c in self.selected_clips_of(project.boolean_operand)]
+        picked = self.selected_clips_of(project.boolean_operand)
+        inside = {k["id"] for c in picked if project.is_group(c) for k in project.walk_clips(c["tracks"])}
+        ids = [c["id"] for c in picked if c["id"] not in inside]     # (an operand of a boolean group picked with it: the group)
         if len(ids) < 2:
-            self.statusBar().showMessage(tr("路徑運算：先選兩個以上的形狀或文字（Ctrl+點）"), 5000)
+            self.statusBar().showMessage(tr("路徑運算：先選兩個以上的形狀、文字或布林群組（Shift+點）"), 5000)
             return
 
         def fn(root):

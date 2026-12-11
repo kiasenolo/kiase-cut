@@ -37,6 +37,7 @@ from .. import (androidfs, assets, build, soundmeter, camera, components, curves
                mapping, nodegraph, rack, racklinks, relink, render, renderexport, sysmem, textlayout, textpresets, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import keysets, liveedit, mousemap, shortcuts, theme
 from ..client import EngineClient
+from ..session import OPEN_PREFIX, Session, container_of, is_static_level, level_view, open_kid_of, walk_path  # noqa: F401  (re-exported)
 from ..i18n import N_, tr
 from ..importers import jianying, lunacy
 from .audio_page import AudioPage
@@ -117,26 +118,7 @@ RETOUCH = "design"              # the built-in layout the 製圖 page shows (lay
 PLAYING_PROPS_MS = 100         # while playing, the selection's panels show its values this often
 COMPILE_GRACE = 1.5           # seconds after the shaders window opened from which a picture that compiled nothing closes it
 EXPORT_PICTURE_S = 0.25        # an export drawn here shows its picture at most this often (a scaled copy: ~1.5 ms each)
-OPEN_PREFIX = "cmp:"            # path_ids[0] = OPEN_PREFIX + compound id: that compound opened by itself
 BLANK_PREFIX = "new:"           # blank tab id ("new:1", ...) for picking a timeline or compound to open
-
-
-def walk_path(root, path):
-    """[(compound clip or None, the content it shows, that content's id)] along a path of open
-    levels (see the module notes); raises EditError / KeyError when a step is gone."""
-    out, node = [], root
-    for i, cid in enumerate(path):
-        if cid.startswith(OPEN_PREFIX):
-            if i:
-                raise edit.EditError("a compound opened by itself comes first")
-            kid = cid[len(OPEN_PREFIX):]
-            node = root["compounds"][kid]
-            out.append((None, node, kid))
-        else:
-            c = edit.find(node, cid)[1]
-            node = c["compound"]
-            out.append((c, node, project.ref_of(c)))
-    return out
 
 
 class TimelineTabs(QTabBar):
@@ -340,6 +322,10 @@ class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
     prewarm = None                             # the shaders compiled ahead (prewarm.py): only in the program itself (run), not in tests
+    # the project, its undo history and the open level are the editing session's (kiasecut/session.py)
+    proj = property(lambda self: self.session.proj, lambda self, proj: setattr(self.session, "proj", proj))
+    history = property(lambda self: self.session.history, lambda self, h: setattr(self.session, "history", h))
+    path_ids = property(lambda self: self.session.path_ids, lambda self, path: setattr(self.session, "path_ids", path))
     LAYER_FLAG_UNDO = {("hidden", True): N_("隱藏圖層"), ("hidden", False): N_("取消隱藏"),
                        ("locked", True): N_("鎖定圖層"), ("locked", False): N_("取消鎖定")}
     TRACK_FLAG_UNDO = {("muted", True): N_("靜音軌道"), ("muted", False): N_("取消靜音軌道"),
@@ -378,6 +364,7 @@ class MainWindow(QMainWindow):
         theme.load_active(theme.folder_in(self.app_root()), self.settings())     # (主題: the colours in use, before the widgets take any)
         self.resize(1600, 940)
         QTimer.singleShot(6000, self.make_wiki_demos)
+        self.session = Session()         # the project, its history, the open level, the selection (session.py)
         self.sync = LiveSync(self)       # the values being changed right now (livesync.py)
         self.proj = None
         self.history = None
@@ -938,7 +925,7 @@ class MainWindow(QMainWindow):
 
         splash.step(65, "Building the timeline")
         # timeline with its toolbar and the compound breadcrumb
-        self.timeline = Timeline()
+        self.timeline = Timeline(selection=self.session.selection)    # (its selection is the session's)
         tl = self.timeline
         tl.seekRequested.connect(lambda f: self.seek(f, follow=False))     # the user is looking there
         tl.viewMovedByHand.connect(lambda: self.playing and self.follow_btn.setChecked(False))   # (no longer followed)
@@ -2152,23 +2139,11 @@ class MainWindow(QMainWindow):
     # -- levels (main timeline / compound clips) ------------------------------------------------
     def container(self, root=None):
         """The tracks owner that is open: the project or a compound's content."""
-        root = self.proj if root is None else root
-        steps = walk_path(root, self.path_ids)
-        return steps[-1][1] if steps else root
+        return container_of(self.proj if root is None else root, self.path_ids)
 
     def view(self):
         """Project-like dict for the open level, for the timeline and the preview build."""
-        if not self.path_ids:
-            return self.proj
-        node = self.container()
-        return {"width": node.get("width") or self.proj["width"], "height": node.get("height") or self.proj["height"], "fps": self.proj["fps"],
-                "master_gain": self.proj.get("master_gain", 1.0),
-                "duration_us": max(project.end_us(node["tracks"]), node.get("duration_us") or 0, 1),
-                "tracks": node["tracks"], "compounds": self.proj.get("compounds", {}),
-                "buses": node.get("buses") or [], "master": node.get("master") or {},
-                "markers": node.get("markers") or [], "guides": node.get("guides"), "rack": self.proj.get("rack") or [],
-                "open_component": node if components.is_component(node) else None,
-                "camera": (walk_path(self.proj, self.path_ids)[-1][0] or {}).get("camera")}
+        return level_view(self.proj, self.path_ids, self.container() if self.path_ids else None)
 
     def in_scene(self, c):
         """Whether clip c of the open level is drawn by a 攝影機: the level's own, or a group's that holds it (camera.py)."""
@@ -3458,15 +3433,8 @@ class MainWindow(QMainWindow):
         self.sync.finish()                               # (a recording is a step of its own, before this one)
         if not self.history:
             return None
-        if self.editing_static():                        # a static compound is one frame: what comes in fills it
-            inner = fn
-
-            def fn(root, *a):
-                out = inner(root, *a)
-                edit.flatten_static(self.container(root), self.proj["fps"])
-                return out
-        try:
-            result = self.history.do(label, fn, *args, merge=merge)
+        try:                                             # (a static level is flattened; a compound may grow: session.run)
+            result = self.session.run(label, fn, args, merge)
         except edit.EditError as exc:
             self.statusBar().showMessage(tr("{label}：{exc}").format(label=tr(label, "undo"), exc=exc), 4000)
             self.timeline.update()
@@ -3476,9 +3444,6 @@ class MainWindow(QMainWindow):
             self.edit_failed(label, exc)
             self.rebuild()
             return None
-        if self.path_ids and not self.editing_static():  # content may outgrow the compound
-            node = self.container()
-            node["duration_us"] = max(node.get("duration_us") or 0, project.end_us(node["tracks"]))
         if select is not None:
             self.timeline.selected_id = select(result)
         self.after_edit(label)
@@ -3491,10 +3456,7 @@ class MainWindow(QMainWindow):
         self.after_added()
         self._place_into_group()
         self.meter.set_gain(self.proj.get("master_gain", 1.0))
-        try:
-            self.container()
-        except (edit.EditError, KeyError):               # an undo (or a delete) removed an open compound
-            self.path_ids = []
+        self.session.keep_level()                        # (an undo, or a delete, may have removed an open compound)
         sel, ids = self.timeline.selected_id, set(self.timeline.selected_ids)
         self.timeline.set_project(self.view(), keep_view=True)
         there = {c["id"] for c in self.timeline.level_clips()}          # (those inside groups too)
@@ -3533,12 +3495,12 @@ class MainWindow(QMainWindow):
 
     def do_undo(self):
         self.settle()                                   # (what is still being typed is what is taken back)
-        if self.history and (label := self.history.undo()):
+        if label := self.session.undo():
             self.after_edit(tr("已復原：{label}").format(label=tr(label, "undo")))
 
     def do_redo(self):
         self.settle()                                   # (what is still being typed is what is taken back)
-        if self.history and (label := self.history.redo()):
+        if label := self.session.redo():
             self.after_edit(tr("已重做：{label}").format(label=tr(label, "undo")))
 
     def playhead_us(self):
@@ -4721,19 +4683,11 @@ class MainWindow(QMainWindow):
 
     def editing_static(self):
         """Whether the open level is a static compound (edited as layers)."""
-        try:
-            steps = walk_path(self.proj, self.path_ids) if self.proj else []
-        except (edit.EditError, KeyError):
-            return False
-        return bool(steps) and bool(steps[-1][1].get("static"))
+        return is_static_level(self.proj, self.path_ids)
 
     def open_kid(self):
         """The id of the open compound (None: a timeline is open)."""
-        try:
-            steps = walk_path(self.proj, self.path_ids) if self.proj else []
-        except (edit.EditError, KeyError):
-            return None
-        return steps[-1][2] if steps else None
+        return open_kid_of(self.proj, self.path_ids)
 
     def number_menu(self, menu, ids, prop):
         """What a number's right-click menu adds (the inspector's, the mask panel's, a filter's): 表達式,

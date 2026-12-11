@@ -1,31 +1,34 @@
-"""The editing session: the document, its undo history and the selection - the minimum KiaseDesign needs.
+"""KiaseDesign's editing session: kiasecut.session.Session (the library's editing session layer) and what only a design
+app has - pages, the artboard itself picked, the values being dragged, the frame time-varying effects are frozen at.
 
-In KiaseCut all of this lives in MainWindow (kiasecut/ui/main_window.py): `self.proj`, `self.history`, `self.path_ids` /
-`container()` (the open level), `apply()` / `_do()` / `after_edit()` (an edit through the undo history, then every view
-refreshed) and the selection, which is the Timeline widget's own state (`timeline.selected_id` / `selected_ids`). None of
-that can be reused without the window, so this file re-implements the part KiaseDesign needs (WALLS.md #2 and #3).
-What IS reused: edit.History (core), edit.* (core), edit.flatten_static (core).
+What comes from the library (it was MainWindow's, kiasecut/ui/main_window.py, and this file had a copy of it):
+the document and its undo history (Session.proj / history / run / undo / redo), the open level (path_ids =
+[OPEN_PREFIX + the artboard's compound id], container(), view(); a static level is flattened by run()) and the
+selection (session.Selection, shared by the canvas, the layer list and the right panel). WALLS.md #2, #3.
 """
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import Signal
 
-from kiasecut import edit, project
+from kiasecut import edit
+from kiasecut.session import OPEN_PREFIX, Session
 
 
-class DesignSession(QObject):
-    changed = Signal()                       # the document changed (an edit, an undo, a redo)
-    selectionChanged = Signal()              # the selection changed (ids, primary)
+class DesignSession(Session):
+    changed = Signal()                       # the document changed (an edit, an undo, a redo, another page)
+    selectionChanged = Signal()              # the selection changed (ids, primary, the artboard picked)
     liveChanged = Signal()                   # a value is being dragged (not in the document yet)
 
     def __init__(self, root, kid):
-        super().__init__()
-        self.root, self.kid = root, kid
-        self.history = edit.History(root)    # (core: reused as it is)
-        self.selected_ids = set()
-        self.primary = None
+        super().__init__(root, [OPEN_PREFIX + kid])
+        self.selection.changed.connect(self.selectionChanged)
         self.artboard_selected = False       # the artboard itself picked (its label): the right panel shows its values
         self.live = None                     # (clip id, group, {key: value}) or ({clip id: {x, y}},) while dragging
         self.frame_us = 0                    # the frame time-varying effects are frozen at (KiaseDesign is static). Only 0 works
         #                                     today: a static compound's layers last one frame from 0 (WALLS.md #7)
+
+    root = property(lambda self: self.proj)                                   # the document
+    kid = property(lambda self: self.path_ids[0][len(OPEN_PREFIX):])          # the open page's artboard (a compound id)
+    selected_ids = property(lambda self: self.selection.ids)
+    primary = property(lambda self: self.selection.primary)
 
     # -- pages (KiaseCut has none: each page here is a static compound, root["pages"] lists them; WALLS.md #10) ---------
     def pages(self):
@@ -36,9 +39,10 @@ class DesignSession(QObject):
 
     def set_page(self, kid):
         if kid != self.kid and kid in self.root.get("compounds", {}):
-            self.kid = kid
-            self.selected_ids, self.primary, self.live = set(), None, None
-            self.selectionChanged.emit()
+            self.path_ids = [OPEN_PREFIX + kid]
+            self.live, self.artboard_selected = None, False
+            if not self.selection.clear():
+                self.selectionChanged.emit()
             self.changed.emit()
 
     def add_page(self):
@@ -55,20 +59,14 @@ class DesignSession(QObject):
             self.set_page(kid)
         return kid
 
-    # -- the open level --------------------------------------------------------------------------
+    # -- the open level (Session.container / view) ---------------------------------------------------
     def level(self, root=None):
-        """The artboard: the static compound being edited (MainWindow.container(), for one fixed path)."""
-        return (root or self.root)["compounds"][self.kid]
+        """The artboard: the static compound being edited."""
+        return self.container(root)
 
     def view(self):
-        """Project-like dict of the artboard for the preview and the renderer (a copy of MainWindow.view() for a level
-        that is a compound: width / height / fps / tracks / compounds / guides ...)."""
-        lvl = self.level()
-        return {"width": lvl["width"], "height": lvl["height"], "fps": self.root["fps"],
-                "master_gain": 1.0, "duration_us": max(project.end_us(lvl["tracks"]), lvl.get("duration_us") or 0, 1),
-                "tracks": lvl["tracks"], "compounds": self.root.get("compounds", {}), "buses": [], "master": {},
-                "markers": [], "guides": lvl.get("guides"), "rack": self.root.get("rack") or [],
-                "open_component": None, "camera": None, "clear_under": True}
+        """Session.view() of the artboard, drawn on a clear background (the canvas puts the artboard's fill under it)."""
+        return dict(super().view(), clear_under=True)
 
     def clip(self, cid):
         try:
@@ -76,26 +74,15 @@ class DesignSession(QObject):
         except (edit.EditError, KeyError):
             return None
 
-    def selected_clips(self):
-        lvl = self.level()
-        out = [c for c in project.walk_clips(lvl["tracks"]) if c["id"] in self.selected_ids]
-        out.sort(key=lambda c: c["id"] != self.primary)          # (the primary one first, as the inspector wants)
-        return out
-
-    # -- edits -----------------------------------------------------------------------------------
+    # -- edits (Session.run: the history, a static level flattened) ---------------------------------
     def apply(self, label, fn, *args, merge=None):
-        """fn(level, *args) as one undo step (MainWindow.apply + _do + after_edit, the part that applies here)."""
-        def run(root, *a):
-            lvl = self.level(root)
-            out = fn(lvl, *a)
-            edit.flatten_static(lvl, root["fps"])          # (a static compound is one frame: MainWindow._do does the same)
-            return out
+        """fn(level, *args) as one undo step."""
         try:
-            out = self.history.do(label, run, *args, merge=merge)
+            out = super().apply(label, fn, *args, merge=merge)
         except edit.EditError:
             return None
         self.live = None
-        self._prune()
+        self.prune_selection()
         self.changed.emit()
         return out
 
@@ -106,46 +93,36 @@ class DesignSession(QObject):
     def _page_gone(self):
         """An undo took the open page away: the first one."""
         if self.kid not in self.root.get("compounds", {}):
-            self.kid = self.root["pages"][0]["kid"]
+            self.path_ids = [OPEN_PREFIX + self.root["pages"][0]["kid"]]
 
     def undo(self):
-        label = self.history.undo()
+        label = super().undo()
         self._page_gone()
         if label is not None:
-            self._prune()
+            self.prune_selection()
             self.changed.emit()
         return label
 
     def redo(self):
-        label = self.history.redo()
+        label = super().redo()
         self._page_gone()
         if label is not None:
-            self._prune()
+            self.prune_selection()
             self.changed.emit()
         return label
 
-    def _prune(self):
-        """Clips that went away (undo of an add, a delete) leave the selection (MainWindow.after_edit's job)."""
-        there = {c["id"] for c in project.walk_clips(self.level()["tracks"])}
-        if not self.selected_ids <= there:
-            self.selected_ids &= there
-            if self.primary not in self.selected_ids:
-                self.primary = next(iter(sorted(self.selected_ids)), None)
-            self.selectionChanged.emit()
-
-    # -- selection -------------------------------------------------------------------------------
+    # -- selection (Session.selection; the artboard itself is KiaseDesign's own) -------------------------
     def select(self, ids, primary=None):
-        ids = set(ids or ())
-        primary = primary if primary in ids else next(iter(sorted(ids)), None)
-        if ids == self.selected_ids and primary == self.primary and not self.artboard_selected:
-            return
-        self.selected_ids, self.primary, self.artboard_selected = ids, primary, False
-        self.selectionChanged.emit()
+        was = self.artboard_selected
+        self.artboard_selected = False
+        if not self.selection.set(ids, primary) and was:
+            self.selectionChanged.emit()
 
     def select_artboard(self):
         """The artboard itself (Lunacy: a click on its name above it)."""
-        self.selected_ids, self.primary, self.artboard_selected = set(), None, True
-        self.selectionChanged.emit()
+        self.artboard_selected = True
+        if not self.selection.clear():
+            self.selectionChanged.emit()
 
     # -- values being dragged (KiaseCut: livesync.py's holds, owned by MainWindow.sync) ----------------
     def set_live(self, live):

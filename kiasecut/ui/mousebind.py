@@ -64,6 +64,11 @@ def pick(area, e, can, gesture=None):
     return pick_mods(area, button, e.modifiers(), gesture, can)
 
 
+def drags(area):
+    """The drag actions the view of area does."""
+    return tuple(a for a in mousemap.ACTIONS if mousemap.can(area, a, "drag"))
+
+
 def value_wheel(mods, area="fields"):
     """Whether the wheel with these keys held changes the value under it (數值欄位: Ctrl, as before)."""
     return pick_mods(area, "wheel", mods, "wheel", ("value",)) == "value"

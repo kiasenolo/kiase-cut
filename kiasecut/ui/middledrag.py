@@ -119,7 +119,8 @@ class _Drag(QObject):
         if self.area is not None or not isinstance(obj, QWidget) or e.button() == Qt.LeftButton:
             return False
         area = _area_at(obj)
-        if area is None or mousebind.pick(_mouse_area(area), e, ("pan",)) != "pan":     # (not 平移畫面 here: the view's own)
+        where = _mouse_area(area) if area is not None else None
+        if area is None or mousebind.pick(where, e, mousebind.drags(where)) != "pan":     # (not 平移畫面 here: the view's own)
             return False
         self.button = e.button()
         vp = area.viewport()

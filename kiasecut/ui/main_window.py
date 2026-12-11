@@ -295,11 +295,14 @@ def _adds_clips(fn):
     to their end (MainWindow.watch_added); nothing is waited for after it returns."""
     @functools.wraps(fn)
     def run(self, *a, **k):
-        self.watch_added()
+        watch = getattr(self, "watch_added", None)      # (tests run these methods on stand-ins of the window)
+        if watch is not None:
+            watch()
         try:
             return fn(self, *a, **k)
         finally:
-            self.added_watch = None
+            if watch is not None:
+                self.added_watch = None
     return run
 
 

@@ -14,7 +14,7 @@ mkdir -p "$BUILD/src/images" && cp "$ROOT/images/app-Icon.svg" "$ROOT/images/ima
 mkdir -p "$BUILD/src/images/hq" && cp "$ROOT"/images/hq/*.png "$BUILD/src/images/hq/"
 # 啟動畫面 (ui/splash.py): the pictures in their small size (1886 x 752: the splash at 2x, the tablet's scale) and its font
 mkdir -p "$BUILD/src/images/boot-up" && cp "$ROOT"/images/boot-up/small/*.png "$BUILD/src/images/boot-up/"
-mkdir -p "$BUILD/src/kiasecut/look/fonts" && cp "$ROOT/kiasecut/look/fonts/HackNerdFont-Regular.ttf" "$BUILD/src/kiasecut/look/fonts/"
+mkdir -p "$BUILD/src/kiasecut/look/fonts" && cp "$ROOT/kiasecut/look/fonts/HackNerdFont-Regular.ttf" "$ROOT/kiasecut/look/fonts/KiaseSymbols.ttf" "$BUILD/src/kiasecut/look/fonts/"
 rsvg-convert -w 512 -h 512 "$ROOT/images/app-Icon.svg" -o "$BUILD/src/Icon.png"
 # Adaptive icon: 108 dp layers at xxxhdpi (432 px); the logo is scaled so its outer radius (240 of 512) fills 4/5 of the 66 dp safe circle
 rsvg-convert -w 225 "$ROOT/images/app-Icon.svg" -b none | "${MAGICK[@]}" png:- -background none -gravity center -extent 432x432 "$BUILD/src/Icon-fg.png"

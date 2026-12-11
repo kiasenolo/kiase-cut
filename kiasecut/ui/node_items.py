@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QStyle, QStyleOptionButton, QGraphicsItem, QGraphi
 from .. import fx, nodegraph as ng, soundmeter
 from .. import theme
 from ..i18n import N_, tr
-from . import habits, motion, touch
+from . import habits, motion, touch, touchsize
 from .wrapdrag import WrapDrag
 from .node_style import GRIP, DASH, EDGE, FAR, FIELD_BG, FIELD_HOT, FIELD_LINE, GHOST, GHOST_IN, GHOST_ITEM, GRID, HEAD, INK, LABEL, LABEL_W, LINK_BORDER, LINK_COLOR, LINK_W, MAX_LINES, MIN_WIDTH, NODE_BODY, NODE_HEAD, PAD, PLOT_H, RAMP_INTERP, ROW, SELECT, SOCKET_COLORS, SOCKET_R, THUMB_H, WIDTH, WRONG, WRONG_FONT_PX, head_colour, number_text, type_color
 
@@ -594,6 +594,10 @@ class NodeItem(QGraphicsItem):
             for i in range(n):
                 if self.field_rect(r, i, n).contains(pos):
                     return r, i
+            if touchsize.on():                              # (a finger: anywhere in the row's height, the nearest cell)
+                rects = [self.field_rect(r, i, n) for i in range(n)]
+                k = touchsize.hit(rects, pos, (r["y"], r["y"] + r["h"]))
+                return None if k is None else (r, k)
         return None
 
     def paint(self, p, option, widget=None):

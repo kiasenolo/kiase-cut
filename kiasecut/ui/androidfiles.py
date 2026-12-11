@@ -1,4 +1,4 @@
-"""File dialogs on Android: Qt's own dialog on real paths, in place of the system's chooser (which gives content:// addresses
+"""File dialogs on Android: the program's own picker (filepicker.py) on real paths, in place of the system's chooser (which gives content:// addresses
 no program here can open). install() swaps the four static functions of QFileDialog the program calls for these, so every
 caller stays as it is."""
 import os
@@ -74,29 +74,59 @@ def _dialog(parent, caption, directory, name_filter, mode, save=False):
     return dlg
 
 
+def own():
+    """Whether the program's own picker (filepicker.py) is used: on Android (KIASECUT_PICKER=1 tries it elsewhere)."""
+    return sys.platform == "android" or os.environ.get("KIASECUT_PICKER") == "1"
+
+
+def _pick(parent, caption, directory, name_filter, mode):
+    """The program's own picker: (paths, the name filter in use) or ([], "")."""
+    from . import filepicker
+    folder, name = _start(directory)
+    dlg = filepicker.FilePicker(parent, caption, folder, name_filter, mode, name)
+    screen = (parent.screen() if parent is not None else None) or QApplication.primaryScreen()
+    if screen is not None:                          # (9/10 of the screen, in its middle: the window may not be shown yet)
+        area = screen.availableGeometry()
+        w, h = int(area.width() * 0.92), int(area.height() * 0.9)
+        dlg.setGeometry(area.x() + (area.width() - w) // 2, area.y() + (area.height() - h) // 2, w, h)
+    ok = dlg.exec()
+    return (dlg.selected_files(), dlg.selected_filter()) if ok else ([], "")
+
+
 def open_file(parent=None, caption="", directory="", filter="", selectedFilter="", options=None):
+    if own():
+        paths, used = _pick(parent, caption, directory, filter, "open")
+        return (paths[0], used) if paths else ("", "")
     dlg = _dialog(parent, caption, directory, filter, QFileDialog.ExistingFile)
     return (dlg.selectedFiles()[0], dlg.selectedNameFilter()) if dlg.exec() else ("", "")
 
 
 def open_files(parent=None, caption="", directory="", filter="", selectedFilter="", options=None):
+    if own():
+        return _pick(parent, caption, directory, filter, "many")
     dlg = _dialog(parent, caption, directory, filter, QFileDialog.ExistingFiles)
     return (dlg.selectedFiles(), dlg.selectedNameFilter()) if dlg.exec() else ([], "")
 
 
 def save_file(parent=None, caption="", directory="", filter="", selectedFilter="", options=None):
+    if own():
+        paths, used = _pick(parent, caption, directory, filter, "save")
+        return (paths[0], used) if paths else ("", "")
     dlg = _dialog(parent, caption, directory, filter, QFileDialog.AnyFile, save=True)
     return (dlg.selectedFiles()[0], dlg.selectedNameFilter()) if dlg.exec() else ("", "")
 
 
 def existing_directory(parent=None, caption="", dir="", options=None):
+    if own():
+        paths, _used = _pick(parent, caption, dir, "", "folder")
+        return paths[0] if paths else ""
     dlg = _dialog(parent, caption, dir, "", QFileDialog.Directory)
     dlg.setOption(QFileDialog.ShowDirsOnly, True)
     return dlg.selectedFiles()[0] if dlg.exec() and dlg.selectedFiles() else ""
 
 
 def install():
-    """Android: Qt's own dialog always. Elsewhere the same wrappers, but the system's dialog is still used when there is one;
+    """Android: the program's own picker (filepicker.py). Elsewhere the same wrappers, but the system's dialog is still used when there is one;
     Qt's own (what Linux falls back to without a desktop portal) now has the common folders on its left too."""
     QFileDialog.getOpenFileName = staticmethod(open_file)
     QFileDialog.getOpenFileNames = staticmethod(open_files)

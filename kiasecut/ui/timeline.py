@@ -109,7 +109,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEd
 from .. import build, components, curves, edit, project, shortcuts, waveform
 from ..i18n import tr
 from .. import theme
-from . import appevents, habits, inertia, touch, viewglide, wheel
+from . import appevents, habits, inertia, touch, touchsize, viewglide, wheel
 from .params import param_menu
 from .menukeys import Menu
 from .wrapdrag import WrapDrag
@@ -920,6 +920,12 @@ class Timeline(QWidget):
         y = self.tops[i] + (min(self.row_h(i) - 1, 26) - BTN) / 2
         return [(f, QRectF(self.header_w - 6 - (len(flags) - k) * (BTN + 3), y, BTN, BTN))
                 for k, f in enumerate(flags) if f is not None]
+
+    def header_button_at(self, i, pos):
+        """The flag of track i's header button pos presses (a finger: anywhere near it in the track's height), or None."""
+        btns = self.header_buttons(i)
+        k = touchsize.hit([r for _, r in btns], pos, (self.tops[i], self.tops[i] + self.row_h(i)))
+        return None if k is None else btns[k][0]
 
     @staticmethod
     def _button_flags(tr):
@@ -1987,14 +1993,14 @@ class Timeline(QWidget):
                 return
             row = self._row_at(e.position().y())
             if row is not None:
-                for flag, r in self.header_buttons(row):
-                    if r.contains(e.position()):             # (dragging on: more tracks the same way)
-                        tid, on = self.rows[row]["id"], not self.rows[row].get(flag)
-                        key = f"drag:tracks:{next(PAINTS)}"
-                        self.drag = {"clip": None, "mode": "paint", "flag": flag, "on": on, "row": row,
-                                     "done": {tid}, "key": key, "moved": False}
-                        self.trackPaint.emit(flag, [tid], on, key, 1)
-                        return
+                flag = self.header_button_at(row, e.position())
+                if flag is not None:                         # (dragging on: more tracks the same way)
+                    tid, on = self.rows[row]["id"], not self.rows[row].get(flag)
+                    key = f"drag:tracks:{next(PAINTS)}"
+                    self.drag = {"clip": None, "mode": "paint", "flag": flag, "on": on, "row": row,
+                                 "done": {tid}, "key": key, "moved": False}
+                    self.trackPaint.emit(flag, [tid], on, key, 1)
+                    return
                 mods = e.modifiers()
                 tid = self.rows[row]["id"]
                 later = tid in self.selected_tracks and not mods & (Qt.ControlModifier | Qt.ShiftModifier)
@@ -2881,7 +2887,7 @@ class Timeline(QWidget):
                 self._layout()
                 self.update()
                 return
-            if any(r.contains(e.position()) for _, r in self.header_buttons(row)):
+            if self.header_button_at(row, e.position()) is not None:
                 self.mousePressEvent(e)                # (a second quick click on a button counts too)
             else:
                 self.trackAction.emit("rename", self.rows[row]["id"])

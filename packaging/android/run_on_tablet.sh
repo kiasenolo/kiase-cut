@@ -6,7 +6,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 if [ "$1" != "log" ]; then
     "$HERE/build_apk.sh" > /tmp/kiasecut-apk-build.log 2>&1 || { tail -30 /tmp/kiasecut-apk-build.log; exit 1; }
     grep -q "BUILD EXIT: 0" /tmp/kiasecut-apk-build.log || { tail -30 /tmp/kiasecut-apk-build.log; exit 1; }
-    adb install -r /mnt/kstore/kiasecut-android/kiasecut-0.1-arm64-v8a-debug.apk | tail -1
+    VERSION=$(sed -n 's/^version = //p' "$HERE/buildozer.spec")          # (the APK is named by the spec's version)
+    adb install -r "/mnt/kstore/kiasecut-android/kiasecut-$VERSION-arm64-v8a-debug.apk" | tail -1
     adb logcat -c
     adb shell am force-stop $APP
     adb shell am start -n $APP/org.kivy.android.PythonActivity > /dev/null

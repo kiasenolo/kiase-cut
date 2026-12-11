@@ -78,7 +78,7 @@ from .browsers import CATEGORY_BROWSER as BROWSER_OF, MinePage, SourceBrowser
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
-from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, habits, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, symbolfont, touch, typecaret, wheel, wheelkeys
+from . import androidbar, androidfiles, appevents, beat_dialog, dialogframe, exprdialog, escapekey, fontkeep, sounddialog, habits, icons, inertia, inplace, lfodialog, look, mapdialog, menuanim, menubartap, menudebug, middledrag, previewlock, sashtouch, softdrag, softkeyboard, symbolfont, touch, typecaret, wheel, wheelkeys
 from .livesync import LiveSync
 from .rack_panel import RackPanel
 from .steadylabel import SteadyLabel
@@ -968,6 +968,8 @@ class MainWindow(QMainWindow):
         self.tl_tabs.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tl_tabs.customContextMenuRequested.connect(self._timeline_menu)
         add_tl = tool("plus", tr("新增分頁"), self.add_blank_tab)
+        for w in (self.tl_tabs, add_tl):
+            w.setProperty("touchBig", True)                # (Android: as big as at first, the user's choice; touchsize.BIG)
         tl_icon = QLabel()
         tl_icon.setPixmap(icons.icon("timeline").pixmap(16, 16))
         tabs_row.addWidget(tl_icon)
@@ -1001,6 +1003,7 @@ class MainWindow(QMainWindow):
                 tools.addSpacing(10)
                 continue
             b = tool(ic, tip, getattr(self, "do_" + key))
+            b.setProperty("touchBig", True)
             tools.addWidget(b)
             self.buttons[key] = b
         tools.addSpacing(28)                             # (the edit buttons, then the settings: a wider gap between the two groups)
@@ -10164,8 +10167,8 @@ def run(argv):
         dialogframe.install()                       # a title bar, a ✕ and an outline on every dialog (the system gives none)
         touch.install_scrolling()                   # one finger scrolls every list and panel; a hold first, then it drags
     look.apply(app, sheet=False)                    # the same on every platform; MainWindow puts the style sheet on
-    if sys.platform == "android":
-        symbolfont.install()                        # ✎ ☰ ✦ ◧ …: drawn as empty boxes there without it
+    symbolfont.install()                            # ▸ ✎ ✕ ⌫ …: the program's own symbol font (Android drew empty boxes)
+    softkeyboard.install()                          # the field typed in stays above the on-screen keyboard (Android)
     middledrag.install()                            # 中鍵拖拽 on every scroll area
     fontkeep.install()                              # the fonts painters are given stay loaded
     escapekey.install()                             # Esc leaves a field; on Android the Back key is Esc

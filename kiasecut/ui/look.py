@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractScrollArea, QComboBox, QFrame, QListView
                                QStyleOptionMenuItem, QStyleOptionProgressBar, QStyleOptionTab, QStyleOptionToolButton, QMenuBar, QTabBar)
 
 from .. import theme
-from . import bigcombo, branchdrag, ctrlwheel, motion, smoothscroll, spindrag, wheel
+from . import bigcombo, branchdrag, ctrlwheel, motion, smoothscroll, spindrag, symbolfont, touchsize, wheel
 
 FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "look").replace("\\", "/")
 FRAME = "#404042"         # Breeze's frame around scroll areas, spin boxes and tool buttons
@@ -157,7 +157,7 @@ SASH = 12 if sys.platform == "android" else 6         # px: the line between pan
 
 
 def style_sheet():
-    return theme.sheet(STYLE.replace("@SASH", str(SASH)))
+    return symbolfont.with_symbols(theme.sheet(touchsize.fonts(STYLE.replace("@SASH", str(SASH)) + touchsize.sheet())))
 
 
 # the palette's colours that follow a theme role while the role is not the default (the others stay KDE's)
@@ -317,6 +317,7 @@ class Style(wheel.Style):
         motion.attach_tabs(widget)                    # (a tab bar moves its tabs' colours)
         motion.attach_toggle(widget)                  # (a check box or radio button moves its indicator)
         bigcombo.watch(widget)                        # (a combo box with many items opens a searchable list with a scroll bar)
+        touchsize.polish(widget)                      # (Android: small buttons grow to a finger's size)
 
     def drawPrimitive(self, element, option, painter, widget=None):
         side = SIDES.get(element)
@@ -416,7 +417,7 @@ class Style(wheel.Style):
         elif kind == QStyle.CT_MenuItem and not isinstance(widget, QMenu) \
                 and option.menuItemType != QStyleOptionMenuItem.Separator:
             size.setHeight(size.height() + 6)         # a combo box's list
-        return size
+        return touchsize.grown(kind, option, size, widget)    # (Android: big enough for a finger)
 
     @staticmethod
     def _line(option):

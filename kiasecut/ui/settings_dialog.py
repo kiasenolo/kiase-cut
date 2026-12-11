@@ -285,6 +285,25 @@ def _habits(dlg):
     dlg.zoom_at.valueChanged.connect(changed)
     dlg.zoom_preview.atChanged.connect(dlg.zoom_at.setValue)
     changed()
+
+    dlg.habit_boxes = {}
+    dlg.habit_boxes["hscroll"], row = _check(tr("軌道下方顯示橫向捲軸"))
+    dlg.habit_boxes["hscroll"].setChecked(bool(habits.state["hscroll"]))
+    form.addRow(tr("時間線"), row)
+    for key, label, note in (
+            ("delete", N_("按 Delete 刪除片段"), N_("Shift+Delete 是另一種。")),
+            ("add_at", N_("從清單加入片段（雙擊、加到播放頭）"), None),
+            ("empty_click", N_("點軌道的空白處"), None),
+            ("node_wheel", N_("節點編輯器的滾輪"), None),
+            ("value_wheel", N_("用滾輪改數值"), N_("游標在數字框、選單、勾選框和節點的欄位上時。"))):
+        box = QComboBox()
+        for i, (value, text) in enumerate(habits.CHOICES[key]):
+            box.addItem(tr(text) + (tr("（預設）") if i == 0 else ""), value)
+        box.setCurrentIndex(max(0, box.findData(habits.state[key])))
+        dlg.habit_boxes[key] = box
+        form.addRow(tr(label), box)
+        if note:
+            form.addRow("", _note(tr(note)))
     return form
 
 
@@ -698,7 +717,8 @@ class SettingsDialog(QDialog):
                 "new_fps": self.new_fps.currentData(),
                 "export_dir": library.norm(self.export_dir.text().strip()) if self.export_dir.text().strip() else "",
                 "snap_on": self.snap_default.isChecked(),
-                "habits": {"zoom_anchor": self.zoom_anchor.currentData(), "zoom_at": self.zoom_at.value()}}
+                "habits": {"zoom_anchor": self.zoom_anchor.currentData(), "zoom_at": self.zoom_at.value(),
+                           **{k: (b.isChecked() if isinstance(b, QCheckBox) else b.currentData()) for k, b in self.habit_boxes.items()}}}
 
 
 class QuestionsDialog(QDialog):

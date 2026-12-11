@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QPushButt
 from .. import theme
 from .. import svgimage
 from ..i18n import N_, tr
-from . import inplace
+from . import habits, inplace
 from .menukeys import Menu
 from .viewmode import TreeView
 
@@ -432,7 +432,7 @@ class LibraryPanel(QWidget):
                 menu.addAction(tr("重新連結素材…"), lambda: self.relinkRequested.emit(ident))
                 menu.addSeparator()
             if not ident.startswith("f"):
-                menu.addAction(tr("加到播放頭位置"), lambda: self.addRequested.emit(ident))
+                menu.addAction(tr("加到播放頭位置") if habits.state["add_at"] != "end" else tr("接在軌道最後面"), lambda: self.addRequested.emit(ident))
             menu.addAction(tr("重新命名…"), lambda: (inplace.item_hint(self.tree, node), self.renameRequested.emit(ident)))
             gone = self.delete_targets(node)
             menu.addAction(tr("移除") if self.link_only and self.link_only(gone) else tr("刪除（移到資源回收筒）"),

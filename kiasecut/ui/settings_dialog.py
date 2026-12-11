@@ -335,9 +335,7 @@ def _habits(dlg):
             ("delete", N_("按 Delete 刪除片段"), N_("Shift+Delete 是另一種。")),
             ("add_at", N_("從清單加入片段（雙擊、加到播放頭）"), None),
             ("after_add", N_("加入片段後播放頭"), N_("從清單加入或拖放到時間線、預覽上時。")),
-            ("empty_click", N_("點軌道的空白處"), None),
-            ("node_wheel", N_("節點編輯器的滾輪"), None),
-            ("value_wheel", N_("用滾輪改數值"), N_("游標在數字框、選單、勾選框和節點的欄位上時。"))):
+            ("empty_click", N_("點軌道的空白處"), None)):
         form.addRow(tr(label), _habit_combo(dlg, key))
         if note:
             form.addRow("", _note(tr(note)))

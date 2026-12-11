@@ -1,6 +1,6 @@
 """使用習慣's choices besides the zoom centre (habits.CHOICES): they load and save (a bad value is the default), the timeline's
-scroll bar, a click on empty track space, the wheel on a value (ctrlwheel.py), the node editor's wheel, and - in the window -
-what Delete does and where a clip added from a list goes."""
+scroll bar, a click on empty track space, and - in the window - what Delete does and where a clip added from a list goes.
+The two that were here and are 按鍵行為's now (mousemap.py): the wheel on a value (ctrlwheel.py) and the node editor's wheel."""
 import os
 import shutil
 import sys
@@ -17,8 +17,8 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDoubleSpinBox, QScrollArea, QVBoxLayout, QWidget  # noqa: E402
 
-from kiasecut import assets, library, project, workspace  # noqa: E402
-from kiasecut.ui import ctrlwheel, habits  # noqa: E402
+from kiasecut import assets, library, mousemap, project, workspace  # noqa: E402
+from kiasecut.ui import ctrlwheel, habits, mousebind  # noqa: E402
 from kiasecut.ui.timeline import Timeline  # noqa: E402
 from test_edit import S, proj  # noqa: E402
 
@@ -50,14 +50,12 @@ class HabitState(unittest.TestCase):
 
     def test_defaults_are_the_old_behaviour(self):
         habits.load(Settings())
-        self.assertEqual({k: habits.state[k] for k in habits.CHOICES if k in ("hscroll", "delete", "add_at", "node_wheel", "value_wheel", "empty_click")},
-                         {"hscroll": False, "delete": "gap", "add_at": "playhead", "node_wheel": "zoom",
-                          "value_wheel": "ctrl", "empty_click": "seek"})
+        self.assertEqual({k: habits.state[k] for k in habits.CHOICES if k in ("hscroll", "delete", "add_at", "empty_click")},
+                         {"hscroll": False, "delete": "gap", "add_at": "playhead", "empty_click": "seek"})
 
     def test_save_and_load_again(self):
         s = Settings()
-        habits.state.update(hscroll=True, delete="close", add_at="end", node_wheel="scroll", value_wheel="direct",
-                            empty_click="deselect")
+        habits.state.update(hscroll=True, delete="close", add_at="end", empty_click="deselect")
         habits.save(s)
         habits.load(Settings())
         habits.load(Settings(**{k: ("true" if v is True else v) for k, v in s.values.items()}))   # (QSettings' ini: text)
@@ -68,11 +66,14 @@ class HabitState(unittest.TestCase):
         self.assertEqual((habits.state["delete"], habits.state["add_at"]), ("gap", "playhead"))
 
     def test_value_wheel_keys(self):
-        habits.state["value_wheel"] = "ctrl"
-        self.assertEqual((habits.value_wheel(CTRL), habits.value_wheel(NONE)), (True, False))
-        habits.state["value_wheel"] = "direct"
-        self.assertEqual((habits.value_wheel(CTRL), habits.value_wheel(NONE)), (True, True))
-        self.assertFalse(habits.value_wheel(Qt.KeyboardModifier.ShiftModifier))
+        self.addCleanup(mousemap.state.set, mousemap.BUILTIN, mousemap.default())
+        mousemap.state.set(mousemap.BUILTIN, mousemap.default())
+        self.assertEqual((mousebind.value_wheel(CTRL), mousebind.value_wheel(NONE)), (True, False))
+        self.assertFalse(mousebind.value_wheel(CTRL | Qt.KeyboardModifier.ShiftModifier))
+        self.assertTrue(mousebind.value_wheel(CTRL | Qt.KeyboardModifier.KeypadModifier))
+        mousemap.state.set("user:x", mousemap.default() + [mousemap.VALUE_DIRECT])       # (使用習慣's old 直接改)
+        self.assertEqual((mousebind.value_wheel(CTRL), mousebind.value_wheel(NONE)), (True, True))
+        self.assertFalse(mousebind.value_wheel(Qt.KeyboardModifier.ShiftModifier))
 
 
 class TimelineHabits(unittest.TestCase):
@@ -179,7 +180,8 @@ class ValueWheel(unittest.TestCase):
         self.assertEqual(self.spin.value(), 0)
         self.wheel(CTRL)
         self.assertGreater(self.spin.value(), 0)
-        habits.state["value_wheel"] = "direct"
+        self.addCleanup(mousemap.state.set, mousemap.BUILTIN, mousemap.default())
+        mousemap.state.set("user:x", mousemap.default() + [mousemap.VALUE_DIRECT])
         was = self.spin.value()
         self.wheel(NONE)
         self.assertGreater(self.spin.value(), was)
@@ -213,7 +215,8 @@ class NodeWheel(unittest.TestCase):
         self.assertEqual(len(self.zooms), 1)
 
     def test_scroll_choice_scrolls_and_ctrl_zooms(self):
-        habits.state["node_wheel"] = "scroll"
+        self.addCleanup(mousemap.state.set, mousemap.BUILTIN, mousemap.default())
+        mousemap.state.set("user:x", [b for b in mousemap.default() if b.area != "sound_node"] + list(mousemap.NODE_SCROLL["sound_node"]))
         t = self.view.transform()
         self.wheel(NONE)
         self.assertEqual(self.zooms, [])

@@ -1382,6 +1382,17 @@ def _coerce(value):
     return value if curves.discrete(value) else float(value)
 
 
+def _finite(value):
+    """Whether every number in value (a number, or lists / dicts of them: a colour, a curve's keys, a path's nodes) is finite."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_finite(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return all(_finite(v) for v in value)
+    return True
+
+
 def _check_choice(c, group, key, value):
     if key == "kind" and not group.startswith("fx:") and value not in MASK_KINDS:     # (模糊 and 油畫 have a 類型 "kind" too)
         raise EditError(f"unknown mask {value}")
@@ -1453,8 +1464,11 @@ def with_linked_scale(h, values, t):
 def set_param(proj, clip_id, group, key, value, t=None):
     """Set a parameter. Static ones change outright; keyframed ones get their key at t
     (clip time) updated, or a new key there - as Jianying does when you change a value.
-    Transform scales follow X / Y linking (with_linked_scale)."""
+    Transform scales follow X / Y linking (with_linked_scale). NaN and infinity (an expression, a pasted value, a script)
+    are refused: stored, they made the clip vanish ("cannot convert float NaN to integer")."""
     _, c = find(proj, clip_id)
+    if not _finite(value):
+        raise EditError(tr("數值必須是有限的數字（不能是 NaN 或無限大）"))
     if group.startswith("place:"):
         if not _valid_key(c, group, key):
             raise EditError(tr("元件沒有這個圖片參數"))

@@ -285,8 +285,8 @@ class HandEditedFile(unittest.TestCase):
         self.assertEqual(opened(fps=24), ((1920, 1080, 24), []))
 
     def test_set_param_refuses_non_finite_numbers(self):
-        """BUG (found by these tests): set_param stores NaN / infinity (from an expression, a pasted value, a script) and the
-        clip then vanishes with 'cannot convert float NaN to integer'. Listed in tests/known_failing.txt."""
+        """set_param stored NaN / infinity (from an expression, a pasted value, a script) and the clip then vanished with
+        'cannot convert float NaN to integer' (found by these tests): now refused with an EditError."""
         for key, val in (("scale", NAN), ("rotation", INF), ("x", NAN)):
             with self.subTest(key=key, val=val):
                 p = sk.project_of([sk.shape("a")])

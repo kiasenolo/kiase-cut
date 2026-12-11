@@ -473,9 +473,10 @@ def at(p, t):
 
 
 def size_at(p, t):
-    """(w, h) in canvas px at clip time t."""
-    q = at(p, t)
-    return q["w"], q["h"]
+    """(w, h) in canvas px at clip time t: at()'s, without the other parameters (a pen path's every point checked again -
+    the preview asks the size of every shape on the canvas each time it lays its boxes out)."""
+    p = _migrate(p)
+    return tuple(round(clean(f, curves.value(p[f], t) if f in p else _DEFAULTS.get(f)), 2) for f in ("w", "h"))
 
 
 def animated(p):

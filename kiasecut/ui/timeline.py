@@ -808,6 +808,18 @@ class Timeline(QWidget):
         on = habits.state["hscroll"] if self.hscroll_habit is None else self.hscroll_habit
         return self.HBAR_H if on and self.proj else 0
 
+    def update(self, *args):
+        """QWidget.update, with the horizontal scroll bar first brought to where scroll_s and the zoom are. Brought there
+        only while painting (_paint calls update_hbar: whoever changed them), the bar's change came after the frame's
+        region was taken and asked for a second paint of the timeline a frame later: each zoom step took two frames."""
+        if self.__dict__.get("hbar") is not None and not self.__dict__.get("_syncing_hbar"):
+            self._syncing_hbar = True
+            try:
+                self.update_hbar()
+            finally:
+                self._syncing_hbar = False
+        super().update(*args)
+
     def update_hbar(self):
         """The horizontal scroll bar (使用習慣) where scroll_s is: the time to scroll through is the clips' end, or the view
         past it, plus half a view of room."""

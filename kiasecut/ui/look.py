@@ -15,7 +15,8 @@ import sys
 from PySide6.QtCore import QByteArray, QMargins, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QAbstractScrollArea, QComboBox, QFrame, QListView, QListWidget, QMenu, QTreeView, QStyle, QStyleOptionButton,
+from PySide6.QtWidgets import (QAbstractScrollArea, QComboBox, QFrame, QListView, QListWidget, QMenu, QProxyStyle, QTreeView, QStyle,
+                               QStyleOptionButton,
                                QStyleOptionMenuItem, QStyleOptionProgressBar, QStyleOptionTab, QStyleOptionToolButton, QMenuBar, QTabBar)
 
 from .. import theme
@@ -259,15 +260,43 @@ def arrow_icon(kind):
     return _icons[kind]
 
 
-class Style(wheel.Style):
+# hints Fusion answers the same whatever the widget, asked thousands of times while a window's widgets are made
+# (SH_Widget_ShareActivation at every setParent): Style asks Fusion once and keeps the answer (test_look checks they are fixed)
+FIXED_HINTS = (S.SH_Widget_ShareActivation, S.SH_ScrollBar_Transient, S.SH_ScrollView_FrameOnlyAroundContents)
+TAB_SPACE = (S.PM_TabBarTabHSpace, S.PM_TabBarTabVSpace)
+INDICATOR = (S.PM_IndicatorWidth, S.PM_IndicatorHeight, S.PM_ExclusiveIndicatorWidth, S.PM_ExclusiveIndicatorHeight)
+TAB_SPACES = {"layouts": (24, 8), "pages": (32, 14), "timelines": (28, 10), "docktabs": (18, 14)}
+BAR_ELEMENTS = (S.SE_ProgressBarGroove, S.SE_ProgressBarContents, S.SE_ProgressBarLabel)
+
+
+def _by_id(table):
+    """table keyed by id() of its enum members: Qt calls the style tens of thousands of times while widgets are made, and
+    looking an enum member up by itself runs Python (enum.Enum.__hash__); id() does not. (A member is one object for
+    good: PySide hands the same one every time.)"""
+    return {id(k): v for k, v in table.items()}
+
+
+class Style(QProxyStyle):
     """Fusion, with what Breeze drew differently: its sizes and behaviour (METRICS, HINTS: dialog
     buttons show their icons, shortcuts' letters are not underlined), arrows are chevrons, plain
     frames have no border and a scroll area's is rounded, a line is #404042, a combo box's list
     marks the item under the mouse with a frame, a progress bar is a thin line with its text
-    beside it, and the icons are Breeze's."""
+    beside it, and the icons are Breeze's. And wheel.Style's (lists scroll by pixels, the panels
+    drop without animation, the rubber band): done here, not by inheriting it, so each of Qt's
+    calls goes through one layer of Python, not two."""
 
     def __init__(self):
         super().__init__("Fusion")
+        hints = dict(wheel.HINTS)
+        hints.update(HINTS)
+        if sys.platform == "android":
+            hints[S.SH_Menu_SloppySubMenus] = 0   # (a finger makes no moves toward a submenu: the sloppy-close timer shut the submenu 300 ms after a tap)
+        base = self.baseStyle()
+        for h in FIXED_HINTS:
+            hints.setdefault(h, base.styleHint(h))
+        self._hints = _by_id(hints)
+        self._metrics = _by_id(METRICS)
+        self._margins = {id(m) for m in MARGINS}
 
     def standardIcon(self, which, option=None, widget=None):
         name = ICONS.get(which)
@@ -275,37 +304,40 @@ class Style(wheel.Style):
             ic = breeze_icon(name)
             if not ic.isNull():
                 return ic
-        return super().standardIcon(which, option, widget)
+        return QProxyStyle.standardIcon(self, which, option, widget)
 
     def styleHint(self, hint, option=None, widget=None, data=None):
-        if hint in HINTS:
-            return HINTS[hint]
-        if hint == QStyle.SH_Menu_SloppySubMenus and sys.platform == "android":
-            return 0                       # (a finger makes no moves toward a submenu: the sloppy-close timer shut the submenu 300 ms after a tap)
-        return super().styleHint(hint, option, widget, data)
+        v = self._hints.get(id(hint))
+        if v is not None:
+            return v
+        if hint is S.SH_Widget_Animation_Duration and wheel.no_drop_animation(widget):
+            return 0
+        return QProxyStyle.styleHint(self, hint, option, widget, data)
 
     def pixelMetric(self, metric, option=None, widget=None):
-        if metric in METRICS:
-            return METRICS[metric]
-        if metric in (QStyle.PM_TabBarTabHSpace, QStyle.PM_TabBarTabVSpace) and isinstance(widget, QTabBar):
-            wide, tall = {"layouts": (24, 8), "pages": (32, 14), "timelines": (28, 10), "docktabs": (18, 14)}.get(widget.objectName(), (28, 14))
-            return wide if metric == QStyle.PM_TabBarTabHSpace else tall
-        if metric in (QStyle.PM_IndicatorWidth, QStyle.PM_IndicatorHeight, QStyle.PM_ExclusiveIndicatorWidth,
-                      QStyle.PM_ExclusiveIndicatorHeight):
-            return motion.BOX
-        if metric in MARGINS:                         # a window's own margins, or a widget's inside
+        v = self._metrics.get(id(metric))
+        if v is not None:
+            return v
+        if metric is S.PM_DefaultFrameWidth:
+            if isinstance(widget, QFrame):
+                return 2 if isinstance(widget, QAbstractScrollArea) else 0
+        elif id(metric) in self._margins:              # a window's own margins, or a widget's inside
             return 10 if widget is not None and widget.isWindow() else 6
-        if metric == QStyle.PM_DefaultFrameWidth and isinstance(widget, QFrame):
-            return 2 if isinstance(widget, QAbstractScrollArea) else 0
-        return super().pixelMetric(metric, option, widget)
+        elif metric in TAB_SPACE:
+            if isinstance(widget, QTabBar):
+                wide, tall = TAB_SPACES.get(widget.objectName(), (28, 14))
+                return wide if metric is S.PM_TabBarTabHSpace else tall
+        elif metric in INDICATOR:
+            return motion.BOX
+        return QProxyStyle.pixelMetric(self, metric, option, widget)
 
     def generatedIconPixmap(self, mode, pixmap, option):
         if mode == QIcon.Selected:
             return pixmap                              # (a chosen item's picture stays as it is: no wash of the accent colour over it)
-        return super().generatedIconPixmap(mode, pixmap, option)
+        return QProxyStyle.generatedIconPixmap(self, mode, pixmap, option)
 
     def polish(self, widget):
-        super().polish(widget)
+        QProxyStyle.polish(self, widget)
         if (isinstance(widget, QTreeView) or isinstance(widget, QListWidget) and widget.viewMode() == QListView.ListMode) \
                 and widget.objectName() != "settingsCategories":
             widget.setAlternatingRowColors(True)          # (every list: two colours in turn)
@@ -330,7 +362,7 @@ class Style(wheel.Style):
         if element in (QStyle.PE_IndicatorCheckBox, QStyle.PE_IndicatorRadioButton):
             motion.paint_indicator(painter, option, widget, element == QStyle.PE_IndicatorRadioButton)
             return
-        super().drawPrimitive(element, option, painter, widget)
+        QProxyStyle.drawPrimitive(self, element, option, painter, widget)
 
     def drawControl(self, element, option, painter, widget=None):
         if element == QStyle.CE_MenuBarItem and isinstance(option, QStyleOptionMenuItem):
@@ -348,7 +380,7 @@ class Style(wheel.Style):
                 ink = motion.mix(QColor("#a8a8a8"), motion.WHITE, max(hover, sel))
             option.palette.setColor(QPalette.WindowText, ink)
             option.palette.setColor(QPalette.ButtonText, ink)
-            super().drawControl(element, option, painter, widget)
+            QProxyStyle.drawControl(self, element, option, painter, widget)
             return
         if element == QStyle.CE_ShapedFrame and option.frameShape in (QFrame.HLine, QFrame.VLine):
             painter.fillRect(QRect(option.rect.x(), option.rect.center().y(), option.rect.width(), 1)
@@ -385,21 +417,23 @@ class Style(wheel.Style):
                 painter.drawText(option.rect, Qt.AlignRight | Qt.AlignVCenter, option.text)
                 painter.restore()
             return
-        super().drawControl(element, option, painter, widget)
+        if element is S.CE_RubberBand:
+            wheel.draw_rubber_band(option, painter)
+            return
+        QProxyStyle.drawControl(self, element, option, painter, widget)
 
     def subElementRect(self, element, option, widget=None):
-        if element in (QStyle.SE_ProgressBarGroove, QStyle.SE_ProgressBarContents, QStyle.SE_ProgressBarLabel) \
-                and self._line(option):
+        if element in BAR_ELEMENTS and self._line(option):
             r = option.rect
             text = option.fontMetrics.horizontalAdvance("100%") + 6 if option.textVisible else 0
             if element == QStyle.SE_ProgressBarLabel:
                 return QRect(r.right() - text + 1, r.y(), text, r.height())
             return QRect(r.x(), r.center().y() - 2, r.width() - text - (4 if text else 0), 6)
-        return super().subElementRect(element, option, widget)
+        return QProxyStyle.subElementRect(self, element, option, widget)
 
     def sizeFromContents(self, kind, option, size, widget=None):
         contents = size
-        size = super().sizeFromContents(kind, option, size, widget)
+        size = QProxyStyle.sizeFromContents(self, kind, option, size, widget)
         if kind == QStyle.CT_SpinBox:                 # as tall as a text field: the style sheet
             size.setHeight(contents.height())         # adds the padding and border, not Fusion
         elif kind == QStyle.CT_PushButton and motion.of(widget) is not None:

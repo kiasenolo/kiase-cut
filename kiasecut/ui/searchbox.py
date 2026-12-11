@@ -12,7 +12,6 @@ import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QFrame, QLineEdit, QListWidget, QListWidgetItem, QWidgetAction
 
-from .. import nodemenu
 from . import winmenu
 from .. import i18n
 from ..i18n import N_, tr
@@ -30,6 +29,7 @@ ALSO_ROLE = Qt.UserRole + 7
 def key_of(payload):
     """What of a payload is searched besides its name: a node's filter ref (or shape), a ref given as it is, and the words nodemenu.ALIASES
     gives it (a node that is no filter: only the words nodemenu.node_aliases gives it)."""
+    from .. import nodemenu        # (here, not at the top: the node menu brings the node system and numpy in)
     ref = str(payload.get("ref", payload.get("shape", ""))) if isinstance(payload, dict) else str(payload)
     if isinstance(payload, dict) and not ref:
         return (" " + nodemenu.node_aliases(payload)).lower()

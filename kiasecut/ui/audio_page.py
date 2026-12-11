@@ -1541,7 +1541,7 @@ class AudioPage(QWidget):
                 and not self.panels.restoring:
             self.close_graph()                              # (its panel closed by its X: the graph is shut)
         if not self.panels.restoring:
-            self.win.settings().setValue("audio/panels", json.dumps(layouts.pack(self.panels.state(), self.panels.closed())))
+            self.win.keep_setting("audio/panels", json.dumps(layouts.pack(self.panels.state(), self.panels.closed())))
         self.win.sync_picture_size()
 
     def clip_selected(self, clip):

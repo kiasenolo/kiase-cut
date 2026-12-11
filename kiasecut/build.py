@@ -23,7 +23,6 @@ import re
 import shutil
 import subprocess
 import sys
-from xml.sax.saxutils import escape
 
 import numpy as np
 from PIL import Image
@@ -35,6 +34,12 @@ US = 1_000_000
 TEXT_LAYOUT_FIELDS = ("color", "fill", "stroke_on", "stroke_color", "stroke", "stroke_align",
                "letter_spacing", "line_spacing", "italic_deg", "italic_each", "font_path", "align", "valign",
                       "box_w", "box_h", "path_offset") + tuple(textlayout.PATH) + tuple(textlayout.DECOR)
+
+
+def escape(text):
+    """text with & < > as XML entities (xml.sax.saxutils.escape, without importing it: it brings urllib, http and
+    email in, ~20 ms of the start)."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _hash(*parts):

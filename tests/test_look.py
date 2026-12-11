@@ -23,6 +23,40 @@ class LookTests(unittest.TestCase):
         APP.setPalette(APP.style().standardPalette())    # light, like Windows'
         look.apply(APP)
 
+    def test_fixed_hints_are_the_same_for_every_widget(self):
+        from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDockWidget, QLineEdit, QListWidget, QMainWindow, QMenu,
+                                       QPushButton, QScrollBar, QSpinBox, QStyleFactory, QTabBar, QTextEdit, QToolButton, QTreeWidget)
+        fusion = QStyleFactory.create("Fusion")
+        widgets = [QWidget(), QLabel("x"), QFrame(), QScrollArea(), QPushButton("x"), QToolButton(), QLineEdit(), QSpinBox(),
+                   QComboBox(), QListWidget(), QTreeWidget(), QTextEdit(), QTabBar(), QMenu(), QScrollBar(), QMainWindow(),
+                   QDockWidget("d")]
+        for hint in look.FIXED_HINTS:
+            for w in widgets:
+                self.assertEqual(fusion.styleHint(hint, None, w), fusion.styleHint(hint), (hint, type(w).__name__))
+        st = look.Style()
+        for hint in look.FIXED_HINTS:
+            self.assertEqual(st.styleHint(hint, None, QWidget()), fusion.styleHint(hint))
+        # wheel.Style's answers, done by look.Style itself now
+        self.assertEqual(st.styleHint(QStyle.SH_ItemView_ScrollMode), QAbstractItemView.ScrollPerPixel.value)
+        self.assertEqual(st.styleHint(QStyle.SH_RubberBand_Mask), 0)
+        self.assertEqual(st.styleHint(QStyle.SH_Widget_Animation_Duration, None, QDockWidget("d")), 0)
+        self.assertEqual(st.styleHint(QStyle.SH_Widget_Animation_Duration, None, QPushButton("x")),
+                         fusion.styleHint(QStyle.SH_Widget_Animation_Duration, None, QPushButton("x")))
+        self.assertEqual(st.styleHint(QStyle.SH_UnderlineShortcut), 0)
+        self.assertEqual(st.pixelMetric(QStyle.PM_HeaderMargin), 6)
+        self.assertEqual(st.pixelMetric(QStyle.PM_DefaultFrameWidth, None, QScrollArea()), 2)
+        self.assertEqual(st.pixelMetric(QStyle.PM_DefaultFrameWidth, None, QFrame()), 0)
+        self.assertEqual(st.pixelMetric(QStyle.PM_DefaultFrameWidth, None, QPushButton("x")),
+                         fusion.pixelMetric(QStyle.PM_DefaultFrameWidth, None, QPushButton("x")))
+        main = QMainWindow()
+        self.assertEqual((st.pixelMetric(QStyle.PM_LayoutLeftMargin, None, main), st.pixelMetric(QStyle.PM_LayoutTopMargin)), (10, 6))
+        tabs = QTabBar()
+        tabs.setObjectName("pages")
+        self.assertEqual((st.pixelMetric(QStyle.PM_TabBarTabHSpace, None, tabs), st.pixelMetric(QStyle.PM_TabBarTabVSpace, None, tabs)),
+                         (32, 14))
+        self.assertEqual(st.pixelMetric(QStyle.PM_IndicatorWidth), look.motion.BOX)
+        self.assertEqual(st.pixelMetric(QStyle.PM_ScrollBarExtent), fusion.pixelMetric(QStyle.PM_ScrollBarExtent))
+
     def test_breeze_sizes_and_dark_colours(self):
         self.assertEqual(APP.style().pixelMetric(QStyle.PM_LayoutLeftMargin), 6)   # Breeze's, not Windows'
         self.assertEqual(APP.palette().color(QPalette.Window).name(), look.COLOURS["Window"])

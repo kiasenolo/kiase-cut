@@ -53,31 +53,44 @@ def pinch(e):
     return None
 
 
+def draw_rubber_band(option, painter):
+    """A selection box as the preview's and the timeline's: a dashed edge, a faint fill."""
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing, False)
+    painter.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
+    painter.setBrush(QColor(255, 255, 255, 35))
+    painter.drawRect(option.rect.adjusted(0, 0, -1, -1))
+    painter.restore()
+
+
+# what Style answers whatever the widget (look.Style puts them in its own table)
+HINTS = {QStyle.SH_RubberBand_Mask: 0, QStyle.SH_ItemView_ScrollMode: QAbstractItemView.ScrollPerPixel.value}
+
+
+def no_drop_animation(widget):
+    """Whether the hint SH_Widget_Animation_Duration is 0 for widget: the main window's panels (see Style)."""
+    return widget is not None and (isinstance(widget, (QDockWidget, QMainWindow))
+                                   or widget.metaObject().className() == "QDockWidgetGroupWindow")
+
+
 class Style(QProxyStyle):
     """Lists and trees scroll by pixels, not whole rows, so a touchpad scrolls them smoothly.
     (And the main window's panels go to their place at once when dropped, not animated: Qt
     finishes an animated drop only when the animation is deleted, later, and by then the
-    floating window of tabs it reparents them from may be gone - under Wayland a crash.)"""
+    floating window of tabs it reparents them from may be gone - under Wayland a crash.)
+    look.Style does the same itself (one layer of Python per call, not two)."""
 
     def drawControl(self, element, option, painter, widget=None):
-        if element == QStyle.CE_RubberBand:                   # (a selection box as the preview's and the timeline's: a dashed edge, a faint fill)
-            painter.save()
-            painter.setRenderHint(QPainter.Antialiasing, False)
-            painter.setPen(QPen(QColor("#e6e6e6"), 1, Qt.DashLine))
-            painter.setBrush(QColor(255, 255, 255, 35))
-            painter.drawRect(option.rect.adjusted(0, 0, -1, -1))
-            painter.restore()
+        if element == QStyle.CE_RubberBand:
+            draw_rubber_band(option, painter)
             return
         super().drawControl(element, option, painter, widget)
 
     def styleHint(self, hint, option=None, widget=None, data=None):
-        if hint == QStyle.SH_RubberBand_Mask:
-            return 0
-        if hint == QStyle.SH_ItemView_ScrollMode:
-            return QAbstractItemView.ScrollPerPixel.value
-        if hint == QStyle.SH_Widget_Animation_Duration and widget is not None and (
-                isinstance(widget, (QDockWidget, QMainWindow))
-                or widget.metaObject().className() == "QDockWidgetGroupWindow"):
+        v = HINTS.get(hint)
+        if v is not None:
+            return v
+        if hint == QStyle.SH_Widget_Animation_Duration and no_drop_animation(widget):
             return 0
         return super().styleHint(hint, option, widget, data)
 

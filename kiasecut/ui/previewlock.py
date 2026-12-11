@@ -12,7 +12,7 @@ from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication
 
 from .. import capslock
-from . import escapekey
+from . import appevents, escapekey
 
 POLL_MS = 100
 
@@ -41,7 +41,7 @@ class PreviewLock(QObject):
         self.was_typing = False
         self.light = None               # the light as last read (None: never could be)
         self.timer = QTimer(self, interval=POLL_MS, timeout=self.poll)
-        QApplication.instance().installEventFilter(self)
+        appevents.watch(self, (QEvent.KeyPress,), self.eventFilter, first=True)    # (one filter on the program, not two)
         QApplication.instance().focusChanged.connect(self.focus_moved)
 
     def start(self):
@@ -52,7 +52,7 @@ class PreviewLock(QObject):
 
     def stop(self):
         self.timer.stop()
-        QApplication.instance().removeEventFilter(self)
+        appevents.unwatch(self)
         QApplication.instance().focusChanged.disconnect(self.focus_moved)
 
     def poll(self):
@@ -87,7 +87,7 @@ class PreviewLock(QObject):
 
     def eventFilter(self, obj, e):
         # (the window gets a key once; the widgets it is then passed through would count it again)
-        if e.type() == QEvent.KeyPress and isinstance(obj, QWindow) and e.key() == Qt.Key_CapsLock \
+        if isinstance(obj, QWindow) and e.key() == Qt.Key_CapsLock \
                 and not e.isAutoRepeat() and self.light is None and not self.typing():
             self.toggle()
         return False

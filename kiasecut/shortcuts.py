@@ -101,6 +101,7 @@ _ROWS = (
     ("window.layout_folder", N_("開啟佈局資料夾"), WINDOW, ()),
     ("window.layout_next", N_("下一個佈局"), WINDOW, ("Ctrl+PgDown",)),
     ("window.layout_prev", N_("上一個佈局"), WINDOW, ("Ctrl+PgUp",)),
+    ("window.layout_lock", N_("鎖定版面"), WINDOW, ()),
     ("window.close_tab", N_("關閉目前分頁"), WINDOW, ("Ctrl+W",)),
     ("window.panel_maximize", N_("最大化／還原面板"), WINDOW, ("Ctrl+Space",)),
 

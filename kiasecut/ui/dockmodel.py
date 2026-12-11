@@ -6,6 +6,10 @@
 A Split holds its children side by side ("h") or above each other ("v") in the proportions of `sizes` (they add up to 1). A Group
 is the panels in one set of tabs. A panel not in the tree is closed. docks.py makes widgets from the tree (it is the one truth:
 every change is made here, then the widgets are made again from it) and saves it as JSON (see dumps / loads).
+
+A lock (鎖定版面: the user's hands off the arrangement - no panel dragged, floated, closed or put back, no tab moved; the splitters still
+resize and another layout can still be switched to) is the user's preference for a window, not a part of a layout: it is not in the
+JSON here, so a layout file shared or switched to never locks or unlocks anything. It is kept in the settings under lock_key(window).
 """
 import json
 
@@ -266,6 +270,18 @@ def from_json(data, known):
         lay.root = lay._prune(lay.root)
     lay.tidy()
     return lay
+
+
+def lock_key(window):
+    """The settings key a window's lock (鎖定版面) is kept under; window: a name of the set of panels ("main", "audio", ...)."""
+    return "dock_locked/" + str(window)
+
+
+def as_flag(value):
+    """A setting read back as a bool (an ini file gives "true" / "false" back as words)."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "1", "yes", "on")
+    return bool(value)
 
 
 def dumps(layout):

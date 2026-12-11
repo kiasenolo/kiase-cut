@@ -8,7 +8,7 @@ follow(view, fn): a list or tree that shows something for the row picked (the wi
 it as the left button is dragged over its rows too, as 設定's page list does (Qt moves the current row with the drag; fn is called
 for it then, as for a click)."""
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtWidgets import QApplication, QTreeView
+from PySide6.QtWidgets import QApplication, QTreeView, QWidget
 
 from . import appevents
 
@@ -17,7 +17,7 @@ _drag = None                 # {view, open} while the left button is down on an 
 
 def tree_of(obj):
     """The tree whose rows obj (a viewport) shows; else None."""
-    view = obj.parentWidget() if obj is not None else None
+    view = obj.parentWidget() if isinstance(obj, QWidget) else None     # (a press goes to the QWindow first too)
     if isinstance(view, QTreeView) and view.viewport() is obj and view.itemsExpandable() and view.isEnabled():
         return view
     return None

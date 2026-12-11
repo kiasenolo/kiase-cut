@@ -26,7 +26,7 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 | `props.py` | 右側面板：一張張小卡片疊起來（設計 / 匯出分頁自己一張卡片），高度跟著內容、超過視窗才捲動。沒選東西：平台、工作區；選畫板（點畫板名稱）：對齊 / 分佈、自訂尺寸預設、X Y＋翻轉、W H＋長寬比鎖、旋轉 / 圓角、剪輯內容，再來是自動佈局、圖層、填色、邊框、選取範圍、效果、佈局指南；選圖層：同上但沒有尺寸預設與剪輯內容，多一張收起的約束條件。效果卡片裡是 KiaseCut 的整個效果面板。匯出：圖層資訊、匯出列（倍率、後綴、格式）、CSS。 |
 | `colorpicker.py` | Lunacy 式顏色選擇器：填色類型、飽和度 / 明度方塊、滴管、色相、不透明度、格式（Hex / RGB / HSL / HSB）＋數值＋%、建立顏色變數。 |
 | `prefs.py` | 使用者自己的 KiaseCut 設定：使用習慣、按鍵行為（沒選過就用 Lunacy / Figma 預設）、快速鍵（KiaseDesign 的指令登記進 KiaseCut 的快速鍵表，預設鍵是 Lunacy 的）；偏好設定對話框。 |
-| `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布（自己用 CPU renderer 畫圖推給它）；`Navigator` 是 Lunacy 的畫布操作（滾輪捲動、Ctrl+滾輪縮放、空白鍵 / 手、右鍵平移、縮放工具、文字工具點一下）。 |
+| `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布：**用函式庫的畫布互動層 `kiasecut/ui/canvas.py`**（`StaticFrameSource` 用 CPU renderer 畫、`SessionCanvas` 接 session）；自己只剩畫板的底色與剪輯內容。Lunacy 的畫布操作（空白鍵 / 手、右鍵平移、滾輪縮放、縮放工具、文字工具點一下）是函式庫的 `Navigation`。 |
 | `session.py` | KiaseDesign 的 editing session：**繼承函式庫的 `kiasecut/session.py`**（文件、undo / redo、打開的層級、選取模型都是函式庫的），自己只加頁面、選到畫板本身、拖曳中的暫時數值、凍結的影格（見牆 2、3、4）。 |
 | `document.py` | 寫死的小文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕）與空白文件。 |
 | `cards.py`、`app.py`、`shots.py`、`qa.py` | 卡片、啟動、離屏截圖、介面檢查。 |
@@ -110,7 +110,13 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 - **正確修法**：editing session 層的 `Session(root, path)`：`apply()`、`undo()`、`redo()`、`container()`、`view()`、`changed`；
   一個視窗可以有很多個 session。MainWindow 改成委派給它；全域狀態改成 session 或 canvas 的屬性。
 
-### 4. Preview 自己不畫圖：要有 Player / worker 和 MainWindow.snapshot　【canvas interaction + editing session】
+### 4. Preview 自己不畫圖：要有 Player / worker 和 MainWindow.snapshot　【canvas interaction + editing session】　✅ 大部分已解（畫布互動層）
+
+> **已解**：`kiasecut/ui/canvas.py` 的 `FrameSource`（跟著 `renderWidth` 畫、`request()` 重畫、`show_image` 推給 Preview）與 `StaticFrameSource`
+> （core 的 CPU renderer、同步、margin 透明、`under(painter, 畫布範圍)` 鉤子畫層級自己的底色 / 剪輯）；拖曳中的暫時數值搬到 editing session
+> （`Session.set_live / live / liveChanged / shown_view`，編輯成功時清掉）；`SessionCanvas` 把 Preview 和 session 接起來（場景、選取、拖曳 → 一次編輯、畫布上打字）。
+> 還沒做：KiaseCut 的 FrameSource 就是它的 Player（背景執行緒、GPU 貼圖、`MainWindow.on_frame / on_texture / set_render_width`），為了零行為改變沒有包成 `FrameSource`；
+> KiaseCut 的 live 數值還是 `livesync`；`gpu.enabled` 仍是全域（`StaticFrameSource` 畫的時候暫時關掉）。
 
 - **試了什麼**：把 `ui/preview.py` 的 `Preview` 當靜態畫布，不要時間軸、不要播放頭。
 - **壞在哪**：
@@ -168,7 +174,13 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 - **骨架怎麼繞過**：`DesignSession.frame_us` 固定 0。
 - **正確修法**（core）：靜態層級一個「設計時間」（例如 `compound["still_at_us"]`），renderer 用它當每個圖層的片段內時間。
 
-### 8. 工具：ToolStrip 綁死 MainWindow；Preview 沒有手、縮放、文字工具，滾輪的意思是 KiaseCut 的設定　【canvas interaction】
+### 8. 工具：ToolStrip 綁死 MainWindow；Preview 沒有手、縮放、文字工具，滾輪的意思是 KiaseCut 的設定　【canvas interaction】　✅ 大部分已解（畫布互動層）
+
+> **已解**：`kiasecut/ui/canvas.py` 的 `Tools`（目前工具、`set / key / next_in_group`、形狀 / 鋼筆的開始與結束、畫完回選取、V 回選取、游標、`changed` 訊號；
+> app 給工具群組和「能不能用」）與 `Navigation`（手、空白鍵、右鍵平移、滾輪縮放開關、縮放工具、文字工具點一下 → `textAt`）。Preview 有公開的
+> `zoom_percent()` / `set_zoom_percent(p, within)` / `fit_canvas_rect(l, r, t, b, within)` / `centre_on()` / `canvas_rect()` / `to_canvas()` / `view_changed()` / `selection_rect()`，
+> `within` 是沒被卡片蓋住的區域（牆 1 的一半）。KiaseDesign 的 `ToolCard` 跟著 `Tools.changed`，不再碰 Preview 的私有函式。
+> 還沒做：KiaseCut 的 `ToolStrip` / `select_tool` / `toggle_pen` 沒有改成用 `Tools`（零行為改變）；快速鍵登錄表仍只有一張。
 
 - **試了什麼**：Lunacy 的直立工具列（6 組、往右展開、同鍵循環、Esc 回選取）和畫布操作（滾輪捲動、Shift 橫捲、Ctrl 縮放、
   空白鍵 / 中鍵平移、右鍵平移、滾輪縮放開關、縮放 % 選單）。
@@ -257,7 +269,7 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 
 ### 14. Preview 其他的 KiaseCut 習慣　【canvas interaction】
 
-- 工作區顏色（畫布外的顏色）是模組常數 `preview.SURROUND`：所有 Preview 共用，主題一變就被蓋回去 → 骨架直接改模組常數（全部畫布一起變）。
+- ✅ 工作區顏色（畫布外的顏色）原本是模組常數 `preview.SURROUND`：所有 Preview 共用，主題一變就被蓋回去。**已解**：`Preview.surround`（每個畫布自己的，None = 主題的 `SURROUND`）；KiaseDesign 每個文件的畫布各自設。
 - 右鍵（`contextRequested`）只發訊號，選單是 window 的；`accept_media` 由 window 設。
 - 文字在畫布上直接打字接得起來，但 KiaseCut 版本的 `keep_aligned_edge`、批量沒抄。
 - 「預覽更新已停用（CapsLock）」、3D 視角、遮罩模式都還在 Preview 裡，靜態設計 app 用不到但會一起載入。
@@ -339,11 +351,11 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 |---|---|---|
 | ~~`DesignSession.select / selected_clips / _prune`~~ → `session.Selection`、`Session.selected_clips / prune_selection`（函式庫） | `timeline.set_selection`、`refresh_inspector`、`after_edit` | 2 ✅ |
 | ~~`DesignSession.apply / apply_root / undo / redo / view / level`~~ → `Session.run / apply / undo / redo / view / container`（函式庫）；骨架只剩頁面、畫板選取、`Document` | `apply`、`apply_root`、`_do`、`after_edit`、`view`、`container` | 3 ✅ |
-| `DesignSession.set_live / shown_view`、`Canvas.redraw` | `sync.holds`（livesync）、`snapshot`、Player / worker | 4 |
-| `Canvas.on_params / on_moves` | `on_preview_params`、`on_preview_moves`（去掉 parenting / 批量 / take_commit） | 4 |
+| ~~`DesignSession.set_live / shown_view`、`Canvas.redraw`~~ → `Session.set_live / shown_view`、`ui.canvas.StaticFrameSource`（函式庫）；骨架只剩畫板底色 `Canvas._under` | `sync.holds`（livesync）、`snapshot`、Player / worker | 4 ✅ |
+| ~~`Canvas.on_params / on_moves`~~ → `ui.canvas.SessionCanvas`（函式庫） | `on_preview_params`、`on_preview_moves`（去掉 parenting / 批量 / take_commit） | 4 ✅ |
 | `props.DesignPanel._set`、`_flip` | `on_param_edited`、`on_text_edited` | 5 |
 | `document._shape`、`window.add_shape`、`on_pen_finished` | `on_shape_drawn`、`place_asset`、`new_asset`、`store_asset`、`add_path_clips` | 6 |
-| `toolcard.ToolCard`、`window.set_tool / key_tool / boolean`、`canvas.Navigator` | `ToolStrip`、`select_tool`、`toggle_pen`、`path_boolean` | 8 |
+| `toolcard.ToolCard`（外觀）、`window.boolean`；~~`window.set_tool / key_tool` 的邏輯、`canvas.Navigator`、`zoom_percent / fit_rect / _centre_on`（私有函式）~~ → `ui.canvas.Tools / Navigation`、`Preview.set_zoom_percent / fit_canvas_rect`（函式庫） | `ToolStrip`、`select_tool`、`toggle_pen`、`path_boolean` | 8 ✅ |
 | `app.make_app`、`window.set_light` | `run`、`ui_language`、theme_editor 的套用 | 9 |
 | `prefs.load / app_root / run_dialog` | `app_root`、啟動時的 `habits.load` / `keysets.load_active` / `mousemap.load_active`、`open_settings` | 9 |
 | `window._wire_effects`、`on_backdrop` | `ef.*` 的 30 多個連線、`fx_each`、`on_fx_param_edited`、`on_backdrop_chosen` | 5 |
@@ -361,7 +373,7 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
    拼合 / 建立元件、數值寫入的 glue。→ 牆 2、3、4、5、11、12。
 3. **core 補洞**：`edit.add_shape` / `add_path` 不需要檔案、單位統一、填色 / 外框清單、靜態層級的設計時間、頁面與多畫板、畫板底色、約束。
    → 牆 6、7、10。
-4. **canvas interaction 層**（UI）：`FrameSource`、`Tools`、`Navigation`（縮放 %、符合、滾輪、手）、畫板名稱、工作區顏色每個畫布各自的。
+4. ✅（PR：畫布互動層）**canvas interaction 層**：`kiasecut/ui/canvas.py`（`FrameSource` / `StaticFrameSource`、`Tools`、`Navigation`、`SessionCanvas`）、`kiasecut/canvasgeo.py`（core：`Box`、`GroupBox`、`LayerFrame`、`lift` / `unlift` / `inner_xf`、`MaskGeo`、對齊用的 `snap_*` / `gap_snaps`，從 preview.py 搬出）、Preview 的公開縮放 API 與每個畫布自己的 `surround`。畫板名稱、整頁多畫板還沒做。原計畫：`FrameSource`、`Tools`、`Navigation`（縮放 %、符合、滾輪、手）、畫板名稱、工作區顏色每個畫布各自的。
    → 牆 4、8、10、14。
 5. **UI kit 小修**：`ui.boot()`、設定由 app 傳入、淺色主題、Inspector 拆成可選區段、LayerPanel 可選工具列 / 過濾 / 前綴圖示、
    `Spec.arrange` 可描述浮動、`Panels` 拆除時斷訊號、Fader 的 hook。→ 牆 5、9、12、13、15。

@@ -333,7 +333,7 @@ class ShapeHandlesMixin:
 
     @staticmethod
     def _unlifted(box):
-        from .preview import unlift
+        from ..canvasgeo import unlift
         return unlift(box)
 
     @staticmethod

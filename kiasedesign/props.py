@@ -12,7 +12,7 @@ the window.
                      format, delete; + adds one) and 匯出已選擇的 · CSS (copy, expand)
 
 KiaseCut's Inspector cannot be shaped like this (WALLS.md #5): this is a thin panel of its own, reusing the kit's pieces -
-inspector.SpinBox (number fields you drag), preview.Box (X / Y / W / H), fx / edit, and the whole of KiaseCut's 效果 panel
+inspector.SpinBox (number fields you drag), canvasgeo.Box (X / Y / W / H), fx / edit, and the whole of KiaseCut's 效果 panel
 (ui/effects_panel.py EffectsPanel: every built-in effect, node effects, 套用至背景 / 隱藏本體) inside the 效果 card.
 """
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
@@ -24,7 +24,7 @@ from kiasecut import edit, project, theme
 from kiasecut.i18n import N_, tr
 from kiasecut.ui.effects_panel import EffectsPanel
 from kiasecut.ui.inspector import SpinBox
-from kiasecut.ui.preview import Box
+from kiasecut.canvasgeo import Box
 
 from .cards import GAP, Card, drawn_icon
 

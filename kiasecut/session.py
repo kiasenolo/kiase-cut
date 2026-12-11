@@ -145,6 +145,7 @@ class Session(QObject):
     projectChanged = Signal()
     levelChanged = Signal()
     edited = Signal(str)                 # the label of an edit done, or of one undone / redone
+    liveChanged = Signal()               # values being dragged changed (set_live): not in the project yet
 
     def __init__(self, proj=None, path_ids=None, undo_limit=200, selection=None):
         super().__init__()
@@ -152,6 +153,7 @@ class Session(QObject):
         self.history = edit.History(proj, undo_limit) if proj is not None else None
         self._path_ids = list(path_ids or [])
         self.selection = selection if selection is not None else Selection()
+        self.live = None                 # values being dragged on a canvas (set_live), drawn by shown_view(); an edit ends them
 
     # -- the project ------------------------------------------------------------------------------
     @property
@@ -215,6 +217,7 @@ class Session(QObject):
                 edit.flatten_static(self.container(root), self._proj["fps"])
                 return out
         result = self.history.do(label, fn, *args, merge=merge)
+        self.live = None
         if self._path_ids and not self.editing_static():
             node = self.container()
             node["duration_us"] = max(node.get("duration_us") or 0, project.end_us(node["tracks"]))
@@ -237,6 +240,34 @@ class Session(QObject):
         if label:
             self.edited.emit(label)
         return label
+
+    # -- values being dragged (KiaseCut's window keeps its own: livesync.py) -------------------------
+    def set_live(self, live):
+        """Values a canvas is dragging, not in the project yet: (clip id, group, {key: value}) as Preview.paramsLive
+        says them (group "multi": {group: {key: value}}), ({clip id: {x, y}},) as movesLive does, or None."""
+        self.live = live
+        self.liveChanged.emit()
+
+    def shown_view(self, t_us=0):
+        """view() with the values being dragged in place (on a private copy of the open level then), to be drawn."""
+        v = self.view()
+        if not self.live:
+            return v
+        import copy
+        lvl = copy.deepcopy(self.container())
+        try:
+            if len(self.live) == 1:
+                for cid, vals in self.live[0].items():
+                    for k, val in vals.items():
+                        edit.set_param(lvl, cid, "transform", k, val, t_us)
+            else:
+                cid, group, vals = self.live
+                for g, gv in (vals.items() if group == "multi" else [(group, vals)]):
+                    for k, val in gv.items():
+                        edit.set_param(lvl, cid, g, k, val, t_us)
+        except (edit.EditError, KeyError, TypeError, ValueError):
+            return v
+        return dict(v, tracks=lvl["tracks"])
 
     def level_clips(self):
         """Every clip of the open level, those inside groups too."""

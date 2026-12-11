@@ -1,10 +1,11 @@
 """KiaseDesign's editing session: kiasecut.session.Session (the library's editing session layer) and what only a design
-app has - pages, the artboard itself picked, the values being dragged, the frame time-varying effects are frozen at.
+app has - pages, the artboard itself picked, the frame time-varying effects are frozen at.
 
 What comes from the library (it was MainWindow's, kiasecut/ui/main_window.py, and this file had a copy of it):
 the document and its undo history (Session.proj / history / run / undo / redo), the open level (path_ids =
 [OPEN_PREFIX + the artboard's compound id], container(), view(); a static level is flattened by run()) and the
-selection (session.Selection, shared by the canvas, the layer list and the right panel). WALLS.md #2, #3.
+selection (session.Selection, shared by the canvas, the layer list and the right panel), the values being dragged
+(Session.set_live / shown_view). WALLS.md #2, #3, #4.
 """
 from PySide6.QtCore import Signal
 
@@ -15,13 +16,11 @@ from kiasecut.session import OPEN_PREFIX, Session
 class DesignSession(Session):
     changed = Signal()                       # the document changed (an edit, an undo, a redo, another page)
     selectionChanged = Signal()              # the selection changed (ids, primary, the artboard picked)
-    liveChanged = Signal()                   # a value is being dragged (not in the document yet)
 
     def __init__(self, root, kid):
         super().__init__(root, [OPEN_PREFIX + kid])
         self.selection.changed.connect(self.selectionChanged)
         self.artboard_selected = False       # the artboard itself picked (its label): the right panel shows its values
-        self.live = None                     # (clip id, group, {key: value}) or ({clip id: {x, y}},) while dragging
         self.frame_us = 0                    # the frame time-varying effects are frozen at (KiaseDesign is static). Only 0 works
         #                                     today: a static compound's layers last one frame from 0 (WALLS.md #7)
 
@@ -81,7 +80,6 @@ class DesignSession(Session):
             out = super().apply(label, fn, *args, merge=merge)
         except edit.EditError:
             return None
-        self.live = None
         self.prune_selection()
         self.changed.emit()
         return out
@@ -124,28 +122,6 @@ class DesignSession(Session):
         if not self.selection.clear():
             self.selectionChanged.emit()
 
-    # -- values being dragged (KiaseCut: livesync.py's holds, owned by MainWindow.sync) ----------------
-    def set_live(self, live):
-        self.live = live
-        self.liveChanged.emit()
-
-    def shown_view(self):
-        """view() with the values being dragged in place (a private copy then), for the renderer."""
-        v = self.view()
-        if not self.live:
-            return v
-        import copy
-        lvl = copy.deepcopy(self.level())
-        try:
-            if len(self.live) == 1:
-                for cid, vals in self.live[0].items():
-                    for k, val in vals.items():
-                        edit.set_param(lvl, cid, "transform", k, val, 0)
-            else:
-                cid, group, vals = self.live
-                for g, gv in (vals.items() if group == "multi" else [(group, vals)]):
-                    for k, val in gv.items():
-                        edit.set_param(lvl, cid, g, k, val, 0)
-        except (edit.EditError, KeyError, TypeError, ValueError):
-            return v
-        return dict(v, tracks=lvl["tracks"])
+    def shown_view(self, t_us=None):
+        """Session.shown_view at the frozen frame."""
+        return super().shown_view(self.frame_us if t_us is None else t_us)

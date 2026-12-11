@@ -1,0 +1,5 @@
+# Test files not run on GitHub Actions (tools/run_tests.py --ci): what that machine cannot have.
+# One file per line (test_name), then '#' and why. They are listed in the CI summary.
+# A test that only needs something missing should rather skip itself (unittest.skipUnless) with the reason.
+# (none for now: Blender's tests skip themselves when there is no bpy; MLT, ffmpeg, a CJK font and Mesa's
+#  software OpenGL are installed by .github/workflows/tests.yml)

@@ -9,7 +9,7 @@ import threading
 
 from PySide6.QtCore import QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
@@ -81,10 +81,37 @@ def _path_row(dlg, edit, title):
     return row, browse
 
 
+def _habit_combo(dlg, key):
+    """A 選單 of habits.CHOICES[key] (the default marked), kept in dlg.habit_boxes."""
+    box = QComboBox()
+    for i, (value, text) in enumerate(habits.CHOICES[key]):
+        box.addItem(tr(text) + (tr("（預設）") if i == 0 else ""), value)
+    box.setCurrentIndex(max(0, box.findData(habits.state[key])))
+    dlg.habit_boxes[key] = box
+    setattr(dlg, "habit_" + key, box)                # (the wiki's [[set:page/habit_key|..]] links)
+    return box
+
+
+def _habit_number(dlg, key, suffix, decimals=0):
+    """A number box of habits.NUMBERS[key], kept in dlg.habit_boxes."""
+    default, lo, hi = habits.NUMBERS[key]
+    box = QDoubleSpinBox() if decimals else QSpinBox()
+    if decimals:
+        box.setDecimals(decimals)
+        box.setSingleStep(0.5)
+    box.setRange(lo, hi)
+    box.setSuffix(suffix)
+    box.setValue(habits.state[key])
+    dlg.habit_boxes[key] = box
+    setattr(dlg, "habit_" + key, box)
+    return box
+
+
 @page("general", N_("一般"))
 def _general(dlg):
     init = dlg.init
     form = _form()
+    dlg.habit_boxes = {}
     dlg.language = QComboBox()
     for code, name in i18n.LANGUAGES.items():
         dlg.language.addItem(name, code)
@@ -256,6 +283,9 @@ def _edit(dlg):
     dlg.snap_default, row = _check(tr("開啟程式時，自動吸附是開的"))
     dlg.snap_default.setChecked(dlg.init["snap_on"])
     form.addRow("", row)
+    form.addRow(tr("圖片的預設長度"), _habit_number(dlg, "still_s", tr(" 秒"), 1))
+    form.addRow("", _note(tr("也是形狀、路徑和靜態片段的。")))
+    form.addRow(tr("文字的預設長度"), _habit_number(dlg, "text_s", tr(" 秒"), 1))
     return form
 
 
@@ -286,7 +316,6 @@ def _habits(dlg):
     dlg.zoom_preview.atChanged.connect(dlg.zoom_at.setValue)
     changed()
 
-    dlg.habit_boxes = {}
     dlg.habit_boxes["hscroll"], row = _check(tr("軌道下方顯示橫向捲軸"))
     dlg.habit_boxes["hscroll"].setChecked(bool(habits.state["hscroll"]))
     dlg.habit_boxes["hscroll"].toggled.connect(dlg.zoom_preview.set_hscroll)
@@ -720,7 +749,8 @@ class SettingsDialog(QDialog):
                 "export_dir": library.norm(self.export_dir.text().strip()) if self.export_dir.text().strip() else "",
                 "snap_on": self.snap_default.isChecked(),
                 "habits": {"zoom_anchor": self.zoom_anchor.currentData(), "zoom_at": self.zoom_at.value(),
-                           **{k: (b.isChecked() if isinstance(b, QCheckBox) else b.currentData()) for k, b in self.habit_boxes.items()}}}
+                           **{k: (b.isChecked() if isinstance(b, QCheckBox) else b.value() if isinstance(b, (QSpinBox, QDoubleSpinBox))
+                                 else b.currentData()) for k, b in self.habit_boxes.items()}}}
 
 
 class QuestionsDialog(QDialog):

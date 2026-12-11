@@ -8224,6 +8224,7 @@ class MainWindow(QMainWindow):
         inertia.save(s)
         habits.state.update(v["habits"])
         habits.save(s)
+        habits.apply()
         self.label_delete_actions()
         self.timeline.update_hbar()
         s.setValue("cache_mode", v["cache_mode"])

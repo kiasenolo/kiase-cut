@@ -14,7 +14,7 @@ import random
 import time
 import uuid
 
-from . import vfxtree, assets, camera, components, curves, expr, fonts, fx, lfo, mapping, masks, nodegraph, project, rack, racklinks, soundfx, soundmeter, textanim, textlayout, textvars, viz
+from . import vfxtree, assets, lengths, camera, components, curves, expr, fonts, fx, lfo, mapping, masks, nodegraph, project, rack, racklinks, soundfx, soundmeter, textanim, textlayout, textvars, viz
 from .i18n import N_, tr
 
 MIN_US = 1_000_000 // 60          # a clip never gets shorter than one 60 fps frame
@@ -743,7 +743,7 @@ def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=No
     return new
 
 
-def add_text(proj, at_us, content=None, duration_us=3_000_000, track_id=None, style=None):
+def add_text(proj, at_us, content=None, duration_us=None, track_id=None, style=None):
     """New text clip at at_us on track_id when that is a picture track with room, else on the topmost picture track with room
     (not a locked one, nor one holding only filters), else a new top picture track. style: fields of its text that replace the
     defaults (textpresets.py)."""
@@ -751,7 +751,7 @@ def add_text(proj, at_us, content=None, duration_us=3_000_000, track_id=None, st
         content = tr("輸入文字")
     clip = {
         "id": new_clip_id(proj), "type": "text", "name": content[:20],
-        "start_us": int(at_us), "duration_us": int(duration_us), "source_start_us": 0,
+        "start_us": int(at_us), "duration_us": int(duration_us or lengths.text_us()), "source_start_us": 0,
         "text": {"content": content, "font_path": project.DEFAULT_FONT, "size": 7.95,
                  "color": [1.0, 1.0, 1.0], "fill": True, "stroke_on": False,
                  "stroke_color": [0.0, 0.0, 0.0], "stroke": 2.0, "stroke_align": "inside",
@@ -5052,7 +5052,7 @@ def place_compound(root, container, ref, track_id, start_us):
     # a timeline is as long as its content; a compound keeps its own length; a static one is
     # placed like a picture
     if comp.get("static"):
-        dur = STILL_DEFAULT_US
+        dur = lengths.still_us()
     else:
         dur = int((project.end_us(comp["tracks"]) if comp.get("fit")
                    else comp.get("duration_us") or project.end_us(comp["tracks"])) or MIN_US)
@@ -5313,7 +5313,7 @@ def new_compound(root, container, at_us, track_id=None, static=False, component=
     kid = add_compound(root, static, (size.get("width", 1920), size.get("height", 1080)), component)
     if track_id is None:
         track_id = next((t["id"] for t in reversed(container["tracks"]) if t["kind"] == "video"
-                         and not project.locked(t) and free_range(t, at_us, at_us + STILL_DEFAULT_US) is not None), None)
+                         and not project.locked(t) and free_range(t, at_us, at_us + lengths.still_us()) is not None), None)
     return place_compound(root, container, kid, track_id, at_us)
 
 

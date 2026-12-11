@@ -50,7 +50,7 @@ class HabitState(unittest.TestCase):
 
     def test_defaults_are_the_old_behaviour(self):
         habits.load(Settings())
-        self.assertEqual({k: habits.state[k] for k in habits.CHOICES},
+        self.assertEqual({k: habits.state[k] for k in habits.CHOICES if k in ("hscroll", "delete", "add_at", "node_wheel", "value_wheel", "empty_click")},
                          {"hscroll": False, "delete": "gap", "add_at": "playhead", "node_wheel": "zoom",
                           "value_wheel": "ctrl", "empty_click": "seek"})
 

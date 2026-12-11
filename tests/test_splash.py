@@ -155,3 +155,54 @@ class LicenseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DialogsComeFirstTest(unittest.TestCase):
+    """The picture stays on top of other windows (on Windows it covered them): any dialog that shows while it is up - a
+    message, 要不要看入門？, 復原, the project manager - puts it away first."""
+
+    def tearDown(self):
+        splash._yield()
+
+    def test_a_message_box_puts_the_picture_away(self):
+        from PySide6.QtWidgets import QMessageBox
+        splash.show()
+        self.assertIsNotNone(splash._current)
+        box = QMessageBox(QMessageBox.Information, "t", "a message")
+        box.show()
+        APP.processEvents()
+        self.assertIsNone(splash._current)
+        self.assertIsNone(splash._watch)               # (the watch goes with it)
+        box.close()
+
+    def test_any_dialog_too_but_not_a_plain_window(self):
+        from PySide6.QtWidgets import QDialog, QWidget
+        splash.show()
+        w = QWidget()
+        w.show()
+        APP.processEvents()
+        self.assertIsNotNone(splash._current)          # (the main window closes it through finish(), not this)
+        d = QDialog()
+        d.show()
+        APP.processEvents()
+        self.assertIsNone(splash._current)
+        d.close()
+        w.close()
+
+    def test_lingering_picture_ends_and_what_follows_runs(self):
+        from PySide6.QtWidgets import QMessageBox
+        splash.show()
+        ran = []
+        splash._current.linger(60, lambda: ran.append(1))
+        box = QMessageBox(QMessageBox.Information, "t", "a message")
+        box.show()
+        APP.processEvents()
+        self.assertIsNone(splash._current)
+        self.assertEqual(ran, [1])
+        box.close()
+
+    def test_finish_removes_the_watch(self):
+        splash.show()
+        splash.finish(NoWindow())
+        self.assertIsNone(splash._current)
+        self.assertIsNone(splash._watch)

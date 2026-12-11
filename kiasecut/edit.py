@@ -2532,7 +2532,9 @@ def ungroup(root, level, group_id):
     kid = g.get("compound_id")
     if kid:
         ss, shown = g.get("source_start_us", 0), g["duration_us"]
-        others = [u for u in project.compound_uses(root).get(kid, []) if u[2] is not g]
+        # (every clip that shows it, wherever it is: also in a compound no timeline reaches - a deleted group's, a copy's -
+        # which project.link links all the same; compound_uses starts from the timelines and would miss it)
+        others = any(project.ref_of(k) == kid and k is not g for k in project.all_clips(root))
         tracks = []
         for ct in g["tracks"]:                                   # (what it shows of its content)
             clips = [k for k in ct["clips"] if k["start_us"] < ss + shown and end(k) > ss]
@@ -2540,6 +2542,8 @@ def ungroup(root, level, group_id):
                 clips = [dict(copy.deepcopy(project.unlinked(k)), id=new_clip_id()) for k in clips]
                 for k in clips:
                     _reid(k)
+                    if "compound_id" in k:                       # (a copied group shows its compound at once: the
+                        project.link_clip(root["compounds"], k)  # level is walked below, group_of wants its tracks)
             for k in clips:
                 k["start_us"] -= ss
             tracks.append(dict(ct, clips=clips))

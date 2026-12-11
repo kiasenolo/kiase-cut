@@ -302,6 +302,30 @@ class EditBugs(unittest.TestCase):
         self.only_edit_errors(lambda: edit.move_into_group(p, p, [copy_id], g["id"]))
         self.assertIsNone(project.shows_itself(p), "a group now shows itself")
 
+    def test_ungroup_a_linked_group_that_holds_a_group(self):
+        """Ctrl+D a group that holds a group, Ctrl+Shift+G the original: its clips come out as copies (the duplicate still
+        shows the content) - the copy of the inner group was not linked yet, KeyError 'tracks' in group_of (seed 27)."""
+        p = self.scene()
+        inner = edit.make_group(p, p, ["a", "b"])
+        outer = edit.make_group(p, p, [inner["id"], "c"])
+        edit.duplicate_clips(p, p, [outer["id"]])
+        out = edit.ungroup(p, p, outer["id"])
+        self.assertEqual(len(out), 2)
+        self.assertTrue(all("tracks" in k for k in out if project.is_group(k)))
+        self.assertIsNone(project.shows_itself(p))
+
+    def test_ungroup_a_group_a_deleted_group_still_shows(self):
+        """A deleted group's compound stays in the project (and is linked when it is loaded); one of its clips showing the
+        group's compound counts: ungroup took the compound away, KeyError 'k3' in project.link (seeds 9 and 143)."""
+        p = self.scene()
+        g = edit.make_group(p, p, ["a", "b"])
+        d = edit.duplicate_clips(p, p, [g["id"]])[0]
+        w = edit.make_group(p, p, [d["id"]])
+        edit.delete(p, w["id"])
+        edit.ungroup(p, p, g["id"])
+        self.assertIn(g["compound_id"], p["compounds"])
+        project.link(p)
+
     def test_known_seeds(self):
         """Storm runs that met such an error (KIASECUT_STRESS_SEED=<seed> repeats one in Storm): seed: steps."""
         for seed, steps in ((27, 143), (9, 219), (60, 234), (15, 238), (143, 159)):

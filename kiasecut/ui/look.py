@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractScrollArea, QComboBox, QFrame, QListView
                                QStyleOptionMenuItem, QStyleOptionProgressBar, QStyleOptionTab, QStyleOptionToolButton, QMenuBar, QTabBar)
 
 from .. import theme
-from . import bigcombo, branchdrag, ctrlwheel, motion, smoothscroll, spindrag, touchsize, wheel
+from . import bigcombo, branchdrag, ctrlwheel, motion, smoothscroll, spindrag, symbolfont, touchsize, wheel
 
 FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "look").replace("\\", "/")
 FRAME = "#404042"         # Breeze's frame around scroll areas, spin boxes and tool buttons
@@ -157,7 +157,7 @@ SASH = 12 if sys.platform == "android" else 6         # px: the line between pan
 
 
 def style_sheet():
-    return theme.sheet(STYLE.replace("@SASH", str(SASH)) + touchsize.sheet())
+    return symbolfont.with_symbols(theme.sheet(STYLE.replace("@SASH", str(SASH)) + touchsize.sheet()))
 
 
 # the palette's colours that follow a theme role while the role is not the default (the others stay KDE's)

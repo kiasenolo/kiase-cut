@@ -37,6 +37,15 @@ def renamed(data):
     return data.replace(SYSTEM_NAME.encode("utf-16-be"), OWN_NAME.encode("utf-16-be"))
 
 
+def with_symbols(sheet, android=None):
+    """The style sheet with the symbol fonts named in its font lists after Noto Sans CJK (Android). Qt picks a fallback font
+    by script, and a sign among Chinese text is taken as Han: only Chinese fonts were tried and ▸ in 「設定 ▸ 快速鍵」 was a
+    box, while a sign alone on a button was drawn. Named in the list, the font is tried for every character before them."""
+    if not (sys.platform == "android" if android is None else android):
+        return sheet
+    return sheet.replace("'Noto Sans CJK TC', sans-serif", f"'Noto Sans CJK TC', '{FAMILY}', '{OWN_NAME}', sans-serif")
+
+
 def install(folder=None, bundled=BUNDLED):
     """Load the program's symbol font and (on Android, or from folder when given) the system's spare; the families added."""
     out = []
@@ -52,4 +61,11 @@ def install(folder=None, bundled=BUNDLED):
         if loaded >= 0:
             out += QFontDatabase.applicationFontFamilies(loaded)
             break
+    if sys.platform == "android" and out:         # (fonts made in code from the application's font: the same, see with_symbols)
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None:
+            font = app.font()
+            font.setFamilies(list(dict.fromkeys(font.families() + out)))
+            app.setFont(font)
     return out

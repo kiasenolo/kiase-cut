@@ -44,6 +44,14 @@ class SymbolFontTests(unittest.TestCase):
         for ch in "▸✎✕⌫↺⧉":
             self.assertFalse(make_symbol_font.is_text(ch), ch)
 
+    def test_android_names_the_symbol_font_in_the_style_sheets_font_list(self):
+        from kiasecut.ui import look
+        sheet = look.STYLE
+        self.assertIn("'Noto Sans CJK TC', sans-serif", sheet)
+        self.assertEqual(symbolfont.with_symbols(sheet, android=False), sheet)                 # (the desktop: as it was)
+        self.assertIn(f"'Noto Sans CJK TC', '{symbolfont.FAMILY}', ", symbolfont.with_symbols(sheet, android=True))
+        self.assertNotIn(symbolfont.FAMILY, look.style_sheet())                              # (here: not Android)
+
     def test_the_spare_gets_a_name_other_than_the_programs_font(self):
         self.assertNotEqual(symbolfont.OWN_NAME, symbolfont.FAMILY)
 

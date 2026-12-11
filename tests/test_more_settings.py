@@ -188,6 +188,45 @@ class Window(unittest.TestCase):
         self.assertEqual(w.pos, 0)
 
 
+    def test_time_format_on_the_window(self):
+        self.open()
+        w = self.win
+        end = time.monotonic() + 5
+        while not w.length and time.monotonic() < end:
+            wait(0.05)
+        w.pos = 45
+        w.show_time()
+        self.assertEqual(w.time_lbl.text(), "00:01.15")
+        habits.state["time_format"] = "frames"
+        w.show_time()
+        self.assertEqual(w.time_lbl.text(), "45")
+        self.assertEqual(w.dur_lbl.text(), "長度 " + str(w.length))
+        w.timeline.grab()                                   # (the ruler draws as before)
+
+
+class TimeFormat(unittest.TestCase):
+    def setUp(self):
+        keep_state(self)
+
+    def test_formats(self):
+        from kiasecut.ui.timeline import clock_code, time_text, timecode
+        us = 83.75 * S
+        self.assertEqual(timecode(us, 60), "01:23.45")              # (the default, as before)
+        self.assertEqual(timecode(us, 60), clock_code(us, 60))
+        habits.state["time_format"] = "hmsf"
+        self.assertEqual(timecode(us, 60), "00:01:23:45")
+        self.assertEqual(timecode(3725 * S + S // 2, 30), "01:02:05:15")
+        self.assertEqual(timecode(0.9999 * S, 30), "00:00:01:00")
+        habits.state["time_format"] = "seconds"
+        self.assertEqual(timecode(us, 60), "83.75 秒")
+        habits.state["time_format"] = "frames"
+        self.assertEqual(timecode(us, 60), "5025")
+        self.assertEqual(clock_code(us, 60), "01:23.45")            # (the ruler and file names keep this)
+        tb = {"kind": "bpm", "bpm": 120.0, "div": 4, "meter": 4, "offset_us": 0}
+        self.assertEqual(time_text(2.5 * S, 60, tb), "2.2.1")         # (a BPM timebase still counts bars)
+        self.assertEqual(time_text(2.5 * S, 60, {"kind": "time"}), "150")
+
+
 class UndoLimit(unittest.TestCase):
     def test_default_and_trim(self):
         h = edit.History(proj())

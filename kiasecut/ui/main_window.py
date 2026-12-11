@@ -89,7 +89,7 @@ from .pentool import PenBar
 from .preview import GL_DEFAULT as PREVIEW_GL_DEFAULT, FullscreenPreview, Preview
 from .preview import base_size as preview_base_size
 from .timebase import button_text, edit_timebase
-from .timeline import MEDIA_MIME, US, Timeline, time_text, timebase_of, timecode
+from .timeline import MEDIA_MIME, US, Timeline, clock_code, time_text, timebase_of, timecode
 from .menukeys import Menu, keyed
 
 
@@ -2453,7 +2453,7 @@ class MainWindow(QMainWindow):
         self._thumb_renderer = None
         self.sound_meter.forget()
         self.pos = self.length = 0
-        self.time_lbl.setText("00:00.00")
+        self.time_lbl.setText(timecode(0, 30))
         self.dur_lbl.setText("")
         self.timeline.mark_in = self.timeline.mark_out = None
         self.timeline.set_project(None)
@@ -8096,7 +8096,7 @@ class MainWindow(QMainWindow):
         view = json.loads(json.dumps(self.view()))
         view["fps"] = self.proj["fps"]
         name = workspace.project_name(self.path) if self.path else "KiaseCut"
-        stamp = timecode(self.playhead_us(), self.fps).replace(":", "-")
+        stamp = clock_code(self.playhead_us(), self.fps).replace(":", "-")
         folder = (self.default_export_dir() or workspace.exports_dir(self.root)) if self.root else os.path.join(os.path.expanduser("~"), "Pictures")
         try:
             last = json.loads(self.settings().value("still_spec", "") or "{}")
@@ -8298,6 +8298,10 @@ class MainWindow(QMainWindow):
         habits.apply()
         if self.history:
             self.history.set_limit(habits.state["undo_limit"])
+        if self.proj:                                    # (時間顯示格式)
+            self.show_time()
+            self.refresh_inspector()
+        self.timeline.update()
         self.label_delete_actions()
         self.timeline.update_hbar()
         s.setValue("cache_mode", v["cache_mode"])

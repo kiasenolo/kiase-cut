@@ -1398,6 +1398,8 @@ TEXTS = {
     "從清單加入或拖放到時間線、預覽上時。": "When added from a list or dropped on the timeline or the preview.",
     "留在原地": "Stays where it is",
     "移到新片段的結尾": "Moves to the end of the new clip",
+    "時間顯示格式": "Time format",
+    "時間線的尺規照舊；時基是 BPM 時仍然顯示小節.拍.格。": "The timeline ruler stays as it is; with a BPM timebase, bars.beats.parts are still shown.",
     "分:秒.格（01:23.45）": "Min:sec.frame (01:23.45)",
     "時:分:秒:格（00:01:23:45）": "Hr:min:sec:frame (00:01:23:45)",
     "秒（83.75 秒）": "Seconds (83.75 s)",

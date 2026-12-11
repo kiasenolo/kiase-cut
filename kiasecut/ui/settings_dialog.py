@@ -135,6 +135,8 @@ def _general(dlg):
     form.addRow("", menu_anim_row)
 
     form.addRow(tr("開啟程式時"), _habit_combo(dlg, "start"))
+    form.addRow(tr("時間顯示格式"), _habit_combo(dlg, "time_format"))
+    form.addRow("", _note(tr("時間線的尺規照舊；時基是 BPM 時仍然顯示小節.拍.格。")))
 
     dlg.splash_extra = QSpinBox()
     dlg.splash_extra.setRange(0, 10)

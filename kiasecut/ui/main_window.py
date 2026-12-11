@@ -306,6 +306,25 @@ def _adds_clips(fn):
     return run
 
 
+def too_new_box(parent, path, exc):
+    """A project file this KiaseCut cannot read (project.TooNew): it needs a newer one."""
+    who = tr("儲存它的是 {who}。").format(who=exc.written_by) if exc.written_by else ""
+    QMessageBox.warning(parent, tr("需要更新 KiaseCut"),
+                        tr("這個專案需要較新版本的 KiaseCut 才能開啟，請先更新 KiaseCut。{who}\n\n{path}\n（專案格式 {v}，至少要能讀格式 {need}；這個 KiaseCut 能讀到格式 {mine}）")
+                        .format(who=who, path=path, v=exc.version, need=exc.min_reader, mine=project.VERSION))
+
+
+def newer_note(parent, proj):
+    """Once, as a project saved by a newer KiaseCut opens: it is edited here, what this one does not know is kept."""
+    if not project.newer(proj):
+        return
+    who = proj.get("written_by")
+    QMessageBox.information(parent, tr("較新版本的專案"),
+                            (tr("這個專案是用較新版本的 KiaseCut（{who}）儲存的。").format(who=who) if who else
+                             tr("這個專案是用較新版本的 KiaseCut 儲存的。"))
+                            + tr("\n\n可以照常開啟和編輯，但新版加入的部分內容在這裡可能不會顯示。儲存時這些內容會原樣保留。"))
+
+
 class MainWindow(QMainWindow):
     taskCall = Signal(object, object)          # (function, argument): run on the UI thread
     shaderCompile = Signal(str, bool)          # (filter name, finished): a node's shader is being compiled (by the player's thread)
@@ -2826,6 +2845,9 @@ class MainWindow(QMainWindow):
     def open_path(self, fn):
         try:
             proj = project.load(fn)
+        except project.TooNew as exc:
+            too_new_box(self, fn, exc)
+            return False
         except Exception as exc:
             QMessageBox.critical(self, tr("無法開啟專案"), f"{fn}\n{exc}")
             return False
@@ -2835,6 +2857,7 @@ class MainWindow(QMainWindow):
         if not self.open_loaded(proj, fn):
             self.close_compile_progress()
             return False
+        newer_note(self, proj)
         if old_format and library.external_media(proj, self.root):
             self.collect_external(ask=True)
         return True
@@ -3126,7 +3149,10 @@ class MainWindow(QMainWindow):
         if box.clickedButton() is not yes:
             return False                                 # (the file stays in the folder, within the limit)
         try:
-            proj = project.load(save)
+            proj = project.load(save, keep_original=False)   # (an autosave: its project file is what Backup/ keeps)
+        except project.TooNew as exc:
+            too_new_box(self, save, exc)
+            return False
         except Exception as exc:
             QMessageBox.critical(self, tr("無法回復"), f"{save}\n{exc}")
             return False
@@ -3142,6 +3168,7 @@ class MainWindow(QMainWindow):
         self._session(autosave=save)                     # (still unsaved: kept for another time)
         self._update_title()
         self.statusBar().showMessage(tr("已從自動存檔回復（{when}）：記得儲存").format(when=when), 10000)
+        newer_note(self, proj)
         return True
 
     def reveal(self, ident):

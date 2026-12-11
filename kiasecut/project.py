@@ -121,6 +121,7 @@ import copy
 import json
 import math
 import os
+import shutil
 
 from kiasecut import curves
 from kiasecut.i18n import tr
@@ -128,6 +129,58 @@ from kiasecut.i18n import tr
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
 VERSION = 11                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）; 11: 靜態片段的 LFO 只在讀取時間打開時擺動
+# The rule for the two numbers every saved project carries ("version", "min_reader"):
+#   adding optional data (a new key an older program can leave alone) bumps only VERSION;
+#   changing the meaning of existing data (an older program would misread it) also bumps MIN_READER to the new VERSION.
+# A file whose min_reader is past this program's VERSION is refused (TooNew); one only newer in version opens, and what
+# this program does not know of it is kept and written back (its version and min_reader too). Files without min_reader
+# (before this rule) count as min_reader = version.
+MIN_READER = 11                  # 11: 靜態片段的 LFO 的意思改了 (an older program would swing them)
+APP_NAME = "KiaseCut"
+
+
+class TooNew(ValueError):
+    """A project file needs a newer KiaseCut than this one (its min_reader is past VERSION)."""
+
+    def __init__(self, path, version, min_reader, written_by=None):
+        self.path, self.version, self.min_reader, self.written_by = path, version, min_reader, written_by
+        who = tr("（由 {who} 儲存）").format(who=written_by) if written_by else ""
+        super().__init__(tr("這個專案需要較新版本的 KiaseCut 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 KiaseCut 只到 {mine}。")
+                         .format(who=who, v=version, need=min_reader, mine=VERSION))
+
+
+def written_by():
+    """What saved projects say wrote them: the program and its version."""
+    from . import __version__
+    return f"{APP_NAME} {__version__}"
+
+
+def _number(v, default):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def versions(p):
+    """(version, min_reader) of a project as stored (no version: this program's; no min_reader: the version)."""
+    version = _number(p.get("version"), VERSION)
+    return version, _number(p.get("min_reader"), version)
+
+
+def check_readable(p, path=None):
+    """Raise TooNew when this program cannot safely read project p."""
+    version, min_reader = versions(p)
+    if min_reader > VERSION:
+        who = p.get("written_by")
+        raise TooNew(path, version, min_reader, who if isinstance(who, str) and who else None)
+
+
+def newer(p):
+    """Whether p was saved by a newer KiaseCut (readable here, but parts of it this one does not know are kept, not shown)."""
+    return versions(p)[0] > VERSION
+
+
 DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
                                  "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
                                  "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -136,7 +189,7 @@ DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
 
 
 def new(width=1920, height=1080, fps=60.0):
-    p = {"format": FORMAT, "version": VERSION, "width": width, "height": height,
+    p = {"format": FORMAT, "version": VERSION, "min_reader": MIN_READER, "width": width, "height": height,
          "fps": fps, "duration_us": 0, "compounds": {},
          "active_timeline": "tl1"}
     p["compounds"]["tl1"] = {"name": tr("時間線 {n}").format(n=1), "tracks": [], "width": width, "height": height, "duration_us": 0, "fit": True}
@@ -155,16 +208,51 @@ def _note_name(path):
     shown_name = name
 
 
-def load(path):
+def load(path, keep_original=True):
+    """Read a project file. TooNew when it needs a newer KiaseCut (nothing is opened or written); an older one is
+    brought up to this version - its file first copied once to Backup/ (keep_original, original_copy)."""
     with open(path, encoding="utf-8") as fh:
         p = json.load(fh)
-    _note_name(path)
-    if p.get("format") != FORMAT and p.get("format") not in OLD_FORMATS:
+    if not isinstance(p, dict) or (p.get("format") != FORMAT and p.get("format") not in OLD_FORMATS):
         raise ValueError(f"{path} is not a KiaseCut project")
+    check_readable(p, path)
+    _note_name(path)
+    if keep_original and versions(p)[0] < VERSION:
+        original_copy(path, versions(p)[0])
     p["format"] = FORMAT
     root = os.path.dirname(os.path.abspath(path))
     _map_paths(p, lambda s: to_abs(s, root))              # media paths are stored relative to the project folder
     return normalize(p)
+
+
+def original_copy(path, version):
+    """Before an older project file is brought up to this version: a copy of it as it was, in the project folder's
+    Backup/ as "<name>.v<version>.kiasecut.json" - once (kept by the backups' limit too). Its path, or None (there
+    already, or it could not be written: the project still opens)."""
+    from . import workspace
+    folder = workspace.sub(workspace.root_of(path), workspace.BACKUP)
+    dest = os.path.join(folder, f"{workspace.project_name(path)}.v{version}{workspace.EXT}")
+    if os.path.exists(dest):
+        return None
+    try:
+        os.makedirs(folder, exist_ok=True)
+        shutil.copy2(path, dest)
+    except OSError:
+        return None
+    return dest
+
+
+def stamp_version(data, who=True):
+    """The version numbers and program a stored project (dumps' form) is written with: this program's, unless it came
+    from a newer one - then its own (never downgraded: what this one does not know is still in it)."""
+    version, min_reader = versions(data)
+    if version > VERSION:
+        data["version"], data["min_reader"] = version, max(min_reader, MIN_READER)
+    else:
+        data["version"], data["min_reader"] = VERSION, MIN_READER
+    if who:
+        data["written_by"] = written_by()
+    return data
 
 
 def save(p, path):
@@ -172,7 +260,7 @@ def save(p, path):
     with paths relative to it, so the whole folder can be moved or copied."""
     root = os.path.dirname(os.path.abspath(path))
     _note_name(path)
-    data = json.loads(dumps(p))                           # a private copy to rewrite
+    data = stamp_version(json.loads(dumps(p)))            # a private copy to rewrite
     _map_paths(data, lambda s: to_rel(s, root))
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -1137,7 +1225,9 @@ def normalize(p):
         for c in all_clips(p):
             _tighten_pivot(c)
     lfo_moved = p.get("version", VERSION) < 11
-    p["version"] = VERSION
+    stamp_version(p, who=False)                            # (a newer program's file keeps its numbers: its data is kept)
+    if not newer(p):                                       # (written_by is said again at each save; a newer program's is kept
+        p.pop("written_by", None)                          # to name it when the project opens)
     p = link(p)
     if lfo_moved:                                          # static clips' LFOs swung whatever 讀取時間 said: those that have any read the time
         from . import components

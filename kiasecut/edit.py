@@ -628,36 +628,88 @@ def reverse_rows(proj, clip_ids):
 
 
 def copy_clips(level, clip_ids):
-    """What paste_clips needs to make copies of these clips (any selection of one level)."""
-    items = []
+    """What paste_clips needs to make copies of these clips (any selection of one level). Self-contained: it keeps a copy of
+    every compound the clips show (a group's content, the groups inside it ...), so that what was copied can still be pasted
+    when that content is gone from the project (the group ungrouped, deleted, undone) or was changed since."""
+    items, compounds, live = [], {}, {}
     for cid in clip_ids:
         t, c = find(level, cid)
         items.append({"track": t["id"], "kind": t["kind"], "compound": c.get("compound"),
                       "clip": copy.deepcopy(project.unlinked(c))})
+        _keep_compounds(c, compounds, live)
     if not items:
         raise EditError("nothing is selected")
     items.sort(key=lambda i: i["clip"]["start_us"])
-    return {"anchor_us": items[0]["clip"]["start_us"], "items": items}
+    return {"anchor_us": items[0]["clip"]["start_us"], "items": items, "compounds": compounds, "live": live}
+
+
+def _stored(comp):
+    """A compound as it is stored (its clips' links to compounds left out), a copy of its own."""
+    return json.loads(json.dumps(dict(comp, tracks=project._tracks_out(comp["tracks"])), ensure_ascii=False))
+
+
+def _keep_compounds(c, compounds, live):
+    """{id: stored copy} and {id: the compound itself} of the compounds clip c shows, at any depth (copy_clips)."""
+    kid, comp = project.ref_of(c), c.get("compound")
+    if not kid or comp is None or kid in compounds:
+        return
+    compounds[kid], live[kid] = _stored(comp), comp
+    for t in project.all_tracks(comp["tracks"], inline=False):
+        for k in t["clips"]:
+            _keep_compounds(k, compounds, live)
+
+
+def _pasted_compound(root, payload, kid, made):
+    """The id of the compound a pasted copy shows where the copied clip showed kid: kid itself while it is still the compound
+    that was copied (the very one, or one just like it: undo brings it back as a new dict); else - gone, or changed since,
+    or its id now another compound's - the copy kept by copy_clips, as a compound of its own (new ids for its clips and
+    tracks, and the same for the compounds it shows in turn). made: {kid: id} of this paste."""
+    if kid in made:
+        return made[kid]
+    comps = root.setdefault("compounds", {})
+    kept = (payload.get("compounds") or {}).get(kid)
+    now = comps.get(kid)
+    if now is not None and (kept is None or now is (payload.get("live") or {}).get(kid) or _stored(now) == kept):
+        made[kid] = kid
+        return kid
+    if kept is None:
+        raise EditError(tr("複製的內容已經不在專案裡了"))
+    comp = copy.deepcopy(kept)
+    renamed = {}
+    for t in comp["tracks"]:
+        renamed[t["id"]] = t["id"] = "g" + uuid.uuid4().hex[:8]
+        for k in t["clips"]:
+            renamed[k["id"]] = k["id"] = new_clip_id()
+            _reid(k)
+    _repoint(comp["tracks"], renamed)
+    made[kid] = new = project.new_compound_id(root)
+    comps[new] = comp
+    for t in project.all_tracks(comp["tracks"], inline=False):
+        for k in t["clips"]:
+            if project.ref_of(k):
+                k["compound_id"] = _pasted_compound(root, payload, k["compound_id"], made)
+    return new
 
 
 def paste_clips(root, level, payload, at_us, own=False):
     """Put copies of copy_clips' clips into `level` with the earliest one at at_us, keeping
     their spacing. Each goes back to its own track if it fits there, else to another track
     of its kind with room, else to a new track. A copied group shows the same content as the
-    original (關聯); own (a copy in the static compound editor): content of its own. Returns the new clips."""
+    original (關聯) while that is still in the project as it was copied, else a copy of what was copied (_pasted_compound);
+    own (a copy in the static compound editor): content of its own. Returns the new clips."""
     at_us, anchor = max(0, int(at_us)), payload["anchor_us"]
     inside = _container_id(root, level)
-    new = []
+    new, shown = [], {}
     for item in payload["items"]:
         c = copy.deepcopy(item["clip"])
+        if project.ref_of(c):
+            c["compound_id"] = _pasted_compound(root, payload, c["compound_id"], shown)
         ref = project.ref_of(c)
         if ref and inside is not None and project.contains(root, ref, inside):
             raise EditError("a timeline or compound cannot show itself")
         c["id"] = new_clip_id()
         _reid(c)                                        # (a group's clips get ids of their own)
         c["start_us"] = at_us + c["start_us"] - anchor
-        if ref:
-            c["compound"] = item["compound"]            # shared, as for the original
         s, e = c["start_us"], c["start_us"] + c["duration_us"]
         kind = item["kind"]
         orig = next((t for t in level["tracks"] if t["id"] == item["track"] and t["kind"] == kind), None)
@@ -731,7 +783,7 @@ def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=No
                 _grow_group(level, holder, last)
             if last > group_end(holder):
                 raise EditError(tr("群組後面沒有空間放這些片段"))
-        copies = paste_clips(root, holder, {"anchor_us": anchor, "items": items}, at, own)
+        copies = paste_clips(root, holder, dict(payload, anchor_us=anchor, items=items), at, own)
         made.update((id(item), c) for item, c in zip(items, copies))
     new = [made[id(item)] for item in payload["items"]]
     from . import parenting
@@ -1330,6 +1382,17 @@ def _coerce(value):
     return value if curves.discrete(value) else float(value)
 
 
+def _finite(value):
+    """Whether every number in value (a number, or lists / dicts of them: a colour, a curve's keys, a path's nodes) is finite."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_finite(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return all(_finite(v) for v in value)
+    return True
+
+
 def _check_choice(c, group, key, value):
     if key == "kind" and not group.startswith("fx:") and value not in MASK_KINDS:     # (模糊 and 油畫 have a 類型 "kind" too)
         raise EditError(f"unknown mask {value}")
@@ -1401,8 +1464,11 @@ def with_linked_scale(h, values, t):
 def set_param(proj, clip_id, group, key, value, t=None):
     """Set a parameter. Static ones change outright; keyframed ones get their key at t
     (clip time) updated, or a new key there - as Jianying does when you change a value.
-    Transform scales follow X / Y linking (with_linked_scale)."""
+    Transform scales follow X / Y linking (with_linked_scale). NaN and infinity (an expression, a pasted value, a script)
+    are refused: stored, they made the clip vanish ("cannot convert float NaN to integer")."""
     _, c = find(proj, clip_id)
+    if not _finite(value):
+        raise EditError(tr("數值必須是有限的數字（不能是 NaN 或無限大）"))
     if group.startswith("place:"):
         if not _valid_key(c, group, key):
             raise EditError(tr("元件沒有這個圖片參數"))
@@ -2532,7 +2598,9 @@ def ungroup(root, level, group_id):
     kid = g.get("compound_id")
     if kid:
         ss, shown = g.get("source_start_us", 0), g["duration_us"]
-        others = [u for u in project.compound_uses(root).get(kid, []) if u[2] is not g]
+        # (every clip that shows it, wherever it is: also in a compound no timeline reaches - a deleted group's, a copy's -
+        # which project.link links all the same; compound_uses starts from the timelines and would miss it)
+        others = any(project.ref_of(k) == kid and k is not g for k in project.all_clips(root))
         tracks = []
         for ct in g["tracks"]:                                   # (what it shows of its content)
             clips = [k for k in ct["clips"] if k["start_us"] < ss + shown and end(k) > ss]
@@ -2540,6 +2608,8 @@ def ungroup(root, level, group_id):
                 clips = [dict(copy.deepcopy(project.unlinked(k)), id=new_clip_id()) for k in clips]
                 for k in clips:
                     _reid(k)
+                    if "compound_id" in k:                       # (a copied group shows its compound at once: the
+                        project.link_clip(root["compounds"], k)  # level is walked below, group_of wants its tracks)
             for k in clips:
                 k["start_us"] -= ss
             tracks.append(dict(ct, clips=clips))
@@ -2738,9 +2808,15 @@ def move_into_group(root, level, clip_ids, group_id, track_id=None, start_us=Non
     picked = [(t, c) for t, c in picked if not any(t is x for x in g["tracks"])]   # (already in it)
     if not picked:
         raise EditError(tr("片段已經在這個群組裡"))
+    kid = g.get("compound_id")
     for t, c in picked:
         if c is g or (project.is_group(c) and any(k is g for k in project.walk_clips(c["tracks"]))):
             raise EditError(tr("群組不能放進自己裡面"))
+        # (a copy of the group - Ctrl+D, a paste: 關聯, the same content - or anything showing its content, at any depth,
+        # would have the group show itself)
+        if kid and any(project.contains(root, h["compound_id"], kid) for h in project.compound_holders(c)
+                       if h["compound_id"] in root.get("compounds", {})):
+            raise EditError(tr("這個片段顯示的就是這個群組的內容（例如群組的複本）：不能放進群組裡"))
     into = [g] + _groups_around(level, gt)
     for x in into:
         _flat_group(x)                                             # (refused before anything changes)

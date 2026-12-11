@@ -296,6 +296,15 @@ class View3D:
         self.cam.update(camera._units(mid, self.p.W, self.p.H, "t"))
         self._changed()
 
+    def selected_corners(self):
+        """The corners of the selected clip's plane; a clip inside a moved, scaled or turned group (no plane of its own
+        here) the plane of the outermost group it is in; None: none."""
+        planes = self.plane_corners()
+        if self.p.selected_id in planes:
+            return planes[self.p.selected_id]
+        got = self.p._find_box(self.p.selected_id)
+        return planes.get(got[2][0].clip["id"]) if got and got[2] else None
+
     def scene_points(self):
         pts = []
         for corners in self.plane_corners().values():
@@ -707,7 +716,7 @@ class View3D:
         if k == Qt.Key_Home:
             return self.frame
         if k == Qt.Key_Period:
-            return lambda: self.frame(self.plane_corners().get(self.p.selected_id))
+            return lambda: self.frame(self.selected_corners())
         return None
 
     # -- picking and dragging the planes ------------------------------------------------------------------------------------------

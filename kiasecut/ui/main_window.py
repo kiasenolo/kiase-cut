@@ -74,7 +74,7 @@ from .settings_dialog import SettingsDialog
 from .still_dialog import StillDialog
 from .subtitle_panel import SubtitlePanel
 from .userlib_panel import UserLibraryPanel
-from .browsers import CATEGORY_BROWSER as BROWSER_OF, MinePage, SourceBrowser
+from .browsers import CATEGORY_BROWSER as BROWSER_OF, LazyPage, MinePage, SourceBrowser
 from .vfx_panel import VfxPanel, dropped_fx
 from .vfxnodes import dropped_vfx
 from .vfxnodes import VfxNodePanel
@@ -469,12 +469,9 @@ class MainWindow(QMainWindow):
             panel.filesDropped.connect(lambda paths, folder, k=key: self.ul_drop(k, paths, folder))
             panel.extra_menu = lambda menu, ident, k=key: self.ul_menu(k, menu, ident)
         splash.step(30, "Loading filters and built-in assets")
-        self.vfx = VfxPanel()
-        self.vfx.addClipRequested.connect(lambda ref: self.add_filter_clip(ref))
-        self.vfx.applyRequested.connect(self.apply_filter_to_selected)
-        self.vfx.docRequested.connect(self.show_filter_doc)
-        self.assets = AssetsPanel()
-        self.assets.addRequested.connect(lambda ident: self.place_asset(ident, *self.add_spot()))
+        self._user_filters = None                       # (the user's filters, for the VFX page when it is made)
+        self.vfx_page = LazyPage(self._make_vfx)        # (self.vfx and self.assets make them when first asked for)
+        self.assets_page = LazyPage(self._make_assets)
         # the browser panels by kind (問17): each with 本專案 / 我的 Library / 內建, the Library's categories spread among them
         ul, cats = self.ulpanel.panels, dict(userlib.CATEGORIES)
 
@@ -485,8 +482,8 @@ class MainWindow(QMainWindow):
         store = (lambda k, d: self.settings().value(k, d), lambda k, v: self.settings().setValue(k, v))
         self.browsers = {
             "library": SourceBrowser("library", {"project": self.library, "mine": self.mine_pages["library"]}, store, "project"),
-            "assets": SourceBrowser("assets", {"mine": self.mine_pages["assets"], "builtin": self.assets}, store, "builtin"),
-            "vfx": SourceBrowser("vfx", {"project": self.vfxnodes, "mine": self.mine_pages["vfx"], "builtin": self.vfx}, store,
+            "assets": SourceBrowser("assets", {"mine": self.mine_pages["assets"], "builtin": self.assets_page}, store, "builtin"),
+            "vfx": SourceBrowser("vfx", {"project": self.vfxnodes, "mine": self.mine_pages["vfx"], "builtin": self.vfx_page}, store,
                                  "builtin"),
             "compounds": SourceBrowser("compounds", {"project": self.compounds, "mine": self.mine_pages["compounds"]}, store,
                                        "project")}
@@ -2292,6 +2289,30 @@ class MainWindow(QMainWindow):
     # recent projects and settings live in the user's profile, not in a project
     SETTINGS = ("KiaseCut", "KiaseCut")
     OLD_SETTINGS = ("tesetoa", "tesetoa")           # the program's earlier name: carried over once
+
+    @property
+    def vfx(self):
+        """The built-in VFX page (made the first time it is shown or asked for)."""
+        return self.vfx_page.get()
+
+    @property
+    def assets(self):
+        """The built-in 素材 page (made the first time it is shown or asked for)."""
+        return self.assets_page.get()
+
+    def _make_vfx(self):
+        panel = VfxPanel()
+        panel.addClipRequested.connect(lambda ref: self.add_filter_clip(ref))
+        panel.applyRequested.connect(self.apply_filter_to_selected)
+        panel.docRequested.connect(self.show_filter_doc)
+        if self._user_filters is not None:
+            panel.set_user_filters(self._user_filters)
+        return panel
+
+    def _make_assets(self):
+        panel = AssetsPanel()
+        panel.addRequested.connect(lambda ident: self.place_asset(ident, *self.add_spot()))
+        return panel
 
     def settings(self):
         s = QSettings(*self.SETTINGS)
@@ -8472,7 +8493,9 @@ class MainWindow(QMainWindow):
         self.effects.set_user_filters(mine)
         self.effects.set_path_presets(self.path_presets())
         self.nodes.set_user_filters(mine)
-        self.vfx.set_user_filters(mine)
+        self._user_filters = mine
+        if self.vfx_page.widget is not None:
+            self.vfx.set_user_filters(mine)
         if self.prewarm is not None:
             self.prewarm.user_filters([path for _name, path in mine])
 

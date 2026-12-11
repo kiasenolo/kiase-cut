@@ -22,7 +22,9 @@ def remembered(key, default="list"):
 
 
 def remember(key, mode):
-    QSettings(*SETTINGS).setValue("view/" + key, mode)
+    s = QSettings(*SETTINGS)
+    if s.value("view/" + key) != mode:        # (a write, even of the same value, rewrites the settings file: ~4 ms)
+        s.setValue("view/" + key, mode)
 
 
 class FitHeight:

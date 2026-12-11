@@ -58,6 +58,28 @@ class SourceBrowser(QWidget):
         self.sourceChanged.emit(source)
 
 
+class LazyPage(QWidget):
+    """A page made the first time it is shown, or asked for with get(): the built-in VFX and 素材 pages take ~0.5 s to
+    make (every filter's and shape's item and picture), and most starts never show them."""
+
+    def __init__(self, make, parent=None):
+        super().__init__(parent)
+        self._make, self.widget = make, None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+
+    def get(self):
+        if self.widget is None:
+            self.widget = self._make()
+            self.layout().addWidget(self.widget)
+        return self.widget
+
+    def showEvent(self, e):
+        self.get()
+        super().showEvent(e)
+
+
 class ElidedLabel(QLabel):
     """A one-line label that shortens its text with … in the middle when it does not fit; the whole text is its tooltip."""
 

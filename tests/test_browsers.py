@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
-from kiasecut.ui.browsers import CATEGORY_BROWSER, MinePage, SourceBrowser  # noqa: E402
+from kiasecut.ui.browsers import CATEGORY_BROWSER, LazyPage, MinePage, SourceBrowser  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
 
@@ -29,6 +29,21 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(again.source(), "mine")
         one = SourceBrowser("x", {"project": QLabel("p")})
         self.assertTrue(one.row.isHidden())                               # (one source: no buttons row)
+
+    def test_a_lazy_page_is_made_when_it_is_first_shown(self):
+        made = []
+        page = LazyPage(lambda: made.append(1) or QLabel("built"))
+        b = SourceBrowser("vfx", {"mine": QLabel("m"), "builtin": page}, default="mine")
+        b.show()
+        APP.processEvents()
+        self.assertEqual((made, page.widget), ([], None))                 # (another source showing: not made)
+        b.set_source("builtin")
+        APP.processEvents()
+        self.assertEqual(len(made), 1)
+        self.assertEqual(page.get().text(), "built")
+        b.set_source("mine")
+        b.set_source("builtin")
+        self.assertEqual(len(made), 1)                                    # (once)
 
     def test_mine_page_tabs_and_every_library_category_has_a_home(self):
         page = MinePage([("videos", ("影片", QLabel("v"))), ("sounds", ("音效", QLabel("s")))], lambda: None)

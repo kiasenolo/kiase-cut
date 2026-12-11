@@ -67,7 +67,7 @@ class LimitTests(unittest.TestCase):
         self.assertEqual(hard_limits("transform", "opacity"), (0.0, 1.0))
         self.assertEqual(hard_limits("transform", "x"), (None, None))
         self.assertEqual(hard_limits("asset", "stroke"), (0, None))
-        self.assertEqual(hard_limits("asset", "arc_sweep"), (0, 100))
+        self.assertEqual(hard_limits("asset", "arc_sweep"), (-100, 100))       # (< 0: an anticlockwise arc)
 
     def test_scale_and_font_size_reach_zero(self):
         for group, key in (("transform", "scale"), ("transform", "scale_y"), ("text", "size")):

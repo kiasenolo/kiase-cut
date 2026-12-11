@@ -823,6 +823,7 @@ TEXTS = {
     "調整大小": "Resize",
     "效果控制點": "Effect control points",
     "粒子控制點": "Particle control points",
+    "形狀控制點": "Shape handles",
     "移動位置": "Move",
     "鋼筆路徑": "Pen path",
     "格線間距": "Grid spacing",

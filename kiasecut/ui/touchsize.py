@@ -1,18 +1,23 @@
 """The smallest a thing a finger presses may be (Android; the desktop's sizes are left as they are).
 
 On the tablet the buttons were the desktop's: a panel's 浮動 / close 18 px (2.5 mm there), the tool bars' icons 25 px.
-Here every button, check box, tab, combo box and list row is made at least MIN (ROW) px, in Qt's px (the screen's dp):
+Here every icon button, check box, combo box, number box and list row is made at least MIN (ROW) px, in Qt's px (the screen's dp);
+a button with words, a tab and a panel's title bar keep the desktop's size (the user's marks on the tablet, 2026-12-11), and the words
+are FONT times the desktop's:
 - the sizes the style gives them (look.Style.sizeFromContents calls grown()),
 - the buttons given a small fixed size in the code (look.Style.polish calls polish()),
 - a tree's arrows: its indentation is the room they are pressed in.
 What the program draws itself (the timeline's track header buttons, a node's check boxes) is hit by a wider area instead:
 touch.scale(), or hit() here."""
+import re
 import sys
 
 from PySide6.QtCore import QRectF, QSize
-from PySide6.QtWidgets import QAbstractButton, QCheckBox, QComboBox, QRadioButton, QStyle, QStyleOptionTab, QTabBar, QTreeView
+from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QRadioButton, QStyle, QStyleOptionButton,
+                               QToolButton, QTreeView, QWidget)
 
-MIN = 40                 # px: a button, tab or check box (about 5.5 mm on the tablet)
+MIN = 34                 # px: an icon button, check box, combo or number box (about 4.7 mm on the tablet)
+FONT = 1.15              # the style sheet's font sizes times this
 ROW = 36                 # px: a row of a list or tree
 INDENT = 28              # px: a tree's indentation, where its arrows are pressed
 SPIN_BUTTON = 26         # px: the width of a number box's up / down buttons
@@ -43,32 +48,40 @@ def sheet():
             f"\nQTreeView::branch:has-children {{ padding: 10px {(INDENT - 16) // 2}px; }}\n")     # (the arrow stays 16 px wide)
 
 
+def fonts(sheet_text):
+    """sheet_text with its font sizes (font-size: Npx) FONT times bigger while the touch sizes are in use."""
+    if not _on:
+        return sheet_text
+    return re.sub(r"font-size:\s*(\d+)px", lambda m: f"font-size: {round(int(m.group(1)) * FONT)}px", sheet_text)
+
+
 def grown(kind, option, size):
     """size (what the style made for a widget of this kind) at least as big as a finger needs."""
     if not _on:
         return size
+    if kind == QStyle.CT_PushButton and isinstance(option, QStyleOptionButton) and option.text:
+        return size                                   # (a button with words: as on the desktop)
     if kind in (QStyle.CT_PushButton, QStyle.CT_ToolButton):
         return size.expandedTo(QSize(MIN, MIN))
-    if kind in (QStyle.CT_CheckBox, QStyle.CT_RadioButton, QStyle.CT_ComboBox):
+    if kind in (QStyle.CT_CheckBox, QStyle.CT_RadioButton, QStyle.CT_ComboBox, QStyle.CT_SpinBox):
         return size.expandedTo(QSize(0, MIN))
-    if kind == QStyle.CT_TabBarTab:
-        upright = isinstance(option, QStyleOptionTab) and option.shape in (
-            QTabBar.RoundedWest, QTabBar.RoundedEast, QTabBar.TriangularWest, QTabBar.TriangularEast)
-        return size.expandedTo(QSize(MIN, 0) if upright else QSize(0, MIN))
     if kind == QStyle.CT_ItemViewItem:
         return size.expandedTo(QSize(0, ROW))
     return size
 
 
 def polish(widget):
-    """A widget the style polishes: a button the code made smaller than MIN grows to it (a check box, a combo box: its height); a tree's
-    indentation to INDENT."""
-    if not _on:
+    """A widget the style polishes: an icon button the code made smaller than MIN grows to it (a check box, a combo or number box: its
+    height); a tree's indentation to INDENT. Not a widget whose property touchKeep is set (a panel's title bar buttons), a button with
+    words, or a node's own field (property kcField)."""
+    if not _on or not isinstance(widget, QWidget) or widget.property("touchKeep") or widget.property("kcField") == "node":
         return
-    if isinstance(widget, (QCheckBox, QRadioButton, QComboBox)):     # (the style sheet sizes a combo box: not grown())
-        if widget.minimumHeight() < MIN:
+    if isinstance(widget, (QCheckBox, QRadioButton, QComboBox, QAbstractSpinBox)):     # (the style sheet sizes these: not grown())
+        if widget.minimumHeight() < MIN and widget.maximumHeight() >= MIN:
             widget.setMinimumHeight(MIN)
     elif isinstance(widget, QAbstractButton):
+        if widget.text() and not isinstance(widget, (QCheckBox, QRadioButton)) and not isinstance(widget, QToolButton):
+            return
         if widget.minimumWidth() < MIN or widget.minimumHeight() < MIN:
             widget.setMinimumSize(max(widget.minimumWidth(), MIN), max(widget.minimumHeight(), MIN))
     elif isinstance(widget, QTreeView):

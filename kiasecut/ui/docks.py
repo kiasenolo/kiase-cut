@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QHBoxLayout, QLabel, QP
                                QVBoxLayout, QWidget)
 
 from ..i18n import N_, tr
-from . import appevents, dockmodel, escapekey, icons, touchsize
+from . import appevents, dockmodel, escapekey, icons
 from .dockmodel import H, ROOT, V, Group, Layout, Split
 from .menukeys import Menu
 
@@ -165,6 +165,7 @@ class TitleBar(QWidget):
             b.setIcon(icons.icon(name))
             b.setIconSize(QSize(12, 12))
             b.setFixedSize(18, 18)
+            b.setProperty("touchKeep", True)                # (Android too: the user wants the desktop's title bar)
             b.setToolTip(tr(tip))
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
@@ -173,6 +174,7 @@ class TitleBar(QWidget):
         b.setObjectName("tool")
         b.setText("←")
         b.setFixedSize(26, 18)
+        b.setProperty("touchKeep", True)
         b.setToolTip(tr("返回原本版面"))
         b.setFocusPolicy(Qt.NoFocus)
         b.clicked.connect(group.panels.restore_fullscreen)
@@ -216,8 +218,8 @@ class TitleBar(QWidget):
 
     @staticmethod
     def _tall():
-        """22 px; on Android as tall as its buttons, which a finger presses (touchsize.py)."""
-        return touchsize.MIN + 2 if touchsize.on() else 22
+        """22 px (on Android too: the user chose the desktop's title bar there, 2026-12-11)."""
+        return 22
 
     def mousePressEvent(self, e):
         self.press = e.position().toPoint() if e.button() == Qt.LeftButton else None

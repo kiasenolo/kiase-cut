@@ -157,7 +157,7 @@ SASH = 12 if sys.platform == "android" else 6         # px: the line between pan
 
 
 def style_sheet():
-    return symbolfont.with_symbols(theme.sheet(STYLE.replace("@SASH", str(SASH)) + touchsize.sheet()))
+    return symbolfont.with_symbols(theme.sheet(touchsize.fonts(STYLE.replace("@SASH", str(SASH)) + touchsize.sheet())))
 
 
 # the palette's colours that follow a theme role while the role is not the default (the others stay KDE's)

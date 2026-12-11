@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, QRectF, QSize  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QPushButton, QTabBar, QToolButton,  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QPushButton, QSpinBox, QTabBar, QToolButton,  # noqa: E402
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 APP = QApplication.instance() or QApplication([])
@@ -24,7 +24,12 @@ def built():
     lay = QVBoxLayout(w)
     small = QPushButton()
     small.setObjectName("tool")
-    small.setFixedSize(18, 18)                      # (a panel's 浮動 / close: docks.TitleBar)
+    small.setFixedSize(18, 18)
+    keep = QPushButton()
+    keep.setFixedSize(18, 18)
+    keep.setProperty("touchKeep", True)             # (a panel's 浮動 / close: docks.TitleBar)
+    words = QPushButton("匯入素材")
+    spin = QSpinBox()
     tool = QToolButton()
     tool.setText("↺")
     box = QCheckBox("勾選")
@@ -36,12 +41,12 @@ def built():
     tree = QTreeWidget()
     top = QTreeWidgetItem(tree, ["上層"])
     QTreeWidgetItem(top, ["下層"])
-    for x in (small, tool, box, combo, tabs, tree):
+    for x in (small, keep, words, spin, tool, box, combo, tabs, tree):
         lay.addWidget(x)
     w.resize(400, 600)
     w.show()
     APP.processEvents()
-    return w, dict(small=small, tool=tool, box=box, combo=combo, tabs=tabs, tree=tree, top=top)
+    return w, dict(small=small, keep=keep, words=words, spin=spin, tool=tool, box=box, combo=combo, tabs=tabs, tree=tree, top=top)
 
 
 class TouchSizeTests(unittest.TestCase):
@@ -69,19 +74,27 @@ class TouchSizeTests(unittest.TestCase):
         self.assertGreaterEqual(x["tool"].height(), m)
         self.assertGreaterEqual(x["box"].height(), m)
         self.assertGreaterEqual(x["combo"].height(), m)
-        self.assertGreaterEqual(x["tabs"].tabRect(0).height(), m)
+        self.assertGreaterEqual(x["spin"].height(), m)               # (as tall as a combo box beside it)
+        self.assertEqual(x["keep"].size(), QSize(18, 18))            # (the user's marks: these stay the desktop's)
+        self.assertLess(x["words"].height(), m)                     # (a button with words, a tab: not grown)
+        self.assertLessEqual(x["tabs"].tabRect(0).height(), m)
         tree = x["tree"]
         self.assertGreaterEqual(tree.indentation(), touchsize.INDENT)
         self.assertGreaterEqual(tree.visualItemRect(x["top"]).height(), touchsize.ROW)
         self.assertIn("width: 26px", look.style_sheet())
         w.close()
 
-    def test_a_panels_title_bar_holds_its_big_buttons(self):
+    def test_a_panels_title_bar_stays_the_desktops(self):
         from kiasecut.ui.docks import TitleBar
-        touchsize.set_on(False)
-        self.assertEqual(TitleBar._tall(), 22)
         touchsize.set_on(True)
-        self.assertGreaterEqual(TitleBar._tall(), touchsize.MIN)
+        self.assertEqual(TitleBar._tall(), 22)
+
+    def test_words_are_bigger_on_android(self):
+        touchsize.set_on(False)
+        self.assertEqual(touchsize.fonts("a { font-size: 12px; }"), "a { font-size: 12px; }")
+        touchsize.set_on(True)
+        self.assertEqual(touchsize.fonts("a { font-size: 12px; } b { font-size:14px }"), "a { font-size: 14px; } b { font-size: 16px }")
+        self.assertIn("font-size: 14px", look.style_sheet())
 
     def test_a_drawn_button_is_hit_near_it_by_a_finger(self):
         rects = [QRectF(100, 10, 18, 18), QRectF(121, 10, 18, 18)]

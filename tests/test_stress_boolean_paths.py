@@ -4,8 +4,7 @@ every level moved, turned and scaled unevenly, their operands pen paths with hun
 transforms are edited at random (seeded: the seed is printed; KIASECUT_STRESS_SEED=<n> runs it again). Checked: nothing
 raises, the CPU picture is finite and the same for the same project, the GPU one is close to it, save -> load gives the same
 project and picture, undo brings back every earlier state, redo every later one, and a clip inside the nest follows the
-mouse on the canvas. Path point editing inside transformed groups is being made to work elsewhere: those tests are marked
-expectedFailure (take the mark away once it lands - an unexpected success turns the run red on purpose)."""
+mouse on the canvas, and so do a path's points inside it."""
 import math
 import os
 import shutil
@@ -365,9 +364,6 @@ class CanvasInTheNest(unittest.TestCase):
         c["type"] = "image"
         return cid
 
-    # Path point editing inside moved / turned / scaled groups is being fixed in a parallel PR (ui/preview.py): until then
-    # pen_edit refuses a path in a transformed group. Take the mark away when it lands.
-    @unittest.expectedFailure
     def test_edit_path_points_inside_the_nest(self):
         cid = self.path_operand()
         box = self.box(cid)
@@ -384,7 +380,6 @@ class CanvasInTheNest(unittest.TestCase):
         n0 = self.pv.pen["paths"][0]["nodes"][0]
         self.assertLess(math.hypot(n0[0] - to.x(), n0[1] - to.y()), 1.5)
 
-    @unittest.expectedFailure
     def test_random_point_edits_inside_the_nest_undo(self):
         cid = self.path_operand()
         rng, seed = sk.seeded("canvas points")

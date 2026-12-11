@@ -15,7 +15,7 @@ from PySide6.QtCore import QByteArray, QDataStream, QIODevice, QPointF, QRectF, 
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QImage, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen,
                            QRadialGradient, QRawFont, QTransform)
 
-from . import assets, dashes, svgimage, textures  # noqa: E402
+from . import assets, dashes, pathops, svgimage, textures  # noqa: E402
 from . import fonts as fontlib
 
 OPS = (("聯集", "union"), ("差集", "subtract"), ("交集", "intersect"), ("排除", "xor"))
@@ -539,10 +539,10 @@ def text_layers(spec, canvas_h=1080):
 # -- combining ---------------------------------------------------------------------------------------------------------------
 def region(layers):
     """The outlines of layers as one path (their union)."""
-    path = None
-    for l in layers:
-        path = QPainterPath(l.path) if path is None else path.united(l.path)
-    return path if path is not None else QPainterPath()
+    paths = [l.path for l in layers]
+    if len(paths) < 2:
+        return QPainterPath(paths[0]) if paths else QPainterPath()
+    return combine_paths("union", paths)
 
 
 def bounds(layers):
@@ -564,21 +564,11 @@ def finite(path):
     return all(math.isfinite(v) for v in (r.x(), r.y(), r.width(), r.height()))
 
 
-def combine_paths(op, qpaths):
+def combine_paths(op, qpaths, scale=1.0):
     """The QPainterPath of boolean operation op ("union", "subtract", "intersect", "xor") over qpaths: the first minus / with / ...
-    (a path that is not all numbers counts as empty)."""
+    (a path that is not all numbers counts as empty). scale: px per unit where it is drawn (pathops.combine: Clipper, kept)."""
     qpaths = [q if finite(q) else QPainterPath() for q in qpaths]
-    path = qpaths[0]
-    for other in qpaths[1:]:
-        if op == "subtract":
-            path = path.subtracted(other)
-        elif op == "intersect":
-            path = path.intersected(other)
-        elif op == "xor":
-            path = path.united(other).subtracted(path.intersected(other))
-        else:
-            path = path.united(other)
-    return path
+    return pathops.combine(op, qpaths, scale)
 
 
 def combine(op, groups):
@@ -590,19 +580,7 @@ def combine(op, groups):
     if len(groups) == 1:
         return list(groups[0])
     first = groups[0][0]
-    path = region(groups[0])
-    path = path if finite(path) else QPainterPath()
-    for g in groups[1:]:
-        other = region(g)
-        other = other if finite(other) else QPainterPath()
-        if op == "subtract":
-            path = path.subtracted(other)
-        elif op == "intersect":
-            path = path.intersected(other)
-        elif op == "xor":
-            path = path.united(other).subtracted(path.intersected(other))
-        else:
-            path = path.united(other)
+    path = combine_paths(op, [region(g) for g in groups])
     return [first.styled(path)]
 
 

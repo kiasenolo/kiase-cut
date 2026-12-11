@@ -18,7 +18,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from kiasecut import assets, edit, project, render  # noqa: E402
+from kiasecut import assets, edit, pathops, project, render  # noqa: E402
 import stresskit as sk  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
@@ -174,13 +174,13 @@ class Extreme(unittest.TestCase):
                         self.assertNotIsInstance(got, Exception, f"{name}: {got!r}")
 
     def test_self_intersecting_many_point_path_every_op(self):
-        """A path crossing itself everywhere (each edge crosses most others) in a boolean group. Qt's path booleans grow
-        far faster than the crossings: 200 points ~0.3 s, 400 ~4 s, 800 ~30 s, 1500 minutes (the program stands still) -
-        tools/stress.py measures it; here a size that stays quick."""
+        """A path crossing itself everywhere (each edge crosses most others) in a boolean group. Qt's path booleans grew
+        far faster than the crossings: 200 points ~0.3 s, 400 ~4 s, 800 ~30 s, 1500 minutes (the program stood still);
+        pathops (Clipper) takes 800 in well under a second (test_stress_boolean_paths.SelfCrossing times it)."""
         rng, seed = sk.seeded("self-crossing")
         for op in sk.OPS:
             with self.subTest(op=op, seed=seed):
-                pts = [(960 + 400 * math.cos(a * 2.618), 540 + 400 * math.sin(a * 2.618)) for a in range(150)]
+                pts = [(960 + 400 * math.cos(a * 2.618), 540 + 400 * math.sin(a * 2.618)) for a in range(800 if pathops.available() else 150)]
                 p = sk.project_of([sk.path_clip("a", [sk.polygon(pts)]), sk.shape("b", w=900, h=500)])
                 g = edit.make_group(p, p, ["a", "b"])
                 edit.set_group_boolean(p, g["id"], op)

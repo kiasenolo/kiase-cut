@@ -22,7 +22,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from kiasecut import edit, project, render  # noqa: E402
+from kiasecut import edit, pathops, project, render  # noqa: E402
 import stresskit as sk  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
@@ -211,6 +211,80 @@ class Nightmare(unittest.TestCase):
                     img, errors = cpu(p)
                     self.assertEqual(errors, [])
                     self.assertTrue(np.array_equal(img, cpu(p)[0]))
+
+
+def crossing(n, op, rng=None):
+    """A boolean group (op) of a path of n points where each edge crosses most others, and a rectangle."""
+    pts = [(960 + 400 * math.cos(a * 2.618), 540 + 400 * math.sin(a * 2.618)) for a in range(n)]
+    p = sk.project_of([sk.path_clip("a", [sk.polygon(pts)]), sk.shape("b", w=900, h=500)])
+    g = edit.make_group(p, p, ["a", "b"])
+    edit.set_group_boolean(p, g["id"], op)
+    if rng is not None:
+        g["transform"].update(sk.random_transform(rng))
+    return p, g
+
+
+@unittest.skipUnless(pathops.available(), "pyclipper is not installed: Qt's booleans (minutes for these) are used")
+class SelfCrossing(unittest.TestCase):
+    """路徑運算 of a path that crosses itself everywhere: with Qt's booleans 200 points took ~0.4 s, 400 ~4 s, 800 ~30 s,
+    1500 minutes - and the whole program stood still. pathops (Clipper) must keep them quick."""
+
+    def test_800_points_every_op_under_a_second(self):
+        rng, seed = sk.seeded("self-crossing 800")
+        for op in sk.OPS:
+            with self.subTest(op=op, seed=seed):
+                p, _ = crossing(800, op, rng)
+                pathops.forget()                            # (worked out, not kept from before)
+                with sk.Timer() as t:
+                    img, errors = cpu(p, 320, 180)
+                self.assertEqual(errors, [])
+                self.assertLess(t.secs, 1.0, f"{op} of an 800-point self-crossing path took {t.secs:.2f} s")
+                self.assertTrue(lit(img).any())
+
+    def test_1500_points_in_a_nest(self):
+        rng, seed = sk.seeded("self-crossing nest")
+        p, groups, operands = sk.nested_booleans(rng, depth=4, per_level=1)
+        c = edit.find(p, operands[0])[1]
+        pts = [(960 + 400 * math.cos(a * 2.618), 540 + 400 * math.sin(a * 2.618)) for a in range(1500)]
+        fresh = sk.path_clip(c["id"], [sk.polygon(pts)])
+        c["asset"], c["media"], c["type"] = fresh["asset"], fresh["media"], "image"
+        c.pop("text", None)
+        pathops.forget()
+        with sk.Timer() as t:
+            _, errors = cpu(p)
+        self.assertEqual(errors, [], f"seed {seed}")
+        self.assertLess(t.secs, 10.0, f"seed {seed}")
+
+    def test_an_unchanged_group_is_worked_out_once(self):
+        """Frame after frame of the same group: one boolean; a change of an operand: one more."""
+        p, g = crossing(400, "xor")
+        pathops.forget()
+        before = pathops.stats["clipper"]
+        r = render.Renderer()
+        for _ in range(5):
+            r.render(p, 0, 320, 180)
+        self.assertEqual(pathops.stats["clipper"] - before, 1)
+        edit.set_param(p, "b", "transform", "x", 0.1)
+        for _ in range(5):
+            r.render(p, 0, 320, 180)
+        self.assertEqual(pathops.stats["clipper"] - before, 2)
+
+    def test_the_same_as_qt_for_a_small_one(self):
+        """(Where Qt is quick enough to ask: the same picture but for anti-aliased edges.)"""
+        rng, seed = sk.seeded("self-crossing small")
+        for op in sk.OPS:
+            with self.subTest(op=op, seed=seed):
+                p, _ = crossing(60, op, rng)
+                keep = pathops.pyclipper
+                pathops.pyclipper = None
+                try:
+                    pathops.forget()
+                    want = lit(cpu(p, 480, 270)[0])
+                finally:
+                    pathops.pyclipper = keep
+                    pathops.forget()
+                got = lit(cpu(p, 480, 270)[0])
+                self.assertLessEqual(apart(want, got), 10)
 
 
 class CanvasInTheNest(unittest.TestCase):

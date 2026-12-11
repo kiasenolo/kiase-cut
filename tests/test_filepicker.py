@@ -146,6 +146,11 @@ class PickerTests(unittest.TestCase):
         self.assertLessEqual(img.width(), filepicker.CARD.width())
         self.assertTrue(filepicker.picture_of(os.path.join(self.root, "notes.txt")).isNull())
 
+    def test_storage_that_cannot_be_listed_has_no_sd_cards(self):
+        with mock.patch.object(filepicker.os, "listdir", side_effect=PermissionError(13, "denied")):
+            self.assertEqual(filepicker.cards(), [])                   # (Android 16: /storage is not readable)
+            self.assertEqual(filepicker.crumbs("/a/b")[-1], ("b", "/a/b"))
+
     def test_kinds(self):
         self.assertEqual([filepicker.kind(n) for n in ("a.MP4", "b.jpg", "c.wav", "d.ttf", "e.kiasecut.json", "f.txt")],
                          ["video", "picture", "sound", "font", "project", "file"])

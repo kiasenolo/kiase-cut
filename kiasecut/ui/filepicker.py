@@ -73,6 +73,15 @@ def kind(path):
     return "file"
 
 
+def cards():
+    """The SD cards' folders (/storage/<id>); none when /storage cannot be read (Android 16 refuses to list it)."""
+    try:
+        names = sorted(n for n in os.listdir("/storage") if n not in ("emulated", "self"))
+    except OSError:
+        return []
+    return [os.path.join("/storage", n) for n in names if os.path.isdir(os.path.join("/storage", n))]
+
+
 def places():
     """[(label, folder)] on the left: the common folders of the shared storage that are there, the SD cards, then the folders
     last picked in."""
@@ -80,10 +89,8 @@ def places():
     shared = androidfs.SHARED
     if os.path.isdir(shared):
         out += [(tr(label), os.path.join(shared, sub)) for sub, label in PLACES if os.path.isdir(os.path.join(shared, sub))]
-        if os.path.isdir("/storage"):
-            cards = sorted(n for n in os.listdir("/storage") if n not in ("emulated", "self"))
-            out += [(tr("SD 卡") + (f" {i + 1}" if len(cards) > 1 else ""), os.path.join("/storage", n))
-                    for i, n in enumerate(cards) if os.path.isdir(os.path.join("/storage", n))]
+        found = cards()
+        out += [(tr("SD 卡") + (f" {i + 1}" if len(found) > 1 else ""), c) for i, c in enumerate(found)]
     else:                                           # (the desktop: the tests, or a try of it)
         home = os.path.expanduser("~")
         out.append((tr("家目錄"), home))
@@ -112,8 +119,7 @@ def crumbs(folder):
     """[(label, path)] of the folders from the top of the storage down to folder, for the bar above the files."""
     folder = os.path.normpath(folder)
     tops = [(androidfs.SHARED, tr("內部儲存空間"))]
-    if os.path.isdir("/storage"):
-        tops += [(os.path.join("/storage", n), tr("SD 卡")) for n in os.listdir("/storage") if n not in ("emulated", "self")]
+    tops += [(c, tr("SD 卡")) for c in cards()]
     for top, label in tops:
         if folder == top or folder.startswith(top + os.sep):
             out, path = [(label, top)], top

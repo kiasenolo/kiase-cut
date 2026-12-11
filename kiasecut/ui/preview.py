@@ -59,7 +59,10 @@ selection and they are dragged together. A selected clip inside groups (selected
 scaled and turned on the canvas like any clip, however its groups are moved, scaled, turned or nested: its box is lifted
 onto the canvas (lift(): pxf, the chain of group_xf), its handles are drawn where it shows, a handle drag is worked out in
 its group's canvas (the mouse taken back through pxf) and a move, its snapping and align / space on the canvas, turned
-back into x / y of its own (the same keys as any clip).
+back into x / y of its own (the same keys as any clip). Its path's nodes (the pen, pentool), a 路徑 mask drawn on it and
+the words of a text clip typed on the canvas are on the preview's canvas the same way (Box.cxf(): its frame through pxf),
+so they are where it shows however its groups shear it; the pen draws a new path into the group the selection is in
+(penFinishedIn).
 
 Align and space (the inspector's buttons, as Lunacy's): align_moves() lines the selected
 clips up by their left / centre / right / top / middle / bottom edges (one clip: on the
@@ -289,6 +292,10 @@ class Box:
     def cmap(self, pt):
         """A point of its group's canvas on the preview's (itself when it is in no moved, scaled or turned group)."""
         return self.pxf.map(pt) if self.pxf is not None else pt
+
+    def cxf(self):
+        """xf() onto the preview's canvas: its own frame (centre origin, clip px) through its groups' transforms (pxf)."""
+        return self.xf() * self.pxf if self.pxf is not None else self.xf()
 
     def lmap(self, x, y):
         """A point of the preview's canvas in its group's: (x, y)."""
@@ -879,6 +886,7 @@ class Preview(PenMixin, _Surface):
     shapeToolToggled = Signal(bool)             # the shape tool started or ended
     shapeDrawn = Signal(str, object)            # a shape was dragged out: its preset key (assets), a QRectF in canvas px (a click: a default-sized one)
     penFinished = Signal(list)                  # a new path was drawn: its parts [{"nodes": [[x, y, in dx, in dy, out dx, out dy]], "closed"}] (canvas px)
+    penFinishedIn = Signal(list, str)           # the same drawn in an entered group: the parts in that group's canvas (px), its id
     maskPathDrawn = Signal(str, list)           # clip id, the parts of a new 路徑 mask drawn on it, across the clip (0 - 1, y down)
     guidesCommitted = Signal(dict)              # {"x": [canvas px], "y": [canvas px]}: the reference lines after one was made, moved or taken away
     grabCancelled = Signal()                    # a G / R / S grab was put back (Esc / right button): draw the clips as they were
@@ -1192,15 +1200,16 @@ class Preview(PenMixin, _Surface):
                 "cx": round(spot.x() / (g.dw / 2), 5), "cy": round(-spot.y() / (g.dh / 2), 5)}
 
     def mask_frame(self, box):
-        """(transform from the clip's 路徑 mask frame - centre origin, y down, clip px - to the canvas, its width, height)."""
-        geo = MaskGeo(box)
-        return geo.xf, 2 * geo.hw, 2 * geo.hh
+        """(transform from the clip's 路徑 mask frame - centre origin, y down, clip px - to the canvas, its width, height); a
+        clip inside moved, scaled or turned groups (lifted): onto the preview's canvas, through its groups' transforms."""
+        geo = MaskGeo(unlift(box))
+        xf = geo.xf * box.pxf if getattr(box, "pxf", None) is not None else geo.xf
+        return xf, 2 * geo.hw, 2 * geo.hh
 
     def _path_mask_box(self):
         """The selected clip's box when mask mode edits the clip's own mask (not an effect's), else None."""
         box = self.selected_box()
-        if not self.mask_mode or self.mask_group != "mask" or box is None or self.multi() or getattr(box, "group", False) \
-                or box.pxf is not None:                  # (a 路徑 mask is drawn on the canvas: not through groups' transforms)
+        if not self.mask_mode or self.mask_group != "mask" or box is None or self.multi() or getattr(box, "group", False):
             return None
         return box if box.clip["type"] in edit.MASKABLE else None
 
@@ -3619,8 +3628,6 @@ class Preview(PenMixin, _Surface):
                 self.groupPicked.emit(kid)
                 self.update()
             return
-        if hit is not None and hit.pxf is not None:      # (in moved, scaled or turned groups: no path nodes or typing on the canvas)
-            return
         if hit is not None and (hit.clip.get("asset") or {}).get("family") == "path" and not hit.locked:      # a pen path: its nodes
             self.drag = None
             self._select([hit.clip["id"]], hit.clip["id"])
@@ -3712,7 +3719,7 @@ class Preview(PenMixin, _Surface):
                 return None
             box = box.moved(dict(box.clip, text=dict(box.clip["text"], content=words)))     # (its size with what is typed)
             spec = textvars.spec_at(dict(box.clip["text"], editing=state), box.t, render.TEXT_FIELDS)
-            xf = box.xf()
+            xf = box.cxf()                               # (a clip inside moved, scaled or turned groups: where it shows)
         else:
             box = self.selected_box()
             mbox = self.mask_box(box) if box is not None else None
@@ -3721,6 +3728,8 @@ class Preview(PenMixin, _Surface):
                 return None
             spec = dict(info[3], content=words)
             xf = MaskGeo(mbox, self.mask_of(box.clip)).xf
+            if box.pxf is not None:                      # (its frame in its group's canvas: onto the preview's)
+                xf = xf * box.pxf
         r = self._rect()
         to_widget = xf * QTransform(r.width() / self.W, 0, 0, r.height() / self.H, r.x(), r.y())
         return words, state, textlayout.carets(spec, self.H), to_widget

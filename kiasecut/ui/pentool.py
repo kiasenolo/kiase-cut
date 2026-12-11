@@ -25,7 +25,11 @@ line, any lengths), 自由 (independent; a 7th value 1 on the node), 向量 (han
 order (not the numpad's, which move the view) - and 封閉 / 開口 for their path.
 
 Nodes here are [x, y, in dx, in dy, out dx, out dy] in canvas px (the handles as offsets from their point); a path is
-{"nodes": [...], "closed": bool}. combine() / paths_of_qpath() / qpath_of_paths() are the boolean operations of 路徑運算.
+{"nodes": [...], "closed": bool}. For a clip inside moved, scaled or turned groups (a lifted box, preview.lift) they are on
+the preview's canvas too, where it shows (Box.cxf(): its frame through its groups' transforms - an affine map takes a
+Bézier's points and handles to the mapped curve's, mapped()): they are picked, snapped and drawn there, and written back
+through the inverse into the clip's own frame. With the selection inside a group, a new path goes into that group
+(penFinishedIn: its parts in the group's canvas), as in Figma. combine() / paths_of_qpath() / qpath_of_paths() are the boolean operations of 路徑運算.
 """
 import math
 
@@ -106,6 +110,21 @@ def split(nodes, closed, seg, t):
     at = i + 1
     nodes.insert(at, new)
     return nodes, at
+
+
+def mapped(paths, xf):
+    """Paths through QTransform xf (an affine map takes a Bézier curve's points and handles to the mapped curve's: the
+    handles go as the differences of their mapped ends)."""
+    out = []
+    for sub in paths:
+        nodes = []
+        for n in sub["nodes"]:
+            c = xf.map(QPointF(n[0], n[1]))
+            i = xf.map(QPointF(n[0] + n[2], n[1] + n[3])) - c
+            o = xf.map(QPointF(n[0] + n[4], n[1] + n[5])) - c
+            nodes.append([c.x(), c.y(), i.x(), i.y(), o.x(), o.y()] + list(n[6:]))
+        out.append({"nodes": nodes, "closed": bool(sub["closed"])})
+    return out
 
 
 def is_smooth(n):
@@ -284,12 +303,21 @@ class PenMixin:
             return False
         self.shape_end()
         self.pen = {"paths": [{"nodes": [], "closed": False}], "cur": 0, "edit": None, "box": None, "sel": set(), "drag": None,
-                    "hover": None, "mask_for": mask_for}
+                    "hover": None, "mask_for": mask_for, "into": None if mask_for else self._pen_into()}
         self.setCursor(Qt.CrossCursor)
         self._show_penbar()
         self.penToggled.emit(True)
         self.update()
         return True
+
+    def _pen_into(self):
+        """(group id, its canvas -> the preview's: QTransform or None) of the group a new path goes into: the one the selected
+        clip is in (entered, as in Figma - drawn there, it becomes one of its clips, a boolean group's an operand); None: the
+        open level itself."""
+        got = self._find_box(self.selected_id) if len(self.selected_ids) <= 1 else None
+        if not got or not got[2]:
+            return None
+        return got[2][-1].clip["id"], got[1]
 
     def _show_penbar(self):
         if getattr(self, "penbar", None) is None:
@@ -307,14 +335,13 @@ class PenMixin:
     def pen_can_edit(self):
         box = self.selected_box()
         return (box is not None and self.pen is None and not self.multi() and not getattr(box, "group", False)
-                and getattr(box, "pxf", None) is None and not getattr(box, "locked", False) and (box.clip.get("asset") or {}).get("family") == "path"
+                and not getattr(box, "locked", False) and (box.clip.get("asset") or {}).get("family") == "path"
                 and not self.mask_mode and self.drag is None)
 
     def pen_edit(self, box=None):
         """Edit the paths of the selected path clip (box) on the canvas."""
         box = box or self.selected_box()
-        if box is None or not self.interactive or self.pen is not None or (box.clip.get("asset") or {}).get("family") != "path" \
-                or getattr(box, "pxf", None) is not None:      # (its nodes are on the canvas: not in moved, scaled or turned groups)
+        if box is None or not self.interactive or self.pen is not None or (box.clip.get("asset") or {}).get("family") != "path":
             return False
         self.pen = {"paths": [], "cur": None, "edit": box.clip["id"], "box": box, "sel": set(), "drag": None, "hover": None}
         self._pen_load(box)
@@ -358,7 +385,7 @@ class PenMixin:
             return
         q = assets.at(box.clip["asset"], box.t)
         w, h = q["w"], q["h"]
-        xf = box.xf()
+        xf = box.cxf()                                  # (inside moved, scaled or turned groups: where it shows, so the nodes are)
         paths = []
         for sub in q["paths"]:
             nodes = []
@@ -397,16 +424,8 @@ class PenMixin:
         inv, ok = xf.inverted()
         if not ok or fw <= 1e-9 or fh <= 1e-9:
             return None
-        out = []
-        for sub in paths:
-            nodes = []
-            for n in sub["nodes"]:
-                c = inv.map(QPointF(n[0], n[1]))
-                i = inv.map(QPointF(n[0] + n[2], n[1] + n[3])) - c
-                o = inv.map(QPointF(n[0] + n[4], n[1] + n[5])) - c
-                nodes.append([c.x() / fw + 0.5, c.y() / fh + 0.5, i.x() / fw, i.y() / fh, o.x() / fw, o.y() / fh] + list(n[6:]))
-            out.append({"nodes": nodes, "closed": bool(sub["closed"])})
-        return out
+        return [{"nodes": [[n[0] / fw + 0.5, n[1] / fh + 0.5, n[2] / fw, n[3] / fh, n[4] / fw, n[5] / fh] + list(n[6:])
+                           for n in sub["nodes"]], "closed": sub["closed"]} for sub in mapped(paths, inv)]
 
     def pen_reload(self):
         """The scene changed (an edit was made): an edited path takes the clip's paths again, or the tool ends if it went."""
@@ -442,13 +461,18 @@ class PenMixin:
             self.update()
             return
         paths = self._pen_tidy()
-        mask_for, box = self.pen.get("mask_for"), self.selected_box()
+        mask_for, box, into = self.pen.get("mask_for"), self.selected_box(), self.pen.get("into")
         self.pen_end()
         if paths and mask_for:                           # a new 路徑 mask: across the whole clip
             if box is not None and box.clip["id"] == mask_for:
-                got = self._across(paths, box.xf(), box.bw, box.bh)
+                got = self._across(paths, box.cxf(), box.bw, box.bh)
                 if got:
                     self.maskPathDrawn.emit(mask_for, got)
+        elif paths and into is not None:                 # drawn in an entered group: into it, in its canvas
+            gid, xf = into
+            inv, ok = xf.inverted() if xf is not None else (None, True)
+            if ok:
+                self.penFinishedIn.emit(mapped(paths, inv) if inv is not None else paths, gid)
         elif paths:
             self.penFinished.emit(paths)
 
@@ -467,19 +491,11 @@ class PenMixin:
             xf, fw, fh = self.mask_frame(box)
             got = self._across([s for s in pen["paths"] if len(s["nodes"]) >= 2], xf, fw, fh)
             return ("mask", {"paths": got}) if got else None
-        inv, ok = box.xf().inverted()
+        inv, ok = box.cxf().inverted()                  # (the nodes are where it shows: back through its groups too)
         paths = [s for s in pen["paths"] if len(s["nodes"]) >= 2]
         if not ok or not paths:
             return None
-        local = []
-        for sub in paths:
-            nodes = []
-            for n in sub["nodes"]:
-                c = inv.map(QPointF(n[0], n[1]))
-                i = inv.map(QPointF(n[0] + n[2], n[1] + n[3])) - c
-                o = inv.map(QPointF(n[0] + n[4], n[1] + n[5])) - c
-                nodes.append([c.x(), c.y(), i.x(), i.y(), o.x(), o.y()] + list(n[6:]))
-            local.append({"nodes": nodes, "closed": sub["closed"]})
+        local = mapped(paths, inv)
         params, (cx, cy) = assets.path_params(local)
         centre = box.xf().map(QPointF(cx, cy))
         return "multi", {"asset": {"paths": params["paths"], "w": params["w"], "h": params["h"]},
@@ -538,6 +554,21 @@ class PenMixin:
         """(path, node) of the point under canvas point m (whatever handles lie over it), or None."""
         return next(((pi, ni) for pi, sub in enumerate(self.pen["paths"]) for ni, n in enumerate(sub["nodes"])
                      if self._near(QPointF(n[0], n[1]), m, k)), None)
+
+    def _pen_other_at(self, m):
+        """The box of another clip under canvas point m (a click there ends the tool and picks it), or None. A group the edited
+        clip is in is not another clip where that clip is what is under the point."""
+        mine = None
+        for b in self.visible_boxes():
+            if b.clip["id"] == self.pen["edit"] or getattr(b, "locked", False) or not b.contains(m.x(), m.y()):
+                continue
+            if getattr(b, "group", False) and self.pen["edit"] is not None:
+                if mine is None:
+                    mine = any(h.clip["id"] == self.pen["edit"] for h, _xf in self._path_at(m.x(), m.y()))
+                if mine:
+                    continue
+            return b
+        return None
 
     @staticmethod
     def _is_end(sub, ni):
@@ -608,8 +639,7 @@ class PenMixin:
                 pen["sel"] = set()
                 self.update()
                 return
-            other = next((b for b in self.visible_boxes() if b.clip["id"] != pen["edit"] and not getattr(b, "locked", False)
-                          and b.contains(m.x(), m.y())), None)
+            other = self._pen_other_at(m)
             if other is not None:                                   # another clip: the tool ends and the click picks it
                 self.pen_end()
                 self.mousePressEvent(e)

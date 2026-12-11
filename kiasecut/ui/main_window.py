@@ -521,6 +521,7 @@ class MainWindow(QMainWindow):
         self.preview.movesCommitted.connect(self.on_preview_moves)
         self.preview.guidesCommitted.connect(self.on_guides)
         self.preview.penFinished.connect(self.on_pen_finished)
+        self.preview.penFinishedIn.connect(lambda paths, gid: self.add_path_clip(paths, "鋼筆路徑", into=gid))
         self.preview.maskPathDrawn.connect(lambda cid, paths: self.apply("畫遮罩路徑", lambda lvl: edit.set_mask_path(lvl, cid, paths)))
         self.preview.contextRequested.connect(self.preview_menu)
         self.preview.penToggled.connect(self.on_pen_toggled)
@@ -4555,11 +4556,13 @@ class MainWindow(QMainWindow):
         """A path drawn with the pen tool: a new 路徑 clip at the playhead, as big as the path, where it was drawn."""
         self.add_path_clip(paths, "鋼筆路徑")
 
-    def add_path_clip(self, paths, label, color="#ffffff", remove=(), keep=None, blend=None, look=None):
-        """A new 路徑 clip of paths (canvas px) at the playhead, where they are (remove: clips taken away in the same undo step)."""
-        self.add_path_clips([(paths, color, look)], label, remove, keep, blend)
+    def add_path_clip(self, paths, label, color="#ffffff", remove=(), keep=None, blend=None, look=None, into=None, swap=None):
+        """A new 路徑 clip of paths (canvas px) at the playhead, where they are (remove: clips taken away in the same undo step;
+        into: the id of a group it goes into, on a new track on top of its clips - paths in that group's canvas; swap: the id
+        of a clip it takes the place of, on that clip's track - paths in the canvas of the level or group that clip is in)."""
+        self.add_path_clips([(paths, color, look)], label, remove, keep, blend, into, swap)
 
-    def add_path_clips(self, items, label, remove=(), keep=None, blend=None):
+    def add_path_clips(self, items, label, remove=(), keep=None, blend=None, into=None, swap=None):
         """add_path_clip of every (paths, color, look) of items, in one undo step (the last one selected)."""
         if not self.ensure_project():
             return
@@ -4577,11 +4580,26 @@ class MainWindow(QMainWindow):
         W, H = level.get("width") or self.proj["width"], level.get("height") or self.proj["height"]
         start = self.edge_us()
 
+        if into is not None:                             # (a group's clips are timed from its content's start)
+            try:
+                start -= edit.abs_start(level, into) - edit.find(level, into)[1].get("source_start_us", 0)
+            except edit.EditError:
+                return
+
         def fn(lvl):
+            spot = None
+            if swap is not None:                         # (its track and place there: what it is drawn over stays so)
+                t, old = edit.find(lvl, swap)
+                spot = (t, t["clips"].index(old))
             if remove:
                 edit.delete_many(lvl, list(remove))
             for params, (cx, cy), path in made:
-                c = library.place_item(lvl, assets.item(params, path), None, start)
+                if spot is not None:
+                    c = library.clip_from(assets.item(params, path), start)
+                    spot[0]["clips"].insert(spot[1], c)
+                else:
+                    holder = edit.find(lvl, into)[1] if into is not None else lvl
+                    c = library.place_item(holder, assets.item(params, path), None, start)
                 c["asset"] = params
                 for k, v in (keep or {}).items():
                     c[k] = copy.deepcopy(v)
@@ -5710,7 +5728,10 @@ class MainWindow(QMainWindow):
             old = b.clip
             keep = {k: copy.deepcopy(old[k]) for k in ("mask", "effects", "start_us", "duration_us") if old.get(k) is not None}
             blend = (old.get("blend"), (old.get("transform") or {}).get("opacity"))
-            self.add_path_clip(paths, "轉成路徑", got[1], remove=[old["id"]], keep=keep, blend=blend)
+            # (a clip inside a group - a boolean group's operand too - stays in it, where it was among its clips: its outline
+            # is in that group's canvas, b being measured there)
+            swap = old["id"] if getattr(b, "lifted", False) else None
+            self.add_path_clip(paths, "轉成路徑", got[1], remove=[old["id"]], keep=keep, blend=blend, swap=swap)
             done += 1
         if not done:
             self.statusBar().showMessage(tr("轉成路徑：只能轉形狀和文字"), 4000)
@@ -5721,8 +5742,7 @@ class MainWindow(QMainWindow):
             return
         pv = self.preview
         ids = set(self.timeline.selected_ids)
-        boxes = [b for b in reversed(pv.visible_boxes()) if not getattr(b, "group", False) and b.clip["id"] in ids
-                 and getattr(b, "pxf", None) is None]          # (a clip of a moved, scaled or turned group: not turned into a path here)
+        boxes = [b for b in reversed(pv.visible_boxes()) if not getattr(b, "group", False) and b.clip["id"] in ids]
         shapes = [b for b in boxes if self._outline_of(b) is not None]
         m = Menu(self)
         if cid is not None:

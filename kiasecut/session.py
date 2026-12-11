@@ -64,6 +64,31 @@ def level_view(proj, path, node):
             "camera": (walk_path(proj, path)[-1][0] or {}).get("camera")}
 
 
+def copy_through(holder, ids):
+    """holder (a level, a group) with the clips of ids - wherever they are in its groups - copied, and the tracks and the
+    groups they are in; every other clip shared, not copied. (The whole level was copied for each mouse move of a drag:
+    70 ms of a thousand layers.)"""
+    import copy
+    tracks = []
+    for t in holder["tracks"]:
+        clips = None
+        for i, c in enumerate(t["clips"]):
+            if c["id"] in ids:
+                new = copy.deepcopy(c)
+            elif not any(k["id"] in ids for k in project.walk_clips([{"clips": [c]}])):
+                continue
+            else:                                         # (one of them is inside: a group's tracks, a compound clip's own)
+                new = copy_through(c, ids) if project.is_group(c) else copy.deepcopy(c)
+            if clips is None:
+                clips = list(t["clips"])
+            clips[i] = new
+        tracks.append(t if clips is None else dict(t, clips=clips))
+    out = dict(holder, tracks=tracks)
+    if project.is_group(holder) and holder.get("compound") is not None:     # (a group's tracks are its compound's: link_clip)
+        out["compound"] = dict(holder["compound"], tracks=tracks)
+    return out
+
+
 def is_static_level(proj, path):
     """Whether the open level is a static compound (edited as layers)."""
     try:
@@ -248,13 +273,18 @@ class Session(QObject):
         self.live = live
         self.liveChanged.emit()
 
+    def live_ids(self):
+        """The ids of the clips whose values are being dragged (set_live), or an empty set."""
+        if not self.live:
+            return set()
+        return set(self.live[0]) if len(self.live) == 1 else {self.live[0]}
+
     def shown_view(self, t_us=0):
         """view() with the values being dragged in place (on a private copy of the open level then), to be drawn."""
         v = self.view()
         if not self.live:
             return v
-        import copy
-        lvl = copy.deepcopy(self.container())
+        lvl = copy_through(self.container(), self.live_ids())
         try:
             if len(self.live) == 1:
                 for cid, vals in self.live[0].items():

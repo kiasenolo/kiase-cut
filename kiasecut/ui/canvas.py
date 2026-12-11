@@ -21,10 +21,13 @@ with signals. What it needed from KiaseCut's MainWindow, and what is here instea
 The Preview's view itself has public calls now (zoom_percent / set_zoom_percent / centre_on / fit_canvas_rect /
 canvas_rect / to_canvas, and `surround`, the colour round the canvas, its own).
 """
+import io
+import pickle
+
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPainter
 
-from .. import edit, gpu, render
+from .. import camera, edit, fonts, fx, gpu, lights, project, render
 
 MARGIN = 0.25            # how much of what lies round the canvas a StaticFrameSource draws (a fraction of it on every side)
 
@@ -65,26 +68,142 @@ class FrameSource(QObject):
             self.preview.show_image(img)
 
 
+def separable(view):
+    """Whether the level's tracks can be drawn apart and laid on each other with the same picture: every layer a picture,
+    a shape, a text or a group of them, in the normal blend, working on nothing under it (套用至背景, a filter clip),
+    reading no other layer (a 軌道 mask or source node, a visualizer) and no camera, no lights."""
+    if camera.on(view.get("camera")):
+        return False
+
+    def ok(tracks):
+        for tr in tracks:
+            for c in tr["clips"]:
+                group = project.is_group(c)
+                if not group and c["type"] not in ("image", "text"):
+                    return False
+                if c.get("blend", "normal") != "normal" or camera.is_clip(c) or lights.is_clip(c) or c.get("viz"):
+                    return False
+                if project.backdrop_of(c)[0]:
+                    return False
+                if _refers(c) or (group and not ok(c["tracks"])):
+                    return False
+        return True
+    return ok(view["tracks"])
+
+
+def _refers(c):
+    """Whether clip c reads another layer: a mask, an effect's source or a node effect's source node taken from a track or
+    a clip."""
+    stack = [c]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            if x is not c and "start_us" in x and x.get("type"):      # (a group's own clips: looked at on their own)
+                continue
+            if "track_id" in x or "clip_id" in x or x.get("kind") == "track":
+                return True
+            stack.extend(x.values())
+        elif isinstance(x, (list, tuple)):
+            stack.extend(x)
+    return False
+
+
 class StaticFrameSource(FrameSource):
     """A view drawn at one time with the core's CPU renderer (render.Renderer), synchronously, `margin` round it drawn
     clear (the Preview's surround shows there, not a video's black). view() gives the project-like dict to draw, t_us()
     the time. under(painter, canvas_rect), when given, paints under the picture (a level's own fill, say) and may set a
-    clip (what lies outside not drawn)."""
+    clip (what lies outside not drawn); what it paints must come from the view (the picture is drawn again only when the
+    view, the width, the time, the fonts or the filters' files change; forget() for anything else)."""
 
-    def __init__(self, view, t_us=lambda: 0, margin=MARGIN, under=None, parent=None):
+    def __init__(self, view, t_us=lambda: 0, margin=MARGIN, under=None, moving=None, parent=None):
         super().__init__(parent)
-        self.view, self.t_us, self.margin, self.under = view, t_us, margin, under
+        self.view, self.t_us, self.margin, self.under, self.moving = view, t_us, margin, under, moving
         self.renderer = render.Renderer()
+        self._last = None                               # (what the last picture was drawn from, the picture)
+        self._parts = {}                                # "below" / "above" -> (what it was drawn from, its picture): split()
+
+    def forget(self):
+        """Draw the next picture even if nothing it is drawn from changed (a file it shows changed on disk, say)."""
+        self._last = None
+        self._parts = {}
+
+    @staticmethod
+    def _key(*what):
+        out = io.BytesIO()
+        pickler = pickle.Pickler(out, pickle.HIGHEST_PROTOCOL)
+        pickler.fast = True                             # (no memo: equal dicts that are other objects pickle the same)
+        try:
+            pickler.dump(what)
+        except (ValueError, RecursionError, pickle.PicklingError, TypeError):
+            return None
+        return out.getvalue()
 
     def picture(self, width):
+        """The picture at width; the last one again when what it is drawn from has not changed - a pick, a panel
+        opened, a refresh after an edit that changed nothing drawn (each drew the whole canvas again: 100 ms for a
+        thousand layers)."""
         v = self.view()
+        t = self.t_us()
+        key = self._key(v, width, t, self.margin, fonts.map_key(), fx.generation)
+        if key is not None and self._last is not None and self._last[0] == key:
+            return self._last[1]
+        ids = self.moving() if self.moving is not None else None
+        img = self._split(v, width, t, ids) if ids else None
+        if img is None:
+            img = self._render(v, width, t)
+        img = self._finish(img)
+        self._last = (key, img) if key is not None else None
+        return img
+
+    def _render(self, v, width, t_us):
         h = max(36, round(width * v["height"] / v["width"]))
         was = gpu.enabled
         gpu.enabled = False                             # (the CPU renderer: the frame's GPU path wants a player's context)
         try:
-            img = self.renderer.render(v, round(self.t_us() * v["fps"] / 1_000_000), width, h, alpha=True, margin=self.margin)
+            return self.renderer.render(v, round(t_us * v["fps"] / 1_000_000), width, h, alpha=True, margin=self.margin)
         finally:
             gpu.enabled = was
+
+    def _split(self, v, width, t_us, ids):
+        """While clips are being dragged (moving(): their ids): the tracks below the ones that hold them and those above
+        are drawn once and kept, and only the tracks in between (the dragged clips') are drawn for each mouse move, the
+        three laid on each other. None when the level's layers do not stay apart (separable()): drawn whole then.
+        (A thousand layers took 100 ms a move.) What it gives can differ by one level of a colour where see-through
+        pictures overlap (rounded once more): the picture after the drag is drawn whole."""
+        tracks = v["tracks"]
+        if not separable(v):
+            return None
+        held = [i for i, tr in enumerate(tracks)
+                if any(k["id"] in ids for c in tr["clips"] for k in project.walk_clips([{"clips": [c]}]))]
+        if not held:
+            return None
+        lo, hi = held[0], held[-1] + 1
+        common = self._key(width, t_us, self.margin, fonts.map_key(), fx.generation, {k: x for k, x in v.items() if k != "tracks"})
+        if common is None:
+            return None
+        out = self._render(dict(v, tracks=tracks[lo:hi]), width, t_us)
+        p = QPainter(out)
+        p.setCompositionMode(QPainter.CompositionMode_DestinationOver)
+        below = self._part("below", dict(v, tracks=tracks[:lo]), width, t_us, common) if lo else None
+        if below is not None:
+            p.drawImage(0, 0, below)
+        p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        above = self._part("above", dict(v, tracks=tracks[hi:]), width, t_us, common) if hi < len(tracks) else None
+        if above is not None:
+            p.drawImage(0, 0, above)
+        p.end()
+        return out
+
+    def _part(self, name, v, width, t_us, common):
+        key = self._key(v["tracks"], common)
+        got = self._parts.get(name)
+        if key is not None and got is not None and got[0] == key:
+            return got[1]
+        img = self._render(v, width, t_us)
+        self._parts[name] = (key, img)
+        return img
+
+    def _finish(self, img):
         if self.under is not None:
             out = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
             out.fill(Qt.transparent)

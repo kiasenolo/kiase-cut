@@ -1,0 +1,157 @@
+"""What keeps a canvas with many layers quick (KiaseDesign, kiasecut/ui/canvas.py, ui/layers.py): the layer list makes
+again only the rows that changed, a StaticFrameSource draws nothing again when nothing it draws changed and, while
+clips are dragged, keeps the layers below and above them; a drag's values copy only the clips dragged."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import numpy as np  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from kiasecut import edit, project, render  # noqa: E402
+from kiasecut.session import OPEN_PREFIX, Session  # noqa: E402
+from kiasecut.ui import canvas  # noqa: E402
+from kiasecut.ui.layers import LayerPanel  # noqa: E402
+
+APP = QApplication.instance() or QApplication([])
+
+
+def doc(n=6):
+    """A static compound (640×360) with n texts, one a track each, opened by itself."""
+    p = project.new()
+    kid = edit.add_compound(p, static=True, size=(640, 360))
+    s = Session(p, [OPEN_PREFIX + kid])
+    ids = []
+    for i in range(n):
+        c = s.apply("文字", lambda lvl, i=i: edit.add_text(lvl, 0, f"layer {i}", style={"size": 12.0}))
+        s.apply("移動", lambda lvl, cid=c["id"], i=i: edit.set_param(lvl, cid, "transform", "x", -0.6 + 0.25 * i))
+        ids.append(c["id"])
+    return s, ids
+
+
+def pixels(img):
+    return render.image_to_array(img).astype(int)
+
+
+class LayerListTests(unittest.TestCase):
+    def setUp(self):
+        self.s, self.ids = doc()
+        self.lp = LayerPanel()
+        self.lp.thumb = None
+
+    def rows(self):
+        lst = self.lp.list
+        return [lst.itemWidget(lst.item(i)) for i in range(lst.count())]
+
+    def test_a_pick_makes_no_row_again(self):
+        self.lp.set_layers(self.s.container(), set(), None)
+        before = self.rows()
+        self.lp.set_layers(self.s.container(), {self.ids[2]}, self.ids[2])
+        self.assertEqual([id(r) for r in self.rows()], [id(r) for r in before])
+        picked = [it.data(0x0100) for it in self.lp.list.selectedItems()]
+        self.assertEqual(picked, [self.ids[2]])
+        self.assertEqual(self.lp.list.currentItem().data(0x0100), self.ids[2])
+        self.lp.set_layers(self.s.container(), set(), None)
+        self.assertEqual(self.lp.list.selectedItems(), [])
+
+    def test_an_edit_makes_its_own_row_again(self):
+        self.lp.set_layers(self.s.container(), set(), None)
+        before = self.rows()
+        self.s.apply("改名", lambda lvl: edit.rename_clip(lvl, self.ids[1], "renamed"))
+        self.lp.set_layers(self.s.container(), set(), None)
+        after = self.rows()
+        changed = [i for i, (a, b) in enumerate(zip(before, after)) if a is not b]
+        self.assertEqual(len(changed), 1)
+        self.assertEqual(after[changed[0]].name.text(), "renamed")
+
+    def test_a_new_layer_fills_the_list_again(self):
+        self.lp.set_layers(self.s.container(), set(), None)
+        self.s.apply("文字", lambda lvl: edit.add_text(lvl, 0, "new"))
+        self.lp.set_layers(self.s.container(), set(), None)
+        self.assertEqual(self.lp.list.count(), len(self.ids) + 1)
+        self.assertTrue(all(r is not None for r in self.rows()))
+
+
+class FrameSourceTests(unittest.TestCase):
+    def test_nothing_changed_nothing_drawn(self):
+        s, ids = doc(2)
+        src = canvas.StaticFrameSource(s.shown_view)
+        a = src.picture(320)
+        self.assertIs(src.picture(320), a)
+        self.assertIsNot(src.picture(400), a)                 # (another width)
+        b = src.picture(400)
+        s.apply("移動", lambda lvl: edit.set_param(lvl, ids[0], "transform", "y", 0.3))
+        self.assertIsNot(src.picture(400), b)
+        c = src.picture(400)
+        src.forget()
+        self.assertIsNot(src.picture(400), c)
+
+    def test_a_drag_draws_what_the_whole_does(self):
+        s, ids = doc()
+        for cid in (ids[0], ids[3], ids[-1]):
+            s.set_live(({cid: {"x": 0.05, "y": -0.2}},))
+            split = canvas.StaticFrameSource(s.shown_view, moving=s.live_ids)
+            whole = canvas.StaticFrameSource(s.shown_view)
+            self.assertTrue(canvas.separable(s.shown_view()))
+            d = np.abs(pixels(split.picture(480)) - pixels(whole.picture(480)))
+            self.assertLessEqual(d.max(), 2, cid)
+            s.set_live(None)
+
+    def test_a_drag_keeps_the_layers_round_it(self):
+        s, ids = doc()
+        s.set_live(({ids[3]: {"x": 0.0}},))
+        src = canvas.StaticFrameSource(s.shown_view, moving=s.live_ids)
+        src.picture(480)
+        parts = {k: v[1] for k, v in src._parts.items()}
+        self.assertEqual(set(parts), {"below", "above"})
+        s.set_live(({ids[3]: {"x": 0.1}},))
+        src.picture(480)
+        self.assertTrue(all(src._parts[k][1] is parts[k] for k in parts))
+
+    def test_layers_that_read_others_are_drawn_whole(self):
+        s, ids = doc(3)
+        v = s.shown_view()
+        self.assertTrue(canvas.separable(v))
+        c = edit.find(s.container(), ids[0])[1]
+        c["blend"] = "multiply"
+        self.assertFalse(canvas.separable(s.shown_view()))
+        c["blend"] = "normal"
+        c["mask"] = {"kind": "track", "track_id": "t1"}
+        self.assertFalse(canvas.separable(s.shown_view()))
+
+
+class LiveCopyTests(unittest.TestCase):
+    def test_only_the_dragged_clip_is_copied(self):
+        s, ids = doc(4)
+        lvl = s.container()
+        s.set_live(({ids[1]: {"x": 0.5}},))
+        v = s.shown_view()
+        shown = {c["id"]: c for c in project.walk_clips(v["tracks"])}
+        own = {c["id"]: c for c in project.walk_clips(lvl["tracks"])}
+        self.assertEqual(shown[ids[1]]["transform"]["x"], 0.5)
+        self.assertNotEqual(own[ids[1]]["transform"]["x"], 0.5)          # (the project itself is left alone)
+        self.assertIs(shown[ids[0]], own[ids[0]])
+        self.assertIs(shown[ids[2]], own[ids[2]])
+
+    def test_a_clip_inside_a_group(self):
+        s, ids = doc(4)
+        root = s.proj
+        edit.ROOTS.append(root)
+        self.addCleanup(edit.ROOTS.pop)                  # (a clip inside a group is found through the root)
+        g = s.apply("群組", lambda lvl: edit.make_group(root, lvl, [ids[1], ids[2]]))
+        s.set_live(({ids[2]: {"x": 0.4}},))
+        v = s.shown_view()
+        shown = {c["id"]: c for c in project.walk_clips(v["tracks"])}
+        own = {c["id"]: c for c in project.walk_clips(s.container()["tracks"])}
+        self.assertEqual(shown[ids[2]]["transform"]["x"], 0.4)
+        self.assertNotEqual(own[ids[2]]["transform"]["x"], 0.4)
+        self.assertIsNot(shown[g["id"]], own[g["id"]])
+        self.assertIs(shown[ids[1]], own[ids[1]])
+        self.assertIs(shown[ids[0]], own[ids[0]])
+
+
+if __name__ == "__main__":
+    unittest.main()

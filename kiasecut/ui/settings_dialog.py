@@ -241,7 +241,7 @@ def _folders(dlg):
 
 @page("project", N_("專案與匯出"))
 def _project(dlg):
-    from .project_dialogs import FPS, PRESETS
+    from .project_dialogs import FpsChoice, PRESETS
     init = dlg.init
     form = _form()
     dlg.new_preset = QComboBox()
@@ -268,10 +268,7 @@ def _project(dlg):
     dlg.new_preset.setCurrentIndex(at)
     dlg.new_preset.currentIndexChanged.connect(dlg._new_size_changed)
     dlg._new_size_changed()
-    dlg.new_fps = QComboBox()
-    for f in FPS:
-        dlg.new_fps.addItem(f"{f} fps", f)
-    dlg.new_fps.setCurrentIndex(max(0, dlg.new_fps.findData(init["new_fps"])))
+    dlg.new_fps = FpsChoice(init["new_fps"])
     form.addRow(tr("新專案的影格率"), dlg.new_fps)
 
     dlg.export_dir = QLineEdit(init["export_dir"])
@@ -762,7 +759,7 @@ class SettingsDialog(QDialog):
                 "ram_cache": self.ram_cache.isChecked(), "ram_idle": self.ram_idle.isChecked(), "ram_share": self.ram_share.value(), "cache_mode": self.cache_mode.currentData(),
                 "cache_custom": library.norm(self.cache_custom.text().strip()) if self.cache_custom.text().strip() else "",
                 "new_size": tuple(self.new_preset.currentData() or (self.new_width.value(), self.new_height.value())),
-                "new_fps": self.new_fps.currentData(),
+                "new_fps": self.new_fps.value(),
                 "export_dir": library.norm(self.export_dir.text().strip()) if self.export_dir.text().strip() else "",
                 "snap_on": self.snap_default.isChecked(),
                 "habits": {"zoom_anchor": self.zoom_anchor.currentData(), "zoom_at": self.zoom_at.value(),

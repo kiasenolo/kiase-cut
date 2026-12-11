@@ -16,6 +16,55 @@ PRESETS = ((N_("1920 × 1080 橫式"), 1920, 1080), (N_("3840 × 2160 橫式（4
            (N_("1280 × 720 橫式"), 1280, 720), (N_("1080 × 1920 直式"), 1080, 1920),
            (N_("1080 × 1080 方形"), 1080, 1080), (N_("2560 × 1440 橫式"), 2560, 1440))
 FPS = (24, 25, 30, 50, 60)
+FPS_RANGE = (0.001, 1000.0)            # (a frame rate of one's own: any above 0, as the export's)
+
+
+def fps_ok(v):
+    """v as a frame rate if it is one (a number in FPS_RANGE), else None."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if FPS_RANGE[0] <= v <= FPS_RANGE[1] else None             # (NaN: never in range)
+
+
+class FpsChoice(QWidget):
+    """A frame rate: FPS, or 自訂 with a number box (23.976, 12, 120 ...). value(): a preset as it is (an int), one's own
+    as a float."""
+
+    def __init__(self, value=60):
+        from .inspector import SpinBox
+        super().__init__()
+        self.box = QComboBox()
+        for f in FPS:
+            self.box.addItem(f"{f} fps", f)
+        self.box.addItem(tr("自訂"), None)
+        self.custom = SpinBox()
+        self.custom.setRange(*FPS_RANGE)
+        self.custom.setDecimals(3)
+        self.custom.setSingleStep(1.0)
+        self.custom.setSuffix(" fps")
+        self.custom.setKeyboardTracking(False)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.box, 1)
+        lay.addWidget(self.custom)
+        self.box.currentIndexChanged.connect(self._show)
+        self.set_value(value)
+
+    def set_value(self, v):
+        v = fps_ok(v) or 60
+        at = next((i for i, f in enumerate(FPS) if abs(f - v) < 1e-9), len(FPS))
+        self.custom.show_value(v)
+        self.box.setCurrentIndex(at)
+        self._show()
+
+    def _show(self, *_):
+        self.custom.setVisible(self.box.currentData() is None)
+
+    def value(self):
+        f = self.box.currentData()
+        return f if f is not None else float(self.custom.value())
 
 
 def default_format():
@@ -24,10 +73,10 @@ def default_format():
     s = QSettings("KiaseCut", "KiaseCut")
     try:
         w, h = max(16, int(s.value("new_width", 1920))), max(16, int(s.value("new_height", 1080)))
-        fps = int(s.value("new_fps", 60))
     except (TypeError, ValueError):
-        w, h, fps = 1920, 1080, 60
-    return w, h, (fps if fps in FPS else 60)
+        w, h = 1920, 1080
+    fps = fps_ok(s.value("new_fps", 60)) or 60
+    return w, h, (int(fps) if fps in FPS else fps)
 
 
 class RatioPreview(QWidget):
@@ -152,7 +201,7 @@ class NewProjectDialog(QDialog):
             row.addWidget(browse)
             form.addRow(tr("存放位置"), row)
         self.preset = QComboBox()
-        self.fps = QComboBox()
+        self.fps = None
         self.fixed = fixed_format
         if fixed_format:
             w, h, fps = fixed_format
@@ -179,10 +228,8 @@ class NewProjectDialog(QDialog):
             show_custom = lambda: form.setRowVisible(self.custom, self.preset.currentData() is None)     # (its label too)
             show_custom()
             self.preset.currentIndexChanged.connect(lambda _i: show_custom())
-            for f in FPS:
-                self.fps.addItem(f"{f} fps", f)
             dw, dh, dfps = default_format()
-            self.fps.setCurrentIndex(FPS.index(dfps))
+            self.fps = FpsChoice(dfps)
             at = next((i for i, (_l, w, h) in enumerate(PRESETS) if (w, h) == (dw, dh)), None)
             if at is None:
                 self.preset.setCurrentIndex(self.preset.count() - 1)
@@ -251,7 +298,7 @@ class NewProjectDialog(QDialog):
             w, h, fps = self.fixed
         else:
             size = self.preset.currentData() or (self.cw.value() // 2 * 2, self.ch.value() // 2 * 2)   # even sizes
-            (w, h), fps = size, float(self.fps.currentData())
+            (w, h), fps = size, float(self.fps.value())
         return self.location.text().strip(), self.name.text().strip(), w, h, fps
 
 

@@ -771,6 +771,7 @@ TEXTS = {
     "已重新連結 {fixed} 個素材": "{fixed} assets were relinked",
     "{label}：{exc}": "{label}: {exc}",
     "{label}失敗：{exc}": "{label} failed: {exc}",
+    "{label}失敗（程式錯誤，專案沒有改變）：{kind}: {exc}": "{label} failed (a fault of the program; the project is unchanged): {kind}: {exc}",
     "已復原：{label}": "Undone: {label}",
     "已重做：{label}": "Redone: {label}",
     "向左裁剪": "Trim left",

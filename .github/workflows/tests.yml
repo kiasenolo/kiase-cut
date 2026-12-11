@@ -22,7 +22,9 @@ concurrency:
 jobs:
   shard:
     name: Tests ${{ matrix.shard }}/4
-    runs-on: ubuntu-22.04
+    # 24.04, not the 22.04 of the build workflows (they want an old glibc): its ffmpeg 4.4 has no -fps_mode, which the
+    # editor's ffmpeg commands use (test_gpu, test_proxies fail there); 24.04 has ffmpeg 6.1 and MLT 7.22.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -75,7 +77,7 @@ jobs:
     name: Tests summary
     needs: shard
     if: always()
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

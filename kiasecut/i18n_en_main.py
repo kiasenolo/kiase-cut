@@ -78,6 +78,8 @@ TEXTS = {
     "開啟佈局資料夾": "Open layouts folder",
     "下一個佈局": "Next layout",
     "上一個佈局": "Previous layout",
+    "鎖定版面": "Lock layout",
+    "版面已鎖定": "Layout locked",
     "關閉目前分頁": "Close current tab",
     "重設為檔案裡的排法": "Reset to the file's arrangement",
     "重設為預設排法": "Reset to default arrangement",

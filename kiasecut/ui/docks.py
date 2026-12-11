@@ -14,12 +14,18 @@ Panels arranges them (the built-in layouts), keeps which side panel was used las
 was clicked in or the pointer came into; an effect's 編輯位置 / 編輯遮罩 in the 效果 panel works while it is the one in use). Every
 panel's tab stays where it is whatever is selected (set_usable): one the selection has no use for says so (its NOTES) instead of going
 away. A panel closed on purpose (its X, or the 視窗 menu) stays closed.
+
+鎖定版面 (Panels.set_locked, kept per set of panels in the settings: remember_lock): the user's hands are off the arrangement - no
+panel is dragged out (no drop target comes up), floated, put back or closed, and no tab is moved in its bar; the title bars say so with a
+faint padlock where their buttons were. The splitters still resize (as Premiere's locked panels), a floating window is still moved and
+resized as a window, another layout is still switched to, and a panel is still opened (視窗, or the program showing one). What the
+program itself does (float_dock, dock_back, close, show: the 聲音 page's node graph) is not held back: the lock is on the user's gestures.
 """
 import sys
 
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QDrag, QGuiApplication, QMouseEvent, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QDrag, QGuiApplication, QIcon, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QBoxLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QTabBar,
                                QVBoxLayout, QWidget)
 
@@ -157,6 +163,13 @@ class TitleBar(QWidget):
         self.label.setObjectName("docklabel")
         lay.addWidget(self.label)
         lay.addStretch()
+        self.lock = QLabel()                           # (while the layout is locked: a faint padlock where the buttons were)
+        self.lock.setObjectName("docklock")
+        self.lock.setPixmap(icons.icon("lock").pixmap(QSize(11, 11), QIcon.Disabled))
+        self.lock.setContentsMargins(0, 0, 4, 0)
+        self.lock.setToolTip(tr("版面已鎖定"))
+        self.lock.hide()
+        lay.addWidget(self.lock)
         self.buttons = {}
         for name, tip, fn in (("float", N_("浮動視窗 / 放回主視窗（也可以雙擊標題）"), group.toggle_float),
                               ("close", N_("關閉（視窗選單可以再打開）"), group.close_front)):
@@ -262,7 +275,7 @@ class GroupWidget(QWidget):
         self.bar.setObjectName("docktabs")
         self.bar.setDrawBase(False)
         self.bar.setExpanding(False)
-        self.bar.setMovable(True)
+        self.bar.setMovable(not panels.locked)
         self.bar.setUsesScrollButtons(True)
         self.bar.setElideMode(Qt.ElideNone)
         self.bar.setFocusPolicy(Qt.NoFocus)
@@ -335,10 +348,16 @@ class GroupWidget(QWidget):
     def update_title(self):
         f = self.front()
         self.title.label.setText(f.full_title() if f is not None else "")
-        full = self.panels._maximized is not None
-        for name, b in self.title.buttons.items():           # full screen: only the way back is left
-            b.setVisible(not full and not self.title.grip if name != "back" else full)
+        full, locked = self.panels._maximized is not None, self.panels.locked
+        for name, b in self.title.buttons.items():           # full screen: only the way back is left; locked: neither float nor close
+            b.setVisible(not full and not self.title.grip and not locked if name != "back" else full)
+        self.title.lock.setVisible(locked and not full and not self.title.grip)
         self.title.buttons["float"].setToolTip(tr("放回主視窗") if self.window_ is not None else tr("浮動視窗 / 放回主視窗（也可以雙擊標題）"))
+
+    def show_lock(self):
+        """As the layout's lock is now: the tabs stay where they are, the title bar has its padlock."""
+        self.bar.setMovable(not self.panels.locked)
+        self.update_title()
 
     def _tab(self, i):
         k = self.bar.tabData(i)
@@ -352,7 +371,7 @@ class GroupWidget(QWidget):
         self.group.panels = self.keys()
 
     def toggle_float(self):
-        if self.panels._maximized is not None:           # (a full-screen panel only goes back)
+        if self.panels._maximized is not None or self.panels.locked:           # (a full-screen panel only goes back; a locked layout stays)
             return
         if self.window_ is not None:
             self.panels.dock_back(self.group)
@@ -361,7 +380,7 @@ class GroupWidget(QWidget):
 
     def close_front(self):
         f = self.front()
-        if f is not None:
+        if f is not None and not self.panels.locked:
             self.panels.close(f.key)
 
     def start_drag(self, src, e):
@@ -390,6 +409,9 @@ class GroupWidget(QWidget):
         if t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
             pos = e.position().toPoint()
             i = bar.tabAt(pos)
+            if self.panels.locked:                     # (locked: a tab is only switched to, nothing is dragged)
+                self.press = None
+                return i < 0
             self.press = (pos, bar.tabData(i) if i >= 0 else None)
             return i < 0
         if t == QEvent.MouseMove and self.press is not None and e.buttons() & Qt.LeftButton:
@@ -444,7 +466,7 @@ class MoveStrip(QWidget):
         self.fw.manual = None
 
     def mouseDoubleClickEvent(self, _e):
-        if self.fw.gw is not None:
+        if self.fw.gw is not None and not self.fw.panels.locked:
             self.fw.panels.dock_back(self.fw.gw.group)
 
     def paintEvent(self, e):
@@ -775,6 +797,7 @@ class Panels(QObject):
     activeChanged = Signal(str)               # the side panel used last
     changed = Signal()                        # a panel shown, hidden, moved, floated
     maximizedChanged = Signal(str, bool)      # a panel temporarily shown full screen
+    lockedChanged = Signal(bool)              # 鎖定版面 on or off
 
     def __init__(self, win, widgets, spec=MAIN, host=None):
         """win: the widget the panels lie in (the main window; the 聲音 page), host: the layout the panels' container goes in
@@ -785,6 +808,8 @@ class Panels(QObject):
         self._maximized = None                # (key, the layout to come back to, the panels closed then, in place: see toggle_fullscreen)
         self._max_hidden = []                 # (the widgets an in-place full-screen panel hid)
         self.active = spec.active
+        self.locked = False                   # 鎖定版面 (see the module notes): the user's, not the layout's
+        self._lock_store = None               # (settings(), the key) the lock is kept under: remember_lock
         self.layout = Layout()
         self.hints = {}                       # panel -> a panel it was beside when it was closed
         self.windows = {}                     # dockmodel.Float -> FloatWindow
@@ -1079,7 +1104,7 @@ class Panels(QObject):
     def begin_drag(self, keys, src, e):
         """The panels `keys` (the front one first) are dragged by the mouse from widget src: a ghost follows the pointer over the window with
         the drop targets up. False when it cannot start."""
-        if self.drag is not None or self._maximized is not None or not keys or self.root_widget is None:
+        if self.drag is not None or self._maximized is not None or self.locked or not keys or self.root_widget is None:
             return False
         ov = DropOverlay(self.win)
         ov.setup({g: w for g, w in self.groupw.items() if w.window_ is None})
@@ -1156,7 +1181,7 @@ class Panels(QObject):
         """The panels `keys` dragged from src in a floating window: the drop targets go up in the main window and in the other floating
         windows, and Qt's drag runs (it returns when the button is let go). Dropped on a target they go there; a tab dropped on none
         floats in a window of its own (a whole group stays where it is)."""
-        if self.drag is not None or self.dnd is not None or self._maximized is not None or not keys:
+        if self.drag is not None or self.dnd is not None or self._maximized is not None or self.locked or not keys:
             return
         self.targets_up(keys, src.window())
         drag = QDrag(src)
@@ -1223,6 +1248,36 @@ class Panels(QObject):
         elif self.drag is not None:
             self.drag[1].update_pointer(self.win.mapFromGlobal(QCursor.pos()))        # (Shift pressed or let go without moving)
 
+    # -- 鎖定版面 -----------------------------------------------------------------------------------------------
+    def set_locked(self, on, keep=True):
+        """Lock the arrangement against the user's drags, floats, closes and tab moves (or let it go again); keep: into the settings
+        remember_lock named. A drag going on when it locks is taken back."""
+        on = bool(on)
+        if on:
+            self.end_drag()
+            if self.dnd is not None:
+                self.dnd["cancelled"] = True
+        was, self.locked = self.locked, on
+        for gw in self.groupw.values():
+            gw.show_lock()
+        if keep and self._lock_store is not None:
+            settings, key = self._lock_store
+            s = settings()
+            if dockmodel.as_flag(s.value(key, False)) != on:
+                s.setValue(key, on)
+        if was != on:
+            self.lockedChanged.emit(on)
+
+    def toggle_locked(self):
+        self.set_locked(not self.locked)
+
+    def remember_lock(self, settings, window):
+        """Keep the lock in the settings (settings: a callable giving a QSettings, or anything with value / setValue) under this set of
+        panels' name (window: "main", "audio", ...: each window has its own), and take it as it was kept."""
+        key = dockmodel.lock_key(window)
+        self._lock_store = (settings, key)
+        self.set_locked(dockmodel.as_flag(settings().value(key, False)), keep=False)
+
     # -- panel menu, maximize -----------------------------------------------------------------------------
     def show_menu(self, dock, pos):
         """The panel's menu (right-click on its title bar or tab): float, maximize, close."""
@@ -1233,13 +1288,13 @@ class Panels(QObject):
         g = self.layout.group_of(dock.key)
         floating = g is not None and self.layout.float_of(g) is not None
         a = m.addAction(tr("放回主視窗") if floating else tr("浮動面板"), lambda: self.dock_back(g) if floating else self.float_dock(dock))
-        a.setEnabled(not full and g is not None)
+        a.setEnabled(not full and not self.locked and g is not None)
         m.addAction(tr("還原面板大小") if full else tr("最大化面板"), lambda: self.toggle_maximized(dock)).setEnabled(full or dock.key not in self.spec.bars)
         m.addSeparator()
-        m.addAction(tr("關閉面板"), lambda: self.close(dock.key)).setEnabled(not full)
+        m.addAction(tr("關閉面板"), lambda: self.close(dock.key)).setEnabled(not full and not self.locked)
         mates = [k for k in (g.panels if g is not None else []) if k != dock.key]
         if mates:
-            m.addAction(tr("關閉其他分頁"), lambda: [self.close(k) for k in mates]).setEnabled(not full)
+            m.addAction(tr("關閉其他分頁"), lambda: [self.close(k) for k in mates]).setEnabled(not full and not self.locked)
         m.exec(pos)
 
     def dock_under(self, pos=None):

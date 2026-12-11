@@ -1195,6 +1195,7 @@ class MainWindow(QMainWindow):
             "tools": ToolStrip(self)})
         self.tool_strip = self.panels["tools"].widget()
         self.panels.set_usable("layers", False)
+        self.panels.remember_lock(self.settings, "main")     # (鎖定版面: each window's own, kept in the settings)
         nd.fullscreenRequested.connect(lambda: self.panels.toggle_fullscreen("nodes"))
         nd.view.backdropWidth.connect(lambda w: self.set_render_width("nodes", w))
         nd.view.gizmo_source = lambda: self.preview.gizmo_frame()       # (編輯控制點 on the backdrop too)
@@ -1453,6 +1454,11 @@ class MainWindow(QMainWindow):
         add(m, N_("開啟佈局資料夾"), self.reveal_layouts)
         add(m, N_("下一個佈局"), lambda: self.step_layout(1))
         add(m, N_("上一個佈局"), lambda: self.step_layout(-1))
+        self.lock_action = a = QAction(tr("鎖定版面"), self)          # (the page's own panels: the 聲音 page has its lock)
+        a.setCheckable(True)
+        shortcuts.bind(shortcuts.id_of("鎖定版面"), a)
+        a.triggered.connect(lambda *_a: self.page_panels().toggle_locked())
+        m.addAction(a)
         add(m, N_("關閉目前分頁"), lambda: self.close_timeline(self.current_tab()) if self.proj else None)
         add(m, N_("最大化／還原面板"), lambda: self.page_panels().toggle_maximized())
         m.addSeparator()
@@ -1490,13 +1496,18 @@ class MainWindow(QMainWindow):
         self.page_bar.setMovable(False)
         self.page_bar.setFloatable(False)
         self.page_bar.setContextMenuPolicy(Qt.PreventContextMenu)
-        for part in ("left", self.page_tabs, "right"):
+        self.lock_btn = lock = self.tool("lock", tr("鎖定版面"), lambda *_a: self.page_panels().toggle_locked(), True)
+        lock.setIconSize(QSize(14, 14))
+        lock.setFocusPolicy(Qt.NoFocus)
+        for part in ("left", self.page_tabs, "right", lock):     # (the lock at the bar's right end, out of the pages' way)
             if isinstance(part, str):
                 gap = QWidget()
                 gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
                 self.page_bar.addWidget(gap)
             else:
                 self.page_bar.addWidget(part)
+        self.panels.lockedChanged.connect(lambda _on: self._show_lock())
+        self._show_lock()
         self.addToolBar(Qt.BottomToolBarArea, self.page_bar)
         row.addWidget(self.layout_tabs)
         self.layout_plus = plus = self.tool("plus", tr("把目前的排法存成新佈局（存在 KiaseCut/preset/layout）"), self.save_layout_as)
@@ -6819,6 +6830,7 @@ class MainWindow(QMainWindow):
         if on:
             if getattr(self, "audio_page", None) is None:
                 self.audio_page = AudioPage(self)
+                self.audio_page.panels.lockedChanged.connect(lambda _on: self._show_lock())
                 self.audio_page.picture.set_locked(self.preview_lock.on)
             self._tl_sizes = self.tl_split.sizes()
             self.audio_page.timeline_slot.addWidget(tl)
@@ -6835,6 +6847,7 @@ class MainWindow(QMainWindow):
         tl._layout()
         tl.update()
         self.sync_picture_size()
+        self._show_lock()                               # (the page's own lock)
         if self.proj is not None:
             self.rebuild()                              # (the page's meters need the mix made channel by channel)
             self.seek(self.pos)
@@ -10123,9 +10136,17 @@ class MainWindow(QMainWindow):
                 m.insertSeparator(a)
         self._fill_layout_tabs()                         # (files added to the folder by hand)
 
+    def _show_lock(self):
+        """The 鎖定版面 button and menu item as the lock of the page's panels is."""
+        on = self.page_panels().locked
+        for w in (getattr(self, "lock_btn", None), getattr(self, "lock_action", None)):
+            if w is not None and w.isChecked() != on:
+                w.setChecked(on)
+
     def _fill_panel_actions(self):
-        """The 視窗 menu's panels: checked while open (not closed on purpose)."""
+        """The 視窗 menu's panels: checked while open (not closed on purpose; while the layout is locked an open one is not closed here)."""
         panels = self.page_panels()                      # (the page's own: the 聲音 page has its panels)
+        self._show_lock()
         for a in self.panel_actions:
             self.panel_menu.removeAction(a)
         self.panel_actions = []
@@ -10135,6 +10156,7 @@ class MainWindow(QMainWindow):
             a = self.panel_menu.addAction(tr(panels.spec.titles[key]))
             a.setCheckable(True)
             a.setChecked(not panels[key].user_closed)
+            a.setEnabled(not (panels.locked and a.isChecked()))
             a.toggled.connect(lambda on, k=key, ps=panels: ps.show(k) if on else ps.close(k))
             self.panel_actions.append(a)
 

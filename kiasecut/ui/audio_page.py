@@ -1184,6 +1184,7 @@ class AudioPage(QWidget):
                 self.panels.restore(*layouts.unpack(json.loads(saved)))
             except (ValueError, TypeError):
                 pass
+        self.panels.remember_lock(win.settings, "audio")       # (鎖定版面: the 聲音 page's own)
         self._pic_shown = self.panels.layout.group_of("picture") is not None
         self.panels.set_usable("nodes", False)          # (its note until a graph is opened)
         self.panels.changed.connect(self._panels_moved)

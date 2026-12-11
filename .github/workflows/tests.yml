@@ -1,0 +1,96 @@
+# Runs KiaseCut's tests (tools/run_tests.py, one tests/test_*.py per process) on every pull request to main, on a push to
+# main and by hand (Actions > Tests > Run workflow). The files are shared out over a few parallel jobs ("shards"); the
+# "Tests summary" job puts their results together on the run's page (passed / failed / hung / known failing).
+# No GPU here: OpenGL is Mesa's software renderer (llvmpipe) through EGL, Qt draws offscreen.
+# tests/known_failing.txt: failures that are shown but keep the check green; tests/ci_skip.txt: files not run here.
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shard:
+    name: Tests ${{ matrix.shard }}/4
+    # 24.04, not the 22.04 of the build workflows (they want an old glibc): its ffmpeg 4.4 has no -fps_mode, which the
+    # editor's ffmpeg commands use (test_gpu, test_proxies fail there); 24.04 has ffmpeg 6.1 and MLT 7.22.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]          # (change tools/test_report.py's --expect below with it)
+    env:
+      QT_QPA_PLATFORM: offscreen
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      KIASECUT_NO_WIKI_DEMOS: "1"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: System libraries (Qt, Mesa software OpenGL/EGL, MLT, ffmpeg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libgl1-mesa-dri libgles2 libopengl0 libxkbcommon0 libxkbcommon-x11-0 \
+            libdbus-1-3 libfontconfig1 libglib2.0-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 fonts-noto-cjk melt ffmpeg
+
+      - name: Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install PySide6 numpy Pillow moderngl pytest
+
+      - name: What this machine has
+        run: |
+          python -c "import moderngl; c = moderngl.create_standalone_context(backend='egl'); print('OpenGL:', c.info['GL_RENDERER'], c.version_code)"
+          python -c "from kiasecut import dsp; dsp.load(); print('sound library: ok')"   # (compiled once here, not by several tests at once)
+          melt --version | head -1 || true
+          ffmpeg -version | head -1 || true
+
+      # -t 600: test_every_node takes ~5 min on this machine's software OpenGL; a hung file is stopped after 10.
+      - name: Run the tests (shard ${{ matrix.shard }} of 4)
+        run: python tools/run_tests.py --ci --shard ${{ matrix.shard }}/4 -j 2 -t 600 --json results-${{ matrix.shard }}.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.shard }}
+          path: results-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+
+  summary:
+    name: Tests summary
+    needs: shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-results-*
+          merge-multiple: true
+
+      - name: Put the shards' results together
+        run: python tools/test_report.py results-*.json --expect 4 --summary "$GITHUB_STEP_SUMMARY"

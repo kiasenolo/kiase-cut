@@ -149,6 +149,35 @@ class Window(unittest.TestCase):
         w.start_without_file()                              # (the last one is gone: the manager)
         self.assertEqual((shown, w.proj), ([True], None))
 
+    def test_undo_limit(self):
+        habits.state["undo_limit"] = 30
+        self.open()
+        w = self.win
+        self.assertEqual(w.history.limit, 30)
+        for i in range(35):
+            w.apply(f"step {i}", lambda lvl, i=i: lvl.__setitem__("note_test", i))
+        self.assertEqual(len(w.history.undo_stack), 30)
+        w.history.set_limit(10)                             # (設定 changed with steps already there: the oldest go)
+        self.assertEqual([s[0] for s in w.history.undo_stack], [f"step {i}" for i in range(25, 35)])
+        while w.history.undo_stack:
+            w.do_undo()
+        self.assertEqual(w.container().get("note_test"), 24)
+
+
+class UndoLimit(unittest.TestCase):
+    def test_default_and_trim(self):
+        h = edit.History(proj())
+        self.assertEqual(h.limit, 200)
+        for i in range(12):
+            h.do(f"s{i}", lambda p, i=i: p.__setitem__("x", i))
+        h.set_limit(5)
+        self.assertEqual([s[0] for s in h.undo_stack], ["s7", "s8", "s9", "s10", "s11"])
+        while h.undo():
+            pass
+        self.assertEqual(h.proj["x"], 6)
+        self.assertEqual(h.redo(), "s7")
+        self.assertEqual(h.proj["x"], 7)
+
 
 class FollowAtStart(unittest.TestCase):
     def setUp(self):

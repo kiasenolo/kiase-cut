@@ -292,6 +292,8 @@ def _edit(dlg):
     form.addRow(tr("圖片的預設長度"), _habit_number(dlg, "still_s", tr(" 秒"), 1))
     form.addRow("", _note(tr("也是形狀、路徑和靜態片段的。")))
     form.addRow(tr("文字的預設長度"), _habit_number(dlg, "text_s", tr(" 秒"), 1))
+    form.addRow(tr("復原步數上限"), _habit_number(dlg, "undo_limit", tr(" 步")))
+    form.addRow("", _note(tr("每一步存一份整個專案，步數多、專案大時很佔記憶體。")))
     return form
 
 

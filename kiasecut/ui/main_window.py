@@ -2942,7 +2942,7 @@ class MainWindow(QMainWindow):
             panel.pending.clear()
         self.proj = proj
         fonts.use_map(self.font_map_here())          # before anything draws its texts
-        self.history = edit.History(proj)
+        self.history = edit.History(proj, habits.state["undo_limit"])
         self.sound_meter.forget()
         self.meter.set_gain(proj.get("master_gain", 1.0))
         self.dirty = False
@@ -8242,6 +8242,8 @@ class MainWindow(QMainWindow):
         habits.state.update(v["habits"])
         habits.save(s)
         habits.apply()
+        if self.history:
+            self.history.set_limit(habits.state["undo_limit"])
         self.label_delete_actions()
         self.timeline.update_hbar()
         s.setValue("cache_mode", v["cache_mode"])

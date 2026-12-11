@@ -67,6 +67,11 @@ class History:
         project.refresh_duration(self.proj)
         return result
 
+    def set_limit(self, limit):
+        """Keep at most limit undo steps from now on; the oldest ones beyond it go now."""
+        self.limit = max(1, int(limit))
+        del self.undo_stack[:-self.limit]
+
     def snap(self):
         return json.dumps({k: v for k, v in project.detached(self.proj).items() if k not in self.SIDE},
                           ensure_ascii=False)

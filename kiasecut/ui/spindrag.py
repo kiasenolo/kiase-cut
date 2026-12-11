@@ -1,5 +1,5 @@
 """Press and drag up / down on any number box to change it, everywhere: Qt's own QSpinBox / QDoubleSpinBox in the dialogs too, not
-only the panels' SpinBox (inspector.py, which has its own). A step per 2 px (Shift for tenths, Ctrl for tens of steps), inside the
+only the panels' SpinBox (inspector.py, which has its own). A step per 2 px - 設定 ▸ 使用習慣 (Shift for tenths, Ctrl for tens of steps), inside the
 soft limits as Ctrl + the wheel (ctrlwheel.py); the pointer hides and wraps at the window's top and bottom (wrapdrag.py).
 
 These boxes stay ordinary text fields otherwise: the press goes to the field as it is (the caret, the focus), a drag mostly sideways
@@ -8,11 +8,10 @@ import shiboken6
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QDoubleSpinBox, QLineEdit, QSpinBox
 
-from . import appevents
+from . import appevents, habits
 from .wrapdrag import WrapDrag
 
 START_PX = 3                 # px up / down before it is a drag, not a click or a text selection
-PX_PER_STEP = 2
 
 _drag = None                 # {spin, at, v, moved, wrap} while the left button is down on a number box's field
 
@@ -34,7 +33,7 @@ def box_of(obj):
 def value_for(spin, start, dy, mods):
     """The value a drag dy px up (from `start`) gives."""
     k = 0.1 if mods & Qt.ShiftModifier else 10 if mods & Qt.ControlModifier else 1
-    v = start + round(dy / PX_PER_STEP) * spin.singleStep() * k
+    v = start + round(dy / habits.state["drag_px"]) * spin.singleStep() * k
     lo, hi = spin.minimum(), spin.maximum()
     soft = getattr(spin, "soft", None)
     if soft and not mods & Qt.AltModifier:

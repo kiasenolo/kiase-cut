@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("KIASECUT_NO_WIKI_DEMOS", "1")
+os.environ.setdefault("KIASECUT_PREVIEW_GL", "0")
+os.environ.setdefault("KIASECUT_NODE_GL", "0")
 
 from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -168,6 +170,86 @@ class FollowAtStart(unittest.TestCase):
         self.assertEqual((w.follow_btn.isChecked(), w.timeline.follow_play), (True, True))
         w.follow_btn.setChecked(False)
         self.assertFalse(w.timeline.follow_play)
+
+
+class DragPx(unittest.TestCase):
+    def setUp(self):
+        keep_state(self)
+
+    def drag(self, spin, dy):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+        field = spin.lineEdit()
+
+        def send(kind, y, button):
+            at = QPointF(5, 5 + y)
+            spin.eventFilter(field, QMouseEvent(kind, at, field.mapToGlobal(at), button, button if kind != QEvent.MouseButtonRelease
+                                                else Qt.NoButton, Qt.NoModifier))
+        send(QEvent.MouseButtonPress, 0, Qt.LeftButton)
+        send(QEvent.MouseMove, -dy, Qt.LeftButton)
+        send(QEvent.MouseButtonRelease, -dy, Qt.LeftButton)
+
+    def test_panel_number_box(self):
+        from kiasecut.ui.inspector import SpinBox
+        spin = SpinBox()
+        spin.setRange(0, 1000)
+        spin.setDecimals(0)
+        self.addCleanup(spin.close)
+        spin.show()
+        self.drag(spin, 20)
+        self.assertEqual(spin.value(), 10)                  # (2 px a step)
+        habits.state["drag_px"] = 5
+        spin.setValue(0)
+        self.drag(spin, 20)
+        self.assertEqual(spin.value(), 4)
+
+    def test_dialog_number_box(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QSpinBox
+        from kiasecut.ui import spindrag
+        spin = QSpinBox()
+        spin.setRange(0, 1000)
+        self.assertEqual(spindrag.value_for(spin, 0, 20, Qt.NoModifier), 10)
+        habits.state["drag_px"] = 10
+        self.assertEqual(spindrag.value_for(spin, 0, 20, Qt.NoModifier), 2)
+
+    def test_node_field(self):
+        from PySide6.QtCore import QPointF, Qt
+        from kiasecut import fx, nodegraph as ng
+        from kiasecut.ui.node_editor import NodeEditor
+        p = project.new(320, 180, 30)
+        p["tracks"].append({"id": "vid", "kind": "video", "name": "V", "clips": [
+            {"id": "pic", "type": "image", "name": "g", "start_us": 0, "duration_us": 4 * S, "source_start_us": 0,
+             "media": {"path": "g.png", "width": 320, "height": 180},
+             "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0}}]})
+        eid = edit.add_effect(p, "pic", fx.GRAPH)["id"]
+        nid = edit.add_graph_node(p, "pic", eid, {"type": ng.FILTER, "ref": "builtin:nodes/exposure"})
+        ed = NodeEditor()
+        self.addCleanup(ed.close)
+        ed.resize(900, 500)
+        ed.show()
+        ed.show_clip(edit.find(p, "pic")[1])
+        APP.processEvents()
+        item = ed.view.items_by_id[nid]
+        row = next(r for r in item.rows if r["kind"] == "param" and r["p"].name == "exposure")
+        from kiasecut.ui.effects_panel import step_for
+        step = step_for(row["p"])
+
+        class Move:
+            def pos(self):
+                return QPointF(0, -20)
+
+            def modifiers(self):
+                return Qt.NoModifier
+
+        def drag():
+            item.drag = {"row": row, "cell": 0, "v0": 0.0, "wrap": None, "x0": 0, "y0": 0, "axis": None, "moved": False}
+            item.mouseMoveEvent(Move())
+            item.drag = None
+            return round(ed.node_values(nid).get("exposure") / step)
+        self.assertEqual(drag(), 10)
+        habits.state["drag_px"] = 4
+        self.assertEqual(drag(), 5)
 
 
 if __name__ == "__main__":

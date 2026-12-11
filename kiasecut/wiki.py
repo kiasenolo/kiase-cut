@@ -159,7 +159,7 @@ HOME_EN = """<h1>Offline Wiki</h1>
 The node and effect pages are made from what the program knows about itself, so they match the version you are using.</p>"""
 
 
-SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wikishots")       # (wikishots.py draws them, one folder a language)
+SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wikishots")       # (ui/wikishots.py draws them, one folder a language)
 SHOT = re.compile(r'src="shot:(\w+)"')
 
 

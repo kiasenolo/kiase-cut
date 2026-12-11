@@ -1,7 +1,7 @@
 """Screenshots of the 說明 Wiki's pages (<img src="shot:name">), drawn from the real window and saved as compressed SVG
 (kiasecut/wikishots/<language>/<name>.svgz; the help window draws them sharp at any pixel ratio: ui/wiki_window.shot_image).
 
-    python -m kiasecut.wikishots [--lang zh|en] [name ...]      (no names: all of them; both languages unless --lang)
+    python -m kiasecut.ui.wikishots [--lang zh|en] [name ...]      (no names: all of them; both languages unless --lang)
 
 A tool for whoever changes the interface (run it again and commit the pictures), not something the program runs: each language is
 drawn in a process of its own, offscreen, with a HOME of its own (so the settings, the Library and the layouts are the defaults and
@@ -18,7 +18,7 @@ import tempfile
 import time
 import wave
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # (the kiasecut package: this file is in its ui/)
 OUT = os.path.join(HERE, "wikishots")
 LANGS = ("zh", "en")
 WINDOW = (1600, 900)
@@ -57,7 +57,7 @@ def tune(path, seconds=12.0, rate=48000):
 
 def make_project(folder, lang):
     """The project the pictures are taken of: two test pictures on V1, a title on V2, the tune on A1 (with a fade-out)."""
-    from . import assets, edit, library, project, workspace
+    from .. import assets, edit, library, project, workspace
     words = WORDS[lang]
     path = os.path.join(folder, words["title"], words["title"] + workspace.EXT)
     os.makedirs(os.path.dirname(path))
@@ -221,7 +221,7 @@ def shot_start_screen(ctx):
 
 
 def shot_start_new_project(ctx):
-    from .ui.project_dialogs import NewProjectDialog
+    from .project_dialogs import NewProjectDialog
     dlg = NewProjectDialog(ctx.win, ctx.folder, place=False)
     dlg.show()
     wait(ctx.app, 0.5)
@@ -238,7 +238,7 @@ def shot_start_tracks(ctx):
 
 
 def shot_start_ripple(ctx):
-    from . import edit
+    from .. import edit
     win, s = ctx.win, 1_000_000
     ctx.narrow()
     win.apply("分割", edit.split, ctx.ids["city"], 2 * s)
@@ -271,7 +271,7 @@ def shot_start_volume(ctx):
 
 
 def shot_start_export(ctx):
-    from .ui.export_dialog import ExportDialog
+    from .export_dialog import ExportDialog
     win = ctx.win
     path = "/".join(("~", "Documents", "KiaseCut", ctx.words["title"], "Exports", ctx.words["title"] + ".mp4"))     # (not the scratch folder)
     dlg = ExportDialog(win, path, win.fps, win.length, None, None, 1920, 1080)
@@ -283,8 +283,8 @@ def shot_start_export(ctx):
 
 def shot_start_missing(ctx):
     import copy
-    from . import relink
-    from .ui.relink_dialog import RelinkDialog
+    from .. import relink
+    from .relink_dialog import RelinkDialog
     proj = copy.deepcopy(ctx.win.proj)
     gone = "~/Videos/" + ctx.words["trip"] + ".mp4"                     # (a path that is nowhere, written as people read it)
     for it in proj["library"]["items"]:
@@ -322,7 +322,7 @@ def shot_basic_speed(ctx):
 
 def shot_basic_keyframes(ctx):
     """The title sliding in from the left: halfway, in the preview and the 屬性's 形變 page; then the timeline with its keyframes."""
-    from . import edit
+    from .. import edit
     win, s = ctx.win, 1_000_000
     win.apply("關鍵幀", edit.set_keys, ctx.ids["text"], "transform", "x", [[0, -2.0, 0, 0, 0, 0], [2 * s, 0.0, 0, 0, 0, 0]])
     ctx.select("text", 1.0)
@@ -340,7 +340,7 @@ def shot_basic_keyframes(ctx):
 
 def shot_mid_masks(ctx):
     """The city picture with a soft round mask: the preview and the 遮罩 panel."""
-    from . import edit
+    from .. import edit
     win = ctx.win
     cid = ctx.ids["city"]
     win.apply("遮罩", edit.set_mask, cid, "circle")
@@ -357,7 +357,7 @@ def shot_mid_masks(ctx):
 
 def shot_mid_keysheet(ctx):
     """The 關鍵幀 panel with the title's keyframes (position X, and opacity)."""
-    from . import edit
+    from .. import edit
     win, s = ctx.win, 1_000_000
     tid = ctx.ids["text"]
     win.apply("關鍵幀", edit.set_keys, tid, "transform", "x", [[0, -2.0, 0, 0, 0, 0], [2 * s, 0.0, 0, 0, 0, 0]])
@@ -378,7 +378,7 @@ def shot_mid_text_adv(ctx):
 
 
 def shot_mid_export_more(ctx):
-    from .ui.export_dialog import ExportDialog
+    from .export_dialog import ExportDialog
     win = ctx.win
     path = "/".join(("~", "Documents", "KiaseCut", ctx.words["title"], "Exports", ctx.words["title"] + ".mp4"))
     dlg = ExportDialog(win, path, win.fps, win.length, None, None, 1920, 1080)
@@ -394,7 +394,7 @@ def shot_mid_export_more(ctx):
 def shot_adv_text_anim(ctx):
     """A text animator (letters fading up as the range's offset moves): the 文字進階 page scrolled to it, with the preview halfway."""
     from PySide6.QtWidgets import QScrollArea
-    from . import edit, textanim
+    from .. import edit, textanim
     win, s = ctx.win, 1_000_000
     tid = ctx.ids["text"]
     win.apply("新增動畫器", edit.add_animator, tid)
@@ -428,7 +428,7 @@ class Context:
         self.words = WORDS[lang]
 
     def select_id(self, cid, at_s):
-        from . import edit
+        from .. import edit
         tl = self.win.timeline
         clip = edit.find(self.win.container(), cid)[1] if cid else None
         tl.set_selection({cid} if cid else set(), cid)
@@ -457,18 +457,18 @@ class Context:
 
 def run_one(lang, names):
     """In this process (its HOME already of its own): draw the pictures `names` in `lang`."""
-    from . import i18n
+    from .. import i18n
     i18n.set_language(lang)
     from PySide6.QtWidgets import QApplication
     app = QApplication([sys.argv[0]])
-    from .ui import fontkeep, look, menuanim, winmenu
+    from . import fontkeep, look, menuanim, winmenu
     look.apply(app, sheet=False)
     fontkeep.install()
     winmenu.install()
     menuanim.enabled = False
     folder = tempfile.mkdtemp(prefix="wikishots-")
     path, ids = make_project(folder, lang)
-    from .ui.main_window import MainWindow
+    from .main_window import MainWindow
     win = MainWindow()
     win.resize(*WINDOW)
     win.show()
@@ -506,7 +506,7 @@ def main(argv):
                    XDG_DATA_HOME=os.path.join(home, ".local"), QT_QPA_PLATFORM="offscreen", KIASECUT_NO_MANAGER_ON_CLOSE="1",
                    USERPROFILE=home, APPDATA=os.path.join(home, "AppData"), LOCALAPPDATA=os.path.join(home, "AppData", "Local"))
         try:
-            code |= subprocess.run([sys.executable, "-m", "kiasecut.wikishots", "--one", lang, *names],
+            code |= subprocess.run([sys.executable, "-m", "kiasecut.ui.wikishots", "--one", lang, *names],
                                    cwd=os.path.dirname(HERE), env=env).returncode
         finally:
             shutil.rmtree(home, ignore_errors=True)

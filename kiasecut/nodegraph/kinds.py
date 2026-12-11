@@ -13,6 +13,11 @@ TABLE_KINDS = (INT, FLOAT, BOOL, MENU, VEC2, VEC3, COLOR, STRING, FONT, SOUND, L
 OWN_KINDS = (IMAGE, OUTLINE, CURVE, GRADIENT)
 NUMBERS = (INT, FLOAT)
 LUMA = (0.2126, 0.7152, 0.0722)
+# The colour of a socket of each kind, as the node editor draws it (ui/node_style.py) and the help's legend shows it (wiki.py);
+# Blender's socket colours for the numbers, switches and vectors. "outline": a shape, a text, an SVG, a vector node (what 相加 and 布林 take)
+SOCKET_COLORS = {"image": "#c8c85a", "float": "#a0a0a8", "color": "#d6b04a", "other": "#6a9fd0", "string": "#70b870", "font": "#b070b0",
+                 "int": "#598c5c", "bool": "#cca6d6", "vector": "#6363c7", "menu": "#e08a4a",
+                 "outline": "#3fc7a8", "sound": "#e8607e", "list": "#5fd0e0"}
 
 
 class NoConversion(Exception):

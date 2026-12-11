@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QGraphicsItem, QGraphicsPathItem, QGraphicsProxyW
 from .. import theme
 from .. import curves, edit, fx, i18n, lfo, project, rack, soundedit, soundfx, soundnodes, soundnumbers
 from ..i18n import N_, tr
-from . import habits, sound_follow, touch, viewglide, wheel
+from . import mousebind, sound_follow, touch, viewglide, wheel
 from .wheel import pinch as wheel_pinch
 from .zoomglide import ZoomGlide
 from . import inplace
@@ -430,6 +430,7 @@ class FrameItem(QGraphicsItem):
 
 
 class GraphView(QGraphicsView):
+    mouse_area = "sound_node"                                # (按鍵行為: mousemap.py)
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
@@ -569,9 +570,10 @@ class GraphView(QGraphicsView):
             self.finish_move(cancel=e.button() == Qt.RightButton)
             return
         self.glide.stop()
-        if e.button() == Qt.MiddleButton:
-            self.drag = {"mode": "pan", "at": e.position()}
-            self.setCursor(Qt.ClosedHandCursor)
+        nav = mousebind.pick(self.mouse_area, e, ("pan", "zoom"))     # (按鍵行為: the middle button moves the view)
+        if nav is not None:
+            self.drag = {"mode": nav, "at": e.position(), "press": e.position().toPoint()}
+            self.setCursor(Qt.ClosedHandCursor if nav == "pan" else Qt.SizeVerCursor)
             return
         if e.button() == Qt.RightButton:
             mods = e.modifiers()
@@ -773,6 +775,10 @@ class GraphView(QGraphicsView):
             d["at"] = e.position()
             self.translate(delta.x(), delta.y())
             self.glide.sample(e.position().x(), e.position().y())
+        elif mode == "zoom":                                # (up: nearer)
+            dy = e.position().y() - d["at"].y()
+            d["at"] = e.position()
+            self.zoom_by(1.005 ** -dy, d["press"])
         elif mode == "picture":
             super().mouseMoveEvent(e)
         elif mode == "wire":
@@ -828,9 +834,10 @@ class GraphView(QGraphicsView):
             self.finish_move()
             return
         self.drag = None
-        if mode == "pan":
+        if mode in ("pan", "zoom"):
             self.unsetCursor()
-            self.glide.release()
+            if mode == "pan":
+                self.glide.release()
         elif mode == "picture":
             super().mouseReleaseEvent(e)
         elif mode == "box":
@@ -952,13 +959,15 @@ class GraphView(QGraphicsView):
         """The wheel zooms towards the pointer (it glides: 慣性設定 的節點編輯器縮放), as the other node editor; Shift + wheel
         scrolls sideways, Ctrl + wheel up and down; a touchpad's two fingers scroll both ways (Ctrl zooms them)."""
         self.glide.stop()
-        ctrl, shift = bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier)
-        scroll = habits.state["node_wheel"] == "scroll"      # (使用習慣: the wheel scrolls, Ctrl + it zooms)
+        ctrl = bool(e.modifiers() & Qt.ControlModifier)
+        act = mousebind.pick(self.mouse_area, e, ("zoom", "scroll", "hscroll"))     # (按鍵行為: zoom, Shift / Ctrl scroll)
         if wheel.touchpad(e) and not ctrl:
             dx, dy = wheel.pixels(e, 60, 60)
-        elif scroll and not ctrl or not scroll and (ctrl or shift):
+        elif act in ("scroll", "hscroll"):
             n = wheel.notch(e) * 60
-            dx, dy = (n, 0.0) if shift else (0.0, n)
+            dx, dy = (n, 0.0) if act == "hscroll" else (0.0, n)
+        elif act is None:
+            return
         else:
             if wheel.touchpad(e):
                 self.zoom_by(1.15 ** wheel.notch(e), e.position().toPoint())

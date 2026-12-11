@@ -55,6 +55,9 @@ app = Analysis([os.path.join(SPECPATH, "entry.py")], pathex=[ROOT],
                binaries=[(dsp_lib, "kiasecut/dsp/bin/" + dsp.platform_tag())],
               excludes=["tkinter", "kiasecut.engine"])
 app.binaries = no_mlt(app.binaries)
+import slim_qt  # noqa: E402  (tools/: the Qt the program never uses - Quick, QML, Pdf, Qt's own FFmpeg... - stays out)
+app.binaries = slim_qt.keep_toc(app.binaries)
+app.datas = slim_qt.keep_toc(app.datas)
 app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True, name="kiasecut",
               console=not WIN, icon=APP_ICON if WIN else None)
 COLLECT(app_exe, app.binaries, app.datas, name="kiasecut")

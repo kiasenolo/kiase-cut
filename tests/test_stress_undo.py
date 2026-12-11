@@ -291,7 +291,39 @@ class EditBugs(unittest.TestCase):
         g = edit.make_group(p, p, ["a", "b"])
         payload = edit.copy_clips(p, [g["id"]])
         edit.ungroup(p, p, g["id"])
-        self.only_edit_errors(lambda: edit.paste_clips(p, p, payload, 5 * S))
+        (pasted,) = edit.paste_clips(p, p, payload, 5 * S)
+        self.assertIn(pasted["compound_id"], p["compounds"])
+        inside = [k for t in pasted["tracks"] for k in t["clips"]]
+        self.assertEqual(sorted(k["name"] for k in inside), ["a", "b"])            # what was copied ...
+        self.assertFalse({k["id"] for k in inside} & {"a", "b"})                   # ... with ids of its own: a, b are out
+        self.assertIsNone(project.shows_itself(p))
+
+    def test_paste_a_group_whose_compound_id_went_to_another(self):
+        """Ctrl+C a group, ungroup it, group other clips (the new group may get the freed compound id), Ctrl+V: the copy shows
+        what was copied, not the new group's content."""
+        p = self.scene()
+        g = edit.make_group(p, p, ["a", "b"])
+        payload = edit.copy_clips(p, [g["id"]])
+        edit.ungroup(p, p, g["id"])
+        other = edit.make_group(p, p, ["c"])
+        self.assertEqual(other["compound_id"], g["compound_id"])                   # (the case: the id is reused)
+        (pasted,) = edit.paste_clips(p, p, payload, 5 * S)
+        self.assertNotEqual(pasted["compound_id"], other["compound_id"])
+        self.assertEqual(sorted(k["name"] for t in pasted["tracks"] for k in t["clips"]), ["a", "b"])
+
+    def test_paste_a_group_stays_linked_while_it_is_there(self):
+        """Ctrl+C, Ctrl+V of a group still in the project: the copy shows the same content (關聯), also after an undo (which
+        brings the compound back as a new dict) and after its content was edited in between."""
+        p = self.scene()
+        g = edit.make_group(p, p, ["a", "b"])
+        payload = edit.copy_clips(p, [g["id"]])
+        hist = edit.History(p)
+        hist.do("x", lambda q: edit.set_param(q, "a", "transform", "x", 0.5))
+        (one,) = edit.paste_clips(p, p, payload, 5 * S)
+        self.assertEqual(one["compound_id"], g["compound_id"])
+        hist.undo()
+        (two,) = edit.paste_clips(p, p, payload, 9 * S)
+        self.assertEqual(two["compound_id"], g["compound_id"])
 
     def test_move_a_duplicate_of_a_group_into_the_group(self):
         """Ctrl+D a group, then put the copy into the original: both show one compound, so it would show itself -
@@ -301,6 +333,30 @@ class EditBugs(unittest.TestCase):
         copy_id = edit.duplicate_clips(p, p, [g["id"]])[0]["id"]
         self.only_edit_errors(lambda: edit.move_into_group(p, p, [copy_id], g["id"]))
         self.assertIsNone(project.shows_itself(p), "a group now shows itself")
+
+    def test_ungroup_a_linked_group_that_holds_a_group(self):
+        """Ctrl+D a group that holds a group, Ctrl+Shift+G the original: its clips come out as copies (the duplicate still
+        shows the content) - the copy of the inner group was not linked yet, KeyError 'tracks' in group_of (seed 27)."""
+        p = self.scene()
+        inner = edit.make_group(p, p, ["a", "b"])
+        outer = edit.make_group(p, p, [inner["id"], "c"])
+        edit.duplicate_clips(p, p, [outer["id"]])
+        out = edit.ungroup(p, p, outer["id"])
+        self.assertEqual(len(out), 2)
+        self.assertTrue(all("tracks" in k for k in out if project.is_group(k)))
+        self.assertIsNone(project.shows_itself(p))
+
+    def test_ungroup_a_group_a_deleted_group_still_shows(self):
+        """A deleted group's compound stays in the project (and is linked when it is loaded); one of its clips showing the
+        group's compound counts: ungroup took the compound away, KeyError 'k3' in project.link (seeds 9 and 143)."""
+        p = self.scene()
+        g = edit.make_group(p, p, ["a", "b"])
+        d = edit.duplicate_clips(p, p, [g["id"]])[0]
+        w = edit.make_group(p, p, [d["id"]])
+        edit.delete(p, w["id"])
+        edit.ungroup(p, p, g["id"])
+        self.assertIn(g["compound_id"], p["compounds"])
+        project.link(p)
 
     def test_known_seeds(self):
         """Storm runs that met such an error (KIASECUT_STRESS_SEED=<seed> repeats one in Storm): seed: steps."""

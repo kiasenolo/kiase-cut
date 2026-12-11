@@ -53,6 +53,12 @@ def marker(clip):
     return camera.is_clip(clip) or lights.is_clip(clip)
 
 
+def flat(b):
+    """Whether box b of the preview stands for its clip in the 3D view: not a lifted copy of a clip inside a moved, scaled
+    or turned group, nor of a group inside a group (preview.lift)."""
+    return not getattr(b, "lifted", False) or (b.pxf is None and not getattr(b, "group", False))
+
+
 class CamThing:
     """The scene's camera or its target as something the arrows move (stands where a plane's box does)."""
     clip_type = None
@@ -302,6 +308,8 @@ class View3D:
         W, H = self.p.W, self.p.H
         for b in self.p.visible_boxes():
             c = b.clip
+            if not flat(b):                                     # (a clip of a moved, scaled or turned group: not a plane of its own here)
+                continue
             if c["type"] == "audio" or c.get("transform") is None or marker(c):                # (a camera or light object is drawn as what it is)
                 continue
             t = project.stepped(c, b.t)
@@ -327,7 +335,7 @@ class View3D:
         if len(self.p.selected_ids) != 1:
             return None
         for b in self.p.visible_boxes():
-            if b.clip["id"] == self.p.selected_id and not b.locked and b.clip.get("transform") is not None and b.clip["type"] != "audio":
+            if b.clip["id"] == self.p.selected_id and flat(b) and not b.locked and b.clip.get("transform") is not None and b.clip["type"] != "audio":
                 return b
         return None
 

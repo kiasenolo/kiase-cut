@@ -48,11 +48,18 @@ compound itself in it (matte_preview, see render.py). 影片 masks are the same.
 where that picture sits in its layer the same way, through the layer's frame inside the
 component (LayerFrame): drag it to move it, its squares to size it (no turning, no feather).
 
-Groups (群組): a group is one box around its clips (GroupBox, through the group's transform):
-click one of its clips to select it, then drag it by anything inside its box - its clips or
-the space between them - to move it (its transform; scale and turn it in the inspector); double-click picks the clip under the mouse inside it (groupPicked). A clip of a
-group selected on the timeline is moved, scaled and turned on the canvas like any clip while
-its groups are not moved, scaled or turned.
+Groups (群組), as in Figma / Lunacy: a group is one box around its clips (GroupBox, through the group's transform):
+a click on one of its clips selects the group (the outermost one not entered), then drag it by anything inside its box -
+its clips or the space between them - to move it (its transform; scale and turn it in the inspector). A double-click goes
+in one level: the clip (or group) under the mouse inside it (groupPicked); while the selection is inside a group, a click
+on another of its clips (or of a group around it) picks that one at once, a click outside leaves the groups. Ctrl (Cmd)
++click on a group picks the deepest clip under the mouse, whatever groups it is in (on a clip of no group it adds to the
+selection, as Shift); Esc selects the group the selected clip is in (one level up). Shift adds clips of a group to the
+selection and they are dragged together. A selected clip inside groups (selected on the canvas or the timeline) is moved,
+scaled and turned on the canvas like any clip, however its groups are moved, scaled, turned or nested: its box is lifted
+onto the canvas (lift(): pxf, the chain of group_xf), its handles are drawn where it shows, a handle drag is worked out in
+its group's canvas (the mouse taken back through pxf) and a move, its snapping and align / space on the canvas, turned
+back into x / y of its own (the same keys as any clip).
 
 Align and space (the inspector's buttons, as Lunacy's): align_moves() lines the selected
 clips up by their left / centre / right / top / middle / bottom edges (one clip: on the
@@ -201,8 +208,16 @@ def text_node(clip, group, t):
 
 
 class Box:
-    """A clip's outline on the canvas at one time (canvas px, y down)."""
+    """A clip's outline on the canvas at one time (canvas px, y down).
+
+    A clip inside groups is measured in its group's canvas (cx, cy, w, h, rot, xf(), handles()...: what its values are
+    in). A lifted box (lift(): a selected clip of a group, the preview's own copy) also knows pxf, the groups' transforms
+    from that canvas to the preview's: its corners(), extents() and contains() are on the preview's canvas, so it is
+    picked, snapped and outlined where it shows; cmap() takes one of its own points there."""
     locked = followed = False           # (set by the preview's boxes(); a Box made elsewhere - moved(), a nested find - is neither)
+    lifted = False                      # (a copy of a box inside groups, on the preview's canvas: lift())
+    pxf = None                          # (its group's canvas -> the preview's: the groups' transforms; None: the same)
+    kf = 1.0                            # (how many preview px one px of its group's canvas is, about)
 
     def __init__(self, c, W, H, t, shift=(0.0, 0.0)):
         tf = project.placed_tf(c, t, W, H)                  # (中心點 / 錨點 in half-canvas units)
@@ -269,7 +284,42 @@ class Box:
         for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
             x, y = sx * self.w / 2, sy * self.h / 2
             out.append(QPointF(self.cx + dx + x * c - y * s, self.cy + dy + x * s + y * c))
-        return out
+        return [self.cmap(q) for q in out] if self.pxf is not None else out
+
+    def cmap(self, pt):
+        """A point of its group's canvas on the preview's (itself when it is in no moved, scaled or turned group)."""
+        return self.pxf.map(pt) if self.pxf is not None else pt
+
+    def lmap(self, x, y):
+        """A point of the preview's canvas in its group's: (x, y)."""
+        if self.pxf is None:
+            return x, y
+        inv, _ = self.pxf.inverted()
+        q = inv.map(QPointF(x, y))
+        return q.x(), q.y()
+
+    def local_k(self, k):
+        """k (canvas px per screen px) in its group's canvas."""
+        return k / self.kf
+
+    def local_delta(self, dx, dy):
+        """A move of dx, dy on the preview's canvas in its group's canvas."""
+        if self.pxf is None:
+            return dx, dy
+        inv, _ = self.pxf.inverted()
+        q = inv.map(QPointF(dx, dy)) - inv.map(QPointF(0.0, 0.0))
+        return q.x(), q.y()
+
+    def shift_vals(self, dx, dy, axis=None):
+        """{x, y} that move it by dx, dy on the preview's canvas (axis "x" / "y": only that value, unless its groups turn
+        it, when a move along one of the preview's axes changes both)."""
+        ldx, ldy = self.local_delta(dx, dy)
+        xs = self.pxf is None or (abs(self.pxf.m12()) < 1e-9 and abs(self.pxf.m21()) < 1e-9)
+        if axis == "x" and xs:
+            return {"x": self.x_at(self.cx + ldx)}
+        if axis == "y" and xs:
+            return {"y": self.y_at(self.cy + ldy)}
+        return {"x": self.x_at(self.cx + ldx), "y": self.y_at(self.cy + ldy)}
 
     def handles(self):
         """(sx, sy, canvas point) of the scale handles: the corners, then the edge middles
@@ -288,6 +338,7 @@ class Box:
         return dx * c - dy * s, dx * s + dy * c
 
     def contains(self, x, y):
+        x, y = self.lmap(x, y)
         c, s = math.cos(-self.rot), math.sin(-self.rot)
         lx, ly = (x - self.cx) * c - (y - self.cy) * s, (x - self.cx) * s + (y - self.cy) * c
         return abs(lx) <= self.w / 2 and abs(ly) <= self.h / 2
@@ -302,6 +353,7 @@ class Box:
         """This box for c: its clip with the values being dragged."""
         out = Box(c, self.W, self.H, self.t, (self.ox, self.oy))
         out.locked, out.followed = self.locked, self.followed
+        out.lifted, out.pxf, out.kf = self.lifted, self.pxf, self.kf
         return out
 
     def rot_handle(self, k):
@@ -390,6 +442,30 @@ def is_identity(xf):
         (xf.m11(), xf.m12(), xf.m21(), xf.m22(), xf.dx(), xf.dy()), (1, 0, 0, 1, 0, 0)))
 
 
+def lift(b, xf):
+    """A copy of box b (of a clip inside groups) on the preview's canvas: xf takes its group's canvas there (the groups'
+    transforms, innermost first). Its values are still worked out in its group's canvas (Box)."""
+    out = copy.copy(b)
+    out.lifted = True
+    out.pxf = None if xf is None or is_identity(xf) else QTransform(xf)
+    out.kf = (math.sqrt(abs(xf.m11() * xf.m22() - xf.m12() * xf.m21())) or 1e-6) if out.pxf is not None else 1.0
+    return out
+
+
+def unlift(b):
+    """Box b in its group's canvas only (what a handle drag works in); kf stays, for the size of its handles there."""
+    if b is None or b.pxf is None:
+        return b
+    out = copy.copy(b)
+    out.pxf = None
+    return out
+
+
+def inner_xf(g, xf):
+    """The transform of group box g's clips to the preview's canvas, g's own level going there by xf (None: the same)."""
+    return g.gxf * xf if xf is not None else QTransform(g.gxf)
+
+
 class GroupBox(Box):
     """A group on the canvas: the box around its clips' outlines (kids: their Boxes, in the
     group's canvas) mapped through its transform; cx / cy stay its position, so dragging it
@@ -408,14 +484,20 @@ class GroupBox(Box):
         """(Its clips stay where they are in it: only the group's own transform changes.)"""
         out = GroupBox(c, self.W, self.H, self.t, self.kids, (self.ox, self.oy))
         out.locked, out.followed = self.locked, self.followed
+        out.lifted, out.pxf, out.kf = self.lifted, self.pxf, self.kf
         return out
 
     def corners(self, dx=0.0, dy=0.0):
         l, r, t, b = self._box
-        return [QPointF(l + dx, t + dy), QPointF(r + dx, t + dy), QPointF(r + dx, b + dy), QPointF(l + dx, b + dy)]
+        out = [QPointF(l + dx, t + dy), QPointF(r + dx, t + dy), QPointF(r + dx, b + dy), QPointF(l + dx, b + dy)]
+        return [self.cmap(q) for q in out] if self.pxf is not None else out
 
     def extents(self):
-        return self._box
+        if self.pxf is None:
+            return self._box
+        pts = self.corners()
+        xs, ys = [p.x() for p in pts], [p.y() for p in pts]
+        return min(xs), max(xs), min(ys), max(ys)
 
     def kid_at(self, x, y):
         """The topmost of its clips at canvas point (x, y), or None."""
@@ -426,24 +508,29 @@ class GroupBox(Box):
         return next((b for b in self.kids if b.contains(q.x(), q.y())), None)
 
     def contains(self, x, y):
-        return self.kid_at(x, y) is not None
+        return self.kid_at(*self.lmap(x, y)) is not None
 
     def grabs(self, x, y):
         """Whether a press at (x, y) takes hold of it once it is selected: anywhere in its box."""
+        x, y = self.lmap(x, y)
         l, r, t, b = self._box
         return l <= x <= r and t <= y <= b
 
 
-def snap_others(boxes, moving):
+def snap_others(boxes, moving, xf=None):
     """The boxes a drag of the clips `moving` (their ids) snaps to, of the visible boxes: the rest - a group that holds one of
-    them by its other clips, not by its own outline (which goes along with the one dragged)."""
+    them by its other clips, not by its own outline (which goes along with the one dragged). Those clips are lifted onto
+    the preview's canvas (xf: the transform of `boxes`' level there, None at the top)."""
     def holds(b):
         return getattr(b, "group", False) and any(k.clip["id"] in moving or holds(k) for k in b.kids)
     out = []
     for b in boxes:
-        if b.clip["id"] in moving:
+        if b.clip["id"] in moving or b.lifted:
             continue
-        out += snap_others(b.kids, moving) if holds(b) else [b]
+        if holds(b):
+            out += snap_others(b.kids, moving, inner_xf(b, xf))
+        else:
+            out.append(b if xf is None else lift(b, xf))
     return out
 
 
@@ -1091,7 +1178,7 @@ class Preview(PenMixin, _Surface):
         it is. The anchor settles on its middle, edges and corners (free: not)."""
         at = [q.x() / g.aw if g.aw > 1e-6 else 0.0, -q.y() / g.ah if g.ah > 1e-6 else 0.0]
         if not free:
-            reach = SNAP_PX * self._k()
+            reach = SNAP_PX * self._kd()
             for i, (size, s) in enumerate(((g.aw, g.box.s), (g.ah, g.box.sy))):
                 hit = self._best([at[i]], [-0.5, 0.0, 0.5], reach / max(size * abs(s), 1e-6))
                 if hit:
@@ -1108,7 +1195,8 @@ class Preview(PenMixin, _Surface):
     def _path_mask_box(self):
         """The selected clip's box when mask mode edits the clip's own mask (not an effect's), else None."""
         box = self.selected_box()
-        if not self.mask_mode or self.mask_group != "mask" or box is None or self.multi() or getattr(box, "group", False):
+        if not self.mask_mode or self.mask_group != "mask" or box is None or self.multi() or getattr(box, "group", False) \
+                or box.pxf is not None:                  # (a 路徑 mask is drawn on the canvas: not through groups' transforms)
             return None
         return box if box.clip["type"] in edit.MASKABLE else None
 
@@ -1219,15 +1307,15 @@ class Preview(PenMixin, _Surface):
             return False
         x, y = self._to_canvas(QPointF(pos))
         m, k = QPointF(x, y), self._k()
-        box = self.selected_box()
+        box, bm, bk = self._in_box(self.selected_box(), m, k)
         mbox = self.mask_box(box)
         if mbox is not None and self.masking(mbox):
             g = MaskGeo(mbox, self.mask_of(box.clip))
-            return self._grabs_source_anchor(box.clip, g, m, k, Qt.NoModifier) or any(self._near(pt, m, k) for _n, pt in g.handles(k))
+            return self._grabs_source_anchor(box.clip, g, bm, bk, Qt.NoModifier) or any(self._near(pt, bm, bk) for _n, pt in g.handles(bk))
         if box is not None and not self.mask_mode and not self.multi() and not getattr(box, "group", False):
-            return (self._near(box.rot_handle(k), m, k) or self._grabs_anchor(box, m, k, Qt.NoModifier)
-                    or self._grabs_pivot(box, m, k, Qt.NoModifier)
-                    or any(self._near(pt, m, k) for _sx, _sy, pt in box.handles()))
+            return (self._near(box.rot_handle(bk), bm, bk) or self._grabs_anchor(box, bm, bk, Qt.NoModifier)
+                    or self._grabs_pivot(box, bm, bk, Qt.NoModifier)
+                    or any(self._near(pt, bm, bk) for _sx, _sy, pt in box.handles()))
         return self._gap_at(m, k) is not None
 
     def _light_box(self, pos, on):
@@ -1376,6 +1464,9 @@ class Preview(PenMixin, _Surface):
             return lambda: self.nudge(step[0] * n, step[1] * n)
         if k == Qt.Key_Escape and self.box_zoom:
             return lambda: self._arm_box_zoom(False)
+        if (k == Qt.Key_Escape and not mods and self.interactive and self.drag is None and self.text_box is None
+                and not self.mask_mode and len(self.selected_ids) == 1 and self._entered()):
+            return self.select_parent                   # Esc: the group the selected clip is in (one level up)
         return None
 
     # -- rulers, reference lines and the grid ---------------------------------------------------
@@ -1619,7 +1710,7 @@ class Preview(PenMixin, _Surface):
 
     def _has_radius_handles(self, box):
         return (not getattr(box, "group", False) and box.clip["type"] in ("image", "video", "compound") and not box.clip.get("asset")
-                and not getattr(box, "locked", False) and min(box.w, box.h) / self._k() >= 44)
+                and not getattr(box, "locked", False) and min(box.w, box.h) / box.local_k(self._k()) >= 44)
 
     def radius_handles(self, box, k):
         """[(radius key, canvas point)]: each handle sits as far in from its corner as that corner is rounded (at least a
@@ -1701,8 +1792,7 @@ class Preview(PenMixin, _Surface):
 
     def nudge_moves(self, dx, dy):
         """{clip id: {x, y}} of the selected clips moved by dx, dy canvas pixels (y down)."""
-        return {b.clip["id"]: {"x": b.x_at(b.cx + dx), "y": b.y_at(b.cy + dy)} for b in self._nudge_boxes()
-                if not getattr(b, "followed", False)}
+        return {b.clip["id"]: b.shift_vals(dx, dy) for b in self._nudge_boxes() if not getattr(b, "followed", False)}
 
     def nudge(self, dx, dy):
         moves = self.nudge_moves(dx, dy)
@@ -1726,6 +1816,9 @@ class Preview(PenMixin, _Surface):
         boxes = [b for b in self.visible_boxes() if b.clip["id"] in self.selected_ids and not b.locked]
         d = {"kind": kind, "box": box, "m0": m, "m": m, "moved": True, "modal": True, "axis": None, "num": "",
              "mods": Qt.NoModifier}
+        if kind != "move" and box.pxf is not None:      # (R / S of a clip inside groups: in its group's canvas)
+            d.update(self._drag_xf(box, m, self._k()), box=unlift(box))
+            d["m0"] = d["inv"].map(m)
         if kind == "move":
             d.update(boxes=boxes, x0=m.x(), y0=m.y(), others=[b for b in self.visible_boxes() if b.clip["id"] not in self.selected_ids])
         self.drag = d
@@ -1890,7 +1983,7 @@ class Preview(PenMixin, _Surface):
 
     def _group_at(self, x, y):
         """The topmost group box (not locked) at canvas point x, y, or None."""
-        return next((b for b in self.visible_boxes() if getattr(b, "group", False) and not b.locked
+        return next((b for b in self.visible_boxes() if getattr(b, "group", False) and not b.locked and not b.lifted
                      and b.contains(x, y)), None)
 
     def _replace_boxes(self, e):
@@ -1946,15 +2039,37 @@ class Preview(PenMixin, _Surface):
         """Canvas px per screen px."""
         return self.W / max(1.0, self._rect().width())
 
+    def _kd(self):
+        """_k() in the canvas the drag going on works in (a lifted clip's handles: its group's)."""
+        return self.drag["k"] if self.drag and "k" in self.drag else self._k()
+
+    @staticmethod
+    def _in_box(box, m, k):
+        """(box, m, k) for the handles of box: a lifted box (inside moved, scaled or turned groups) in its group's
+        canvas, canvas point m and k there."""
+        if box is None or box.pxf is None:
+            return box, m, k
+        inv, _ = box.pxf.inverted()
+        return unlift(box), inv.map(m), box.local_k(k)
+
+    @staticmethod
+    def _drag_xf(box, m, k):
+        """What a drag of a lifted box's handle keeps (_values works in its group's canvas: the press at canvas point m,
+        k there): {} for any other box."""
+        if box is None or box.pxf is None:
+            return {}
+        inv, _ = box.pxf.inverted()
+        return {"pxf": box.pxf, "inv": inv, "k": box.local_k(k), "c0": m}
+
     def visible_boxes(self):
-        """Boxes of clips showing now, topmost first (a group as one GroupBox; a selected clip
-        of a group that is not moved, scaled or turned as a box of its own, first)."""
+        """Boxes of clips showing now, topmost first (a group as one GroupBox); first, a lifted box (lift()) of each
+        selected clip inside a group - moved, scaled and turned on the canvas as any clip, its groups' transforms or not."""
         if not self.view:
             return []
         picked = []
         fps = self.view["fps"]
 
-        def boxes(tracks, t_us, locked, plain, nested=False, g=None):
+        def boxes(tracks, t_us, locked, xf=None, g=None):
             out = []
             for tr in reversed(tracks):
                 if tr["kind"] == "audio" or tr.get("hidden"):
@@ -1971,32 +2086,96 @@ class Preview(PenMixin, _Surface):
                     if c.get("matte_only") and c["id"] not in self.selected_ids:
                         lock = True                         # 只當遮罩: not drawn, so a click goes through it (pick it on the timeline)
                     if project.is_group(c):
-                        inner = plain and is_identity(group_xf(c, self.W, self.H, t) * QTransform.fromTranslate(*shift))
-                        b = GroupBox(c, self.W, self.H, t, boxes(c["tracks"], project.source_time(c, t), lock, inner, True, c), shift)
+                        gxf = group_xf(c, self.W, self.H, t) * QTransform.fromTranslate(*shift)
+                        kids = boxes(c["tracks"], project.source_time(c, t), lock, gxf * xf if xf is not None else gxf, c)
+                        b = GroupBox(c, self.W, self.H, t, kids, shift)
                     else:
                         b = Box(c, self.W, self.H, t, shift)
-                        if nested and plain and c["id"] in self.selected_ids:
-                            b.locked = lock
-                            picked.append(b)
                     b.locked = lock
                     b.followed = bool((c.get("transform") or {}).get("_followed"))     # (a clip on a path: picked, but dragging it slides it along the path)
+                    if xf is not None and c["id"] in self.selected_ids:
+                        picked.append(lift(b, xf))
                     out.append(b)
             return out
-        top = boxes(self.view["tracks"], self.t_us, False, True)
+        top = boxes(self.view["tracks"], self.t_us, False)
         return picked + top
 
+    def _path_at(self, x, y):
+        """[(box, xf)] under canvas point (x, y): the topmost clip or group there (not locked), then down through the
+        groups the clip under the point is in (xf: its level's transform to the canvas, None at the top)."""
+        out, xf = [], None
+        level = [b for b in self.visible_boxes() if not b.lifted]
+        q = (x, y)
+        while True:
+            hit = next((b for b in level if not b.locked and b.contains(*q)), None)
+            if hit is None:
+                return out
+            out.append((hit, xf))
+            if not getattr(hit, "group", False):
+                return out
+            xf = inner_xf(hit, xf)
+            inv, ok = xf.inverted()
+            if not ok:
+                return out
+            p = inv.map(QPointF(x, y))
+            q, level = (p.x(), p.y()), hit.kids
+
+    def _find_box(self, cid):
+        """(box, xf, [the GroupBoxes it is in, outermost first]) of clip cid shown now, or None."""
+        def walk(bs, xf, anc):
+            for b in bs:
+                if b.lifted:
+                    continue
+                if b.clip["id"] == cid:
+                    return b, xf, anc
+                if getattr(b, "group", False):
+                    got = walk(b.kids, inner_xf(b, xf), anc + [b])
+                    if got:
+                        return got
+            return None
+        return walk(self.visible_boxes(), None, []) if cid is not None else None
+
+    def _entered(self):
+        """Ids of the groups the selected clip is in (entered, as in Figma: a click on one of their clips picks it)."""
+        got = self._find_box(self.selected_id)
+        return [g.clip["id"] for g in got[2]] if got else []
+
+    def _pick_at(self, x, y, deep=False):
+        """The box a click at canvas point (x, y) picks: the topmost clip or group there - but inside the groups the
+        selection is in, the clip of the innermost of them there; deep (Ctrl+click): the deepest clip there, whatever
+        groups it is in. A clip inside a group comes lifted (lift()). None: nothing there."""
+        path = self._path_at(x, y)
+        if not path:
+            return None
+        if deep:
+            b, xf = path[-1]
+            return lift(b, xf) if xf is not None else b
+        entered = set(self._entered())
+        for i in range(len(path) - 1, 0, -1):
+            if path[i - 1][0].clip["id"] in entered:
+                return lift(*path[i])
+        return path[0][0]
+
     def group_kid(self, x, y):
-        """The clip under canvas point (x, y) inside the topmost group there (double-click)."""
-        for b in self.visible_boxes():
-            if getattr(b, "group", False) and not b.locked and b.contains(x, y):
-                kid = b.kid_at(x, y)
-                while getattr(kid, "group", False):     # into nested groups, as deep as it goes
-                    inv, _ = b.gxf.inverted()
-                    q = inv.map(QPointF(x, y))
-                    b, kid = kid, kid.kid_at(q.x(), q.y())
-                    x, y = q.x(), q.y()
-                return kid.clip if kid is not None else None
-        return None
+        """The clip one level further in under canvas point (x, y) than the selection (double-click: into the group
+        there), or None."""
+        path = self._path_at(x, y)
+        known = set(self._entered()) | ({self.selected_id} if self.selected_id else set())
+        i = max((j for j, (b, _) in enumerate(path) if b.clip["id"] in known), default=0)
+        if i + 1 >= len(path) or not getattr(path[i][0], "group", False):
+            return None
+        return path[i + 1][0].clip
+
+    def select_parent(self):
+        """Esc: the group the selected clip is in is selected (one level up). Whether there was one."""
+        got = self._find_box(self.selected_id)
+        if not got or not got[2]:
+            return False
+        g = got[2][-1].clip
+        self.selected_id, self.selected_ids = g["id"], {g["id"]}
+        self.groupPicked.emit(g)
+        self.update()
+        return True
 
     def selected_box(self):
         return next((b for b in self.visible_boxes() if b.clip["id"] == self.selected_id), None)
@@ -2127,19 +2306,26 @@ class Preview(PenMixin, _Surface):
         if self.shape_tool is not None:
             self.paint_shape_tool(p, k)
         box = self._live_box()
-        mbox = self.mask_box(box)
+        lbox, lk = unlift(box), (box.local_k(k) if box is not None else k)     # (a clip inside groups: in its group's canvas)
+        mbox = self.mask_box(lbox)
         if self.pen is not None:                         # (the pen tool shows its own points: no frame round the clip)
             pass
         elif self.multi():
             self._paint_group(p, k)
         elif box is not None:
-            if mbox is not None and self.masking(mbox):
-                self._paint_mask(p, mbox, k)
-            elif self.mask_mode or self.gizmo_effect(box) is not None:     # no mask: just where the clip is
-                p.setBrush(Qt.NoBrush)
-                p.setPen(QPen(QColor(255, 255, 255, 120), 1 * k, Qt.DashLine))
-                p.drawPolygon(QPolygonF(box.corners()))
-                self._paint_gizmo(p, box, k)
+            masked = mbox is not None and self.masking(mbox)
+            if masked or self.mask_mode or self.gizmo_effect(box) is not None:
+                p.save()
+                if box.pxf is not None:                  # (its mask and effect handles: drawn through its groups' transforms)
+                    p.setTransform(box.pxf * p.transform())
+                if masked:
+                    self._paint_mask(p, mbox, lk)
+                else:                                    # no mask: just where the clip is
+                    p.setBrush(Qt.NoBrush)
+                    p.setPen(QPen(QColor(255, 255, 255, 120), 1 * lk, Qt.DashLine))
+                    p.drawPolygon(QPolygonF(lbox.corners()))
+                    self._paint_gizmo(p, lbox, lk)
+                p.restore()
             else:
                 self._paint_transform(p, box, k)
         if self.drag and self.drag["kind"] == "zoombox" and self.drag["moved"]:
@@ -2220,6 +2406,9 @@ class Preview(PenMixin, _Surface):
             p.drawRect(QRectF(pt.x() - s / 2, pt.y() - s / 2, s, s))
 
     def _paint_transform(self, p, box, k):
+        """The frame and handles of the selected clip; one inside moved, scaled or turned groups (lifted) has them where it
+        shows, mapped through its groups' transforms (box.cmap), the squares upright and as big as any."""
+        to, lb, lk = box.cmap, unlift(box), box.local_k(k)
         pts = box.corners()
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(QColor("#ffffff"), 2 * k))
@@ -2229,32 +2418,32 @@ class Preview(PenMixin, _Surface):
         if getattr(box, "group", False):                # a group: its outline only (moved by dragging)
             p.setPen(QPen(QColor("#9ec3ff"), 1 * k, Qt.DashLine))
             for kid in box.kids:
-                p.drawPolygon(QPolygonF([box.gxf.map(q) for q in kid.corners()]))
+                p.drawPolygon(QPolygonF([to(box.gxf.map(q)) for q in kid.corners()]))
             return
         top = (pts[0] + pts[1]) / 2
-        rh = box.rot_handle(k)
+        rh = to(lb.rot_handle(lk))
         p.setPen(QPen(QColor("#ffffff"), 1 * k))
         p.drawLine(top, rh)
-        for _sx, _sy, pt in box.handles():
-            self._handle(p, pt, k)
+        for _sx, _sy, pt in lb.handles():
+            self._handle(p, to(pt), k)
         self._handle(p, rh, k, round_=True, color="#e6e6e6")
         if self._has_radius_handles(box):
-            for key, pt in self.radius_handles(box, k):
-                self._handle(p, pt, k, round_=True, color="#5881fe" if self.drag and self.drag["kind"] == "radius" else "#ffffff")
+            for key, pt in self.radius_handles(lb, lk):
+                self._handle(p, to(pt), k, round_=True, color="#5881fe" if self.drag and self.drag["kind"] == "radius" else "#ffffff")
             if self.drag and self.drag["kind"] == "radius":
                 v = (self.live[1] if self.live else {}).get(self.drag["corner"], curves.value((box.clip.get("transform") or {}).get(self.drag["corner"], 0.0), box.t))
                 p.setPen(QColor("#ffffff"))
                 f = p.font()
                 f.setPixelSize(round(14 * k))
                 p.setFont(f)
-                p.drawText(dict(self.radius_handles(box, k))[self.drag["corner"]] + QPointF(12 * k, -8 * k), tr("圓角 {v}").format(v=f"{v:g}"))
-        an, d = box.anchor_pt(), 4 * k                         # 錨點: a diamond
+                p.drawText(to(dict(self.radius_handles(lb, lk))[self.drag["corner"]]) + QPointF(12 * k, -8 * k), tr("圓角 {v}").format(v=f"{v:g}"))
+        an, d = to(lb.anchor_pt()), 4 * k                         # 錨點: a diamond
         diamond = QPolygonF([an + QPointF(0, -d), an + QPointF(d, 0), an + QPointF(0, d), an + QPointF(-d, 0)])
         for w, col in ((3 * k, "#111114"), (1.25 * k, "#fcfe67")):
             p.setPen(QPen(QColor(col), w))
             p.setBrush(Qt.NoBrush)
             p.drawPolygon(diamond)
-        pv, r = box.pivot_pt(), 5 * k                          # 中心點: a ring with a cross
+        pv, r = to(lb.pivot_pt()), 5 * k                          # 中心點: a ring with a cross
         for w, col in ((3 * k, "#111114"), (1.25 * k, "#ffffff")):
             p.setPen(QPen(QColor(col), w))
             p.setBrush(Qt.NoBrush)
@@ -2368,10 +2557,7 @@ class Preview(PenMixin, _Surface):
         for lo, hi, members in self._bands(boxes, axis):
             pos = lo if pos is None else pos
             for b in members:
-                if axis == "x":
-                    out[b.clip["id"]] = {"x": b.x_at(b.cx + pos - lo)}
-                else:
-                    out[b.clip["id"]] = {"y": b.y_at(b.cy + pos - lo)}
+                out[b.clip["id"]] = b.shift_vals(pos - lo, 0.0, "x") if axis == "x" else b.shift_vals(0.0, pos - lo, "y")
             pos += hi - lo + gap
         return out
 
@@ -2387,7 +2573,7 @@ class Preview(PenMixin, _Surface):
 
         def walk(bs):
             for b in bs:
-                if getattr(b, "group", False):
+                if getattr(b, "group", False) and not b.lifted:
                     for k in b.kids:
                         if k.clip["id"] in self.selected_ids and not k.locked:
                             out[k.clip["id"]] = (k, b)
@@ -2416,10 +2602,10 @@ class Preview(PenMixin, _Surface):
             e = bx.extents()
             if how in ("left", "hcenter", "right"):
                 d = {"left": l - e[0], "right": r - e[1], "hcenter": (l + r) / 2 - (e[0] + e[1]) / 2}[how]
-                out[bx.clip["id"]] = {"x": bx.x_at(bx.cx + d)}
+                out[bx.clip["id"]] = bx.shift_vals(d, 0.0, "x")
             else:
                 d = {"top": t - e[2], "bottom": b - e[3], "vcenter": (t + b) / 2 - (e[2] + e[3]) / 2}[how]
-                out[bx.clip["id"]] = {"y": bx.y_at(bx.cy + d)}
+                out[bx.clip["id"]] = bx.shift_vals(0.0, d, "y")
         return out
 
     def spacing(self):
@@ -2452,10 +2638,7 @@ class Preview(PenMixin, _Surface):
             e = b.extents()
             pos = e[lo] if pos is None else pos
             d = pos - e[lo]
-            if axis == "x":
-                out[b.clip["id"]] = {"x": b.x_at(b.cx + d)}
-            else:
-                out[b.clip["id"]] = {"y": b.y_at(b.cy + d)}
+            out[b.clip["id"]] = b.shift_vals(d, 0.0, "x") if axis == "x" else b.shift_vals(0.0, d, "y")
             pos += e[hi] - e[lo] + gap
         return out
 
@@ -2680,43 +2863,45 @@ class Preview(PenMixin, _Surface):
             self.drag = {"kind": "zoombox", "m0": m, "moved": False, "rect": QRectF(m, m)}
             return
         k = self._k()
-        box = self.selected_box()
+        lifted = self.selected_box()
+        box, bm, bk = self._in_box(lifted, m, k)       # (a clip inside moved, scaled or turned groups: its handles in its group's canvas)
+        lx = self._drag_xf(lifted, m, k)
         mbox = self.mask_box(box)
-        if (h := self.gizmo_hit(box, m, k)) is not None:                # a handle of the effect picked for 編輯控制點
+        if (h := self.gizmo_hit(box, bm, bk)) is not None:                # a handle of the effect picked for 編輯控制點
             fbox = CanvasFrame(box) if camera.is_clip(box.clip) and h["effect"] == "camera" else box
-            self.drag = {"kind": "gizmo", "box": fbox, "m0": m, "moved": False, "handle": h, "grab": h["canvas"] - m, "turn": {}}
+            self.drag = {"kind": "gizmo", "box": fbox, "m0": bm, "moved": False, "handle": h, "grab": h["canvas"] - bm, "turn": {}, **lx}
             return
         if mbox is not None and self.masking(mbox):
             g = MaskGeo(mbox, self.mask_of(box.clip))
-            if self._grabs_source_anchor(box.clip, g, m, k, e.modifiers()):
-                self.drag = {"kind": "source_anchor", "box": mbox, "geo": g, "m0": m, "moved": False}
+            if self._grabs_source_anchor(box.clip, g, bm, bk, e.modifiers()):
+                self.drag = {"kind": "source_anchor", "box": mbox, "geo": g, "m0": bm, "moved": False, **lx}
                 return
-            hit = next((n for n, pt in g.handles(k) if self._near(pt, m, k)), None)
-            if hit is None and (g.contains(m) or self._near(g.centre(), m, k)):
+            hit = next((n for n, pt in g.handles(bk) if self._near(pt, bm, bk)), None)
+            if hit is None and (g.contains(bm) or self._near(g.centre(), bm, bk)):
                 hit = "move"
             if hit is not None:
-                self.drag = {"kind": hit, "box": mbox, "geo": g, "m0": m, "moved": False}
+                self.drag = {"kind": hit, "box": mbox, "geo": g, "m0": bm, "moved": False, **lx}
                 return
         elif box is not None and not self.mask_mode and not self.multi() and not getattr(box, "group", False) \
                 and not getattr(box, "followed", False) and self.gizmo_effect(box) is None:
-            if self._near(box.rot_handle(k), m, k):
-                self.drag = {"kind": "rotate", "box": box, "m0": m, "moved": False}
+            if self._near(box.rot_handle(bk), bm, bk):
+                self.drag = {"kind": "rotate", "box": box, "m0": bm, "moved": False, **lx}
                 return
-            if self._grabs_anchor(box, m, k, e.modifiers()):
-                self.drag = {"kind": "anchor", "box": box, "m0": m, "a0": box.anchor, "moved": False}
+            if self._grabs_anchor(box, bm, bk, e.modifiers()):
+                self.drag = {"kind": "anchor", "box": box, "m0": bm, "a0": box.anchor, "moved": False, **lx}
                 return
-            if self._grabs_pivot(box, m, k, e.modifiers()):
-                self.drag = {"kind": "pivot", "box": box, "m0": m, "moved": False}
+            if self._grabs_pivot(box, bm, bk, e.modifiers()):
+                self.drag = {"kind": "pivot", "box": box, "m0": bm, "moved": False, **lx}
                 return
-            side = next(((sx, sy) for sx, sy, pt in box.handles() if self._near(pt, m, k)), None)
+            side = next(((sx, sy) for sx, sy, pt in box.handles() if self._near(pt, bm, bk)), None)
             if side is not None:
-                self.drag = {"kind": "scale", "box": box, "m0": m, "moved": False, "side": side,
-                             "others": snap_others(self.visible_boxes(), {box.clip["id"]})}
+                self.drag = {"kind": "scale", "box": box, "m0": bm, "moved": False, "side": side,
+                             "others": snap_others(self.visible_boxes(), {box.clip["id"]}), **lx}
                 return
             if self._has_radius_handles(box):
-                corner = self._radius_hit(box, m, k)
+                corner = self._radius_hit(box, bm, bk)
                 if corner is not None:
-                    self.drag = {"kind": "radius", "box": box, "m0": m, "moved": False, "corner": corner}
+                    self.drag = {"kind": "radius", "box": box, "m0": bm, "moved": False, "corner": corner, **lx}
                     return
         gap = self._gap_at(m, k)
         if gap is not None:                              # a gap bar: all the gaps of its kind change together
@@ -2725,10 +2910,14 @@ class Preview(PenMixin, _Surface):
                          "m0": m, "moved": False}
             return
         boxes = self.visible_boxes()
-        adding = bool(e.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier)) and not self.mask_mode
+        mods = e.modifiers()
+        # Ctrl (Cmd) on a group: the deepest clip under the mouse (as Figma's); on a clip of no group, as Shift
+        deep = bool(mods & Qt.ControlModifier) and not mods & Qt.ShiftModifier and not self.mask_mode \
+            and len(self._path_at(x, y)) > 1
+        adding = bool(mods & (Qt.ShiftModifier | Qt.ControlModifier)) and not self.mask_mode and not deep
         pickable = [b for b in boxes if not b.locked]          # clips on locked tracks are not picked
-        sel = next((b for b in pickable if b.clip["id"] in self.selected_ids and grabs(b, x, y)), None)
-        hit = sel or next((b for b in pickable if b.contains(x, y)), None)
+        sel = None if deep else next((b for b in pickable if b.clip["id"] in self.selected_ids and grabs(b, x, y)), None)
+        hit = sel or self._pick_at(x, y, deep)
         if hit is None and (g := self._guide_at(m, k)) is not None:      # a reference line in the open: move it
             self.drag = {"kind": "guide", "axis": g[0], "idx": g[1], "m0": m, "moved": False}
             return
@@ -2737,18 +2926,25 @@ class Preview(PenMixin, _Surface):
                 self.drag = {"kind": "marquee", "m0": m, "moved": False, "adding": adding, "hits": []}
             return
         cid = hit.clip["id"]
+        was = set(self.selected_ids)
         if adding:                                       # Shift / Ctrl+click: in or out of the selection
             ids = set(self.selected_ids) ^ {cid}
             primary = cid if cid in ids else (self.selected_id if self.selected_id in ids else next(iter(ids), None))
             self._select(ids, primary)
             if cid not in ids:
                 return
-        elif cid != self.selected_id and (self.mask_mode or cid not in self.selected_ids):
+        elif cid != self.selected_id and (self.mask_mode or deep or cid not in self.selected_ids):
             self.selected_id, self.selected_ids = cid, {cid}
-            self.clipPicked.emit(hit.clip)
+            if hit.lifted:                               # a clip inside a group: its groups open on the timeline
+                self.groupPicked.emit(hit.clip)
+            else:
+                self.clipPicked.emit(hit.clip)
         if self.mask_mode:                               # masks only: the clip stays put
             self.update()
             return
+        if self.selected_ids != was:                     # (a clip inside a group, now selected, comes lifted)
+            boxes = self.visible_boxes()
+            hit = next((b for b in boxes if b.clip["id"] == cid), hit)
         moving = [b for b in boxes if b.clip["id"] in self.selected_ids]
         others = snap_others(boxes, {b.clip["id"] for b in moving})
         self.drag = {"kind": "move", "box": hit, "boxes": moving, "x0": x, "y0": y, "moved": False, "others": others}
@@ -2762,7 +2958,7 @@ class Preview(PenMixin, _Surface):
     def _marquee_hits(self, rect):
         """Visible clips the selection box touches, topmost first."""
         area = QPolygonF(rect)
-        return [b for b in self.visible_boxes() if not b.locked and QPolygonF(b.corners()).intersects(area)]
+        return [b for b in self.visible_boxes() if not b.locked and not b.lifted and QPolygonF(b.corners()).intersects(area)]
 
     def _snap(self, rect, dx, dy, others, tol):
         """Snap an outline being moved by dx, dy (rect: its left, right, top, bottom) to the
@@ -2814,7 +3010,7 @@ class Preview(PenMixin, _Surface):
         self.mask_guides = []
         if free:
             return vals
-        k = self._k()
+        k = self._kd()
         tx = SNAP_PX * k / max(g.dw / 2 * abs(box.s), 1e-6)       # canvas px -> half-material units
         ty = SNAP_PX * k / max(g.dh / 2 * abs(box.sy), 1e-6)
         upright = abs(g.rot) % 180 < 0.01                         # edges line up with the clip's
@@ -2869,6 +3065,8 @@ class Preview(PenMixin, _Surface):
         box = d["box"]
         kind = d["kind"]
         free = bool(e.modifiers() & Qt.ShiftModifier)
+        if d.get("inv") is not None:                           # (a handle of a clip inside groups: in its group's canvas)
+            m = d["inv"].map(m)
         if kind == "move" and "geo" not in d:
             dx, dy = m.x() - d["x0"], m.y() - d["y0"]
             boxes = d.get("boxes") or [box]
@@ -2891,10 +3089,11 @@ class Preview(PenMixin, _Surface):
                 elif axis:
                     dx, dy = (dx, 0.0) if axis == "x" else (0.0, dy)
             if not many and not d["dup"] and self.follow_progress:     # 路徑跟隨: it slides along the path
-                prog = self.follow_progress(box.clip["id"], QPointF(box.cx + dx, box.cy + dy))
+                ldx, ldy = box.local_delta(dx, dy)
+                prog = self.follow_progress(box.clip["id"], QPointF(box.cx + ldx, box.cy + ldy))
                 if prog is not None:
                     return "transform", {"path_progress": round(prog, 5)}
-            at = {b.clip["id"]: {"x": b.x_at(b.cx + dx), "y": b.y_at(b.cy + dy)} for b in boxes}
+            at = {b.clip["id"]: b.shift_vals(dx, dy) for b in boxes}     # (a clip inside groups: the move in its group's canvas)
             return ("moves", at) if many or d["dup"] else ("transform", at[box.clip["id"]])
         if kind == "gap":
             along = m.x() - d["m0"].x() if d["axis"] == "x" else m.y() - d["m0"].y()
@@ -2936,7 +3135,7 @@ class Preview(PenMixin, _Surface):
             return "transform", {"rotation": round(snap_angle(box.deg + a1 - a0, free), 2)}
         if kind == "gscale":                                   # S: the scale follows how far the pointer is from the pivot
             c = box.pivot_pt()
-            r0 = max(math.hypot(d["m0"].x() - c.x(), d["m0"].y() - c.y()), 30 * self._k())
+            r0 = max(math.hypot(d["m0"].x() - c.x(), d["m0"].y() - c.y()), 30 * self._kd())
             f = self._typed(d)
             if f is None:
                 f = math.hypot(m.x() - c.x(), m.y() - c.y()) / r0
@@ -2967,7 +3166,7 @@ class Preview(PenMixin, _Surface):
             ctr = g.centre()
             dist = (m.x() - ctr.x()) * u.x() + (m.y() - ctr.y()) * u.y()
             return "mask", self._snap_mask("feather", {"feather": round(
-                min(1.0, max(0.0, ((dist - hh) / self._k() - 14) / 80)), 3)}, g, box, bool(e.modifiers() & Qt.AltModifier))
+                min(1.0, max(0.0, ((dist - hh) / self._kd() - 14) / 80)), 3)}, g, box, bool(e.modifiers() & Qt.AltModifier))
         linv, _ = g.local.inverted()
         q = linv.map(p1)                                       # in the mask's own frame
         along = None
@@ -3107,7 +3306,7 @@ class Preview(PenMixin, _Surface):
             return {}
         q = inv.map(m)
         if not mods & Qt.ShiftModifier:
-            tol = SNAP_PX * self._k()
+            tol = SNAP_PX * self._kd()
             spots = [QPointF(sx * box.bw / 2, sy * box.bh / 2) for sx in (-1, 0, 1) for sy in (-1, 0, 1)]
             dist = lambda s: math.hypot(box.xf().map(s).x() - m.x(), box.xf().map(s).y() - m.y())
             near = min(spots, key=dist)
@@ -3124,13 +3323,19 @@ class Preview(PenMixin, _Surface):
         r = box.deg % 90
         if min(r, 90 - r) > 0.01:
             return ks[0], ks[1], []
-        tol = SNAP_PX * self._k()
+        tol = SNAP_PX * self._kd()
         ex, ey = self._extra_targets()
         targets = {"x": [self.W / 2, 0, self.W] + ex, "y": [self.H / 2, 0, self.H] + ey}
         for o in others:
             ol, orr, ot, ob = o.extents()
-            targets["x"] += [o.cx, ol, orr]
-            targets["y"] += [o.cy, ot, ob]
+            targets["x"] += [(ol + orr) / 2, ol, orr]
+            targets["y"] += [(ot + ob) / 2, ot, ob]
+        pxf = (self.drag or {}).get("pxf")
+        if pxf is not None:                                    # (a clip inside groups: the lines in its group's canvas)
+            if abs(pxf.m12()) > 1e-9 or abs(pxf.m21()) > 1e-9 or not pxf.m11() or not pxf.m22():
+                return ks[0], ks[1], []                        # (turned groups: no edge of it is upright on the canvas)
+            targets = {"x": [(v - pxf.dx()) / pxf.m11() for v in targets["x"]],
+                       "y": [(v - pxf.dy()) / pxf.m22() for v in targets["y"]]}
         c, s = round(math.cos(box.rot)), round(math.sin(box.rot))
         hits = [None, None]                                    # per axis: (distance, k, canvas axis, target)
         for i, u, half in ((0, (c, s), box.w / 2), (1, (-s, c), box.h / 2)):
@@ -3148,16 +3353,18 @@ class Preview(PenMixin, _Surface):
                     if abs(pos - g) < tol and k > 0 and (hits[i] is None or abs(pos - g) < hits[i][0]):
                         hits[i] = (abs(pos - g), k, axis, g)
         kx, ky = ks
+        back = (lambda a, v: v) if pxf is None else (            # (a guide is drawn on the canvas)
+            lambda a, v: v * pxf.m11() + pxf.dx() if a == "x" else v * pxf.m22() + pxf.dy())
         if tied:
             best = min((h for h in hits if h), default=None)
             if best is None:
                 return kx, ky, []
-            return best[1], best[1], [(best[2], best[3])]
+            return best[1], best[1], [(best[2], back(best[2], best[3]))]
         if hits[0]:
             kx = hits[0][1]
         if hits[1]:
             ky = hits[1][1]
-        return kx, ky, [(h[2], h[3]) for h in hits if h]
+        return kx, ky, [(h[2], back(h[2], h[3])) for h in hits if h]
 
     FOLLOW = {"move", "scale", "marquee", "zoombox", "w", "h", "wh"}     # drags the view keeps in sight
 
@@ -3213,7 +3420,7 @@ class Preview(PenMixin, _Surface):
         x, y = self._to_canvas(d["live"])
         m = QPointF(x, y)
         if not d["moved"]:
-            m0 = d["m0"] if "m0" in d else QPointF(d["x0"], d["y0"])
+            m0 = d["c0"] if "c0" in d else d["m0"] if "m0" in d else QPointF(d["x0"], d["y0"])
             if math.hypot(m.x() - m0.x(), m.y() - m0.y()) < 3 * self._k():
                 return
         d["moved"] = True
@@ -3256,16 +3463,17 @@ class Preview(PenMixin, _Surface):
             self.setCursor(Qt.SizeVerCursor if g[0] == "y" else Qt.SizeHorCursor)
             return
         box = self.selected_box()
+        lbox, bm, bk = self._in_box(box, m, k)          # (a clip inside groups: its handles in its group's canvas)
         cur = Qt.ArrowCursor
         hover = None
-        mbox = self.mask_box(box)
-        if self.gizmo_hit(box, m, k) is not None:
+        mbox = self.mask_box(lbox)
+        if self.gizmo_hit(lbox, bm, bk) is not None:
             cur = Qt.PointingHandCursor
         elif mbox is not None and self.masking(mbox):
             g = MaskGeo(mbox, self.mask_of(box.clip))
-            if self._grabs_source_anchor(box.clip, g, m, k, Qt.NoModifier) or any(self._near(pt, m, k) for _, pt in g.handles(k)):
+            if self._grabs_source_anchor(box.clip, g, bm, bk, Qt.NoModifier) or any(self._near(pt, bm, bk) for _, pt in g.handles(bk)):
                 cur = Qt.PointingHandCursor
-            elif g.contains(m):
+            elif g.contains(bm):
                 cur = Qt.SizeAllCursor
         elif self.multi():
             boxes = self._live_boxes()
@@ -3281,16 +3489,17 @@ class Preview(PenMixin, _Surface):
             if grabs(box, x, y):
                 cur = Qt.SizeAllCursor
         elif box is not None and not self.mask_mode:
-            if self._near(box.rot_handle(k), m, k):
+            group = getattr(box, "group", False)
+            if not group and self._near(lbox.rot_handle(bk), bm, bk):
                 cur = Qt.PointingHandCursor
-            elif not getattr(box, "group", False) and (self._grabs_anchor(box, m, k, e.modifiers())
-                                                       or self._grabs_pivot(box, m, k, e.modifiers())):
+            elif not group and (self._grabs_anchor(lbox, bm, bk, e.modifiers())
+                                or self._grabs_pivot(lbox, bm, bk, e.modifiers())):
                 cur = Qt.CrossCursor
-            elif (side := next(((sx, sy) for sx, sy, pt in box.handles() if self._near(pt, m, k)), None)):
+            elif not group and (side := next(((sx, sy) for sx, sy, pt in lbox.handles() if self._near(pt, bm, bk)), None)):
                 sx, sy = side
                 cur = (Qt.SizeHorCursor if not sy else Qt.SizeVerCursor if not sx else
                        Qt.SizeFDiagCursor if sx == sy else Qt.SizeBDiagCursor)
-            elif self._has_radius_handles(box) and self._radius_hit(box, m, k) is not None:
+            elif self._has_radius_handles(lbox) and self._radius_hit(lbox, bm, bk) is not None:
                 cur = Qt.PointingHandCursor
             elif grabs(box, x, y):
                 cur = Qt.SizeAllCursor
@@ -3381,23 +3590,25 @@ class Preview(PenMixin, _Surface):
         if self.mask_mode:                               # (a text node's frame: its words are typed in as a text clip's)
             self._edit_source_text(QPointF(x, y))
             return
-        box = self.selected_box()
+        box, bm, bk = self._in_box(self.selected_box(), QPointF(x, y), self._k())
         if box is not None and not self.multi() and not self.mask_mode and self._has_radius_handles(box):
-            key = self._radius_hit(box, QPointF(x, y), self._k())
+            key = self._radius_hit(box, bm, bk)
             if key is not None:                           # (a 圓角 handle: its number)
                 self.drag = None
                 self._ask_radius(box, key, bool(e.modifiers() & Qt.ShiftModifier))
                 return
         boxes = [b for b in self.visible_boxes() if not b.locked]
-        hit = next((b for b in boxes if b.clip["id"] == self.selected_id and b.contains(x, y)), None) \
-            or next((b for b in boxes if b.contains(x, y)), None)
-        if hit is not None and getattr(hit, "group", False):       # into the group: the clip under the mouse
+        sel = next((b for b in boxes if b.clip["id"] == self.selected_id and b.contains(x, y)), None)
+        hit = sel or self._pick_at(x, y)
+        if hit is not None and getattr(hit, "group", False):       # into the group: its clip under the mouse (one level in)
             kid = self.group_kid(x, y)
             if kid is not None:
                 self.drag = None
                 self.selected_id, self.selected_ids = kid["id"], {kid["id"]}
                 self.groupPicked.emit(kid)
                 self.update()
+            return
+        if hit is not None and hit.pxf is not None:      # (in moved, scaled or turned groups: no path nodes or typing on the canvas)
             return
         if hit is not None and (hit.clip.get("asset") or {}).get("family") == "path" and not hit.locked:      # a pen path: its nodes
             self.drag = None

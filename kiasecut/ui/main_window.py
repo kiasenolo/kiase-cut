@@ -5720,7 +5720,8 @@ class MainWindow(QMainWindow):
             return
         pv = self.preview
         ids = set(self.timeline.selected_ids)
-        boxes = [b for b in reversed(pv.visible_boxes()) if not getattr(b, "group", False) and b.clip["id"] in ids]
+        boxes = [b for b in reversed(pv.visible_boxes()) if not getattr(b, "group", False) and b.clip["id"] in ids
+                 and getattr(b, "pxf", None) is None]          # (a clip of a moved, scaled or turned group: not turned into a path here)
         shapes = [b for b in boxes if self._outline_of(b) is not None]
         m = Menu(self)
         if cid is not None:

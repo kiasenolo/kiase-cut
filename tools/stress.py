@@ -12,7 +12,9 @@ node graphs of hundreds of nodes, 30 minutes of playback), big (more of each).
                          offload, as 設定 > 系統 > 顯卡 does), each part run with each
 --minutes N              how long the playback runs (default: the preset's)
 --out FILE               where the report goes (default stress-report-<date>.md here)
---mem-limit MB           a part whose memory passes this ends itself (default 5000; the systemd scope is the real cap)
+--mem-limit MB           a part whose memory passes this ends itself (default 5000, and at most 300 MB under the systemd
+                         scope's cap, which is the real one): its RSS or, under a cap, all the scope counts - ffmpeg and the
+                         graphics driver's buffers too
 
 Every part runs in a process of its own, under an isolated HOME (tools/benchhome.py: the real settings, Library and
 Projects are never touched), with a time limit; a crash, a hang or a part over the memory limit is written down and the next
@@ -56,24 +58,59 @@ def rss_mb():
             return 0.0
 
 
+def _cgroup_dir():
+    """This process's cgroup v2 folder, or None."""
+    try:
+        with open("/proc/self/cgroup") as fh:
+            rel = next(line.split("::", 1)[1].strip() for line in fh if line.startswith("0::"))
+        return os.path.join("/sys/fs/cgroup", rel.lstrip("/"))
+    except (OSError, StopIteration, IndexError):
+        return None
+
+
+def scope_mb():
+    """What the memory cap this process runs under counts (cgroup v2 memory.current: every process of the systemd scope -
+    ffmpeg too - and the graphics driver's buffers, which are shared memory and in nobody's RSS), MB; None when there is
+    no cap (the cgroup is then the whole desktop session's, and its total says nothing about this part)."""
+    d = _cgroup_dir()
+    if not d:
+        return None
+    try:
+        with open(os.path.join(d, "memory.max")) as fh:
+            if fh.read().strip() == "max":
+                return None
+        with open(os.path.join(d, "memory.current")) as fh:
+            return int(fh.read().strip()) / 2 ** 20
+    except (OSError, ValueError):
+        return None
+
+
 class Memory:
-    """RSS every 0.5 s (and the most it was); past limit MB the process ends itself (exit 3) - the systemd scope is the
-    real cap, this one leaves a line in the report."""
+    """RSS and the memory cap's count (scope_mb) every 0.25 s (and the most they were); when either passes limit MB the process
+    ends itself (exit 3) - the systemd scope is the real cap, this one leaves a line in the report. RSS alone missed it: the
+    CPU renderer's leak was textures of the graphics driver (shared memory), the RSS stayed at 500 MB while the scope was
+    OOM-killed at 5.3 GB."""
 
     def __init__(self, limit):
-        self.limit, self.samples, self.peak, self.t0 = limit, [], 0.0, time.monotonic()
+        self.limit, self.samples, self.peak, self.scope_peak, self.t0 = limit, [], 0.0, 0.0, time.monotonic()
         threading.Thread(target=self.run, daemon=True).start()
 
     def run(self):
         while True:
-            m = rss_mb()
+            m, sc = rss_mb(), scope_mb()
             self.peak = max(self.peak, m)
-            self.samples.append((time.monotonic() - self.t0, m))
-            if self.limit and m > self.limit:
-                print(json.dumps({"error": f"記憶體超過上限 {self.limit:.0f} MB（{m:.0f} MB）", "over_memory": True,
-                                  "peak_mb": m}), flush=True)
+            self.scope_peak = max(self.scope_peak, sc or 0.0)
+            self.samples.append((time.monotonic() - self.t0, m, sc))
+            worst = max(m, sc or 0.0)
+            if self.limit and worst > self.limit:
+                what = "記憶體" if worst == m else "記憶體上限範圍（含顯示卡驅動的共享記憶體）"
+                every = self.samples[:: max(1, len(self.samples) // 120)]       # (the curve up to here, for the report)
+                print(json.dumps({"error": f"{what}超過上限 {self.limit:.0f} MB（{worst:.0f} MB）", "over_memory": True,
+                                  "peak_mb": m, "scope_peak_mb": sc, "memory": [(round(t, 1), round(r, 1)) for t, r, _ in every],
+                                  "scope_memory": [(round(t, 1), round(c, 1)) for t, _, c in every if c is not None]},
+                                 ensure_ascii=False), flush=True)
                 os._exit(3)
-            time.sleep(0.5)
+            time.sleep(0.25)
 
 
 def timed(fn, n=1):
@@ -453,7 +490,11 @@ def part_longrun(args, sk):
     card = card_of(r)
     n_frames = max(1, int(project.end_us(p["tracks"]) * p["fps"] / 1_000_000))
     end = time.monotonic() + args["minutes"] * 60
-    frames, mem, objs, f = [], [], [], 0
+    # (a frame's time in an array of doubles, only the slowest ten with what they spent: a tuple and a dict kept a frame were the
+    # 9,600 Python objects a minute the GPU run's report blamed on the program - this part measures the program, not itself)
+    import array
+    import heapq
+    frames, slow, mem, scope, objs, f = array.array("d"), [], [], [], [], 0
     t0 = time.monotonic()
     next_mem = 0.0
     while time.monotonic() < end:
@@ -463,15 +504,22 @@ def part_longrun(args, sk):
         t = time.perf_counter()
         r.render(p, f % n_frames, *args["size"])
         took = time.perf_counter() - t
-        frames.append((f, took, dict(spent)))
+        frames.append(took)
+        if len(slow) < 10:
+            heapq.heappush(slow, (took, f, dict(spent)))
+        elif took > slow[0][0]:
+            heapq.heapreplace(slow, (took, f, dict(spent)))
         f += 1
         now = time.monotonic() - t0
         if now >= next_mem:
             mem.append((now, rss_mb()))
+            sc = scope_mb()
+            if sc is not None:
+                scope.append((now, sc))
             if len(mem) % 10 == 1:
                 objs.append((now, len(gc.get_objects())))
             next_mem += 1.0
-    times = sorted(x[1] * 1000 for x in frames)
+    times = sorted(x * 1000 for x in frames)
     pick = lambda q: times[min(len(times) - 1, int(q * len(times)))]
 
     def slope(pts):
@@ -491,15 +539,18 @@ def part_longrun(args, sk):
         if s[big] > 0.3 * took:
             return {"shader": "編譯著色器", "decode": "影片解碼", "gc": "垃圾回收（gc）"}[big] + f" {s[big] * 1000:.0f} ms"
         return "繪製本身"
-    slow = sorted(frames, key=lambda x: -x[1])[:10]
+    slow = [(fi, tk, s) for tk, fi, s in sorted(slow, reverse=True)]
     return {"card": card, "minutes": args["minutes"], "frames": len(frames), "video": bool(video_path),
             "p50_ms": pick(0.5), "p99_ms": pick(0.99), "max_ms": times[-1] if times else 0.0,
             "fps": len(frames) / max(1e-9, time.monotonic() - t0),
             "rss_start_mb": mem[0][1] if mem else 0.0, "rss_end_mb": mem[-1][1] if mem else 0.0,
             "rss_peak_mb": max((m for _, m in mem), default=0.0), "rss_slope_mb_per_min": slope(mem),
-            "objects_slope_per_min": slope(objs), "render_errors": len(getattr(r, "errors", []) or []),
+            "objects_slope_per_min": slope(objs),
+            "scope_start_mb": scope[0][1] if scope else None, "scope_end_mb": scope[-1][1] if scope else None,
+            "scope_peak_mb": max((m for _, m in scope), default=None), "scope_slope_mb_per_min": slope(scope) if scope else None, "render_errors": len(getattr(r, "errors", []) or []),
             "slowest": [{"frame": fi, "ms": tk * 1000, "cause": cause(tk, s)} for fi, tk, s in slow],
-            "memory": [(round(x, 1), round(y, 1)) for x, y in mem[:: max(1, len(mem) // 120)]]}
+            "memory": [(round(x, 1), round(y, 1)) for x, y in mem[:: max(1, len(mem) // 120)]],
+            "scope_memory": [(round(x, 1), round(y, 1)) for x, y in scope[:: max(1, len(scope) // 120)]]}
 
 
 def child(argv):
@@ -528,6 +579,7 @@ def child(argv):
         out = {"error": f"{type(exc).__name__}: {exc}"}
     out["secs"] = time.perf_counter() - t
     out["peak_mb"] = mem.peak
+    out["scope_peak_mb"] = mem.scope_peak or None
     print(json.dumps(out, ensure_ascii=False, default=str), flush=True)
     os._exit(0)                                            # (no Qt teardown: its crashes at exit are not this part's)
 
@@ -535,13 +587,12 @@ def child(argv):
 # == the parent: parts in processes, the report =============================================================================
 def under_memory_cap():
     """The memory cap this process is under (cgroup v2 memory.max), MB, or None."""
+    d = _cgroup_dir()
     try:
-        with open("/proc/self/cgroup") as fh:
-            rel = next(line.split("::", 1)[1].strip() for line in fh if line.startswith("0::"))
-        with open(os.path.join("/sys/fs/cgroup", rel.lstrip("/"), "memory.max")) as fh:
+        with open(os.path.join(d, "memory.max")) as fh:
             v = fh.read().strip()
         return None if v == "max" else int(v) / 2 ** 20
-    except (OSError, StopIteration, ValueError):
+    except (OSError, TypeError, ValueError):
         return None
 
 
@@ -627,6 +678,8 @@ def main(argv):
     if cap is None:
         print("注意：沒有在記憶體上限下執行。建議：\n  systemd-run --user --scope -p MemoryMax=5500M -p MemorySwapMax=0 -- "
               "python tools/stress.py ...", file=sys.stderr)
+    if cap is not None and a.mem_limit > cap - 300:          # (ended by itself, with a line in the report - before the OOM killer)
+        a.mem_limit = max(cap * 0.5, cap - 300)
     base = dict(size=list(pre["size"]), mem_limit=a.mem_limit)
     timeout = pre["timeout"]
     modes = gpu_modes(a.gpu)
@@ -701,7 +754,7 @@ def main(argv):
         if "longrun" in only:
             res = go("longrun", dict(minutes=pre["minutes"], renderer=renderer), env, f"長時間播放 {pre['minutes']:g} 分鐘（{mlabel}）",
                      t=pre["minutes"] * 60 + timeout)
-            leak = res.get("rss_slope_mb_per_min", 0.0)
+            leak = max(res.get("rss_slope_mb_per_min", 0.0), res.get("scope_slope_mb_per_min") or 0.0)
             verdict = ("時間太短，無法判斷（至少播 5 分鐘）" if res.get("minutes", 0) < 5 else
                        "可能有記憶體洩漏" if leak > 5 else "沒有看到洩漏")
             report.append(f"\n### 長時間播放\n\n顯示卡：{res.get('card', '?')}，狀態：{res['status']} {res.get('error', '')}\n\n"
@@ -710,9 +763,15 @@ def main(argv):
                           f"- 一格：中位數 {fmt(res.get('p50_ms', 0))} ms，p99 {fmt(res.get('p99_ms', 0))} ms，最慢 {fmt(res.get('max_ms', 0))} ms\n"
                           f"- 記憶體：開始 {fmt(res.get('rss_start_mb', 0))} MB，結束 {fmt(res.get('rss_end_mb', 0))} MB，最高 "
                           f"{fmt(res.get('rss_peak_mb', 0))} MB；快取填滿後（前三分之一之後）的斜率 {fmt(leak)} MB／分鐘（{verdict}）；Python 物件數斜率 "
-                          f"{fmt(res.get('objects_slope_per_min', 0))} 個／分鐘\n\n#### 最慢的幾格\n\n"
+                          f"{fmt(res.get('objects_slope_per_min', 0))} 個／分鐘\n"
+                          + (f"- 記憶體上限範圍（整個 systemd scope：含 ffmpeg 和顯示卡驅動的共享記憶體，不在 RSS 裡）：開始 "
+                             f"{fmt(res['scope_start_mb'])} MB，結束 {fmt(res['scope_end_mb'])} MB，最高 {fmt(res['scope_peak_mb'])} MB，斜率 "
+                             f"{fmt(res['scope_slope_mb_per_min'])} MB／分鐘\n" if res.get("scope_start_mb") is not None else "")
+                          + "\n#### 最慢的幾格\n\n"
                           + table(res.get("slowest", []), [("frame", "第幾格"), ("ms", "ms"), ("cause", "原因")])
-                          + "\n\n#### 記憶體（秒, MB）\n\n" + ", ".join(f"({x:g}, {y:g})" for x, y in res.get("memory", [])) + "\n")
+                          + "\n\n#### 記憶體（秒, MB）\n\n" + ", ".join(f"({x:g}, {y:g})" for x, y in res.get("memory", [])) + "\n"
+                          + ("\n#### 記憶體上限範圍（秒, MB）\n\n" + ", ".join(f"({x:g}, {y:g})" for x, y in res["scope_memory"]) + "\n"
+                             if res.get("scope_memory") else ""))
             summary.append(f"{mlabel} 播放 {fmt(res.get('minutes', 0))} 分鐘：p50 {fmt(res.get('p50_ms', 0))} ms，p99 "
                            f"{fmt(res.get('p99_ms', 0))} ms，最慢 {fmt(res.get('max_ms', 0))} ms，記憶體斜率 {fmt(leak)} MB／分鐘（{verdict}）")
     head = ["# KiaseCut 壓力測試報告\n",

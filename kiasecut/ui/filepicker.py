@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 
 from PySide6.QtCore import QObject, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QImageReader, QPainter, QPixmap, QStandardItem, QStandardItemModel
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
                                QWidget)
 
 from .. import androidfs
+from . import touch
 from ..i18n import N_, tr
 
 OPEN, MANY, SAVE, FOLDER = "open", "many", "save", "folder"
@@ -306,8 +308,9 @@ class FilePicker(QDialog):
         self.crumb_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         top.addWidget(self.crumb_area, 1)
         self.filter_box = QComboBox()
-        for label, _pats in self.filters:
-            self.filter_box.addItem(label)
+        for label, pats in self.filters:
+            self.filter_box.addItem(re.sub(r"\s*\([^)]*\)\s*$", "", label) or label)      # (the patterns: in the tooltip)
+            self.filter_box.setItemData(self.filter_box.count() - 1, " ".join(pats), Qt.ToolTipRole)
         self.filter_box.setVisible(len(self.filters) > 1)
         self.filter_box.currentIndexChanged.connect(self._filter_changed)
         top.addWidget(self.filter_box)
@@ -345,7 +348,9 @@ class FilePicker(QDialog):
         self.view.setTextElideMode(Qt.ElideMiddle)
         self.view.setContextMenuPolicy(Qt.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._held)        # (a finger held: touch.py makes it a right click)
-        self.view.clicked.connect(self._tapped)
+        self.view.pressed.connect(lambda _i: setattr(self, "pressed_at", time.monotonic()))
+        self.pressed_at = 0.0
+        self.view.clicked.connect(self._clicked)
         self.view.verticalScrollBar().valueChanged.connect(lambda _v: self._want_soon.start())
         self._want_soon = QTimer(self, singleShot=True, interval=60)
         self._want_soon.timeout.connect(self._want_pictures)
@@ -535,6 +540,12 @@ class FilePicker(QDialog):
         self.many_btn.setChecked(on)
         self.many_btn.blockSignals(False)
         self.refresh()
+
+    def _clicked(self, idx):
+        """A click; a finger held that long is a hold (touch.py sends the click before the right click): _held has it."""
+        if touch.scale() > 1 and time.monotonic() - self.pressed_at >= touch.HOLD_MS / 1000 * 0.9:
+            return
+        self._tapped(idx)
 
     def _tapped(self, idx):
         path = idx.data(ROLE_PATH)

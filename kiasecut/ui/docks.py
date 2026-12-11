@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QHBoxLayout, QLabel, QP
                                QVBoxLayout, QWidget)
 
 from ..i18n import N_, tr
-from . import appevents, dockmodel, escapekey, icons
+from . import appevents, dockmodel, escapekey, icons, touchsize
 from .dockmodel import H, ROOT, V, Group, Layout, Split
 from .menukeys import Menu
 
@@ -209,10 +209,15 @@ class TitleBar(QWidget):
                 p.drawEllipse(c + (QPoint(i * 6, 0) if wide else QPoint(0, i * 6)), 1, 1)
 
     def sizeHint(self):
-        return QSize(80, 22)
+        return QSize(80, self._tall())
 
     def minimumSizeHint(self):
-        return QSize(40, 22)
+        return QSize(40, self._tall())
+
+    @staticmethod
+    def _tall():
+        """22 px; on Android as tall as its buttons, which a finger presses (touchsize.py)."""
+        return touchsize.MIN + 2 if touchsize.on() else 22
 
     def mousePressEvent(self, e):
         self.press = e.position().toPoint() if e.button() == Qt.LeftButton else None

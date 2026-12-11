@@ -76,6 +76,13 @@ class TouchSizeTests(unittest.TestCase):
         self.assertIn("width: 26px", look.style_sheet())
         w.close()
 
+    def test_a_panels_title_bar_holds_its_big_buttons(self):
+        from kiasecut.ui.docks import TitleBar
+        touchsize.set_on(False)
+        self.assertEqual(TitleBar._tall(), 22)
+        touchsize.set_on(True)
+        self.assertGreaterEqual(TitleBar._tall(), touchsize.MIN)
+
     def test_a_drawn_button_is_hit_near_it_by_a_finger(self):
         rects = [QRectF(100, 10, 18, 18), QRectF(121, 10, 18, 18)]
         touchsize.set_on(False)

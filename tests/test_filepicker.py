@@ -102,6 +102,23 @@ class PickerTests(unittest.TestCase):
         p.many_btn.click()                                              # (off: nothing ticked)
         self.assertEqual(p.chosen, [])
 
+    def test_a_held_finger_is_not_a_tap(self):
+        p = self.picker(MANY)
+        idx = self.index(p, "b.mp4")
+        with mock.patch.object(filepicker.touch, "scale", return_value=2.0):
+            p.pressed_at = filepicker.time.monotonic() - 1.0             # (held a second: touch.py's click, then its right click)
+            p._clicked(idx)
+            self.assertEqual(p.result(), 0)
+            p._held(p.view.visualRect(idx).center())
+            self.assertEqual(p.chosen, [os.path.join(self.root, "b.mp4")])
+            p.pressed_at = filepicker.time.monotonic()                  # (a quick tap ticks one more)
+            p._clicked(self.index(p, "a.MOV"))
+        self.assertEqual(len(p.chosen), 2)
+
+    def test_the_filter_box_shows_the_names_only(self):
+        p = self.picker()
+        self.assertEqual([p.filter_box.itemText(i) for i in range(3)], ["影片", "圖片", "所有檔案"])
+
     def test_open_one_has_no_ticking(self):
         p = self.picker(OPEN)
         p._held(p.view.visualRect(self.index(p, "b.mp4")).center())

@@ -16,6 +16,7 @@ MIN = 40                 # px: a button, tab or check box (about 5.5 mm on the t
 ROW = 36                 # px: a row of a list or tree
 INDENT = 28              # px: a tree's indentation, where its arrows are pressed
 SPIN_BUTTON = 26         # px: the width of a number box's up / down buttons
+MENU_PAD = 9             # px above and below a menu item's text (the desktop's 5: rows of about 36 px)
 
 _on = sys.platform == "android"
 
@@ -37,7 +38,8 @@ def sheet():
         return ""
     return (f"\nQSpinBox::up-button, QSpinBox::down-button {{ width: {SPIN_BUTTON}px; }}"
             f"\nQComboBox::drop-down {{ width: {SPIN_BUTTON + 6}px; }}"
-            f"\nQRadioButton, QCheckBox {{ min-height: {MIN}px; }}\n")
+            f"\nQRadioButton, QCheckBox {{ min-height: {MIN}px; }}"
+            f"\nQMenu::item {{ padding: {MENU_PAD}px 30px {MENU_PAD}px 28px; }}\n")
 
 
 def grown(kind, option, size):

@@ -859,7 +859,7 @@ class NodeEditorTests(unittest.TestCase):
         box = it.field_rect(row)
         self.assertEqual(it.hopped(box, row).top(), box.top() - motion.HOP_PX)
         QTest.mouseMove(v.viewport(), v.mapFromScene(at + QPointF(0, 20)))
-        self.assertEqual(hop.off, -motion.HOP_PX)
+        self.assertEqual(hop.off, -motion.HOP_DOWN_PX)
         QTest.mouseRelease(v.viewport(), Qt.LeftButton, Qt.NoModifier, v.mapFromScene(at + QPointF(0, 20)))
         QTest.qWait(motion.HOP_MS + 100)
         self.assertEqual(hop.off, 0.0)
@@ -884,7 +884,7 @@ class NodeEditorTests(unittest.TestCase):
         e = QWheelEvent(QPointF(at), ed.view.viewport().mapToGlobal(QPointF(at)), QPoint(), QPoint(0, -120), Qt.NoButton,
                         Qt.ControlModifier, Qt.NoScrollPhase, False)
         self.assertTrue(ed.ctrl_wheel(ed.view, e))
-        self.assertEqual(ed.view.items_by_id["math1"].hops[(row["y"], 0)].off, -motion.HOP_PX)   # (down: smaller, it hops down)
+        self.assertEqual(ed.view.items_by_id["math1"].hops[(row["y"], 0)].off, -motion.HOP_DOWN_PX)   # (down: smaller, it hops down)
 
     def test_the_edit_box_is_the_field_itself(self):
         def build(e):

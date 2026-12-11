@@ -368,7 +368,8 @@ def attach_field(widget):
 # where it is (Kilo's `@keyframes 0% translate(+-offset) 100% translate(0)`, on the usual cubic-bezier(0, .5, 0, 1), no overshoot). A line edit has no offset for its text, but it has margins: more room under the
 # text lifts it, more above lowers it (by half the margin).
 
-HOP_PX = 3
+HOP_PX = 3                           # up (the number grew)
+HOP_DOWN_PX = 2                      # down (it shrank)
 HOP_MS = 500
 
 
@@ -387,8 +388,11 @@ class Hop(QObject):
         self.anim.setDuration(HOP_MS)
         self.anim.setStartValue(1.0)
         self.anim.setEndValue(0.0)
-        self.anim.valueChanged.connect(lambda v, *_: self._set(self.dir * HOP_PX * float(v)))
+        self.anim.valueChanged.connect(lambda v, *_: self._set(self.dir * self._px() * float(v)))
         self.anim.finished.connect(lambda: self._set(0.0))
+
+    def _px(self):
+        return HOP_PX if self.dir > 0 else HOP_DOWN_PX
 
     def _set(self, off):
         self.off = off
@@ -404,7 +408,7 @@ class Hop(QObject):
             return
         self.anim.stop()                      # (every change starts again from the offset: a fast drag or wheel keeps it there)
         self.dir = 1 if direction > 0 else -1
-        self._set(self.dir * HOP_PX)
+        self._set(self.dir * self._px())
         self.anim.start()
 
 

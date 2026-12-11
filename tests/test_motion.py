@@ -194,7 +194,7 @@ class HopTest(unittest.TestCase):
         QTest.qWait(motion.HOP_MS + 100)
         self.assertEqual(sp.lineEdit().textMargins().bottom(), 0)
         hop.kick(-1)
-        self.assertEqual(hop.off, -motion.HOP_PX)
+        self.assertEqual(hop.off, -motion.HOP_DOWN_PX)
         self.assertGreater(sp.lineEdit().textMargins().top(), 0)
         QTest.qWait(motion.HOP_MS + 100)
         self.assertEqual((sp.lineEdit().textMargins().top(), sp.lineEdit().textMargins().bottom()), (0, 0))
@@ -214,19 +214,19 @@ class HopTest(unittest.TestCase):
         self.assertEqual(hop.off, 0.0)
         host.close()
 
-    def test_a_hop_that_has_just_begun_is_not_restarted_by_the_next_step_the_same_way(self):
+    def test_every_step_starts_the_hop_again_from_its_offset(self):
         host, sp = self.make()
         hop = sp._hop
         hop.kick(1)
-        QTest.qWait(int(motion.HOP_MS * 0.3) + 80)                   # (past the first third)
-        late = hop.off
-        hop.kick(1)                                          # (past the first third: a new hop)
-        self.assertEqual(hop.off, motion.HOP_PX)
-        hop.kick(1)
         QTest.qWait(50)
-        self.assertLess(hop.off, motion.HOP_PX)              # (the one that began just now runs on)
-        hop.kick(-1)                                         # (the other way: at once)
-        self.assertEqual(hop.off, -motion.HOP_PX)
+        self.assertLess(hop.off, motion.HOP_PX)
+        hop.kick(1)                                          # (right after, the same way: again from the offset)
+        self.assertEqual(hop.off, motion.HOP_PX)
+        hop.kick(-1)                                         # (the other way: down, a little less far)
+        self.assertEqual(hop.off, -motion.HOP_DOWN_PX)
+        QTest.qWait(50)
+        hop.kick(-1)
+        self.assertEqual(hop.off, -motion.HOP_DOWN_PX)
         host.close()
 
     def test_dragging_the_number_kicks_it_the_way_the_value_goes(self):

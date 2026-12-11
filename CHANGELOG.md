@@ -1,5 +1,9 @@
 # 版本紀錄
 
+## Beta 0.5.0b1 （2026 12 11）
+### 眾生平等計劃：節點重寫、所有種類都能接、字串／數學／列表節點、迴圈區域、雜訊紋理、wiki 分四個程度、使用習慣設定
+### 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.5.0b1)
+
 ## Beta 0.4.1b1 （2026 12 09）
 ### Windows 有安裝程式了、文字動畫器、視窗內選單 Linux / Windows / Android 都有
 ### 詳細請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.4.1b1)

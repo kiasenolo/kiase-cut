@@ -148,10 +148,9 @@ class WeirdFiles(unittest.TestCase):
                         self.assertIsInstance(got, project.TooNew)
 
     def test_absurd_versions_give_a_clear_error(self):
-        """BUG (found by these tests): version "abc" / None / "99" / [] stop project.load with a bare TypeError
-        ("'<' not supported between instances of 'str' and 'int'"), and a few broken structures with TypeError /
-        AttributeError: the open dialog shows that text. Expected: a ValueError that says the file is damaged, or the
-        project opened (as min_reader "abc" is). Listed in tests/known_failing.txt."""
+        """version "abc" / None / "99" / [] stopped project.load with a bare TypeError ("'<' not supported between instances
+        of 'str' and 'int'"), and a few broken structures with TypeError / AttributeError, which the open dialog showed
+        (found by these tests). Now: a ValueError that says the file is damaged, or the project opened (as min_reader "abc" is)."""
         def tl(d):
             return d["compounds"][d["active_timeline"]]
         cases = {"version 'abc'": lambda d: d.update(version="abc"), "version None": lambda d: d.update(version=None),
@@ -174,7 +173,7 @@ class WeirdFiles(unittest.TestCase):
             if isinstance(node, dict):
                 for k in list(node):
                     plant(node[k], where + [k])
-                if rng.random() < 0.5 and where and where[-1] not in ("keys",):
+                if rng.random() < 0.5 and where and where[-1] not in ("keys", "compounds"):   # (compounds: a table of ids, an entry is a compound)
                     k = f"future_{len(planted)}"
                     node[k] = {"n": len(planted), "s": "未來"}
                     planted.append(k)

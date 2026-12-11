@@ -216,19 +216,66 @@ def load(path, keep_original=True):
     if not isinstance(p, dict) or (p.get("format") != FORMAT and p.get("format") not in OLD_FORMATS):
         raise ValueError(f"{path} is not a KiaseCut project")
     check_readable(p, path)
+    damage = _damage(p)
+    if damage:
+        raise ValueError(f"{path}: {damage} (the file is damaged)")
     _note_name(path)
-    if keep_original and versions(p)[0] < VERSION:
-        original_copy(path, versions(p)[0])
+    p["version"], p["min_reader"] = versions(p)            # (as numbers: "abc", None, "99", [] were compared with ints)
+    if keep_original and p["version"] < VERSION:
+        original_copy(path, p["version"])
     p["format"] = FORMAT
     global repaired
     repaired = repair_canvas(p)
     root = os.path.dirname(os.path.abspath(path))
-    _map_paths(p, lambda s: to_abs(s, root))              # media paths are stored relative to the project folder
-    p = normalize(p)
+    try:
+        _map_paths(p, lambda s: to_abs(s, root))          # media paths are stored relative to the project folder
+        p = normalize(p)
+    except (TypeError, AttributeError, KeyError, IndexError) as exc:   # (a structure _damage does not look into)
+        raise ValueError(f"{path}: the file is damaged ({type(exc).__name__}: {exc})") from exc
     loop = shows_itself(p)
     if loop is not None:                                   # (drawing it never ended: the program crashed)
         raise ValueError(f"{path}: compound {loop} shows itself (the file is damaged)")
     return p
+
+
+def _damage(p):
+    """What is wrong with the shape of a loaded file's timelines (compounds, tracks, clips not of the kinds they must be), or
+    "" - looked at before anything walks them, so that a damaged file is said to be damaged, not a bare TypeError."""
+    comps = p.get("compounds")
+    if comps is not None and not isinstance(comps, dict):
+        return "compounds is not a table"
+    holders = [("compound " + str(k), c) for k, c in (comps or {}).items()]
+    holders += [("timeline " + str(i), t) for i, t in enumerate(p.get("timelines") or [])] if isinstance(p.get("timelines"), list) \
+        else []
+    if "tracks" in p:
+        holders.append(("project", p))
+
+    def tracks_of(where, holder, depth=0):
+        if not isinstance(holder, dict):
+            return f"{where} is not a table"
+        tracks = holder.get("tracks", [])
+        if not isinstance(tracks, list):
+            return f"the tracks of {where} are not a list"
+        for t in tracks:
+            if not isinstance(t, dict) or not isinstance(t.get("clips", []), list):
+                return f"a track of {where} is not a track"
+            for c in t.get("clips", []):
+                if not isinstance(c, dict):
+                    return f"a clip of {where} is not a clip"
+                if "tracks" in c and depth < 64:                 # (an old group: its clips inside it)
+                    bad = tracks_of(f"group {c.get('id')}", c, depth + 1)
+                    if bad:
+                        return bad
+                if isinstance(c.get("compound"), dict) and depth < 64:   # (version 1: a compound's content inside its clip)
+                    bad = tracks_of(f"compound clip {c.get('id')}", c["compound"], depth + 1)
+                    if bad:
+                        return bad
+        return ""
+    for where, holder in holders:
+        bad = tracks_of(where, holder)
+        if bad:
+            return bad
+    return ""
 
 
 repaired = []                     # [(field, what the file said, what it is now)] of the project last loaded: repair_canvas

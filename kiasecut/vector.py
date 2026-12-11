@@ -557,8 +557,17 @@ def bounds(layers):
     return box
 
 
+def finite(path):
+    """Whether every point of QPainterPath path is a number (NaN / infinity in a clip's place - from a hand-edited file or a
+    value typed - made Qt's boolean operations crash the program)."""
+    r = path.boundingRect()
+    return all(math.isfinite(v) for v in (r.x(), r.y(), r.width(), r.height()))
+
+
 def combine_paths(op, qpaths):
-    """The QPainterPath of boolean operation op ("union", "subtract", "intersect", "xor") over qpaths: the first minus / with / ..."""
+    """The QPainterPath of boolean operation op ("union", "subtract", "intersect", "xor") over qpaths: the first minus / with / ...
+    (a path that is not all numbers counts as empty)."""
+    qpaths = [q if finite(q) else QPainterPath() for q in qpaths]
     path = qpaths[0]
     for other in qpaths[1:]:
         if op == "subtract":
@@ -582,8 +591,10 @@ def combine(op, groups):
         return list(groups[0])
     first = groups[0][0]
     path = region(groups[0])
+    path = path if finite(path) else QPainterPath()
     for g in groups[1:]:
         other = region(g)
+        other = other if finite(other) else QPainterPath()
         if op == "subtract":
             path = path.subtracted(other)
         elif op == "intersect":

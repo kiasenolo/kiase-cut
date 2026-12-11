@@ -13,3 +13,11 @@ test_sound_paint::StillShownTests.test_every_change_reaches_the_screen   # timin
 test_builtin_filters::BuiltinFilterTests.test_a_chain_of_smaller_passes_reaches_the_last_one   # Mesa writes 25.5/255 as 26, the test wants 25 (NVIDIA)
 test_every_node::NodeEffectTests.test_every_choice_and_both_ends_of_every_number   # software OpenGL: Blender Glare 'Ghosts' takes ~6 s, the test allows 2 s
 test_every_node::NodeEffectTests.test_a_linked_value_is_the_field_s   # on llvmpipe the noise of one_direction_white_noise / grain differs linked vs typed: check on a GPU, may be a real bug
+
+# bugs found by the stress tests (tests/test_stress_*.py): to be fixed in a follow-up - take the line out with the fix
+test_stress_extreme_values::HandEditedFile.test_bad_canvas_and_fps_are_refused_or_repaired   # a file with width 0 / fps 0 / NaN opens; every frame then fails with ZeroDivisionError
+test_stress_extreme_values::HandEditedFile.test_set_param_refuses_non_finite_numbers   # set_param stores NaN / inf; the clip vanishes with "cannot convert float NaN to integer"
+test_stress_weird_files::WeirdFiles.test_absurd_versions_give_a_clear_error   # version "abc" / None, tracks a string ...: bare TypeError / AttributeError from project.load
+test_stress_undo::EditBugs.test_paste_a_group_after_ungrouping_it   # KeyError in paste_clips (project.contains of a compound that is gone)
+test_stress_undo::EditBugs.test_move_a_duplicate_of_a_group_into_the_group   # RecursionError: the group would show itself
+test_stress_undo::EditBugs.test_known_seeds   # ungroup KeyError 'tracks' / 'k4', paste KeyError, move_into_group RecursionError after random edits

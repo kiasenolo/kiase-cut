@@ -47,6 +47,21 @@ def mask(path, w=100, h=100, scale=1.0):
     return a[:, 3:img.width() * 4:4] > 127
 
 
+def off_edge(a, b):
+    """Pixels where masks a and b differ that are more than 2 px away from an edge of a (pixel centres on an edge, or where
+    pieces meet at a point, may go either way: Clipper's numbers are whole 1/1024 px, the odd-even way's are not)."""
+    edge = np.zeros_like(a)
+    edge[1:] |= a[1:] != a[:-1]
+    edge[:-1] |= a[1:] != a[:-1]
+    edge[:, 1:] |= a[:, 1:] != a[:, :-1]
+    edge[:, :-1] |= a[:, 1:] != a[:, :-1]
+    near = edge.copy()
+    for dy in range(-2, 3):
+        for dx in range(-2, 3):
+            near |= np.roll(np.roll(edge, dy, 0), dx, 1)
+    return int(((a ^ b) & ~near).sum())
+
+
 def qt(op, paths):
     keep = pathops.pyclipper
     pathops.pyclipper = None
@@ -108,28 +123,81 @@ class SameAsQt(unittest.TestCase):
                     self.assertSameRegion(pathops.combine(op, paths), qt(op, paths), slack=40)
 
 
+def coverage(path, scale=4):
+    """Anti-aliased coverage (0 - 1) of path's fill, as a float array."""
+    img = QImage(100 * scale, 100 * scale, QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(scale, scale)
+    p.fillPath(path, QColor("white"))
+    p.end()
+    a = np.frombuffer(img.constBits(), np.uint8, img.sizeInBytes()).reshape(img.height(), img.bytesPerLine())
+    return a[:, 3:img.width() * 4:4].astype(np.float64) / 255
+
+
 @QUICK
-class InPieces(unittest.TestCase):
-    """A big operand (a result of many small pieces) is cut in pieces: the same region as Clipper in one go."""
+class HeavyWay(unittest.TestCase):
+    """Heavy outlines (a path crossing itself everywhere, or very many points) are combined from Clipper's differences
+    and intersections, a piece at a time (pathops._heavy_step): the same clean result as Clipper's operation in one go."""
+
+    def clean(self, op, paths):
+        keep = pathops.HEAVY_CROSSINGS, pathops.HEAVY_POINTS
+        try:
+            pathops.HEAVY_CROSSINGS = pathops.HEAVY_POINTS = 10 ** 12
+            pathops.forget()
+            return pathops.combine(op, paths)
+        finally:
+            pathops.HEAVY_CROSSINGS, pathops.HEAVY_POINTS = keep
+            pathops.forget()
 
     def test_every_op_both_ways_and_both_rules(self):
-        many = pathops.combine("union", [star(301, 113, 45), poly([(0, 0), (3, 0), (3, 3)])])
-        self.assertGreater(len(pathops.polygons(many)), pathops.PIECE)
-        keep = pathops.PIECE
-        for other in (poly([(30, 20), (70, 35), (40, 80)], Qt.WindingFill), star(5, 2, 20, 40, 55, Qt.WindingFill),
-                      star(7, 3, 25, 60, 40), poly([(90, 90), (99, 90), (99, 99)]), QPainterPath()):
-            for op in pathops.OPS:
-                for paths in ([many, other], [other, many]):
-                    with self.subTest(op=op, first=paths[0] is many):
-                        try:
-                            pathops.PIECE = 10 ** 9
+        """(Forced on for moderate stars, whose pieces are large next to a pixel, and in small pieces.)"""
+        keep = pathops.HEAVY_CROSSINGS, pathops.PIECE_POINTS, pathops.CLEAN_HOLES
+        self.addCleanup(lambda: setattr(pathops, "HEAVY_CROSSINGS", keep[0]) or setattr(pathops, "PIECE_POINTS", keep[1])
+                        or setattr(pathops, "CLEAN_HOLES", keep[2]))
+        heavy = star(23, 9, 45)
+        circle = QPainterPath()
+        circle.addEllipse(QRectF(30, 25, 45, 40))
+        for pieces, holes in ((10 ** 9, 10 ** 9), (12, 10 ** 9), (10 ** 9, 0)):   # (in one piece; in small pieces;
+            #                                                                         B − A as B ⊕ (A ∩ B))
+            for other in (poly([(30, 20), (70, 35), (40, 80)], Qt.WindingFill), star(5, 2, 20, 40, 55, Qt.WindingFill),
+                          star(7, 3, 25, 60, 40), poly([(90, 90), (99, 90), (99, 99)]), QPainterPath(), circle,
+                          star(13, 5, 30, 55, 50)):
+                for op in pathops.OPS:
+                    for paths in ([heavy, other], [other, heavy], [heavy, other, poly([(10, 50), (90, 45), (50, 95)])]):
+                        with self.subTest(op=op, first=paths[0] is heavy, n=len(paths), pieces=pieces, holes=holes):
+                            want = self.clean(op, paths)
+                            pathops.HEAVY_CROSSINGS, pathops.PIECE_POINTS, pathops.CLEAN_HOLES = 5, pieces, holes
                             pathops.forget()
-                            want = mask(pathops.combine(op, paths), scale=2)
-                        finally:
-                            pathops.PIECE = keep
-                            pathops.forget()
-                        got = mask(pathops.combine(op, paths), scale=2)
-                        self.assertLessEqual(int((want ^ got).sum()), 30)
+                            got = pathops.combine(op, paths)
+                            pathops.HEAVY_CROSSINGS, pathops.PIECE_POINTS, pathops.CLEAN_HOLES = keep
+                            diff = off_edge(mask(want, scale=8), mask(got, scale=8))
+                            self.assertLessEqual(diff, 5, f"{diff} px away from any edge differ (of 640 000 at 8x)")
+                            if pieces > 100 and holes > 100 and not other.isEmpty():    # (with nothing to combine with, the path is
+                                #  given back as it is, its crossings anti-aliased as Qt draws such a path)
+                                area = np.abs(coverage(want) - coverage(got)).sum() / 16
+                                # union, intersection, heavy − shape: clean, anti-aliased as Clipper's own result. XOR
+                                # overlaps only over filled parts: off only where both outlines cross in one pixel.
+                                # shape − heavy is the shape XOR its part in the heavy one: its edge pixels over filled
+                                # cells are off (the price of not waiting half a minute for Clipper's difference)
+                                most = {"xor": 5.0}.get(op, 20.0 if op == "subtract" and paths[0] is not heavy else 1.0)
+                                self.assertLess(area, most, f"anti-aliased coverage differs by {area:.2f} px²")
+
+    def test_normal_outlines_are_not_heavy(self):
+        t = QPainterPath()
+        t.addText(10, 80, vector.QFont("Sans", 40), "Ab8 字")
+        c = QPainterPath()
+        c.addEllipse(QRectF(10, 10, 60, 50))
+        for path in (t, c, star(7, 3), poly([(0, 0), (10, 0), (10, 10), (0, 10)])):
+            self.assertFalse(pathops._heavy(pathops._ints(path, pathops.FLAT)))
+        self.assertTrue(pathops._heavy(pathops._ints(star(301, 113), pathops.FLAT)))
+        self.assertTrue(pathops._heavy([np.zeros((pathops.HEAVY_POINTS + 1, 2), np.int64)]))
+
+    def test_crossings_counted(self):
+        self.assertEqual(pathops.crossings(pathops.polygons(star(5, 2))), 5)
+        self.assertEqual(pathops.crossings(pathops.polygons(poly([(0, 0), (10, 0), (10, 10), (0, 10)]))), 0)
+        self.assertGreater(pathops.crossings(pathops.polygons(star(1001, 401))), 50_000)     # (sampled: about right)
 
 
 @QUICK

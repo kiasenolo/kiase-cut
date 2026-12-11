@@ -289,6 +289,8 @@ def _habits(dlg):
     dlg.habit_boxes = {}
     dlg.habit_boxes["hscroll"], row = _check(tr("軌道下方顯示橫向捲軸"))
     dlg.habit_boxes["hscroll"].setChecked(bool(habits.state["hscroll"]))
+    dlg.habit_boxes["hscroll"].toggled.connect(dlg.zoom_preview.set_hscroll)
+    dlg.zoom_preview.set_hscroll(dlg.habit_boxes["hscroll"].isChecked())
     form.addRow(tr("時間線"), row)
     for key, label, note in (
             ("delete", N_("按 Delete 刪除片段"), N_("Shift+Delete 是另一種。")),

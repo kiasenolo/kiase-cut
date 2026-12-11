@@ -125,6 +125,31 @@ class TimelineHabits(unittest.TestCase):
         self.assertFalse(tl.selected_ids)
 
 
+class PreviewScrollBar(unittest.TestCase):
+    """The settings page's small timeline shows the 橫向捲軸 as ticked there (before OK), not as the program has it."""
+    def setUp(self):
+        self.addCleanup(habits.state.update, dict(habits.state))
+
+    def test_ticked_on_the_page(self):
+        from kiasecut.ui.zoom_preview import ZoomPreview
+        habits.state["hscroll"] = True
+        pv = ZoomPreview()
+        pv.resize(800, pv.height())
+        pv.grab()
+        self.assertFalse(pv.hbar.isVisibleTo(pv))
+        h = pv.height()
+        pv.set_hscroll(True)
+        pv.grab()
+        self.assertTrue(pv.hbar.isVisibleTo(pv))
+        self.assertEqual(pv.height(), h + pv.HBAR_H)
+        pv.hbar.setValue(2000)
+        self.assertAlmostEqual(pv.scroll_s, 2.0)
+        pv.set_hscroll(False)
+        pv.grab()
+        self.assertFalse(pv.hbar.isVisibleTo(pv))
+        self.assertEqual(pv.height(), h)
+
+
 class ValueWheel(unittest.TestCase):
     def setUp(self):
         self.addCleanup(habits.state.update, dict(habits.state))

@@ -38,6 +38,7 @@ def demo_project():
 
 class ZoomPreview(Timeline):
     atChanged = Signal(int)
+    HEIGHT = RULER_H + 2 * TRACK_H + AUDIO_H + 6
 
     def __init__(self, parent=None):
         super().__init__()
@@ -49,7 +50,8 @@ class ZoomPreview(Timeline):
         self.setFocusPolicy(Qt.NoFocus)
         self.setAcceptDrops(False)
         self.setMouseTracking(True)
-        self.setFixedHeight(RULER_H + 2 * TRACK_H + AUDIO_H + 6)
+        self.hscroll_habit = False
+        self.setFixedHeight(self.HEIGHT)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.set_project(demo_project())
 
@@ -60,6 +62,13 @@ class ZoomPreview(Timeline):
     @staticmethod
     def clip_label(c):
         return ""                                    # (clips as they look, without words)
+
+    def set_hscroll(self, on):
+        """The 橫向捲軸 as ticked on the page (before OK): it shows under the tracks, which keep their height."""
+        self.hscroll_habit = bool(on)
+        self.setFixedHeight(self.HEIGHT + (self.HBAR_H if on else 0))
+        self.update_hbar()
+        self.update()
 
     def set_mode(self, mode, at):
         self.zoom_habit = {"zoom_anchor": mode, "zoom_at": int(at)}

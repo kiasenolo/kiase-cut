@@ -365,6 +365,7 @@ class Timeline(QWidget):
         self.setFocusPolicy(Qt.ClickFocus)
         self.setAcceptDrops(True)
         self.zoom_habit = None                          # (使用習慣's own state for the settings page's preview; None: the program's)
+        self.hscroll_habit = None                       # (the same for the 橫向捲軸: True / False, None: the program's)
         self.drop_at = None                        # (row, us) while library media hovers
         self.hover_playhead = False                # the mouse is on the playhead line (it can be dragged)
         self.paint_span = (-math.inf, math.inf)    # x range being painted (paintEvent)
@@ -788,7 +789,8 @@ class Timeline(QWidget):
     HBAR_H = 12
 
     def _hbar_h(self):
-        return self.HBAR_H if habits.state["hscroll"] and self.proj else 0
+        on = habits.state["hscroll"] if self.hscroll_habit is None else self.hscroll_habit
+        return self.HBAR_H if on and self.proj else 0
 
     def update_hbar(self):
         """The horizontal scroll bar (使用習慣) where scroll_s is: the time to scroll through is the clips' end, or the view

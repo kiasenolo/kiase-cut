@@ -2,8 +2,8 @@
 import json
 import os
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QComboBox, QFrame, QPlainTextEdit, QLineEdit, QHBoxLayout, QLabel, QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QFontMetrics, QTextBlockFormat, QTextCursor
+from PySide6.QtWidgets import QComboBox, QFrame, QPlainTextEdit, QTextEdit, QLineEdit, QHBoxLayout, QLabel, QCheckBox, QColorDialog, QDoubleSpinBox, QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .. import nodegraph as ng
 from ..i18n import N_, tr
@@ -43,6 +43,60 @@ class WordsEdit(QPlainTextEdit):
             self.cancelled.emit()
         else:
             super().keyPressEvent(e)
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        self.lost.emit()
+
+
+class FieldWords(QTextEdit):
+    """WordsEdit for a node's field, laid out as the node draws the words (`row`: one line every row px, each in the middle of
+    row - 6 px from the box's top, 6 px in from the left, not wrapped). Plain text only (a QPlainTextEdit cannot space its lines).
+    It is 6 px taller than the field (extra_h: its last line is a whole row); the room under the box is see-through."""
+    confirmed = Signal()
+    cancelled = Signal()
+    lost = Signal()
+    extra_h = 6
+
+    def __init__(self, row):
+        super().__init__()
+        self.row = row
+        self.setAcceptRichText(False)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setLineWrapMode(QTextEdit.NoWrap)
+        self.setTabChangesFocus(True)
+        self.document().setDocumentMargin(0)
+
+    def setFont(self, font):
+        super().setFont(font)
+        self.document().setDefaultFont(font)
+        lead = QFontMetrics(font).height()
+        self.setViewportMargins(6, max(0, round((self.row - 6 - lead) / 2)), 6, 0)
+
+    def setPlainText(self, text):
+        super().setPlainText(text)
+        self._space()
+
+    def _space(self):
+        c = QTextCursor(self.document())
+        c.select(QTextCursor.Document)
+        f = QTextBlockFormat()
+        f.setLineHeight(max(0, self.row - QFontMetrics(self.font()).height()), 4)   # (QTextBlockFormat.LineDistanceHeight: the gap under a line)
+        c.mergeBlockFormat(f)
+
+    def insertFromMimeData(self, source):               # (pasted words come as plain text, spaced as the rest)
+        self.insertPlainText(source.text())
+        self._space()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and not e.modifiers() & Qt.ShiftModifier:
+            self.confirmed.emit()
+        elif e.key() == Qt.Key_Escape:
+            self.cancelled.emit()
+        else:
+            super().keyPressEvent(e)
+            if e.key() in (Qt.Key_Return, Qt.Key_Enter):
+                self._space()
 
     def focusOutEvent(self, e):
         super().focusOutEvent(e)

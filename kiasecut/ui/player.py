@@ -63,6 +63,7 @@ PREFETCH_REST_S = 0.15      # the playhead rests this long after a jump: its vid
 PREFETCH_S = 0.5            # and decode this much of it into memory
 HEARD_AHEAD_S = 0.5         # the sound displays' clock runs on from the last picture at most this long (a picture that hangs)
 CACHE_SHARE = 0.25          # RAM 預覽快取: the share of the system's memory its frames may take (設定)
+KEEP_PLAYED = 0.5           # a picture drawn while playing goes into the RAM preview only when it took more than this share of its time on screen
 CACHE_BAR_S = 0.1           # the timeline's bar of kept frames is sent at most this often
 INPUT_REST_S = 0.4          # drawing ahead waits until the user has left the mouse and the keys alone this long
 FPS_SPAN_S = 1.0            # the rate really played is counted over the pictures of this long
@@ -710,7 +711,7 @@ class Worker(QObject):
                 took = time.monotonic() - began              # (both wait for the GPU to be done)
                 if img is not None:
                     img.setText("took", repr(took))
-                if key is not None:
+                if key is not None and self._worth_keeping(took):
                     keep = img if shown is None else self.renderer.read_frame(shown)
                     keep.setText("took", repr(took))
                     self.cache.put(pos, key, keep, self._low_memory)
@@ -731,6 +732,15 @@ class Worker(QObject):
             self.failed.emit(tr("；").join(dict.fromkeys(self.renderer.errors)))
             self.renderer.errors.clear()
         self._send_bar()
+
+    def _worth_keeping(self, took):
+        """Whether a picture just drawn in `took` seconds goes into the RAM preview. While playing, one drawn well within
+        its time on screen (KEEP_PLAYED) is not: drawing it again is as quick as taking it from memory. Every one was
+        kept - a plain long video played took 240 MB a second (a 1080p picture is 8 MB, and read back from the GPU
+        for it), filled the RAM preview's 4 GB (of a 16 GB laptop with about that much free) in 17 s. A stopped picture (a jump, a drag) is kept as ever."""
+        if not self.playing:
+            return True
+        return took >= KEEP_PLAYED * self.step() / (self._play_fps() * self.rate)
 
     @staticmethod
     def _took_of(img):

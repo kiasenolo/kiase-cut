@@ -1,6 +1,7 @@
 """RAM preview (RAM 預覽快取): the frames the preview has drawn, kept in memory, so playing over them again is
 drawn at once - as After Effects' RAM preview - and, while the playhead rests, the frames after it are drawn
-ahead of time (ui/player.py).
+ahead of time (ui/player.py). A frame drawn while playing in well under its time on screen is not kept (drawing it again
+is as quick): played through, a plain long video filled all of it in seconds.
 
 The frames are kept as pictures (RGBA8888) at the size the preview draws them; a frame asked for at another
 size (the preview resized, another quality, the margin round the canvas) is drawn again. The memory they take is

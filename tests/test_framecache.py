@@ -309,6 +309,20 @@ class PlayerKeeps(unittest.TestCase):
             th.wait(5000)
             gpu.enabled = True
 
+    def test_a_picture_played_in_time_is_not_kept(self):
+        """Played through, a picture drawn well within its time on screen is not kept (a long plain video filled the
+        RAM preview at 240 MB a second); a slow one is, and so is every stopped one."""
+        from kiasecut.ui import player
+        w = player.Worker()
+        w.view = view()                                  # (10 pictures a second: 0.1 s each)
+        w.playing = True
+        self.assertFalse(w._worth_keeping(0.01))
+        self.assertTrue(w._worth_keeping(0.08))
+        w.rate = 2.0                                     # (twice as fast: 0.05 s each)
+        self.assertTrue(w._worth_keeping(0.04))
+        w.playing = False
+        self.assertTrue(w._worth_keeping(0.001))
+
     def test_drawing_ahead_waits_while_the_user_is_at_work(self):
         """Drawing ahead holds the interpreter's lock most of the time: with it on, the interface repainted three times
         slower. It waits while the mouse and the keys are in use, and goes on once they rest."""

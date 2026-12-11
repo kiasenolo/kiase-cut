@@ -4,13 +4,15 @@ Preview draws no picture of its own: it shows a QImage (show_image) or a GPU tex
 thread renders from MainWindow.snapshot() and pushes to it, and it learns what is on the canvas from set_scene(view, t_us,
 selected id, selected ids). With no player here, this glue renders the artboard itself, synchronously, with the core's CPU
 renderer (render.Renderer) at the size the canvas shows it, and pushes it - the frame is always `session.frame_us`
-(KiaseDesign is static: time-varying effects are frozen there). WALLS.md #3.
+(KiaseDesign is static: time-varying effects are frozen there). WALLS.md #4.
 """
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QImage, QPainter
 
 from kiasecut import edit, gpu, render
 from kiasecut.ui.preview import Preview
 
+ARTBOARD_FILL = "#ffffff"
 MARGIN = 0.25            # how much of what lies round the artboard is drawn (a fraction of it on every side)
 
 
@@ -67,9 +69,19 @@ class Canvas(QObject):
         was = gpu.enabled
         gpu.enabled = False                                 # (the CPU renderer: the frame's GPU path wants the player's context)
         try:
-            img = self.renderer.render(v, round(self.session.frame_us * v["fps"] / 1_000_000), w, h, margin=MARGIN)
+            img = self.renderer.render(v, round(self.session.frame_us * v["fps"] / 1_000_000), w, h, alpha=True, margin=MARGIN)
         finally:
             gpu.enabled = was
+        # (a video's canvas is black round the picture: the margin is drawn clear instead, so the workspace colour shows
+        #  there, and the artboard gets its own white under its layers - KiaseCut's levels have no fill of their own)
+        out = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
+        out.fill(Qt.transparent)
+        p = QPainter(out)
+        mx, my = img.width() * MARGIN / (1 + 2 * MARGIN), img.height() * MARGIN / (1 + 2 * MARGIN)
+        p.fillRect(QRectF(mx, my, img.width() - 2 * mx, img.height() - 2 * my), QColor(ARTBOARD_FILL))
+        p.drawImage(0, 0, img)
+        p.end()
+        img = out
         img.setText("margin", repr(MARGIN))
         self.preview.show_image(img)
 
@@ -92,3 +104,66 @@ class Canvas(QObject):
                 for key, v in vals.items():
                     edit.set_param(level, cid, "transform", key, v, t)
         self.session.apply("移動位置", set_all)
+
+
+class Navigator(QObject):
+    """Lunacy's way round the canvas, over the Preview's own (Blender's: the wheel zooms, the middle button pans): the wheel
+    scrolls (Shift: sideways), Ctrl+wheel zooms - or the wheel zooms with 滾輪縮放 on; Space held or the hand tool: a left drag
+    pans; 右鍵平移: a right drag pans; the zoom tool: a click zooms in (Alt: out); the text tool: a click puts a text there.
+    It is an event filter on the Preview, since the Preview takes its wheel's meaning from KiaseCut's 按鍵行為 settings
+    (mousebind.pick) and has no hand / zoom tool (WALLS.md #8)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.wheel_zoom = False
+        self.right_pan = False
+        self.space = False
+        self._pan_from = None
+        self._right_moved = False
+
+    def watch(self, preview):
+        preview.installEventFilter(self)
+
+    def _panning_tool(self):
+        return self.space or self.win.tool == "hand"
+
+    def eventFilter(self, pv, e):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        t = e.type()
+        if t == QEvent.Wheel:
+            mods = e.modifiers()
+            d = e.angleDelta()
+            n = (d.y() or d.x()) / 120
+            if mods & Qt.ControlModifier or self.wheel_zoom:
+                pv.zoom_to(pv.zoom * 1.25 ** n, e.position())
+            elif mods & Qt.ShiftModifier:
+                pv.pan += QPointF(n * 60, 0)
+                pv._view_changed()
+            else:
+                pv.pan += QPointF(d.x() / 2, d.y() / 2)
+                pv._view_changed()
+            return True
+        if t == QEvent.MouseButtonPress:
+            b = e.button()
+            if (b == Qt.LeftButton and self._panning_tool()) or (b == Qt.RightButton and self.right_pan):
+                self._pan_from = e.position()
+                self._right_moved = False
+                return True
+            if b == Qt.LeftButton and self.win.tool == "zoom":
+                pv.zoom_to(pv.zoom * (0.8 if e.modifiers() & Qt.AltModifier else 1.25), e.position())
+                return True
+            if b == Qt.LeftButton and self.win.tool == "text":
+                x, y = pv._to_canvas(e.position())
+                self.win.add_text((x, y))
+                return True
+        if t == QEvent.MouseMove and self._pan_from is not None:
+            pv.pan += e.position() - self._pan_from
+            self._right_moved = self._right_moved or (e.position() - self._pan_from).manhattanLength() > 2
+            self._pan_from = e.position()
+            pv._view_changed()
+            return True
+        if t == QEvent.MouseButtonRelease and self._pan_from is not None:
+            self._pan_from = None
+            return True
+        return False

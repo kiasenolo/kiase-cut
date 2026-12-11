@@ -9,11 +9,11 @@ import tempfile
 
 from kiasecut import assets, edit, fx, library, project
 
-ARTBOARD = (1200, 800)
+ARTBOARD = (1280, 840)
 
 
 def _media_dir():
-    """Where built-in shapes write their SVG (WALLS.md #5: a shape is a picture file, even with no project folder)."""
+    """Where built-in shapes write their SVG (WALLS.md #6: a shape is a picture file, even with no project folder)."""
     d = os.path.join(tempfile.gettempdir(), "kiasedesign-media")
     os.makedirs(d, exist_ok=True)
     return d
@@ -30,7 +30,7 @@ def _shape(root, level, key, c1, c2, name, x, y, w=None, h=None):
         p["h"] = h
     path = assets.store(_media_dir(), p)
     c = library.place_item(level, assets.item(p, path), None, 0)
-    c["asset"] = p                              # (WALLS.md #5: MainWindow.on_shape_drawn's glue, copied)
+    c["asset"] = p                              # (WALLS.md #6: MainWindow.on_shape_drawn's glue, copied)
     edit.rename_clip(level, c["id"], name)
     edit.set_param(level, c["id"], "transform", "x", x)
     edit.set_param(level, c["id"], "transform", "y", y)
@@ -43,7 +43,7 @@ def build():
     root = project.new(*ARTBOARD, 30)
     kid = edit.add_compound(root, static=True, size=ARTBOARD)
     level = root["compounds"][kid]
-    level["name"] = "Artboard 1"
+    level["name"] = "畫板 1"
     project.link(root)
     edit.ROOTS.append(root)                     # (edits of a compound's content look up the root through edit.ROOTS)
     try:
@@ -67,4 +67,15 @@ def build():
         edit.flatten_static(level, root["fps"])
     finally:
         edit.ROOTS.pop()
+    root["pages"] = [{"kid": kid, "name": "頁面 1"}]
+    return root, kid
+
+
+def empty(n=2):
+    """(root, artboard id) of a new, empty document: one artboard of the same size."""
+    root = project.new(*ARTBOARD, 30)
+    kid = edit.add_compound(root, static=True, size=ARTBOARD)
+    root["compounds"][kid]["name"] = "畫板 1"
+    project.link(root)
+    root["pages"] = [{"kid": kid, "name": "頁面 1"}]
     return root, kid

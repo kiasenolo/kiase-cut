@@ -3,7 +3,7 @@
 In KiaseCut all of this lives in MainWindow (kiasecut/ui/main_window.py): `self.proj`, `self.history`, `self.path_ids` /
 `container()` (the open level), `apply()` / `_do()` / `after_edit()` (an edit through the undo history, then every view
 refreshed) and the selection, which is the Timeline widget's own state (`timeline.selected_id` / `selected_ids`). None of
-that can be reused without the window, so this file re-implements the part KiaseDesign needs (WALLS.md #1 and #2).
+that can be reused without the window, so this file re-implements the part KiaseDesign needs (WALLS.md #2 and #3).
 What IS reused: edit.History (core), edit.* (core), edit.flatten_static (core).
 """
 from PySide6.QtCore import QObject, Signal
@@ -24,7 +24,35 @@ class DesignSession(QObject):
         self.primary = None
         self.live = None                     # (clip id, group, {key: value}) or ({clip id: {x, y}},) while dragging
         self.frame_us = 0                    # the frame time-varying effects are frozen at (KiaseDesign is static). Only 0 works
-        #                                     today: a static compound's layers last one frame from 0 (WALLS.md #6)
+        #                                     today: a static compound's layers last one frame from 0 (WALLS.md #7)
+
+    # -- pages (KiaseCut has none: each page here is a static compound, root["pages"] lists them; WALLS.md #10) ---------
+    def pages(self):
+        """[(artboard compound id, page name)]."""
+        comps = self.root.get("compounds", {})
+        pages = self.root.setdefault("pages", [{"kid": self.kid, "name": "頁面 1"}])
+        return [(p["kid"], p["name"]) for p in pages if p["kid"] in comps]
+
+    def set_page(self, kid):
+        if kid != self.kid and kid in self.root.get("compounds", {}):
+            self.kid = kid
+            self.selected_ids, self.primary, self.live = set(), None, None
+            self.selectionChanged.emit()
+            self.changed.emit()
+
+    def add_page(self):
+        """A new empty page (an artboard of the same size), opened."""
+        lvl = self.level()
+
+        def fn(root, _lvl):
+            kid = edit.add_compound(root, static=True, size=(lvl["width"], lvl["height"]))
+            root["compounds"][kid]["name"] = "畫板 1"
+            root["pages"].append({"kid": kid, "name": "頁面 {n}".format(n=len(root["pages"]) + 1)})
+            return kid
+        kid = self.apply_root("新增頁面", fn)
+        if kid:
+            self.set_page(kid)
+        return kid
 
     # -- the open level --------------------------------------------------------------------------
     def level(self, root=None):
@@ -74,8 +102,14 @@ class DesignSession(QObject):
         """fn(root, level, *args): an edit that needs the whole project (make_group looks compounds up in it)."""
         return self.apply(label, lambda lvl, *a: fn(self.root, lvl, *a), *args)
 
+    def _page_gone(self):
+        """An undo took the open page away: the first one."""
+        if self.kid not in self.root.get("compounds", {}):
+            self.kid = self.root["pages"][0]["kid"]
+
     def undo(self):
         label = self.history.undo()
+        self._page_gone()
         if label is not None:
             self._prune()
             self.changed.emit()
@@ -83,6 +117,7 @@ class DesignSession(QObject):
 
     def redo(self):
         label = self.history.redo()
+        self._page_gone()
         if label is not None:
             self._prune()
             self.changed.emit()

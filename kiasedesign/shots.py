@@ -1,5 +1,5 @@
-"""Screenshots of the window (offscreen): the default layout, and the node editor floating over it as a desktop shows it
-(offscreen there is no desktop, so the floating window is grabbed by itself and laid over the main window's picture)."""
+"""Screenshots of the window (offscreen). Offscreen there is no desktop: windows of their own (the node editor's, a tool
+flyout) are grabbed by themselves and laid over the main window's picture where they are."""
 import os
 
 from PySide6.QtCore import QPoint, QRect
@@ -16,8 +16,8 @@ def grab(w):
     return w.grab().toImage()
 
 
-def desktop(win):
-    """The main window with its floating panel windows over it where they are."""
+def desktop(win, extra=()):
+    """The main window with its floating panel windows (and the widgets `extra`, popups) over it where they are."""
     settle()
     base = grab(win)
     out = QImage(base.size(), QImage.Format_ARGB32_Premultiplied)
@@ -25,7 +25,7 @@ def desktop(win):
     p = QPainter(out)
     p.drawImage(0, 0, base)
     origin = win.geometry().topLeft()
-    for fw in win.panels.windows.values():
+    for fw in [*win.panels.windows.values(), *extra]:
         if not fw.isVisible():
             continue
         img = grab(fw)
@@ -39,26 +39,43 @@ def desktop(win):
 
 
 def save(win, folder):
-    """default-layout.png (the window as it opens, the node editor's window left out), node-editor-floating.png (a star
-    with a node effect picked, the node editor's window over the main window) and node-editor-docked.png (docked back)."""
+    """default-layout.png (the rail closed, as it opens), rail-layers.png (圖層 open), shape-selected.png (a shape picked:
+    the context tool bar and the 設計 sections), shape-flyout.png (the shapes' flyout open), node-editor-floating.png and
+    node-editor-docked.png."""
     os.makedirs(folder, exist_ok=True)
+    out = lambda name: os.path.join(folder, name)            # noqa: E731
     win.show()
     for fw in win.panels.windows.values():
         fw.hide()
     settle(10)
-    win.canvas.redraw()
+    win.fit_all()
     settle()
-    grab(win).save(os.path.join(folder, "default-layout.png"))
-    win.pick("Star")                                     # (a shape with a node effect: the node editor has a graph to show)
+    grab(win).save(out("default-layout.png"))
+    win.toggle_rail("layers")
+    win.fit_all()
+    settle(6)
+    grab(win).save(out("rail-layers.png"))
+    win.toggle_rail("layers")
+    win.fit_all()
+    win.pick("Ellipse")
+    settle(6)
+    grab(win).save(out("shape-selected.png"))
+    win.pick(None)
+    settle()
+    f = win.tools.open_flyout("shape")
+    settle(6)
+    desktop(win, [f]).save(out("shape-flyout.png"))
+    f.close()
+    win.toggle_rail("layers")
+    win.fit_all()
+    win.pick("Star")
     for fw in win.panels.windows.values():
         fw.show()
     settle(10)
     win.nodes.view.fit()
-    win.canvas.redraw()
-    settle()
-    desktop(win).save(os.path.join(folder, "node-editor-floating.png"))
+    desktop(win).save(out("node-editor-floating.png"))
     win.dock_nodes()
     settle(10)
-    win.canvas.redraw()
+    win.fit_all()
     settle()
-    grab(win).save(os.path.join(folder, "node-editor-docked.png"))
+    grab(win).save(out("node-editor-docked.png"))

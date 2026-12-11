@@ -1,5 +1,5 @@
 """Starting the application: what KiaseCut's run() (kiasecut/ui/main_window.py) does before it makes its window, cut down
-to what the kit needs (WALLS.md #8: there is no library function for it; the list lives in main_window.run)."""
+to what the kit needs (WALLS.md #9: there is no library function for it; the list lives in main_window.run)."""
 import os
 import sys
 

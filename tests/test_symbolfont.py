@@ -38,6 +38,11 @@ class SymbolFontTests(unittest.TestCase):
         missing = {ch: where for ch, where in signs.items() if not font.supportsCharacter(ord(ch))}
         self.assertEqual(missing, {})
 
+    def test_a_line_with_a_sign_is_no_taller(self):
+        font = QRawFont(symbolfont.BUNDLED, 100)                  # (Noto Sans' 1.069 / 0.293 em, not Symbols' 1.48)
+        self.assertLessEqual(font.ascent(), 107.5)
+        self.assertLessEqual(font.descent(), 30)
+
     def test_ordinary_text_and_emoji_are_left_to_the_systems_fonts(self):
         for ch in "a>é×—…中，。🎬":
             self.assertTrue(make_symbol_font.is_text(ch), ch)

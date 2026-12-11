@@ -18,6 +18,7 @@ NOTO = "/usr/share/fonts/noto"
 SOURCES = [os.path.join(NOTO, n) for n in ("NotoSansSymbols2-Regular.ttf", "NotoSansSymbols-Regular.ttf",
                                            "NotoSansMath-Regular.ttf")]          # (first one with the sign wins)
 FAMILY = "Kiase Sans Symbol"
+ASCENT, DESCENT = 1069, 293                         # (Noto Sans', in units of 1000 to the em)
 
 # the text every font has: Latin and the punctuation of General Punctuation, CJK (the Chinese font), and characters that are
 # never drawn; above them the emoji, which the systems draw in colour
@@ -126,7 +127,12 @@ def build(signs, out=OUT, sources=SOURCES):
             table.cmap = {c: g for c, g in cmap.items() if table.format != 4 or c <= 0xFFFF}
     base["post"].formatType = 2.0
     base["post"].extraNames, base["post"].mapping = [], {}
-    base["hhea"].ascent, base["hhea"].descent = max(f["hhea"].ascent for _, f in cuts), min(f["hhea"].descent for _, f in cuts)
+    # Noto Sans' line height, not Noto Sans Symbols' taller one: a line with a sign in it must not grow (Android's text drew
+    # every line of the wiki farther apart once the font was in its list)
+    hhea, os2 = base["hhea"], base["OS/2"]
+    hhea.ascent, hhea.descent, hhea.lineGap = ASCENT, -DESCENT, 0
+    os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = ASCENT, -DESCENT, 0
+    os2.usWinAscent, os2.usWinDescent = ASCENT, DESCENT
     name = base["name"]
     keep = {0, 7, 8, 9, 11, 12, 13, 14}             # copyright, trademark, makers, licence (the OFL asks them kept)
     name.names = [n for n in name.names if n.nameID in keep]

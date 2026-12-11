@@ -667,7 +667,7 @@ class GraphView(QGraphicsView):
         return True
 
     def _gizmo_move(self, ev):
-        from .preview import snap_angle
+        from ..canvasgeo import snap_angle
         d = self.gizmo_drag
         box = d["box"]
         canvas = self._canvas_to_view(box).inverted()[0].map(ev.position() + d["grab"])

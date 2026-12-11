@@ -22,11 +22,41 @@ import benchhome  # noqa: E402
 MARKS = ["imports", "MainWindow() start", "MainWindow() built", "go(): begin_session", "idle after go"]
 
 
+SAMPLES = []
+
+
+def start_sampler(out, every=0.002):
+    """Every `every` s, note the main thread's stack (wall clock, so time in Qt's C++ counts for the Python line that
+    called it); written to out by write_samples()."""
+    import threading
+    main = threading.main_thread().ident
+
+    def loop():
+        while True:
+            f = sys._current_frames().get(main)
+            st = []
+            while f is not None:
+                st.append(f"{f.f_code.co_filename.split('/kiasecut/')[-1]}:{f.f_code.co_name}:{f.f_lineno}")
+                f = f.f_back
+            SAMPLES.append((time.perf_counter() - T0, st[::-1]))
+            time.sleep(every)
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def write_samples(out):
+    with open(out, "w") as f:
+        for t, st in list(SAMPLES):
+            f.write(f"{t * 1000:.1f}\t" + " > ".join(st) + "\n")
+
+
 def child(argv):
     import json
     benchhome.source_path()
     prof_out = argv[argv.index("--profile") + 1] if "--profile" in argv else None
     project = argv[argv.index("--project") + 1] if "--project" in argv else None
+    sample_out = argv[argv.index("--sample") + 1] if "--sample" in argv else None
+    if sample_out:
+        start_sampler(sample_out)
     prof = None
     if prof_out:
         import cProfile
@@ -60,6 +90,8 @@ def child(argv):
             if prof:
                 prof.disable()
                 prof.dump_stats(prof_out)
+            if sample_out:
+                write_samples(sample_out)
             marks["MainWindow() alone"] = marks["MainWindow() built"] - marks["MainWindow() start"]
             print(json.dumps(marks))
             sys.stdout.flush()
@@ -77,6 +109,7 @@ def main(argv):
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--project")
     ap.add_argument("--profile")
+    ap.add_argument("--sample", help="one run, the main thread's stack every 2 ms written here (wall clock)")
     ap.add_argument("--home", default=benchhome.DEFAULT_ROOT)
     a = ap.parse_args(argv)
     sources = benchhome.parse_sources(a.sources)
@@ -89,6 +122,11 @@ def main(argv):
         benchhome.run_child(__file__, extra, root, src)              # warm .pyc / caches
         r = benchhome.run_child(__file__, extra + ["--profile", os.path.abspath(a.profile)], root, src)
         print(r)
+        return
+    if a.sample:
+        label, src = next(iter(sources.items()))
+        benchhome.run_child(__file__, extra, root, src)
+        print(benchhome.run_child(__file__, extra + ["--sample", os.path.abspath(a.sample)], root, src))
         return
     res = benchhome.interleave(__file__, lambda label: extra, sources, a.runs, root)
     benchhome.table(res, MARKS[:3] + ["MainWindow() alone"] + MARKS[3:])

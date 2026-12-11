@@ -71,31 +71,53 @@ def _canon(obj):
         return _blob(obj)
 
 
+_KNOWN = {}                               # (pickle's digest, compound ids) -> (the compounds it names, holds b"viz", hears a sound)
+_KNOWN_MAX = 20000
+
+
+def _known(blob, digest, compounds, keys):
+    """What signatures() looks for in a pickle, kept by its digest: an edit leaves most clips and compounds as they were,
+    and looking through a compound's pickle (megabytes, for a slideshow's) for each clip that names it was most of the time."""
+    k = (digest, keys)
+    got = _KNOWN.get(k)
+    if got is None:
+        if len(_KNOWN) > _KNOWN_MAX:
+            _KNOWN.clear()
+        got = _KNOWN[k] = (_named(blob, compounds), b"viz" in blob, any(w in blob for w in HEARING))
+    return got
+
+
 def signatures(view, generation=0):
     """(signature of what every frame depends on, {clip id: (first frame, end frame, signature)}, the ids of the
     picture tracks in order, {clip id: its track's id}) of a view."""
     fps = float(view.get("fps") or 30.0)
     compounds = view.get("compounds") or {}
-    comp_blobs, comp_sigs, comp_parts = {}, {}, {}
+    keys = tuple(compounds)
+    preview = view.get("matte_preview")
+    shown = preview.get("clip") if preview else None
+    comp_sigs, comp_facts = {}, {}
 
     def comp_sig(cid, seen=()):
-        """(signature, the pickles) of compound cid and those it names."""
+        """(signature, (holds b"viz", hears a sound, holds the clip the 遮罩 tab previews)) of compound cid and those it
+        names."""
         if cid in comp_sigs:
-            return comp_sigs[cid], comp_parts[cid]
-        blob = comp_blobs.get(cid)
-        if blob is None:
-            blob = comp_blobs[cid] = _blob(compounds[cid])
-        inner = [comp_sig(k, seen + (cid,)) for k in _named(blob, compounds) if k != cid and k not in seen]
-        sig = comp_sigs[cid] = _digest(b"".join([blob] + [i[0] for i in inner]))
-        comp_parts[cid] = [blob] + [b for i in inner for b in i[1]]
-        return sig, comp_parts[cid]
+            return comp_sigs[cid], comp_facts[cid]
+        blob = _blob(compounds[cid])
+        d = _digest(blob)
+        named, viz, hears = _known(blob, d, compounds, keys)
+        holds = shown is not None and _holds(blob, shown)
+        inner = [comp_sig(k, seen + (cid,)) for k in named if k != cid and k not in seen]
+        for _s, (v, h, o) in inner:
+            viz, hears, holds = viz or v, hears or h, holds or o
+        sig = comp_sigs[cid] = _digest(b"".join([d] + [i[0] for i in inner]))
+        comp_facts[cid] = (viz, hears, holds)
+        return sig, comp_facts[cid]
 
     tracks = view.get("tracks") or []
     heard = [t for t in tracks if t.get("kind") == "audio"]
     flags = [(t.get("id"), {k: t[k] for k in TRACK_SOUND if k in t}) for t in tracks if t.get("kind") != "audio"]
     audio = _digest(_blob(heard) + _canon((flags, {k: view.get(k) for k in SOUND_KEYS})))
     selected = [str(s) for s in view.get("selected") or ()]
-    preview = view.get("matte_preview")
     rest = {k: v for k, v in view.items() if k not in GLOBAL_SKIP + NOT_DRAWN + SOUND_KEYS + PER_CLIP}
     metered = view.get("meter_generation")
     # a global parameter that follows a sound can be read by anything (an expression, a link, a mapping): all of it
@@ -114,16 +136,20 @@ def signatures(view, generation=0):
         about = _canon({k: v for k, v in tr.items() if k not in TRACK_UI + TRACK_SOUND})
         for c in tr.get("clips") or []:
             blob = _blob(c)
-            named = [comp_sig(k) for k in _named(blob, compounds)]
-            blobs = [blob] + [b for n in named for b in n[1]]
-            parts = [blob, about] + [n[0] for n in named]
+            d = _digest(blob)
+            names, viz, hears = _known(blob, d, compounds, keys)
+            holds = shown is not None and _holds(blob, shown)
+            named = [comp_sig(k) for k in names]
+            for _s, (v, h, o) in named:
+                viz, hears, holds = viz or v, hears or h, holds or o
+            parts = [d, about] + [n[0] for n in named]
             if b"empty" in blob:                      # (an 空物體 shows while it is selected)
                 parts += [s.encode() for s in selected if s.encode() in blob]
-            if preview and any(_holds(b, preview.get("clip")) for b in blobs):
+            if holds:
                 parts.append(_canon(preview))
-            if any(b"viz" in b for b in blobs):
+            if viz:
                 parts.append(audio)
-            if metered and any(w in b for b in blobs for w in HEARING):
+            if metered and hears:
                 parts.append(str(metered).encode())
             lo = round(c.get("start_us", 0) * fps / US)
             hi = round((c.get("start_us", 0) + c.get("duration_us", 0)) * fps / US)

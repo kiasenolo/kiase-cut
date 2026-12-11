@@ -123,7 +123,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, 
 from .. import assets, camera, components, curves, edit, fonts, gizmos, masks, mesh3d, nodegraph, project, render, shortcuts, sharedgl, textlayout, textvars
 from ..i18n import N_, tr
 from .. import theme
-from . import appevents, icons, motion, randomdialog, touch, typecaret, viewglide, wheel
+from . import appevents, icons, motion, mousebind, randomdialog, touch, typecaret, viewglide, wheel
 from .pentool import PenMixin
 from .timeline import timecode
 from .view3d import View3D
@@ -762,6 +762,10 @@ def paint_locked(p, rect):
 
 
 class Preview(PenMixin, _Surface):
+    def mouse_area(self):
+        """按鍵行為's area (mousemap.py): the 3D view's while it is on."""
+        return "view3d" if self.view3d_on else "preview"
+
     clipPicked = Signal(object)                 # clip dict
     selectionPicked = Signal(object, object)    # {clip ids}, the primary one (or None): Shift / Ctrl+click, a box
     sceneCameraEdited = Signal(dict)            # the 3D view moved the scene's camera or its target: {x, y, z} or {tx, ty, tz}
@@ -1292,18 +1296,24 @@ class Preview(PenMixin, _Surface):
         e.accept()
         if self.view3d_on:
             shift, ctrl = bool(e.modifiers() & Qt.ShiftModifier), bool(e.modifiers() & Qt.ControlModifier)
+            act = mousebind.pick("view3d", e, ("zoom", "scroll", "hscroll"))      # (按鍵行為: Shift / Ctrl slide, else nearer)
             if wheel.touchpad(e):
                 d = e.pixelDelta()
                 self.view3d.swipe(d.x(), d.y(), shift, ctrl)
-            elif n := wheel.notch(e):
-                self.view3d.wheel(n, shift, ctrl)
+            elif act and (n := wheel.notch(e)):
+                self.view3d.wheel(n, act == "scroll", act == "hscroll")
             return
         if wheel.touchpad(e) and not e.modifiers() & Qt.ControlModifier:   # two-finger scroll: moves the view
             self.pan += QPointF(e.pixelDelta())
             self._view_changed()
             return
         n = wheel.notch(e)
-        if n:
+        act = mousebind.pick("preview", e, ("zoom", "scroll", "hscroll"))     # (按鍵行為: the wheel zooms, whatever the keys)
+        if act in ("scroll", "hscroll") and n:                             # (Lunacy / Figma: it scrolls; 60 px a notch)
+            self.pan += QPointF(n * 60, 0) if act == "hscroll" else QPointF(0, n * 60)
+            self._view_changed()
+            return
+        if n and act == "zoom":
             if not hasattr(self, "_zoom_glide"):
                 self._zoom_glide = ZoomGlide(self, lambda k, at: self.zoom_to(self.zoom * ZOOM_STEP ** k, at), "preview_zoom")
             if wheel.touchpad(e):
@@ -2649,8 +2659,9 @@ class Preview(PenMixin, _Surface):
                 self._grab_end(e.button() == Qt.LeftButton)
             return
         self.glide.stop()
-        if self.interactive and e.button() == Qt.MiddleButton:       # Ctrl: zoom, else move the view
-            zoom = bool(e.modifiers() & Qt.ControlModifier)
+        nav = mousebind.pick(self.mouse_area(), e, ("pan", "zoom")) if self.interactive else None
+        if nav is not None:                                           # (按鍵行為) the middle button: Ctrl: zoom, else move the view
+            zoom = nav == "zoom"
             self.drag = {"kind": "zoomdrag" if zoom else "pan", "pos": e.position(), "pan": QPointF(self.pan),
                          "zoom": self.zoom, "moved": False}
             self.setCursor(Qt.SizeVerCursor if zoom else Qt.ClosedHandCursor)

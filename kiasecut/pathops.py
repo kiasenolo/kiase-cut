@@ -107,12 +107,14 @@ def path_of(polys, fill=Qt.OddEvenFill):
 
 
 # -- combining -----------------------------------------------------------------------------------------------------------
-# Polygons are int64 arrays (n x 2, in 1/UNIT units). A list of them filled even-odd is the XOR of their regions - what
-# lets a big operand be cut in pieces (_step): Clipper 1 slows down far more than the points on a result of many small
-# pieces touching each other (what a path crossing itself everywhere gives), so a 4-point shape united with such a result
-# of 500 000 points took 36 s in one go, and well under a second piece by piece.
-PIECE = 64                      # polygons in an operand beyond which it is cut in pieces
-PIECE_POINTS = 4096             # points in one piece (at most)
+# Two ways. Clipper as it is, for outlines as people draw them: a clean result (outer edges and holes, nothing
+# overlapping - what 轉成路徑 turns into a path, and what anti-aliases right). And for heavy ones - a path crossing itself
+# everywhere, or one of tens of thousands of points - _heavy_step: Clipper's differences and intersections only, a piece
+# at a time. The clean inside of a path crossing itself everywhere is a checkerboard of a million points whose pieces
+# touch at every crossing; Clipper's union and XOR of it took from seconds to minutes (and such a result as the next
+# operand ten minutes and more: the hang of test_stress_boolean_paths on main), its difference and intersection a second.
+HEAVY_POINTS = 20000            # an outline of more points than this is heavy
+HEAVY_CROSSINGS = 5000          # and so is one whose edges cross each other more often than this (estimated)
 
 
 def _rule(path):
@@ -139,8 +141,84 @@ def _execute(ct, subj, subj_rule, clip=(), clip_rule=None):
     return [np.array(p, np.int64) for p in got]
 
 
+def crossings(polys, pairs=50_000, rng=None):
+    """About how many times the edges of polygons polys (arrays of points) cross each other: all pairs when there are
+    few edges, else a sample of them."""
+    if not polys:
+        return 0
+    a = np.concatenate([np.asarray(p, np.float64) for p in polys])
+    b = np.concatenate([np.roll(np.asarray(p, np.float64), -1, 0) for p in polys])
+    n = len(a)
+    if n < 4:
+        return 0
+    rng = rng or np.random.default_rng(0)
+    if n * (n - 1) // 2 <= pairs:
+        i, j = np.triu_indices(n, 1)
+        scale = 1.0
+    else:
+        i, j = rng.integers(0, n, pairs), rng.integers(0, n, pairs)
+        scale = n * (n - 1) / 2 / pairs
+    cr = lambda o, p, q: (p[:, 0] - o[:, 0]) * (q[:, 1] - o[:, 1]) - (p[:, 1] - o[:, 1]) * (q[:, 0] - o[:, 0])
+    d1, d2 = cr(a[i], b[i], a[j]), cr(a[i], b[i], b[j])
+    d3, d4 = cr(a[j], b[j], a[i]), cr(a[j], b[j], b[i])
+    hit = (d1 * d2 < 0) & (d3 * d4 < 0)                 # (strictly: edges meeting at an end do not count)
+    return float(hit.sum()) * scale
+
+
+def _heavy(polys):
+    return sum(len(p) for p in polys) > HEAVY_POINTS or crossings(polys) > HEAVY_CROSSINGS
+
+
+CLEAN_HOLES = 50_000            # B − A of a heavy A: clean while A ∩ B has at most this many points
+PIECE_POINTS = 4096             # points in one piece handed to Clipper (at most, where it can be)
+
+
 def _boxes(polys):
-    return np.array([(p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()) for p in polys], np.int64).reshape(-1, 4)
+    """(n, 4) array of each polygon's box: x0, y0, x1, y1."""
+    if not polys:
+        return np.zeros((0, 4), np.int64)
+    pts = np.concatenate(polys)
+    starts = np.concatenate([[0], np.cumsum([len(p) for p in polys])[:-1]])
+    return np.concatenate([np.minimum.reduceat(pts, starts), np.maximum.reduceat(pts, starts)], 1)
+
+
+def _loops(p, k, depth=0):
+    """Polygon p (more than k points) as the loops it is made of, at most k points each where it can be: where p comes back
+    to a point it has been at, the part between is a closed loop of its own, and filled odd-even the loops XOR back to p -
+    no new edges. Clipper's results go round many small pieces touching at points as one polygon (a checkerboard: a
+    million points), and Clipper takes minutes over such a polygon; its loops it takes in no time."""
+    out = []
+    for _ in range(64):
+        n = len(p)
+        if n <= k:
+            break
+        order = np.lexsort((np.arange(n), p[:, 1], p[:, 0]))
+        sp = p[order]
+        same = np.all(sp[1:] == sp[:-1], axis=1)
+        i, j = order[:-1][same], order[1:][same]        # (one point's visits one after the other: i < j)
+        if not len(i):
+            break
+        size = j - i
+        for least in (k // 4, k // 32, 3, None):        # (big loops of at most k points first; then any)
+            pick = (size >= least) & (size <= k) if least else size >= 3
+            if pick.any():
+                break
+        i, j = i[pick], j[pick]
+        if not len(i):
+            break
+        by_end = np.argsort(j, kind="stable")
+        keep = np.ones(n, bool)
+        last = -1
+        for a, b in zip(i[by_end].tolist(), j[by_end].tolist()):
+            if a >= last:                               # (loops that do not overlap: each one taken out leaves p closed)
+                loop = p[a:b]
+                out += _loops(loop, k, depth + 1) if len(loop) > k and depth < 8 else [loop]
+                keep[a:b] = False
+                last = b
+        p = p[keep]
+    if len(p) >= 3:
+        out.append(p)
+    return out
 
 
 def _pieces(polys):
@@ -158,48 +236,100 @@ def _pieces(polys):
         yield piece
 
 
-def _step(op, a, a_rule, b, b_rule):
-    """Polygons of a op b (each filled by its rule): filled even-odd, they may overlap."""
+def _where(parts, shape):
+    """For each polygon of parts: 1 when it is all inside shape (polygons filled odd-even), -1 all outside, 0 when its box
+    meets the box of one of shape's edges (it may cross shape's outline: Clipper's to say)."""
+    pb = _boxes(parts)
+    a = np.concatenate(shape).astype(np.float64)
+    b = np.concatenate([np.roll(p, -1, 0) for p in shape]).astype(np.float64)
+    elo, ehi = np.minimum(a, b), np.maximum(a, b)
+    out = np.zeros(len(parts), np.int64)
+    step = max(1, 2_000_000 // max(len(a), 1))
+    for s0 in range(0, len(parts), step):
+        q = pb[s0:s0 + step].astype(np.float64)
+        meets = ((q[:, None, 0] <= ehi[None, :, 0]) & (q[:, None, 2] >= elo[None, :, 0])
+                 & (q[:, None, 1] <= ehi[None, :, 1]) & (q[:, None, 3] >= elo[None, :, 1])).any(1)
+        px = np.array([parts[i][0, 0] for i in range(s0, s0 + len(q))], np.float64)
+        py = np.array([parts[i][0, 1] for i in range(s0, s0 + len(q))], np.float64)
+        up = (a[None, :, 1] > py[:, None]) != (b[None, :, 1] > py[:, None])     # (a ray to the right: odd-even)
+        dy = np.where(b[:, 1] == a[:, 1], 1.0, b[:, 1] - a[:, 1])
+        xs = a[None, :, 0] + (py[:, None] - a[None, :, 1]) * (b[None, :, 0] - a[None, :, 0]) / dy[None, :]
+        odd = (np.count_nonzero(up & (px[:, None] < xs), axis=1) % 2) == 1
+        out[s0:s0 + len(q)] = np.where(meets, 0, np.where(odd, 1, -1))
+    return out
+
+
+def _heavy_step(op, a, a_rule, b, b_rule):
+    """Polygons of a op b (each filled by its rule) for heavy outlines, made only of Clipper's differences and
+    intersections - which stay quick where its union and XOR of a path crossing itself everywhere took up to minutes:
+        A ∪ B = (A − B) + B,   A ⊕ B = (A − B) + B + (A ∩ B),   B − A = B − (A ∩ B)
+    (the last two of the XOR overlap, filled odd-even; and B − A, where A ∩ B is a checkerboard of more than CLEAN_HOLES
+    points, is B + (A ∩ B) the same way). Otherwise the parts do not overlap (they anti-alias as one outline). The operand of more points is taken apart into
+    the loops it is made of (_loops); those away from the other operand are left as they are, the rest handed to Clipper
+    a piece at a time."""
     eo = pyclipper.PFT_EVENODD
-    ct = {"union": pyclipper.CT_UNION, "subtract": pyclipper.CT_DIFFERENCE, "intersect": pyclipper.CT_INTERSECTION,
-          "xor": pyclipper.CT_XOR}[op]
-    first = len(a) >= len(b)
+    first = sum(len(p) for p in a) >= sum(len(p) for p in b)
     big, big_rule, small, small_rule = (a, a_rule, b, b_rule) if first else (b, b_rule, a, a_rule)
-    if len(big) <= PIECE or big_rule != eo:
-        return _execute(ct, a, a_rule, b, b_rule)
-    if small_rule != eo:                                # (by its own rule first: then even-odd is the same)
-        small = _execute(pyclipper.CT_UNION, small, small_rule)
-    if op == "xor":                                     # big XOR small: one or the other, as even-odd fills them
-        return list(big) + list(small)
+    if big_rule != eo:
+        big = _execute(pyclipper.CT_UNION, big, big_rule)
+    small = _execute(pyclipper.CT_UNION, small, small_rule) if small else []        # (clean: its own outline)
     if not small:
         return [] if op == "intersect" or (op == "subtract" and not first) else list(big)
-    sb = _boxes(small)
-    box = (sb[:, 0].min(), sb[:, 1].min(), sb[:, 2].max(), sb[:, 3].max())
-    bb = _boxes(big)
-    near = (bb[:, 0] <= box[2]) & (bb[:, 2] >= box[0]) & (bb[:, 1] <= box[3]) & (bb[:, 3] >= box[1])
-    far = [p for p, k in zip(big, near) if not k]       # (polygons away from small: small does nothing to them)
-    near = [p for p, k in zip(big, near) if k]
-    out = []
-    if op == "union":                                   # small XOR (each piece minus small)
-        out = list(small) + far
-        for piece in _pieces(near):
+    parts = []
+    for p in big:
+        parts += _loops(p, PIECE_POINTS) if len(p) > PIECE_POINTS else [p]
+    if not parts:
+        return [] if op in ("intersect", "subtract") and first or op == "intersect" else list(small)
+    where = _where(parts, small)                         # (-1 outside small, 1 inside, 0 across its edge)
+    outside = [p for p, w in zip(parts, where) if w < 0]
+    inside = [p for p, w in zip(parts, where) if w > 0]
+    near = [p for p, w in zip(parts, where) if w == 0]  # (only these need Clipper)
+
+    def big_minus_small():
+        out = list(outside)
+        for piece in _pieces(near) if near else ():
             out += _execute(pyclipper.CT_DIFFERENCE, piece, eo, small, eo)
-    elif op == "intersect" or not first:                # (each piece with small; small minus big: small XOR that)
-        out = [] if op == "intersect" else list(small)
-        for piece in _pieces(near):
+        return out
+
+    def both():
+        out = list(inside)
+        for piece in _pieces(near) if near else ():
             out += _execute(pyclipper.CT_INTERSECTION, piece, eo, small, eo)
-    else:                                               # big minus small: each piece minus small
-        out = far
-        for piece in _pieces(near):
-            out += _execute(pyclipper.CT_DIFFERENCE, piece, eo, small, eo)
-    return out
+        return out
+
+    def small_minus_big():
+        if not near and not inside:
+            return list(small)
+        cells = both()                                  # (clean, and only what of big is inside small)
+        if sum(len(p) for p in cells) <= CLEAN_HOLES:
+            return _execute(pyclipper.CT_DIFFERENCE, small, eo, cells, eo)
+        # small with a checkerboard of touching holes in it took Clipper up to half a minute: small XOR the cells instead -
+        # the same region, quick; the two overlap, so where small's edge runs over filled cells its anti-aliased edge
+        # pixels are off
+        return list(small) + cells
+
+    if op == "intersect":
+        return both()
+    if op == "union":
+        return big_minus_small() + list(small)
+    if op == "xor":                                     # (B − A = B ⊕ (A ∩ B): overlapping only over filled parts, it
+        return big_minus_small() + list(small) + both()  # anti-aliases right but where both outlines cross in a pixel)
+    return big_minus_small() if first else small_minus_big()
 
 
 def _clipper(op, qpaths, flat):
     ints = [_ints(q, flat) for q in qpaths]
     rules = [_rule(q) for q in qpaths]
     eo, nz = pyclipper.PFT_EVENODD, pyclipper.PFT_NONZERO
+    ct = {"union": pyclipper.CT_UNION, "subtract": pyclipper.CT_DIFFERENCE, "intersect": pyclipper.CT_INTERSECTION,
+          "xor": pyclipper.CT_XOR}[op]
     try:
+        if any(_heavy(p) for p in ints):
+            got, rule = ints[0], rules[0]
+            for p, r in zip(ints[1:], rules[1:]):
+                got = _heavy_step(op, got, rule, p, r)
+                rule = eo
+            return path_of([p / UNIT for p in got])
         if op == "union" and len(ints) > 4:
             # many outlines: each on its own (by its fill rule: outer edges one way round, holes the other), then all at once
             parts = []
@@ -209,7 +339,7 @@ def _clipper(op, qpaths, flat):
         else:
             got, rule = ints[0], rules[0]
             for p, r in zip(ints[1:], rules[1:]):
-                got = _step(op, got, rule, p, r)
+                got = _execute(ct, got, rule, p, r)
                 rule = eo
     except pyclipper.ClipperException:
         return None

@@ -240,19 +240,34 @@ class SelfCrossing(unittest.TestCase):
                 self.assertLess(t.secs, 1.0, f"{op} of an 800-point self-crossing path took {t.secs:.2f} s")
                 self.assertTrue(lit(img).any())
 
-    def test_1500_points_in_a_nest(self):
-        rng, seed = sk.seeded("self-crossing nest")
+    def nest_1500(self, rng):
+        """A 4-deep nest whose deepest operand is a 1500-point path crossing itself everywhere."""
         p, groups, operands = sk.nested_booleans(rng, depth=4, per_level=1)
         c = edit.find(p, operands[0])[1]
         pts = [(960 + 400 * math.cos(a * 2.618), 540 + 400 * math.sin(a * 2.618)) for a in range(1500)]
         fresh = sk.path_clip(c["id"], [sk.polygon(pts)])
         c["asset"], c["media"], c["type"] = fresh["asset"], fresh["media"], "image"
         c.pop("text", None)
+        return p
+
+    def draw_nest_in_time(self, p, seed):
         pathops.forget()
         with sk.Timer() as t:
             _, errors = cpu(p)
         self.assertEqual(errors, [], f"seed {seed}")
         self.assertLess(t.secs, 10.0, f"seed {seed}")
+
+    def test_1500_points_in_a_nest(self):
+        rng, seed = sk.seeded("self-crossing nest")
+        self.draw_nest_in_time(self.nest_1500(rng), seed)
+
+    def test_1500_points_in_a_nest_known_seeds(self):
+        """Seeds that once took long: 392395135 hung main's CI (> 600 s: Clipper's union with a result of a million
+        points), 28 took 45 s and 255 80 s on the way to the fix. 300 seeds: median 2 s, the slowest 7 s (cloud box)."""
+        import random
+        for seed in (392395135, 28, 255):
+            with self.subTest(seed=seed):
+                self.draw_nest_in_time(self.nest_1500(random.Random(seed)), seed)
 
     def test_an_unchanged_group_is_worked_out_once(self):
         """Frame after frame of the same group: one boolean; a change of an operand: one more."""

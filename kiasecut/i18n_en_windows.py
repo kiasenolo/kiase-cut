@@ -71,6 +71,7 @@ TEXTS = {
     "群組的縮放是 0": "The group's scale is 0",
     "片段已經在這個群組裡": "The clip is already in this group",
     "群組不能放進自己裡面": "A group cannot be put inside itself",
+    "複製的內容已經不在專案裡了": "What was copied is no longer in the project",
     "這個片段顯示的就是這個群組的內容（例如群組的複本）：不能放進群組裡": "This clip shows this group's own content (a copy of the group, say): it cannot go into the group",
     "片段不能放到時間 0 之前": "A clip cannot be placed before time 0",
     "群組前面沒有空間放這些片段": "There is no room before the group for these clips",

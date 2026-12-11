@@ -344,5 +344,45 @@ class DragPx(unittest.TestCase):
         self.assertEqual(drag(), 5)
 
 
+class Dialog(unittest.TestCase):
+    def setUp(self):
+        keep_state(self)
+
+    def make(self):
+        from kiasecut.ui.settings_dialog import SettingsDialog
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        dlg = SettingsDialog(None, d, d, d, 7, root_dir=d)
+        self.addCleanup(dlg.deleteLater)
+        return dlg
+
+    def test_defaults_come_back_unchanged(self):
+        habits.load(Settings())
+        got = self.make().values()["habits"]
+        for key in ("start", "follow", "after_add", "time_format", *habits.NUMBERS):
+            self.assertEqual(got[key], habits.state[key], key)
+        self.assertIsInstance(got["drag_px"], int)
+
+    def test_changed_values_and_wiki_links(self):
+        dlg = self.make()
+        dlg.habit_start.setCurrentIndex(dlg.habit_start.findData("last"))
+        dlg.habit_time_format.setCurrentIndex(dlg.habit_time_format.findData("frames"))
+        dlg.habit_follow.setChecked(True)
+        dlg.habit_after_add.setCurrentIndex(dlg.habit_after_add.findData("end"))
+        dlg.habit_still_s.setValue(2.5)
+        dlg.habit_text_s.setValue(4)
+        dlg.habit_drag_px.setValue(7)
+        dlg.habit_undo_limit.setValue(40)
+        got = dlg.values()["habits"]
+        self.assertEqual({k: got[k] for k in ("start", "time_format", "follow", "after_add", *habits.NUMBERS)},
+                         {"start": "last", "time_format": "frames", "follow": True, "after_add": "end",
+                          "still_s": 2.5, "text_s": 4.0, "drag_px": 7, "undo_limit": 40})
+        for page, field in (("general", "habit_start"), ("general", "habit_time_format"), ("edit", "habit_undo_limit"),
+                            ("habits", "habit_drag_px")):
+            dlg.show_setting(page, field)
+            self.assertEqual(dlg.keys[dlg.categories.currentRow()], page)
+            self.assertTrue(dlg.stack.currentWidget().isAncestorOf(getattr(dlg, field)), field)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 """KiaseDesign's editing session: kiasecut.session.Session (the library's editing session layer) and what only a design
-app has - pages, the artboard itself picked, the frame time-varying effects are frozen at.
+app has - pages, a page's artboards and pasteboard (the open level is one of them; the canvas shows them all), the artboard
+itself picked, layers moved between them, the frame time-varying effects are frozen at.
 
 What comes from the library (it was MainWindow's, kiasecut/ui/main_window.py, and this file had a copy of it):
 the document and its undo history (Session.proj / history / run / undo / redo), the open level (path_ids =
@@ -23,31 +24,34 @@ class DesignSession(Session):
         super().__init__(root, [OPEN_PREFIX + kid])
         self.selection.changed.connect(self.selectionChanged)
         self.artboard_selected = False       # the artboard itself picked (its label): the right panel shows its values
+        self._page_id = (self.page or {}).get("id")     # the page shown (found again by it when an undo takes the open level away)
+        self._moved_to = None                # (rehome: the level an edit moved the selection to)
         self.frame_us = 0                    # the time drawn (KiaseDesign is static). Only 0 works today: a static compound's
         #                                     layers last one frame from 0 (WALLS.md #7); the chosen frame is stored (frame)
 
     root = property(lambda self: self.proj)                                   # the document
-    kid = property(lambda self: self.path_ids[0][len(OPEN_PREFIX):])          # the open page's artboard (a compound id)
+    kid = property(lambda self: self.path_ids[0][len(OPEN_PREFIX):])          # the open level: an artboard or a pasteboard of the page shown (a compound id)
     selected_ids = property(lambda self: self.selection.ids)
     primary = property(lambda self: self.selection.primary)
 
-    # -- pages (KiaseCut has none: document.py - each artboard is a static compound, root["pages"] lists them; WALLS.md #10) --
-    def pages(self):
-        """[(the page's first artboard's compound id, page name)] (the window shows one artboard of a page)."""
-        out = []
-        for pg in document.pages(self.root):
-            kid = document.first_artboard(self.root, pg)
-            if kid:
-                out.append((kid, pg["name"]))
-        return out
+    # -- pages and their levels (KiaseCut has none: document.py - each artboard is a static compound, root["pages"] lists them;
+    #    WALLS.md #10). The canvas shows a whole page; the open level (kid) is the one of its artboards - or its pasteboard -
+    #    being edited: the one last clicked in, the one that holds the selection --------------------------------------------
+    @property
+    def page(self):
+        """The page shown: the open level's."""
+        return document.page_of(self.root, self.kid) or next(iter(document.pages(self.root)), None)
 
-    def set_page(self, kid):
-        if kid != self.kid and kid in self.root.get("compounds", {}):
-            self.path_ids = [OPEN_PREFIX + kid]
-            self.live, self.artboard_selected = None, False
-            if not self.selection.clear():
-                self.selectionChanged.emit()
-            self.changed.emit()
+    def pages(self):
+        """[(page id, page name)] of the pages that have an artboard."""
+        return [(pg["id"], pg["name"]) for pg in document.pages(self.root) if document.first_artboard(self.root, pg)]
+
+    def set_page(self, page_id):
+        """Show the page page_id (the id of one of its artboards will do): its first artboard open."""
+        root = self.root
+        pg = next((g for g in document.pages(root) if g["id"] == page_id), None) or document.page_of(root, page_id)
+        if pg is not None and pg is not self.page:
+            self.set_level(document.first_artboard(root, pg))
 
     def add_page(self):
         """A new empty page (an artboard of the same size), opened."""
@@ -57,8 +61,153 @@ class DesignSession(Session):
             return document.add_page(root, size=(lvl["width"], lvl["height"]))["artboards"][0]["kid"]
         kid = self.apply_root("新增頁面", fn)
         if kid:
-            self.set_page(kid)
+            self.set_level(kid)
         return kid
+
+    def set_level(self, kid, artboard=False):
+        """Level kid (an artboard, a pasteboard) open: what the canvas edits. artboard: the artboard itself picked.
+        Nothing of another level stays selected. Whether it was another one."""
+        if kid == self.kid or kid not in self.root.get("compounds", {}):
+            if artboard and kid == self.kid:
+                self.select_artboard()
+            return False
+        self._path_ids = [OPEN_PREFIX + kid]              # (one `changed` below, not levelChanged and it)
+        self.live = None
+        self.artboard_selected = bool(artboard) and not document.is_pasteboard(self.root, kid)
+        self._page_id = (self.page or {}).get("id")
+        self.selection.blockSignals(True)
+        self.selection.clear()
+        self.selection.blockSignals(False)
+        self.levelChanged.emit()
+        self.selectionChanged.emit()
+        self.changed.emit()
+        return True
+
+    def levels(self):
+        """The page's levels from the bottom up (document.levels)."""
+        pg = self.page
+        return document.levels(self.root, pg) if pg else []
+
+    def boards(self):
+        """The page's artboards from the bottom up."""
+        pg = self.page
+        return document.artboard_ids(self.root, pg) if pg else []
+
+    def on_pasteboard(self):
+        return document.is_pasteboard(self.root, self.kid)
+
+    def origin(self, kid=None):
+        """Where level kid (the open one) is on the page: its top left corner, px."""
+        return document.origin(self.root, self.kid if kid is None else kid)
+
+    # -- artboards (one undo step each) ---------------------------------------------------------------
+    def root_edit(self, label, fn, merge=None):
+        """fn(root) as one undo step (Session.run: the open level flattened after it); None when the edit is refused."""
+        self._moved_to = None
+        try:
+            out = self.run(label, fn, merge=merge)
+        except edit.EditError:
+            return None
+        self._after_edit()
+        return out
+
+    def _after_edit(self):
+        """What follows an edit: the level it moved the selected layers to (rehome) is open, they are still selected; what
+        went away leaves the selection; the views are told."""
+        kid, self._moved_to = self._moved_to, None
+        if kid and kid != self.kid and kid in self.root.get("compounds", {}):
+            self._path_ids = [OPEN_PREFIX + kid]
+            self.artboard_selected = False
+            self.levelChanged.emit()
+        self._page_gone()
+        self.prune_selection()
+        self.changed.emit()
+
+    def add_artboard(self, size, at=None):
+        """A new artboard on the page shown (at: its top left corner; None: where it covers no other), open and picked."""
+        pid, beside = self.page["id"], self.kid
+        kid = self.root_edit("新增畫板", lambda root: document.new_artboard(
+            root, next(g for g in document.pages(root) if g["id"] == pid), size, at, beside=beside))
+        if kid:
+            self.set_level(kid, artboard=True)
+        return kid
+
+    def delete_artboard(self, kid=None):
+        """Artboard kid (the open one) with its layers; the one under it is open then. Whether it went (a page keeps one)."""
+        kid = self.kid if kid is None else kid
+        boards = self.boards()
+        if kid not in boards or len(boards) < 2:
+            return False
+        i = boards.index(kid)
+        nxt = boards[i - 1] if i else boards[1]
+        if kid == self.kid:
+            self._path_ids = [OPEN_PREFIX + nxt]
+            self.artboard_selected = False
+            self.selection.clear()
+        return self.root_edit("刪除畫板", lambda root: document.delete_artboard(root, kid) or True) is not None
+
+    def duplicate_artboard(self, kid=None):
+        kid = self.kid if kid is None else kid
+        if kid not in self.boards():
+            return None
+        new = self.root_edit("複製畫板", lambda root: document.duplicate_artboard(root, kid))
+        if new:
+            self.set_level(new, artboard=True)
+        return new
+
+    def move_artboard(self, kid, x, y, merge=None):
+        return self.root_edit("移動畫板", lambda root: document.move_artboard(root, kid, x, y) or True, merge) is not None
+
+    def resize_artboard(self, kid, size, at=None, merge=None):
+        return self.root_edit("畫板", lambda root: document.resize_artboard(root, kid, size, at) and True, merge) is not None
+
+    def rename_artboard(self, kid, name):
+        name = str(name).strip()
+        if not name or name == self.root["compounds"][kid].get("name"):
+            return False
+        return self.root_edit("重新命名", lambda root: root["compounds"][kid].update(name=name) or True) is not None
+
+    def order_artboards(self, kids_top_first):
+        pid = self.page["id"]
+        return self.root_edit("畫板順序", lambda root: document.order_artboards(
+            root, next(g for g in document.pages(root) if g["id"] == pid), kids_top_first) or True) is not None
+
+    def home_of(self, ids):
+        """The level the layers ids of the open level belong on, by where the middle of them all is on the page: the
+        artboard it is on, else the pasteboard (None when the page has none yet)."""
+        ext = document.extents([b for b in document.boxes(self.level(), self.frame_us) if b.clip["id"] in ids])
+        if ext is None:
+            return self.kid
+        ox, oy = self.origin()
+        at = document.artboard_at(self.root, self.page, ox + (ext[0] + ext[2]) / 2, oy + (ext[1] + ext[3]) / 2)
+        return at if at is not None else document.pasteboard(self.root, self.page, make=False)
+
+    def rehome(self, root, ids):
+        """(inside an edit) The layers ids of the open level - its own, not those in its groups - moved to the level they
+        now lie on (home_of), in place on the page. The level they are on after it, or None when they stay."""
+        lvl = self.container(root)
+        own = [c for c in edit.layers(lvl) if c["id"] in set(ids)]
+        if not own or len(own) != len(set(ids)):
+            return None
+        pg = document.page_of(root, self.kid)
+        home = self.home_of({c["id"] for c in own})
+        if home == self.kid:
+            return None
+        dst = document.move_layers(root, pg, self.kid, [c["id"] for c in own], home)
+        self._moved_to = dst
+        return dst
+
+    def move_selection_to(self, dst):
+        """The selected layers of the open level put on level dst (None: the pasteboard), one undo step; dst is open then,
+        the layers still selected."""
+        ids = [c["id"] for c in edit.layers(self.level()) if c["id"] in self.selection.ids]
+        if not ids:
+            return None
+        src, pid = self.kid, self.page["id"]
+        def fn(root):
+            self._moved_to = document.move_layers(root, next(g for g in document.pages(root) if g["id"] == pid), src, ids, dst)
+            return self._moved_to
+        return self.root_edit("移動圖層", fn)
 
     @property
     def frame(self):
@@ -81,14 +230,21 @@ class DesignSession(Session):
             return None
 
     # -- edits (Session.run: the history, a static level flattened) ---------------------------------
-    def apply(self, label, fn, *args, merge=None):
-        """fn(level, *args) as one undo step."""
+    def apply(self, label, fn, *args, merge=None, rehome=None):
+        """fn(level, *args) as one undo step. rehome: ids of layers of the open level the edit moves - in the same step
+        they go to the artboard (or the pasteboard) they then lie on, which is open after it."""
+        self._moved_to = None
+
+        def run(root, *a):
+            out = fn(self.container(root), *a)
+            if rehome:
+                self.rehome(root, rehome)
+            return out
         try:
-            out = super().apply(label, fn, *args, merge=merge)
+            out = self.run(label, run, args, merge)
         except edit.EditError:
             return None
-        self.prune_selection()
-        self.changed.emit()
+        self._after_edit()
         return out
 
     def apply_root(self, label, fn, *args):
@@ -96,9 +252,14 @@ class DesignSession(Session):
         return self.apply(label, lambda lvl, *a: fn(self.root, lvl, *a), *args)
 
     def _page_gone(self):
-        """An undo took the open page away: the first one."""
+        """An undo (or a delete) took the open level away: the first artboard of the page it was on, else of the document."""
         if self.kid not in self.root.get("compounds", {}):
-            self.path_ids = [OPEN_PREFIX + document.first_artboard(self.root)]
+            pg = next((g for g in document.pages(self.root) if g["id"] == self._page_id), None)
+            kid = (document.first_artboard(self.root, pg) if pg else None) or document.first_artboard(self.root)
+            self._path_ids = [OPEN_PREFIX + kid]
+            self.artboard_selected = False
+            self.levelChanged.emit()
+        self._page_id = (self.page or {}).get("id")
 
     def undo(self):
         label = super().undo()
@@ -123,8 +284,13 @@ class DesignSession(Session):
         if not self.selection.set(ids, primary) and was:
             self.selectionChanged.emit()
 
-    def select_artboard(self):
-        """The artboard itself (Lunacy: a click on its name above it)."""
+    def select_artboard(self, kid=None):
+        """The artboard itself (Lunacy: a click on its name above it): the open one, or artboard kid, opened."""
+        if kid is not None and kid != self.kid:
+            self.set_level(kid, artboard=True)
+            return
+        if self.on_pasteboard():
+            return
         self.artboard_selected = True
         if not self.selection.clear():
             self.selectionChanged.emit()

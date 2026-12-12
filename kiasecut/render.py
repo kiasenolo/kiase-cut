@@ -41,7 +41,7 @@ from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QTransform
 from PySide6.QtSvg import QSvgRenderer
 
-from . import assets, camera, components, curves, dashes, fonts, fx, lfo, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
+from . import assets, camera, components, curves, dashes, fonts, fx, lfo, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, transitions, vector, viz
 from .i18n import tr
 
 US = 1_000_000
@@ -1380,7 +1380,8 @@ class Renderer:
         for i, track in enumerate(tracks):
             if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in track["clips"]:
+            # (轉場: inside an overlap the two clips of the junction are one stand-in clip - transitions.shown)
+            for c in track["clips"] if transitions.FLAG not in track else transitions.shown(track, t_us, fps, W, H, self.compounds):
                 if on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok):
                     try:
                         times = project.shutter_times(c, t_us, fps) if isinstance(p.device(), QImage) else None
@@ -1405,7 +1406,7 @@ class Renderer:
         for i, track in enumerate(tracks):
             if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in track["clips"]:
+            for c in track["clips"] if transitions.FLAG not in track else transitions.shown(track, t_us, fps, W, H, self.compounds):
                 if on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok) and not camera.is_clip(c) and not lights.is_clip(c):
                     c = propexpr.at(c, t_us - c["start_us"], self.names)
                     t = project.stepped(c, t_us - c["start_us"])

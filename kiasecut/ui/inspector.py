@@ -654,12 +654,29 @@ class Inspector(QWidget):
     def clip_id(self):
         return self.clip_ids[0] if self.clip_ids else None
 
+    transition = None                               # 轉場's panel (transition_panel.py), made when one is first picked
+
+    def show_transition(self, j, comp, fps):
+        """Show the transition of Join j (transitions.py; comp: its compound) in place of the clips' form, or (j None) the
+        form again. Returns the panel (None when it was never needed)."""
+        if j is None and self.transition is None:
+            return None
+        if self.transition is None:
+            from .transition_panel import TransitionPanel
+            self.transition = TransitionPanel()
+            self.layout().insertWidget(0, self.transition)
+        self.transition.show_join(j, comp, fps)
+        self.body.setVisible(j is None)
+        return self.transition
+
     def _build(self, c):
         old = self.body
         self.body = QWidget()
         self.layout().replaceWidget(old, self.body)
         old.hide()                       # deleteLater waits for the event loop; never show both
         old.deleteLater()
+        if self.transition is not None and self.transition.clip_id:     # (a transition's panel is showing in its place)
+            self.body.hide()
         self.widgets = {}
         self.link_marked = set()
         self.cats, self.cat_tabs, self.cat_form = [], {}, None

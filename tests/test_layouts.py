@@ -80,7 +80,7 @@ class PanelTests(unittest.TestCase):
         return self.pn.groupw[self.group(key)]
 
     def test_edit_layout_tabs(self):
-        self.assertEqual(self.group("library").panels, ["library", "assets", "vfx", "compounds", "soundlib"])
+        self.assertEqual(self.group("library").panels, ["library", "assets", "vfx", "compounds", "transitions", "soundlib"])
         self.assertEqual(self.group("timeline").panels, ["timeline", "nodes", "keysheet"])   # (the layers of a picture take the timeline's place; no tab)
         self.assertEqual(self.group("preview").panels, ["preview"])
         self.assertTrue(self.pn["preview"].isVisible() and self.pn["library"].isVisible() and self.pn["timeline"].isVisible())
@@ -90,7 +90,7 @@ class PanelTests(unittest.TestCase):
 
     def test_design_layout_closes_some(self):
         self.pn.arrange("design")
-        self.assertEqual(sorted(self.pn.closed()), ["beats", "curves", "keysheet", "subtitles", "timeline"])
+        self.assertEqual(sorted(self.pn.closed()), ["beats", "curves", "keysheet", "subtitles", "timeline", "transitions"])
         self.assertEqual(self.group("tools").panels, ["tools"])              # (the tool bar is the 製圖 layout's own)
         self.assertEqual(self.group("layers").panels, ["layers"])
         self.assertEqual(self.group("nodes").panels, ["nodes"])

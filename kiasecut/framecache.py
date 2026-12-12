@@ -13,7 +13,8 @@ of the open level has a signature - the clip as it is (pickled), with the compou
 about the picture, and for an 空物體 whether it is selected, for the clip the 遮罩 tab previews that preview; an
 Audio Visualizer's also has the sound's, and a clip with a node that hears a sound which measurement is out - and
 only the frames from the start to the end of the clips that were added, removed or changed are dropped (and of
-those on tracks put in another order). Anything else that draws every frame (the size, the frame rate, the camera,
+those on tracks put in another order). A transition (轉場) is an entry of its own over its overlap, made of what it is and
+of its two clips' signatures. Anything else that draws every frame (the size, the frame rate, the camera,
 the first or last 相機 object, the parameter rack, the filters' files) drops them all.
 The project itself is the view of its top level, so what it only stores (NOT_DRAWN: the time spent, the saved view,
 the media library) is left out: the time spent is written every few seconds.
@@ -39,7 +40,7 @@ GLOBAL_SKIP = ("tracks", "compounds", "markers", "guides", "selected", "thumbs",
 NOT_DRAWN = ("library", "info", "view", "compound_folders", "vfx_nodes", "open_component", "meter_channels", "typing", "sound_probe")
 SOUND_KEYS = ("master_gain", "buses", "master")      # heard only: what an Audio Visualizer shows has them
 PER_CLIP = ("matte_preview", "meter_generation")     # part of the signatures of the clips they show on
-TRACK_UI = ("clips", "name", "locked", "color")
+TRACK_UI = ("clips", "name", "locked", "color", "transitions")      # (transitions: derived from the clips - transitions.py)
 TRACK_SOUND = ("muted", "solo", "gain")
 # the node types that read a measured sound (nodegraph.hears), as they are in a pickled clip
 HEARING = (b"soundlevel", b"waveform", b"spectrum")
@@ -135,8 +136,9 @@ def signatures(view, generation=0):
             continue
         order.append(tr.get("id"))
         about = _canon({k: v for k, v in tr.items() if k not in TRACK_UI + TRACK_SOUND})
+        joined = _joins(tr) if "transitions" in tr else ()
         for c in tr.get("clips") or []:
-            blob = _blob(c)
+            blob = _blob(c if not joined or "transition" not in c else {k: v for k, v in c.items() if k != "transition"})
             d = _digest(blob)
             names, viz, hears = _known(blob, d, compounds, keys)
             holds = shown is not None and _holds(blob, shown)
@@ -157,7 +159,22 @@ def signatures(view, generation=0):
             key = c.get("id") or id(c)
             clips[key] = (lo, hi, _digest(b"".join(parts)))
             on_track[key] = tr.get("id")
+        for j in joined:
+            # 轉場: an overlap is an entry of its own, over its own frames - what the transition is and has (kept out of its
+            # clip's signature above, so changing it drops the overlap and not the clip) with what its two clips are
+            blob = _blob(j.tr)
+            names = _known(blob, _digest(blob), compounds, keys)[0]
+            parts = [_digest(blob)] + [clips[c.get("id") or id(c)][2] for c in (j.a, j.b)] + [comp_sig(k)[0] for k in names]
+            key = ("transition", j.b.get("id") or id(j.b))
+            clips[key] = (round(j.lo * fps / US), round(j.hi * fps / US), _digest(b"".join(parts)))
+            on_track[key] = tr.get("id")
     return whole, clips, order, on_track
+
+
+def _joins(track):
+    """The transitions (transitions.py) of a track that hold."""
+    from . import transitions
+    return transitions.joins(track)
 
 
 def _named(blob, compounds):

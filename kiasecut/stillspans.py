@@ -17,7 +17,7 @@ import bisect
 import math
 import re
 
-from . import components, curves, fx, project
+from . import components, curves, fx, project, transitions
 
 US = 1_000_000
 INF = float("inf")
@@ -200,6 +200,11 @@ def pieces(tracks, fps, _seen=()):
     for tr in project.all_tracks(tracks, inline=False):
         if tr.get("kind") == "audio":
             continue
+        if transitions.FLAG in tr:                   # 轉場: an overlap moves all through (two clips, the transition's own time)
+            for a, b in transitions.overlaps(tr):
+                lo, hi, ends = _shown(a, b, fps)
+                parts.append((lo, hi, False))
+                edges.update(ends)
         for c in tr.get("clips") or ():
             if c.get("type") == "audio":
                 continue

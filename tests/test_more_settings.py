@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tests  # noqa: E402,F401  (a home of its own when run as a plain file: the user's Library is not asked about)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("KIASECUT_NO_WIKI_DEMOS", "1")
 os.environ.setdefault("KIASECUT_PREVIEW_GL", "0")

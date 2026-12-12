@@ -256,6 +256,7 @@ class SpinBox(QDoubleSpinBox):
     own_drag = True                  # (its drag is its own, not spindrag.py's)
     SCRUB_PX = 3
     UNBOUNDED = 1e9
+    drag_axes = "y"                  # "xy": a drag to the right counts as up too (a field alone in a row, as the frame rate's)
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -291,11 +292,12 @@ class SpinBox(QDoubleSpinBox):
         if self.editing:                                 # typing: the field behaves normally
             return False
         if t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
-            self._scrub = {"y": e.position().y(), "at": e.position(), "v": self.value(), "moved": False}
-            self._wrap.start()
+            self._scrub = {"y": e.position().y(), "x": e.position().x(), "at": e.position(), "v": self.value(), "moved": False}
+            self._wrap.start(self.drag_axes)
             return True
         if t == QEvent.MouseMove and self._scrub is not None:
-            dy = self._scrub["y"] - self._wrap.pos(e).y()
+            at = self._wrap.pos(e)
+            dy = self._scrub["y"] - at.y() + (at.x() - self._scrub["x"] if self.drag_axes == "xy" else 0)
             if not self._scrub["moved"] and abs(dy) < self.SCRUB_PX:
                 return True
             self._scrub["moved"] = True

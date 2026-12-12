@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDia
 
 from .. import keysets, shortcuts
 from ..i18n import N_, tr
+from . import appevents
 from .keyboard_view import _FLAGS, MIME_PREFIX, KeyboardView
 
 MODIFIER_KEYS = (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr, Qt.Key_CapsLock,
@@ -563,11 +564,12 @@ class ShortcutEditor(QWidget):
             self._sized = True
             want = self.keyboard.heightForWidth(self.width())
             self.split.setSizes([want, max(1, self.split.height() - want)])
-        QApplication.instance().installEventFilter(self)
+        appevents.unwatch(self)                              # (only the keys and the window let go, not every event of the program)
+        appevents.watch(self, (QEvent.KeyPress, QEvent.KeyRelease, QEvent.WindowDeactivate), self.eventFilter)
         super().showEvent(e)
 
     def hideEvent(self, e):
-        QApplication.instance().removeEventFilter(self)
+        appevents.unwatch(self)
         self.keyboard.set_held(())
         super().hideEvent(e)
 
@@ -592,6 +594,7 @@ class ShortcutEditor(QWidget):
                     keysets.remove(self.where, name)
                 for name, ch in self.sets.items():
                     keysets.write(self.where, name, ch)
+                self.on_disk = set(self.sets)            # (a second 套用 removes only what is on disk then)
             except OSError as exc:
                 QMessageBox.warning(self, tr("快速鍵"), str(exc))
         self.store.setValue(keysets.SETTING, self.active)

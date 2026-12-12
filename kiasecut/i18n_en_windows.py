@@ -288,6 +288,8 @@ TEXTS = {
     "選了之後，按確定再重新開啟程式才生效。": "After choosing, press OK and open the program again.",
     "Windows 為每個程式各自記著用哪張顯卡：選好後按「套用到 Windows」，再重新開啟程式。": "Windows remembers the graphics card per program: choose, press \"Apply to Windows\", then open the program again.",
     "套用到 Windows": "Apply to Windows",
+    "要套用變更嗎？": "Apply the changes?",
+    "不套用": "Don't apply",
     "已寫入 Windows 的設定，重新開啟 KiaseCut 後生效。": "Written to Windows' settings; it takes effect when KiaseCut is opened again.",
     "還沒有用到（開啟專案並預覽後出現，或按「測試」）": "Not used yet (shown after a project is opened and previewed, or press Test)",
     "正在用軟體繪圖（CPU 在畫）：{r}。常見原因：沒有安裝顯卡驅動、遠端桌面或虛擬機器、Windows 的「Microsoft Basic Render Driver」，或 Linux 上的 llvmpipe。": "Software rendering (the CPU draws): {r}. Common reasons: no graphics driver installed, a remote desktop or virtual machine, Windows' \"Microsoft Basic Render Driver\", or llvmpipe on Linux.",

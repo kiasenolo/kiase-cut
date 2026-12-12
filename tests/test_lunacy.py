@@ -259,9 +259,9 @@ class CurveTest(unittest.TestCase):
         self.assertEqual(lunacy._moved_d(d, (1, 0, 5, 0, 1, 5)).count("C"), 4)
 
     def test_like_lunacy_draws_it(self):
-        """The 「text」 icon of the project's own icons.free (nested shapes of curves) against the SVG Lunacy exported of it."""
+        """The 「text」 icon of the project's own icon/media-library-kinds/_icon.free (nested shapes of curves) against the SVG Lunacy exported of it."""
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        doc = lunacy.read(os.path.join(here, "icon", "icons.free"))
+        doc = lunacy.read(os.path.join(here, "icon", "media-library-kinds", "_icon.free"))
         frame = next(f for f in doc["frames"] if f.get("name") == "text")
         root = project.new(384, 224, 30.0)
         kid, warnings = lunacy.add_component(root, doc, frame, os.path.join(self.dir, "Media"))

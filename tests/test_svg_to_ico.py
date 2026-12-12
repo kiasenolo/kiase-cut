@@ -11,7 +11,7 @@ from tools.svg_to_ico import convert  # noqa: E402
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = os.path.join(ROOT, "images", "app-Icon.svg")
+SOURCE = os.path.join(ROOT, "icon", "app-icon", "kiase-cut", "app-Icon.svg")
 EXPECTED_SIZES = {
     (16, 16), (20, 20), (24, 24), (28, 28), (32, 32), (40, 40), (48, 48),
     (56, 56), (64, 64), (72, 72), (80, 80), (96, 96), (128, 128), (256, 256),

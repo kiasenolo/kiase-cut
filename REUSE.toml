@@ -3,8 +3,7 @@ version = 1
 # Hand-drawn assets are not KiaseCut's code: demo art uses CC BY 4.0, and start-up pictures use CC BY-NC 4.0.
 # (look/icons/ is not theirs: it is KDE's Breeze, LGPL-3.0-or-later.)
 [[annotations]]
-path = ["images/app-Icon.svg", "images/app-Icon-bg.svg", "images/app-Icon-stable.svg",
-        "images/example-filter.png", "images/example-wiki-badge.png", "images/example-wiki-mask.png",
+path = ["images/example-filter.png", "images/example-wiki-badge.png", "images/example-wiki-mask.png",
         "images/example-wiki-scene.png", "images/example-wiki-scene2.png", "images/image-not-found.png",
         "images/README.md",
         "images/hq/**", "images/images.free", "icon/**", "kiasecut/look/glyphs/**",

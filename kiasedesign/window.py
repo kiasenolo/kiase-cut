@@ -163,7 +163,7 @@ class DesignWindow(QMainWindow):
         self.label.setObjectName("artboard_label")
         self.label.clicked.connect(lambda: self.session.select_artboard())
         self.toast_label = QLabel(st)
-        self.toast_label.setStyleSheet(theme.sheet("background: @raised; border: 1px solid @border; border-radius: 6px; padding: 4px 10px;"))
+        self.toast_label.setStyleSheet(theme.sheet("background: @raised; border: 1px solid @border; border-radius: 0; padding: 4px 10px;"))
         self.toast_label.hide()
         self.toast_timer = QTimer(self, singleShot=True, interval=4000)
         self.toast_timer.timeout.connect(self.toast_label.hide)

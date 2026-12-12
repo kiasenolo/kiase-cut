@@ -189,21 +189,22 @@ def write(path, root, kept=None, preview=True):
 
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=1))
-            z.writestr(DOCUMENT, json.dumps(doc, ensure_ascii=False, indent=1))
-            for name, src in sorted(names.items()):
-                z.write(src, name, compress_type=zipfile.ZIP_STORED)
-            for name, data in sorted(others.items()):
-                stored = zipfile.ZIP_STORED if name.startswith(ASSETS) else zipfile.ZIP_DEFLATED
-                if isinstance(data, bytes):
-                    z.writestr(zipfile.ZipInfo(name), data, compress_type=stored)
-                else:
-                    z.write(data, name, compress_type=stored)
-            if picture:
-                z.writestr(zipfile.ZipInfo(PREVIEW), _png(picture), compress_type=zipfile.ZIP_STORED)
-        with open(tmp, "rb") as fh:
-            os.fsync(fh.fileno())
+        with open(tmp, "wb") as fh:
+            with zipfile.ZipFile(fh, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=1))
+                z.writestr(DOCUMENT, json.dumps(doc, ensure_ascii=False, indent=1))
+                for name, src in sorted(names.items()):
+                    z.write(src, name, compress_type=zipfile.ZIP_STORED)
+                for name, data in sorted(others.items()):
+                    stored = zipfile.ZIP_STORED if name.startswith(ASSETS) else zipfile.ZIP_DEFLATED
+                    if isinstance(data, bytes):
+                        z.writestr(zipfile.ZipInfo(name), data, compress_type=stored)
+                    else:
+                        z.write(data, name, compress_type=stored)
+                if picture:
+                    z.writestr(zipfile.ZipInfo(PREVIEW), _png(picture), compress_type=zipfile.ZIP_STORED)
+            fh.flush()
+            os.fsync(fh.fileno())               # (on the handle that wrote it: Windows cannot flush one opened to read)
         os.replace(tmp, path)                   # never leave a half-written file behind
     except BaseException:
         try:

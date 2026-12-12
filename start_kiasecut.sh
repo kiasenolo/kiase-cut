@@ -2,6 +2,7 @@
 # Start KiaseCut on Linux. The first run installs the Python packages into .venv beside
 # this file (system Pythons refuse a plain pip install). Arguments go on to the program:
 #   ./start_kiasecut.sh [project.kiasecut.json | draft_content.dec.json]
+# KiaseDesign is started by start_kiasedesign.sh, which runs this file with KIASE_START=kiasedesign.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
 # KiaseCut runs on Python 3.13 in .venv beside this file. An existing .venv that already has everything is used as it is;
@@ -103,10 +104,16 @@ if [ -n "$need" ]; then
     fi
 fi
 
-# Wayland taskbars show the icon of the desktop entry named like the program (kiasecut),
-# not the window's own: (re)write it to point at this folder, which may have moved
+# Wayland taskbars show the icon of the desktop entry named like the program (kiasecut, kiasedesign),
+# not the window's own: (re)write both to point at this folder, which may have moved. They are also the
+# programs' entries in the applications menu.
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ENTRY="[Desktop Entry]
+entry() {      # entry <file name> <the entry's text>
+    if [ "$(cat "$APPS/$1" 2>/dev/null)" != "$2" ]; then
+        mkdir -p "$APPS" && printf '%s\n' "$2" > "$APPS/$1"
+    fi
+}
+entry kiasecut.desktop "[Desktop Entry]
 Type=Application
 Name=KiaseCut
 Comment=Video editor
@@ -115,11 +122,18 @@ Icon=$PWD/icon/app-icon/kiase-cut/app-Icon.svg
 Terminal=false
 Categories=AudioVideo;Video;AudioVideoEditing;
 StartupWMClass=kiasecut"
-if [ "$(cat "$APPS/kiasecut.desktop" 2>/dev/null)" != "$ENTRY" ]; then
-    mkdir -p "$APPS" && printf '%s\n' "$ENTRY" > "$APPS/kiasecut.desktop"
-fi
+[ -f start_kiasedesign.sh ] && entry kiasedesign.desktop "[Desktop Entry]
+Type=Application
+Name=KiaseDesign
+Comment=Vector design
+Exec=\"$PWD/start_kiasedesign.sh\" %f
+Icon=$PWD/icon/app-icon/kiase-design/app-Icon.svg
+Terminal=false
+Categories=Graphics;VectorGraphics;2DGraphics;
+StartupWMClass=kiasedesign"
 
 # development: an icon exported into icon/ (Lunacy) is copied to where the program reads it (tools/sync_icons.py)
 [ -f tools/sync_icons.py ] && .venv/bin/python tools/sync_icons.py
 
-exec .venv/bin/python -m kiasecut "$@"
+# KIASE_START: the program to start (start_kiasedesign.sh sets it: kiasedesign); everything above is the same for both
+exec .venv/bin/python -m "${KIASE_START:-kiasecut}" "$@"

@@ -8336,11 +8336,15 @@ class MainWindow(QMainWindow):
                              **self.ram_cache_settings())
         if page:
             QTimer.singleShot(0, dlg, lambda: dlg.show_setting(page, field))
-        dlg.applied.connect(self.apply_settings)        # (確定, and 套用 with the dialog still open)
+        rescale = []                                     # (界面縮放 changed: the offer to restart waits for the dialog to close)
+        dlg.applied.connect(lambda v: rescale.append(self.apply_settings(v, offer_restart=False)))   # (確定, and 套用 with the dialog still open)
         dlg.exec()
+        if any(rescale):
+            self.restart_for_scale()
 
-    def apply_settings(self, v):
-        """Use the settings dialog's values v (SettingsDialog.values()): write them and put them in effect."""
+    def apply_settings(self, v, offer_restart=True):
+        """Use the settings dialog's values v (SettingsDialog.values()): write them and put them in effect. Whether 界面縮放
+        changed (offer_restart: then offer to restart now)."""
         s = self.settings()
         if v["root"] and v["root"] != self.app_root():
             s.setValue("root_dir", v["root"])
@@ -8390,10 +8394,11 @@ class MainWindow(QMainWindow):
         self.autosave_timer.setInterval(v["autosave_min"] * 60 * 1000)
         if self.autosave_dir:
             recovery.prune(self.autosave_dir, v["autosave_limit"])
-        if v["library"] != (self.ulib.root if self.ulib else None):
+        if v["library"] != (self.ulib.root if self.ulib else None) and v["library"] != getattr(self, "library_moving", None):
             self.change_library_root(v["library"], v["copy_library"])
-        if scale_changed:
+        if scale_changed and offer_restart:
             self.restart_for_scale()
+        return scale_changed
 
     def restart_for_scale(self):
         """界面縮放 only takes hold as the program starts: offer to start it again now, with the project that is open."""
@@ -8429,7 +8434,10 @@ class MainWindow(QMainWindow):
             if prog is not None:
                 shutil.copytree(old, new, dirs_exist_ok=True)
 
+        self.library_moving = new                        # (a second 套用 while it copies does not start it again)
+
         def done(_r):
+            self.library_moving = None
             if prog is not None:
                 prog.close()
             self.settings().setValue("library_dir", new)
@@ -8443,6 +8451,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(tr("Library 已改為 {new}").format(new=new_), 5000)
 
         def failed(msg):
+            self.library_moving = None
             if prog is not None:
                 prog.close()
             QMessageBox.critical(self, tr("無法複製 Library"), msg)

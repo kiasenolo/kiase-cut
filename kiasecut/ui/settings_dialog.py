@@ -111,7 +111,6 @@ def _habit_number(dlg, key, suffix, decimals=0):
 def _general(dlg):
     init = dlg.init
     form = _form()
-    dlg.habit_boxes = {}
     dlg.language = QComboBox()
     for code, name in i18n.LANGUAGES.items():
         dlg.language.addItem(name, code)
@@ -496,10 +495,11 @@ class SettingsDialog(QDialog):
         self.setObjectName("settings")
         self.keys = []
         # A page is made when it is first shown (or, in the moments after the dialog opens, one at a time while the program
-        # is idle): opening the settings makes only the page they open at. Anything that reads a page not made yet
-        # (values(), a key of the wiki) makes the rest first (__getattr__).
+        # is idle, but for ON_DEMAND's): opening the settings makes only the page they open at. Anything that reads a page not
+        # made yet (values(), a key of the wiki) makes the rest first (__getattr__).
         self._areas, self._built, self._building = [], set(), set()
         self._baseline = {}                              # page index -> what its fields held as it was made (or last applied)
+        self.habit_boxes = {}                            # (filled by several pages: there before any of them)
         for key, title, icon_name, builder in PAGES:
             area = QScrollArea()                         # a screen too short for a page scrolls it
             area.setWidgetResizable(True)
@@ -590,8 +590,11 @@ class SettingsDialog(QDialog):
         for i in range(len(PAGES)):
             self._build(i)
 
+    ON_DEMAND = ("mouse",)                               # (~0.3 s to make, some 300 widgets: when it is opened, not while idle;
+                                                         # 確定 without it: mouse_editor.commit_unopened)
+
     def _build_next(self):
-        rest = [i for i in range(len(PAGES)) if i not in self._built]
+        rest = [i for i in range(len(PAGES)) if i not in self._built and PAGES[i][0] not in self.ON_DEMAND]
         if rest:
             self._build(rest[0])
             self._idle.start(0)
@@ -606,6 +609,7 @@ class SettingsDialog(QDialog):
 
     # --- what changed, 套用 ------------------------------------------------------------------------------
     EDITORS = ("shortcut_editor", "mouse_editor", "theme_editor")
+    PENDING = object()                                   # (the graphics cards' list, not read yet)
 
     def _page_state(self, i):
         """What page i's fields hold now: every field's value, and for an editor page its sets and the one in use."""
@@ -617,7 +621,9 @@ class SettingsDialog(QDialog):
             return [(repr(e.sets), e.active) for e in editors]
         out = []
         for w in body.findChildren(QWidget):
-            if isinstance(w, QLineEdit):
+            if w is self.__dict__.get("adapter"):         # (filled later by a thread: what it holds then is not a change)
+                out.append(("adapter", w.currentData() if self.adapters is not None else self.PENDING))
+            elif isinstance(w, QLineEdit):
                 out.append(w.text())
             elif isinstance(w, (QSpinBox, QDoubleSpinBox)):
                 out.append(w.value())
@@ -646,20 +652,29 @@ class SettingsDialog(QDialog):
         return True
 
     def _commit(self):
-        """Write what only the dialog writes (questions, the graphics card, the editors' sets), then tell the window (applied)."""
-        self._build_all()
+        """Write what only the dialog writes (questions, the graphics card, the editors' sets: those of pages made), then tell
+        the window (applied)."""
+        for i, (key, *_rest) in enumerate(PAGES):
+            if key not in self.ON_DEMAND:
+                self._build(i)
         for key, box in self.question_boxes.items():
             ask.remember(key, box.currentData())
         if self.adapter.isEnabled():
             _store().setValue(gpuselect.SETTING, self.adapter.currentData() or "")
-        self.shortcut_editor.commit()
-        self.mouse_editor.commit()
-        self.theme_editor.commit()
+        for name in self.EDITORS:
+            if name in self.__dict__:
+                self.__dict__[name].commit()
+        if "mouse_editor" not in self.__dict__:          # (its page never opened: what it would write as it is, without making it)
+            from . import mouse_editor
+            try:
+                mouse_editor.commit_unopened(self.init["root_dir"], _store())
+            except OSError as exc:
+                QMessageBox.warning(self, tr("按鍵行為"), str(exc))
         self.applied.emit(self.values())
 
     def apply(self):
-        """套用: as 確定, and the dialog stays open."""
-        if not self.buttons.button(QDialogButtonBox.Ok).isEnabled() or not self._valid():
+        """套用: as 確定, and the dialog stays open (nothing changed since: nothing to do)."""
+        if not self.changed() or not self.buttons.button(QDialogButtonBox.Ok).isEnabled() or not self._valid():
             return
         self._commit()
         self.old_library = self.library.text().strip()   # (now the library in use)
@@ -694,7 +709,7 @@ class SettingsDialog(QDialog):
         if key not in self.keys:
             return
         self.categories.setCurrentRow(self.keys.index(key))
-        if field.startswith("command:") and hasattr(self, "shortcut_editor"):     # (a key of the wiki: its command picked)
+        if field.startswith("command:") and "shortcut_editor" in self.__dict__:     # (a key of the wiki: its command picked)
             try:
                 self.shortcut_editor.select(field[len("command:"):])
             except KeyError:
@@ -813,8 +828,6 @@ class SettingsDialog(QDialog):
         self.adapter.setEnabled(False)
         self.adapter_note.setText(tr("正在讀取顯卡…"))
         self.adapters_ready.connect(self._adapters_found)
-        self.adapters_ready.connect(lambda _a: self._baseline.__setitem__(self.keys.index("system"),
-                                                                          self._page_state(self.keys.index("system"))))
         def ask():
             found = gpuselect.list_adapters()
             try:
@@ -825,6 +838,16 @@ class SettingsDialog(QDialog):
 
     def _adapters_found(self, adapters):
         self.adapters = adapters
+        try:
+            self._adapter_filled(adapters)
+        finally:                                         # (the card chosen as the list came in is where the page starts from)
+            i = self.keys.index("system")
+            base = self._baseline.get(i)
+            if base is not None:
+                self._baseline[i] = [("adapter", self.adapter.currentData()) if x == ("adapter", self.PENDING) else x
+                                     for x in base]
+
+    def _adapter_filled(self, adapters):
         reason = gpuselect.unsupported_reason(adapters) if adapters else tr("找不到顯卡的清單")
         for a in adapters:
             self.adapter.addItem(a["name"], a["id"])

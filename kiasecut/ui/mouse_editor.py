@@ -33,6 +33,7 @@ class MouseView(QWidget):
     def __init__(self):
         super().__init__()
         self.selected = ALL_BUTTONS
+        self.lit = None                   # (the button just tried in 按這裡測試: drawn as picked, the list stays as it is)
         self.counts = {}
         self.hover = None
         self.setMouseTracking(True)
@@ -45,6 +46,11 @@ class MouseView(QWidget):
 
     def set_selected(self, button):
         self.selected = button
+        self.lit = None
+        self.update()
+
+    def set_lit(self, button):
+        self.lit = button
         self.update()
 
     # the mouse is drawn in a 100 x 160 box, scaled into the left of the widget
@@ -131,7 +137,7 @@ class MouseView(QWidget):
         p.setBrush(theme.q("raised"))
         p.drawPath(body)
         for b in ("left", "right", "middle", "forward", "back", "wheel"):
-            on = self.selected == b
+            on = self.selected == b or self.lit == b
             lit = self.hover == b
             fill = QColor(accent) if on else theme.q("panel_alt") if b != "wheel" else QColor(0, 0, 0, 0)
             if lit and not on:
@@ -353,18 +359,8 @@ def picked_rows(table):
 class MouseEditor(QWidget):
     def __init__(self, root_dir, store):
         super().__init__()
-        self.where = mousemap.folder_in(root_dir) if root_dir else ""
         self.store = store
-        self.sets, self.broken = {}, {}
-        self.on_disk = set(mousemap.list_user(self.where)) if self.where else set()
-        for name in self.on_disk:
-            try:
-                self.sets[name], _ = mousemap.read(self.where, name)
-            except (ValueError, OSError) as exc:
-                self.broken[name] = str(exc)
-        self.on_disk -= set(self.broken)
-        key = str(store.value(mousemap.SETTING, mousemap.BUILTIN) or mousemap.BUILTIN)
-        self.active = key if mousemap.built_in(key) or key[5:] in self.sets else mousemap.BUILTIN
+        self.where, self.sets, self.broken, self.on_disk, self.active = load_sets(root_dir, store)
         self.button = ALL_BUTTONS
         self.shown = []                               # the indexes of the rows in the table, top to bottom
         self.pressed_found = False                    # (按這裡測試: the press had a drag binding)
@@ -771,7 +767,9 @@ class MouseEditor(QWidget):
     def _tried(self, button, mods, gesture):
         area = self.test_area.currentData()
         keys = "+".join(([mousemap.mods_text(mods)] if mods else []) + [mousemap.button_text(button)])
-        found = mousemap.candidates(self.rows(), area, button, mods, gesture)
+        rows = self.rows()
+        found = mousemap.candidates(rows, area, button, mods, gesture)
+        self.mouse.set_lit(button)                         # (the button tried, in the accent, at once: set or not)
         if gesture == "drag":
             self.pressed_found = bool(found)
             if not found:                                  # (a press with nothing for a drag: the click's, if any)
@@ -782,21 +780,64 @@ class MouseEditor(QWidget):
             self.pad.say(tr("{keys} {gesture}：沒有設定，照原本的做法").format(keys=keys, gesture=mousemap.gesture_text(gesture)))
             return
         self.pad.say(mousemap.describe(found[0]))
+        self.show_row(next((i for i, b in enumerate(rows) if b is found[0]), None))
+
+    def show_row(self, i):
+        """Pick row i of the set in use in the table and scroll to it (the list shows all the buttons' if it showed another's)."""
+        if i is None:
+            return
+        if i not in self.shown:
+            lit = self.mouse.lit
+            self.pick_button(ALL_BUTTONS)
+            self.mouse.set_lit(lit)
+        r = self.shown.index(i)
+        self.table.selectRow(r)
+        self.table.scrollTo(self.table.model().index(r, ACTION))
 
     # --- OK -----------------------------------------------------------------------------------------------------
     def commit(self):
         """Write the sets, remember the one in use, and use it."""
-        if self.where:
-            try:
-                for name in self.on_disk - set(self.sets):
-                    mousemap.remove(self.where, name)
-                for name, rows in self.sets.items():
-                    mousemap.write(self.where, name, rows)
-                self.on_disk = set(self.sets)            # (a second 套用 removes only what is on disk then)
-            except OSError as exc:
-                QMessageBox.warning(self, tr("按鍵行為"), str(exc))
+        try:
+            write_sets(self.where, self.sets, self.on_disk)
+            self.on_disk = set(self.sets)                # (a second 套用 removes only what is on disk then)
+        except OSError as exc:
+            QMessageBox.warning(self, tr("按鍵行為"), str(exc))
         self.store.setValue(mousemap.SETTING, self.active)
         mousemap.state.set(self.active, copy.copy(self.rows()))
+
+
+def load_sets(root_dir, store):
+    """The page's start: (its folder, {name: rows} of the user's sets, {name: why it cannot be read}, the names on disk, the
+    set in use)."""
+    where = mousemap.folder_in(root_dir) if root_dir else ""
+    sets, broken = {}, {}
+    on_disk = set(mousemap.list_user(where)) if where else set()
+    for name in on_disk:
+        try:
+            sets[name], _ = mousemap.read(where, name)
+        except (ValueError, OSError) as exc:
+            broken[name] = str(exc)
+    on_disk -= set(broken)
+    key = str(store.value(mousemap.SETTING, mousemap.BUILTIN) or mousemap.BUILTIN)
+    active = key if mousemap.built_in(key) or key[5:] in sets else mousemap.BUILTIN
+    return where, sets, broken, on_disk, active
+
+
+def write_sets(where, sets, on_disk):
+    """The user's sets into the folder `where` (those gone from on_disk removed); OSError when it cannot."""
+    if where:
+        for name in on_disk - set(sets):
+            mousemap.remove(where, name)
+        for name, rows in sets.items():
+            mousemap.write(where, name, rows)
+
+
+def commit_unopened(root_dir, store):
+    """確定 / 套用 with the page never made: what its commit() writes when nothing was changed on it (OSError when it cannot)."""
+    where, sets, _broken, on_disk, active = load_sets(root_dir, store)
+    store.setValue(mousemap.SETTING, active)
+    mousemap.state.set(active, copy.copy(mousemap.preset_rows(active) if mousemap.built_in(active) else sets[active[5:]]))
+    write_sets(where, sets, on_disk)
 
 
 ACTIONS_WORDS = {a: words for a, (words, _g) in mousemap.ACTIONS.items()}

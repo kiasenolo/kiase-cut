@@ -140,13 +140,27 @@ APP_NAME = "KiaseCut"
 
 
 class TooNew(ValueError):
-    """A project file needs a newer KiaseCut than this one (its min_reader is past VERSION)."""
+    """A project file needs a newer KiaseCut than this one (its min_reader is past VERSION).
+    rule: another program's Rule (KiaseDesign's .kdesign) - the message then names that program and its numbers."""
 
-    def __init__(self, path, version, min_reader, written_by=None):
+    def __init__(self, path, version, min_reader, written_by=None, rule=None):
         self.path, self.version, self.min_reader, self.written_by = path, version, min_reader, written_by
         who = tr("（由 {who} 儲存）").format(who=written_by) if written_by else ""
+        if rule is not None:
+            super().__init__(tr("這個檔案需要較新版本的 {app} 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 {app} 只到 {mine}。")
+                             .format(app=rule.app, who=who, v=version, need=min_reader, mine=rule.version))
+            return
         super().__init__(tr("這個專案需要較新版本的 KiaseCut 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 KiaseCut 只到 {mine}。")
                          .format(who=who, v=version, need=min_reader, mine=VERSION))
+
+
+class Rule:
+    """The version rule above for another file format of the family (KiaseDesign's .kdesign): its own VERSION and
+    MIN_READER, the program's name (TooNew's message) and what its files say wrote them. versions(), check_readable(),
+    newer() and stamp_version() take one as `rule`; without it they are KiaseCut's project rule."""
+
+    def __init__(self, version, min_reader, app, written_by):
+        self.version, self.min_reader, self.app, self.written_by = version, min_reader, app, written_by
 
 
 def written_by():
@@ -162,23 +176,23 @@ def _number(v, default):
         return default
 
 
-def versions(p):
+def versions(p, rule=None):
     """(version, min_reader) of a project as stored (no version: this program's; no min_reader: the version)."""
-    version = _number(p.get("version"), VERSION)
+    version = _number(p.get("version"), VERSION if rule is None else rule.version)
     return version, _number(p.get("min_reader"), version)
 
 
-def check_readable(p, path=None):
+def check_readable(p, path=None, rule=None):
     """Raise TooNew when this program cannot safely read project p."""
-    version, min_reader = versions(p)
-    if min_reader > VERSION:
+    version, min_reader = versions(p, rule)
+    if min_reader > (VERSION if rule is None else rule.version):
         who = p.get("written_by")
-        raise TooNew(path, version, min_reader, who if isinstance(who, str) and who else None)
+        raise TooNew(path, version, min_reader, who if isinstance(who, str) and who else None, rule)
 
 
-def newer(p):
+def newer(p, rule=None):
     """Whether p was saved by a newer KiaseCut (readable here, but parts of it this one does not know are kept, not shown)."""
-    return versions(p)[0] > VERSION
+    return versions(p, rule)[0] > (VERSION if rule is None else rule.version)
 
 
 DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
@@ -365,16 +379,17 @@ def original_copy(path, version):
     return dest
 
 
-def stamp_version(data, who=True):
+def stamp_version(data, who=True, rule=None):
     """The version numbers and program a stored project (dumps' form) is written with: this program's, unless it came
     from a newer one - then its own (never downgraded: what this one does not know is still in it)."""
-    version, min_reader = versions(data)
-    if version > VERSION:
-        data["version"], data["min_reader"] = version, max(min_reader, MIN_READER)
+    mine, need = (VERSION, MIN_READER) if rule is None else (rule.version, rule.min_reader)
+    version, min_reader = versions(data, rule)
+    if version > mine:
+        data["version"], data["min_reader"] = version, max(min_reader, need)
     else:
-        data["version"], data["min_reader"] = VERSION, MIN_READER
+        data["version"], data["min_reader"] = mine, need
     if who:
-        data["written_by"] = written_by()
+        data["written_by"] = written_by() if rule is None else rule.written_by
     return data
 
 

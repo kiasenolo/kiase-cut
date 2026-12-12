@@ -1701,6 +1701,7 @@ TEXTS = {
     "貼上到": "Paste onto",
     "（由 {who} 儲存）": " (saved by {who})",
     "這個專案需要較新版本的 KiaseCut 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 KiaseCut 只到 {mine}。": "This project needs a newer KiaseCut{who}: file format {v} needs a program that reads format {need}, this KiaseCut reads up to {mine}.",
+    "這個檔案需要較新版本的 {app} 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 {app} 只到 {mine}。": "This file needs a newer {app}{who}: file format {v} needs a program that reads format {need}, this {app} reads up to {mine}.",
     "儲存它的是 {who}。": "It was saved by {who}.",
     "需要更新 KiaseCut": "KiaseCut needs updating",
     "這個專案需要較新版本的 KiaseCut 才能開啟，請先更新 KiaseCut。{who}\n\n{path}\n（專案格式 {v}，至少要能讀格式 {need}；這個 KiaseCut 能讀到格式 {mine}）": "This project needs a newer version of KiaseCut. Please update KiaseCut first. {who}\n\n{path}\n(Project format {v}, needs a reader of format {need} or later; this KiaseCut reads up to format {mine})",

@@ -258,6 +258,45 @@ class SaveTests(Base):
         self.assertEqual(len(kdesign.read(self.path("made.kdesign"))[0]["compounds"][w.session.kid]["tracks"]),
                          len(w.session.level()["tracks"]))
 
+    def test_a_page_of_several_artboards_and_its_pasteboard_opens_as_it_was_saved(self):
+        w = self.window()
+        QTest.mouseClick(w.home.new_btn, Qt.LeftButton)
+        s = w.session
+        first = s.kid
+        self.draw(w, "shape.star")
+        star = s.primary
+        phone = w.new_artboard((393, 852))
+        s.select_artboard(phone)
+        w.design.set_value("fill", False)                                    # (see-through)
+        w.design.set_value("clip_content", False)
+        s.set_level(first)
+        s.select({star})
+        s.move_selection_to(None)                                            # (the star on the pasteboard)
+        w.fit_all()
+        shots.settle(10)
+        w.canvas.redraw()
+        shown = pixels(w.preview.grab().toImage())
+        self.assertTrue(w.save_as(path=self.path("boards.kdesign")))
+        self.assertTrue(w.close_document(0))
+        doc = w.open_file(self.path("boards.kdesign"))
+        shots.settle(10)
+        s = doc.session
+        root = s.root
+        self.assertEqual((s.boards(), s.kid), ([first, phone], first))
+        self.assertEqual(document.rect_of(root, phone), (1380, 0, 393, 852))
+        lvl = root["compounds"][phone]
+        self.assertEqual((lvl["design_fill_on"], lvl["design_clip"]), (False, False))
+        self.assertEqual(document.level_of(root, s.page, star), s.page["pasteboard"])
+        w.fit_all()
+        shots.settle(10)
+        w.canvas.redraw()
+        again = pixels(w.preview.grab().toImage())                           # (both artboards and the star beside them)
+        self.assertEqual(shown.shape, again.shape)
+        self.assertLess(float(np.abs(shown.astype(int) - again).mean()), 0.5)
+        self.assertGreater(shown[..., :3].std(), 5)
+        small = QImage.fromData(kdesign.read_preview(self.path("boards.kdesign")))
+        self.assertAlmostEqual(small.width() / small.height(), 1280 / 840, delta=0.01)     # (preview.png: the first artboard)
+
     def test_a_file_already_open_is_not_opened_twice(self):
         w = self.window()
         w.new_document()

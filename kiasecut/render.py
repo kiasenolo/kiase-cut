@@ -122,6 +122,23 @@ class Mips:
 
 
 MAX_VECTOR_PX = 4096                  # longest side of the picture a vector node is drawn into
+LIVE_LAYER_PX = 32_000_000            # the most px of the layer a compound / group with effects of its own is drawn into whole
+
+
+def whole_or_near(vis, whole, step):
+    """The part of a compound's / group's picture to draw for its own effects: all of it (whole), which is what the content
+    inside it is laid out in - its own clips' effects end at the layer's edge, not at the screen's; but a layer past
+    LIVE_LAYER_PX (zoomed in far - KiaseDesign at 1600 %: a 20480 x 13440 layer and its copies, 5 GB - or scaled up many
+    times) is only what shows (vis) and half as much again on every side, which the effects inside reach into. Its edges are
+    on whole px of the layer whole would be (step: one px of it): what shows of it is the same picture, cut out."""
+    if whole.width() / step * (whole.height() / step) <= LIVE_LAYER_PX:
+        return whole
+    near = vis.adjusted(-vis.width() / 2, -vis.height() / 2, vis.width() / 2, vis.height() / 2).intersected(whole)
+    x0 = whole.left() + math.floor((near.left() - whole.left()) / step + 1e-6) * step
+    y0 = whole.top() + math.floor((near.top() - whole.top()) / step + 1e-6) * step
+    x1 = min(whole.right(), whole.left() + math.ceil((near.right() - whole.left()) / step - 1e-6) * step)
+    y1 = min(whole.bottom(), whole.top() + math.ceil((near.bottom() - whole.top()) / step - 1e-6) * step)
+    return QRectF(x0, y0, x1 - x0, y1 - y0)
 
 
 def pivot_choice(name):
@@ -1617,7 +1634,7 @@ class Renderer:
                 if vis.isEmpty():
                     return
                 if under is None and project.visual_effects(c, True):       # its own effects work on the whole object (its edge is the object's, not the canvas's)
-                    vis = full.united(vis)
+                    vis = whole_or_near(vis, full.united(vis), fit / k)
                 ux, uy = (vis.left() + bw / 2) / fit, (vis.top() + bh / 2) / fit      # compound units
                 layer = QImage(max(1, math.ceil(vis.width() / fit * k)), max(1, math.ceil(vis.height() / fit * k)),
                                QImage.Format_ARGB32_Premultiplied)

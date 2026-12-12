@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -93,6 +93,32 @@ class PreviewViewTests(unittest.TestCase):
         self.assertAlmostEqual(y, 90, places=2)
         pv.centre_on(0, 0, QPointF(10, 20))
         self.assertAlmostEqual(pv.canvas_rect().x(), 10, places=3)
+
+    def test_an_app_paints_under_and_over_the_canvas_and_chooses_its_look(self):
+        """(a page of several canvases round the one edited: KiaseDesign's artboards) paint_under / paint_over, canvas_fill,
+        canvas_edge, dim_outside, zoom_range; left alone, the Preview is KiaseCut's: a black canvas, its hair line."""
+        pv = self.pv
+        pv.surround = "#203040"
+        pv.set_zoom_percent(50)
+        r = pv.canvas_rect()
+        mid, out = r.center().toPoint(), QPointF(r.right() + 30, r.center().y()).toPoint()
+        self.assertEqual(((pv.paint_under, pv.paint_over), pv.canvas_fill, pv.canvas_edge, pv.dim_outside), ((None, None), "black", True, True))
+        img = pv.grab().toImage()
+        self.assertEqual((QColor(img.pixel(mid)).name(), QColor(img.pixel(out)).name()), ("#000000", "#203040"))
+        calls = []
+        pv.paint_under = lambda p: calls.append("under") or p.fillRect(QRectF(r.right() + 10, r.top(), 60, r.height()), QColor("#ff0000"))
+        pv.paint_over = lambda p: calls.append("over") or p.fillRect(QRectF(r.left(), r.top(), 20, 20), QColor("#00ff00"))
+        pv.canvas_fill = None
+        img = pv.grab().toImage()
+        self.assertEqual(calls, ["under", "over"])
+        self.assertEqual(QColor(img.pixel(out)).name(), "#ff0000")              # (drawn under: beside the canvas)
+        self.assertEqual(QColor(img.pixel(mid)).name(), "#203040")              # (no fill: the surround shows through)
+        self.assertEqual(QColor(img.pixel(r.topLeft().toPoint() + QPoint(8, 8))).name(), "#00ff00")
+        pv.zoom_range = (0.5, 2.0)
+        pv.zoom_to(100.0)
+        self.assertEqual(pv.zoom, 2.0)
+        pv.zoom_to(0.001)
+        self.assertEqual(pv.zoom, 0.5)
 
     def test_surround_is_each_canvas_own(self):
         pv, other = self.pv, preview.Preview(interactive=True)

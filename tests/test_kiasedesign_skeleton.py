@@ -75,7 +75,8 @@ class SkeletonTests(unittest.TestCase):
         gw = next(gw for g, gw in w.panels.groupw.items() if g.panels == ["canvas"])
         self.assertFalse(gw.title.isVisible(), "the canvas has no dock title bar")
         self.assertEqual([w.topbar.menus.actions()[i].text() for i in range(6)], ["檔案", "編輯", "圖層", "文字", "檢視", "說明"])
-        self.assertTrue(w.label.text().startswith("畫板 1") and "1280×840" in w.label.text())
+        label = w.canvas.label_text(w.session.kid)               # (the artboard's name and size above it: drawn by the canvas)
+        self.assertTrue(label.startswith("畫板 1") and "1280×840" in label)
 
     def test_alt_1_opens_and_closes_the_layers(self):
         w = self.w
@@ -119,7 +120,7 @@ class SkeletonTests(unittest.TestCase):
         img = self.w.preview.image()
         self.assertIsNotNone(img)
         self.assertGreater(img.width(), 100)
-        self.assertEqual(self.w.layers.list.count(), 6)                # (the top level's layers, groups closed)
+        self.assertEqual(self.w.layers.list.count(), 7)                # (the artboard's row, its layers under it, groups closed)
 
     # -- selection -------------------------------------------------------------------------------------
     def test_a_click_on_a_shape_selects_it_in_the_layers_and_the_right_panel(self):
@@ -165,7 +166,7 @@ class SkeletonTests(unittest.TestCase):
         shots.settle()
         lst = self.w.layers.list
         shown = [lst.item(i).data(Qt.UserRole) for i in range(lst.count()) if not lst.item(i).isHidden()]
-        self.assertEqual(shown, [named(self.w, "Ellipse")["id"]])
+        self.assertEqual(shown, ["@ab:" + self.w.session.kid, named(self.w, "Ellipse")["id"]])     # (and the artboard it is on)
 
     # -- edits -----------------------------------------------------------------------------------------
     def test_a_move_on_the_canvas_is_one_undo_step(self):
@@ -244,8 +245,11 @@ class SkeletonTests(unittest.TestCase):
         self.assertEqual(w.tool, "line")
         w.key_tool("select")
         self.assertEqual(w.tool, "select")
-        w.set_tool("artboard")                                         # (not made yet: nothing happens)
+        w.set_tool("slice")                                            # (not made yet: nothing happens)
         self.assertEqual(w.tool, "select")
+        w.set_tool("artboard")
+        self.assertEqual(w.tool, "artboard")
+        w.set_tool("select")
 
     def test_the_shape_tool_draws_a_rectangle(self):
         before = len(list(project.walk_clips(self.w.session.level()["tracks"])))
@@ -270,7 +274,7 @@ class SkeletonTests(unittest.TestCase):
         shots.settle()
         self.assertEqual((len(w.docs), w.current, w.topbar.tabs.count()), (2, 1, 2))
         self.assertEqual(w.session.selected_ids, set())
-        self.assertEqual(w.layers.list.count(), 0)                    # (an empty document)
+        self.assertEqual(layer_ids(w), ["@ab:" + w.session.kid])        # (an empty document: its artboard's row)
         w.add_shape("shape.star")
         star = w.session.primary
         self.assertIsNotNone(star)
@@ -281,7 +285,7 @@ class SkeletonTests(unittest.TestCase):
         self.assertIs(w.stage.canvases.currentWidget(), w.preview)
         w.cycle_tab(1)                                                 # (Ctrl+Tab)
         self.assertEqual(w.session.selected_ids, {star})
-        self.assertEqual(layer_ids(w), [star])
+        self.assertEqual(layer_ids(w), ["@ab:" + w.session.kid, star])
         w.close_document(1, ask=False)                                 # (its star is not saved: test_kdesign_window asks)
         self.assertEqual(len(w.docs), 1)
         self.assertEqual(w.session.selected_ids, {rect["id"]})
@@ -395,7 +399,7 @@ class LunacyRoundThreeTests(unittest.TestCase):
 
     def test_the_artboard_is_picked_by_its_name_and_sized(self):
         w = self.w
-        QTest.mouseClick(w.label, Qt.LeftButton)
+        QTest.mouseClick(w.preview, Qt.LeftButton, pos=w.canvas.label_rect(w.session.kid).center().toPoint())
         shots.settle()
         self.assertTrue(w.session.artboard_selected)
         f = w.design.fields

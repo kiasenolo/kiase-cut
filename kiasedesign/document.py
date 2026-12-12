@@ -6,8 +6,9 @@ A document is a KiaseCut project (`root`, kiasecut/project.py) used the way Kias
   Its size is the compound's width / height; KiaseDesign's own keys on it: `design_fill` / `design_fill_on` (its fill, or
   transparent) and `design_clip` (剪輯內容: what lies outside it is not drawn);
 - a **page** is an entry of `root["pages"]`: `{"id", "name", "artboards": [{"kid", "x", "y"}], "pasteboard": kid or absent}`
-  - its artboards with where they are on the page (px), and the area outside them (暫存區) as one more static compound that
-  no export and no KiaseCut link ever shows;
+  - its artboards with where they are on the page (px; the list from the bottom one up, as tracks are), and the area outside
+  them (暫存區) as one more static compound that no export and no KiaseCut link ever shows: its layers lie under the artboards,
+  its own top left corner is the page's (0, 0) (its width / height mean nothing but the unit its layers' places are counted in);
 - a **layer** is a clip; its `id` is made once (edit.new_clip_id: random, unique in the whole document) and never changes -
   KiaseCut maps a linked artboard's layers by it;
 - the **colour variables** are the project's 全局參數架 (`root["rack"]`);
@@ -108,6 +109,284 @@ def pasteboard(root, page, make=True):
     root["compounds"][kid].update(design_fill_on=False, design_clip=False)
     page["pasteboard"] = kid
     return kid
+
+
+# -- a page's artboards on the canvas: where they are, made, moved, sized, copied, deleted; layers moved between them ---------
+SIZE_MAX = 16384            # an artboard's longer side at most (edit.resize_compound's limit)
+COPY_NAME = "{name} 複本"
+
+
+def is_pasteboard(root, kid):
+    return any(pg.get("pasteboard") == kid for pg in pages(root))
+
+
+def place_of(root, kid):
+    """Artboard kid's {"kid", "x", "y"} on its page (the dict itself), or None (a pasteboard, or no artboard)."""
+    for pg in pages(root):
+        for a in pg.get("artboards") or ():
+            if a["kid"] == kid:
+                return a
+    return None
+
+
+def origin(root, kid):
+    """(x, y) of level kid's top left corner on its page (px). A pasteboard's is the page's own (0, 0)."""
+    a = place_of(root, kid)
+    return (a.get("x", 0), a.get("y", 0)) if a else (0, 0)
+
+
+def rect_of(root, kid):
+    """(x, y, width, height) of level kid on its page."""
+    x, y = origin(root, kid)
+    lvl = root["compounds"][kid]
+    return x, y, lvl["width"], lvl["height"]
+
+
+def levels(root, page):
+    """The page's levels from the bottom up, as they are drawn: its pasteboard (when it has one), then its artboards."""
+    comps = root.get("compounds") or {}
+    pb = page.get("pasteboard")
+    return ([pb] if pb in comps else []) + artboard_ids(root, page)
+
+
+def level_of(root, page, clip_id):
+    """The id of the level of page that holds clip clip_id (inside its groups too), or None."""
+    comps = root["compounds"]
+    for kid in levels(root, page):
+        if any(c["id"] == clip_id for c in project.walk_clips(comps[kid]["tracks"])):
+            return kid
+    return None
+
+
+def artboard_at(root, page, x, y):
+    """The artboard of page that page point (x, y) is on - the top one - or None (the pasteboard)."""
+    for kid in reversed(artboard_ids(root, page)):
+        bx, by, w, h = rect_of(root, kid)
+        if bx <= x < bx + w and by <= y < by + h:
+            return kid
+    return None
+
+
+def boxes(level, t_us=0):
+    """The outlines of level's own layers on its canvas (canvasgeo.Box; a group as one GroupBox round its clips), the top one
+    first, hidden ones left out - what the canvas picks and measures by (Preview.visible_boxes, without a selection)."""
+    from kiasecut.canvasgeo import Box, GroupBox
+    W, H = level["width"], level["height"]
+
+    def walk(tracks, t_us, g=None):
+        out = []
+        for tr in reversed(tracks):
+            if tr["kind"] == "audio" or tr.get("hidden"):
+                continue
+            ax, ay = project.anchored(g, tr, t_us) if g is not None else (0.0, 0.0)
+            shift = (ax * W / 2, -ay * H / 2)
+            for c in tr["clips"]:
+                if c["type"] == "filter" or c.get("transform") is None:
+                    continue
+                t = t_us - c["start_us"]
+                try:
+                    if project.is_group(c):
+                        b = GroupBox(c, W, H, t, walk(c["tracks"], project.source_time(c, t), c), shift)
+                    else:
+                        b = Box(c, W, H, t, shift)
+                except Exception:                       # (a layer that cannot be measured is not in the way of the others)
+                    continue
+                b.locked = project.locked(tr)
+                out.append(b)
+        return out
+    return walk(level["tracks"], t_us)
+
+
+def extents(bxs):
+    """(left, top, right, bottom) round boxes on their canvas, or None."""
+    pts = [q for b in bxs for q in b.corners()]
+    if not pts:
+        return None
+    xs, ys = [q.x() for q in pts], [q.y() for q in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def page_bounds(root, page, layers=True):
+    """(left, top, right, bottom) round the page's artboards (and, layers, round what its pasteboard holds), px; None for
+    a page with neither."""
+    out = [(x, y, x + w, y + h) for x, y, w, h in (rect_of(root, kid) for kid in artboard_ids(root, page))]
+    pb = pasteboard(root, page, make=False) if layers else None
+    if pb:
+        ext = extents(boxes(root["compounds"][pb]))
+        if ext:
+            out.append(ext)
+    if not out:
+        return None
+    return min(r[0] for r in out), min(r[1] for r in out), max(r[2] for r in out), max(r[3] for r in out)
+
+
+def free_spot(root, page, size, beside=None):
+    """Where a new artboard of size goes on page without covering another: right of them all, ARTBOARD_GAP away, its top
+    level with artboard beside's (the first one's)."""
+    comps = root["compounds"]
+    boards = [a for a in page.get("artboards") or () if a["kid"] in comps]
+    if not boards:
+        return 0, 0
+    top = next((a for a in boards if a["kid"] == beside), boards[0])
+    return max(a.get("x", 0) + comps[a["kid"]]["width"] for a in boards) + ARTBOARD_GAP, top.get("y", 0)
+
+
+def _name_taken(root, page, name):
+    comps = root["compounds"]
+    return any(comps[k].get("name") == name for k in artboard_ids(root, page))
+
+
+def new_artboard(root, page, size=ARTBOARD, at=None, name=None, beside=None):
+    """A new empty artboard on page, on top of the others: at (its top left corner, px) or where it covers no other
+    (free_spot). Its name is 畫板 n: one more than the page has artboards, or the next n no artboard of it has. Its compound id."""
+    w, h = (max(1, min(SIZE_MAX, int(round(v)))) for v in size)
+    if name is None:
+        n = len(artboard_ids(root, page)) + 1
+        while _name_taken(root, page, "畫板 {n}".format(n=n)):
+            n += 1
+        name = "畫板 {n}".format(n=n)
+    at = free_spot(root, page, (w, h), beside) if at is None else (int(round(at[0])), int(round(at[1])))
+    return add_artboard(root, page, (w, h), name, at)
+
+
+def delete_artboard(root, kid):
+    """Artboard kid and its layers taken off its page (a page keeps one artboard at least: EditError)."""
+    pg = page_of(root, kid)
+    if pg is None or place_of(root, kid) is None:
+        raise edit.EditError("no such artboard")
+    if len(artboard_ids(root, pg)) < 2:
+        raise edit.EditError("a page keeps one artboard")
+    pg["artboards"] = [a for a in pg["artboards"] if a["kid"] != kid]
+    root["compounds"].pop(kid, None)
+    project.link(root)
+
+
+def duplicate_artboard(root, kid):
+    """A copy of artboard kid - its size, fill, 剪輯內容 and layers (copies with ids of their own, groups with content of
+    their own) - where it covers no other, right above kid in the page's order. Its compound id."""
+    pg = page_of(root, kid)
+    src = root["compounds"][kid]
+    new = new_artboard(root, pg, (src["width"], src["height"]), name=COPY_NAME.format(name=src.get("name") or ""), beside=kid)
+    dst = root["compounds"][new]
+    for k, v in src.items():
+        if k not in ("tracks", "name", "width", "height", "duration_us"):
+            dst[k] = json_copy(v)
+    order = edit.layers(src)                            # (top first)
+    if order:
+        made = edit.paste_clips(root, dst, edit.copy_clips(src, [c["id"] for c in order]), 0, own=True)
+        edit.flatten_static(dst, root["fps"])
+        edit.set_layer_order(dst, [c["id"] for c in made])
+        flags = {c["id"]: t for t in src["tracks"] for c in t["clips"]}
+        for c, t in zip(made, (flags[c["id"]] for c in order)):
+            mine = next(x for x in dst["tracks"] if c in x["clips"])
+            for f in ("hidden", "locked", "color"):
+                if t.get(f):
+                    mine[f] = t[f]
+    boards = pg["artboards"]
+    boards.insert(next(i for i, a in enumerate(boards) if a["kid"] == kid) + 1, boards.pop())
+    project.link(root)
+    return new
+
+
+def json_copy(v):
+    import json
+    return json.loads(json.dumps(v))
+
+
+def move_artboard(root, kid, x, y):
+    """Artboard kid's top left corner to page point (x, y), on whole px."""
+    a = place_of(root, kid)
+    if a is None:
+        raise edit.EditError("no such artboard")
+    a["x"], a["y"] = int(round(x)), int(round(y))
+
+
+def order_artboards(root, page, kids_top_first):
+    """The page's artboards in this order, the top one first (every one of them named: EditError)."""
+    boards = {a["kid"]: a for a in page.get("artboards") or ()}
+    kids = list(dict.fromkeys(kids_top_first))
+    if set(kids) != set(boards):
+        raise edit.EditError("the order names every artboard")
+    page["artboards"] = [boards[k] for k in reversed(kids)]
+
+
+def _plus(v, d):
+    """A number (or every key of a curve) plus d."""
+    from kiasecut import curves
+    if curves.is_animated(v):
+        return dict(v, keys=[[k[0], round(k[1] + d, 6) if isinstance(k[1], (int, float)) else k[1]] + list(k[2:]) for k in v["keys"]])
+    return round(v + d, 6) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+
+def shift_layers(clips, dx, dy, W, H):
+    """The layers clips of a W x H level moved by (dx, dy) px (y down): their x / y are in half-canvases, y up. One bound
+    to a parent among them follows it."""
+    ids = {c["id"] for c in clips}
+    for c in clips:
+        tf = c.get("transform")
+        if tf is None or c.get("parent") in ids:
+            continue
+        if dx:
+            tf["x"] = _plus(tf.get("x", 0.0), dx / (W / 2))
+        if dy:
+            tf["y"] = _plus(tf.get("y", 0.0), -dy / (H / 2))
+
+
+def resize_artboard(root, kid, size, at=None):
+    """Artboard kid becomes size (width, height) with its top left corner at page point at (None: where it is); its layers
+    stay where they are on the page and as big as they are (their numbers, counted in canvases, are set anew:
+    edit.resize_compound with scale 1). 剪輯內容 then cuts what the new edge leaves outside."""
+    a = place_of(root, kid)
+    lvl = root["compounds"][kid]
+    w0, h0 = lvl["width"], lvl["height"]
+    w, h = (max(1, min(SIZE_MAX, int(round(v)))) for v in size)
+    x0, y0 = origin(root, kid)
+    x, y = (x0, y0) if at is None or a is None else (int(round(at[0])), int(round(at[1])))
+    if (w, h) != (w0, h0):
+        edit.resize_compound(root, kid, (w, h), scale=1.0)      # (the content stays in the middle, each clip its size in px)
+    dx, dy = (x0 + w0 / 2) - (x + w / 2), (y0 + h0 / 2) - (y + h / 2)
+    shift_layers(edit.layers(lvl), dx, dy, w, h)
+    if a is not None:
+        a["x"], a["y"] = x, y
+    return lvl
+
+
+def move_layers(root, page, src, clip_ids, dst):
+    """The layers clip_ids of level src (its own layers, not those inside its groups) put on top of level dst of the same
+    page (None: the pasteboard, made when the page has none) in the order they had, where they are on the page and as big:
+    their numbers are set anew for dst's size (edit.resize_compound with scale 1 does it for a level; here through a level
+    made for the move). Each keeps its id. Returns dst's id."""
+    comps = root["compounds"]
+    dst = pasteboard(root, page) if dst is None else dst
+    if dst == src:
+        return dst
+    a, b = comps[src], comps[dst]
+    moving = [(t, c) for t in a["tracks"] if t["kind"] != "audio" for c in t["clips"] if c["id"] in set(clip_ids)]
+    if not moving:
+        return dst
+    clips = [c for _t, c in moving]
+    for t, c in moving:
+        t["clips"].remove(c)
+    a["tracks"][:] = [t for t in a["tracks"] if t["clips"] or not any(t is m for m, _c in moving)]
+    wa, ha, wb, hb = a["width"], a["height"], b["width"], b["height"]
+    if (wa, ha) != (wb, hb):
+        tmp = "_move_layers"
+        comps[tmp] = {"name": tmp, "static": True, "width": wa, "height": ha, "duration_us": 1,
+                      "tracks": [{"id": "t0", "kind": "video", "name": "", "clips": clips}]}
+        try:
+            edit.resize_compound(root, tmp, (wb, hb), scale=1.0)
+        finally:
+            comps.pop(tmp, None)
+    (ax, ay), (bx, by) = origin(root, src), origin(root, dst)
+    shift_layers(clips, (ax + wa / 2) - (bx + wb / 2), (ay + ha / 2) - (by + hb / 2), wb, hb)
+    video = [t for t in b["tracks"] if t["kind"] != "audio"]
+    at = b["tracks"].index(video[-1]) + 1 if video else 0
+    for i, (t, c) in enumerate(moving):
+        flags = {k: v for k, v in t.items() if k in ("hidden", "locked", "color")}
+        b["tracks"].insert(at + i, dict(flags, id=edit.new_track_id(b), kind="video", name=c.get("name") or "video", clips=[c]))
+    edit.flatten_static(b, root["fps"])
+    project.link(root)
+    return dst
 
 
 def frame(root):

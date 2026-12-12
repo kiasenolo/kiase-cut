@@ -32,9 +32,10 @@ BLENDS = [(m, m.replace("_", " ").title()) for m in edit.BLEND_MODES]
 ALIGN_H = (("left", N_("靠左")), ("hcenter", N_("水平置中")), ("right", N_("靠右")))
 ALIGN_V = (("top", N_("靠上")), ("vcenter", N_("垂直置中")), ("bottom", N_("靠下")))
 PLATFORMS = (N_("網頁"), "iOS", "Android")
-PRESETS = (("1280 × 840", 1280, 840), ("Desktop 1440 × 1024", 1440, 1024), ("MacBook 1512 × 982", 1512, 982),
-           ("iPhone 15 393 × 852", 393, 852), ("Android 360 × 800", 360, 800), ("iPad 834 × 1194", 834, 1194),
-           ("A4 595 × 842", 595, 842), ("Instagram 1080 × 1080", 1080, 1080), ("Full HD 1920 × 1080", 1920, 1080))
+# the common sizes an artboard is offered (name, width, height): the size presets of a picked artboard, the artboard tool's card
+SIZES = (("iPhone 15", 393, 852), ("Android", 360, 800), ("iPad", 834, 1194), ("Desktop", 1440, 1024), ("MacBook", 1512, 982),
+         ("Full HD", 1920, 1080), ("A4", 595, 842), (N_("Instagram 貼文"), 1080, 1080), (N_("Instagram 限時動態"), 1080, 1920),
+         (N_("YouTube 縮圖"), 1280, 720))
 EXPORT_FORMATS = ("PNG", "JPG", "WEBP", "SVG")
 COLOR_FORMATS = ("HEX", "RGB", "HSL")
 ARTBOARD = "@artboard"                          # (the selection when the artboard itself is picked)
@@ -156,6 +157,7 @@ class DesignPanel(QWidget):
         self.show_all_colours = False
         self.colour_format = "HEX"
         self.export_rows = [{"scale": 1.0, "suffix": "", "format": "PNG"}]
+        self.new_size = (1280, 840)                # the size typed for a new artboard (the artboard tool's card)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(GAP)
@@ -211,10 +213,11 @@ class DesignPanel(QWidget):
         s = self.win.session
         clips = s.selected_clips()
         art = getattr(s, "artboard_selected", False)
-        self.kind = "artboard" if art else "layer" if clips else "none"
+        self.kind = "tool" if self.win.tool == "artboard" else "artboard" if art else "layer" if clips else "none"
         c = clips[0] if clips else None
         key = (self.kind, self.tabs.currentIndex(), tuple(k["id"] for k in clips), c and c["type"],
-               c and (c.get("asset") or {}).get("family"), s.kid, self.show_all_colours, len(self.export_rows))
+               c and (c.get("asset") or {}).get("family"), s.kid, self.show_all_colours, len(self.export_rows),
+               len(s.boards()) > 1)
         self.clip_ids = [k["id"] for k in clips]
         if key != self._key:
             self._key = key
@@ -240,6 +243,8 @@ class DesignPanel(QWidget):
             self._build_export(clips)
         elif self.kind == "none":
             self._build_nothing()
+        elif self.kind == "tool":
+            self._build_sizes()
         else:
             self._build_layer(clips)
         self.form.addStretch(1)
@@ -302,6 +307,24 @@ class DesignPanel(QWidget):
         row.addWidget(icon_button("reset", tr("回到預設"), lambda: self.win.set_workspace(None, 100)))
         sec.form.addLayout(row)
 
+    # -- the artboard tool: the sizes a new artboard can be given (it is put where it covers no other) -----------------
+    def _build_sizes(self):
+        sec = self.add(Section(tr("畫板")))
+        self.fields["sizes"] = []
+        for name, w, h in SIZES:
+            b = QPushButton(f"{tr(name)}  {w} × {h}")
+            b.setStyleSheet("QPushButton { text-align: left; padding: 3px 8px; border-radius: 0; }")
+            b.clicked.connect(lambda _=False, size=(w, h): self.win.new_artboard(size))
+            sec.form.addWidget(b)
+            self.fields["sizes"].append(b)
+        row = QHBoxLayout()
+        row.addWidget(self.number("new_w", "W", 1, 16384), 1)
+        row.addWidget(self.number("new_h", "H", 1, 16384), 1)
+        add = icon_button("plus", tr("新增畫板"), lambda: self.win.new_artboard(self.new_size))
+        self.fields["new_add"] = add
+        row.addWidget(add)
+        sec.form.addLayout(row)
+
     # -- the artboard or a layer -----------------------------------------------------------------------
     def _build_layer(self, clips):
         art = self.kind == "artboard"
@@ -326,14 +349,14 @@ class DesignPanel(QWidget):
         for i in range(row.count()):
             w = row.itemAt(i).widget()
             if w is not None and art:
-                w.setEnabled(False)                            # (one artboard a page: nothing to line it up with)
+                w.setEnabled(False)                            # (an artboard is not lined up with the others yet)
         pos.form.addLayout(row)
         if art:
             row = QHBoxLayout()
             preset = QComboBox()
             preset.addItem(tr("自訂尺寸"), None)
-            for name, w, h in PRESETS:
-                preset.addItem(name, (w, h))
+            for name, w, h in SIZES:
+                preset.addItem(f"{tr(name)}  {w} × {h}", (w, h))
             preset.activated.connect(lambda i: preset.itemData(i) and self.set_value("preset", preset.itemData(i)))
             self.fields["preset"] = preset
             row.addWidget(preset, 1)
@@ -344,8 +367,8 @@ class DesignPanel(QWidget):
             pos.form.addLayout(row)
         g = QGridLayout()
         g.setHorizontalSpacing(6)
-        g.addWidget(self.number("X", "X", -1e5, 1e5, enabled=not art), 0, 0)
-        g.addWidget(self.number("Y", "Y", -1e5, 1e5, enabled=not art), 0, 1)
+        g.addWidget(self.number("X", "X", -1e6, 1e6), 0, 0)           # (an artboard's: where it is on the page)
+        g.addWidget(self.number("Y", "Y", -1e6, 1e6), 0, 1)
         flips = QHBoxLayout()
         flips.setSpacing(0)
         flips.addWidget(icon_button("flip_h", tr("水平翻轉"), lambda: self.flip("flip_h"), enabled=not art))
@@ -463,7 +486,7 @@ class DesignPanel(QWidget):
         head = top.head
         kind = QLabel("▢" if c is None else "T" if c.get("text") else "▣" if project.is_group(c) else "◆")
         head.insertWidget(0, kind)
-        top.title.setText(c.get("name", "") if c else self.win.session.level().get("name", ""))
+        top.title.setText(c.get("name", "") if c else self.export_board().get("name", ""))
         fmt = QComboBox()
         for f in COLOR_FORMATS:
             fmt.addItem(f)
@@ -515,6 +538,11 @@ class DesignPanel(QWidget):
         go.clicked.connect(lambda: self.win.export_selected(self.export_rows))
         self.fields["export_go"] = go
         exp.form.addWidget(go)
+        if len(self.win.session.boards()) > 1:               # (several artboards: each as a file of its own)
+            every = QPushButton(tr("匯出全部畫板"))
+            every.clicked.connect(lambda: self.win.export_selected(self.export_rows, True))
+            self.fields["export_all"] = every
+            exp.form.addWidget(every)
         css = self.add(Section("CSS", [icon_button("copy", tr("複製"), self.copy_css),
                                        icon_button("expand", tr("展開"), lambda: self._expand_css())], folded=False))
         text = QPlainTextEdit()
@@ -522,6 +550,12 @@ class DesignPanel(QWidget):
         text.setFixedHeight(110)
         self.fields["css"] = text
         css.form.addWidget(text)
+
+    def export_board(self):
+        """The artboard 匯出畫板 writes: the open one (on the pasteboard: the page's first)."""
+        s = self.win.session
+        boards = s.boards()
+        return s.root["compounds"][s.kid if s.kid in boards else boards[0]]
 
     def add_export_row(self):
         self.export_rows.append({"scale": 2.0, "suffix": "@2x", "format": "PNG"})
@@ -572,6 +606,10 @@ class DesignPanel(QWidget):
         if self.tabs.currentIndex() == 1:
             self._fill_export(clips, lvl)
             return
+        if self.kind == "tool":
+            f["new_w"].show_value(self.new_size[0])
+            f["new_h"].show_value(self.new_size[1])
+            return
         if self.kind == "none":
             if "workspace" in f:
                 col, op = self.win.workspace
@@ -581,11 +619,13 @@ class DesignPanel(QWidget):
                 f["platform"].setCurrentIndex(max(0, f["platform"].findData(self.win.platform)))
             return
         if self.kind == "artboard":
-            vals = {"X": 0, "Y": 0, "W": lvl["width"], "H": lvl["height"], "rotation": 0, "radius": 0, "opacity": 100}
+            ox, oy = s.origin()
+            vals = {"X": ox, "Y": oy, "W": lvl["width"], "H": lvl["height"], "rotation": 0, "radius": 0, "opacity": 100}
             paint = {"fill": lvl.get("design_fill_on", True), "color": lvl.get("design_fill", "#ffffff")}
             f["clip_content"].setChecked(lvl.get("design_clip", True))
-            sizes = (lvl["width"], lvl["height"])
-            f["preset"].setCurrentIndex(max(0, f["preset"].findData(sizes)))
+            sizes = (lvl["width"], lvl["height"])           # (findData does not find a tuple: Qt hands it back as a list)
+            box = f["preset"]
+            box.setCurrentIndex(next((i for i in range(box.count()) if tuple(box.itemData(i) or ()) == sizes), 0))
             used = self.colours_used(project.walk_clips(lvl["tracks"]))
         else:
             c = clips[0]
@@ -642,6 +682,7 @@ class DesignPanel(QWidget):
             radius = (clips[0].get("asset") or {}).get("radius", 0)
             opacity = (clips[0].get("transform") or {}).get("opacity", 1.0)
         else:
+            lvl = self.export_board()
             w, h, x, y = lvl["width"], lvl["height"], 0, 0
             col, radius, opacity = lvl.get("design_fill", "#ffffff"), 0, 1.0
         for k, v in (("ew", w), ("eh", h), ("ex", x), ("ey", y)):
@@ -662,6 +703,9 @@ class DesignPanel(QWidget):
         s = self.win.session
         if key == "workspace_opacity":
             self.win.set_workspace(self.win.workspace[0], v)
+            return
+        if key in ("new_w", "new_h"):
+            self.new_size = (round(v), self.new_size[1]) if key == "new_w" else (self.new_size[0], round(v))
             return
         if self.kind == "artboard":
             self._set_artboard(key, v)
@@ -721,30 +765,35 @@ class DesignPanel(QWidget):
             for i in ids:
                 for g, k, val in changes:
                     edit.set_param(level, i, g, k, val, 0)
-        s.apply(tr("調整"), fn, merge=("panel", tuple(ids), key))
+        s.apply(tr("調整"), fn, merge=("panel", tuple(ids), key), rehome=ids if key in ("X", "Y") else None)
 
     def _set_artboard(self, key, v):
-        """The artboard's own values: size, fill, 剪輯內容 (the compound's width / height; design_* are KiaseDesign's keys)."""
+        """The artboard's own values: where it is on the page, its size (its layers stay where they are: the right and the
+        bottom edge move), fill, 剪輯內容 (design_* are KiaseDesign's keys on the compound)."""
         s = self.win.session
         lvl = s.level()
         w, h = lvl["width"], lvl["height"]
-        new = {}
-        if key == "W":
-            new = {"width": round(v), "height": round(h * v / w) if self.aspect_locked else h}
+        size, new = None, {}
+        if key in ("X", "Y"):
+            ox, oy = s.origin()
+            s.move_artboard(s.kid, v if key == "X" else ox, v if key == "Y" else oy, merge=("artboard", s.kid, key))
+        elif key == "W":
+            size = (round(v), round(h * v / w) if self.aspect_locked else h)
         elif key == "H":
-            new = {"height": round(v), "width": round(w * v / h) if self.aspect_locked else w}
+            size = (round(w * v / h) if self.aspect_locked else w, round(v))
         elif key == "preset":
-            new = {"width": v[0], "height": v[1]}
+            size = v
         elif key == "portrait" and w > h or key == "landscape" and h > w:
-            new = {"width": h, "height": w}
+            size = (h, w)
         elif key == "fill":
             new = {"design_fill_on": bool(v)}
         elif key == "color":
             new = {"design_fill": v}
         elif key == "clip_content":
             new = {"design_clip": bool(v)}
-        if new:
-            new = {k: max(1, x) if k in ("width", "height") else x for k, x in new.items()}
+        if size:
+            s.resize_artboard(s.kid, size, merge=("artboard", s.kid, key))
+        elif new:
             s.apply(tr("畫板"), lambda level: level.update(new), merge=("artboard", key))
 
     def flip(self, key):

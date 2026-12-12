@@ -3038,7 +3038,7 @@ def _scale_camera(cam, ax, ay):
             cam["fov"] = _map_value(cam["fov"], lens)
 
 
-def resize_compound(root, kid, size, effects=True):
+def resize_compound(root, kid, size, effects=True, scale=None):
     """解析度: compound kid (a plain, static or component one - not a timeline, nor a group's) becomes size (width, height), looking
     the same: its content is scaled as a whole by s = how much bigger it gets (the smaller of the two ways) and stays in the middle; when
     the proportions change, what is left over is empty, or cut off. Clips showing it fit it into their level as before (by its new
@@ -3046,7 +3046,8 @@ def resize_compound(root, kid, size, effects=True):
     a 1080-high canvas, a picture fits the canvas, a shape's size is in canvas px - each is set so that it comes out s times its old
     size in px; 3D depths (z), cameras and 沿路徑's 偏移 too. effects (同時縮放): the effects' own px numbers (a blur's size, a
     glow's radius... their filters' @px parameters, fx.py) are scaled the same way, so they look the same; expressions are not
-    changed. Returns the compound."""
+    changed. scale: how much bigger the content gets instead of s (1.0: every clip keeps its size in px and its place from the
+    middle - a canvas made bigger or smaller round its content, KiaseDesign's artboards). Returns the compound."""
     comp = (root.get("compounds") or {}).get(kid)
     if comp is None:
         raise EditError(tr("沒有這個複合片段"))
@@ -3058,7 +3059,7 @@ def resize_compound(root, kid, size, effects=True):
     W0, H0 = comp.get("width") or root.get("width", 1920), comp.get("height") or root.get("height", 1080)
     if (W0, H0) == (W1, H1):
         return comp
-    s = min(W1 / W0, H1 / H0)
+    s = min(W1 / W0, H1 / H0) if scale is None else float(scale)
     ax, ay = s * W0 / W1, s * H0 / H1                      # half-canvas units: x, y and the pivots; ay: also z (half-heights) and
                                                            # px of a 1080-high canvas (a shadow's, 沿路徑's 偏移, particles')
     comps = root["compounds"]

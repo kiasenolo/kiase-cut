@@ -192,6 +192,44 @@ class RoundTripTests(Base):
         self.assertEqual(edit.find(a, ids["boolean"])[1]["matte"]["boolean"], "subtract")
         self.assertEqual(json.loads(project.dumps(back)), json.loads(project.dumps(kdesign.read(self.path())[0])))
 
+    def test_artboards_made_moved_sized_copied_and_reordered_come_back(self):
+        """(the artboards block: document.new_artboard / move / resize / duplicate / order / move_layers)"""
+        root, ids = full_document(self.dir)
+        page = document.pages(root)[0]
+        first, icon = document.artboard_ids(root, page)
+        edit.ROOTS.append(root)
+        try:
+            phone = document.new_artboard(root, page, (393, 852))
+            document.move_artboard(root, icon, 700, -350)
+            document.resize_artboard(root, first, (800, 500), at=(-40, -20))
+            copy = document.duplicate_artboard(root, icon)
+            document.move_layers(root, page, first, [ids["boolean"]], phone)
+            document.move_layers(root, page, first, [ids["backdrop"]], None)
+            document.order_artboards(root, page, [first, copy, phone, icon])        # (top first)
+        finally:
+            edit.ROOTS.pop()
+        kdesign.write(self.path(), root)
+        doc = json.loads(member(self.path(), "document.json"))
+        boards = doc["pages"][0]["artboards"]
+        self.assertEqual([(b["id"], b["x"], b["y"], b["width"], b["height"]) for b in boards],
+                         [(k, *document.rect_of(root, k)) for k in (icon, phone, copy, first)])     # (from the bottom up)
+        self.assertEqual(boards[3]["x"], -40)
+        self.assertEqual(boards[2]["name"], "Icon 複本")
+        self.assertEqual((boards[2]["fill"], boards[2]["last_fill"], boards[2]["clip"]), (None, "#123456", False))
+        back, _kept = kdesign.read(self.path())
+        self.assertEqual(json.loads(project.dumps(back))["pages"], json.loads(project.dumps(root))["pages"])
+        self.assertEqual(document.artboard_ids(back, document.pages(back)[0]), [icon, phone, copy, first])
+        self.assertEqual(document.first_artboard(back), icon)                   # (preview.png: the first one)
+        self.assertEqual(document.level_of(back, document.pages(back)[0], ids["boolean"]), phone)
+        self.assertEqual(document.level_of(back, document.pages(back)[0], ids["backdrop"]), document.pages(back)[0]["pasteboard"])
+        for kid in document.levels(root, page):
+            self.assertEqual([c["id"] for c in edit.layers(back["compounds"][kid])], [c["id"] for c in edit.layers(root["compounds"][kid])])
+            want, got = document.boxes(root["compounds"][kid]), document.boxes(back["compounds"][kid])
+            for u, v in zip(document.extents(want) or (), document.extents(got) or ()):
+                self.assertAlmostEqual(u, v, places=3)
+        img = QImage.fromData(kdesign.read_preview(self.path()))
+        self.assertEqual((img.width(), img.height()), (300, 200))                # (Icon: the first artboard now)
+
     def test_the_file_is_what_the_format_says(self):
         root, _ids = full_document(self.dir)
         kdesign.write(self.path(), root)

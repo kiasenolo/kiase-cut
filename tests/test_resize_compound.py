@@ -86,6 +86,24 @@ class ResizeTests(unittest.TestCase):
     def test_wider(self):
         self.check((1280, 360), (640, 180), (0, 160))
 
+    def test_scale_one_keeps_every_clip_its_size_and_its_place_from_the_middle(self):
+        """scale=1.0 (KiaseDesign's artboards made bigger or smaller round their content): the canvas grows, the picture in
+        its middle is the old one, px for px in size."""
+        p, kid = scene()
+        before = draw(p, kid, 640, 360)
+        edit.resize_compound(p, kid, (960, 600), scale=1.0)
+        self.assertEqual((p["compounds"][kid]["width"], p["compounds"][kid]["height"]), (960, 600))
+        after = draw(p, kid, 960, 600)
+        got = after[120:480, 160:800]                               # (the old canvas, in the middle of the new one)
+        diff = np.abs(got - before)
+        self.assertLess(diff.mean(), 1.5)
+        self.assertLess(np.percentile(diff, 99.5), 60)              # (the text drawn anew: an edge a level off here and there)
+        rest = after.copy()
+        rest[120:480, 160:800] = 0
+        self.assertLess(rest.max(), 8)
+        edit.resize_compound(p, kid, (640, 360), scale=1.0)         # (and back: the same again)
+        self.assertLess(np.abs(draw(p, kid, 640, 360) - before).mean(), 1.5)
+
     def test_same_proportions_changes_no_number(self):
         p, kid = scene()
         before = [dict(c.get("transform") or {}) for c in project.walk_clips(p["compounds"][kid]["tracks"])]

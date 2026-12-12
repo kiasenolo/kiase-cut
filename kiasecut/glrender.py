@@ -22,7 +22,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QImage, QTransform
 
-from . import assets, camera, components, curves, fx, gpusync, lights, mesh, mesh3d, models, nodegraph, project, propexpr, rack, render, shadows, sharedgl, soundmeter, sysmem, textlayout, textvars
+from . import assets, camera, components, curves, fx, gpusync, lights, mesh, mesh3d, models, nodegraph, project, propexpr, rack, render, shadows, sharedgl, soundmeter, sysmem, textlayout, textvars, transitions
 from .i18n import tr
 from .render import TEXT_FIELDS, US, quantize
 
@@ -712,7 +712,7 @@ class GLRenderer(render.Renderer):
         for i, track in enumerate(tracks):
             if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in track["clips"]:
+            for c in track["clips"] if transitions.FLAG not in track else transitions.shown(track, t_us, fps, W, H, self.compounds):
                 if render.on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok):
                     try:
                         times = project.shutter_times(c, t_us, fps)
@@ -737,7 +737,7 @@ class GLRenderer(render.Renderer):
         for i, track in enumerate(tracks):
             if track["kind"] == "audio" or not project.visible(track, self.level):
                 continue
-            for c in track["clips"]:
+            for c in track["clips"] if transitions.FLAG not in track else transitions.shown(track, t_us, fps, W, H, self.compounds):
                 if render.on_frame(c, t_us, fps) and (not c.get("matte_only") or c["id"] in self._matte_ok) and not camera.is_clip(c) and not lights.is_clip(c):
                     c = propexpr.at(c, t_us - c["start_us"], self.names)
                     t = project.stepped(c, t_us - c["start_us"])

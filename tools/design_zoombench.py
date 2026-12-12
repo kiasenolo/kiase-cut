@@ -39,7 +39,8 @@ def timed_paint(self, e):
     t = time.perf_counter(); orig_paint(self, e); stats["paint"].append(time.perf_counter() - t)
 pvmod.Preview.paintEvent = timed_paint
 
-w = DesignWindow(); w.resize(1600, 1000); w.show(); shots.settle(20); w.fit_all(); shots.settle(10)
+from kiasedesign import document
+w = DesignWindow(*document.demo()); w.resize(1600, 1000); w.show(); shots.settle(20); w.fit_all(); shots.settle(10)
 pv = w.preview
 pv.set_zoom_percent(278); shots.settle(10)
 t_end = time.perf_counter() + 0.5

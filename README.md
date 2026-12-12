@@ -275,7 +275,7 @@ python -m kiasecut render 專案.kiasecut.json -f png_seq --from 循環 --to 結
 
 不想裝 Python 的話：`./build_exec.sh`（Linux）或 `build_exec.bat`（Windows）
 會用 PyInstaller（`packaging/kiasecut.spec`）在 `app-build-exec/kiasecut/` 做出執行檔 整個資料夾複製走 裡面的 `kiasecut` / `kiasecut.exe` 就是程式  
-建置時會用 `tools/svg_to_ico.py`（Windows 和 Linux 都可執行）把 `images/app-Icon.svg` 轉成多尺寸 ICO；Windows 的 `kiasecut.exe` 會嵌入這個圖示 Linux 的 AppImage 則直接使用 SVG
+建置時會用 `tools/svg_to_ico.py`（Windows 和 Linux 都可執行）把 `icon/app-icon/kiase-cut/app-Icon.svg` 轉成多尺寸 ICO；Windows 的 `kiasecut.exe` 會嵌入這個圖示 Linux 的 AppImage 則直接使用 SVG
 MLT 和 ffmpeg 不包在裡面 找法同上：MLT 的外掛要用它自己編譯時的 Qt 和 FFmpeg 所以渲染引擎（`engine/`）是獨立的程式 不會碰到編輯器的 Qt 和 FFmpeg  
 `build_exec.bat --bundle-mlt` 會把 Kdenlive 的 MLT、Qt 和 ffmpeg 複製進資料夾（`mlt/`） 給沒裝 Kdenlive 的電腦用  
 
@@ -307,7 +307,7 @@ the first commit on. It comes with no warranty.
 The exception is what KIASENOLO drew by hand: the logo and the pictures for the wiki's demos
 (`images/`, except `images/boot-up/`), the interface's icons (`kiasecut/look/glyphs/`, the arrows
 `kiasecut/look/arrow-*.svg` and `partial.svg`; their sources in `icon/`) and the Lunacy documents they are drawn in
-(`images/images.free`, `icon/icons.free`). The demo pictures the program makes from them
+(`images/images.free`, the `.free` files in `icon/`). The demo pictures the program makes from them
 (`kiasecut/wikibuild.py`, in the user's cache folder, not in the repository) are theirs too.
 They are © 2026 KIASENOLO under CC BY 4.0 (`LICENSES/CC-BY-4.0.txt`): use, change and share them,
 also commercially, with credit to "KIASENOLO". `REUSE.toml` says it for each file.

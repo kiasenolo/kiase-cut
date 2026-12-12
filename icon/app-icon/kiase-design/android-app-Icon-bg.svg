@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gradient_1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
+      <stop offset="0" stop-color="#0A0A0A" />
+      <stop offset="0.1" stop-color="#3D3D3D" />
+      <stop offset="0.14" stop-color="#2E2E2E" />
+      <stop offset="0.32" stop-color="#000000" />
+      <stop offset="0.52" stop-color="#000000" />
+      <stop offset="0.84" stop-color="#191919" />
+      <stop offset="0.88" stop-color="#1F1F1F" />
+      <stop offset="0.93" stop-color="#292929" />
+      <stop offset="1" stop-color="#000000" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#gradient_1)" fill-rule="evenodd" />
+</svg>

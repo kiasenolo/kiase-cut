@@ -59,7 +59,7 @@ class VersionTests(unittest.TestCase):
 
     def test_newer_version_without_min_reader_counts_as_min_reader_version(self):
         d = stored(proj())
-        d["version"] = 12
+        d["version"] = project.VERSION + 1
         d.pop("min_reader", None)
         self.write(d)
         with self.assertRaises(project.TooNew):

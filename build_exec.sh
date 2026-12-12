@@ -22,7 +22,7 @@ fi
 OUT=app-build-exec
 WORK=.cache/pyinstaller
 mkdir -p .cache
-"$PY" tools/svg_to_ico.py images/app-Icon.svg .cache/app-icon.ico || exit 1
+"$PY" tools/svg_to_ico.py icon/app-icon/kiase-cut/app-Icon.svg .cache/app-icon.ico || exit 1
 rm -rf "$OUT/kiasecut" "$OUT/kiasecut-engine" "$WORK"
 "$PY" -m PyInstaller --noconfirm --clean --distpath "$OUT" --workpath "$WORK" \
     packaging/kiasecut.spec || exit 1

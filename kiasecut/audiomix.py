@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from . import curves, normalize, project, soundfx, soundgraph, stretch
+from . import curves, normalize, project, soundfx, soundgraph, stretch, transitions
 from .build import audio_stream, audio_streams, find_ffmpeg, media_start
 
 RATE, CHANNELS = 48000, 2
@@ -41,6 +41,7 @@ class Source:
         self.win = win                        # (lo, hi) us where it may sound
         self.pcm = None                       # int16 [n, 2] once decoded
         self.offset = 0                       # samples of leading silence (encoder delay)
+        self.xfade = None                     # 轉場: the fades it is under, in mixed time (transitions.fades_of), or None
         sp = project.speed(clip)
         self.pitched = bool(clip.get("keep_pitch")) and abs(sp - 1.0) > 1e-9 and not clip.get("speed_curve")
 
@@ -165,12 +166,14 @@ def _keep(cache_dir, key, lead, pcm):
                 pass
 
 
-def sources(tracks, offset_us=0, win=(0, float("inf")), gain=1.0, only=None, rate=1.0, level=()):
+def sources(tracks, offset_us=0, win=(0, float("inf")), gain=1.0, only=None, rate=1.0, level=(), fades=()):
     """Every clip that makes sound, compound clips included, with its timeline placement.
     only: one of tracks, to hear that track alone (as it sounds in the mix: an export's stem);
     level: the tracks 參考 tracks sound on (project.level_tracks).
     Inside a compound clip with a speed, its content's time runs rate times the mix's: a clip
-    at content time s sounds at offset_us + s / rate."""
+    at content time s sounds at offset_us + s / rate.
+    轉場: on a track with transitions the two clips of a junction reach into its overlap and fade across it
+    (transitions.sounding); fades: those the clip holding these tracks is under."""
     out = []
     for tr in tracks:
         if only is not None and tr is not only:
@@ -178,20 +181,25 @@ def sources(tracks, offset_us=0, win=(0, float("inf")), gain=1.0, only=None, rat
         g = gain * project.sounds(tr, tracks, level)
         if g <= 0:
             continue
-        for c in tr["clips"]:
+        joined = transitions.FLAG in tr
+        for c in transitions.sounding(tr) if joined else tr["clips"]:
             s = offset_us + c["start_us"] / rate
             e = s + c["duration_us"] / rate
             lo, hi = max(s, win[0]), min(e, win[1])
             if hi <= lo or project.frozen(c) is not None:            # (a frozen clip is silent)
                 continue
+            own = fades + transitions.fades_of(c, s, rate) if joined and "xfade" in c else fades
             if c["type"] in ("audio", "video") and c.get("media"):
                 out.append(Source(c, s, (lo, hi), g, rate))
+                if own:
+                    out[-1].xfade = own
             elif project.is_group(c):                                    # a group's clips: in its content's time
-                out += sources(c["tracks"], s - c.get("source_start_us", 0) / rate, (lo, hi), g, rate=rate, level=level)
+                out += sources(c["tracks"], s - c.get("source_start_us", 0) / rate, (lo, hi), g, rate=rate, level=level,
+                               fades=own)
             elif c["type"] == "compound" and not project.is_static(c):     # a static one is a picture
                 inner = rate * project.speed(c)
                 out += sources(c["compound"]["tracks"], s - c.get("source_start_us", 0) / inner, (lo, hi), g,
-                               rate=inner)
+                               rate=inner, fades=own)
     return out
 
 
@@ -357,13 +365,16 @@ class Mixer:
         return np.clip(acc, -32768, 32767).astype(np.int16).tobytes()
 
 
-def mix_window(srcs, n, t_us, master=1.0):
+def mix_window(srcs, n, t_us, master=1.0, plain=False):
     """n samples (float32 [n, 2], not clipped) of the decoded sources srcs starting at mixed
-    time t_us: volumes, fades, speeds and 標準化 as the clips sound."""
+    time t_us: volumes, fades, speeds and 標準化 as the clips sound. plain: without the fades of transitions."""
     acc = np.zeros((n, CHANNELS), np.float32)
     t_frame = t_us
     for s in srcs:
         if s.pcm is None or not (s.win[0] <= t_frame < s.win[1]):
+            continue
+        if s.xfade is not None and not plain:       # 轉場: its sound as ever, under the fade's gain sample by sample
+            acc += mix_window([s], n, t_us, plain=True) * transitions.ramp(s.xfade, t_us, n, RATE)[:, None]
             continue
         c = s.clip
         t = (t_frame - s.start_us) * s.rate         # time into the clip

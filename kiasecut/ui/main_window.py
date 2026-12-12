@@ -489,6 +489,7 @@ class MainWindow(QMainWindow):
         self._user_filters = None                       # (the user's filters, for the VFX page when it is made)
         self.vfx_page = LazyPage(self._make_vfx)        # (self.vfx and self.assets make them when first asked for)
         self.assets_page = LazyPage(self._make_assets)
+        self.transitions_page = LazyPage(self._make_transitions)     # 轉場: the built-in ones (transition_library.py)
         # the browser panels by kind (問17): each with 本專案 / 我的 Library / 內建, the Library's categories spread among them
         ul, cats = self.ulpanel.panels, dict(userlib.CATEGORIES)
 
@@ -503,7 +504,8 @@ class MainWindow(QMainWindow):
             "vfx": SourceBrowser("vfx", {"project": self.vfxnodes, "mine": self.mine_pages["vfx"], "builtin": self.vfx_page}, store,
                                  "builtin"),
             "compounds": SourceBrowser("compounds", {"project": self.compounds, "mine": self.mine_pages["compounds"]}, store,
-                                       "project")}
+                                       "project"),
+            "transitions": SourceBrowser("transitions", {"builtin": self.transitions_page}, store, "builtin")}
 
         splash.step(60, "Building the preview and properties")
         self.preview = Preview()
@@ -959,6 +961,9 @@ class MainWindow(QMainWindow):
         tl.compoundDropped.connect(self.place_compound)
         tl.replaceDropped.connect(self.replace_source)
         tl.filterDropped.connect(self.on_filter_dropped)
+        tl.transitionDropped.connect(self.on_transition_dropped)
+        tl.transitionAction.connect(self.on_transition_action)
+        tl.transitionPicked.connect(lambda _cid: self.refresh_inspector())
         tl.soundFxDropped.connect(self.on_sound_fx_dropped)
         tl.filesDropped.connect(lambda paths, tid, start, across: self.drop_files(
             paths, self.library.current_folder(), (tid, start, across)))
@@ -1188,7 +1193,7 @@ class MainWindow(QMainWindow):
         self.effects_host = EffectsHost(fx_dock, self.clip_sound.widget)    # (the one 效果 panel: picture or sound by what is selected)
         self.panels = Panels(self, {
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
-            "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": self.effects_host, "soundlib": self.clip_sound.library,
+            "compounds": self.browsers["compounds"], "transitions": self.browsers["transitions"], "preview": center, "inspector": scroll, "effects": self.effects_host, "soundlib": self.clip_sound.library,
             "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
             "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower, "layers": self.layers_dock,
             "tools": ToolStrip(self)})
@@ -2332,6 +2337,12 @@ class MainWindow(QMainWindow):
         panel.docRequested.connect(self.show_filter_doc)
         if self._user_filters is not None:
             panel.set_user_filters(self._user_filters)
+        return panel
+
+    def _make_transitions(self):
+        from .transition_library import TransitionLibrary
+        panel = TransitionLibrary()
+        panel.chosen.connect(self.use_transition)
         return panel
 
     def _make_assets(self):
@@ -3638,6 +3649,9 @@ class MainWindow(QMainWindow):
             a.setText(tr(text))
 
     def _delete(self, ripple):
+        if self.timeline.picked_transition:                  # 轉場: its block is picked - it goes, the clips stay
+            self.apply("移除轉場", edit.remove_transition, self.timeline.picked_transition)
+            return
         if ripple and self.timeline.selected_clips():
             ids = [c["id"] for c in self.timeline.selected_clips()]
             self.timeline.selected_id = None
@@ -6755,6 +6769,46 @@ class MainWindow(QMainWindow):
             view = self.sync.holds.rack_root(view, self.playhead_us())
         return pathfollow.resolved(view)
 
+    # -- 轉場 (transitions.py) ---------------------------------------------------------------------
+    def on_transition_dropped(self, ref, cid):
+        """A transition of the Library dropped on the junction clip cid starts at."""
+        if self.apply("加入轉場", edit.add_transition, cid, ref) is not None:
+            self.timeline.pick_transition(cid)
+
+    def use_transition(self, ref):
+        """A transition double-clicked in the Library: onto the junction whose block is picked, or the one the selected clip
+        starts at."""
+        cid = self.timeline.picked_transition or self.timeline.selected_id
+        if not cid:
+            self.statusBar().showMessage(tr("把轉場拖到兩個片段的接點上"), 5000)
+            return
+        self.on_transition_dropped(ref, cid)
+
+    def on_transition_action(self, action, cid, value):
+        if action == "duration":
+            self.apply("轉場長度", edit.set_transition_duration, cid, int(value), merge=f"transition:length:{cid}")
+        elif action == "align":
+            self.apply("轉場對齊", edit.set_transition_align, cid, value)
+        elif action == "sound":
+            self.apply("轉場的聲音", edit.set_transition_sound, cid, value)
+        elif action == "param":
+            self.apply("轉場參數", edit.set_transition_param, cid, value[0], value[1], merge=f"transition:param:{cid}:{value[0]}")
+        elif action == "remove":
+            self.apply("移除轉場", edit.remove_transition, cid)
+
+    def show_transition_props(self):
+        """The inspector shows the transition whose block is picked on the timeline, in place of the clips' form."""
+        got = self.timeline.picked_join() if self.proj else None
+        j = got[1] if got else None
+        comp = (self.proj.get("compounds") or {}).get(j.tr.get("id")) if j else None
+        panel = self.inspector.show_transition(j, comp, self.fps)
+        if panel is not None and not getattr(panel, "wired", False):
+            panel.wired = True
+            panel.lengthChosen.connect(lambda cid, us: self.on_transition_action("duration", cid, us))
+            panel.alignChosen.connect(lambda cid, align: self.on_transition_action("align", cid, align))
+            panel.fadeChosen.connect(lambda cid, fade: self.on_transition_action("sound", cid, fade))
+            panel.paramChosen.connect(lambda cid, pid, v: self.on_transition_action("param", cid, (pid, v)))
+
     def refresh_inspector(self):
         sel = self.timeline.selected
         shown = frozenset(c["id"] for c in self.timeline.selected_clips() if (c.get("asset") or {}).get("family") == "empty") \
@@ -6763,6 +6817,7 @@ class MainWindow(QMainWindow):
             self._empties_shown = shown
             self.rebuild()
         self.show_selection_props()
+        self.show_transition_props()
         shown_sel = self.sync.holds.clip(sel, self.clip_time(sel["id"])) if sel else None
         self.curves.set_clip(shown_sel, self.clip_time(sel["id"]) if sel else 0, self.fps)
         links = self.curve_links(sel)
@@ -10283,12 +10338,12 @@ def run(argv):
     menuanim.install()                              # menus open from big and blurred to what they are
     winmenu.install()                               # menus are drawn in the window (winmenu.py): the bar's titles, the system's own menus
     mousebind.install()                             # 按鍵行為: side buttons as other buttons, commands on buttons (mousemap.py); last: first in line
-    # the logo (images/app-Icon.svg beside the package; images.free is its Lunacy source) on every window;
+    # the logo (logo.py: icon/app-icon/kiase-cut/ beside the package) on every window;
     # Wayland desktops take the icon from kiasecut.desktop instead, found by this name
     app.setDesktopFileName("kiasecut")
-    logo = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "images", "app-Icon.svg")
-    if os.path.exists(logo):
-        app.setWindowIcon(QIcon(logo))
+    from .. import logo
+    if logo.path("kiase-cut"):
+        app.setWindowIcon(QIcon(logo.path("kiase-cut")))
     startup_window = len(argv) > 1
     win = MainWindow()
     inputstate.install(win)                          # Ctrl+Alt+Shift+R: lets go of what holds the mouse (inputstate.py)

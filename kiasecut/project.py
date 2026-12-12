@@ -128,7 +128,7 @@ from kiasecut.i18n import tr
 
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
-VERSION = 11                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）; 11: 靜態片段的 LFO 只在讀取時間打開時擺動
+VERSION = 12                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）; 11: 靜態片段的 LFO 只在讀取時間打開時擺動; 12: 轉場 (transitions.py)
 # The rule for the two numbers every saved project carries ("version", "min_reader"):
 #   adding optional data (a new key an older program can leave alone) bumps only VERSION;
 #   changing the meaning of existing data (an older program would misread it) also bumps MIN_READER to the new VERSION.
@@ -136,17 +136,33 @@ VERSION = 11                     # 2: shared compounds; 3: several timelines; 4:
 # this program does not know of it is kept and written back (its version and min_reader too). Files without min_reader
 # (before this rule) count as min_reader = version.
 MIN_READER = 11                  # 11: 靜態片段的 LFO 的意思改了 (an older program would swing them)
+TRANSITION_READER = 12           # ... but a project that uses a transition needs 12: an older program would show a plain cut and,
+                                 # saving, keep transitions its edits had parted from their clips (stamp_version)
 APP_NAME = "KiaseCut"
 
 
 class TooNew(ValueError):
-    """A project file needs a newer KiaseCut than this one (its min_reader is past VERSION)."""
+    """A project file needs a newer KiaseCut than this one (its min_reader is past VERSION).
+    rule: another program's Rule (KiaseDesign's .kdesign) - the message then names that program and its numbers."""
 
-    def __init__(self, path, version, min_reader, written_by=None):
+    def __init__(self, path, version, min_reader, written_by=None, rule=None):
         self.path, self.version, self.min_reader, self.written_by = path, version, min_reader, written_by
         who = tr("（由 {who} 儲存）").format(who=written_by) if written_by else ""
+        if rule is not None:
+            super().__init__(tr("這個檔案需要較新版本的 {app} 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 {app} 只到 {mine}。")
+                             .format(app=rule.app, who=who, v=version, need=min_reader, mine=rule.version))
+            return
         super().__init__(tr("這個專案需要較新版本的 KiaseCut 才能開啟{who}：檔案格式 {v}，最低需要 {need}，這個 KiaseCut 只到 {mine}。")
                          .format(who=who, v=version, need=min_reader, mine=VERSION))
+
+
+class Rule:
+    """The version rule above for another file format of the family (KiaseDesign's .kdesign): its own VERSION and
+    MIN_READER, the program's name (TooNew's message) and what its files say wrote them. versions(), check_readable(),
+    newer() and stamp_version() take one as `rule`; without it they are KiaseCut's project rule."""
+
+    def __init__(self, version, min_reader, app, written_by):
+        self.version, self.min_reader, self.app, self.written_by = version, min_reader, app, written_by
 
 
 def written_by():
@@ -162,23 +178,23 @@ def _number(v, default):
         return default
 
 
-def versions(p):
+def versions(p, rule=None):
     """(version, min_reader) of a project as stored (no version: this program's; no min_reader: the version)."""
-    version = _number(p.get("version"), VERSION)
+    version = _number(p.get("version"), VERSION if rule is None else rule.version)
     return version, _number(p.get("min_reader"), version)
 
 
-def check_readable(p, path=None):
+def check_readable(p, path=None, rule=None):
     """Raise TooNew when this program cannot safely read project p."""
-    version, min_reader = versions(p)
-    if min_reader > VERSION:
+    version, min_reader = versions(p, rule)
+    if min_reader > (VERSION if rule is None else rule.version):
         who = p.get("written_by")
-        raise TooNew(path, version, min_reader, who if isinstance(who, str) and who else None)
+        raise TooNew(path, version, min_reader, who if isinstance(who, str) and who else None, rule)
 
 
-def newer(p):
+def newer(p, rule=None):
     """Whether p was saved by a newer KiaseCut (readable here, but parts of it this one does not know are kept, not shown)."""
-    return versions(p)[0] > VERSION
+    return versions(p, rule)[0] > (VERSION if rule is None else rule.version)
 
 
 DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
@@ -230,6 +246,8 @@ def load(path, keep_original=True):
     try:
         _map_paths(p, lambda s: to_abs(s, root))          # media paths are stored relative to the project folder
         p = normalize(p)
+        from . import transitions
+        transitions.settle(p)                             # (轉場: track["transitions"] is worked out, never trusted)
     except (TypeError, AttributeError, KeyError, IndexError) as exc:   # (a structure _damage does not look into)
         raise ValueError(f"{path}: the file is damaged ({type(exc).__name__}: {exc})") from exc
     loop = shows_itself(p)
@@ -369,16 +387,21 @@ def original_copy(path, version):
     return dest
 
 
-def stamp_version(data, who=True):
+def stamp_version(data, who=True, rule=None):
     """The version numbers and program a stored project (dumps' form) is written with: this program's, unless it came
     from a newer one - then its own (never downgraded: what this one does not know is still in it)."""
-    version, min_reader = versions(data)
-    if version > VERSION:
-        data["version"], data["min_reader"] = version, max(min_reader, MIN_READER)
+    mine, need = (VERSION, MIN_READER) if rule is None else (rule.version, rule.min_reader)
+    version, min_reader = versions(data, rule)
+    if version > mine:
+        data["version"], data["min_reader"] = version, max(min_reader, need)
     else:
-        data["version"], data["min_reader"] = VERSION, MIN_READER
+        data["version"], data["min_reader"] = mine, need
+    if rule is None:                            # (KiaseCut's own projects: another format's rule has its own numbers)
+        from . import transitions
+        if transitions.used(data):
+            data["min_reader"] = max(data["min_reader"], TRANSITION_READER)
     if who:
-        data["written_by"] = written_by()
+        data["written_by"] = written_by() if rule is None else rule.written_by
     return data
 
 
@@ -1515,8 +1538,10 @@ def static_groups(p):
 def group_compounds(p):
     """The ids of the groups' compounds (Ctrl+G, canvas "parent": no canvas of their own, they draw on the one of the level they
     are on): not in the compound lists (the 複合片段 tab, a blank tab's picker, a compound mask's) - shown by a compound clip,
-    used as a mask or saved to the Library, one would have no canvas to draw on. The static groups (static_groups) are among them."""
-    return {k for k, comp in (p.get("compounds") or {}).items() if comp.get("canvas") == "parent"}
+    used as a mask or saved to the Library, one would have no canvas to draw on. The static groups (static_groups) are among them.
+    The transitions (轉場, kind "transition": transitions.py) are left out of those lists with them: they go on junctions, from
+    the Library's 轉場 tab."""
+    return {k for k, comp in (p.get("compounds") or {}).items() if comp.get("canvas") == "parent" or comp.get("kind") == "transition"}
 
 
 def holders_of(p, inner_id):

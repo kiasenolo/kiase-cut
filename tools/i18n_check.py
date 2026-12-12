@@ -116,6 +116,10 @@ def table_texts():
     out.update({f"color|{name}": "edit.MARKER_COLORS" for name, _hex in edit.MARKER_COLORS})
     from kiasecut.ui.docks import SIDE, TITLES
     out.update({f"tab|{TITLES[key]}": "the panels' tabs (docks.py)" for key in SIDE})
+    from kiasecut import transitions
+    for key, (name, _make) in transitions.BUILTINS.items():                 # the built-in transitions and their parameters
+        out[f"transition|{name}"] = "transitions.BUILTINS"
+        out.update({f"transition|{p['name']}": "transitions.BUILTINS" for p in transitions.builtin(key, lambda: "x")["params"]})
     return out
 
 

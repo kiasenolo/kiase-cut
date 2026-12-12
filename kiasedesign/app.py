@@ -19,4 +19,9 @@ def make_app(argv=None):
     fontkeep.install()
     escapekey.install()
     app.setApplicationName("KiaseDesign")
+    from PySide6.QtGui import QIcon
+
+    from kiasecut import logo
+    if logo.path("kiase-design"):
+        app.setWindowIcon(QIcon(logo.path("kiase-design")))
     return app

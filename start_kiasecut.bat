@@ -58,18 +58,23 @@ rmdir /s /q .venv
 exit /b 0
 
 :makevenv
-rem 1. a Python 3.13 already installed (the py launcher knows every python.org install)
-py -%PYVER% -c "import sys" >nul 2>nul
+rem a .venv folder without its python.exe is a failed earlier try: nothing in it can be used
+if exist .venv if not exist "%VPY%" rmdir /s /q .venv
+rem 1. a Python 3.13 already installed (the py launcher knows every python.org install). The check is what Python
+rem itself prints: the new Python install manager's py answers "no runtime installed" with exit code 0.
+py -%PYVER% -c "import sys; print('kc' + '%%d%%d' %% sys.version_info[:2])" 2>nul | findstr "kc313" >nul
 if not errorlevel 1 (
   echo Setting up .venv with the installed Python %PYVER% ^(first run only^)...
   py -%PYVER% -m venv .venv
-  exit /b
+  if exist "%VPY%" exit /b 0
+  if exist .venv rmdir /s /q .venv
 )
-python -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)" >nul 2>nul
+python -c "import sys; print('kc' + '%%d%%d' %% sys.version_info[:2])" 2>nul | findstr "kc313" >nul
 if not errorlevel 1 (
   echo Setting up .venv with Python %PYVER% ^(first run only^)...
   python -m venv .venv
-  exit /b
+  if exist "%VPY%" exit /b 0
+  if exist .venv rmdir /s /q .venv
 )
 rem 2. none: a private copy for KiaseCut only, after asking
 echo.
@@ -91,7 +96,7 @@ if errorlevel 1 (
   exit /b 1
 )
 "%UV%" venv --seed --python %PYVER% .venv
-if errorlevel 1 (
+if not exist "%VPY%" (
   echo Making .venv failed.
   exit /b 1
 )

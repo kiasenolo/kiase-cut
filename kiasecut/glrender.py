@@ -1155,9 +1155,7 @@ class GLRenderer(render.Renderer):
                 k_size = curves.value(size, t) / ref
             em_unit = (curves.value(spec.get("size", 5.0), 0) or 1.0) * textlayout.PX_PER_FONT_UNIT * H / 1080
             rs = quantize(max(max(abs(sx), abs(sy)) * k_size * ppu, 1.0 / em_unit))
-            pic = self.text(spec, rs, H)
-            bw, bh = pic.width() / rs * k_size, pic.height() / rs * k_size
-            rect = QRectF(-bw / 2, -bh / 2, bw, bh)
+            pic, bw, bh, rect = self.text_rects(spec, rs, H, k_size)
             got = self.pathfx_text(c, spec, k_size, bw, bh, bw * abs(sx) * ppu, t, fps, (W, H, ppu))
             if got:
                 pic, rect = got

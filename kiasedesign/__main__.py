@@ -1,15 +1,27 @@
-"""python -m kiasedesign [--shot FOLDER]: the KiaseDesign shell (an experiment: see kiasedesign/WALLS.md).
+"""python -m kiasedesign [FILE.kdesign ...] [--demo] [--shot FOLDER]: KiaseDesign (see kiasedesign/WALLS.md).
 
---shot FOLDER: build the window offscreen-capable, save screenshots (default layout, node editor floating) and quit."""
+FILE.kdesign: opened, each in its tab; none: the home tab (the recent files).
+--demo: the demo document (document.demo) in a tab.
+--shot FOLDER: the demo document's window built offscreen-capable, screenshots saved (default layout, node editor floating), quit."""
 import sys
+
+
+def start(argv):
+    """The window for these arguments, not shown yet (main(), and the tests)."""
+    from . import document, kdesign
+    from .window import DesignWindow
+    win = DesignWindow(*(document.demo() if "--shot" in argv or "--demo" in argv else ()))
+    for path in argv[1:]:
+        if path.lower().endswith(kdesign.EXT):
+            win.open_file(path)
+    return win
 
 
 def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
     from .app import make_app
     app = make_app(argv)
-    from .window import DesignWindow
-    win = DesignWindow()
+    win = start(argv)
     if "--shot" in argv:
         from . import shots
         shots.save(win, argv[argv.index("--shot") + 1])

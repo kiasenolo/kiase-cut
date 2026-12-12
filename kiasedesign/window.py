@@ -15,6 +15,8 @@ panel, the node editor another, floating), so the node editor floats and docks b
 the canvas are not docks - the dock system cannot put a panel over another (WALLS.md #1).
 
 Each document tab has its own session (document, undo history, selection) and its own canvas; the panels show the tab in front.
+A tab is a .kdesign file (kdesign.py) or a document not saved yet; the home tab (home.py: ⌂, the recent files) is what the
+program starts on and what is left when the last tab closes.
 """
 import collections
 import os
@@ -22,8 +24,8 @@ import pickle
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QPainter, QPixmap
-from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QStackedWidget,
-                               QTextEdit, QWidget)
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QFileDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
+                               QPlainTextEdit, QStackedWidget, QTextEdit, QWidget)
 
 from kiasecut import assets, edit, fonts, fx, gpu, library, project, shortcuts, theme
 from kiasecut.i18n import N_, tr
@@ -33,12 +35,13 @@ from kiasecut.ui.dockmodel import Group, Split
 from kiasecut.ui.layers import THUMB_H
 from kiasecut.ui.node_editor import NodeEditor
 
-from . import document, prefs
+from . import document, kdesign, prefs
 from kiasecut.ui.canvas import Navigation, Tools
 
 from .canvas import PIXEL_GRID, Canvas
 from .cards import GAP
 from .context import ContextBar
+from .home import Home
 from .props import DesignPanel
 from .rail import IconRail, SidePanel
 from .session import DesignSession
@@ -68,13 +71,35 @@ class ArtboardLabel(QLabel):
             self.clicked.emit()
 
 
-class Document:
-    """One tab: a session and its canvas."""
+UNSAVED = " ●"             # after a tab's name: the document has changes its file does not
 
-    def __init__(self, root, kid, title):
+
+class Document:
+    """One tab: a session and its canvas; the file it is (path; None: not saved yet, called `untitled`) and what that file
+    held that this program does not know (kept: kdesign.Kept, written back by a save)."""
+
+    def __init__(self, root, kid, untitled="", path=None, kept=None):
         self.session = DesignSession(root, kid)
         self.canvas = Canvas(self.session)
-        self.title = title
+        self.untitled, self.path, self.kept = untitled, path, kept
+        self.mark_saved()
+
+    @property
+    def title(self):
+        return kdesign.name_of(self.path) if self.path else self.untitled
+
+    def mark_saved(self):
+        """The document as it is now is what its file holds (or, never saved, what it began as)."""
+        h = self.session.history
+        self._saved = (len(h.undo_stack), h.undo_stack[-1] if h.undo_stack else None, h.snap())
+
+    def dirty(self):
+        """Whether the document differs from what was last saved (an edit undone again does not count)."""
+        h = self.session.history
+        n, top, snap = self._saved
+        if len(h.undo_stack) == n and (h.undo_stack[-1] if h.undo_stack else None) is top:
+            return False
+        return h.snap() != snap
 
 
 class Stage(QWidget):
@@ -88,14 +113,20 @@ class Stage(QWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.canvases.setGeometry(self.rect())
+        self.win.home.setGeometry(self.rect())
         self.win.relayout()
 
 
 class DesignWindow(QMainWindow):
     def __init__(self, root=None, kid=None):
+        """root, kid: a document to start with (document.demo(): the tests, the screenshots); none: the home tab."""
         super().__init__()
         self.setWindowTitle("KiaseDesign")
         self.docs = []
+        self.at_home = True                                # the home tab is in front (always, with no document open)
+        self.doc_actions = []                              # the actions that need a document in front (off on the home tab)
+        self._untitled = 0
+        self._going = False                                # shutdown() was called: closing asks nothing more
         self._thumbs = collections.OrderedDict()           # the layers' small pictures (layer_thumb), the least recently used going first
         self.current = -1
         # the tool in use and the way round the canvas: the library's canvas interaction layer (WALLS.md #8)
@@ -132,10 +163,14 @@ class DesignWindow(QMainWindow):
         self.label.setObjectName("artboard_label")
         self.label.clicked.connect(lambda: self.session.select_artboard())
         self.toast_label = QLabel(st)
-        self.toast_label.setStyleSheet(theme.sheet("background: @raised; border: 1px solid @border; border-radius: 6px; padding: 4px 10px;"))
+        self.toast_label.setStyleSheet(theme.sheet("background: @raised; border: 1px solid @border; border-radius: 0; padding: 4px 10px;"))
         self.toast_label.hide()
         self.toast_timer = QTimer(self, singleShot=True, interval=4000)
         self.toast_timer.timeout.connect(self.toast_label.hide)
+        self.home = Home(st)
+        self.home.newRequested.connect(self.new_document)
+        self.home.openRequested.connect(lambda: self.open_file())
+        self.home.fileChosen.connect(self.open_file)
 
         # -- layers (KiaseCut's LayerPanel inside the 圖層 page) ---------------------------------------
         lp.thumb = self.layer_thumb
@@ -162,15 +197,18 @@ class DesignWindow(QMainWindow):
         # -- the top bar, the documents, the docks ------------------------------------------------------
         self.topbar = None
         prefs.load()                                       # (the user's 使用習慣 / 快速鍵 / 按鍵行為, before any key is bound)
-        if root is None:
-            root, kid = document.build()
-        self._add_doc(Document(root, kid, tr("範例設計")))
+        if root is not None:
+            self._add_doc(Document(root, kid, tr("範例設計")))
         self.topbar = TopBar(self)
         self.setMenuWidget(self.topbar)
-        self.topbar.tabs.addTab(self.docs[0].title)
+        for d in self.docs:
+            self.topbar.tabs.addTab(d.title)
         self.topbar.tabChosen.connect(self.switch)
+        self.topbar.tabs.tabBarClicked.connect(self.switch)       # (the tab in front clicked while the home tab shows)
+        self.topbar.tabs.tabMoved.connect(self._tab_moved)
         self.topbar.tabClosed.connect(self.close_document)
         self.topbar.newRequested.connect(self.new_document)
+        self.topbar.homeRequested.connect(self.show_home)
         self.resize(1600, 960)
         self.panels = Panels(self, {"canvas": self.stage, "nodes": nd}, DESIGN)
         self.panels.arrange("design")
@@ -186,18 +224,21 @@ class DesignWindow(QMainWindow):
         for tool, (_g, _n, k, _i, works) in TOOLS.items():
             if k and works:
                 self.command("design.tool." + tool, lambda t=tool: self.key_tool(t))
-        self.command("design.next_tab", lambda: self.cycle_tab(1))
-        self.command("design.prev_tab", lambda: self.cycle_tab(-1))
+        self.command("design.next_tab", lambda: self.cycle_tab(1), doc=False)
+        self.command("design.prev_tab", lambda: self.cycle_tab(-1), doc=False)
         QApplication.instance().installEventFilter(self)          # (Space held: the hand)
-        self.switch(0)
+        self.switch(0) if self.docs else self.show_home()
 
-    def command(self, cid, slot):
-        """A window action for command cid (its keys: shortcuts.keys(cid), kept in step with the user's set)."""
+    def command(self, cid, slot, doc=True):
+        """A window action for command cid (its keys: shortcuts.keys(cid), kept in step with the user's set).
+        doc: it works on the document in front (off while the home tab shows)."""
         a = QAction(self)
         a.setShortcutContext(Qt.WindowShortcut)
         a.triggered.connect(lambda _checked=False, f=slot: f())
         shortcuts.bind(cid, a)
         self.addAction(a)
+        if doc:
+            self.doc_actions.append(a)
         return a
 
     def open_settings(self):
@@ -209,6 +250,7 @@ class DesignWindow(QMainWindow):
         self.docs.append(doc)
         s = doc.session
         s.changed.connect(lambda d=doc: d is self.doc and self.refresh())
+        s.changed.connect(lambda d=doc: self.update_tab(d))
         s.selectionChanged.connect(lambda d=doc: d is self.doc and self.refresh())
         pv = doc.canvas.preview
         self.stage.canvases.addWidget(pv)
@@ -237,41 +279,205 @@ class DesignWindow(QMainWindow):
         return self.doc.canvas.preview
 
     def new_document(self):
-        """+ : a new, empty document in a tab of its own, in front."""
-        self._add_doc(Document(*document.empty(), tr("未命名 {n}").format(n=len(self.docs) + 1)))
-        i = self.topbar.tabs.addTab(self.docs[-1].title)
-        self.topbar.tabs.setCurrentIndex(i)
-        return self.docs[-1]
+        """+ / 新增: a new, empty document in a tab of its own, in front."""
+        self._untitled += 1
+        return self._show_new(Document(*document.new(), tr("未命名 {n}").format(n=self._untitled)))
 
-    def close_document(self, i):
+    def _show_new(self, doc):
+        self._add_doc(doc)
+        i = self.topbar.tabs.addTab(doc.title)
+        self.topbar.tabs.setCurrentIndex(i)
+        self.switch(i)                                       # (the first tab is in front already: no currentChanged)
+        self.update_tab(doc)
+        return doc
+
+    def open_file(self, path=None):
+        """開啟: the .kdesign file path (None: asked for) in a tab of its own, in front; the tab it is open in already.
+        The Document, or None (nothing chosen, or it cannot be opened: the user is told why)."""
+        path = path or self.pick_open()
+        if not path:
+            return None
+        path = os.path.abspath(path).replace("\\", "/")
+        for i, d in enumerate(self.docs):
+            if d.path and os.path.normcase(d.path) == os.path.normcase(path):
+                self.switch(i)
+                return d
+        name = os.path.basename(path)
+        try:
+            root, kept = kdesign.read(path)
+        except kdesign.TooNew as exc:
+            self.warn(str(exc))
+            return None
+        except kdesign.Damaged as exc:
+            self.warn(tr("無法開啟「{name}」：檔案已損壞，或不是 KiaseDesign 檔案。").format(name=name), str(exc))
+            return None
+        except OSError as exc:
+            self.warn(tr("無法開啟「{name}」：{why}").format(name=name, why=exc.strerror or exc))
+            return None
+        kid = document.first_artboard(root)
+        if kid is None:                                      # (a file without one artboard: the window shows artboards)
+            edit.ROOTS.append(root)
+            try:
+                kid = document.add_page(root)["artboards"][0]["kid"]
+            finally:
+                edit.ROOTS.pop()
+        prefs.add_recent(path)
+        return self._show_new(Document(root, kid, path=path, kept=kept))
+
+    def save(self, doc=None):
+        """儲存: the document (the one in front) into its file; one never saved is asked a name (另存新檔). Whether it was."""
+        doc = doc or self.doc
+        if doc is None:
+            return False
+        return self._write(doc, doc.path) if doc.path else self.save_as(doc)
+
+    def save_as(self, doc=None, path=None):
+        """另存新檔: into path (None: asked for), which the tab is from then on."""
+        doc = doc or self.doc
+        if doc is None:
+            return False
+        path = path or self.pick_save(doc)
+        if not path:
+            return False
+        if not path.lower().endswith(kdesign.EXT):
+            path += kdesign.EXT
+        return self._write(doc, os.path.abspath(path).replace("\\", "/"))
+
+    def _write(self, doc, path):
+        try:
+            kdesign.write(path, doc.session.root, doc.kept)
+        except OSError as exc:
+            self.warn(tr("無法儲存「{name}」：{why}").format(name=os.path.basename(path), why=exc.strerror or exc))
+            return False
+        doc.path = path
+        doc.mark_saved()
+        prefs.add_recent(path)
+        self.update_tab(doc)
+        return True
+
+    # (the three questions a test answers by replacing them)
+    def pick_open(self):
+        return QFileDialog.getOpenFileName(self, tr("開啟"), prefs.last_dir(), tr("KiaseDesign 檔案 (*.kdesign)"))[0]
+
+    def pick_save(self, doc):
+        start = doc.path or os.path.join(prefs.last_dir(), doc.title + kdesign.EXT)
+        return QFileDialog.getSaveFileName(self, tr("另存新檔"), start, tr("KiaseDesign 檔案 (*.kdesign)"))[0]
+
+    def ask_unsaved(self, doc):
+        """Before a document with unsaved changes closes: "save", "discard" or "cancel"."""
+        box = QMessageBox(QMessageBox.Question, "KiaseDesign", tr("「{name}」有尚未儲存的變更。").format(name=doc.title), parent=self)
+        box.setObjectName("ask_unsaved")
+        buttons = {box.addButton(tr("儲存"), QMessageBox.AcceptRole): "save",
+                   box.addButton(tr("不儲存"), QMessageBox.DestructiveRole): "discard",
+                   box.addButton(tr("取消"), QMessageBox.RejectRole): "cancel"}
+        box.setDefaultButton(next(iter(buttons)))
+        box.setStyleSheet("QPushButton { border-radius: 0; }")
+        box.exec()
+        return buttons.get(box.clickedButton(), "cancel")
+
+    def warn(self, text, detail=""):
+        box = QMessageBox(QMessageBox.Warning, "KiaseDesign", text, QMessageBox.Ok, self)
+        box.setStyleSheet("QPushButton { border-radius: 0; }")
+        if detail:
+            box.setDetailedText(detail)
+        box.exec()
+
+    def may_close(self, doc):
+        """A document about to close: unsaved changes are asked about (儲存 / 不儲存 / 取消). False: it stays open."""
+        if not doc.dirty():
+            return True
+        if doc in self.docs and not self.at_home:
+            self.switch(self.docs.index(doc))                # (the one the question is about, in front)
+        answer = self.ask_unsaved(doc)
+        return answer == "discard" or (answer == "save" and self.save(doc))
+
+    def close_document(self, i, ask=True):
+        """Tab i closed (ask: its unsaved changes asked about first). With no tab left the home tab shows. Whether it closed."""
         if not 0 <= i < len(self.docs):
-            return
-        if len(self.docs) == 1:
-            self.new_document()
-        doc = self.docs.pop(i)
+            return False
+        doc = self.docs[i]
+        if ask and not self.may_close(doc):
+            return False
+        i = self.docs.index(doc)
+        home = self.at_home
+        self.docs.pop(i)
         self.current = -1
-        self.topbar.tabs.removeTab(i)
+        self.topbar.tabs.removeTab(i)                        # (currentChanged: switch() to the tab now in front)
         self.stage.canvases.removeWidget(doc.canvas.preview)
+        src = doc.canvas.source                              # (a picture it still meant to draw: its canvas is going)
+        for t in (src.timer, src.settle, src.back_timer):
+            t.stop()
+        src.preview = None
         doc.canvas.preview.deleteLater()
-        self.switch(self.topbar.tabs.currentIndex())
+        if home or not self.docs:
+            self.current = self.topbar.tabs.currentIndex()
+            self.show_home()
+        else:
+            self.switch(self.topbar.tabs.currentIndex())
+        return True
+
+    def _tab_moved(self, a, b):
+        """A tab dragged along the bar: the documents keep the tabs' order."""
+        front = self.doc
+        self.docs.insert(b, self.docs.pop(a))
+        if front is not None:
+            self.current = self.docs.index(front)
+
+    def update_tab(self, doc):
+        """The tab's text: the file's name (or 未命名 n) and the unsaved mark; the window's title for the one in front."""
+        if self.topbar is None or doc not in self.docs:
+            return
+        i = self.docs.index(doc)
+        text = doc.title + (UNSAVED if doc.dirty() else "")
+        if self.topbar.tabs.tabText(i) != text:
+            self.topbar.tabs.setTabText(i, text)
+        self.topbar.tabs.setTabToolTip(i, doc.path or "")
+        self._window_title()
+
+    def _window_title(self):
+        doc = None if self.at_home else self.doc
+        self.setWindowTitle("KiaseDesign" if doc is None else f"{doc.title}{UNSAVED if doc.dirty() else ''} - KiaseDesign")
+
+    def show_home(self):
+        """⌂: the home tab in front (the recent files); the documents stay open behind it."""
+        if self.doc is not None and not self.at_home:
+            self.set_tool("select")
+        self.at_home = True
+        self.home.refresh()
+        self.home.setGeometry(self.stage.rect())
+        self.home.show()
+        self.home.raise_()
+        self._sync_home()
+
+    def _sync_home(self):
+        """What follows the home tab being in front or not: the actions that need a document, the top bar."""
+        for a in self.doc_actions:
+            a.setEnabled(not self.at_home)
+        if self.topbar is not None:
+            self.topbar.sync_home(self.at_home)
+        self._window_title()
 
     def switch(self, i):
         """Tab i in front: its canvas, and the panels show its session (each keeps its own selection and history)."""
         if not 0 <= i < len(self.docs):
             return
-        if self.doc is not None and i != self.current:
+        if self.doc is not None and i != self.current and not self.at_home:
             self.set_tool("select")
         self.current = i
+        self.at_home = False
+        self.home.hide()
         if self.topbar is not None and self.topbar.tabs.currentIndex() != i:
             self.topbar.tabs.setCurrentIndex(i)
         self.stage.canvases.setCurrentWidget(self.preview)
         self.layers.opened = set()
+        self._sync_home()
         self.refresh()
         QTimer.singleShot(0, self.fit_all) if not getattr(self.doc, "fitted", False) else None
         self.doc.fitted = True
 
     def cycle_tab(self, step):
-        self.switch((self.current + step) % len(self.docs))
+        if self.docs:
+            self.switch((self.current + step) % len(self.docs) if not self.at_home else max(0, self.current))
 
     # -- the docks -----------------------------------------------------------------------------------
     def _canvas_title(self):
@@ -308,11 +514,17 @@ class DesignWindow(QMainWindow):
             w.raise_()
 
     def closeEvent(self, e):
+        for doc in [] if self._going else list(self.docs):   # (every document with unsaved changes is asked about)
+            if not self.may_close(doc):
+                e.ignore()
+                return
         self.shutdown()
         super().closeEvent(e)
 
     def shutdown(self):
-        """Before the window goes: the docks' visibility signals must not reach Panels while Qt takes them apart (WALLS.md #13)."""
+        """Before the window goes: the docks' visibility signals must not reach Panels while Qt takes them apart (WALLS.md #13).
+        A window shut down closes without asking about unsaved changes (a test's, a screenshot run's)."""
+        self._going = True
         QApplication.instance().removeEventFilter(self)
         self.panels.restoring = True
         for w in self.panels.windows.values():
@@ -320,6 +532,9 @@ class DesignWindow(QMainWindow):
 
     # -- placing the cards ---------------------------------------------------------------------------
     def relayout(self):
+        if self.doc is None:                                 # (only the home tab: the cards are behind it, showing nothing)
+            self.home.raise_()
+            return
         st = self.stage
         W, H = st.width(), st.height()
         x = GAP
@@ -343,6 +558,8 @@ class DesignWindow(QMainWindow):
         for w in (self.rail, self.side, self.tools, self.context, self.design, self.toast_label):
             w.raise_()
         self.place_label()
+        if self.at_home:
+            self.home.raise_()
 
     def visible_rect(self):
         """The part of the canvas no card covers (where the artboard is fitted: the Preview's own fit is the whole widget)."""
@@ -352,7 +569,7 @@ class DesignWindow(QMainWindow):
 
     def place_label(self):
         """The artboard's name and size above its top left corner; the zoom % in the top bar."""
-        if self.doc is None:
+        if self.doc is None or self.at_home:
             return
         pv = self.preview
         lvl = self.session.level()
@@ -395,6 +612,8 @@ class DesignWindow(QMainWindow):
 
     # -- the session to the panels -------------------------------------------------------------------
     def refresh(self):
+        if self.doc is None:
+            return
         s = self.session
         level = s.level()
         for cid in s.selected_ids:                               # a layer picked inside groups: its groups open in the list
@@ -466,7 +685,8 @@ class DesignWindow(QMainWindow):
         self.preview.fit_canvas_rect(l, r, t, b, self.visible_rect(), margin)
 
     def fit_all(self):
-        self.fit_rect(0, self.preview.W, 0, self.preview.H)
+        if self.doc is not None:
+            self.fit_rect(0, self.preview.W, 0, self.preview.H)
 
     def fit_selection(self):
         r = self.preview.selection_rect()
@@ -557,7 +777,7 @@ class DesignWindow(QMainWindow):
         self.canvas_tools.set(tool)
 
     def keyPressEvent(self, e):
-        if e.key() == Qt.Key_Escape and self.tool != "select":
+        if e.key() == Qt.Key_Escape and not self.at_home and self.tool != "select":
             self.set_tool("select")
             return
         super().keyPressEvent(e)
@@ -565,7 +785,8 @@ class DesignWindow(QMainWindow):
     def eventFilter(self, obj, e):
         """Space held (not while typing): the hand, as Lunacy's."""
         t = e.type()
-        if t in (QEvent.KeyPress, QEvent.KeyRelease) and e.key() == Qt.Key_Space and not e.isAutoRepeat() and self.isActiveWindow():
+        if (t in (QEvent.KeyPress, QEvent.KeyRelease) and e.key() == Qt.Key_Space and not e.isAutoRepeat() and not self.at_home
+                and self.isActiveWindow()):
             f = QApplication.focusWidget()
             if not isinstance(f, (QLineEdit, QAbstractSpinBox, QPlainTextEdit, QTextEdit)):
                 self.nav.space = t == QEvent.KeyPress
@@ -662,7 +883,7 @@ class DesignWindow(QMainWindow):
         p = assets.make(assets.get(key), "#7a7aff", "#000000", W, H)
         if rect is not None:
             p.update(w=max(1, round(rect.width())), h=max(1, round(rect.height())))
-        path = assets.store(document._media_dir(), p)
+        path = assets.store(document.media_dir(), p)
 
         def fn(level):
             c = library.place_item(level, assets.item(p, path), None, 0)
@@ -708,7 +929,7 @@ class DesignWindow(QMainWindow):
         lvl = s.level()
         W, H = lvl["width"], lvl["height"]
         p, (cx, cy) = assets.path_params(parts, "#7a7aff")
-        path = assets.store(document._media_dir(), p)
+        path = assets.store(document.media_dir(), p)
 
         def fn(level):
             c = library.place_item(level, assets.item(p, path), None, 0)

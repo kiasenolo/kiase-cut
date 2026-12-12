@@ -24,7 +24,7 @@ APP = make_app([])
 from kiasecut import library, project, render  # noqa: E402
 from kiasecut.ui import canvas  # noqa: E402
 from kiasecut.ui.preview import Preview  # noqa: E402
-from kiasedesign import shots  # noqa: E402
+from kiasedesign import document, shots  # noqa: E402
 from kiasedesign.window import DesignWindow  # noqa: E402
 
 BG = QColor("#f4f1ea")             # (the demo document's Background)
@@ -52,7 +52,7 @@ def steps(img, x0, y0, dx, dy, n, a, b):
 
 class SharpZoomTests(unittest.TestCase):
     def setUp(self):
-        self.w = DesignWindow()
+        self.w = DesignWindow(*document.demo())
         self.w.resize(1200, 800)
         self.w.show()
         shots.settle(10)
@@ -254,7 +254,7 @@ class SharpZoomTests(unittest.TestCase):
 
 class KiaseCutUnchangedTests(unittest.TestCase):
     def view(self):
-        w = DesignWindow()
+        w = DesignWindow(*document.demo())
         self.addCleanup(lambda: (w.shutdown(), w.close(), w.deleteLater()))
         return w.session.shown_view
 

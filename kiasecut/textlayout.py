@@ -978,6 +978,8 @@ def picture_size(spec, canvas_h=1080):
 
 
 SLANT_PAD = 3          # px of empty room kept around the drawn part (bicubic reads 2 px either side)
+SLANT_BAND = 2         # rows _sheared works out at a time: few enough to stay in the processor's cache (a 11700 px wide title:
+#                        2 rows 0.35 s, 16 rows 0.5 s, 128 rows 0.75 s; several threads were no faster)
 
 
 def _slant(im, shear, H):
@@ -997,12 +999,72 @@ def _slant(im, shear, H):
     ox1 = min(W, math.ceil(x1 + max(moves)) + p)
     if ox1 <= ox0:
         return Image.new(im.mode, im.size, (0, 0, 0, 0))
-    part = im.crop((x0, y0, x1, y1)).transform(
-        (ox1 - ox0, y1 - y0), Image.AFFINE, (1, shear, ox0 - x0 + shear * (y0 - H / 2), 0, 1, 0),
-        resample=Image.BICUBIC)
+    part = _sheared(im.crop((x0, y0, x1, y1)), shear, ox1 - ox0, ox0 - x0 + shear * (y0 - H / 2))
     out = Image.new(im.mode, im.size, (0, 0, 0, 0))
     out.paste(part, (ox0, y0))
     return out
+
+
+def _sheared(part, shear, ow, off):
+    """part.transform((ow, part.height), AFFINE, (1, shear, off, 0, 1, 0), BICUBIC) - output (x, y) reads part at
+    x + shear * y + off of row y - worked out a row at a time: a slant only moves each row sideways, by one amount for
+    the whole row, so every output pixel is four neighbours of its row with that row's four weights. PIL works the
+    weights out again for every pixel (a 11700 x 1770 title: 1 s; this: 0.35 s). All of it is as PIL does it - the
+    colours multiplied by the alpha first and divided after, its bicubic curve, the sum cut off and not rounded, the
+    edge's pixel for a neighbour past the edge, nothing where it would read from outside - but in single precision:
+    where a sum lies on a whole number a pixel in millions comes out 1 of 255 away from PIL's."""
+    if part.mode != "RGBA":
+        return part.transform((ow, part.height), Image.AFFINE, (1, shear, off, 0, 1, 0), resample=Image.BICUBIC)
+    src = np.asarray(part.convert("RGBa"))
+    h, w = src.shape[:2]
+    reads = shear * (np.arange(h, dtype=np.float64) + 0.5) + off + 0.5      # part's x (pixel centres) under the output's x = 0, per row
+    ix = np.floor(reads - 0.5).astype(np.int64)
+    f = (reads - 0.5 - ix).astype(np.float32)
+    # every row moved by its whole pixels: lined[y, x + k] is the neighbour k (0 .. 3: at ix - 1 .. ix + 2) of output (x, y);
+    # a neighbour past part's edge is the edge's pixel
+    lined = np.empty((h, ow + 3, 4), np.uint8)
+    for rows in np.split(np.arange(h), np.flatnonzero(np.diff(ix)) + 1):       # (the rows that move by the same whole pixels)
+        r0, r1 = int(rows[0]), int(rows[-1]) + 1
+        c0 = int(ix[r0]) - 1                             # part's column for lined's column 0
+        lo, hi = min(max(0, -c0), ow + 3), max(0, min(ow + 3, w - c0))
+        if hi > lo:
+            lined[r0:r1, lo:hi] = src[r0:r1, c0 + lo:c0 + hi]
+            lined[r0:r1, :lo] = src[r0:r1, :1]
+            lined[r0:r1, hi:] = src[r0:r1, -1:]
+        else:
+            lined[r0:r1] = src[r0:r1, :1] if c0 < 0 else src[r0:r1, -1:]
+    out = np.empty((h, ow, 4), np.uint8)
+
+    def band(r0):
+        r1 = min(h, r0 + SLANT_BAND)
+        v1, v2, v3, v4 = (lined[r0:r1, k:k + ow].astype(np.float32) for k in range(4))
+        d = f[r0:r1, None, None]
+        # PIL's bicubic (Geometry.c BICUBIC), summed in its order - where the four are one colour the sum is that colour
+        # exactly - v2 + d * ((v3 - v1) + d * ((2 * (v1 - v2) + v3 - v4) + d * (-v1 + v2 - v3 + v4))), without a new array a step
+        acc = v2 - v1
+        acc -= v3
+        acc += v4
+        acc *= d
+        v4 -= v3                                         # (v4, v1 and v3 are not needed as they were from here on)
+        np.subtract(v1, v2, out=v1)
+        v1 *= 2
+        v1 -= v4
+        acc += v1
+        acc *= d
+        np.subtract(v3, lined[r0:r1, 0:ow], out=v3)
+        acc += v3
+        acc *= d
+        acc += v2
+        np.clip(acc, 0, 255, out=acc)
+        for r in range(r0, r1):                          # (nothing where PIL would read from outside part)
+            lo, hi = max(0, math.ceil(-reads[r])), min(ow, math.ceil(w - reads[r]))
+            acc[r - r0, :lo] = 0
+            acc[r - r0, max(lo, hi):] = 0
+        out[r0:r1] = acc                                 # (cut off, not rounded: as PIL's bicubic does)
+
+    for r0 in range(0, h, SLANT_BAND):
+        band(r0)
+    return Image.fromarray(out, "RGBa").convert("RGBA")
 
 
 def render(spec, scale, canvas_h=1080):

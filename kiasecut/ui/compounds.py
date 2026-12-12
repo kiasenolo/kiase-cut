@@ -121,6 +121,7 @@ class CompoundPanel(QWidget):
     thumbnailRequested = Signal(str)             # compound id (_thumbnail): 套用縮圖
     sizeRequested = Signal(str)                  # compound id: 解析度… (edit.resize_compound)
     exportRequested = Signal(list)               # [(compound id, clip or None)]: 匯出圖片 of static ones
+    designRequested = Signal(str, str)           # compound id (linked to a .kdesign), "edit" / "relink" / "unlink"
     newFolderRequested = Signal(object)          # parent folder id or None: a new folder
     moveRequested = Signal(str, object)          # compound or folder id, folder id or None (the top)
 
@@ -410,6 +411,11 @@ class CompoundPanel(QWidget):
         else:
             kid = d[1]
             fit = bool((self.comps.get(kid) or {}).get("fit"))
+            if "kdesign" in (self.comps.get(kid) or {}):         # (linked to a KiaseDesign file: importers/kdesign.py)
+                menu.addAction(tr("在 KiaseDesign 中編輯"), lambda: self.designRequested.emit(kid, "edit"))
+                menu.addAction(tr("重新連結…"), lambda: self.designRequested.emit(kid, "relink"))
+                menu.addAction(tr("中斷連結"), lambda: self.designRequested.emit(kid, "unlink"))
+                menu.addSeparator()
             if fit:
                 menu.addAction(tr("在新的分頁開啟"), lambda: self.tabRequested.emit(kid))
             else:

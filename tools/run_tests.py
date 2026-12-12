@@ -75,6 +75,8 @@ def uses_pytest(name):
 
 
 def run_one(name, timeout):
+    if not os.path.exists(os.path.join(TESTS, name + ".py")):
+        return dict(name=name, status="FAIL", note="no such test file", secs=0.0, text="", failed=[], skipped=[])
     env = dict(os.environ, QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"), KIASECUT_NO_WIKI_DEMOS="1",
                PYTHONPATH=ROOT + os.pathsep + os.environ.get("PYTHONPATH", ""))
     pytest = uses_pytest(name)
@@ -92,7 +94,8 @@ def run_one(name, timeout):
     if pytest:
         return run_pytest_result(name, proc, text, time.time() - start)
     ran = re.search(r"^Ran (\d+) tests?", text, re.M)
-    passed = bool(re.search(r"^OK", text, re.M))
+    # (unittest's own last line, and no FAILED: a line of a test's output starting with "OK" made a failed file "ok, crashed at exit")
+    passed = bool(re.search(r"^OK( \(.*\))?$", text, re.M)) and not re.search(r"^FAILED \(", text, re.M)
     res = dict(name=name, secs=time.time() - start, text=text, failed=failed_tests(text), skipped=skipped_tests(text),
                tests=int(ran.group(1)) if ran else 0)
     if proc.returncode == 0:

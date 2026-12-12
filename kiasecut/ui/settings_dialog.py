@@ -697,7 +697,8 @@ class SettingsDialog(QDialog):
             box.setDefaultButton(yes)
             box.exec()
             if box.clickedButton() is yes:
-                self._accept()
+                if self.buttons.button(QDialogButtonBox.Ok).isEnabled():     # (確定 turned off - no Library, no cache folder:
+                    self._accept()                                            #  nothing to apply, the dialog stays)
             elif box.clickedButton() is no:
                 super().reject()
             return

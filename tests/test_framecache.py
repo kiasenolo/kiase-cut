@@ -320,6 +320,11 @@ class PlayerKeeps(unittest.TestCase):
         self.assertTrue(w._worth_keeping(0.08))
         w.rate = 2.0                                     # (twice as fast: 0.05 s each)
         self.assertTrue(w._worth_keeping(0.04))
+        w.rate = 1.0
+        w.view = dict(w.view, fps=w.view["fps"] * 2, play_fps=w.view["fps"])     # (時間線精度 twice the project's rate: still 0.1 s each)
+        self.assertEqual(w.step(), 2)
+        self.assertTrue(w._worth_keeping(0.06))
+        self.assertFalse(w._worth_keeping(0.04))
         w.playing = False
         self.assertTrue(w._worth_keeping(0.001))
 

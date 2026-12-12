@@ -1629,8 +1629,8 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
                         b = Box(c, self.W, self.H, t, shift)
                     b.locked = lock
                     b.followed = bool((c.get("transform") or {}).get("_followed"))     # (a clip on a path: picked, but dragging it slides it along the path)
-                    if xf is not None and c["id"] in self.selected_ids:
-                        picked.append(lift(b, xf))
+                    if xf is not None and c["id"] in self.selected_ids and abs(xf.determinant()) > 1e-12:
+                        picked.append(lift(b, xf))      # (a group scaled to nothing shows nothing of it: no box to grab)
                     out.append(b)
             return out
         top = boxes(self.view["tracks"], self.t_us, False)
@@ -3252,7 +3252,7 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
                 or curves.is_animated(src.get("content")):
             return                                       # (words a string node or an effect parameter gives are edited there)
         g = MaskGeo(mbox, src)
-        if not g.contains(m):
+        if not g.contains(self._in_box(box, m, 1.0)[1]):       # (its frame is in its group's canvas)
             return
         self.drag = None
         self.close_text_box()

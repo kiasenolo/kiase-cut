@@ -31,7 +31,8 @@ PRESSED = "#5881fe"                   # (a handle held: as the preview's 圓角 
 FAMILIES = ("ellipse", "star", "polygon", "rect")
 INSET_PX = 12                         # screen px a handle on the outline sits inside it
 FLOOR_PX = 14                         # screen px a radius / ratio handle keeps from its corner / the centre at 0
-MIN_PX = 40                           # a shape smaller than this on screen (its short side) shows none
+MIN_PX = 100                          # a shape smaller than this on screen (its short side) shows none: a press in it moves it
+                                      # (at 45 px a third of a circle's inside started a drag of a handle)
 FIELDS = {"sweep": "arc_sweep", "start": "arc_start", "ratio": "ratio", "inner": "inner", "count": "points",
           "sides": "sides", "sradius": "radius", "radius0": "radius", "radius1": "radius", "radius2": "radius",
           "radius3": "radius"}
@@ -281,13 +282,14 @@ class ShapeHandlesMixin:
             return "asset", {field: round(v, 1)}
         if key in ("ratio", "inner"):
             v = self._reach(d, self._measure(box, key, q, p) - d["off"]) * 100
-            return "asset", {field: self._ratio(v, field, snap)}
+            return "asset", {field: self._ratio(v, field, snap, q[field])}
         if key in ("count", "sides"):
             n0 = q[field]
             _, back = _star_frame(n0, q["inner"] / 100 if key == "count" else None, w, h)
             ux, uy = back(p)
             turn = (math.degrees(math.atan2(uy, ux)) + 90) % 360          # (clockwise from the top)
             lo, hi = _soft(field)
+            lo, hi = min(lo, n0), max(hi, n0)                             # (a value typed past the slider's range is not cut to it)
             n = hi if turn < 1e-6 else round(360 / turn)
             return "asset", {field: int(_clamp(n, lo, hi))}
         dist = self._reach(d, self._measure(box, key, q, p) - d["off"])
@@ -301,10 +303,12 @@ class ShapeHandlesMixin:
         return "asset", {field: round(_clamp(dist, 0.0, min(w, h) / 2), 1)}        # 矩形 圓角: how far in from its corner
 
     @staticmethod
-    def _ratio(v, field, snap):
+    def _ratio(v, field, snap, now=None):
         if snap:
             v = round(v / 5) * 5
         lo, hi = _soft(field)
+        if now is not None:                                               # (a value typed past the slider's range is not cut to it)
+            lo, hi = min(lo, now), max(hi, now)
         return round(_clamp(v, lo, hi), 1)
 
     def paint_shape_handles(self, p, box, k):

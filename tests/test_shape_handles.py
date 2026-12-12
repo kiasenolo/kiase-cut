@@ -314,6 +314,17 @@ class Star(Handles):
         self.assertEqual(self.drag("count", [self.unit_pt(0.9 * math.cos(a), 0.9 * math.sin(a))])["points"], 24)
         self.assertEqual(self.drag("count", [self.unit_pt(0.0, 0.9)])["points"], 3)
 
+    def test_a_count_typed_past_the_sliders_range_is_not_cut_by_a_small_drag(self):
+        """40 points (the field takes 3 - 100, the slider ends at 24): a nudge of the handle made it 24."""
+        edit.set_param(self.p, "s", "asset", "points", 40)
+        a = math.radians(-90 + 360 / 30)
+        vals = self.drag("count", [self.unit_pt(0.9 * math.cos(a), 0.9 * math.sin(a))])
+        self.assertEqual(vals["points"], 30)
+        edit.set_param(self.p, "s", "asset", "inner", 98.0)
+        b = math.radians(-90 + 180 / 30)
+        vals = self.drag("inner", [self.unit_pt(0.9 * math.cos(b), 0.9 * math.sin(b)), self.unit_pt(0.97 * math.cos(b), 0.97 * math.sin(b))])
+        self.assertAlmostEqual(vals["inner"], 97.0, delta=0.6)
+
     def test_radius_rounds_the_tips(self):
         a = self.handles()["sradius"]
         tip = self.unit_pt(0.0, -1.0)
@@ -322,6 +333,18 @@ class Star(Handles):
         vals = self.drag("sradius", [a + u * 30 * i / 3 for i in range(1, 4)])
         self.assertGreater(vals["radius"], 5)
         self.near(self.handles()["sradius"], a + u * 30)                # (the handle stays under the mouse)
+
+
+class Small(Handles):
+    def test_a_small_shape_shows_none_and_a_press_in_it_moves_it(self):
+        """Under 100 px on screen a shape has no handles of its parameters (at 45 px a third of a circle's inside started
+        a drag of one in place of moving it)."""
+        self.use(scene(shape("e", "shape.circle", w=150, h=150)), "e")           # (75 px on this preview)
+        b = self.box()
+        self.assertEqual(self.pv.shape_handles(unlift(b), b.local_k(self.pv._k())), [])
+        mouse(self.pv, "press", self.ellipse_pt(0, 0.7))
+        self.assertNotEqual((self.pv.drag or {}).get("kind"), "shapeparam")
+        mouse(self.pv, "release", self.ellipse_pt(0, 0.7))
 
 
 class Polygon(Handles):

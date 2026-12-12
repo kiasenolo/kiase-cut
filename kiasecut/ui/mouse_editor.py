@@ -833,11 +833,10 @@ def write_sets(where, sets, on_disk):
 
 
 def commit_unopened(root_dir, store):
-    """確定 / 套用 with the page never made: what its commit() writes when nothing was changed on it (OSError when it cannot)."""
-    where, sets, _broken, on_disk, active = load_sets(root_dir, store)
-    store.setValue(mousemap.SETTING, active)
-    mousemap.state.set(active, copy.copy(mousemap.preset_rows(active) if mousemap.built_in(active) else sets[active[5:]]))
-    write_sets(where, sets, on_disk)
+    """確定 / 套用 with the page never made: nothing on it was changed, so nothing is written. (It wrote every set again as
+    read: rows this version does not know - a newer one's command, an area - were dropped from the files, and a set in
+    use whose file could not be read was replaced by KiaseCut 預設 for good; and KiaseDesign, whose
+    set is Lunacy's until one is chosen, was given KiaseCut 預設 by a 確定 that changed nothing.)"""
 
 
 ACTIONS_WORDS = {a: words for a, (words, _g) in mousemap.ACTIONS.items()}

@@ -368,6 +368,16 @@ def _reach(qpaths):
     return r
 
 
+def _apart(qpaths):
+    """Whether no two of the outlines' bounding boxes meet: Qt then answers at once, with the outlines as they are (a
+    union is both, a difference the first, an intersection nothing), however heavy each is."""
+    boxes = [q.boundingRect() for q in qpaths]
+    if len({q.fillRule() for q in qpaths}) > 1:         # (the result has one fill rule: outlines filled differently are worked out)
+        return False
+    return len(boxes) <= 16 and not any(a.intersects(b) or a.isEmpty() or b.isEmpty()
+                                        for i, a in enumerate(boxes) for b in boxes[i + 1:])
+
+
 def combine(op, qpaths, scale=1.0):
     """The QPainterPath of boolean operation op ("union", "subtract", "intersect", "xor") over qpaths, in order (the first
     minus / with / ... the next, then the next ...), each outline filled by its own fill rule. scale: px per unit where the
@@ -379,6 +389,9 @@ def combine(op, qpaths, scale=1.0):
         return QPainterPath()
     if len(qpaths) == 1:
         return qpaths[0]
+    if _apart(qpaths):                                  # (nothing to work out, and nothing flattened: the outlines keep
+        stats["qt"] += 1                                # their curves - 轉成路徑 of them gives handles, not hundreds of corners)
+        return _qt(op, qpaths)
     flat = flatness(scale)
     quick = pyclipper is not None and _reach(qpaths) < LIMIT
     h = hashlib.sha1()

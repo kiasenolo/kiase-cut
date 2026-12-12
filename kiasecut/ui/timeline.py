@@ -202,6 +202,10 @@ def clock_code(us, fps):
     file names, whatever 時間顯示格式 is."""
     s = us / US
     n = max(1, int(fps))
+    if fps != n:                                         # (23.976, 29.97: frames counted 24 / 30 to a "second", as timecode is)
+        n = max(1, round(fps))
+        secs, f = divmod(int(round(s * fps)), n)
+        return f"{secs // 60:02d}:{secs % 60:02d}.{f:0{max(2, len(str(n - 1)))}d}"
     return f"{int(s // 60):02d}:{int(s % 60):02d}.{int(round((s % 1) * fps)) % n:0{max(2, len(str(n - 1)))}d}"
 
 
@@ -213,9 +217,8 @@ def timecode(us, fps):
     if form == "frames":
         return str(int(round(us / US * fps)))
     if form == "hmsf":
-        n = max(1, int(fps))
-        frames = int(round(us / US * fps))
-        secs, f = divmod(frames, n) if fps == n else (int(us // US), int(round((us / US % 1) * fps)) % n)
+        n = max(1, int(fps)) if fps == int(fps) else max(1, round(fps))
+        secs, f = divmod(int(round(us / US * fps)), n)       # (23.976, 29.97: 24 / 30 frames to a "second", as timecode is)
         return f"{secs // 3600:02d}:{secs // 60 % 60:02d}:{secs % 60:02d}:{f:0{max(2, len(str(n - 1)))}d}"
     return clock_code(us, fps)
 

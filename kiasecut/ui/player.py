@@ -740,7 +740,7 @@ class Worker(QObject):
         for it), filled the RAM preview's 4 GB (of a 16 GB laptop with about that much free) in 17 s. A stopped picture (a jump, a drag) is kept as ever."""
         if not self.playing:
             return True
-        return took >= KEEP_PLAYED * self.step() / (self._play_fps() * self.rate)
+        return took >= KEEP_PLAYED / (self._play_fps() * self.rate)     # (a picture is on screen 1 / play_fps, whatever the editor's frames)
 
     @staticmethod
     def _took_of(img):

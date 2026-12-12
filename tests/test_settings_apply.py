@@ -19,7 +19,7 @@ import shiboken6  # noqa: E402
 from PySide6.QtCore import QPoint, QPointF, QSettings, Qt  # noqa: E402
 from PySide6.QtGui import QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QDialogButtonBox, QApplication, QMessageBox  # noqa: E402
 
 from kiasecut import mousemap, theme  # noqa: E402
 from kiasecut.ui import habits, settings_dialog  # noqa: E402
@@ -90,7 +90,10 @@ class Lazy(Base):
         full._accept()
         self.assertEqual(len(got_lazy), 1)
         self.assertEqual(got_lazy, got_full)
-        self.assertEqual(written_lazy, ini_of(self.ini))
+        written_full = ini_of(self.ini)
+        self.assertNotIn("mouse_set", written_lazy)               # (its page never made: its set is left as it is - not chosen)
+        self.assertEqual(written_full.pop("mouse_set"), "builtin")
+        self.assertEqual(written_lazy, written_full)
         self.assertNotIn("mouse", lazy.pages_built())             # (written as it is without making it)
 
     def test_a_field_of_a_page_not_made_yet(self):
@@ -147,6 +150,18 @@ class Apply(Base):
             self.assertEqual(len(got), applied, answer)
             self.assertEqual(dlg.isVisible(), open_, answer)
             dlg.hide()
+
+    def test_esc_then_apply_does_not_get_past_a_turned_off_ok(self):
+        """The Library's place emptied turns 確定 and 套用 off; Esc > 套用 applied it all the same - an empty place is the
+        folder the program was started in, and the Library moved there."""
+        dlg, got = self.make(show=True)
+        dlg.library.setText("")
+        self.assertFalse(dlg.buttons.button(QDialogButtonBox.Ok).isEnabled())
+        with mock.patch.object(QMessageBox, "exec", lambda box: next(b for b in box.buttons() if b.text() == "套用").click()):
+            QTest.keyClick(dlg, Qt.Key_Escape)
+        self.assertEqual(got, [])
+        self.assertTrue(dlg.isVisible())
+        dlg.hide()
 
     def test_esc_without_changes_closes(self):
         dlg, got = self.make(show=True)

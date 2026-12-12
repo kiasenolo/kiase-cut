@@ -206,7 +206,7 @@ class Smooth(unittest.TestCase):
         """The result's edge is within a fraction of a picture px of the circle at the scale it is drawn at."""
         c = QPainterPath()
         c.addEllipse(QPointF(0, 0), 100, 100)
-        far = poly([(500, 500), (600, 500), (600, 600)])
+        far = poly([(95, 95), (195, 95), (195, 195)])           # (in the circle's box, not in the circle: worked out, the circle whole)
         for scale in (1, 3, 8, 30):
             got = pathops.combine("union", [c, far], scale=scale)
             pts = np.concatenate(pathops.polygons(got, 1))
@@ -311,6 +311,27 @@ class OtherThreadsGoOn(unittest.TestCase):
             last = now
         th.join()
         self.assertLess(max(gaps or [0]), 0.25, f"the main thread stood still {max(gaps) * 1000:.0f} ms")
+
+
+class ApartKeepTheirCurves(unittest.TestCase):
+    """Outlines that do not meet come back as they are, curves and all (as Qt's operations gave them): flattened, 轉成路徑
+    of a circle beside a rectangle had 128 corner points in place of 4 curve points."""
+
+    def test_curves_stay(self):
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QPainterPath
+        c, r = QPainterPath(), QPainterPath()
+        c.addEllipse(QRectF(0, 0, 100, 100))
+        r.addRect(QRectF(500, 0, 50, 50))
+        pathops.forget()
+        self.assertEqual(pathops.combine("union", [c, r]).elementCount(), c.elementCount() + r.elementCount())
+        self.assertEqual(pathops.combine("subtract", [c, r]).elementCount(), c.elementCount())
+        self.assertTrue(pathops.combine("intersect", [c, r]).isEmpty())
+        curved = lambda p: any(p.elementAt(i).type == QPainterPath.CurveToElement for i in range(p.elementCount()))   # noqa: E731
+        self.assertTrue(curved(pathops.combine("union", [c, r], scale=8.0)))
+        r2 = QPainterPath()
+        r2.addRect(QRectF(50, 0, 100, 50))                        # (meeting: worked out as before)
+        self.assertFalse(curved(pathops.combine("union", [c, r2])) and pathops.available())
 
 
 if __name__ == "__main__":

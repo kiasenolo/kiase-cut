@@ -128,7 +128,7 @@ import sys
 import types
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+from PySide6.QtGui import (QFontMetricsF, QColor, QCursor, QFontMetrics, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPolygonF, QTextCursor, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QFrame, QInputDialog, QLineEdit,
                                QPlainTextEdit, QTextEdit, QWidget)
@@ -162,6 +162,7 @@ ZOOM_STEP = 1.25              # one wheel notch (as Blender's)
 ZOOM_MIN, ZOOM_MAX = 0.05, 64.0   # view zoom, 1 = the canvas fits the widget
 GIZMO_COLOR = "#4fc3f7"
 theme.bind(__name__, GIZMO_COLOR="pv_gizmo")
+SHAPE_TOOL_BLUE = "#1e8fff"                              # the shape being dragged out with the shape tool, and its size
 
 
 def draw_handle(p, pt, k, round_=False, color="#ffffff"):
@@ -2341,14 +2342,20 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         r = self.shape_rect(t.get("mods")) if t["a"] is not None else None
         if r is None:
             return
-        p.setBrush(QColor(255, 255, 255, 40))
-        p.setPen(QPen(QColor("#ffffff"), 1.5 * k, Qt.DashLine))
+        blue = QColor(SHAPE_TOOL_BLUE)                    # (seen on a white artboard as on a black canvas)
+        p.setBrush(QColor(blue.red(), blue.green(), blue.blue(), 40))
+        p.setPen(QPen(blue, 1.5 * k))
         p.drawRect(r)
         f = p.font()
         f.setPixelSize(max(1, round(11 * k)))
         p.setFont(f)
+        text = f"{r.width():.0f} × {r.height():.0f}"
+        fm = QFontMetricsF(f)
+        tag = QRectF(0, 0, fm.horizontalAdvance(text) + 10 * k, fm.height() + 4 * k)
+        tag.moveCenter(QPointF(r.center().x(), r.bottom() + 6 * k + tag.height() / 2))     # (the size under it, centred)
+        p.fillRect(tag, blue)
         p.setPen(QColor("#ffffff"))
-        p.drawText(QPointF(r.right() + 6 * k, r.bottom() + 14 * k), f"{r.width():.0f} × {r.height():.0f}")
+        p.drawText(tag, Qt.AlignCenter, text)
 
     def mousePressEvent(self, e):
         if self._type_press(e):

@@ -309,7 +309,7 @@ def _habits(dlg):
     dlg.zoom_at.setSuffix(" %")
     dlg.zoom_at.setValue(habits.state["zoom_at"])
     form.addRow(tr("　固定在"), dlg.zoom_at)
-    form.addRow("", _note(tr("Ctrl+滾輪、觸控板縮放和 Ctrl+中鍵拖曳都會照這裡。0% 是軌道區的最左邊：影片開頭在畫面上時，縮放時它不會跑掉。")))
+    form.addRow("", _note(tr("Ctrl+滾輪、觸控板縮放和 Ctrl+中鍵拖曳都會照這裡。播放頭不在畫面上時改跟著滑鼠游標。0% 是軌道區的最左邊：影片開頭在畫面上時，縮放時它不會跑掉。")))
     dlg.zoom_preview = ZoomPreview()
     form.addRow(dlg.zoom_preview)                   # (the page's whole width)
 

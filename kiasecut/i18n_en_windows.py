@@ -1408,7 +1408,7 @@ TEXTS = {
     "秒（83.75 秒）": "Seconds (83.75 s)",
     "格數（5025）": "Frames (5025)",
     "\u3000固定在": "\u3000Fixed at",
-    "Ctrl+滾輪、觸控板縮放和 Ctrl+中鍵拖曳都會照這裡。0% 是軌道區的最左邊：影片開頭在畫面上時，縮放時它不會跑掉。": "Ctrl+wheel, touchpad pinch and Ctrl+middle-drag all follow this. 0% is the left edge of the track area: with the start of the video in view, it stays put while zooming.",
+    "Ctrl+滾輪、觸控板縮放和 Ctrl+中鍵拖曳都會照這裡。播放頭不在畫面上時改跟著滑鼠游標。0% 是軌道區的最左邊：影片開頭在畫面上時，縮放時它不會跑掉。": "Ctrl+wheel, touchpad pinch and Ctrl+middle-drag all follow this. With the playhead out of view, it follows the mouse pointer. 0% is the left edge of the track area: with the start of the video in view, it stays put while zooming.",
     "\u3000全局": "\u3000Global",
     "滾輪捲動、縮放和中鍵拖曳放開後會滑一小段。100% 是預設，0% 是不要慣性（直接到位），越大滑得越久。": "Wheel scrolling and zooming, and releasing a middle-button drag, glide a little further. 100% is the default, 0% is no glide (it arrives at once), and larger values glide longer.",
     "重置所有的「不再詢問」": "Reset all \"Don't ask again\"",

@@ -623,6 +623,10 @@ class Timeline(QWidget):
     def _sec(self, x):
         return (x - self.header_w) / self.px_per_s + self.scroll_s
 
+    def _zoom_x(self, pointer_x):
+        """The x a Ctrl+wheel / pinch / Ctrl+middle drag zooms time around (使用習慣)."""
+        return habits.zoom_x(pointer_x, self.header_w, self.width(), self.zoom_habit, self._x(self.pos / self.fps))
+
     def base_h(self, i):
         """A row's own height (its clips' bars), without the lanes of open groups."""
         t = self.rows[i]
@@ -1979,7 +1983,7 @@ class Timeline(QWidget):
         if nav is not None:                                   # drag the view (Ctrl: zoom it)
             self.glide.stop()
             zoom = nav == "zoom"
-            zx = habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit) if zoom else e.position().x()
+            zx = self._zoom_x(e.position().x()) if zoom else e.position().x()
             self.drag = {"clip": None, "mode": "zoom" if zoom else "pan", "moved": False, "pos": e.position(),
                          "s": self.scroll_s, "y": self.scroll_y, "px": self.px_per_s, "zx": zx,
                          "at": self._sec(zx), "row": self._row_part(max(RULER_H, e.position().y())),
@@ -2935,7 +2939,7 @@ class Timeline(QWidget):
             part["alt"] = n
         elif act == "zoom":                              # zoom time around the mouse (or the place 使用習慣 sets)
             part["ctrl"] = n
-            self._wheel_x = habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit)
+            self._wheel_x = self._zoom_x(e.position().x())
         elif act is not None:                            # a notch: 80 px sideways, 40 px up / down
             shift = act == "hscroll"
             dx, dy = wheel.pixels(e, 80, 80 if shift else 40)
@@ -3009,7 +3013,7 @@ class Timeline(QWidget):
         f = wheel.pinch(e)
         if f is not None:                                # a touchpad's pinch zooms time
             if self.proj:
-                self.zoom_time(f, habits.zoom_x(e.position().x(), self.header_w, self.width(), self.zoom_habit))
+                self.zoom_time(f, self._zoom_x(e.position().x()))
                 self.update()
             return True
         return super().event(e)

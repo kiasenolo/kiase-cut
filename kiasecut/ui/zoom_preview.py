@@ -1,7 +1,8 @@
 """The timeline on the 使用習慣 page: the real one (its look, wheel, glide, middle-button drag and Ctrl+middle zoom), with a
 made-up project of clips without names, zooming around the centre chosen on the page (before OK). The dashed line is that
-centre: where the pointer is, or the fixed place, which dragging the line itself moves (atChanged). Nothing in it can be
-edited: a left or right press anywhere else does nothing, and no key, drop or menu reaches it."""
+centre: where the pointer is, the playhead (which a left press or drag moves there), or the fixed place, which dragging the
+line itself moves (atChanged). Nothing in it can be edited: a left or right press anywhere else does nothing, and no key,
+drop or menu reaches it."""
 from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy
@@ -47,6 +48,7 @@ class ZoomPreview(Timeline):
         self.zoom_habit = {"zoom_anchor": habits.POINTER, "zoom_at": 0}
         self.pointer = None
         self.dragging_line = False
+        self.seeking = False
         self.setFocusPolicy(Qt.NoFocus)
         self.setAcceptDrops(False)
         self.setMouseTracking(True)
@@ -54,6 +56,7 @@ class ZoomPreview(Timeline):
         self.setFixedHeight(self.HEIGHT)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.set_project(demo_project())
+        self.pos = round(8 * self.fps)                   # (in view, for 播放頭)
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
@@ -82,6 +85,10 @@ class ZoomPreview(Timeline):
         """Where it zooms around now (None: the pointer is not over the track area)."""
         if self.mode == habits.FIXED:
             return habits.zoom_x(0, self.header_w, self.width(), self.zoom_habit)
+        if self.mode == habits.PLAYHEAD:
+            x = self._x(self.pos / self.fps)
+            if self.header_w <= x <= self.width():
+                return x
         return self.pointer if self.pointer is not None and self.pointer >= self.header_w else None
 
     def _near_line(self, x):
@@ -96,9 +103,17 @@ class ZoomPreview(Timeline):
         self.update()
 
     # --- only looking: the view moves, nothing is edited -------------------------------------------
+    def _seek(self, x):
+        self.pos = max(0, round(self._sec(max(self.header_w, x)) * self.fps))
+        self.update()
+
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and self._near_line(e.position().x()):
             self.dragging_line = True
+            return
+        if e.button() == Qt.LeftButton and self.mode == habits.PLAYHEAD and e.position().x() >= self.header_w:
+            self.seeking = True
+            self._seek(e.position().x())
             return
         if e.button() == Qt.MiddleButton:
             super().mousePressEvent(e)
@@ -108,6 +123,9 @@ class ZoomPreview(Timeline):
         if self.dragging_line:
             self._set_at(self.pointer)
             return
+        if self.seeking:
+            self._seek(self.pointer)
+            return
         if self.drag:                                    # (a middle-button pan or zoom)
             super().mouseMoveEvent(e)
         else:
@@ -115,6 +133,9 @@ class ZoomPreview(Timeline):
         self.update()
 
     def mouseReleaseEvent(self, e):
+        if self.seeking:
+            self.seeking = False
+            return
         if self.dragging_line:
             self.dragging_line = False
             return

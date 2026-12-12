@@ -144,6 +144,21 @@ class ZoomCentreTests(unittest.TestCase):
         glided(self.tl)
         self.assertAlmostEqual(self.tl._sec(x), at, places=6)
 
+    def test_playhead_keeps_the_playhead_in_place(self):
+        """播放頭: the playhead's line stays where it is; with it out of view, the pointer is used."""
+        self.habits.state.update(zoom_anchor=self.habits.PLAYHEAD)
+        self.tl.pos = round(3 * self.tl.fps)
+        x = self.tl._x(3.0)
+        send(self.tl, (0, 120), mods=Qt.ControlModifier)
+        glided(self.tl)
+        self.assertAlmostEqual(self.tl._x(3.0), x, places=6)
+        self.assertGreater(self.tl.px_per_s, 100.0)
+        self.tl.pos = round(500 * self.tl.fps)                           # (far out of view)
+        at = self.tl._sec(AT.x())
+        send(self.tl, (0, 120), mods=Qt.ControlModifier)
+        glided(self.tl)
+        self.assertAlmostEqual(self.tl._sec(AT.x()), at, places=6)
+
     def test_pointer_is_the_default(self):
         self.habits.load(_Empty())
         self.assertEqual(self.habits.state["zoom_anchor"], self.habits.POINTER)

@@ -1,5 +1,5 @@
 """使用習慣: how the program behaves for people used to other ways. Where the timeline's Ctrl+wheel (and a touchpad's
-pinch) zooms around: the mouse pointer (預設), or a fixed place of the time area, given as a percent of its width (0 % is
+pinch) zooms around: the mouse pointer (預設), the playhead (while it is in the time area; out of it, the pointer), or a fixed place of the time area, given as a percent of its width (0 % is
 its left edge: with the start of the video in view it stays where it is). And the CHOICES: a scroll bar under the tracks,
 what Delete does, where a clip added from a list goes, what a click on empty track space does. (What the node editors'
 wheel does and whether the wheel alone changes a value were here too: they are 按鍵行為's now, mousemap.py, which moves
@@ -8,8 +8,8 @@ a changed one over.) Saved in the program's settings (load / save); the places t
 
 from ..i18n import N_
 
-POINTER, FIXED = "pointer", "fixed"
-ZOOM_ANCHORS = ((POINTER, N_("跟著滑鼠游標")), (FIXED, N_("固定位置")))
+POINTER, PLAYHEAD, FIXED = "pointer", "playhead", "fixed"
+ZOOM_ANCHORS = ((POINTER, N_("跟著滑鼠游標")), (PLAYHEAD, N_("播放頭")), (FIXED, N_("固定位置")))
 
 # key: (the default first, then the others), with the words of each in the settings page
 CHOICES = {
@@ -36,10 +36,13 @@ state = {"zoom_anchor": POINTER, "zoom_at": 0, **{k: v[0][0] for k, v in CHOICES
          **{k: v[0] for k, v in NUMBERS.items()}}
 
 
-def zoom_x(pointer_x, left, right, own=None):
-    """The x the time zooms around: the pointer's, or the fixed place between left and right (the time area). own: a
-    state to ask instead (the settings page's preview, before OK)."""
+def zoom_x(pointer_x, left, right, own=None, playhead_x=None):
+    """The x the time zooms around: the pointer's, the playhead's (playhead_x, while it is between left and right: the
+    time area; out of it, the pointer's), or the fixed place between left and right. own: a state to ask instead (the
+    settings page's preview, before OK)."""
     st = own or state
+    if st["zoom_anchor"] == PLAYHEAD:
+        return playhead_x if playhead_x is not None and left <= playhead_x <= right else pointer_x
     if st["zoom_anchor"] != FIXED:
         return pointer_x
     return left + (right - left) * st["zoom_at"] / 100.0
@@ -47,7 +50,7 @@ def zoom_x(pointer_x, left, right, own=None):
 
 def load(settings):
     anchor = str(settings.value("zoom_anchor", POINTER))
-    state["zoom_anchor"] = anchor if anchor in (POINTER, FIXED) else POINTER
+    state["zoom_anchor"] = anchor if anchor in (POINTER, PLAYHEAD, FIXED) else POINTER
     try:
         state["zoom_at"] = max(0, min(100, int(settings.value("zoom_at", 0))))
     except (TypeError, ValueError):

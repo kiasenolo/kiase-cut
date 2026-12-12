@@ -90,7 +90,10 @@ class Lazy(Base):
         full._accept()
         self.assertEqual(len(got_lazy), 1)
         self.assertEqual(got_lazy, got_full)
-        self.assertEqual(written_lazy, ini_of(self.ini))
+        written_full = ini_of(self.ini)
+        self.assertNotIn("mouse_set", written_lazy)               # (its page never made: its set is left as it is - not chosen)
+        self.assertEqual(written_full.pop("mouse_set"), "builtin")
+        self.assertEqual(written_lazy, written_full)
         self.assertNotIn("mouse", lazy.pages_built())             # (written as it is without making it)
 
     def test_a_field_of_a_page_not_made_yet(self):

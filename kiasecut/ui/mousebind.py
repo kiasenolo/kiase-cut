@@ -12,8 +12,10 @@ Two parts:
   move, a double click, each notch of the wheel) and 不做事 (the press, or the wheel, goes nowhere). With KiaseCut 預設
   there is none of them and the watcher lets every event by at once.
 """
+import sys
+
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent
+from PySide6.QtGui import QContextMenuEvent, QKeyEvent, QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 
 from .. import mousemap, shortcuts
@@ -111,7 +113,8 @@ def run_command(cid, where=None):
 
 # --- the watcher ------------------------------------------------------------------------------------------
 class _Watcher:
-    TYPES = (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick, QEvent.MouseMove, QEvent.Wheel)
+    TYPES = (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick, QEvent.MouseMove, QEvent.Wheel,
+             QEvent.ContextMenu)
 
     def __init__(self):
         self.need = False            # (the map has something for the watcher: else every event goes by at once)
@@ -149,6 +152,10 @@ class _Watcher:
                 or getattr(obj, "mouse_raw", False):        # (按鍵行為's page: the buttons as they are, to be shown)
             return False
         t = e.type()
+        if t == QEvent.ContextMenu:          # (the right button's menu goes with its press: none when that went nowhere or is another button)
+            right = Qt.RightButton
+            return e.reason() == QContextMenuEvent.Mouse and (
+                right in self.eaten or right in self.remap or bool(self.click.get(right, (0, 0, False))[2]))
         if t == QEvent.MouseMove:
             for phys in [p for p in self.remap if not e.buttons() & p]:      # (its release went somewhere unseen)
                 del self.remap[phys]
@@ -161,7 +168,10 @@ class _Watcher:
         if t == QEvent.MouseButtonRelease:
             if b in self.remap:
                 new = self.remap.pop(b)
-                return self._send(obj, e, t, new, self.held(e.buttons()))
+                self._send(obj, e, t, new, self.held(e.buttons()))
+                if new == Qt.RightButton and sys.platform == "win32":
+                    self._menu(obj, e)
+                return True
             pending = self.click.pop(b, None)
             if pending is not None:
                 cmd, at, eat = pending
@@ -183,17 +193,30 @@ class _Watcher:
                 return self._send(obj, e, t, QT_BUTTONS[to], self.held(e.buttons()))
             act = self._act(obj, e, name, "double")
             if act is not None:
+                self.eaten.add(b)            # (before the command: its dialog's loop sees the release, which goes nowhere too)
                 if act.startswith(mousemap.COMMAND):
                     run_command(act[len(mousemap.COMMAND):], self._view(obj))
-                self.eaten.add(b)
                 return True
-            if b in self.eaten:              # (no double click of its own: a press again, as the first was)
-                return self._press(obj, e, name, b)
-            return False
+            return self._press(obj, e, name, b)      # (no double click of its own: a press again, as the first was)
         return self._press(obj, e, name, b)
 
+    def _menu(self, obj, e):
+        """The context menu of a button turned into the right one (Qt makes it for the real right button only)."""
+        self.sending = True
+        try:
+            QApplication.sendEvent(obj, QContextMenuEvent(QContextMenuEvent.Mouse, e.position().toPoint(),
+                                                          e.globalPosition().toPoint(), e.modifiers()))
+        except RuntimeError:                 # (the widget went with the press)
+            pass
+        finally:
+            self.sending = False
+
     def _act(self, obj, e, name, gesture):
-        acts = mousemap.actions(area_of(obj), name, mods_of(e.modifiers()), gesture)
+        area, mods = area_of(obj), mods_of(e.modifiers())
+        if area in ("all", "panel") and name == "left" and not mods:
+            return None                      # (the plain left button outside the views - buttons, menus, dialogs, panels,
+                                             #  this page itself - is never taken away: a row doing so locked the program)
+        acts = mousemap.actions(area, name, mods, gesture)
         return acts[0] if acts else None
 
     def _remap_of(self, obj, e, name):
@@ -201,15 +224,20 @@ class _Watcher:
         return act[len(mousemap.REMAP):] if act and act.startswith(mousemap.REMAP) else None
 
     def _press(self, obj, e, name, b):
+        self.eaten.discard(b)                # (left from a press whose release never came by: this press starts anew)
+        self.click.pop(b, None)
         drag = self._act(obj, e, name, "drag")
         click = self._act(obj, e, name, "click")
         if drag is not None and drag.startswith(mousemap.REMAP):
             new = QT_BUTTONS[drag[len(mousemap.REMAP):]]
             self.remap[b] = new
-            return self._send(obj, e, QEvent.MouseButtonPress, new, self.held(e.buttons()))
+            self._send(obj, e, QEvent.MouseButtonPress, new, self.held(e.buttons()))
+            if new == Qt.RightButton and sys.platform != "win32":      # (the menu Qt opens on the right button's press;
+                self._menu(obj, e)                                     #  Windows opens it on the release)
+            return True
         if drag is not None and drag.startswith(mousemap.COMMAND):
+            self.eaten.add(b)                # (before the command: its dialog's loop sees the release, which goes nowhere too)
             run_command(drag[len(mousemap.COMMAND):], self._view(obj))
-            self.eaten.add(b)
             return True
         own = drag is not None and drag != mousemap.NONE         # (a drag the view does: the press goes on to it)
         if click is not None and click.startswith(mousemap.COMMAND):

@@ -253,6 +253,80 @@ class InTheProgram(unittest.TestCase):
         use(mousemap.default() + [B("all", "back", "", "drag", "remap:middle")])
         self.assertTrue(mousebind._watcher.need)
 
+    def taking(self):
+        w = QWidget()
+        got = _Taken()
+        w.mousePressEvent = got
+        w.mouseReleaseEvent = got
+        w.mouseDoubleClickEvent = got
+        w.menus = []
+        w.contextMenuEvent = lambda e: w.menus.append(e.reason())
+        w.resize(50, 50)
+        w.show()
+        self.addCleanup(w.close)
+        return w, got
+
+    def test_a_press_whose_release_never_came_does_not_take_the_next_release(self):
+        """A command on a press that opens a dialog: the release goes by inside it. The button was still counted as held
+        back afterwards, and the release of its next click - in any set - went nowhere."""
+        fired = []
+        act = QAction("x", self.scroll)
+        act.triggered.connect(lambda: fired.append(set(mousebind._watcher.eaten)))
+        shortcuts.bind("edit.redo", act)
+        use(mousemap.default() + [B("all", "back", "", "drag", "cmd:edit.redo")])
+        w, got = self.taking()
+        QTest.mousePress(w, Qt.BackButton, NONE, QPoint(10, 10))
+        self.assertEqual(fired, [{Qt.BackButton}])              # (held back before the command runs: its dialog sees the release)
+        mousemap.state.set(mousemap.BUILTIN, mousemap.default())    # (the release never came; KiaseCut 預設 again)
+        QTest.mouseClick(w, Qt.BackButton, NONE, QPoint(10, 10))
+        self.assertEqual([x[:2] for x in got.events], [(QEvent.MouseButtonPress, Qt.BackButton),
+                                                      (QEvent.MouseButtonRelease, Qt.BackButton)])
+
+    def test_a_click_command_runs_for_every_click_of_a_quick_pair(self):
+        fired = []
+        act = QAction("x", self.scroll)
+        act.triggered.connect(lambda: fired.append(1))
+        shortcuts.bind("edit.cut", act)
+        use(mousemap.default() + [B("all", "back", "", "click", "cmd:edit.cut")])
+        w, got = self.taking()
+        QTest.mouseClick(w, Qt.BackButton, NONE, QPoint(10, 10))
+        QTest.mouseDClick(w, Qt.BackButton, NONE, QPoint(10, 10))     # (the second press comes as a double click)
+        QTest.mouseRelease(w, Qt.BackButton, NONE, QPoint(10, 10))
+        self.assertEqual(len(fired), 2)
+        self.assertEqual(got.events, [])                        # (none of it reaches the widget)
+
+    def test_the_plain_left_button_outside_the_views_is_never_taken(self):
+        """所有地方 / 左鍵 / 不做事 (the row 新增 makes with the left button picked) left no button of the program to press."""
+        from PySide6.QtWidgets import QPushButton
+        use(mousemap.default() + [B("all", "left", "", "drag", "none")])
+        b = QPushButton("ok")
+        b.show()
+        self.addCleanup(b.close)
+        hit = []
+        b.clicked.connect(lambda: hit.append(1))
+        QTest.mouseClick(b, Qt.LeftButton, NONE, QPoint(5, 5))
+        self.assertEqual(hit, [1])
+
+    def test_the_right_buttons_menu_goes_with_the_button(self):
+        from PySide6.QtGui import QContextMenuEvent
+        w, got = self.taking()
+
+        def menu():
+            QApplication.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Mouse, QPoint(10, 10), w.mapToGlobal(QPoint(10, 10))))
+        use(mousemap.default() + [B("all", "right", "", "drag", "none")])
+        QTest.mousePress(w, Qt.RightButton, NONE, QPoint(10, 10))
+        menu()                                                  # (what Qt sends after the press)
+        QTest.mouseRelease(w, Qt.RightButton, NONE, QPoint(10, 10))
+        self.assertEqual((got.events, w.menus), ([], []))
+        use(mousemap.default() + [B("all", "forward", "", "drag", "remap:right")])
+        QTest.mouseClick(w, Qt.ForwardButton, NONE, QPoint(10, 10))
+        self.assertEqual(w.menus, [QContextMenuEvent.Mouse])    # (as the real right button's)
+        mousemap.state.set(mousemap.BUILTIN, mousemap.default())
+        QTest.mousePress(w, Qt.RightButton, NONE, QPoint(10, 10))
+        menu()
+        QTest.mouseRelease(w, Qt.RightButton, NONE, QPoint(10, 10))
+        self.assertEqual(len(w.menus), 2)                       # (KiaseCut 預設: untouched)
+
 
 if __name__ == "__main__":
     unittest.main()

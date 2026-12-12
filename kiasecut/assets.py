@@ -1016,11 +1016,18 @@ def path_params(paths, color="#ffffff"):
     """(parameters, (cx, cy)) of a new pen path clip: paths [{"nodes": [[x, y, in dx, in dy, out dx, out dy], ...], "closed": bool}]
     in px (any origin; y down). The clip is as big as the paths (w x h), their nodes stored across that box, (cx, cy) is the middle
     of it in the nodes' own coordinates. A closed first path makes a fill, an open one a line."""
-    pts = []
+    pts = [(n[0], n[1]) for sub in paths for n in sub["nodes"]]
+    if pts:
+        bx0, bx1 = min(x for x, _ in pts), max(x for x, _ in pts)
+        by0, by1 = min(y for _, y in pts), max(y for _, y in pts)
     for sub in paths:
         nodes = sub["nodes"]
-        pts += [(n[0], n[1]) for n in nodes]
         for a, b in list(zip(nodes, nodes[1:])) + ([(nodes[-1], nodes[0])] if sub.get("closed") and len(nodes) > 2 else []):
+            # (a curve stays inside its control points' box: one whose handles stay inside the points' box cannot reach
+            # past it, and its points along it change nothing - most of a text's hundreds of curves)
+            hx, hy = (a[0] + a[4], b[0] + b[2]), (a[1] + a[5], b[1] + b[3])
+            if min(hx) >= bx0 and max(hx) <= bx1 and min(hy) >= by0 and max(hy) <= by1:
+                continue
             pts += bezier_points(a, b)
     x0, x1 = min(x for x, _ in pts), max(x for x, _ in pts)
     y0, y1 = min(y for _, y in pts), max(y for _, y in pts)

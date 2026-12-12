@@ -304,6 +304,10 @@ class InGroups(unittest.TestCase):
         mouse(self.pv, "press", p0)
         for i in range(1, 7):
             mouse(self.pv, "move", p0 + (far - p0) * (i / 6), CTRL)
+        end = time.monotonic() + 0.2                    # (the clip follows a drag at most every LIVE_MS: the last move's comes then)
+        while time.monotonic() < end:
+            APP.processEvents()
+            time.sleep(0.01)
         self.assertTrue(self.live)
         shown = copy.deepcopy(self.p)
         apply(shown, self.live[-1])

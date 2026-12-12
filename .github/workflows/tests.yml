@@ -76,6 +76,7 @@ jobs:
           name: test-results-${{ matrix.shard }}
           path: results-${{ matrix.shard }}.json
           if-no-files-found: ignore
+          overwrite: true          # (a shard run again by hand: its new result takes the place of the first try's, which the summary read)
 
   summary:
     name: Tests summary

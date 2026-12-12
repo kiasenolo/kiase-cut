@@ -3,9 +3,6 @@
 # Take a line out once the test passes again; a line for a test that passes does no harm but hides nothing either.
 
 # known on main before CI was added
-test_motion::FaderTest.test_a_button_is_white_at_once_under_the_mouse_and_fades_back_when_it_leaves   # hover fade, timing under load
-test_motion::FaderTest.test_the_fade_is_quick_at_first_and_has_a_long_tail     # hover fade, timing under load
-test_motion::FieldTest.test_the_outline_brightens_under_the_mouse_and_fades_back   # hover fade, timing under load
 test_shortcut_editor::WidgetKeys.test_node_view_runs_the_command_of_the_key    # known failing on main (TypeError not raised)
 test_sound_paint::StillShownTests.test_every_change_reaches_the_screen   # timing under load: a pixel or two not yet redrawn
 

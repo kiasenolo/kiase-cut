@@ -153,7 +153,11 @@ def shard(names, k, n):
 
 
 def tail(text, lines=30):
-    return "\n".join(text.strip().splitlines()[-lines:])
+    """The last lines of a file's output, with the seeds its stress tests said (tests/stresskit.py: '[stress] name: seed n') put
+    first when they are further up - a failure with a random seed could not be run again once its line was cut off."""
+    rows = text.strip().splitlines()
+    seeds = [ln for ln in rows[:-lines] if ln.startswith("[stress] ")]
+    return "\n".join(seeds[-20:] + (["..."] if seeds else []) + rows[-lines:])
 
 
 def summary_markdown(results, skipped, title="測試結果"):

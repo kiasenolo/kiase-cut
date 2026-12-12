@@ -382,6 +382,10 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         self.dim_outside = True            # what the picture holds outside the canvas is drawn dimmed
         self.paint_under = None            # paint_under(painter): called once the surround is filled, before the canvas and its picture
         self.paint_over = None             # paint_over(painter): called once the picture is drawn, before the frames and handles
+        self.boxes_stamp = None            # boxes_stamp() -> a value that changes whenever the scene's clips change without a new view (set_scene);
+        #                                    given, visible_boxes() is worked out once per scene, time and selection (a canvas of thousands of
+        #                                    layers measured them all for every paint and every mouse move). None: every time, as KiaseCut does
+        self._boxes_memo = None
         self.W, self.H = 1920, 1080
         self.view = None
         self.t_us = 0
@@ -1607,6 +1611,15 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
     def visible_boxes(self):
         """Boxes of clips showing now, topmost first (a group as one GroupBox); first, a lifted box (lift()) of each
         selected clip inside a group - moved, scaled and turned on the canvas as any clip, its groups' transforms or not."""
+        if self.boxes_stamp is None:
+            return self._visible_boxes()
+        key = (self.boxes_stamp(), self.t_us, frozenset(self.selected_ids), self.selected_id, self.mask_mode, self.W, self.H)
+        memo = self._boxes_memo
+        if memo is None or memo[0] is not self.view or memo[1] != key:
+            memo = self._boxes_memo = (self.view, key, self._visible_boxes())
+        return list(memo[2])
+
+    def _visible_boxes(self):
         if not self.view:
             return []
         picked = []

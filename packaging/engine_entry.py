@@ -1,7 +1,11 @@
 """Entry point of the built render engine (kiasecut.spec): kiasecut.engine, started by the
 editor (client.py) with the environment mltlib.env() gives it."""
-import multiprocessing
-import runpy
+from kiasecut import mltlib
+
+mltlib.preload_openssl()        # Windows: Kdenlive's OpenSSL before Python's (mltlib.preload_openssl)
+
+import multiprocessing  # noqa: E402
+import runpy  # noqa: E402
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()

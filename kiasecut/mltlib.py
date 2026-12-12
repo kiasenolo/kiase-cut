@@ -42,6 +42,40 @@ def locate():
     return {"lib": lib, "bin": None, "repository": repo, "data": data}
 
 
+def preload_openssl():
+    """Windows engine only: load Kdenlive's/Shotcut's OpenSSL before Python's own can load.
+
+    Windows keeps one DLL per file name in a process. python-build-standalone (the Python uv
+    installs) ships OpenSSL 3.5 as DLLs\\libcrypto-3-x64.dll - the same name as Kdenlive's newer
+    one. Once hashlib (multiprocessing.shared_memory -> secrets -> hmac -> _hashlib) has loaded
+    Python's, Kdenlive's libssl-3-x64.dll binds to it and misses CRYPTO_calloc (new in OpenSSL
+    3.6): a "procedure entry point not found" box and a dead MLT plugin. Loaded first by full
+    path, Kdenlive's copy is the one everybody gets; OpenSSL 3.x keeps its ABI within 3.x, so
+    Python's _hashlib/_ssl work with the newer one. Must run before anything imports hashlib or
+    ssl, and must itself import neither. Returns the paths loaded."""
+    if sys.platform != "win32":
+        return []
+    try:
+        folder = locate()["bin"]
+    except Exception:                       # no MLT: the engine reports that itself
+        return []
+    if not folder:
+        return []
+    loaded = []
+    # libcrypto first: libssl needs it. Only OpenSSL 3 names (libcrypto-3-x64.dll, libcrypto-3.dll)
+    for pattern in ("libcrypto-3*.dll", "libssl-3*.dll"):
+        for path in sorted(glob.glob(os.path.join(folder, pattern))):
+            try:
+                C.WinDLL(path)
+                loaded.append(path)
+            except OSError as exc:
+                print(f"kiasecut: could not preload {path}: {exc}", file=sys.stderr)
+    if loaded and "_hashlib" in sys.modules:
+        print("kiasecut: OpenSSL preloaded after hashlib; Python's own may already be in use",
+              file=sys.stderr)
+    return loaded
+
+
 def env(base=None):
     """Environment the engine process must start with."""
     loc = locate()

@@ -19,7 +19,7 @@ from .cards import Card, Floating, glyph_icon
 GROUPS = [
     ("select", [("select", N_("選取"), "V", "select", True), ("zoom", N_("縮放"), "K", "glyph:⌕", True),
                 ("eyedropper", N_("滴管"), "I", "glyph:⌖", False), ("hand", N_("手（空白鍵 / 滑鼠中鍵）"), "", "glyph:✋", True)]),
-    ("artboard", [("artboard", N_("畫板"), "A", "outside", False), ("slice", N_("切圖"), "E", "glyph:⌗", False)]),
+    ("artboard", [("artboard", N_("畫板"), "A", "outside", True), ("slice", N_("切圖"), "E", "glyph:⌗", False)]),
     ("shape", [("rect", N_("矩形"), "R", "shape:rect", True), ("line", N_("直線"), "L", "shape:line", True),
                ("arrow", N_("箭頭"), "", "shape:arrow", True), ("ellipse", N_("橢圓"), "O", "shape:circle", True),
                ("triangle", N_("三角形"), "", "shape:triangle", True), ("polygon", N_("多邊形"), "", "shape:pentagon", True),

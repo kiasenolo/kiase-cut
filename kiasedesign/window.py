@@ -22,8 +22,8 @@ import collections
 import os
 import pickle
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QPainter, QPixmap
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QAction, QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QFileDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QStackedWidget, QTextEdit, QWidget)
 
@@ -62,13 +62,9 @@ LIGHT = {"window": "#e9e9ec", "panel": "#ffffff", "panel_alt": "#f3f3f5", "bar":
          "pv_edge": "#b0b0b8", "tl_ruler": "#f0f0f2", "tl_header": "#ececef", "tl_header_sel": "#d6d6de"}
 
 
-class ArtboardLabel(QLabel):
-    """The artboard's name and size above it: a click selects the artboard (Lunacy's way)."""
-    clicked = Signal()
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton:
-            self.clicked.emit()
+AB = "@ab:"                # in the layer list: the row of an artboard is AB + its compound id (its layers under it)
+ABT = "@abt:"              # ... on a track of its own, ABT + its compound id
+FRAME_US = 10 ** 9
 
 
 UNSAVED = " ●"             # after a tab's name: the document has changes its file does not
@@ -159,9 +155,6 @@ class DesignWindow(QMainWindow):
         self.design = DesignPanel(self, st)
         self.design.heightChanged.connect(self.relayout)
         self._wire_effects(self.design.effects)
-        self.label = ArtboardLabel(st)                     # 畫板 1 1280×840, above the artboard's top left corner: a click picks it
-        self.label.setObjectName("artboard_label")
-        self.label.clicked.connect(lambda: self.session.select_artboard())
         self.toast_label = QLabel(st)
         self.toast_label.setStyleSheet(theme.sheet("background: @raised; border: 1px solid @border; border-radius: 0; padding: 4px 10px;"))
         self.toast_label.hide()
@@ -174,13 +167,15 @@ class DesignWindow(QMainWindow):
 
         # -- layers (KiaseCut's LayerPanel inside the 圖層 page) ---------------------------------------
         lp.thumb = self.layer_thumb
-        lp.selectionPicked.connect(lambda ids, primary: self.session.select(ids, primary))
+        lp.selectionPicked.connect(self.layers_picked)
         lp.orderChanged.connect(self.restack)
-        lp.flagToggled.connect(lambda tid, flag, on: self.session.apply(flag, edit.set_track_flag, tid, flag, on))
-        lp.flagsToggled.connect(lambda tids, flag, on: self.session.apply(
-            flag, lambda lvl: [edit.set_track_flag(lvl, t, flag, on) for t in tids]))
+        lp.movedInto.connect(self.layers_moved_into)
+        lp.movedOut.connect(self.layers_moved_out)
+        lp.flagToggled.connect(lambda tid, flag, on: self.set_flags([tid], flag, on))
+        lp.flagsToggled.connect(self.set_flags)
         lp.actionRequested.connect(self.layer_action)
-        self.layers_page.pageChosen.connect(lambda kid: self.session.set_page(kid))
+        lp.renameRequested.connect(self.rename_row)
+        self.layers_page.pageChosen.connect(lambda pid: self.session.set_page(pid))
         self.layers_page.pageAdded.connect(lambda: self.session.add_page())
 
         # -- node editor (KiaseCut's; its own window, dockable back) ------------------------------------
@@ -261,6 +256,8 @@ class DesignWindow(QMainWindow):
         pv.pixel_grid = PIXEL_GRID if self.pixel_grid_on() else 0.0
         pv.penFinished.connect(self.on_pen_finished)
         pv.regionChanged.connect(lambda _r, d=doc: d is self.doc and self.place_label())          # (the view moved or zoomed)
+        doc.canvas.tools = self.canvas_tools
+        doc.canvas.pageShown.connect(lambda d=doc: d is self.doc and self.fit_all())
 
     @property
     def doc(self):
@@ -404,11 +401,10 @@ class DesignWindow(QMainWindow):
         self.current = -1
         self.topbar.tabs.removeTab(i)                        # (currentChanged: switch() to the tab now in front)
         self.stage.canvases.removeWidget(doc.canvas.preview)
-        src = doc.canvas.source                              # (a picture it still meant to draw: its canvas is going)
-        for t in (src.timer, src.settle, src.back_timer):
-            t.stop()
-        src.preview = None
-        doc.canvas.preview.deleteLater()
+        pv = doc.canvas.preview
+        doc.canvas.stop()                                    # (a picture it still meant to draw: its canvas is going)
+        pv.paint_under = pv.paint_over = None
+        pv.deleteLater()
         if home or not self.docs:
             self.current = self.topbar.tabs.currentIndex()
             self.show_home()
@@ -470,6 +466,7 @@ class DesignWindow(QMainWindow):
             self.topbar.tabs.setCurrentIndex(i)
         self.stage.canvases.setCurrentWidget(self.preview)
         self.layers.opened = set()
+        self.doc.boards_seen = set()
         self._sync_home()
         self.refresh()
         QTimer.singleShot(0, self.fit_all) if not getattr(self.doc, "fitted", False) else None
@@ -568,19 +565,9 @@ class DesignWindow(QMainWindow):
         return QRectF(left, GAP + 48, max(50, right - left), max(50, self.stage.height() - 2 * GAP - 48))
 
     def place_label(self):
-        """The artboard's name and size above its top left corner; the zoom % in the top bar."""
+        """The zoom % in the top bar (the artboards' names and sizes are the canvas's own: canvas.py)."""
         if self.doc is None or self.at_home:
             return
-        pv = self.preview
-        lvl = self.session.level()
-        self.label.setText(f"{lvl.get('name', '')}  {lvl['width']}×{lvl['height']}")
-        self.label.setStyleSheet(theme.sheet("color: @text_muted;"))
-        self.label.adjustSize()
-        p = pv.canvas_to_widget(0, 0)
-        self.label.move(round(p.x()), round(p.y()) - self.label.height() - 4)
-        self.label.raise_()
-        for w in (self.rail, self.side, self.tools, self.context, self.design):
-            w.raise_()
         if self.topbar is not None:
             self.topbar.zoom.setText(f"{self.zoom_percent_now():.0f}%")
 
@@ -621,8 +608,18 @@ class DesignWindow(QMainWindow):
             while g:
                 self.layers.opened.add(g)
                 g = edit.layer_parent(level, g)
-        self.layers_page.set_pages(s.pages(), s.kid)
-        self.layers_page.set_layers(level, s.selected_ids, s.primary)
+        seen = getattr(self.doc, "boards_seen", None)
+        if seen is None:
+            seen = self.doc.boards_seen = set()
+        for kid in s.boards():                                   # (an artboard shows its layers until it is folded)
+            if kid not in seen:
+                seen.add(kid)
+                self.layers.opened.add(AB + kid)
+        if s.selected_ids and not s.on_pasteboard():
+            self.layers.opened.add(AB + s.kid)
+        self.layers_page.set_pages(s.pages(), (s.page or {}).get("id"))
+        picked = set(s.selected_ids) | ({AB + s.kid} if s.artboard_selected else set())
+        self.layers_page.set_layers(self.page_level(), picked, AB + s.kid if s.artboard_selected else s.primary)
         clips = s.selected_clips()
         self.design.refresh()
         self.context.sync(clips)
@@ -633,9 +630,199 @@ class DesignWindow(QMainWindow):
         self.nodes.show_clip(sel if graph else None, t=s.frame_us - sel["start_us"] if graph else 0)
         self.relayout()
 
+    # -- the layer list: the page's artboards with their layers under them, then the pasteboard's layers ----------------
+    def page_level(self):
+        """The page as one level for KiaseCut's LayerPanel (which lists one level and its groups): each artboard a group-like
+        row (AB + its id) holding its own tracks, over the pasteboard's tracks. A track's id is "<level id>/<its id>": the
+        levels number their tracks alike."""
+        s = self.session
+        root = s.root
+        comps = root["compounds"]
+        self._home = {}                                          # layer id -> the level it is in
+        self._levels = s.levels()
+
+        def own(kid):
+            for c in project.walk_clips(comps[kid]["tracks"]):
+                self._home[c["id"]] = kid
+            return [dict(t, id=f"{kid}/{t['id']}") for t in comps[kid]["tracks"]]
+        tracks = []
+        for kid in self._levels:
+            if document.is_pasteboard(root, kid):
+                tracks += own(kid)
+            else:
+                lvl = comps[kid]
+                row = {"id": AB + kid, "type": "group", "name": lvl.get("name", ""), "start_us": 0, "duration_us": FRAME_US,
+                       "source_start_us": 0, "transform": {}, "tracks": own(kid), "size": [lvl["width"], lvl["height"]],
+                       "fill": lvl.get("design_fill", "#ffffff") if lvl.get("design_fill_on", True) else None}
+                tracks.append({"id": ABT + kid, "kind": "video", "name": row["name"], "clips": [row]})
+        return {"width": 1, "height": 1, "static": True, "tracks": tracks}
+
+    def level_of(self, cid):
+        """The id of the level of the page shown that layer cid is in (the list's rows), or None."""
+        return document.level_of(self.session.root, self.session.page, cid)
+
+    def layers_picked(self, ids, primary):
+        """Rows picked in the list: an artboard's own row picks the artboard; layers are picked in their level, which is
+        open then (layers of one level at a time: the primary one's)."""
+        s = self.session
+        if primary and primary.startswith(AB) or (ids and all(i.startswith(AB) for i in ids)):
+            s.select_artboard((primary if primary and primary.startswith(AB) else next(iter(ids)))[len(AB):])
+            return
+        ids = {i for i in ids if not i.startswith(AB)}
+        if not ids:
+            s.select(())
+            return
+        primary = primary if primary in ids else next(iter(sorted(ids)))
+        home = self.level_of(primary)
+        if home is None:
+            return
+        if home != s.kid:
+            s.set_level(home)
+        here = {c["id"] for c in s.level_clips()}
+        s.select(ids & here, primary)
+
+    def set_flags(self, tids, flag, on):
+        """顯示 / 鎖定 of the tracks tids of the list ("<level id>/<track id>"; a group's own tracks: the open level's)."""
+        s = self.session
+        todo = []
+        for tid in tids:
+            kid, _, own = tid.rpartition("/")
+            if not tid.startswith(ABT):
+                todo.append((kid or s.kid, own))
+
+        def fn(root):
+            for kid, tid in todo:
+                edit.set_track_flag(root["compounds"][kid], tid, flag, on)
+        if todo:
+            s.root_edit(flag, fn)
+
+    def restack(self, orders):
+        """The list's rows dragged into another order: the artboards among themselves, the layers within their level or
+        their group."""
+        s = self.session
+        root, pid = s.root, s.page["id"]
+        pb = document.pasteboard(root, s.page, make=False)
+
+        def fn(root):
+            pg = next(g for g in document.pages(root) if g["id"] == pid)
+            comps = root["compounds"]
+            for parent, ids in orders.items():
+                if not parent:
+                    boards = [i[len(AB):] for i in ids if i.startswith(AB)]
+                    rest = [i for i in ids if not i.startswith(AB)]
+                    if boards != list(reversed(document.artboard_ids(root, pg))):
+                        document.order_artboards(root, pg, boards)
+                    if rest and pb:
+                        edit.set_layer_order(comps[pb], rest)
+                elif parent.startswith(AB):
+                    edit.set_layer_order(comps[parent[len(AB):]], ids)
+                else:
+                    home = document.level_of(root, pg, parent)
+                    if home:
+                        edit.set_layer_order(comps[home], ids, parent)
+        s.root_edit("圖層順序", fn)
+        self.refresh()                                           # (a refused order: the list back as the document is)
+
+    def layers_moved_into(self, ids, gid, order):
+        """Rows dropped into an artboard's rows (the layers go to that artboard, in place on the page) or into a group of
+        their own level."""
+        s = self.session
+        root, pid = s.root, s.page["id"]
+        ids = [i for i in ids if not i.startswith(AB)]
+        if not ids:
+            self.refresh()
+            return
+
+        def fn(root):
+            pg = next(g for g in document.pages(root) if g["id"] == pid)
+            comps = root["compounds"]
+            if gid.startswith(AB):
+                dst = gid[len(AB):]
+                for cid in ids:
+                    src = document.level_of(root, pg, cid)
+                    if src and src != dst and edit.layer_parent(comps[src], cid) is None:
+                        document.move_layers(root, pg, src, [cid], dst)
+                now = [c["id"] for c in edit.layers(comps[dst])]
+                if set(order) == set(now):
+                    edit.set_layer_order(comps[dst], order)
+                s._moved_to = dst
+            else:
+                home = document.level_of(root, pg, gid)
+                if home and all(document.level_of(root, pg, cid) == home for cid in ids):
+                    edit.move_into_group(root, comps[home], ids, gid)
+                    edit.flatten_static(comps[home], root["fps"])
+        s.root_edit("移動圖層", fn)
+        self.refresh()
+
+    def layers_moved_out(self, ids, order):
+        """Rows dragged out of an artboard's rows to the list's own level: its layers go to the pasteboard, in place."""
+        s = self.session
+        root, pid = s.root, s.page["id"]
+        ids = [i for i in ids if not i.startswith(AB)]
+
+        def fn(root):
+            pg = next(g for g in document.pages(root) if g["id"] == pid)
+            comps = root["compounds"]
+            dst = None
+            for cid in ids:
+                src = document.level_of(root, pg, cid)
+                if src and not document.is_pasteboard(root, src) and edit.layer_parent(comps[src], cid) is None:
+                    dst = document.move_layers(root, pg, src, [cid], None)
+            if dst:
+                s._moved_to = dst
+        if ids:
+            s.root_edit("移動圖層", fn)
+        self.refresh()
+
+    def rename_row(self, cid):
+        """A row double-clicked (F2): its name typed in over it - an artboard's, a layer's."""
+        from kiasecut.ui.layers import ROLE
+        lst = self.layers.list
+        it = next((lst.item(i) for i in range(lst.count()) if lst.item(i).data(ROLE) == cid), None)
+        row = lst.itemWidget(it) if it is not None else None
+        if row is None:
+            return None
+        ed = QLineEdit(getattr(row, "full_name", row.name.text()), row)
+        ed.setObjectName("layer_name")
+        ed.setStyleSheet(theme.sheet("QLineEdit { background: @raised; color: @text; border: 1px solid @border; border-radius: 0; padding: 0 2px; }"))
+        ed.setGeometry(row.name.geometry().adjusted(-2, 0, 0, 0))
+        done = []
+
+        def finish(keep=True):
+            if done:
+                return
+            done.append(1)
+            name = ed.text().strip()
+            ed.hide()
+            ed.deleteLater()
+            if keep and name:
+                self.rename(cid, name)
+        ed.editingFinished.connect(finish)
+        ed.cancel = lambda: finish(False)
+        ed.show()
+        ed.selectAll()
+        ed.setFocus()
+        self.row_editor = ed
+        return ed
+
+    def rename(self, cid, name):
+        """Row cid of the list (AB + an artboard's id, or a layer's id) called name."""
+        s = self.session
+        if cid.startswith(AB):
+            return s.rename_artboard(cid[len(AB):], name)
+        home = self.level_of(cid)
+        if home is None:
+            return False
+        return s.root_edit("重新命名", lambda root: edit.rename_clip(root["compounds"][home], cid, name) or True) is not None
+
     def layer_thumb(self, c, level):
         """A layer's small picture (MainWindow.layer_thumb, without its thread), kept until the layer, the artboard's size
         or the fonts change (as MainWindow's: a thousand layers drew a thousand of them at every refresh)."""
+        comps = self.session.root["compounds"]
+        if c["id"].startswith(AB):                           # (an artboard's row: the artboard)
+            level = comps[c["id"][len(AB):]]
+        else:                                                # (the list's level is the page: the layer's own is the one it is in)
+            level = comps.get(getattr(self, "_home", {}).get(c["id"]), level)
         try:
             key = pickle.dumps((c, level["width"], level["height"], self.session.root["fps"], fonts.map_key()),
                                pickle.HIGHEST_PROTOCOL)
@@ -656,7 +843,8 @@ class DesignWindow(QMainWindow):
         k = min(bw / level["width"], bh / level["height"])
         w, h = max(2, round(level["width"] * k)), max(2, round(level["height"] * k))
         view = {"width": level["width"], "height": level["height"], "fps": self.session.root["fps"], "duration_us": 1,
-                "tracks": [{"id": "_", "kind": "video", "clips": [c]}], "compounds": self.session.root.get("compounds", {})}
+                "tracks": level["tracks"] if c["id"].startswith(AB) else [{"id": "_", "kind": "video", "clips": [c]}],
+                "compounds": self.session.root.get("compounds", {})}
         was = gpu.enabled
         gpu.enabled = False
         try:
@@ -672,6 +860,8 @@ class DesignWindow(QMainWindow):
             for x in range(0, w, 5):
                 if (x // 5 + y // 5) % 2:
                     p.fillRect(x, y, 5, 5, Qt.lightGray)
+        if c.get("fill"):                                    # (an artboard's row: on its fill)
+            p.fillRect(0, 0, w, h, QColor(c["fill"]))
         p.drawImage(0, 0, img)
         p.end()
         return pix
@@ -684,9 +874,18 @@ class DesignWindow(QMainWindow):
         """Canvas rectangle (left, right, top, bottom) fitted in the part of the canvas no card covers."""
         self.preview.fit_canvas_rect(l, r, t, b, self.visible_rect(), margin)
 
+    def page_rect(self, layers=True):
+        """(left, right, top, bottom) round the page shown - its artboards and what lies on its pasteboard - in the canvas px
+        of the open level (what the Preview's view calls take)."""
+        s = self.session
+        b = document.page_bounds(s.root, s.page, layers) or (0, 0, self.preview.W, self.preview.H)
+        x, y = s.origin()
+        return b[0] - x, b[2] - x, b[1] - y, b[3] - y
+
     def fit_all(self):
+        """符合: every artboard of the page (and what the pasteboard holds) in view."""
         if self.doc is not None:
-            self.fit_rect(0, self.preview.W, 0, self.preview.H)
+            self.fit_rect(*self.page_rect())
 
     def fit_selection(self):
         r = self.preview.selection_rect()
@@ -696,8 +895,10 @@ class DesignWindow(QMainWindow):
     def fit_side(self, side):
         pv = self.preview
         vis = self.visible_rect()
-        s = vis.width() * 0.95 / pv.W if side == "w" else vis.height() * 0.95 / pv.H
+        l, r, t, b = self.page_rect(False)
+        s = vis.width() * 0.95 / max(1, r - l) if side == "w" else vis.height() * 0.95 / max(1, b - t)
         pv.set_zoom_percent(s * 100, vis)
+        pv.centre_on((l + r) / 2, (t + b) / 2, vis.center())
 
     def zoom_percent(self, p):
         self.preview.set_zoom_percent(p, self.visible_rect())
@@ -774,9 +975,16 @@ class DesignWindow(QMainWindow):
         if not TOOLS[tool][4]:
             self.toast(tr("{name}：尚未實作").format(name=tr(TOOLS[tool][1])))
             return
+        was = self.tool
         self.canvas_tools.set(tool)
+        if tool == "artboard":
+            self.preview.setCursor(Qt.CrossCursor)
+        if "artboard" in (was, tool) and was != tool:
+            self.design.refresh()                            # (the artboard tool's sizes show while it is in use)
 
     def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape and not self.at_home and self.canvas.cancel_drag():
+            return
         if e.key() == Qt.Key_Escape and not self.at_home and self.tool != "select":
             self.set_tool("select")
             return
@@ -817,12 +1025,6 @@ class DesignWindow(QMainWindow):
         if moves:
             self.canvas.on_moves(moves)
 
-    def restack(self, orders):
-        def fn(lvl):
-            for parent, ids in orders.items():
-                edit.set_layer_order(lvl, ids, parent or None)
-        self.session.apply("圖層順序", fn)
-
     def layer_action(self, action):
         s = self.session
         ids = [c["id"] for c in s.selected_clips()]
@@ -831,6 +1033,12 @@ class DesignWindow(QMainWindow):
             self.boolean(op, next(n for n, o in pentool.OPS if o == op))
         elif action == "text":
             self.add_text()
+        elif s.artboard_selected and action in ("delete", "copy", "up", "down"):
+            self.artboard_action(action)
+        elif action == "copy" and ids:
+            made = s.apply_root("複製", lambda root, lvl: edit.duplicate_clips(root, lvl, ids, own=True))
+            if made:
+                s.select({c["id"] for c in made}, made[0]["id"])
         elif action == "group" and ids:
             g = s.apply_root("群組", lambda root, lvl: edit.make_group(root, lvl, ids))
             if g:
@@ -852,6 +1060,33 @@ class DesignWindow(QMainWindow):
                     if 0 <= j < len(order) and order[j] not in ids:
                         order[i], order[j] = order[j], order[i]
             self.restack(orders)
+
+    def artboard_action(self, action):
+        """刪除 / 複製 / 上移 / 下移 of the picked artboard."""
+        s = self.session
+        if action == "delete":
+            if not s.delete_artboard():
+                self.toast(tr("頁面至少要有一個畫板"))
+        elif action == "copy":
+            s.duplicate_artboard()
+        else:
+            order = list(reversed(s.boards()))                   # (top first)
+            i = order.index(s.kid)
+            j = i + (-1 if action == "up" else 1)
+            if 0 <= j < len(order):
+                order[i], order[j] = order[j], order[i]
+                s.order_artboards(order)
+
+    def new_artboard(self, size):
+        """An artboard of size (width, height) where it covers no other, picked and in view."""
+        kid = self.session.add_artboard(size)
+        if kid:
+            if self.tool == "artboard":
+                self.set_tool("select")
+            r = self.canvas.board_rect(kid)
+            if not self.visible_rect().contains(r):
+                self.fit_all()
+        return kid
 
     def boolean(self, op, name):
         """MainWindow.path_boolean, copied: a selected boolean group changes its operation, two or more shapes become one."""
@@ -875,44 +1110,63 @@ class DesignWindow(QMainWindow):
         if g:
             s.select({g["id"]}, g["id"])
 
-    def add_shape(self, key, rect=None):
-        """A shape layer (MainWindow.on_shape_drawn / place_asset glue: an asset's SVG stored, placed, given its parameters)."""
+    def add_layer(self, label, at, make):
+        """A new layer, one undo step, on the artboard page point at is on (outside them all: the pasteboard, made when the
+        page has none; at None: the open level, in its middle): make(level, x, y) gives it, (x, y) that point in the
+        level's px. Its level is open then, the layer picked."""
         s = self.session
-        lvl = s.level()
-        W, H = lvl["width"], lvl["height"]
-        p = assets.make(assets.get(key), "#7a7aff", "#000000", W, H)
-        if rect is not None:
-            p.update(w=max(1, round(rect.width())), h=max(1, round(rect.height())))
-        path = assets.store(document.media_dir(), p)
+        pid, kid = s.page["id"], s.kid
+        if at is not None:
+            kid = document.artboard_at(s.root, s.page, *at)
 
-        def fn(level):
-            c = library.place_item(level, assets.item(p, path), None, 0)
+        def fn(root):
+            pg = next(g for g in document.pages(root) if g["id"] == pid)
+            home = document.pasteboard(root, pg) if kid is None else kid
+            lvl = root["compounds"][home]
+            ox, oy = document.origin(root, home)
+            c = make(lvl, *((at[0] - ox, at[1] - oy) if at is not None else (lvl["width"] / 2, lvl["height"] / 2)))
+            edit.flatten_static(lvl, root["fps"])
+            s._moved_to = home
+            return c
+        c = s.root_edit(label, fn)
+        if c:
+            s.select({c["id"]}, c["id"])
+        return c
+
+    def on_page(self, x, y):
+        """Canvas point (x, y) of the open level as a point of the page."""
+        ox, oy = self.session.origin()
+        return x + ox, y + oy
+
+    def add_shape(self, key, rect=None):
+        """A shape layer (MainWindow.on_shape_drawn / place_asset glue: an asset's SVG stored, placed, given its parameters),
+        on the artboard (or the pasteboard) its middle is on."""
+        def make(level, x, y):
+            W, H = level["width"], level["height"]
+            p = assets.make(assets.get(key), "#7a7aff", "#000000", W, H)
+            if rect is not None:
+                p.update(w=max(1, round(rect.width())), h=max(1, round(rect.height())))
+            c = library.place_item(level, assets.item(p, assets.store(document.media_dir(), p)), None, 0)
             c["asset"] = p
             if rect is not None:
-                c["transform"]["x"] = round((rect.center().x() - W / 2) / (W / 2), 5)
-                c["transform"]["y"] = round((H / 2 - rect.center().y()) / (H / 2), 5)
+                c["transform"]["x"] = round((x - W / 2) / (W / 2), 5)
+                c["transform"]["y"] = round((H / 2 - y) / (H / 2), 5)
             return c
-        c = s.apply("加入形狀", fn)
-        if c:
-            s.select({c["id"]}, c["id"])
+        return self.add_layer("加入形狀", self.on_page(rect.center().x(), rect.center().y()) if rect is not None else None, make)
 
     def add_text(self, at=None):
-        """A text layer (at: canvas px where the text tool was clicked), then back to 選取."""
-        s = self.session
-        lvl = s.level()
-        W, H = lvl["width"], lvl["height"]
-
-        def fn(level):
+        """A text layer (at: canvas px of the open level where the text tool was clicked), then back to 選取."""
+        def make(level, x, y):
+            W, H = level["width"], level["height"]
             c = edit.add_text(level, 0, "Text", style={"color": [0.1, 0.1, 0.12]})
             if at is not None:
-                c["transform"]["x"] = round((at[0] - W / 2) / (W / 2), 5)
-                c["transform"]["y"] = round((H / 2 - at[1]) / (H / 2), 5)
+                c["transform"]["x"] = round((x - W / 2) / (W / 2), 5)
+                c["transform"]["y"] = round((H / 2 - y) / (H / 2), 5)
             return c
-        c = s.apply("加入文字", fn)
-        if c:
-            s.select({c["id"]}, c["id"])
+        c = self.add_layer("加入文字", self.on_page(*at) if at is not None else None, make)
         if self.tool == "text":
             self.set_tool("select")
+        return c
 
     def add_effect(self, ref):
         clips = self.session.selected_clips()
@@ -924,21 +1178,16 @@ class DesignWindow(QMainWindow):
             self.toast(tr("編輯路徑：這個形狀還不能直接改點（要先轉成路徑）"))
 
     def on_pen_finished(self, parts):
-        """A path drawn with the pen: a 路徑 layer (MainWindow.add_path_clips, copied)."""
-        s = self.session
-        lvl = s.level()
-        W, H = lvl["width"], lvl["height"]
+        """A path drawn with the pen: a 路徑 layer (MainWindow.add_path_clips, copied), on the artboard its middle is on."""
         p, (cx, cy) = assets.path_params(parts, "#7a7aff")
-        path = assets.store(document.media_dir(), p)
 
-        def fn(level):
-            c = library.place_item(level, assets.item(p, path), None, 0)
+        def make(level, x, y):
+            W, H = level["width"], level["height"]
+            c = library.place_item(level, assets.item(p, assets.store(document.media_dir(), p)), None, 0)
             c["asset"] = p
-            c["transform"]["x"], c["transform"]["y"] = (cx - W / 2) / (W / 2), (H / 2 - cy) / (H / 2)
+            c["transform"]["x"], c["transform"]["y"] = (x - W / 2) / (W / 2), (H / 2 - y) / (H / 2)
             return c
-        c = s.apply("鋼筆", fn)
-        if c:
-            s.select({c["id"]}, c["id"])
+        return self.add_layer("鋼筆", self.on_page(cx, cy), make)
 
     def export_png(self, path, k=1):
         v = self.session.view()
@@ -991,16 +1240,26 @@ class DesignWindow(QMainWindow):
         s.apply(label, lambda lvl: [edit.set_backdrop(lvl, cid, on, hide) for cid in ids])
 
     # -- 匯出 / colour variables ---------------------------------------------------------------------------
-    def export_targets(self):
-        """[(name, view, crop rect in canvas px or None, clip or None)]: each selected layer alone, or the artboard."""
+    def export_targets(self, every=False):
+        """[(name, view, crop rect in canvas px or None, clip or None, the artboard's level or None)]: each selected layer
+        alone, or the artboard that is open (on the pasteboard: the page's first); every: each artboard of the page. What
+        lies on the pasteboard is never one of them. Two of a name: the later ones get -2, -3 ..."""
         s = self.session
-        lvl = s.level()
-        base = {"width": lvl["width"], "height": lvl["height"], "fps": s.root["fps"], "duration_us": 1,
-                "compounds": s.root.get("compounds", {})}
-        clips = s.selected_clips()
+        root = s.root
+        comps = root["compounds"]
+        clips = [] if every else s.selected_clips()
+        out, names = [], {}
+
+        def named(name):
+            n = names[name] = names.get(name, 0) + 1
+            return name if n == 1 else f"{name}-{n}"
         if not clips:
-            return [(lvl.get("name") or "artboard", s.view(), None, None)]
-        out = []
+            boards = s.boards()
+            for kid in (boards if every else [s.kid if s.kid in boards else boards[0]]):
+                out.append((named(comps[kid].get("name") or "artboard"), document.artboard_view(root, kid), None, None, comps[kid]))
+            return out
+        lvl = s.level()
+        base = {"width": lvl["width"], "height": lvl["height"], "fps": root["fps"], "duration_us": 1, "compounds": comps}
         for c in clips:
             b = self.design.box_of(c)
             pts = b.corners() if hasattr(b, "corners") else []
@@ -1009,15 +1268,16 @@ class DesignWindow(QMainWindow):
                 crop = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
             else:
                 crop = QRectF(b.cx - b.w / 2, b.cy - b.h / 2, b.w, b.h)
-            out.append((c.get("name") or c["id"], dict(base, tracks=[{"id": "_", "kind": "video", "clips": [c]}]), crop, c))
+            out.append((named(c.get("name") or c["id"]), dict(base, tracks=[{"id": "_", "kind": "video", "clips": [c]}]), crop, c, None))
         return out
 
-    def export_files(self, folder, rows):
-        """Every target in every row's scale / suffix / format into folder; the paths written. SVG: built-in shapes only
-        (assets.svg); a text, a group or the artboard has none (WALLS.md #17)."""
+    def export_files(self, folder, rows, every=False):
+        """Every target (export_targets) in every row's scale / suffix / format into folder; the paths written. SVG:
+        built-in shapes only (assets.svg); a text, a group or an artboard has none (WALLS.md #17). An artboard is on its own
+        fill; a see-through one is a see-through PNG / WEBP (a JPG has no see-through: white)."""
         from kiasecut import render
         written = []
-        for name, view, crop, c in self.export_targets():
+        for name, view, crop, c, board in self.export_targets(every):
             for r in rows:
                 fmt = r["format"].lower()
                 path = os.path.join(folder, f"{name}{r['suffix']}.{fmt}")
@@ -1033,14 +1293,14 @@ class DesignWindow(QMainWindow):
                 was = gpu.enabled
                 gpu.enabled = False
                 try:
-                    img = render.Renderer().render(view, 0, round(view["width"] * k), round(view["height"] * k), alpha=fmt != "jpg")
+                    img = render.Renderer().render(view, 0, round(view["width"] * k), round(view["height"] * k), alpha=True)
                 finally:
                     gpu.enabled = was
-                if c is None and fmt != "jpg":                     # (the artboard: on its own fill)
-                    from PySide6.QtGui import QColor, QImage
-                    lvl = self.session.level()
+                if board is not None or fmt == "jpg":
+                    from PySide6.QtGui import QImage
                     under = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
-                    under.fill(QColor(lvl.get("design_fill", "#ffffff")) if lvl.get("design_fill_on", True) else Qt.transparent)
+                    fill = QColor(board.get("design_fill", "#ffffff")) if board is not None and board.get("design_fill_on", True) else None
+                    under.fill(fill if fill is not None else Qt.white if fmt == "jpg" else Qt.transparent)
                     p = QPainter(under)
                     p.drawImage(0, 0, img)
                     p.end()
@@ -1052,11 +1312,11 @@ class DesignWindow(QMainWindow):
                     written.append(path)
         return written
 
-    def export_selected(self, rows):
+    def export_selected(self, rows, every=False):
         from PySide6.QtWidgets import QFileDialog
         folder = QFileDialog.getExistingDirectory(self, tr("匯出到"))
         if folder:
-            done = self.export_files(folder, rows)
+            done = self.export_files(folder, rows, every)
             self.toast(tr("已匯出 {n} 個檔案").format(n=len(done)))
 
     def add_colour_variable(self, col):
@@ -1074,8 +1334,15 @@ class DesignWindow(QMainWindow):
 
     def pick(self, name):
         """Select the layer called name (for the screenshots and tests)."""
-        c = next((c for c in project.walk_clips(self.session.level()["tracks"]) if c.get("name") == name), None)
-        self.session.select({c["id"]} if c else set(), c["id"] if c else None)
-        return c
+        s = self.session
+        comps = s.root["compounds"]
+        for kid in [s.kid] + [k for k in s.levels() if k != s.kid]:       # (the open level first, then the page's others)
+            c = next((c for c in project.walk_clips(comps[kid]["tracks"]) if c.get("name") == name), None)
+            if c is not None:
+                s.set_level(kid)
+                s.select({c["id"]}, c["id"])
+                return c
+        s.select(set(), None)
+        return None
 
 

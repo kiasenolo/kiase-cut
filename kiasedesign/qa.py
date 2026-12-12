@@ -10,7 +10,7 @@ import sys
 
 def run(out, W=1600, H=960):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect
     from PySide6.QtWidgets import QWidget
     from .app import make_app
     make_app([])
@@ -53,6 +53,9 @@ def run(out, W=1600, H=960):
 
     def snap(tag, extra=()):
         shots.settle(6)
+        w.canvas.draw_all()                             # (every artboard in view: not left to the event loop)
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)     # (rows a list has replaced: processEvents() alone
+        shots.settle(2)                                 #  never deletes them, the program's own event loop does)
         check(tag)
         (shots.desktop(w, extra) if extra else shots.grab(w)).save(os.path.join(OUT, tag + ".png"))
 
@@ -87,6 +90,25 @@ def run(out, W=1600, H=960):
     shots.settle(8); w.nodes.view.fit(); snap("11-nodes-floating", [])
     shots.desktop(w).save(os.path.join(OUT, "11-nodes-floating.png"))
     w.dock_nodes(); shots.settle(8); w.fit_all(); snap("12-nodes-docked")
+    # a page of three artboards and something on the pasteboard (still with the node editor docked: hidden again)
+    w.panels.set_usable("nodes", False)
+    from PySide6.QtCore import QRectF
+    s = w.session
+    first = s.kid
+    phone = s.add_artboard((393, 852)); poster = s.add_artboard((1080, 1080))
+    s.root["compounds"][phone].update(design_fill="#1f2a44")
+    s.root["compounds"][poster].update(design_fill_on=False)
+    s.set_level(poster); w.add_shape("shape.star", QRectF(240, 240, 600, 600))
+    s.set_level(phone); w.add_shape("shape.roundrect", QRectF(40, 60, 313, 180)); w.add_text((196, 420))
+    s.set_level(first); w.pick("Ellipse"); s.move_selection_to(None)
+    s.apply("移動", lambda lvl: project.walk_clips(lvl["tracks"]).__next__()["transform"].update(x=-0.3, y=-1.5))
+    s.select(set()); s.set_level(first); w.fit_all(); snap("14-artboards")
+    s.select_artboard(phone); snap("14-artboard-picked")
+    w.canvas.rename(phone); snap("14-artboard-rename"); w.canvas.end_rename(False)
+    w.set_tool("artboard"); snap("14-artboard-tool"); w.set_tool("select")
+    s.select_artboard(poster); w.design.tabs.setCurrentIndex(1); snap("14-artboards-export"); w.design.tabs.setCurrentIndex(0)
+    w.pick("Ellipse"); snap("14-pasteboard-layer")
+    w.toggle_rail("layers"); s.select(set()); w.zoom_percent(150); snap("14-zoomed-in"); w.toggle_rail("layers")
     dlg = prefs.dialog(w); dlg.resize(900, 600); dlg.show(); shots.settle(8)
     for i in range(dlg.categories.count()):
         it = dlg.categories.item(i)

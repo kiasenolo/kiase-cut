@@ -1,49 +1,786 @@
-"""The canvas: KiaseCut's Preview (kiasecut/ui/preview.py) as a static canvas, through the library's canvas interaction
-layer (kiasecut/ui/canvas.py, WALLS.md #4, #8).
+"""The canvas: KiaseCut's Preview (kiasecut/ui/preview.py) as a static canvas showing a whole page - every artboard at its
+own place and what lies on the pasteboard - through the library's canvas interaction layer (kiasecut/ui/canvas.py,
+WALLS.md #4, #8, #10).
 
-The pictures come from a StaticFrameSource: the artboard drawn with the core's CPU renderer at the size the canvas shows
-it (zoomed in far, only the part the screen shows, at the screen's own px: as sharp as Lunacy at any zoom), synchronously, at `session.frame_us` (KiaseDesign is static: time-varying effects are frozen there), the artboard's
-own fill under it and its 剪輯內容 clip (KiaseDesign's keys on the compound). SessionCanvas keeps the Preview in step with
-the session (scene, selection, drags, typed words). Lunacy's way round the canvas is the layer's Navigation.
+The Preview edits one level: the session's open one (an artboard or the pasteboard: the one last clicked in, the one that
+holds the selection). Its canvas is that level, its pictures come from a StaticFrameSource (LevelSource here) as before.
+Everything else of the page is drawn round it by two hooks of the Preview (paint_under / paint_over):
+
+    Canvas          the Preview kept in step with the session; the page <-> widget geometry (to_widget, to_page,
+                    board_rect); which level a click is in (level_at) and the open level following it; the artboards'
+                    own interaction (labels, handles, the artboard tool); the view kept in place when the open level
+                    changes (the Preview's zoom / pan are counted from its canvas, which is then another one)
+    LevelPictures   what is drawn where, per level other than the open one: plan(kid) says which part of it the screen
+                    shows and at how many px, picture(kid) draws that (the core's CPU renderer), paint(painter, kid)
+                    puts the last picture where the level is now. Only levels in view are drawn. (The one place to
+                    change when the picture source under the canvas becomes a cached, layered one.)
+    LevelSource     the open level's StaticFrameSource: its fill and 剪輯內容, how far round it is drawn (all the page
+                    while it is not clipped or something of it is dragged: a layer dragged off its artboard stays in
+                    sight), the layers being dragged drawn outside a clipped artboard.
+
+Lunacy's way round the canvas is the layer's Navigation.
 """
-from PySide6.QtGui import QColor
+import hashlib
+import io
+import math
+import pickle
 
-from kiasecut.ui.canvas import Navigation, SessionCanvas, StaticFrameSource
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QRegion
+from PySide6.QtWidgets import QLineEdit
+
+from kiasecut import edit, fonts, fx, gpu, theme
+from kiasecut.ui import preview as pvmod
+from kiasecut.ui.canvas import SETTLE_MS, Navigation, SessionCanvas, StaticFrameSource
 from kiasecut.ui.preview import Preview
 
+from . import document
+
 ARTBOARD_FILL = "#ffffff"
-MARGIN = 0.25            # how much of what lies round the artboard is drawn (a fraction of it on every side)
+MARGIN = 0.25            # how much of what lies round a clipped artboard is drawn (a fraction of it on every side)
+MARGIN_MAX = 200.0       # ... and of a level that is not clipped, at most (as far as the page reaches from it otherwise)
 PIXEL_GRID = 500.0       # 像素格線: shown from this zoom % on (Lunacy's)
+ZOOM_RANGE = (1.0, 25600.0)     # the zoom % the view stays within, whichever artboard is open
+WHOLE_PX = 2048          # a level other than the open one is drawn whole while it is no bigger than this on the screen (its
+#                          longer side, device px); past it only the part the screen shows
+PAD = 64                 # ... and this many device px round that part
+PICTURES_BYTES = 384 << 20      # the other levels' pictures kept; past it those out of view go
+LABEL_GAP = 4            # between an artboard's name and its top edge (px)
+HANDLE = 7               # an artboard's resize handle (px)
+DRAG_PX = 3              # a press becomes a drag once the pointer has moved this far
+ARTBOARD_MIN = 8         # the smallest artboard the artboard tool drags out (px of the page)
+SELECT = "#4c8dff"       # the picked artboard's outline and name
 
 Navigator = Navigation   # (the skeleton's name for it)
+SIDES = {(-1, -1): Qt.SizeFDiagCursor, (1, 1): Qt.SizeFDiagCursor, (1, -1): Qt.SizeBDiagCursor, (-1, 1): Qt.SizeBDiagCursor,
+         (0, -1): Qt.SizeVerCursor, (0, 1): Qt.SizeVerCursor, (-1, 0): Qt.SizeHorCursor, (1, 0): Qt.SizeHorCursor}
+
+
+def digest(*what):
+    """Bytes that are the same for the same content (whichever dicts are one object), or None."""
+    out = io.BytesIO()
+    pickler = pickle.Pickler(out, pickle.HIGHEST_PROTOCOL)
+    pickler.fast = True
+    try:
+        pickler.dump(what)
+    except (ValueError, RecursionError, pickle.PicklingError, TypeError):
+        return None
+    return hashlib.blake2b(out.getbuffer(), digest_size=16).digest()
+
+
+class LevelSource(StaticFrameSource):
+    """The open level's pictures (see the module notes)."""
+
+    def __init__(self, canvas, session):
+        self.canvas = canvas
+        super().__init__(session.shown_view, lambda: session.frame_us, MARGIN, under=canvas._under, moving=session.live_ids,
+                         sharp=True)                    # (zoomed in: what the screen shows, at its own px)
+
+    @property
+    def margin(self):
+        return self.canvas.margin()
+
+    @margin.setter
+    def margin(self, _value):
+        pass
+
+    def back(self, width):
+        """(the whole picture under a part: no bigger for a level drawn far round itself)"""
+        return super().back(max(16, round(width * (1 + 2 * MARGIN) / (1 + 2 * self.margin))))
+
+    def _finish(self, img, geo):
+        """... and what is being dragged out of an artboard that cuts its content: drawn outside it too, so it stays in
+        sight on its way to another artboard or the pasteboard."""
+        out = super()._finish(img, geo)
+        s = self.canvas.session
+        ids = s.live_ids()
+        lvl = s.level()
+        if not ids or s.on_pasteboard() or not lvl.get("design_clip", True):
+            return out
+        v = self.view()
+        held = [t for t in v["tracks"] if any(c["id"] in ids for c in t["clips"])]
+        if not held:
+            return out
+        loose = self._render(dict(v, tracks=held), geo, self.t_us())
+        texts = {k: out.text(k) for k in ("rect", "margin", "screen") if out.text(k)}
+        if isinstance(geo, tuple):
+            width, (x0, y0, _x1, _y1), height = geo
+            board = QRectF(-x0 * width, -y0 * height, width, height)
+        else:
+            k = self.margin / (1 + 2 * self.margin)
+            mx, my = out.width() * k, out.height() * k
+            board = QRectF(mx, my, out.width() - 2 * mx, out.height() - 2 * my)
+        p = QPainter(out)
+        p.setClipRegion(QRegion(out.rect()) - QRegion(board.toAlignedRect()))
+        p.drawImage(0, 0, loose)
+        p.end()
+        for k, t in texts.items():
+            out.setText(k, t)
+        return out
+
+
+class LevelPictures:
+    """The pictures of the page's levels other than the open one: what is drawn where, per level.
+
+    plan(kid)      None when nothing of level kid is in view; else {"region": (left, top, right, bottom) of it to draw, as
+                   fractions of it, "size": (w, h) the picture's px, "full": (w, h) the whole level's px at that scale}
+    picture(kid)   draws that now (when what it would be drawn from changed) and keeps it
+    paint(p, kid)  the level's fill, its last picture where the level is now (scaled while the view moves), its edge
+    """
+
+    def __init__(self, canvas):
+        self.canvas = canvas
+        self.pics = {}                  # kid -> {"key", "img", "region"}
+        self._sigs = {}                 # kid -> (generation, digest of what it is drawn from)
+        self.generation = 0             # goes up when the document may have changed
+        self.drawn = 0                  # how many pictures were drawn (the tests, the bench)
+
+    # -- what is in view -----------------------------------------------------------------------------
+    def clipped(self, kid):
+        cv = self.canvas
+        return not document.is_pasteboard(cv.root, kid) and bool(cv.root["compounds"][kid].get("design_clip", True))
+
+    def reach(self, kid):
+        """The widget rectangle level kid's picture may show in: the artboard, or - not clipped - round its layers."""
+        cv = self.canvas
+        r = cv.board_rect(kid)
+        if self.clipped(kid):
+            return r
+        ext = cv.extents(kid)
+        board = not document.is_pasteboard(cv.root, kid)
+        if ext is None:
+            return r if board else QRectF()
+        k = cv.scale()
+        x, y = cv.session.origin(kid)
+        a, b = cv.to_widget(x + ext[0], y + ext[1]), cv.to_widget(x + ext[2], y + ext[3])
+        grow = 0.25 * max(b.x() - a.x(), b.y() - a.y()) + PAD * k        # (an effect's glow round a layer)
+        out = QRectF(a, b).adjusted(-grow, -grow, grow, grow)
+        return out.united(r) if board else out
+
+    def plan(self, kid):
+        cv = self.canvas
+        pv = cv.preview
+        dpr = pv.devicePixelRatioF()
+        r = cv.board_rect(kid)
+        seen = self.reach(kid).intersected(QRectF(pv.rect()).adjusted(-PAD, -PAD, PAD, PAD))
+        if seen.isEmpty() or r.width() <= 0:
+            return None
+        full = (r.width() * dpr, r.height() * dpr)
+        if self.clipped(kid) and max(full) <= WHOLE_PX:
+            return {"region": (0.0, 0.0, 1.0, 1.0), "size": (max(1, round(full[0])), max(1, round(full[1]))), "full": full}
+        x0, y0 = math.floor((seen.left() - r.x()) * dpr), math.floor((seen.top() - r.y()) * dpr)
+        x1, y1 = math.ceil((seen.right() - r.x()) * dpr), math.ceil((seen.bottom() - r.y()) * dpr)
+        return {"region": (x0 / full[0], y0 / full[1], x1 / full[0], y1 / full[1]), "size": (x1 - x0, y1 - y0), "full": full}
+
+    def signature(self, kid):
+        got = self._sigs.get(kid)
+        if got is None or got[0] != self.generation:
+            cv = self.canvas
+            lvl = cv.root["compounds"][kid]
+            got = self._sigs[kid] = (self.generation, digest(lvl["tracks"], lvl["width"], lvl["height"], cv.root.get("rack")))
+        return got[1]
+
+    def key(self, kid, plan):
+        sig = self.signature(kid)
+        return None if sig is None else (sig, plan["region"], plan["size"], fonts.map_key(), fx.generation)
+
+    def stale(self, kid):
+        """Whether level kid, in view, has no picture of what it is now at the size the screen shows it."""
+        plan = self.plan(kid)
+        if plan is None:
+            return False
+        got = self.pics.get(kid)
+        key = self.key(kid, plan)
+        return got is None or key is None or got["key"] != key
+
+    # -- drawing -------------------------------------------------------------------------------------
+    def picture(self, kid):
+        cv = self.canvas
+        plan = self.plan(kid)
+        if plan is None:
+            return None
+        key = self.key(kid, plan)
+        got = self.pics.get(kid)
+        if got is not None and key is not None and got["key"] == key:
+            return got["img"]
+        view = document.artboard_view(cv.root, kid)
+        r = cv.source.renderer
+        whole = plan["region"] == (0.0, 0.0, 1.0, 1.0)
+        was = gpu.enabled
+        gpu.enabled = False
+        r.sharp, r.square = not whole, True
+        try:
+            if whole:
+                img = r.render(view, 0, *plan["size"], alpha=True)
+            else:
+                img = r.render(view, 0, *plan["full"], alpha=True, region=plan["region"])
+        except Exception:                               # (a level that cannot be drawn does not take the canvas with it)
+            img = None
+        finally:
+            gpu.enabled = was
+            r.sharp = r.square = False
+        self.drawn += 1
+        if img is not None:
+            self.pics[kid] = {"key": key, "img": img, "region": plan["region"]}
+        return img
+
+    def paint(self, p, kid):
+        cv = self.canvas
+        lvl = cv.root["compounds"][kid]
+        r = cv.board_rect(kid)
+        board = not document.is_pasteboard(cv.root, kid)
+        if not self.reach(kid).intersects(QRectF(cv.preview.rect())):
+            return
+        if board and lvl.get("design_fill_on", True):
+            p.fillRect(r, QColor(lvl.get("design_fill", ARTBOARD_FILL)))
+        got = self.pics.get(kid)
+        if got is not None:
+            x0, y0, x1, y1 = got["region"]
+            dest = QRectF(r.x() + r.width() * x0, r.y() + r.height() * y0, r.width() * (x1 - x0), r.height() * (y1 - y0))
+            img = got["img"]
+            dpr = cv.preview.devicePixelRatioF()
+            p.save()
+            if self.clipped(kid):
+                p.setClipRect(r, Qt.IntersectClip)
+            if abs(img.width() - dest.width() * dpr) < 1.0 and abs(img.height() - dest.height() * dpr) < 1.0:
+                if img.devicePixelRatio() != dpr:
+                    img.setDevicePixelRatio(dpr)
+                p.drawImage(QPointF(round(dest.x() * dpr) / dpr, round(dest.y() * dpr) / dpr), img)
+            else:
+                if img.devicePixelRatio() != 1.0:
+                    img.setDevicePixelRatio(1.0)
+                p.setRenderHint(QPainter.SmoothPixmapTransform, dest.width() * dpr < img.width())
+                p.drawImage(dest, img)
+            p.restore()
+        if board:
+            p.setPen(QPen(QColor(pvmod.CANVAS_EDGE), 1))
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(r.adjusted(-0.5, -0.5, 0.5, 0.5))
+
+    def forget(self, keep):
+        """Pictures of levels that are gone go; past PICTURES_BYTES so do those of levels out of view."""
+        for kid in [k for k in self.pics if k not in keep]:
+            del self.pics[kid]
+            self._sigs.pop(kid, None)
+        if sum(g["img"].sizeInBytes() for g in self.pics.values()) > PICTURES_BYTES:
+            for kid in [k for k in self.pics if self.plan(k) is None]:
+                del self.pics[kid]
+
+
+class _EscKey(QObject):
+    """(Esc in an artboard's name field: what was typed is dropped)"""
+
+    def __init__(self, canvas, parent):
+        super().__init__(parent)
+        self.canvas = canvas
+
+    def eventFilter(self, obj, e):
+        if e.type() == QEvent.KeyPress and e.key() == Qt.Key_Escape:
+            self.canvas.end_rename(False)
+            return True
+        return False
 
 
 class Canvas(SessionCanvas):
-    """Owns a Preview and keeps it in step with a DesignSession."""
+    """Owns a Preview and keeps it in step with a DesignSession (see the module notes)."""
+    pageShown = Signal()                    # another page is shown: the window fits it
 
     def __init__(self, session):
         pv = Preview(interactive=True)
         pv.accept_media = True                             # (a static compound's layers: what MainWindow._update_layers sets)
-        source = StaticFrameSource(session.shown_view, lambda: session.frame_us, MARGIN, under=lambda p, board: self._under(p, board),
-                                   moving=session.live_ids, sharp=True)      # (zoomed in: what the screen shows, at its own px)
+        pv.canvas_fill = None                              # (an artboard's fill is its own; a see-through one shows the workspace)
+        pv.dim_outside = False
+        self._ready = False
+        self.tools = None                                  # the window's Tools (which tool is in use)
+        self.pictures = LevelPictures(self)
+        self.drag = None                                   # an artboard being moved / sized / dragged out: {"kind", ...}
+        self.editor = None                                 # the field an artboard's name is typed in
+        self._shown = None                                 # (kid, x, y, width, height) of the level the Preview shows
+        self._view = None                                  # (widget px per page px, where the page's (0, 0) is on the widget)
+        self._page = None
+        self._extents = {}                                 # kid -> (generation, extents of its layers)
+        self._eat_release = False
+        self.todo = []
+        source = LevelSource(self, session)
         super().__init__(session, pv, source)
         source.setParent(self)
+        self.settle = QTimer(self, singleShot=True, interval=SETTLE_MS)
+        self.settle.timeout.connect(self.queue)
+        self.worker = QTimer(self, singleShot=True, interval=0)
+        self.worker.timeout.connect(self._draw_next)
+        self._ready = True
+        pv.paint_under, pv.paint_over = self.paint_under, self.paint_over
+        pv.installEventFilter(self)
+        pv.regionChanged.connect(self._view_moved)
+        session.changed.connect(self._content_changed)       # (after refresh(): SessionCanvas connected that one first)
+        self._look()
+        self._shown = self._shown_now()
+        self._page = session.page
+        self._limits()
+
+    # -- the document ----------------------------------------------------------------------------------
+    root = property(lambda self: self.session.root)
 
     @property
     def renderer(self):
         return self.source.renderer
 
     def redraw(self):
-        """Draw the artboard now (not once the event loop comes round), even if nothing it is drawn from changed."""
+        """Draw the page now (not once the event loop comes round), even if nothing it is drawn from changed."""
         self.source.forget()
         self.source.draw()
+        self.pictures.pics.clear()
+        self.draw_all()
+
+    def extents(self, kid):
+        """(left, top, right, bottom) round level kid's layers on its own canvas, or None."""
+        got = self._extents.get(kid)
+        if got is None or got[0] != self.pictures.generation:
+            got = self._extents[kid] = (self.pictures.generation, document.extents(document.boxes(self.root["compounds"][kid])))
+        return got[1]
+
+    def margin(self):
+        """How far round the open level its picture reaches (a fraction of it): MARGIN for an artboard that cuts its
+        content; as far as the page goes (and twice the level more) for one that does not, for the pasteboard, and while
+        something is dragged."""
+        s = self.session
+        lvl = s.level()
+        if not s.on_pasteboard() and lvl.get("design_clip", True) and not s.live:
+            return MARGIN
+        b = document.page_bounds(self.root, s.page) or (0, 0, 0, 0)
+        x, y = s.origin()
+        w, h = lvl["width"], lvl["height"]
+        far = max((x - b[0]) / w, (b[2] - x - w) / w, (y - b[1]) / h, (b[3] - y - h) / h, 0.0)
+        return float(min(MARGIN_MAX, math.ceil(far + 2.0)))
 
     def _under(self, p, board):
         """(a video's canvas is black round the picture: the margin is drawn clear instead, so the workspace colour shows
-        there, and the artboard gets its own white under its layers - KiaseCut's levels have no fill of their own)
+        there, and the artboard gets its own fill under its layers - KiaseCut's levels have none)
         (its fill: design_fill / design_fill_on; 剪輯內容 design_clip: what lies outside the artboard is not drawn)"""
-        lvl = self.session.level()
+        s = self.session
+        if s.on_pasteboard():
+            return
+        lvl = s.level()
         if lvl.get("design_fill_on", True):
             p.fillRect(board, QColor(lvl.get("design_fill", ARTBOARD_FILL)))
         if lvl.get("design_clip", True):
             p.setClipRect(board)
+
+    # -- geometry: the page on the widget --------------------------------------------------------------
+    def _shown_now(self):
+        s = self.session
+        x, y = s.origin()
+        return (s.kid, x, y, self.preview.W, self.preview.H)
+
+    def scale(self):
+        """Widget px per page px."""
+        return self.preview.canvas_rect().width() / max(1, self.preview.W)
+
+    def to_widget(self, x, y):
+        """Page point (x, y) on the widget."""
+        _kid, bx, by, _w, _h = self._shown or self._shown_now()
+        r, k = self.preview.canvas_rect(), self.scale()
+        return QPointF(r.x() + (x - bx) * k, r.y() + (y - by) * k)
+
+    def to_page(self, pos):
+        """(x, y) of the page under widget point pos."""
+        _kid, bx, by, _w, _h = self._shown or self._shown_now()
+        x, y = self.preview.to_canvas(QPointF(pos))
+        return x + bx, y + by
+
+    def board_rect(self, kid):
+        """Where level kid is on the widget."""
+        x, y, w, h = document.rect_of(self.root, kid)
+        k = self.scale()
+        a = self.to_widget(x, y)
+        return QRectF(a.x(), a.y(), w * k, h * k)
+
+    def label_text(self, kid):
+        lvl = self.root["compounds"][kid]
+        return f"{lvl.get('name', '')}  {lvl['width']}×{lvl['height']}"
+
+    def label_rect(self, kid):
+        """Where artboard kid's name and size are written: above its top left corner, no wider than it."""
+        fm = QFontMetricsF(self.preview.font())
+        r = self.board_rect(kid)
+        w = min(fm.horizontalAdvance(self.label_text(kid)) + 2, max(0.0, r.width()))
+        return QRectF(r.x(), r.y() - fm.height() - LABEL_GAP, w, fm.height())
+
+    def label_at(self, pos):
+        """The artboard whose name is under widget point pos (the top one), or None."""
+        for kid in reversed(self.session.boards()):
+            r = self.label_rect(kid)
+            if r.width() >= 12 and r.adjusted(0, -2, 0, LABEL_GAP).contains(QPointF(pos)):
+                return kid
+        return None
+
+    def handles(self):
+        """[((sx, sy), widget point)] of the picked artboard's eight handles."""
+        s = self.session
+        if not s.artboard_selected:
+            return []
+        r = self.board_rect(s.kid)
+        return [((sx, sy), QPointF(r.center().x() + sx * r.width() / 2, r.center().y() + sy * r.height() / 2))
+                for sx, sy in SIDES]
+
+    def handle_at(self, pos):
+        pos = QPointF(pos)
+        return next((side for side, pt in self.handles() if abs(pt.x() - pos.x()) <= HANDLE and abs(pt.y() - pos.y()) <= HANDLE), None)
+
+    def level_at(self, pos):
+        """The level a click at widget point pos is in: the open one when a layer of it is there; else the top artboard
+        there, or the level not clipped (the pasteboard, an artboard with 剪輯內容 off) that has a layer there; None:
+        nothing of the page is there."""
+        s, pv = self.session, self.preview
+        x, y = pv.to_canvas(QPointF(pos))
+        if pv.view and pv._pick_at(x, y) is not None:
+            return s.kid
+        px, py = self.to_page(pos)
+        comps = self.root["compounds"]
+        for kid in reversed(s.levels()):
+            bx, by, w, h = document.rect_of(self.root, kid)
+            board = not document.is_pasteboard(self.root, kid)
+            if board and bx <= px < bx + w and by <= py < by + h:
+                return kid
+            if kid != s.kid and not self.pictures.clipped(kid) and \
+                    any(not b.locked and b.contains(px - bx, py - by) for b in document.boxes(comps[kid])):
+                return kid
+        return None
+
+    # -- the view kept where it is ---------------------------------------------------------------------
+    def _view_moved(self, *_):
+        """The Preview's view moved (a pan, a zoom): where the page is now; the other levels are drawn for it once it rests."""
+        if not self._ready:
+            return
+        if self._shown is not None and self._shown == self._shown_now():
+            self._read_view()
+        self.settle.start()
+        self._place_editor()
+
+    def _read_view(self):
+        _kid, bx, by, _w, _h = self._shown
+        r, k = self.preview.canvas_rect(), self.scale()
+        self._view = (k, QPointF(r.x() - bx * k, r.y() - by * k))
+
+    def _restore_view(self):
+        """The Preview's zoom / pan set so the page is where it was (they are counted from its canvas: the open level)."""
+        if self._view is None:
+            return
+        k, at = self._view
+        pv = self.preview
+        _kid, bx, by, w, _h = self._shown
+        pv.zoom = max(1e-6, k * w / max(1e-6, pv._fit_size()[0]))
+        pv.centre_on(0, 0, QPointF(at.x() + bx * k, at.y() + by * k))
+
+    def _limits(self):
+        """The Preview's zoom range (its own counts from the open canvas fitted) as the same % for every level."""
+        pv = self.preview
+        per = pv._fit_size()[0] / max(1, pv.W) * 100          # (zoom 1 in %)
+        pv.zoom_range = (ZOOM_RANGE[0] / per, ZOOM_RANGE[1] / per)
+
+    def _look(self):
+        self.preview.canvas_edge = not self.session.on_pasteboard()      # (the pasteboard has no edge: it is the page)
+
+    def refresh(self, *_):
+        if not self._ready:
+            super().refresh()
+            return
+        was, page = self._shown, (self._page or {}).get("id")
+        self._look()
+        super().refresh()                                       # (the open level's scene: another size fits the view to it)
+        now = self._shown_now()
+        self._page = self.session.page
+        same_page = page == (self._page or {}).get("id")
+        if now != was:
+            self._shown = now
+            if same_page:
+                self._restore_view()
+            else:
+                self._view = None
+        self._limits()
+        self._read_view()
+        if was is not None and now[0] != was[0]:                # (another level open: its picture, and the one it leaves, at once)
+            self.pictures.generation += 1
+            self.pictures.pics.pop(now[0], None)
+            if same_page:
+                self.source.draw()
+                if was[0] in self.session.levels():
+                    self.pictures.picture(was[0])
+        if not same_page:
+            self.pictures.pics.clear()
+            self.pageShown.emit()
+        self.preview.update()
+
+    def _content_changed(self):
+        self.pictures.generation += 1
+        self.queue()
+
+    # -- the other levels' pictures ----------------------------------------------------------------------
+    def others(self):
+        """(the levels under the open one, those over it), from the bottom up."""
+        s = self.session
+        levels = s.levels()
+        i = levels.index(s.kid) if s.kid in levels else len(levels)
+        return levels[:i], levels[i + 1:]
+
+    def queue(self):
+        """The levels in view whose picture is not what they are now: drawn one a turn of the event loop."""
+        if self.preview is None:
+            return
+        under, over = self.others()
+        self.pictures.forget(set(under + over))
+        self.todo = [kid for kid in under + over if self.pictures.stale(kid)]
+        if self.todo:
+            self.worker.start()
+
+    def _draw_next(self):
+        if self.preview is None or not self.todo:
+            return
+        kid = self.todo.pop(0)
+        if kid in self.root.get("compounds", {}) and kid != self.session.kid:
+            self.pictures.picture(kid)
+            self.preview.update()
+        if self.todo:
+            self.worker.start()
+
+    def draw_all(self):
+        """Every level in view drawn now (a screenshot, a test: not left to the event loop)."""
+        self.worker.stop()
+        self.settle.stop()
+        under, over = self.others()
+        for kid in under + over:
+            self.pictures.picture(kid)
+        self.todo = []
+        self.preview.update()
+
+    def stop(self):
+        """The canvas is going (its tab closed): nothing more is drawn."""
+        for t in (self.settle, self.worker, self.source.timer, self.source.settle, self.source.back_timer):
+            t.stop()
+        self.end_rename(False)
+        self.source.preview = None
+        self.preview = None
+
+    # -- painting (the Preview's hooks) ------------------------------------------------------------------
+    def paint_under(self, p):
+        if self.preview is None:
+            return
+        if self._shown is not None and self._shown == self._shown_now():
+            self._read_view()
+        for kid in self.others()[0]:
+            self.pictures.paint(p, kid)
+
+    def paint_over(self, p):
+        if self.preview is None:
+            return
+        s = self.session
+        for kid in self.others()[1]:
+            self.pictures.paint(p, kid)
+        p.setRenderHint(QPainter.Antialiasing, False)
+        p.setFont(self.preview.font())
+        fm = QFontMetricsF(p.font())
+        seen = QRectF(self.preview.rect())
+        for kid in s.boards():
+            r = self.label_rect(kid)
+            if r.width() < 12 or not r.intersects(seen) or (self.editor is not None and self.editor.kid == kid):
+                continue
+            picked = s.artboard_selected and kid == s.kid
+            p.setPen(QColor(SELECT) if picked else theme.q("text_muted"))
+            p.drawText(r, Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(self.label_text(kid), Qt.ElideRight, r.width()))
+        if s.artboard_selected and not s.on_pasteboard():
+            r = self.board_rect(s.kid)
+            p.setPen(QPen(QColor(SELECT), 1))
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(r.adjusted(-0.5, -0.5, 0.5, 0.5))
+            p.setBrush(QColor("#ffffff"))
+            for _side, pt in self.handles():
+                p.drawRect(QRectF(round(pt.x()) - HANDLE / 2, round(pt.y()) - HANDLE / 2, HANDLE, HANDLE))
+        d = self.drag
+        if d and d.get("rect") is not None and d["moved"]:
+            x, y, w, h = d["rect"]
+            a = self.to_widget(x, y)
+            k = self.scale()
+            r = QRectF(a.x(), a.y(), w * k, h * k)
+            p.setPen(QPen(QColor(SELECT), 1, Qt.DashLine))
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(r)
+            p.setPen(QColor(SELECT))
+            p.drawText(QPointF(r.x(), r.bottom() + fm.ascent() + 4), f"{round(w)} × {round(h)}")
+
+    # -- the mouse: the open level follows the click; the artboards' labels and handles; the artboard tool ------------
+    def tool(self):
+        return self.tools.tool if self.tools is not None else "select"
+
+    def eventFilter(self, pv, e):
+        if pv is not self.preview:
+            return False
+        t = e.type()
+        if t == QEvent.Resize:
+            QTimer.singleShot(0, lambda: self.preview is not None and (self._limits(), self._view_moved()))
+            return False
+        if t in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+            return e.button() == Qt.LeftButton and self._press(e, t == QEvent.MouseButtonDblClick)
+        if t == QEvent.MouseMove:
+            return self._move(e)
+        if t == QEvent.MouseButtonRelease and e.button() == Qt.LeftButton:
+            if self.drag is not None:
+                self._release(e)
+                return True
+            eat, self._eat_release = self._eat_release, False
+            return eat
+        return False
+
+    def cancel_drag(self):
+        """Esc: the artboard being moved, sized or dragged out stays as it was. Whether there was one."""
+        d, self.drag = self.drag, None
+        if d is not None:
+            self.preview.update()
+        return d is not None
+
+    def _press(self, e, double):
+        s, pv = self.session, self.preview
+        pos = e.position()
+        if self._shown == self._shown_now():
+            self._read_view()
+        if self.tool() == "artboard":
+            x, y = self.to_page(pos)
+            self.drag = {"kind": "new", "from": (x, y), "at": pos, "moved": False, "rect": None}
+            return True
+        if self.tool() != "select" or pv.shape_tool is not None or pv.pen is not None or pv.text_box is not None \
+                or (pv.drag and pv.drag.get("modal")):
+            return False
+        side = self.handle_at(pos)
+        if side is not None:
+            self.drag = {"kind": "size", "side": side, "at": pos, "moved": False, "kid": s.kid, "rect": None,
+                         "was": document.rect_of(self.root, s.kid)}
+            return True
+        kid = self.label_at(pos)
+        if kid is not None:
+            s.select_artboard(kid)
+            if double:
+                self._eat_release = True
+                self.rename(kid)
+            else:
+                self.drag = {"kind": "move", "at": pos, "moved": False, "kid": kid, "rect": None,
+                             "was": document.rect_of(self.root, kid)}
+            return True
+        if pv.view and pv._on_handle(pos):                     # (a handle of what is selected: it is in the open level)
+            return False
+        if s.artboard_selected:
+            s.select(())
+        kid = self.level_at(pos)
+        if kid is not None and kid != s.kid:
+            s.set_level(kid)
+        return False
+
+    def _move(self, e):
+        pv = self.preview
+        pos = e.position()
+        d = self.drag
+        if d is None:
+            if e.buttons() != Qt.NoButton or self.tool() != "select" or pv.shape_tool is not None or pv.pen is not None:
+                return False
+            side = self.handle_at(pos)
+            if side is not None:
+                pv.setCursor(SIDES[side])
+                return True
+            if self.label_at(pos) is not None:
+                pv.setCursor(Qt.ArrowCursor)
+                return True
+            return False
+        if not d["moved"] and (pos - d["at"]).manhattanLength() < DRAG_PX:
+            return True
+        d["moved"] = True
+        x, y = self.to_page(pos)
+        if d["kind"] == "new":
+            x0, y0 = d["from"]
+            d["rect"] = (round(min(x0, x)), round(min(y0, y)), round(abs(x - x0)), round(abs(y - y0)))
+        else:
+            k = self.scale()
+            dx, dy = (pos.x() - d["at"].x()) / k, (pos.y() - d["at"].y()) / k
+            bx, by, w, h = d["was"]
+            if d["kind"] == "move":
+                d["rect"] = (round(bx + dx), round(by + dy), w, h)
+            else:
+                sx, sy = d["side"]
+                l, t, r, b = bx, by, bx + w, by + h
+                if sx < 0:
+                    l = min(r - 1, l + dx)
+                elif sx > 0:
+                    r = max(l + 1, r + dx)
+                if sy < 0:
+                    t = min(b - 1, t + dy)
+                elif sy > 0:
+                    b = max(t + 1, b + dy)
+                if e.modifiers() & Qt.ShiftModifier and sx and sy:      # (Shift on a corner: its proportions)
+                    f = max((r - l) / w, (b - t) / h)
+                    nw, nh = w * f, h * f
+                    l, r = (r - nw, r) if sx < 0 else (l, l + nw)
+                    t, b = (b - nh, b) if sy < 0 else (t, t + nh)
+                d["rect"] = (round(l), round(t), max(1, round(r - l)), max(1, round(b - t)))
+        pv.update()
+        return True
+
+    def _release(self, e):
+        d, self.drag = self.drag, None
+        s = self.session
+        rect = d.get("rect")
+        if d["moved"] and rect is not None:
+            x, y, w, h = rect
+            if d["kind"] == "new":
+                if w >= ARTBOARD_MIN and h >= ARTBOARD_MIN:
+                    s.add_artboard((w, h), (x, y))
+                    if self.tools is not None:
+                        self.tools.set("select")
+            elif d["kind"] == "move":
+                s.move_artboard(d["kid"], x, y)
+            elif rect != d["was"]:
+                s.resize_artboard(d["kid"], (w, h), (x, y))
+        self.preview.update()
+
+    # -- an artboard's name typed in over it -------------------------------------------------------------
+    def rename(self, kid):
+        """The field over artboard kid's name: Enter or a click elsewhere keeps what was typed, Esc does not."""
+        self.end_rename(False)
+        ed = QLineEdit(self.root["compounds"][kid].get("name", ""), self.preview)
+        ed.setObjectName("artboard_name")
+        ed.setStyleSheet(theme.sheet("QLineEdit { background: @raised; color: @text; border: 1px solid @border; border-radius: 0; padding: 0 2px; }"))
+        ed.kid = kid
+        self.editor = ed
+        ed.installEventFilter(_EscKey(self, ed))
+        ed.editingFinished.connect(lambda: self.end_rename(True))
+        self._place_editor()
+        ed.show()
+        ed.selectAll()
+        ed.setFocus()
+        self.preview.update()
+        return ed
+
+    def _place_editor(self):
+        ed = self.editor
+        if ed is None:
+            return
+        r = self.label_rect(ed.kid)
+        ed.setGeometry(round(r.x()), round(r.y()) - 3, max(140, round(self.board_rect(ed.kid).width() / 2)), round(r.height()) + 6)
+
+    def end_rename(self, keep):
+        ed, self.editor = self.editor, None
+        if ed is None:
+            return
+        name, kid = ed.text(), ed.kid
+        ed.blockSignals(True)
+        ed.hide()
+        ed.deleteLater()
+        if keep and kid in self.root.get("compounds", {}):
+            self.session.rename_artboard(kid, name)
+        if self.preview is not None:
+            self.preview.update()
+
+    # -- drags and typed words: one edit; the layers it moves go to the artboard (or the pasteboard) they then lie on -----
+    def _apply(self, label, fn, merge=None):
+        s = self.session
+        ids = [c["id"] for c in edit.layers(s.level()) if c["id"] in s.selection.ids]
+        out = s.apply(label, fn, merge=merge, rehome=None if merge else ids)
+        if s.live:
+            s.set_live(None)
+        return out

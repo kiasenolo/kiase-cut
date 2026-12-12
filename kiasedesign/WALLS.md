@@ -26,9 +26,9 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 | `props.py` | 右側面板：一張張小卡片疊起來（設計 / 匯出分頁自己一張卡片），高度跟著內容、超過視窗才捲動。沒選東西：平台、工作區；選畫板（點畫板名稱）：對齊 / 分佈、自訂尺寸預設、X Y＋翻轉、W H＋長寬比鎖、旋轉 / 圓角、剪輯內容，再來是自動佈局、圖層、填色、邊框、選取範圍、效果、佈局指南；選圖層：同上但沒有尺寸預設與剪輯內容，多一張收起的約束條件。效果卡片裡是 KiaseCut 的整個效果面板。匯出：圖層資訊、匯出列（倍率、後綴、格式）、CSS。 |
 | `colorpicker.py` | Lunacy 式顏色選擇器：填色類型、飽和度 / 明度方塊、滴管、色相、不透明度、格式（Hex / RGB / HSL / HSB）＋數值＋%、建立顏色變數。 |
 | `prefs.py` | KiaseDesign 自己的設定（最近的檔案、上次用的資料夾：`QSettings("KiaseDesign", "KiaseDesign")`）；使用者自己的 KiaseCut 設定：使用習慣、按鍵行為（沒選過就用 Lunacy / Figma 預設）、快速鍵（KiaseDesign 的指令登記進 KiaseCut 的快速鍵表，預設鍵是 Lunacy 的）；偏好設定對話框。 |
-| `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布：**用函式庫的畫布互動層 `kiasecut/ui/canvas.py`**（`StaticFrameSource` 用 CPU renderer 畫、`SessionCanvas` 接 session）；自己只剩畫板的底色與剪輯內容。Lunacy 的畫布操作（空白鍵 / 手、右鍵平移、滾輪縮放、縮放工具、文字工具點一下）是函式庫的 `Navigation`。 |
-| `session.py` | KiaseDesign 的 editing session：**繼承函式庫的 `kiasecut/session.py`**（文件、undo / redo、打開的層級、選取模型都是函式庫的），自己只加頁面、選到畫板本身、拖曳中的暫時數值、凍結的影格（見牆 2、3、4）。 |
-| `document.py` | 文件模型（新增 / 開啟 / 儲存用的就是它）：頁面、畫板（靜態複合片段）、暫存區、凍結的影格、畫板的圖片（`picture`、`preview`）、快取資料夾；`new()` 是空白文件，`demo()` 是測試與截圖用的範例文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕），程式啟動時不會開它。核心：不載入 QtWidgets。 |
+| `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布，**顯示整頁**（每個畫板在自己的位置＋暫存區）：**用函式庫的畫布互動層 `kiasecut/ui/canvas.py`**（`SessionCanvas` 接 session）。Preview 編輯的是 session「打開的那一層」（最後點到的畫板或暫存區），它的圖由 `LevelSource`（`StaticFrameSource`）畫；其他層由 `LevelPictures` 畫（`plan(kid)` 這一層看得到哪一塊、多少 px，`picture(kid)` 畫出來，`paint(p, kid)` 貼到它現在的位置；只畫看得到的），透過 Preview 的 `paint_under` / `paint_over` 疊上去。`Canvas` 管頁面 ↔ 視窗座標、點到哪一層就打開哪一層（畫面不動）、畫板名稱 / 控制點 / 畫板工具。Lunacy 的畫布操作（空白鍵 / 手、右鍵平移、滾輪縮放、縮放工具、文字工具點一下）是函式庫的 `Navigation`。 |
+| `session.py` | KiaseDesign 的 editing session：**繼承函式庫的 `kiasecut/session.py`**（文件、undo / redo、打開的層級、選取模型都是函式庫的），自己只加頁面、一頁的畫板與暫存區（打開的層、畫板的新增 / 刪除 / 複製 / 移動 / 改大小 / 改名 / 排序、圖層跟著落點換層）、選到畫板本身、凍結的影格（見牆 2、3、4、10）。 |
+| `document.py` | 文件模型（新增 / 開啟 / 儲存用的就是它）：頁面、畫板（靜態複合片段）、暫存區、畫板在頁面上的位置與操作（`new_artboard`、`delete_artboard`、`duplicate_artboard`、`move_artboard`、`resize_artboard`、`order_artboards`、`move_layers`：圖層換層時位置和大小不變、id 不變）、凍結的影格、畫板的圖片（`picture`、`preview`）、快取資料夾；`new()` 是空白文件，`demo()` 是測試與截圖用的範例文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕），程式啟動時不會開它。核心：不載入 QtWidgets。 |
 | `kdesign.py` | `.kdesign` 檔：zip 容器（`manifest.json`、`document.json`、`assets/` 用 sha256 命名且不壓縮、`preview.png`）。`read()` / `write()`；版本規則用 KiaseCut 的（`project.Rule`）；寫入是原子的。格式說明在檔案開頭。核心：不載入 QtWidgets。 |
 | `home.py` | 首頁分頁：新增、開啟…、最近的檔案（附 `preview.png` 縮圖）。 |
 | `cards.py`、`app.py`、`shots.py`、`qa.py` | 卡片、啟動、離屏截圖、介面檢查。 |
@@ -37,7 +37,7 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 顏色變數、畫板尺寸 / 填色 / 剪輯內容、使用者的快速鍵 / 按鍵行為 / 使用習慣，以及：選取在畫布 / 圖層 / 右側面板同步、移動 undo / redo、右側面板改數值、路徑運算（情境工具列與選單）、矩形 / 直線 /
 箭頭 / 橢圓 / 三角形 / 多邊形 / 星形工具、鋼筆、文字工具、縮放工具、手、多文件分頁（各自的選取與 undo）、多頁面、圖層搜尋、
 節點編輯器顯示選取物件的節點圖、`.kdesign` 檔（新增 / 開啟 / 儲存 / 另存新檔、未儲存標記、關閉前詢問、首頁的最近檔案、命令列開檔）。
-測試：`tests/test_kiasedesign_skeleton.py`（38 個）、`tests/test_kdesign_format.py`、`tests/test_kdesign_window.py`。
+測試：`tests/test_kiasedesign_skeleton.py`（38 個）、`tests/test_kdesign_format.py`、`tests/test_kdesign_window.py`、`tests/test_kdesign_artboards.py`（畫板）。
 
 ## 第三輪（使用者的修改清單）
 
@@ -223,7 +223,13 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
   編輯器只列這個 app 的）；`SettingsDialog(pages=[...])`；內建一套淺色主題，
   主題可以只套在某個視窗（或至少由 app 決定預設）。
 
-### 10. 模型裡沒有「畫板 / 頁面」、約束、元件庫、共用樣式　【core + canvas interaction】
+### 10. 模型裡沒有「畫板 / 頁面」、約束、元件庫、共用樣式　【core + canvas interaction】　✅ 畫板的部分已解（畫板區塊）
+
+> **已解**：一頁很多個畫板＋暫存區都顯示在畫布上（`canvas.py`）；畫板工具（A）拖出畫板、常用尺寸、點名稱選取、拖名稱移動、控制點 / W H 改大小、改名、複製、刪除、排序；
+> 圖層拖到另一個畫板（或全部畫板外）就換到那一層（一次 undo、id 不變、畫面上位置不變）；圖層面板最上層是畫板。
+> 做法：Preview 還是一次只編輯一層（打開的那個畫板或暫存區），其他層是畫在它周圍的圖；所以**選取一次只在一層裡**（不能同時選兩個畫板上的圖層、框選只選打開那一層）。
+> 函式庫只加了：`Preview.paint_under / paint_over / canvas_fill / canvas_edge / dim_outside / zoom_range`（預設值 = KiaseCut 原本的樣子）和 `edit.resize_compound(scale=)`。
+> 還沒做：畫板的對齊 / 分佈、畫板隱藏 / 鎖定、跨畫板多選、畫板拖曳時即時跟著動（現在是虛線框，放開才動）；約束、元件庫、共用樣式照舊。
 
 - **試了什麼**：頁面下拉（＋ 新增頁面）、畫板名稱和尺寸標在畫板左上角上方、畫板工具、約束、元件、樣式／變數。
 - **壞在哪**：KiaseCut 裡一張圖 = 一個靜態複合片段，它的寬高就是「畫板」；沒有「頁面」、也沒有一頁上放好幾個畫板；

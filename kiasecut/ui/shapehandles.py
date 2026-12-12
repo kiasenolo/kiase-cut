@@ -281,13 +281,14 @@ class ShapeHandlesMixin:
             return "asset", {field: round(v, 1)}
         if key in ("ratio", "inner"):
             v = self._reach(d, self._measure(box, key, q, p) - d["off"]) * 100
-            return "asset", {field: self._ratio(v, field, snap)}
+            return "asset", {field: self._ratio(v, field, snap, q[field])}
         if key in ("count", "sides"):
             n0 = q[field]
             _, back = _star_frame(n0, q["inner"] / 100 if key == "count" else None, w, h)
             ux, uy = back(p)
             turn = (math.degrees(math.atan2(uy, ux)) + 90) % 360          # (clockwise from the top)
             lo, hi = _soft(field)
+            lo, hi = min(lo, n0), max(hi, n0)                             # (a value typed past the slider's range is not cut to it)
             n = hi if turn < 1e-6 else round(360 / turn)
             return "asset", {field: int(_clamp(n, lo, hi))}
         dist = self._reach(d, self._measure(box, key, q, p) - d["off"])
@@ -301,10 +302,12 @@ class ShapeHandlesMixin:
         return "asset", {field: round(_clamp(dist, 0.0, min(w, h) / 2), 1)}        # 矩形 圓角: how far in from its corner
 
     @staticmethod
-    def _ratio(v, field, snap):
+    def _ratio(v, field, snap, now=None):
         if snap:
             v = round(v / 5) * 5
         lo, hi = _soft(field)
+        if now is not None:                                               # (a value typed past the slider's range is not cut to it)
+            lo, hi = min(lo, now), max(hi, now)
         return round(_clamp(v, lo, hi), 1)
 
     def paint_shape_handles(self, p, box, k):

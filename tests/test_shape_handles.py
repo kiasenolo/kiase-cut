@@ -314,6 +314,17 @@ class Star(Handles):
         self.assertEqual(self.drag("count", [self.unit_pt(0.9 * math.cos(a), 0.9 * math.sin(a))])["points"], 24)
         self.assertEqual(self.drag("count", [self.unit_pt(0.0, 0.9)])["points"], 3)
 
+    def test_a_count_typed_past_the_sliders_range_is_not_cut_by_a_small_drag(self):
+        """40 points (the field takes 3 - 100, the slider ends at 24): a nudge of the handle made it 24."""
+        edit.set_param(self.p, "s", "asset", "points", 40)
+        a = math.radians(-90 + 360 / 30)
+        vals = self.drag("count", [self.unit_pt(0.9 * math.cos(a), 0.9 * math.sin(a))])
+        self.assertEqual(vals["points"], 30)
+        edit.set_param(self.p, "s", "asset", "inner", 98.0)
+        b = math.radians(-90 + 180 / 30)
+        vals = self.drag("inner", [self.unit_pt(0.9 * math.cos(b), 0.9 * math.sin(b)), self.unit_pt(0.97 * math.cos(b), 0.97 * math.sin(b))])
+        self.assertAlmostEqual(vals["inner"], 97.0, delta=0.6)
+
     def test_radius_rounds_the_tips(self):
         a = self.handles()["sradius"]
         tip = self.unit_pt(0.0, -1.0)

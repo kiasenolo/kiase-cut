@@ -19,6 +19,7 @@ def make_app(argv=None):
     fontkeep.install()
     escapekey.install()
     app.setApplicationName("KiaseDesign")
+    app.setDesktopFileName("kiasedesign")               # (Wayland desktops take the taskbar icon from kiasedesign.desktop: start_kiasecut.sh)
     from PySide6.QtGui import QIcon
 
     from kiasecut import logo

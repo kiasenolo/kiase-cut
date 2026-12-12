@@ -46,7 +46,9 @@ where ffmpeg >nul 2>nul
 if errorlevel 1 call :ffmpeg
 rem development: an icon exported into icon\ (Lunacy) is copied to where the program reads it (tools\sync_icons.py)
 if exist tools\sync_icons.py "%VPY%" tools\sync_icons.py
-"%VPY%" -m kiasecut %*
+rem KIASE_START: the program to start (start_kiasedesign.bat sets it: kiasedesign); everything above is the same for both
+if "%KIASE_START%"=="" set "KIASE_START=kiasecut"
+"%VPY%" -m %KIASE_START% %*
 pause
 exit /b 0
 

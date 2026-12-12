@@ -9,6 +9,7 @@ the canvas (base_size, disp_size, text_frame, text_node). Any app's canvas can u
 """
 import copy
 import json
+import bisect
 import math
 
 from PySide6.QtCore import QPointF, QRectF
@@ -548,7 +549,17 @@ def gap_snaps(lo, hi, clo, chi, rects, tol):
     if left and right and right[0] - left[1] >= w:
         nl = (left[1] + right[0] - w) / 2
         out.append((nl, [(left[1], nl, across(me, left[2:])), (nl + w, right[0], across(me, right[2:]))]))
-    for p in rects:                                                # the gaps between other clips
+    if not left and not right:
+        return out
+    # the gaps between other clips. A gap g is of use only where it puts lo within tol of where it is (_snap takes no
+    # other): next to left that is g = lo - left's end, next to right g = right's start - hi. Only the clips that have
+    # another one starting that far past their end are looked at (each took a pass over all the others: 2000 layers,
+    # 60 ms a mouse move).
+    want = ([lo - left[1]] if left else []) + ([right[0] - hi] if right else [])
+    starts = sorted(o[0] for o in rects)
+    for p in rects:
+        if not any(bisect.bisect_left(starts, p[1] + g - tol) < bisect.bisect_right(starts, p[1] + g + tol) for g in want):
+            continue
         q = min((o for o in rects if o[0] > p[1] and o[3] > p[2] and o[2] < p[3]), key=lambda o: o[0], default=None)
         if q is None or (p is left and q is right):
             continue

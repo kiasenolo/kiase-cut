@@ -288,6 +288,19 @@ class Selection(Scene):
         self.apply()
         near(self, self.centre("c"), c0 + QPointF(60.0, 20.0))
 
+    def test_a_group_scaled_to_nothing_gives_its_clip_no_box(self):
+        """A group at scale 0 (the first frame of a scale-in) shows nothing of its clips: a selected one of them has no
+        handles, and a press anywhere does not start a drag of it (every handle counted as near, and a press on empty
+        canvas scaled the clip nobody sees)."""
+        self.outer["transform"].update(scale=0.0, scale_y=0.0)
+        self.show("a")
+        self.assertIsNone(self.pv.selected_box())
+        mouse(self.pv, "press", QPointF(100.0, 900.0))
+        self.assertIsNone(self.pv.drag and self.pv.drag.get("kind") in ("scale", "rotate", "anchor", "pivot") or None)
+        mouse(self.pv, "move", QPointF(180.0, 960.0))
+        mouse(self.pv, "release", QPointF(180.0, 960.0))
+        self.assertEqual(self.got, [])
+
 
 if __name__ == "__main__":
     unittest.main()

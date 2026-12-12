@@ -1629,8 +1629,8 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
                         b = Box(c, self.W, self.H, t, shift)
                     b.locked = lock
                     b.followed = bool((c.get("transform") or {}).get("_followed"))     # (a clip on a path: picked, but dragging it slides it along the path)
-                    if xf is not None and c["id"] in self.selected_ids:
-                        picked.append(lift(b, xf))
+                    if xf is not None and c["id"] in self.selected_ids and abs(xf.determinant()) > 1e-12:
+                        picked.append(lift(b, xf))      # (a group scaled to nothing shows nothing of it: no box to grab)
                     out.append(b)
             return out
         top = boxes(self.view["tracks"], self.t_us, False)

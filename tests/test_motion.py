@@ -17,6 +17,21 @@ APP = QApplication.instance() or QApplication([])
 look.apply(APP)
 
 
+def until(ready, ms=3000):
+    """Let the event loop run until ready() or ms pass (a busy CI machine is late with the animations' ticks, and with the
+    Enter / Leave of a window just shown)."""
+    import time
+    end = time.monotonic() + ms / 1000
+    while not ready() and time.monotonic() < end:
+        QTest.qWait(10)
+
+
+def show(w):
+    w.show()
+    QTest.qWaitForWindowExposed(w, 3000)
+    QTest.qWait(60)
+
+
 def setUpModule():
     for w in QApplication.topLevelWidgets():              # (windows other test files left up, at the same corner, would take the mouse)
         if w.isVisible():
@@ -34,8 +49,7 @@ def shown():
     lay.addWidget(push)
     lay.addWidget(tool)
     host.resize(300, 80)
-    host.show()
-    QTest.qWait(60)
+    show(host)
     QTest.mouseMove(host, QPoint(299, 79))            # (the offscreen mouse is where an earlier test left it)
     QTest.qWait(30)
     return host, push, tool
@@ -250,8 +264,7 @@ class ToggleTest(unittest.TestCase):
         lay.addWidget(cb)
         lay.addWidget(rb)
         host.resize(240, 60)
-        host.show()
-        QTest.qWait(60)
+        show(host)
         QTest.mouseMove(host, QPoint(239, 59))
         QTest.qWait(30)
         return host, cb, rb
@@ -286,10 +299,10 @@ class ToggleTest(unittest.TestCase):
         host, cb, rb = self.make()
         t = cb.property("kcToggle")
         QTest.mouseMove(cb, QPoint(cb.width() - 3, 8))              # (on the text, not the box)
-        QTest.qWait(motion.ON_MS + 100)
+        until(lambda: abs(t.hover - 1.0) < 0.005)
         self.assertAlmostEqual(t.hover, 1.0, places=2)
         QTest.mouseMove(host, QPoint(239, 59))
-        QTest.qWait(motion.FADE_MS + 100)
+        until(lambda: t.hover < 0.005)
         self.assertAlmostEqual(t.hover, 0.0, places=2)
         host.close()
 
@@ -312,8 +325,7 @@ class TabsTest(unittest.TestCase):
             bar.addTab(t)
         bar.setCurrentIndex(1)
         bar.resize(240, 40)
-        bar.show()
-        QTest.qWait(60)
+        show(bar)
         QTest.mouseMove(bar, QPoint(239, 39))
         QTest.qWait(40)
         return bar
@@ -328,11 +340,11 @@ class TabsTest(unittest.TestCase):
         bar = self.make()
         f = bar.property("kcTabs")
         QTest.mouseMove(bar, QPoint(bar.tabRect(0).center().x(), 10))
-        QTest.qWait(motion.ON_MS + 120)
+        until(lambda: abs(f.get(0)[0] - 1.0) < 0.005)
         self.assertAlmostEqual(f.get(0)[0], 1.0, places=2)
         self.assertEqual(f.get(2)[0], 0.0)
         QTest.mouseMove(bar, QPoint(bar.tabRect(2).center().x(), 10))
-        QTest.qWait(motion.FADE_MS + 120)
+        until(lambda: f.get(0)[0] < 0.005 and abs(f.get(2)[0] - 1.0) < 0.005)
         self.assertAlmostEqual(f.get(0)[0], 0.0, places=2)
         self.assertAlmostEqual(f.get(2)[0], 1.0, places=2)
         bar.close()

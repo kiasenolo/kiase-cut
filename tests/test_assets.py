@@ -63,6 +63,24 @@ class AssetTests(unittest.TestCase):
         im = r.asset(p, 200, 200)
         self.assertGreater(im.pixelColor(im.width() // 2, 2).alpha(), 250)     # the outline stays whole
 
+    def test_edge_fade_is_as_wide_on_a_picture_cut_to_the_largest_size(self):
+        """A shape asked for larger than svgimage.MAX_PX is drawn at MAX_PX: its fade reached as far as on the size asked
+        for, 2 - 4 times too wide on the picture drawn."""
+        from unittest import mock
+        from kiasecut import render, svgimage
+
+        def half(side):
+            p = assets.at(assets.make(assets.get("shape.rect"), "#ffffff", "#000000", 200, 200), 0)
+            p["fade"] = 40
+            im = render.Renderer().asset(p, side, side)
+            y, mid = im.height() // 2, im.pixelColor(im.width() // 2, im.height() // 2).alpha()
+            return next(x for x in range(im.width() // 2) if im.pixelColor(x, y).alpha() >= mid / 2) / im.width(), im.width()
+        with mock.patch.object(svgimage, "MAX_PX", 256):
+            (small, w1), (large, w2) = half(256), half(1024)
+        self.assertEqual((w1, w2), (256, 256))
+        self.assertAlmostEqual(small, 0.1, delta=0.01)
+        self.assertAlmostEqual(large, small, delta=0.01)
+
     def test_grid_has_edge_fade_towards_the_frames_edge(self):
         from kiasecut import render
         p = assets.at(assets.make(assets.get("shape.grid"), "#ffffff", "#000000", 400, 400), 0)

@@ -283,6 +283,10 @@ class HandEditedFile(unittest.TestCase):
         self.assertEqual(opened(width=1280, height=-720, fps=0), ((1280, 720, 30.0), ["fps", "height"]))
         self.assertEqual(opened(width="abc", height=720, fps=INF), ((1280, 720, 30.0), ["fps", "width"]))
         self.assertEqual(opened(fps=24), ((1920, 1080, 24), []))
+        got = opened(width="1280", height="720", fps="25")        # (numbers typed with quotes: numbers, with nothing to say)
+        self.assertEqual(got, ((1280, 720, 25.0), []))
+        self.assertTrue(all(not isinstance(v, str) for v in got[0]))
+        self.assertEqual(project.versions({"version": 1e999}), (project.VERSION, project.VERSION))     # (not an OverflowError)
 
     def test_set_param_refuses_non_finite_numbers(self):
         """set_param stored NaN / infinity (from an expression, a pasted value, a script) and the clip then vanished with

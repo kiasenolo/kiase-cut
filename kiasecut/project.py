@@ -174,7 +174,7 @@ def written_by():
 def _number(v, default):
     try:
         return int(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):       # (1e999 in a hand-edited file: infinity)
         return default
 
 
@@ -335,6 +335,8 @@ def repair_canvas(p):
         elif good(p[key]) is None:
             out.append((key, p[key], now))
             p[key] = now
+        elif isinstance(p[key], str):                      # ("1920" typed with quotes: the number - every frame failed on it)
+            p[key] = good(p[key])
     for kid, comp in (p.get("compounds") or {}).items():
         if not isinstance(comp, dict) or comp.get("fit"):
             continue                                       # (a timeline has the project's canvas: link gives it)
@@ -342,6 +344,8 @@ def repair_canvas(p):
             if key in comp and _size(comp[key]) is None:
                 out.append((f"{kid}.{key}", comp[key], now))
                 comp[key] = now
+            elif isinstance(comp.get(key), str):
+                comp[key] = _size(comp[key])
     return out
 
 

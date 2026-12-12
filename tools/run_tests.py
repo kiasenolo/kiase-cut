@@ -78,7 +78,8 @@ def run_one(name, timeout):
     if not os.path.exists(os.path.join(TESTS, name + ".py")):
         return dict(name=name, status="FAIL", note="no such test file", secs=0.0, text="", failed=[], skipped=[])
     env = dict(os.environ, QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"), KIASECUT_NO_WIKI_DEMOS="1",
-               PYTHONPATH=ROOT + os.pathsep + os.environ.get("PYTHONPATH", ""))
+               PYTHONPATH=ROOT + os.pathsep + os.environ.get("PYTHONPATH", ""),
+               PYTHONFAULTHANDLER="1")       # (a crash says where: "exit -11" alone gave nothing to go on)
     pytest = uses_pytest(name)
     cmd = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{name}.py"] if pytest else \
         [sys.executable, "-m", "unittest", "-v", f"tests.{name}"]
@@ -153,7 +154,11 @@ def shard(names, k, n):
 
 
 def tail(text, lines=30):
-    return "\n".join(text.strip().splitlines()[-lines:])
+    """The last lines of a file's output, with the seeds its stress tests said (tests/stresskit.py: '[stress] name: seed n') put
+    first when they are further up - a failure with a random seed could not be run again once its line was cut off."""
+    rows = text.strip().splitlines()
+    seeds = [ln for ln in rows[:-lines] if ln.startswith("[stress] ")]
+    return "\n".join(seeds[-20:] + (["..."] if seeds else []) + rows[-lines:])
 
 
 def summary_markdown(results, skipped, title="測試結果"):

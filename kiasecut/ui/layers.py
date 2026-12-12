@@ -28,7 +28,7 @@ A static component (靜態元件, components.py) is edited the same way, with it
 beside the layers (params.ParamList): right-click layers > 設為參數 makes a new parameter of one
 of their properties (文字內容, 文字顏色, a shape's colours, 圖片, 顯示), or hands it to a
 parameter that is there (one parameter can set several layers), 解除參數 lets it go; a layer a
-parameter sets is marked ❖. A plain static compound has 轉為元件 at the top.
+parameter sets is marked ❖. A plain static compound has 轉為元件 at the top; only a component shows 參數.
 """
 import io
 import pickle
@@ -524,8 +524,8 @@ class LayerPanel(QWidget):
         self._shown = (level, set(selected_ids), primary)
         comp = components.is_component(level)
         self.to_component.setVisible(bool(level.get("static")) and not comp)
-        self.params_box.setVisible(True)                  # (a plain compound too: a parameter added there makes it a component)
-        self.params_box.set_collapsed(not comp)           # (not a component yet: only its title row and ＋ 新增參數)
+        self.params_box.setVisible(comp)                  # (only a component takes parameters: a plain compound, a timeline have no 參數)
+        self.params_box.set_collapsed(False)
         self._fit_params()
         bound = components.bound(level) if comp else {}
         self.params_box.set_component(level)

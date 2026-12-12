@@ -431,6 +431,10 @@ class PenMixin:
     def pen_reload(self):
         """The scene changed (an edit was made): an edited path takes the clip's paths again, or the tool ends if it went."""
         pen = self.pen
+        if pen is not None and pen["edit"] is not None and pen["drag"] is not None and pen["drag"].get("modal") \
+                and pen["edit"] != self.selected_id:
+            self._pen_grab_end(False)                    # (G, then another clip picked on the timeline: the points go back -
+                                                         #  the next click on the preview put them into the clip left behind)
         if pen is None or pen["edit"] is None or pen["drag"] is not None or pen["cur"] is not None:
             return
         box = next((b for b in self.visible_boxes() if b.clip["id"] == pen["edit"]), None)

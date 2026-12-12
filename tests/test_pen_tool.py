@@ -248,6 +248,21 @@ class MultiSelect(unittest.TestCase):
             self.assertEqual([round(v, 3) for v in pv.pen["paths"][0]["nodes"][0][:2]], [400, 300])
             self.assertIsNotNone(pv.pen)                               # (the tool stays on)
 
+    def test_g_ends_when_another_clip_is_picked_elsewhere(self):
+        """G, then another clip picked on the timeline: the points go back and the tool ends - the next click on the
+        preview used to put the moved points into the clip left behind."""
+        pv = self.pv
+        pv.pen["sel"] = {(0, 0)}
+        self.key(Qt.Key_G)
+        mouse(pv, "move", (500, 100), button=Qt.NoButton)
+        mouse(pv, "move", (700, 300), button=Qt.NoButton)
+        n = len(self.got)
+        pv.set_scene(pv.view, pv.t_us, None)
+        self.assertIsNone(pv.pen)
+        mouse(pv, "press", (700, 300))
+        mouse(pv, "release", (700, 300))
+        self.assertEqual(len(self.got), n)                             # (nothing written)
+
     def test_a_drag_of_many_points_updates_the_clip_at_most_every_few_frames(self):
         pv = self.pv
         live = []

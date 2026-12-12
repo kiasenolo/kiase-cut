@@ -243,8 +243,11 @@ class Session(QObject):
                 return out
         result = self.history.do(label, fn, *args, merge=merge)
         self.live = None
-        if self._path_ids and not self.editing_static():
-            node = self.container()
+        try:
+            node = self.container() if self._path_ids and not self.editing_static() else None
+        except (edit.EditError, KeyError):               # (the edit removed the open compound itself: keep_level goes back up.
+            node = None                                  #  The error said the edit had failed and nothing was changed)
+        if node is not None:
             node["duration_us"] = max(node.get("duration_us") or 0, project.end_us(node["tracks"]))
         self.edited.emit(label)
         return result

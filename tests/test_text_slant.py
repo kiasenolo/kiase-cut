@@ -80,11 +80,11 @@ class Slant(unittest.TestCase):
         whole = lambda im, shear, H: im.transform(im.size, Image.AFFINE, (1, shear, -shear * H / 2, 0, 1, 0),
                                                   resample=Image.BICUBIC)
         sizes = []
-        transform = Image.Image.transform
+        sheared = textlayout._sheared
 
-        def counted(im, size, *a, **k):
-            sizes.append((im.width * im.height, size[0] * size[1]))
-            return transform(im, size, *a, **k)
+        def counted(part, shear, ow, off):
+            sizes.append((part.width * part.height, ow * part.height))
+            return sheared(part, shear, ow, off)
 
         title = dict(spec(content="KIASE", size=8.15, letter_spacing=0.47, line_spacing=0.02), italic_deg=14.0)
         for s in (title, spec(italic_deg=30.0, italic_each=False), spec(content="Ab", italic_deg=-25.0),
@@ -96,12 +96,12 @@ class Slant(unittest.TestCase):
                     before = textlayout.render(s, scale)
                 finally:
                     textlayout._slant = cut
-                Image.Image.transform = counted
+                textlayout._sheared = counted
                 try:
                     sizes.clear()
                     after = textlayout.render(s, scale)
                 finally:
-                    Image.Image.transform = transform
+                    textlayout._sheared = sheared
                 self.assertEqual(before.size, after.size)
                 self.assertEqual(before.tobytes(), after.tobytes(), (s["content"], s["italic_deg"], scale))
                 if s is title and scale == 3.3:

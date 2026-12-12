@@ -504,14 +504,14 @@ def text_layers(spec, canvas_h=1080):
         for gi, (gx, ch, f, _rgba, _adv) in enumerate(glyphs):
             if not ch.strip():
                 continue
-            name = textlayout.face_name(f)
-            if fontlib.split(name)[1]:                       # another face of a collection: its own outlines
-                raw = _face(name)
-                if raw is not None:
+            # the outlines come from the very file the glyph is drawn with: a family name picks whichever file of that name
+            # Qt found first (another weight, an older copy, the system's), not this one
+            raw = _face(textlayout.face_name(f)) if f.path else None
+            if raw is not None:
+                index = (raw.glyphIndexesForString(ch) or [0])[0]
+                if index:
                     k = max(1, round(f.size)) / FACE_EM
-                    place = QTransform(k, 0, 0, k, ox + gx + gi * spread, base)
-                    for index in raw.glyphIndexesForString(ch)[:1]:
-                        out.addPath(place.map(raw.pathForGlyph(index)))
+                    out.addPath(QTransform(k, 0, 0, k, ox + gx + gi * spread, base).map(raw.pathForGlyph(index)))
                     continue
             key = (f.path, f.size)
             font = fonts.get(key)

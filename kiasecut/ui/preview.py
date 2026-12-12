@@ -1758,8 +1758,8 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         dpr = self.devicePixelRatioF()
         img = self.img
         if abs(img.width() - dest.width() * dpr) < 1.0 and abs(img.height() - dest.height() * dpr) < 1.0:
-            img = QImage(img)                            # (a shallow copy: its device pixel ratio set for this widget)
-            img.setDevicePixelRatio(dpr)
+            if img.devicePixelRatio() != dpr:            # (once for the picture, not for each paint: a copy each time, and on
+                img.setDevicePixelRatio(dpr)             #  the GPU a new texture each time)
             p.drawImage(QPointF(round(dest.x() * dpr) / dpr, round(dest.y() * dpr) / dpr), img)
         else:
             p.drawImage(dest, img)

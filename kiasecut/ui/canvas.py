@@ -32,9 +32,10 @@ from .. import camera, edit, fonts, fx, gpu, lights, project, render
 
 MARGIN = 0.25            # how much of what lies round the canvas a StaticFrameSource draws (a fraction of it on every side)
 WHOLE_PX = 4096          # the widest the whole canvas is drawn; a sharp source draws only what the screen shows past it
+PART_SHARE = 0.5         # (sharp) ... and below it too, when that is less than this much of the whole (by area): cheaper
 PART_PAD = 64            # (sharp) device px drawn round what the screen shows: a small pan needs no picture at once
 SETTLE_MS = 60           # (sharp) a part is drawn once the zoom / pan rests this long; the last picture, moved and scaled, till then
-BACK_PX = 2048           # (sharp) the width of the whole picture shown under the part (what a pan or a zoom out uncovers)
+BACK_PX = 1024           # (sharp) the width of the whole picture shown under the part (what a pan or a zoom out uncovers)
 BACK_MS = 300            # ... drawn this long after the content last changed
 
 
@@ -46,7 +47,9 @@ class FrameSource(QObject):
     canvas the screen shows (and PART_PAD round it) is drawn, at the screen's own device px - picture(width, part):
     part = (left, top, right, bottom) as fractions of the canvas, width / height the canvas's device px (floats) - laid
     on the screen pixel for pixel (its text "screen"); a zoom or a pan draws it again once it rests (SETTLE_MS), the
-    last picture moved and scaled till then, and back(width) under it (whole, smaller) where the part does not reach."""
+    last picture moved and scaled till then, and back(width) under it (whole, smaller) where the part does not reach.
+    Below WHOLE_PX too when the part is less than PART_SHARE of the whole. A sharp source draws nothing on a zoom or a
+    pan step itself: only once the view rests (each step: the Preview moving and scaling the picture it has)."""
 
     def __init__(self, parent=None, sharp=False):
         super().__init__(parent)
@@ -74,12 +77,11 @@ class FrameSource(QObject):
 
     def _render_width(self, w):
         if w != self.width:
-            far = self.sharp and max(w, self.width) > WHOLE_PX
             self.width = w
-            self.settle.start() if far else self.request()
+            self.settle.start() if self.sharp else self.request()      # (sharp: a zoom step only moves and scales the last picture)
 
     def _region(self, _region):
-        if self.width > WHOLE_PX:                      # (the part to draw follows the view)
+        if self.sharp:                                  # (the part to draw follows the view, once it rests)
             self.settle.start()
 
     def picture(self, width, part=None):
@@ -112,14 +114,13 @@ class FrameSource(QObject):
         self.timer.stop()
         self.settle.stop()
         width = self.width or self.preview.width()
-        if self.sharp and width > WHOLE_PX:
-            got = self.part()
-            if got is None:
-                return
+        got = self.part() if self.sharp else None
+        if got is not None and (width > WHOLE_PX or self._share(got) < PART_SHARE):
             part, w, h = got
             img = self.picture(w, part, h)
             if img is not None:
-                img.setText("screen", "1")
+                if not img.text("screen"):              # (a picture kept and shown again: not copied to say it again)
+                    img.setText("screen", "1")
                 if self.drawn_part is None or self.preview.backdrop is None:
                     self.back_timer.start(0)            # (just zoomed in this far: something under the part soon)
                 else:
@@ -134,6 +135,12 @@ class FrameSource(QObject):
                 self.drawn_part = None
                 self.preview.set_backdrop(None)
             self.preview.show_image(img)
+
+    def _share(self, got):
+        """How much of the whole picture (the canvas and its margin) a part is, by area."""
+        (x0, y0, x1, y1), _w, _h = got
+        m = 1 + 2 * getattr(self, "margin", 0.0)
+        return (x1 - x0) * (y1 - y0) / (m * m)
 
     def _draw_back(self):
         if self.preview is not None and self.drawn_part is not None:

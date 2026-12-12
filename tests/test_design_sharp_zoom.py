@@ -6,13 +6,15 @@ frame sources (not sharp) and Preview are as they were."""
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF, QRectF  # noqa: E402
-from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QWheelEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from kiasedesign.app import make_app  # noqa: E402
@@ -161,7 +163,7 @@ class SharpZoomTests(unittest.TestCase):
         lvl = w.session.level()
         bw, bh = project.picture_size(c, lvl["width"], lvl["height"])
         cell = bw / 8                                           # (canvas px of one of its pixels)
-        for percent in (100, 500):                              # (the whole artboard drawn; a part of it)
+        for percent in (40, 500):                               # (the whole artboard drawn; a part of it)
             pv = self.zoom_on(lvl["width"] / 2, lvl["height"] / 2 + cell / 2, percent)     # (where two of its px meet)
             self.assertEqual(bool(pv.img.text("rect")), percent == 500)
             self.check_squares(pv.img, cell * percent / 100)
@@ -176,6 +178,36 @@ class SharpZoomTests(unittest.TestCase):
         changes = sum(1 for i in range(1, len(row)) if (far(row[i], red) <= 12) != (far(row[i - 1], red) <= 12))
         self.assertGreater(changes, 1, "more than one of its pixels on the screen")
         self.assertLessEqual(mid, 2 * changes, "square pixels: a px or two blended where two meet, not a ramp {px:.0f} px wide".format(px=px))
+
+    def test_a_burst_of_wheel_notches_only_moves_the_picture_and_it_is_drawn_once_after(self):
+        from kiasecut.ui import inertia
+        pv = self.zoom_on(640, 420, 278)                       # (the user's: 範例設計 at 278 %)
+        src = self.w.canvas.source
+        renders = []
+        real = src.renderer.render
+        src.renderer.render = lambda *a, **k: renders.append(1) or real(*a, **k)
+        self.addCleanup(lambda: setattr(src.renderer, "render", real))
+        was = dict(inertia.state)
+        self.addCleanup(lambda: inertia.state.update(was))
+        for glide in (0, 100):                                 # (平滑縮放 off and on)
+            inertia.state.update({"separate": False, "all": glide})
+            for ctrl in (True, False):
+                renders.clear()
+                worst = 0.0
+                for i in range(10):
+                    at = QPointF(pv.width() / 2, pv.height() / 2)
+                    e = QWheelEvent(at, pv.mapToGlobal(at), QPoint(), QPoint(0, 120 if i < 5 else -120), Qt.NoButton,
+                                    Qt.ControlModifier if ctrl else Qt.NoModifier, Qt.NoScrollPhase, False)
+                    t0 = time.perf_counter()
+                    QApplication.sendEvent(pv, e)
+                    QApplication.processEvents()
+                    worst = max(worst, time.perf_counter() - t0)
+                    QTest.qWait(30)                            # (a quick spin of the wheel: under SETTLE_MS apart)
+                self.assertEqual(renders, [], "nothing drawn while the wheel turns (glide {g}, ctrl {c})".format(g=glide, c=ctrl))
+                self.assertLess(worst, 0.05, "a notch: the picture moved and scaled, no more")
+                QTest.qWait(canvas.SETTLE_MS + 300)
+                shots.settle()
+                self.assertLessEqual(len(renders), 2, "once it rests: the part (and the whole, smaller, under it)")
 
     def test_zoomed_out_the_whole_artboard_with_its_margin_is_drawn_as_before(self):
         pv = self.w.preview

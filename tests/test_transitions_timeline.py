@@ -113,6 +113,17 @@ class Block(unittest.TestCase):
         QTest.mouseClick(tl, Qt.LeftButton, Qt.NoModifier, self.at(r.left() + 10, r.bottom() + 5))
         self.assertEqual((tl.picked_transition, tl.selected_ids), (None, {"c1"}))
 
+    def test_a_double_click_on_the_block_does_not_enter_the_clip_under_it(self):
+        entered = []
+        self.tl.clipAction.connect(lambda *a: entered.append(a))
+        c2 = edit.find(self.p, "c2")[1]
+        c2.update(type="compound", compound_id=self.p["active_timeline"])
+        r = self.rect()
+        QTest.mouseDClick(self.tl, Qt.LeftButton, Qt.NoModifier, self.at(r.right() - 20))
+        self.assertEqual(entered, [])
+        QTest.mouseDClick(self.tl, Qt.LeftButton, Qt.NoModifier, self.at(r.right() + 60))
+        self.assertEqual(entered, [("enter", "c2")])
+
     def test_dragging_an_edge_changes_the_length(self):
         r = self.rect()
         self.drag(r.right() - 1, r.right() + 50)                 # the end edge 0.5 s later: centred, so both sides grow

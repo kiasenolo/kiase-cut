@@ -3109,6 +3109,8 @@ class Timeline(QWidget):
             self.drag = None
             self.markerAction.emit("rename", mk["id"])
             return
+        if self._tx_hit(e.position()) is not None:     # (a transition's block: nothing under it is entered)
+            return
         row, c, _ = self._hit(e.position())
         if row is None:
             return

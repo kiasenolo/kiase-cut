@@ -325,6 +325,21 @@ class EditBugs(unittest.TestCase):
         (two,) = edit.paste_clips(p, p, payload, 9 * S)
         self.assertEqual(two["compound_id"], g["compound_id"])
 
+    def test_paste_a_group_stays_linked_when_changed_and_an_undo_came_between(self):
+        """Its content changed since Ctrl+C and the project's dicts made anew (an undo and redo, an edit that was refused):
+        the copy still shares it - it became a copy of the old content, an undo in between or not deciding which."""
+        p = self.scene()
+        g = edit.make_group(p, p, ["a", "b"])
+        payload = edit.copy_clips(p, [g["id"]])
+        hist = edit.History(p)
+        hist.do("x", lambda q: edit.set_param(q, "a", "transform", "x", 0.5))
+        hist.undo()
+        hist.redo()
+        before = set(p["compounds"])
+        (one,) = edit.paste_clips(p, p, payload, 5 * S)
+        self.assertEqual(one["compound_id"], g["compound_id"])
+        self.assertEqual(set(p["compounds"]), before)
+
     def test_move_a_duplicate_of_a_group_into_the_group(self):
         """Ctrl+D a group, then put the copy into the original: both show one compound, so it would show itself -
         RecursionError in project.all_tracks (move_into_group only refuses the very same clip id)."""

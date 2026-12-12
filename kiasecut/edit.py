@@ -659,18 +659,26 @@ def _keep_compounds(c, compounds, live):
             _keep_compounds(k, compounds, live)
 
 
+def _same_compound(now, kept):
+    """Whether compound `now` is the one copied as `kept`, changed since or not: it still has a clip of it (or both are
+    empty). A freed id goes to the next compound made, whose clips are others."""
+    ids = lambda comp: {c["id"] for t in comp.get("tracks", ()) for c in t.get("clips", ())}     # noqa: E731
+    a, b = ids(now), ids(kept)
+    return bool(a & b) or not (a or b)
+
+
 def _pasted_compound(root, payload, kid, made):
-    """The id of the compound a pasted copy shows where the copied clip showed kid: kid itself while it is still the compound
-    that was copied (the very one, or one just like it: undo brings it back as a new dict); else - gone, or changed since,
-    or its id now another compound's - the copy kept by copy_clips, as a compound of its own (new ids for its clips and
-    tracks, and the same for the compounds it shows in turn). made: {kid: id} of this paste."""
+    """The id of the compound a pasted copy shows where the copied clip showed kid: kid itself while the project has that
+    compound (the copy shares the original's content as it is now; whether it had changed since the copy used to depend
+    on an undo in between); gone, or its id now another compound's - the copy kept by copy_clips, as a compound of its
+    own (new ids for its clips and tracks, and the same for the compounds it shows in turn). made: {kid: id} of this paste."""
     if kid in made:
         return made[kid]
     comps = root.setdefault("compounds", {})
     kept = (payload.get("compounds") or {}).get(kid)
     now = comps.get(kid)
-    if now is not None and (kept is None or now is (payload.get("live") or {}).get(kid) or _stored(now) == kept):
-        made[kid] = kid
+    if now is not None and (kept is None or now is (payload.get("live") or {}).get(kid) or _same_compound(now, kept)):
+        made[kid] = kid                 # (still in the project: shared as it is now, changed since or not - as ever)
         return kid
     if kept is None:
         raise EditError(tr("複製的內容已經不在專案裡了"))
@@ -695,7 +703,7 @@ def paste_clips(root, level, payload, at_us, own=False):
     """Put copies of copy_clips' clips into `level` with the earliest one at at_us, keeping
     their spacing. Each goes back to its own track if it fits there, else to another track
     of its kind with room, else to a new track. A copied group shows the same content as the
-    original (關聯) while that is still in the project as it was copied, else a copy of what was copied (_pasted_compound);
+    original (關聯) while the project still has it, else a copy of what was copied (_pasted_compound);
     own (a copy in the static compound editor): content of its own. Returns the new clips."""
     at_us, anchor = max(0, int(at_us)), payload["anchor_us"]
     inside = _container_id(root, level)

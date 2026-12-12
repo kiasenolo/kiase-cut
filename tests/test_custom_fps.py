@@ -121,5 +121,25 @@ class NewProject(unittest.TestCase):
         self.assertEqual(dlg.values()[4], 12.5)
 
 
+class Timecode(unittest.TestCase):
+    """A rate that is not a whole number (23.976, 29.97) counts whole frames: each label once, never backwards (frame 23 of
+    23.976 read .00 again, then the next second began at .00 once more)."""
+
+    def test_every_frame_has_a_label_of_its_own_in_order(self):
+        from kiasecut.ui import habits
+        from kiasecut.ui.timeline import clock_code, timecode
+        was = habits.state["time_format"]
+        self.addCleanup(habits.state.__setitem__, "time_format", was)
+        for fps, n in ((23.976, 24), (29.97, 30), (59.94, 60)):
+            for form in ("mmss", "hmsf"):
+                habits.state["time_format"] = form
+                got = [timecode(f / fps * 1_000_000, fps) for f in range(3 * n + 2)]
+                self.assertEqual(len(set(got)), len(got), (fps, form))
+                self.assertEqual(got, sorted(got), (fps, form))
+                self.assertTrue(got[n - 1].endswith(f"{n - 1:02d}") and got[n].endswith("00"), (fps, form, got[n - 1:n + 1]))
+        self.assertEqual(clock_code(83.75 * 1_000_000, 60), "01:23.45")          # (whole rates as ever)
+        self.assertEqual(clock_code(0.99 * 1_000_000, 30), "00:00.00")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,6 +32,7 @@ from PySide6.QtWidgets import QLineEdit
 from kiasecut import edit, fonts, fx, gpu, theme
 from kiasecut.ui import preview as pvmod
 from kiasecut.ui.canvas import SETTLE_MS, Navigation, SessionCanvas, StaticFrameSource
+from kiasecut.ui.layerpictures import Layered
 from kiasecut.ui.preview import Preview
 
 from . import document
@@ -45,6 +46,7 @@ WHOLE_PX = 2048          # a level other than the open one is drawn whole while 
 #                          longer side, device px); past it only the part the screen shows
 PAD = 64                 # ... and this many device px round that part
 PICTURES_BYTES = 384 << 20      # the other levels' pictures kept; past it those out of view go
+BUDGET = 0.025           # seconds of drawing layers before the canvas shows what it has and goes on the next turn (layerpictures)
 LABEL_GAP = 4            # between an artboard's name and its top edge (px)
 HANDLE = 7               # an artboard's resize handle (px)
 DRAG_PX = 3              # a press becomes a drag once the pointer has moved this far
@@ -75,6 +77,97 @@ class LevelSource(StaticFrameSource):
         self.canvas = canvas
         super().__init__(session.shown_view, lambda: session.frame_us, MARGIN, under=canvas._under, moving=session.live_ids,
                          sharp=True)                    # (zoomed in: what the screen shows, at its own px)
+        self.layered = Layered(self.renderer)           # the levels drawn layer by layer, each layer's picture kept
+        self.budget = BUDGET                            # (None: every layer drawn before the picture is given - redraw())
+        self._budgeted = False                          # the picture being drawn is the canvas's own (picture())
+        self._more = False                              # ... and layers of it are still to be drawn
+        self._small = False                             # the picture being drawn is the small whole one under a part (back())
+        self._mine = None                               # (what it was drawn from, the last picture given): picture()
+        self._going_on = False                          # the timer is running only to draw the layers still to draw
+
+    def layers(self, v, geo, t_us, budget=None, reuse=False):
+        """The view drawn layer by layer (layerpictures.Layered) as _render draws it, or None when its layers do not
+        stay apart. reuse: from the pictures the layers have at any size (a small picture: Layered.render)."""
+        width, part, height = geo if isinstance(geo, tuple) else (geo, None, None)
+        h = height if part else max(36, round(width * v["height"] / v["width"]))
+        r = self.renderer
+        was = gpu.enabled
+        gpu.enabled = False
+        r.sharp, r.square = True, self.sharp             # (a layer's picture is one for the whole and for a part: always from its outlines)
+        try:
+            img = self.layered.render(v, round(t_us * v["fps"] / 1_000_000), width, h, margin=0.0 if part else self.margin,
+                                      region=part, budget=budget, reuse=reuse, stamp=self.canvas.stamp)
+        finally:
+            gpu.enabled = was
+            r.sharp = r.square = False
+        if img is not None and budget is not None and self.layered.pending:
+            self._more = True
+        return img
+
+    def small(self, v, w, h):
+        """Level view v as a small picture (w x h, no margin) from the pictures its layers have (a thumbnail), or None."""
+        r = self.renderer
+        r.sharp, r.square = True, self.sharp
+        try:
+            return self.layered.render(v, 0, w, h, reuse=True, stamp=self.canvas.stamp)
+        finally:
+            r.sharp = r.square = False
+
+    def _render(self, v, geo, t_us):
+        img = self.layers(v, geo, t_us, self.budget if self._budgeted else None, reuse=self._small)
+        return img if img is not None else super()._render(v, geo, t_us)
+
+    def _split(self, v, geo, t_us, ids):
+        """(what is dragged: only its layers are drawn again and the last picture mended - Layered - where the layers
+        stay apart; else the library's below / between / above)"""
+        img = self.layers(v, geo, t_us, self.budget if self._budgeted else None)
+        return img if img is not None else super()._split(v, geo, t_us, ids)
+
+    def picture(self, width, part=None, height=None):
+        """(layer by layer where the level's layers stay apart: no need to look the whole view through to know whether
+        it changed - the layers know; else the library's way)"""
+        v, t = self.view(), self.t_us()
+        geo = (width, part, height) if part else width
+        self._more, self._budgeted = False, True
+        try:
+            img = self.layers(v, geo, t, self.budget)
+        finally:
+            self._budgeted = False
+        if img is None:
+            self._mine = None
+            return super().picture(width, part, height)
+        lvl = self.canvas.session.level()
+        key = (geo, self.margin, t, self.canvas.stamp, bool(self.canvas.session.live_ids()), lvl.get("design_fill_on", True),
+               lvl.get("design_fill"), lvl.get("design_clip", True))
+        if self.layered.same and self._mine is not None and self._mine[0] == key:
+            return self._mine[1]                        # (nothing changed: the picture it gave)
+        img = self._finish(img, geo)
+        self._last = None
+        self._mine = None if self._more else (key, img)
+        self._going_on = self._more and not self.settle.isActive()
+        if self._going_on:                              # layers still to draw: more follows (the view is moving: once it rests)
+            self.timer.start()
+        return img
+
+    def _render_width(self, w):
+        super()._render_width(w)
+        self._wait()
+
+    def _region(self, region):
+        super()._region(region)
+        self._wait()
+
+    def _wait(self):
+        """A zoom or pan step: the layers that were still to draw are for another size or part now - once the view rests.
+        (Only that going on: a picture asked for because the document changed is drawn as ever.)"""
+        if self._going_on and self.settle.isActive():
+            self.timer.stop()
+            self._going_on = False
+
+    def forget(self):
+        super().forget()
+        self.layered.forget()
+        self._mine = None
 
     @property
     def margin(self):
@@ -86,7 +179,11 @@ class LevelSource(StaticFrameSource):
 
     def back(self, width):
         """(the whole picture under a part: no bigger for a level drawn far round itself)"""
-        return super().back(max(16, round(width * (1 + 2 * MARGIN) / (1 + 2 * self.margin))))
+        self._small = True                              # (from the layers' pictures as they are: it shows only where the part does not reach)
+        try:
+            return super().back(max(16, round(width * (1 + 2 * MARGIN) / (1 + 2 * self.margin))))
+        finally:
+            self._small = False
 
     def _finish(self, img, geo):
         """... and what is being dragged out of an artboard that cuts its content: drawn outside it too, so it stays in
@@ -101,7 +198,11 @@ class LevelSource(StaticFrameSource):
         held = [t for t in v["tracks"] if any(c["id"] in ids for c in t["clips"])]
         if not held:
             return out
-        loose = self._render(dict(v, tracks=held), geo, self.t_us())
+        was, self._budgeted = self._budgeted, False
+        try:
+            loose = self._render(dict(v, tracks=held), geo, self.t_us())
+        finally:
+            self._budgeted = was
         texts = {k: out.text(k) for k in ("rect", "margin", "screen") if out.text(k)}
         if isinstance(geo, tuple):
             width, (x0, y0, _x1, _y1), height = geo
@@ -206,14 +307,15 @@ class LevelPictures:
         view = document.artboard_view(cv.root, kid)
         r = cv.source.renderer
         whole = plan["region"] == (0.0, 0.0, 1.0, 1.0)
+        size, region = (plan["size"], None) if whole else (plan["full"], plan["region"])
         was = gpu.enabled
         gpu.enabled = False
-        r.sharp, r.square = not whole, True
+        r.sharp, r.square = True, True
         try:
-            if whole:
-                img = r.render(view, 0, *plan["size"], alpha=True)
-            else:
-                img = r.render(view, 0, *plan["full"], alpha=True, region=plan["region"])
+            img = cv.source.layered.render(view, 0, *size, region=region)      # (layer by layer, each layer's picture kept)
+            if img is None:
+                r.sharp = not whole
+                img = r.render(view, 0, *size, alpha=True, region=region)
         except Exception:                               # (a level that cannot be drawn does not take the canvas with it)
             img = None
         finally:
@@ -301,6 +403,9 @@ class Canvas(SessionCanvas):
         self._extents = {}                                 # kid -> (generation, extents of its layers)
         self._eat_release = False
         self.todo = []
+        self.stamp = 0                                     # goes up at every change of the document (before anything is drawn of it)
+        session.changed.connect(self._changed_first)       # (connected before SessionCanvas's refresh: it runs first)
+        session.levelChanged.connect(self._changed_first)  # (... and this one comes before `changed`)
         source = LevelSource(self, session)
         super().__init__(session, pv, source)
         source.setParent(self)
@@ -310,6 +415,7 @@ class Canvas(SessionCanvas):
         self.worker.timeout.connect(self._draw_next)
         self._ready = True
         pv.paint_under, pv.paint_over = self.paint_under, self.paint_over
+        pv.boxes_stamp = lambda: self.pictures.generation    # (the layers' outlines measured once per change, not per paint)
         pv.installEventFilter(self)
         pv.regionChanged.connect(self._view_moved)
         session.changed.connect(self._content_changed)       # (after refresh(): SessionCanvas connected that one first)
@@ -328,7 +434,11 @@ class Canvas(SessionCanvas):
     def redraw(self):
         """Draw the page now (not once the event loop comes round), even if nothing it is drawn from changed."""
         self.source.forget()
-        self.source.draw()
+        budget, self.source.budget = self.source.budget, None      # (all of it, now)
+        try:
+            self.source.draw()
+        finally:
+            self.source.budget = budget
         self.pictures.pics.clear()
         self.draw_all()
 
@@ -510,6 +620,9 @@ class Canvas(SessionCanvas):
             self.pictures.pics.clear()
             self.pageShown.emit()
         self.preview.update()
+
+    def _changed_first(self):
+        self.stamp += 1
 
     def _content_changed(self):
         self.pictures.generation += 1

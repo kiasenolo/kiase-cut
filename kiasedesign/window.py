@@ -848,7 +848,11 @@ class DesignWindow(QMainWindow):
         was = gpu.enabled
         gpu.enabled = False
         try:
-            img = self.canvas.renderer.render(view, 0, w, h, alpha=True)
+            img = None
+            if c["id"].startswith(AB):                       # (an artboard: from its layers' pictures as the canvas has them)
+                img = self.canvas.source.small(document.artboard_view(self.session.root, c["id"][len(AB):]), w, h)
+            if img is None:
+                img = self.canvas.renderer.render(view, 0, w, h, alpha=True)
         except Exception:
             return None
         finally:

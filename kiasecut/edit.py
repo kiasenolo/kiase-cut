@@ -14,7 +14,7 @@ import random
 import time
 import uuid
 
-from . import vfxtree, assets, lengths, camera, components, curves, expr, fonts, fx, lfo, mapping, masks, nodegraph, project, rack, racklinks, soundfx, soundmeter, textanim, textlayout, textvars, viz
+from . import vfxtree, assets, lengths, camera, components, curves, expr, fonts, fx, lfo, mapping, masks, nodegraph, project, rack, racklinks, soundfx, soundmeter, textanim, textlayout, textvars, transitions, viz
 from .i18n import N_, tr
 
 MIN_US = 1_000_000 // 60          # a clip never gets shorter than one 60 fps frame
@@ -50,6 +50,7 @@ class History:
         try:
             result = fn(self.proj, *args, **kw)
             project.sync_vfx(self.proj, TOUCHED)
+            transitions.settle(self.proj)      # (轉場: one whose two clips no longer meet goes with the edit that parted them)
         except Exception:
             self._restore(before)              # never leave a half-applied edit behind
             raise
@@ -393,6 +394,7 @@ def split(proj, clip_id, at_us):
     if "compound_id" in c and "compound" in c:
         project.link_clip({c["compound_id"]: c["compound"]}, right)      # both halves show the same shared compound
     right["id"] = new_clip_id(proj)
+    right.pop(transitions.KEY, None)          # (轉場: the one coming in stays on the left half)
     right["start_us"] = at_us
     right["duration_us"] = end(c) - at_us
     right["source_start_us"] = round(c.get("source_start_us", 0) + d * project.speed(c))
@@ -6429,3 +6431,121 @@ def delete_marker(level, mid):
         return
     m = _marker(level, mid)
     owner["markers"].remove(m)
+
+
+# -- 轉場 (transitions.py) ---------------------------------------------------------------------------
+def _junction(level, clip_id):
+    """(track, the clip before, clip) of the junction clip_id starts at; EditError when no clip ends there or the two
+    cannot be joined."""
+    t, b = find(level, clip_id)
+    a = transitions.before(t, b)
+    if t["kind"] == "audio" or a is None or not transitions.can_join(a) or not transitions.can_join(b):
+        raise EditError(tr("轉場要放在同一條軌道上兩個相接的片段之間"))
+    if project.locked(t):
+        raise EditError(tr("那條軌道已鎖定"))
+    return t, a, b
+
+
+def _applied(level, clip_id):
+    t, b = find(level, clip_id)
+    if transitions.KEY not in b or transitions.join_of(t, b) is None:
+        raise EditError(tr("這個片段前面沒有轉場"))
+    return t, b, b[transitions.KEY]
+
+
+def _fit_transition(t, b):
+    """The transition of clip b cut to what its junction has room for; EditError when not even the shortest fits."""
+    most = transitions.longest(t, b)
+    if most < transitions.MIN_US:
+        raise EditError(tr("這個接點放不下轉場"))
+    b[transitions.KEY]["duration_us"] = int(min(max(int(b[transitions.KEY]["duration_us"]), transitions.MIN_US), most))
+
+
+def new_transition(root, name=None):
+    """A new, empty transition (transitions.blank) in the project; returns its compound id."""
+    kid = project.new_compound_id(root)
+    root["compounds"][kid] = transitions.blank(name or tr("轉場"), new_clip_id)
+    return kid
+
+
+def add_transition(level, clip_id, kid, duration_us=None, align="center"):
+    """Put transition compound kid on the junction clip clip_id starts at (the clip before it on its track is the other
+    side), in place of the one there: duration_us long (None: the usual length), as much of it as fits. The values
+    of parameters the two transitions share (by id) are kept. Returns the clip."""
+    root = _root(level)
+    if not transitions.is_transition((root.get("compounds") or {}).get(kid)):
+        raise EditError(tr("找不到這個轉場"))
+    if align not in transitions.ALIGNS:
+        raise EditError(f"unknown alignment {align}")
+    t, _a, b = _junction(level, clip_id)
+    old = b.get(transitions.KEY) or {}
+    ids = {p["id"] for p in components.params(root["compounds"][kid])}
+    b[transitions.KEY] = {"id": kid, "duration_us": int(duration_us or old.get("duration_us") or transitions.DEFAULT_US),
+                          "align": align if duration_us or not old else old.get("align", align),
+                          "params": {k: v for k, v in (old.get("params") or {}).items() if k in ids},
+                          "sound": dict(old.get("sound") or {"fade": "power"})}
+    try:
+        _fit_transition(t, b)
+    except EditError:
+        if old:
+            b[transitions.KEY] = old
+        else:
+            del b[transitions.KEY]
+        raise
+    return b
+
+
+def remove_transition(level, clip_id):
+    """Take the transition off the junction clip clip_id starts at."""
+    _t, b = find(level, clip_id)
+    if b.pop(transitions.KEY, None) is None:
+        raise EditError(tr("這個片段前面沒有轉場"))
+
+
+def set_transition_duration(level, clip_id, duration_us):
+    """The overlap of clip_id's transition made duration_us long: at least the shortest, at most what its two clips and
+    the transitions next to it leave room for with its alignment. Returns the length it got."""
+    t, b, x = _applied(level, clip_id)
+    x["duration_us"] = int(max(duration_us, transitions.MIN_US))
+    _fit_transition(t, b)
+    return x["duration_us"]
+
+
+def set_transition_align(level, clip_id, align):
+    """Where the overlap of clip_id's transition lies: "center" (half before the junction, half after), "end" (it ends at
+    the junction) or "start" (it starts there); it keeps its length where that fits."""
+    if align not in transitions.ALIGNS:
+        raise EditError(f"unknown alignment {align}")
+    t, b, x = _applied(level, clip_id)
+    was = x.get("align", "center")
+    x["align"] = align
+    try:
+        _fit_transition(t, b)
+    except EditError:
+        x["align"] = was
+        raise
+
+
+def set_transition_param(level, clip_id, pid, value):
+    """clip_id's transition's own value of parameter pid of its transition (None: back to the transition's own). A plain
+    value for the whole overlap: a transition's parameters take no keyframes."""
+    _t, _b, x = _applied(level, clip_id)
+    p = components.param(_root(level)["compounds"][x["id"]], pid)
+    if p is None:
+        raise EditError(f"no parameter {pid}")
+    if curves.is_animated(value):
+        raise EditError(tr("轉場的參數不能打關鍵幀"))
+    own = x.setdefault("params", {})
+    if value is None:
+        own.pop(pid, None)
+    else:
+        own[pid] = components.clean(p, value)
+
+
+def set_transition_sound(level, clip_id, fade):
+    """How the two clips' sound crosses over clip_id's transition: "power" (equal power), "linear" or "off" (each clip's
+    sound ends and starts at the junction, as without a transition)."""
+    if fade not in transitions.FADES:
+        raise EditError(f"unknown fade {fade}")
+    _t, _b, x = _applied(level, clip_id)
+    x["sound"] = dict(x.get("sound") or {}, fade=fade)

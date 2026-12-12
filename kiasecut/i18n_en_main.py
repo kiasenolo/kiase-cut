@@ -314,4 +314,11 @@ TEXTS = {
     "框選放大": "Box zoom",
     "隨機化…": "Randomize…",
     "移動選取的片段（抓取）": "Move the selected clips (grab)",
+    # -- 轉場 (transitions.py) ---------------------------------------------------------------------------
+    "轉場": "Transition",
+    "找不到這個轉場": "That transition is not in the project",
+    "轉場的參數不能打關鍵幀": "A transition's parameters take no keyframes",
+    "轉場要放在同一條軌道上兩個相接的片段之間": "A transition goes between two clips that meet on the same track",
+    "這個接點放不下轉場": "There is no room for a transition at this junction",
+    "這個片段前面沒有轉場": "There is no transition before this clip",
 }

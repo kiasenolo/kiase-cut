@@ -128,7 +128,7 @@ from kiasecut.i18n import tr
 
 FORMAT = "kiasecut"
 OLD_FORMATS = ("tesetoa",)        # the program's earlier name: those projects still open
-VERSION = 11                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）; 11: 靜態片段的 LFO 只在讀取時間打開時擺動
+VERSION = 12                     # 2: shared compounds; 3: several timelines; 4: project folder; 5: Glare 光源位置 y up; 6: timelines are compounds; 7: sound effects and buses; 8: Glare 光散到透明區域; 9: 自動寬度文字的框貼緊文字; 10: 群組是 VFX Node（節點樹資料塊，群組節點只存 ID）; 11: 靜態片段的 LFO 只在讀取時間打開時擺動; 12: 轉場 (transitions.py)
 # The rule for the two numbers every saved project carries ("version", "min_reader"):
 #   adding optional data (a new key an older program can leave alone) bumps only VERSION;
 #   changing the meaning of existing data (an older program would misread it) also bumps MIN_READER to the new VERSION.
@@ -136,6 +136,8 @@ VERSION = 11                     # 2: shared compounds; 3: several timelines; 4:
 # this program does not know of it is kept and written back (its version and min_reader too). Files without min_reader
 # (before this rule) count as min_reader = version.
 MIN_READER = 11                  # 11: 靜態片段的 LFO 的意思改了 (an older program would swing them)
+TRANSITION_READER = 12           # ... but a project that uses a transition needs 12: an older program would show a plain cut and,
+                                 # saving, keep transitions its edits had parted from their clips (stamp_version)
 APP_NAME = "KiaseCut"
 
 
@@ -230,6 +232,8 @@ def load(path, keep_original=True):
     try:
         _map_paths(p, lambda s: to_abs(s, root))          # media paths are stored relative to the project folder
         p = normalize(p)
+        from . import transitions
+        transitions.settle(p)                             # (轉場: track["transitions"] is worked out, never trusted)
     except (TypeError, AttributeError, KeyError, IndexError) as exc:   # (a structure _damage does not look into)
         raise ValueError(f"{path}: the file is damaged ({type(exc).__name__}: {exc})") from exc
     loop = shows_itself(p)
@@ -373,6 +377,9 @@ def stamp_version(data, who=True):
         data["version"], data["min_reader"] = version, max(min_reader, MIN_READER)
     else:
         data["version"], data["min_reader"] = VERSION, MIN_READER
+    from . import transitions
+    if transitions.used(data):
+        data["min_reader"] = max(data["min_reader"], TRANSITION_READER)
     if who:
         data["written_by"] = written_by()
     return data

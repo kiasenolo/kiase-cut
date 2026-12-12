@@ -78,7 +78,8 @@ def run_one(name, timeout):
     if not os.path.exists(os.path.join(TESTS, name + ".py")):
         return dict(name=name, status="FAIL", note="no such test file", secs=0.0, text="", failed=[], skipped=[])
     env = dict(os.environ, QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"), KIASECUT_NO_WIKI_DEMOS="1",
-               PYTHONPATH=ROOT + os.pathsep + os.environ.get("PYTHONPATH", ""))
+               PYTHONPATH=ROOT + os.pathsep + os.environ.get("PYTHONPATH", ""),
+               PYTHONFAULTHANDLER="1")       # (a crash says where: "exit -11" alone gave nothing to go on)
     pytest = uses_pytest(name)
     cmd = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{name}.py"] if pytest else \
         [sys.executable, "-m", "unittest", "-v", f"tests.{name}"]

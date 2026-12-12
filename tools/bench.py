@@ -272,6 +272,27 @@ def _(m):
     return project_of(tracks([vid(m["video"])]))
 
 
+def _two_videos(m, fade):
+    """Two parts of the 1080p60 video meeting at 1 s, each with a second of the file past the junction; fade: 交叉淡化 over 0.5 s - 1.5 s."""
+    from kiasecut import edit, transitions
+    a, b = vid(m["video"], 0, 1 * S, src=1 * S), vid(m["video"], 1 * S, 5 * S, src=6 * S)
+    p = project_of(tracks([a, b]))
+    if fade:
+        edit.add_transition(p, b["id"], transitions.BUILTIN + "fade", 1 * S)
+        transitions.settle(p)
+    return p
+
+
+@scenario("video_cut", needs=("video",), about="兩段 1080p60 影片在 1 秒處相接（硬切；跟下一個對照）")
+def _(m):
+    return _two_videos(m, False)
+
+
+@scenario("video_cross_fade", needs=("video",), about="同樣兩段影片，接點上放 1 秒的交叉淡化（轉場：0.5 - 1.5 秒同時畫兩段）")
+def _(m):
+    return _two_videos(m, True)
+
+
 @scenario("video_4_pip", needs=("video",), about="4 段 1080p60 影片：全螢幕 + 3 個子母畫面，混合模式")
 def _(m):
     layers = [[vid(m["video"])]]

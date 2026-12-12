@@ -2431,7 +2431,10 @@ class MainWindow(QMainWindow):
             self._manager.activateWindow()
             return
         while True:
-            dlg = ProjectManager(self, self.default_location(), self.recent(), current=self.path,
+            # (the editor window hidden - started without a project, or closed by hand - the manager is a window of its
+            # own: on Windows a dialog owned by a hidden window gets no button on the task bar)
+            owner = self if self.isVisible() or sys.platform == "android" else None
+            dlg = ProjectManager(owner, self.default_location(), self.recent(), current=self.path,
                                  close_current=self.close_project_from_manager if self.proj else None,
                                  open_settings=self.open_settings)
             self._manager = dlg
@@ -10235,6 +10238,12 @@ def run(argv):
         if on("preview_gl") and on("preview_direct") and sharedgl.wanted():
             sharedgl.configure_application()
             direct = True
+    if sys.platform == "win32":                      # the task bar groups KiaseCut's windows as its own, with its logo (before the first window), not as python.exe's
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KiaseCut.KiaseCut")
+        except Exception:
+            pass
     app = QApplication(argv)
     qtlang.install(app)                              # Qt's own texts (OK / Cancel / Yes…) in the interface's language
     splash.show()                                    # 啟動畫面 (splash.py)

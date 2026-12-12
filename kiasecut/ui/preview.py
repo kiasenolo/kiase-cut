@@ -3252,7 +3252,7 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
                 or curves.is_animated(src.get("content")):
             return                                       # (words a string node or an effect parameter gives are edited there)
         g = MaskGeo(mbox, src)
-        if not g.contains(m):
+        if not g.contains(self._in_box(box, m, 1.0)[1]):       # (its frame is in its group's canvas)
             return
         self.drag = None
         self.close_text_box()

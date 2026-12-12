@@ -19,10 +19,14 @@ import ctypes as C
 import json
 import sys
 import time
-from multiprocessing import shared_memory
 
-from .mltlib import AUDIO_S16, IMAGE_RGBA, P, Mlt
-from .i18n import tr
+from . import mltlib
+mltlib.preload_openssl()        # Windows: before shared_memory pulls in hashlib (see there)
+
+from multiprocessing import shared_memory  # noqa: E402
+
+from .mltlib import AUDIO_S16, IMAGE_RGBA, P, Mlt  # noqa: E402
+from .i18n import tr  # noqa: E402
 
 RATE, CHANNELS = 48000, 2
 ENCODER_KEYS = ("rc", "cq", "vb", "tune")      # more encoder settings passed through (NVENC's)

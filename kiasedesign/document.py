@@ -49,9 +49,6 @@ def media_dir():
     return d
 
 
-_media_dir = media_dir      # (the skeleton's name for it)
-
-
 # -- pages and artboards -----------------------------------------------------------------------------------------------
 def _new_page_id():
     return "p" + uuid.uuid4().hex[:10]
@@ -140,9 +137,6 @@ def new(size=ARTBOARD):
     return root, pg["artboards"][0]["kid"]
 
 
-empty = new                 # (the skeleton's name for it)
-
-
 def _shape(root, level, key, c1, c2, name, x, y, w=None, h=None):
     """A built-in shape layer (assets key "shape.rect" / "shape.circle" / ...) placed at transform x, y (half-canvas
     units, y up), sized w x h canvas px."""
@@ -190,9 +184,6 @@ def demo():
     finally:
         edit.ROOTS.pop()
     return root, kid
-
-
-build = demo                # (the skeleton's name for it)
 
 
 # -- pictures ----------------------------------------------------------------------------------------------------------

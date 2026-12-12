@@ -1,4 +1,4 @@
-"""The user's own KiaseCut settings in KiaseDesign: 使用習慣 (habits), 按鍵行為 (mouse bindings, mousemap) and 快速鍵
+"""KiaseDesign's own settings (OWN: the recent files) and the user's own KiaseCut settings in KiaseDesign: 使用習慣 (habits), 按鍵行為 (mouse bindings, mousemap) and 快速鍵
 (shortcuts), loaded at start and edited with KiaseCut's own editors.
 
 - 快速鍵: KiaseDesign's commands are added to KiaseCut's one registry (shortcuts.add_command) with Lunacy's keys as their
@@ -39,10 +39,43 @@ COMMANDS = (
     ("design.fit_height", N_("符合高度"), ("Ctrl+4",)), ("design.zoom_in", N_("放大（設計）"), ("Ctrl+=", "Ctrl++")),
     ("design.zoom_out", N_("縮小（設計）"), ("Ctrl+-",)), ("design.rulers", N_("尺規"), ("Ctrl+R",)),
     ("design.grid", N_("格線（設計）"), ("Ctrl+'",)), ("design.new", N_("新增文件"), ("Ctrl+N",)),
+    ("design.open", N_("開啟文件…"), ("Ctrl+O",)), ("design.save", N_("儲存文件"), ("Ctrl+S",)),
+    ("design.save_as", N_("另存新檔…（設計）"), ("Ctrl+Shift+S",)),
     ("design.close_tab", N_("關閉分頁"), ("Ctrl+W",)), ("design.next_tab", N_("下一個分頁"), ("Ctrl+Tab",)),
     ("design.prev_tab", N_("上一個分頁"), ("Ctrl+Shift+Tab",)), ("design.settings", N_("偏好設定…"), ("Ctrl+,",)),
 )
 SETTINGS = ("KiaseCut", "KiaseCut")                    # (the user's KiaseCut settings: what is to be included)
+OWN = ("KiaseDesign", "KiaseDesign")                   # KiaseDesign's own settings: the recent files, the folder last used
+RECENT, RECENT_MAX, LAST_DIR = "recent_files", 20, "last_dir"
+
+
+def own():
+    return QSettings(*OWN)
+
+
+def recent():
+    """The files last opened or saved, the latest first (those no longer there are still listed: a drive not plugged in)."""
+    v = own().value(RECENT) or []
+    return [str(p) for p in ([v] if isinstance(v, str) else v) if p]
+
+
+def add_recent(path):
+    path = os.path.abspath(path).replace("\\", "/")
+    st = own()
+    st.setValue(RECENT, [path, *(p for p in recent() if p != path)][:RECENT_MAX])
+    st.setValue(LAST_DIR, os.path.dirname(path))
+
+
+def forget_recent(path):
+    own().setValue(RECENT, [p for p in recent() if p != path])
+
+
+def last_dir():
+    """The folder a file dialog starts in: where the last file was opened or saved, else the user's documents."""
+    d = own().value(LAST_DIR)
+    if d and os.path.isdir(str(d)):
+        return str(d)
+    return QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or os.path.expanduser("~")
 
 
 def register():

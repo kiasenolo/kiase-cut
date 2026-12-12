@@ -20,7 +20,8 @@ def run(out, W=1600, H=960):
     OUT = out
 
     os.makedirs(OUT, exist_ok=True)
-    w = DesignWindow(); w.resize(W, H); w.show()
+    from . import document
+    w = DesignWindow(*document.demo()); w.resize(W, H); w.show()
     for fw in w.panels.windows.values(): fw.hide()
     shots.settle(10); w.fit_all(); shots.settle()
     problems = []

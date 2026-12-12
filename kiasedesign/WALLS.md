@@ -25,16 +25,19 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
 | `context.py` | 情境工具列：畫布上方中間，有選取時才出現；布林運算下拉（Ctrl+Shift+U / P / I / X）、拼合、建立元件、編輯路徑。 |
 | `props.py` | 右側面板：一張張小卡片疊起來（設計 / 匯出分頁自己一張卡片），高度跟著內容、超過視窗才捲動。沒選東西：平台、工作區；選畫板（點畫板名稱）：對齊 / 分佈、自訂尺寸預設、X Y＋翻轉、W H＋長寬比鎖、旋轉 / 圓角、剪輯內容，再來是自動佈局、圖層、填色、邊框、選取範圍、效果、佈局指南；選圖層：同上但沒有尺寸預設與剪輯內容，多一張收起的約束條件。效果卡片裡是 KiaseCut 的整個效果面板。匯出：圖層資訊、匯出列（倍率、後綴、格式）、CSS。 |
 | `colorpicker.py` | Lunacy 式顏色選擇器：填色類型、飽和度 / 明度方塊、滴管、色相、不透明度、格式（Hex / RGB / HSL / HSB）＋數值＋%、建立顏色變數。 |
-| `prefs.py` | 使用者自己的 KiaseCut 設定：使用習慣、按鍵行為（沒選過就用 Lunacy / Figma 預設）、快速鍵（KiaseDesign 的指令登記進 KiaseCut 的快速鍵表，預設鍵是 Lunacy 的）；偏好設定對話框。 |
+| `prefs.py` | KiaseDesign 自己的設定（最近的檔案、上次用的資料夾：`QSettings("KiaseDesign", "KiaseDesign")`）；使用者自己的 KiaseCut 設定：使用習慣、按鍵行為（沒選過就用 Lunacy / Figma 預設）、快速鍵（KiaseDesign 的指令登記進 KiaseCut 的快速鍵表，預設鍵是 Lunacy 的）；偏好設定對話框。 |
 | `canvas.py` | KiaseCut 的 `Preview` 當靜態畫布：**用函式庫的畫布互動層 `kiasecut/ui/canvas.py`**（`StaticFrameSource` 用 CPU renderer 畫、`SessionCanvas` 接 session）；自己只剩畫板的底色與剪輯內容。Lunacy 的畫布操作（空白鍵 / 手、右鍵平移、滾輪縮放、縮放工具、文字工具點一下）是函式庫的 `Navigation`。 |
 | `session.py` | KiaseDesign 的 editing session：**繼承函式庫的 `kiasecut/session.py`**（文件、undo / redo、打開的層級、選取模型都是函式庫的），自己只加頁面、選到畫板本身、拖曳中的暫時數值、凍結的影格（見牆 2、3、4）。 |
-| `document.py` | 寫死的小文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕）與空白文件。 |
+| `document.py` | 文件模型（新增 / 開啟 / 儲存用的就是它）：頁面、畫板（靜態複合片段）、暫存區、凍結的影格、畫板的圖片（`picture`、`preview`）、快取資料夾；`new()` 是空白文件，`demo()` 是測試與截圖用的範例文件（畫板 1 1280×840：背景、矩形、橢圓、文字、群組〔星形帶節點效果＋徽章〕、路徑運算群組〔方形減圓〕），程式啟動時不會開它。核心：不載入 QtWidgets。 |
+| `kdesign.py` | `.kdesign` 檔：zip 容器（`manifest.json`、`document.json`、`assets/` 用 sha256 命名且不壓縮、`preview.png`）。`read()` / `write()`；版本規則用 KiaseCut 的（`project.Rule`）；寫入是原子的。格式說明在檔案開頭。核心：不載入 QtWidgets。 |
+| `home.py` | 首頁分頁：新增、開啟…、最近的檔案（附 `preview.png` 縮圖）。 |
 | `cards.py`、`app.py`、`shots.py`、`qa.py` | 卡片、啟動、離屏截圖、介面檢查。 |
 
 能用的：KiaseCut 的全部內建效果（效果欄位、節點效果、路徑效果）與「套用至背景」「隱藏本體」、匯出 PNG / JPG / WEBP / SVG（SVG 只有內建形狀）、
 顏色變數、畫板尺寸 / 填色 / 剪輯內容、使用者的快速鍵 / 按鍵行為 / 使用習慣，以及：選取在畫布 / 圖層 / 右側面板同步、移動 undo / redo、右側面板改數值、路徑運算（情境工具列與選單）、矩形 / 直線 /
 箭頭 / 橢圓 / 三角形 / 多邊形 / 星形工具、鋼筆、文字工具、縮放工具、手、多文件分頁（各自的選取與 undo）、多頁面、圖層搜尋、
-節點編輯器顯示選取物件的節點圖。沒有檔案格式、不能存檔。測試：`tests/test_kiasedesign_skeleton.py`（38 個）。
+節點編輯器顯示選取物件的節點圖、`.kdesign` 檔（新增 / 開啟 / 儲存 / 另存新檔、未儲存標記、關閉前詢問、首頁的最近檔案、命令列開檔）。
+測試：`tests/test_kiasedesign_skeleton.py`（38 個）、`tests/test_kdesign_format.py`、`tests/test_kdesign_window.py`。
 
 ## 第三輪（使用者的修改清單）
 
@@ -163,7 +166,7 @@ QT_QPA_PLATFORM=offscreen python -m kiasedesign --shot kiasedesign/shots
   `add_path_clips`）。KiaseDesign 沒有專案資料夾。單位不一致：形狀尺寸是畫布 px，文字大小是畫面高度的百分比，
   素材顏色是 `#rrggbb` 字串、文字顏色是 `[r, g, b]` 0–1。一個形狀只有一個填色、一個外框（Lunacy 是清單，可以 ＋ 好幾個）。
   形狀在屬性面板的「類型」是「圖片」。
-- **骨架怎麼繞過**：SVG 寫到暫存資料夾；建立形狀的 glue 抄了三處；顏色在面板裡兩種格式各自換算；填色 / 邊框的 ＋ 只是打開那唯一的一個。
+- **骨架怎麼繞過**：SVG 寫到 KiaseDesign 的快取資料夾（`document.media_dir()`），存檔時跟其他圖片一起用雜湊放進 `.kdesign` 的 `assets/`；建立形狀的 glue 抄了三處；顏色在面板裡兩種格式各自換算；填色 / 邊框的 ＋ 只是打開那唯一的一個。
 - **正確修法**（core）：`edit.add_shape(level, params, rect=None)` / `edit.add_path(level, parts, color)` 不需要檔案（renderer 本來就照
   `asset` 參數畫）；單位統一；填色 / 外框變成清單（`fills: [...]`、`strokes: [...]`）。
 

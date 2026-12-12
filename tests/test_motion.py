@@ -514,7 +514,21 @@ class MenuBarTest(unittest.TestCase):
         bar.resize(300, 40)
         bar.show()
         QTest.qWait(60)
+        self.addCleanup(self.put_away, bar)
         return bar
+
+    @staticmethod
+    def put_away(bar):
+        """Whatever the test came to: its open menus closed. One left open (an assertion failing before bar.close()) kept the
+        program in its popup mode, and no widget of any later test was ever under the mouse - five tests red for one."""
+        for _ in range(8):
+            popup = QApplication.activePopupWidget()
+            if popup is None:
+                break
+            popup.close()
+        bar.setActiveAction(None)
+        bar.close()
+        QApplication.processEvents()
 
     def choose(self, bar, action):
         """As the mouse does: over the title, and it is the active one."""
@@ -536,7 +550,9 @@ class MenuBarTest(unittest.TestCase):
         r = bar.actionGeometry(second)
         for x, y in ((r.left() + 1, r.top() + 1), (r.left() + 1, r.bottom() - 1), (r.right() - 2, r.bottom() - 1)):
             self.assertGreater(img.pixelColor(x, y).lightness(), 230)
-        self.assertLess(img.pixelColor(r.left() - 3, r.bottom() - 1).lightness(), 100)
+        dark = lambda: bar.grab().toImage().pixelColor(r.left() - 3, r.bottom() - 1).lightness()     # noqa: E731
+        until(lambda: dark() < 100)                      # (the first title fades back: a late tick left it at 115 after 60 ms)
+        self.assertLess(dark(), 100)
         bar.close()
 
     def test_the_foot_of_a_tab_is_where_its_menu_opens(self):

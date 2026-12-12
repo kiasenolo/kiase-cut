@@ -336,4 +336,9 @@ TEXTS = {
     "undo|轉場對齊": "Transition alignment",
     "undo|轉場的聲音": "Transition sound",
     "undo|轉場長度": "Transition length",
+    "transition|交叉淡化": "Cross dissolve",
+    "transition|黑場": "Dip to black",
+    "transition|白場": "Dip to white",
+    "transition|顏色": "Color",
+    "把轉場拖到兩個片段的接點上": "Drag the transition onto the junction of two clips",
 }

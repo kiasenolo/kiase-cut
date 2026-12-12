@@ -130,7 +130,7 @@ class TransitionPanel(QWidget):
             reset.clicked.connect(lambda _=False, pid=pid: self._set(pid, None))
             lay.addWidget(reset)
             w[("param", pid)], w[("reset", pid)] = wid, reset
-            self.form.addRow(p["name"], row)
+            self.form.addRow(tr(p["name"], "transition"), row)
 
     def _set(self, pid, value):
         if self.clip_id:

@@ -336,6 +336,27 @@ class InTheWindow(unittest.TestCase):
         wait(0.05)
         self.assertIsNone(self.tx(b))
 
+    def test_a_built_in_from_the_library_tab(self):
+        w, (a, b, c) = self.win, self.ids
+        self.assertIn("transitions", w.browsers)
+        lib = w.transitions_page.get()
+        w.timeline.transitionDropped.emit("builtin:black", b)        # dragged onto the junction
+        wait()
+        self.assertEqual(self.tx(b)["id"], "tx_black")
+        panel = w.inspector.transition
+        self.assertIn(("param", "p1"), panel.widgets)                # its colour
+        self.assertEqual(panel.widgets[("param", "p1")].text(), "#000000")
+        w.timeline.select(edit.find(w.proj, c)[1])                   # a double-click in the tab: onto the selected clip's junction
+        lib.chosen.emit("builtin:fade")
+        wait()
+        self.assertEqual(self.tx(c)["id"], "tx_fade")
+        self.assertEqual(w.timeline.picked_transition, c)
+        lib.chosen.emit("builtin:white")                             # ... or in place of the picked one
+        wait()
+        self.assertEqual((self.tx(c)["id"], self.tx(b)["id"]), ("tx_white", "tx_black"))
+        self.assertNotIn("tx_fade", [it.data(0, 0x100)[1] if isinstance(it.data(0, 0x100), (list, tuple)) else None
+                                     for it in w.compounds._items()])       # (not in the 複合片段 list)
+
     def test_parameters_in_the_panel(self):
         w, (a, b, c) = self.win, self.ids
         kid = w.apply_root("新增轉場", edit.new_transition)

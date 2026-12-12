@@ -12,6 +12,9 @@ A transition (the thing in the Library) is a compound of project.compounds with 
   parameters are a component's (components.py). Its layers are laid out on its own canvas and stretched to the
   canvas of the level it is used on (positions are in canvas units already; a built-in asset's size is scaled).
 
+The built-in transitions (BUILTINS: 交叉淡化, 黑場, 白場) are such compounds too, made from the same blank one; one is put
+into the project (as "tx_<key>") the first time it is used there and is the project's own from then on.
+
 A transition applied to a junction is stored ON THE INCOMING CLIP (B), never as a copy of the compound:
     clip["transition"] = {id: the transition compound's id, duration_us: the overlap's length,
                           align: "center" | "end" | "start", params: {param id: value}, sound: {fade}}
@@ -252,7 +255,53 @@ def blank(name, new_id):
 
 
 BUILTIN = "builtin:"              # a reference to a built-in transition: "builtin:<key>" (BUILTINS)
-BUILTINS = {}                     # key -> (name, make(comp, new_id)): the built-in transitions, each made from blank()
+
+
+def _key(t, v):
+    return [int(t), v, 0, 0, 0, 0]       # (straight lines between keys: curves.py)
+
+
+def _fade(comp, _new_id):
+    """交叉淡化: A fades out while B is added in - at every moment (1 - f) of A and f of B, colour and alpha alike."""
+    sl = slots(comp)
+    sl["a"]["transform"]["opacity"] = {"keys": [_key(0, 1.0), _key(UNIT_US, 0.0)]}
+    sl["b"]["transform"]["opacity"] = {"keys": [_key(0, 0.0), _key(UNIT_US, 1.0)]}
+    sl["b"]["blend"] = "add"
+
+
+def _dip(colour):
+    """黑場 / 白場: a colour comes up over A, B takes A's place under it at 50 %, and the colour goes again. The colour is
+    the transition's parameter (顏色)."""
+    def make(comp, new_id):
+        from . import assets
+        sl = slots(comp)
+        sl["b"].update(start_us=UNIT_US // 2, duration_us=UNIT_US - UNIT_US // 2)
+        layer = {"id": new_id(), "type": "image", "name": "顏色", "start_us": 0, "duration_us": UNIT_US, "source_start_us": 0,
+                 "media": {"path": "", "width": WIDTH, "height": HEIGHT},
+                 "transform": {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0,
+                               "opacity": {"keys": [_key(0, 0.0), _key(UNIT_US // 2, 1.0), _key(UNIT_US, 0.0)]}},
+                 "asset": assets.make(assets.get("solid.custom"), colour, "#000000", WIDTH, HEIGHT)}
+        comp["tracks"].append({"id": "txc", "kind": "video", "name": "顏色", "clips": [layer]})
+        comp["params"].append({"id": "p1", "name": "顏色", "kind": "color", "binds": [[layer["id"], "color"]]})
+    return make
+
+
+# key -> (name, make(comp, new_id)): the built-in transitions, each made from blank() - ordinary transition compounds, not
+# drawing code of their own (the names are Chinese here and translated where they are shown)
+BUILTINS = {"fade": ("交叉淡化", _fade), "black": ("黑場", _dip("#000000")), "white": ("白場", _dip("#ffffff"))}
+
+
+def sample(comp, fps=30.0):
+    """A small project-like view that shows transition compound comp between two plain colours (the placeholders' own),
+    its overlap the whole of it: frame n of round(fps) is n / round(fps) of the transition - for a thumbnail, a preview."""
+    half = US // 2
+    a, b = _slot("a", "sample-a"), _slot("b", "sample-b")
+    a.update(duration_us=half)
+    b.update(start_us=half, duration_us=half, **{KEY: {"id": "sample", "duration_us": US, "align": "center"}})
+    for c in (a, b):
+        del c[SLOT]
+    return {"width": WIDTH, "height": HEIGHT, "fps": fps, "duration_us": US, "compounds": {"sample": comp},
+            "tracks": [{"id": "sample", "kind": "video", "name": "", "clips": [a, b], FLAG: 1}]}
 
 
 def builtin(key, new_id):

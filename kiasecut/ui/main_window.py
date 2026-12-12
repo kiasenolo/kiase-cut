@@ -489,6 +489,7 @@ class MainWindow(QMainWindow):
         self._user_filters = None                       # (the user's filters, for the VFX page when it is made)
         self.vfx_page = LazyPage(self._make_vfx)        # (self.vfx and self.assets make them when first asked for)
         self.assets_page = LazyPage(self._make_assets)
+        self.transitions_page = LazyPage(self._make_transitions)     # 轉場: the built-in ones (transition_library.py)
         # the browser panels by kind (問17): each with 本專案 / 我的 Library / 內建, the Library's categories spread among them
         ul, cats = self.ulpanel.panels, dict(userlib.CATEGORIES)
 
@@ -503,7 +504,8 @@ class MainWindow(QMainWindow):
             "vfx": SourceBrowser("vfx", {"project": self.vfxnodes, "mine": self.mine_pages["vfx"], "builtin": self.vfx_page}, store,
                                  "builtin"),
             "compounds": SourceBrowser("compounds", {"project": self.compounds, "mine": self.mine_pages["compounds"]}, store,
-                                       "project")}
+                                       "project"),
+            "transitions": SourceBrowser("transitions", {"builtin": self.transitions_page}, store, "builtin")}
 
         splash.step(60, "Building the preview and properties")
         self.preview = Preview()
@@ -1191,7 +1193,7 @@ class MainWindow(QMainWindow):
         self.effects_host = EffectsHost(fx_dock, self.clip_sound.widget)    # (the one 效果 panel: picture or sound by what is selected)
         self.panels = Panels(self, {
             "library": self.browsers["library"], "assets": self.browsers["assets"], "vfx": self.browsers["vfx"],
-            "compounds": self.browsers["compounds"], "preview": center, "inspector": scroll, "effects": self.effects_host, "soundlib": self.clip_sound.library,
+            "compounds": self.browsers["compounds"], "transitions": self.browsers["transitions"], "preview": center, "inspector": scroll, "effects": self.effects_host, "soundlib": self.clip_sound.library,
             "mask": mask_scroll, "beats": beat_scroll, "subtitles": self.subtitles, "curves": curve_scroll, "rack": self.rack_panel,
             "nodes": self.nodes, "keysheet": self.keysheet, "timeline": lower, "layers": self.layers_dock,
             "tools": ToolStrip(self)})
@@ -2335,6 +2337,12 @@ class MainWindow(QMainWindow):
         panel.docRequested.connect(self.show_filter_doc)
         if self._user_filters is not None:
             panel.set_user_filters(self._user_filters)
+        return panel
+
+    def _make_transitions(self):
+        from .transition_library import TransitionLibrary
+        panel = TransitionLibrary()
+        panel.chosen.connect(self.use_transition)
         return panel
 
     def _make_assets(self):
@@ -6766,6 +6774,15 @@ class MainWindow(QMainWindow):
         """A transition of the Library dropped on the junction clip cid starts at."""
         if self.apply("加入轉場", edit.add_transition, cid, ref) is not None:
             self.timeline.pick_transition(cid)
+
+    def use_transition(self, ref):
+        """A transition double-clicked in the Library: onto the junction whose block is picked, or the one the selected clip
+        starts at."""
+        cid = self.timeline.picked_transition or self.timeline.selected_id
+        if not cid:
+            self.statusBar().showMessage(tr("把轉場拖到兩個片段的接點上"), 5000)
+            return
+        self.on_transition_dropped(ref, cid)
 
     def on_transition_action(self, action, cid, value):
         if action == "duration":

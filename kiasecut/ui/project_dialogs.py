@@ -39,7 +39,18 @@ class FpsChoice(QWidget):
         for f in FPS:
             self.box.addItem(f"{f} fps", f)
         self.box.addItem(tr("自訂"), None)
-        self.custom = SpinBox()
+        class FpsSpin(SpinBox):
+            """The wheel and a drag (up / right) change it by whole frames per second; typed, it keeps three decimals."""
+            drag_axes = "xy"
+
+            def wheelEvent(self, e):
+                n = e.angleDelta().y() or e.angleDelta().x()
+                if not n:
+                    return e.ignore()
+                self.setValue(min(max(self.value() + (1 if n > 0 else -1), self.minimum()), self.maximum()))
+                e.accept()
+
+        self.custom = FpsSpin()
         self.custom.setRange(*FPS_RANGE)
         self.custom.setDecimals(3)
         self.custom.setSingleStep(1.0)

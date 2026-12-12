@@ -8336,9 +8336,11 @@ class MainWindow(QMainWindow):
                              **self.ram_cache_settings())
         if page:
             QTimer.singleShot(0, dlg, lambda: dlg.show_setting(page, field))
-        if dlg.exec() != QDialog.Accepted:
-            return
-        v = dlg.values()
+        dlg.applied.connect(self.apply_settings)        # (確定, and 套用 with the dialog still open)
+        dlg.exec()
+
+    def apply_settings(self, v):
+        """Use the settings dialog's values v (SettingsDialog.values()): write them and put them in effect."""
         s = self.settings()
         if v["root"] and v["root"] != self.app_root():
             s.setValue("root_dir", v["root"])

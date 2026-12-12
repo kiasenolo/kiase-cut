@@ -474,6 +474,7 @@ def _system(dlg):
 
 class SettingsDialog(QDialog):
     adapters_ready = Signal(list)
+    applied = Signal(dict)                          # values(): 確定 or 套用 (the window uses them; the dialog wrote its own part)
 
     def __init__(self, parent, library_dir, default_library, project_dir, autosave_min, use_gpu=True,
                  autosave_limit=30, autosave_dir="", cache_mode=workspace.CACHE_DEFAULT, cache_custom="",
@@ -494,19 +495,17 @@ class SettingsDialog(QDialog):
         self.stack.setObjectName("settingsStack")
         self.setObjectName("settings")
         self.keys = []
+        # A page is made when it is first shown (or, in the moments after the dialog opens, one at a time while the program
+        # is idle): opening the settings makes only the page they open at. Anything that reads a page not made yet
+        # (values(), a key of the wiki) makes the rest first (__getattr__).
+        self._areas, self._built, self._building = [], set(), set()
+        self._baseline = {}                              # page index -> what its fields held as it was made (or last applied)
         for key, title, icon_name, builder in PAGES:
-            layout = builder(self)
-            layout.setContentsMargins(10, 10, 10, 10)
-            body = QWidget()
-            body.setLayout(layout)
-            for note in body.findChildren(QLabel):       # (a wrapping text takes the page's width, not its own size hint's)
-                if note.wordWrap():
-                    note.setSizePolicy(QSizePolicy.Expanding, note.sizePolicy().verticalPolicy())
             area = QScrollArea()                         # a screen too short for a page scrolls it
             area.setWidgetResizable(True)
             area.setFrameShape(QScrollArea.NoFrame)
             area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            area.setWidget(body)
+            self._areas.append(area)
             self.stack.addWidget(area)
             self.categories.addItem(tr(title))
             self.keys.append(key)
@@ -514,13 +513,17 @@ class SettingsDialog(QDialog):
                 from .icons import icon
                 self.categories.item(self.categories.count() - 1).setIcon(icon(icon_name))
         self.categories.setFixedWidth(max(110, self.categories.sizeHintForColumn(0) + 36))
-        self.categories.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.categories.currentRowChanged.connect(self._show_page)
 
-        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Apply | QDialogButtonBox.Cancel)
         self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
+        self.buttons.rejected.connect(self.discard)      # (取消: let go of the changes without asking)
         self.buttons.button(QDialogButtonBox.Ok).setText(tr("確定"))
         self.buttons.button(QDialogButtonBox.Cancel).setText(tr("取消"))
+        self.apply_btn = self.buttons.button(QDialogButtonBox.Apply)
+        self.apply_btn.setText(tr("套用"))
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.clicked.connect(self.apply)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(8, 8, 8, 8)
         lay.setSpacing(8)
@@ -531,12 +534,20 @@ class SettingsDialog(QDialog):
         lay.addLayout(panes, 1)
         lay.addWidget(self.buttons)
 
+        self._build(self.keys.index("folders"))          # (the 確定 button follows its library / cache fields)
         self.library.textChanged.connect(self._library_changed)
         self._library_changed()
         self._cache_changed()
         store = _store()
         last = str(store.value("settings_page", self.keys[0]))
         self.categories.setCurrentRow(self.keys.index(last) if last in self.keys else 0)
+        self._show_page(self.categories.currentRow())
+        self._idle = QTimer(self, singleShot=True, interval=120)     # (the other pages, one at a time, once the dialog is up)
+        self._idle.timeout.connect(self._build_next)
+        self._idle.start()
+        self._watch = QTimer(self, interval=250)          # (套用 is on while something differs from what was applied)
+        self._watch.timeout.connect(self._update_apply)
+        self._watch.start()
         screen = self.screen().availableGeometry() if self.screen() else None
         w, h = 760, 560
         saved = store.value("settings_size")
@@ -547,6 +558,135 @@ class SettingsDialog(QDialog):
         if screen:
             w, h = min(w, int(screen.width() * 0.95)), min(h, int(screen.height() * 0.9))
         self.resize(max(w, 420), max(h, 320))
+
+    # --- pages made when needed ------------------------------------------------------------------------
+    def __getattr__(self, name):
+        d = self.__dict__
+        if "_built" in d and not name.startswith("__") and len(d["_built"]) < len(PAGES):
+            self._build_all()
+            if name in self.__dict__:
+                return self.__dict__[name]
+        raise AttributeError(name)
+
+    def _build(self, i):
+        if i in self._built or i in self._building:
+            return
+        self._building.add(i)
+        try:
+            layout = PAGES[i][3](self)
+        finally:
+            self._building.discard(i)
+        self._built.add(i)
+        layout.setContentsMargins(10, 10, 10, 10)
+        body = QWidget()
+        body.setLayout(layout)
+        for note in body.findChildren(QLabel):           # (a wrapping text takes the page's width, not its own size hint's)
+            if note.wordWrap():
+                note.setSizePolicy(QSizePolicy.Expanding, note.sizePolicy().verticalPolicy())
+        self._areas[i].setWidget(body)
+        self._baseline[i] = self._page_state(i)
+
+    def _build_all(self):
+        for i in range(len(PAGES)):
+            self._build(i)
+
+    def _build_next(self):
+        rest = [i for i in range(len(PAGES)) if i not in self._built]
+        if rest:
+            self._build(rest[0])
+            self._idle.start(0)
+
+    def _show_page(self, row):
+        if row >= 0:
+            self._build(row)
+            self.stack.setCurrentIndex(row)
+
+    def pages_built(self):
+        return {self.keys[i] for i in self._built}
+
+    # --- what changed, 套用 ------------------------------------------------------------------------------
+    EDITORS = ("shortcut_editor", "mouse_editor", "theme_editor")
+
+    def _page_state(self, i):
+        """What page i's fields hold now: every field's value, and for an editor page its sets and the one in use."""
+        body = self._areas[i].widget()
+        if body is None:
+            return None
+        editors = [self.__dict__[n] for n in self.EDITORS if n in self.__dict__ and body.isAncestorOf(self.__dict__[n])]
+        if editors:
+            return [(repr(e.sets), e.active) for e in editors]
+        out = []
+        for w in body.findChildren(QWidget):
+            if isinstance(w, QLineEdit):
+                out.append(w.text())
+            elif isinstance(w, (QSpinBox, QDoubleSpinBox)):
+                out.append(w.value())
+            elif isinstance(w, QComboBox):
+                out.append((w.currentIndex(), w.currentText()))
+            elif isinstance(w, QCheckBox):
+                out.append(w.isChecked())
+        return out
+
+    def changed(self):
+        """Whether anything on the pages made so far differs from what was there as they opened (or were last applied)."""
+        return any(self._page_state(i) != self._baseline.get(i) for i in self._built)
+
+    def _update_apply(self):
+        self.apply_btn.setEnabled(self.changed() and self.buttons.button(QDialogButtonBox.Ok).isEnabled())
+
+    def _valid(self):
+        new = self.library.text().strip()
+        if os.path.exists(new) and not os.path.isdir(new):
+            QMessageBox.warning(self, "Library", tr("這個位置是一個檔案，請選擇資料夾。"))
+            return False
+        cache = self.cache_custom.text().strip()
+        if self.cache_mode.currentData() == workspace.CACHE_CUSTOM and os.path.exists(cache) and not os.path.isdir(cache):
+            QMessageBox.warning(self, tr("緩存位置"), tr("這個位置是一個檔案，請選擇資料夾。"))
+            return False
+        return True
+
+    def _commit(self):
+        """Write what only the dialog writes (questions, the graphics card, the editors' sets), then tell the window (applied)."""
+        self._build_all()
+        for key, box in self.question_boxes.items():
+            ask.remember(key, box.currentData())
+        if self.adapter.isEnabled():
+            _store().setValue(gpuselect.SETTING, self.adapter.currentData() or "")
+        self.shortcut_editor.commit()
+        self.mouse_editor.commit()
+        self.theme_editor.commit()
+        self.applied.emit(self.values())
+
+    def apply(self):
+        """套用: as 確定, and the dialog stays open."""
+        if not self.buttons.button(QDialogButtonBox.Ok).isEnabled() or not self._valid():
+            return
+        self._commit()
+        self.old_library = self.library.text().strip()   # (now the library in use)
+        self._library_changed()
+        for i in self._built:
+            self._baseline[i] = self._page_state(i)
+        self._update_apply()
+
+    def discard(self):
+        """取消: close and let go of what was not applied."""
+        super().reject()
+
+    def reject(self):
+        """Esc / the window's ✕: with changes not applied, ask whether to apply them first."""
+        if self.isVisible() and self.changed():          # (a dialog not on screen has no one to ask)
+            box = QMessageBox(QMessageBox.Question, tr("設定"), tr("要套用變更嗎？"), parent=self)
+            yes = box.addButton(tr("套用"), QMessageBox.AcceptRole)
+            no = box.addButton(tr("不套用"), QMessageBox.DestructiveRole)
+            box.addButton(tr("取消"), QMessageBox.RejectRole)
+            box.setDefaultButton(yes)
+            box.exec()
+            if box.clickedButton() is yes:
+                self._accept()
+            elif box.clickedButton() is no:
+                super().reject()
+            return
+        super().reject()
 
     def show_setting(self, key, field=""):
         """Open at the page `key` and point at its widget `field` (an attribute of the dialog: the wiki's [[set:key/field|..]]
@@ -583,7 +723,9 @@ class SettingsDialog(QDialog):
         self.pointer = frame
 
     def done(self, result):
-        if result != QDialog.Accepted:
+        self._idle.stop()
+        self._watch.stop()
+        if result != QDialog.Accepted and "theme_editor" in self.__dict__:
             self.theme_editor.revert()                   # (the colours shown while choosing)
         store = _store()
         store.setValue("settings_page", self.keys[max(0, self.categories.currentRow())])
@@ -671,6 +813,8 @@ class SettingsDialog(QDialog):
         self.adapter.setEnabled(False)
         self.adapter_note.setText(tr("正在讀取顯卡…"))
         self.adapters_ready.connect(self._adapters_found)
+        self.adapters_ready.connect(lambda _a: self._baseline.__setitem__(self.keys.index("system"),
+                                                                          self._page_state(self.keys.index("system"))))
         def ask():
             found = gpuselect.list_adapters()
             try:
@@ -720,21 +864,9 @@ class SettingsDialog(QDialog):
         self.engine.setStyleSheet("color: " + ("#5cb85c;" if not err else "#e0605a;"))
 
     def _accept(self):
-        new = self.library.text().strip()
-        if os.path.exists(new) and not os.path.isdir(new):
-            QMessageBox.warning(self, "Library", tr("這個位置是一個檔案，請選擇資料夾。"))
+        if not self._valid():
             return
-        cache = self.cache_custom.text().strip()
-        if self.cache_mode.currentData() == workspace.CACHE_CUSTOM and os.path.exists(cache) and not os.path.isdir(cache):
-            QMessageBox.warning(self, tr("緩存位置"), tr("這個位置是一個檔案，請選擇資料夾。"))
-            return
-        for key, box in self.question_boxes.items():
-            ask.remember(key, box.currentData())
-        if self.adapter.isEnabled():
-            _store().setValue(gpuselect.SETTING, self.adapter.currentData() or "")
-        self.shortcut_editor.commit()
-        self.mouse_editor.commit()
-        self.theme_editor.commit()
+        self._commit()
         self.accept()
 
     def _ram_changed(self, *_):

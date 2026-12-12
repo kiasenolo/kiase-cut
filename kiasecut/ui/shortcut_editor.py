@@ -592,6 +592,7 @@ class ShortcutEditor(QWidget):
                     keysets.remove(self.where, name)
                 for name, ch in self.sets.items():
                     keysets.write(self.where, name, ch)
+                self.on_disk = set(self.sets)            # (a second 套用 removes only what is on disk then)
             except OSError as exc:
                 QMessageBox.warning(self, tr("快速鍵"), str(exc))
         self.store.setValue(keysets.SETTING, self.active)

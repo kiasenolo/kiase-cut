@@ -792,6 +792,7 @@ class MouseEditor(QWidget):
                     mousemap.remove(self.where, name)
                 for name, rows in self.sets.items():
                     mousemap.write(self.where, name, rows)
+                self.on_disk = set(self.sets)            # (a second 套用 removes only what is on disk then)
             except OSError as exc:
                 QMessageBox.warning(self, tr("按鍵行為"), str(exc))
         self.store.setValue(mousemap.SETTING, self.active)

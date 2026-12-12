@@ -378,8 +378,10 @@ class ThemeEditor(QWidget):
                     theme.remove(self.where, name)
                 for name, ch in self.sets.items():
                     theme.write(self.where, name, ch)
+                self.on_disk = set(self.sets)            # (a second 套用 removes only what is on disk then)
             except OSError as exc:
                 QMessageBox.warning(self, tr("主題"), str(exc))
         self.store.setValue(theme.SETTING, self.active)
         self._apply()
         self.restyle_now()
+        self.original = (theme.current(), theme.current_name())     # (取消 after 套用 keeps what was applied)

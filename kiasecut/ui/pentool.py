@@ -8,7 +8,7 @@ back, Enter or Esc ends it and keeps it. It becomes a "path" built-in asset clip
 playhead, which has the usual fill / outline / colour parameters.
 
 A path clip is edited with a double click on it (or Enter with it selected). A clip has one or more paths (parts, holes show
-where they overlap). Points: click selects one (Shift+click adds or takes out), a drag from empty space boxes some in (Shift: added),
+where they overlap). Points: click selects one (Shift+click adds or takes out), a drag from empty space boxes some in (Shift: added - Shift+click without a drag starts a new part),
 dragging a selected point moves all selected ones, arrow keys move them by a pixel (Shift: ten), Delete takes them out, Ctrl+A
 selects all. Handles: drag one (a smooth point keeps its handles in line, Alt breaks that). A click on a segment adds a point,
 Alt+click or a double click on a point toggles corner / smooth (all selected ones). Ctrl+click on the end of an open path goes on drawing from it
@@ -632,14 +632,9 @@ class PenMixin:
         if at is not None and not mods & (Qt.AltModifier | Qt.ControlModifier | Qt.ShiftModifier):
             pen["first"] = ("point",) + at
         if hit is None:
-            if mods & Qt.ShiftModifier:                             # a new part
-                p = self._pen_snap(m, Qt.NoModifier)
-                paths.append({"nodes": [[p.x(), p.y(), 0.0, 0.0, 0.0, 0.0]], "closed": False})
-                pen["cur"] = len(paths) - 1
-                pen["sel"] = set()
-                self.update()
-                return
-            other = self._pen_other_at(m)
+            # (Shift on empty space: a drag boxes points in, added to the selection; a click without a drag starts a new
+            # part there - pen_release)
+            other = None if mods & Qt.ShiftModifier else self._pen_other_at(m)
             if other is not None:                                   # another clip: the tool ends and the click picks it
                 self.pen_end()
                 self.mousePressEvent(e)
@@ -734,7 +729,12 @@ class PenMixin:
                 r = d["rect"]
                 hit = {(pi, ni) for pi, sub in enumerate(pen["paths"]) for ni, n in enumerate(sub["nodes"]) if r.contains(n[0], n[1])}
                 pen["sel"] = (pen["sel"] | hit) if d["add"] else hit
-            elif not d["add"]:
+            elif d["add"]:                                          # Shift+click on empty space: a new part there
+                p = self._pen_snap(d["m0"], Qt.NoModifier)
+                pen["paths"].append({"nodes": [[p.x(), p.y(), 0.0, 0.0, 0.0, 0.0]], "closed": False})
+                pen["cur"] = len(pen["paths"]) - 1
+                pen["sel"] = set()
+            else:
                 if d["had"]:
                     pen["sel"] = set()
                 else:                                               # a click on nothing, with nothing selected: done

@@ -197,6 +197,19 @@ class MultiSelect(unittest.TestCase):
         self.assertAlmostEqual(pts[1][0], 810, delta=0.3)
         self.assertAlmostEqual(pts[2][0], 800, delta=0.3)
 
+    def test_shift_drag_boxes_more_in(self):
+        pv = self.pv
+        mouse(pv, "press", (300, 200))
+        mouse(pv, "move", (500, 400))
+        mouse(pv, "release", (500, 400))
+        self.assertEqual(pv.pen["sel"], {(0, 0)})
+        mouse(pv, "press", (700, 500), mods=Qt.ShiftModifier)     # (Shift on empty space: a box, added - not a new part)
+        mouse(pv, "move", (900, 700), mods=Qt.ShiftModifier)
+        mouse(pv, "release", (900, 700), mods=Qt.ShiftModifier)
+        self.assertEqual(pv.pen["sel"], {(0, 0), (0, 2)})
+        self.assertIsNone(pv.pen["cur"])
+        self.assertEqual(len(pv.pen["paths"]), 1)
+
     def test_delete_selected_and_click_empty_clears(self):
         pv = self.pv
         pv.pen["sel"] = {(0, 0)}

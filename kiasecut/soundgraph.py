@@ -19,7 +19,7 @@ import math
 
 import numpy as np
 
-from . import curves, dsp, normalize, project, rack, soundfx, soundnodes, stretch
+from . import curves, dsp, normalize, project, rack, soundfx, soundnodes, stretch, transitions
 
 BLOCK = 512
 RATE = dsp.RATE
@@ -114,6 +114,7 @@ class ClipNode:
         ring = min(soundfx.MAX_TAIL_S, sum(f.tail for f in self.chain) + (sub.tail if sub else 0.0))
         self.tail = int(ring * RATE)
         self.pad = 0                        # samples it waits for the latest clip of its track
+        self.fades = None                   # 轉場: the fades a sub is under, in mixed time (a source carries its own)
 
 
 class Channel:
@@ -276,7 +277,8 @@ class Compiler:
         out = []
         if track.get("reference") and id(track) not in level_ids:
             return out
-        for c in track["clips"]:
+        joined = transitions.FLAG in track          # 轉場: the clips of a junction reach into its overlap and fade across it
+        for c in transitions.sounding(track) if joined else track["clips"]:
             s = offset_us + c["start_us"] / rate
             e = s + c["duration_us"] / rate
             lo, hi = max(s, win[0]), min(e, win[1])
@@ -284,8 +286,10 @@ class Compiler:
                 continue
             ck = key + ("clip", c["id"])
             source = sub = None
+            fades = transitions.fades_of(c, s, rate) if joined and "xfade" in c else None
             if c["type"] in ("audio", "video") and c.get("media"):
                 source = self.source_of(c, s, (lo, hi), rate)
+                source.xfade = fades
             elif project.is_group(c) or (c["type"] == "compound" and not project.is_static(c)):
                 inner = rate if project.is_group(c) else rate * project.speed(c)
                 comp = c.get("compound") or {}
@@ -297,6 +301,8 @@ class Compiler:
                 continue
             out.append(ClipNode(ck, c, s, rate, (lo, hi), source, sub,
                                 self.chain(ck, soundfx.own_chain(c), c["duration_us"]), soundfx.channels_of(c)))
+            if sub is not None:
+                out[-1].fades = fades
         return out
 
     def _timing(self, lv):
@@ -535,6 +541,8 @@ class Engine:
                 x[lo - pos:hi - pos] = mix_window([s], hi - lo, t) / 32768.0
         else:
             x = self._level(n.sub, pos, None)
+            if n.fades is not None:
+                x = x * transitions.ramp(n.fades, (pos - n.sub.latency) * US / RATE, BLOCK, RATE)[:, None]
         if n.channels != "normal":
             x = soundfx.arrange(x, n.channels)
         if n.chain:

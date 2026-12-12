@@ -37,8 +37,9 @@ import os
 
 import numpy as np
 from PIL.ImageQt import ImageQt
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QTransform
+from PySide6.QtSvg import QSvgRenderer
 
 from . import assets, camera, components, curves, dashes, fonts, fx, lfo, lights, masks, nodegraph, project, propexpr, rack, soundmeter, soundpictures, svgimage, sysmem, textlayout, textvars, vector, viz
 from .i18n import tr
@@ -50,6 +51,7 @@ BIG = 1e5
 IMAGE_FILES = 600
 IMAGE_CACHE_BYTES = sysmem.scaled(1 << 30, 160 << 20)      # (pictures and their mip levels, decoded)
 TEXT_CACHE_BYTES = sysmem.scaled(192 << 20, 48 << 20)
+SHARP_TEXT_PX = 16384           # (Renderer.sharp) the longest side of a text's picture
 # clip blend modes (edit.BLEND_MODES) as the painter's composition modes
 BLEND_OPS = {"normal": QPainter.CompositionMode_SourceOver, "multiply": QPainter.CompositionMode_Multiply,
              "screen": QPainter.CompositionMode_Screen, "overlay": QPainter.CompositionMode_Overlay,
@@ -163,6 +165,12 @@ class Renderer:
         self.level = frozenset()    # ids of the tracks a 參考 track shows on (project.level_tracks)
         self._matting = set()       # compounds being drawn as a mask now (one cannot cut itself)
         self._matte_ok = frozenset()  # ids of the 只當遮罩 clips drawn now: those of the track a 軌道 mask is reading
+        self.sharp = False          # a canvas zoomed in far, drawn by part (KiaseDesign): shapes and SVG pictures drawn from their
+        #                             vectors at the target's own px, only where they land on it (draw_cropped), never through a
+        #                             raster of the whole of them (capped at svgimage.MAX_PX: blurred); pictures past their own
+        #                             size shown with square pixels; static compounds drawn live (not capped at STILL_MAX_PX)
+        self._svgs = {}             # (assets.svg text or a file's path) -> QSvgRenderer, for sharp
+        self.square = False         # pictures shown larger than their own size: their pixels as squares (a design app's canvas)
         self.outer = None           # (painter / layer, what is under it) of a 效果穿透 compound's layer
         self.clip_dur = None        # microseconds the outermost compound clip being drawn lasts (components.content)
         self.names = {}             # the names expressions read besides their own (the parameter rack)
@@ -193,6 +201,50 @@ class Renderer:
                 im = svgimage.raster_text(text, *size)
             self.keep_image(key, im)
         return im
+
+    def svg_renderer(self, what):
+        """A QSvgRenderer of SVG text (assets.svg) or of an SVG file's path (None when it cannot be read), kept."""
+        r = self._svgs.get(what)
+        if r is None and what not in self._svgs:
+            if what.lstrip().startswith("<"):
+                r = QSvgRenderer(QByteArray(what.encode("utf-8")))
+            else:
+                try:
+                    r = svgimage._renderer(what)
+                    r.setAspectRatioMode(Qt.IgnoreAspectRatio)        # (filling the rect it goes into, as its picture would)
+                except ValueError:
+                    r = None
+            if len(self._svgs) >= 256:
+                self._svgs.pop(next(iter(self._svgs)))
+            self._svgs[what] = r
+        return r
+
+    @staticmethod
+    def draw_cropped(q, rect, paint, smooth=True):
+        """paint(painter, rect), a picture made for rect in q's present space, put on q as a picture drawn into rect would be
+        (one layer: q's opacity, blend and clip work on it whole), but made only where it lands on q's target, at the
+        target's own px (sharp: a shape zoomed in 25x is not a raster 25x its size)."""
+        dev = q.device()
+        wt = q.worldTransform()
+        area = wt.mapRect(rect).intersected(QRectF(0, 0, dev.width(), dev.height()))
+        if area.isEmpty():
+            return
+        x0, y0 = math.floor(area.left()), math.floor(area.top())
+        w, h = math.ceil(area.right()) - x0, math.ceil(area.bottom()) - y0
+        if w <= 0 or h <= 0:
+            return
+        layer = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+        layer.fill(Qt.transparent)
+        lp = QPainter(layer)
+        lp.setRenderHint(QPainter.Antialiasing)
+        lp.setRenderHint(QPainter.SmoothPixmapTransform, smooth)
+        lp.setTransform(wt * QTransform.fromTranslate(-x0, -y0))
+        paint(lp, rect)
+        lp.end()
+        q.save()
+        q.resetTransform()
+        q.drawImage(x0, y0, layer)
+        q.restore()
 
     canvas_h = 1080
 
@@ -1447,6 +1499,8 @@ class Renderer:
             em_unit = (curves.value(spec.get("size", 5.0), 0) or 1.0) * textlayout.PX_PER_FONT_UNIT * H / 1080
             rs = max(max(abs(sx), abs(sy)) * k_size * px_per_unit, 1.0 / em_unit)
             rs = quantize(rs)                   # animated scales reuse a few renderings
+            if self.sharp:                      # (zoomed in far: never a picture of the words past SHARP_TEXT_PX)
+                rs = min(rs, max(1.0 / em_unit, SHARP_TEXT_PX / max(*textlayout.picture_size(spec, H), 1.0)))
             pic = self.text(spec, rs, H)
             bw, bh = pic.width() / rs * k_size, pic.height() / rs * k_size
             rect = QRectF(-bw / 2, -bh / 2, bw, bh)
@@ -1464,7 +1518,9 @@ class Renderer:
                 q = assets.at(c["asset"], t)
                 if q.get("family") == "empty" and not backdrop and not (self.editing and c["id"] in self.selected):
                     return                           # 空物體: nothing to see (its effects too); the preview's box shows it while it is selected
-                pic = self.asset(q, tw, th)
+                vec = self.sharp and not (assets.fade_distance(q) * max(tw, th) / max(q["w"], q["h"], 1) >= 0.5
+                                           and q.get("family") not in ("empty", "solid", "gradient"))     # (邊緣淡出: a raster)
+                pic = SvgDraw(self.svg_renderer(assets.svg(q, self.editing))) if vec else self.asset(q, tw, th)
                 rect = asset_rect(q, bw, bh)
                 got = self.pathfx_asset(c, q, bw, bh, tw, th, t, fps, (W, H, px_per_unit))
                 if got:
@@ -1478,7 +1534,12 @@ class Renderer:
                 pic = self.lost_picture(tw, th)
             elif kind == "image":
                 pl = c.get("place") or {}
-                pic = self.image(m["path"], tw * pl.get("w", 1.0), th * pl.get("h", 1.0))
+                if self.sharp and svgimage.is_svg(m["path"]) and self.svg_renderer(m["path"]) is not None:
+                    pic = SvgDraw(self.svg_renderer(m["path"]))
+                else:
+                    pic = self.image(m["path"], tw * pl.get("w", 1.0), th * pl.get("h", 1.0))
+                    if (self.sharp or self.square) and pic.width() < tw * pl.get("w", 1.0) - 0.5:
+                        pic = Square(pic)                # (past its own size: its pixels as squares, as design apps show them)
                 if svgimage.is_svg(m["path"]):
                     got = self.pathfx_svg(c, m["path"], bw, bh, tw, t, fps, (W, H, px_per_unit))
                     if got:
@@ -1489,7 +1550,7 @@ class Renderer:
                 if pic is None:
                     return
             rect = placed(rect, c.get("place"), bw, bh)
-            draw = lambda q=p: q.drawImage(rect, pic)
+            draw = (lambda q=p: pic.draw(self, q, rect)) if isinstance(pic, (SvgDraw, Square)) else (lambda q=p: q.drawImage(rect, pic))
             disp = (bw, bh)
         elif kind in ("compound", "group"):
             dur = self.clip_dur or c.get("duration_us")        # (the outermost clip: its LFOs fade out at its end)
@@ -1508,7 +1569,8 @@ class Renderer:
             under = self.seen(p, p.device().copy().convertToFormat(QImage.Format_ARGB32_Premultiplied)) \
                 if kind == "compound" and isinstance(p.device(), QImage) and project.passes_through(c) else None
             live = project.static_live(c)                     # (static_live: drawn afresh at its own time, as a compound)
-            if comp.get("static") and under is None and not live and not camera.on(comp.get("camera")) and not camera.has_clips(comp["tracks"]):
+            if comp.get("static") and under is None and not live and not camera.on(comp.get("camera")) and not camera.has_clips(comp["tracks"]) \
+                    and not (self.sharp and k * max(cw, ch) > self.STILL_MAX_PX):
                 pic = self.still(comp, k, fps)
                 draw = lambda q=p: q.drawImage(QRectF(-bw / 2, -bh / 2, bw, bh), pic)
                 disp = (bw, bh)
@@ -2059,6 +2121,28 @@ def clip_world(c, t, W, H):
     return QTransform().translate(*project.centre_px(project.placed_tf(c, t, W, H), t, W, H)).rotate(v("rotation", 0.0)) \
         .scale(v("scale", 1.0) * (-1 if tf.get("flip_h") else 1),
                curves.value(tf.get("scale_y", tf.get("scale", 1.0)), t) * (-1 if tf.get("flip_v") else 1))
+
+
+class SvgDraw:
+    """(Renderer.sharp) an SVG drawn from its vectors where a picture of it would go."""
+    __slots__ = ("svg",)
+
+    def __init__(self, svg):
+        self.svg = svg
+
+    def draw(self, r, q, rect):
+        r.draw_cropped(q, rect, self.svg.render)
+
+
+class Square:
+    """(Renderer.sharp) a picture shown larger than its own size: its pixels drawn as squares."""
+    __slots__ = ("img",)
+
+    def __init__(self, img):
+        self.img = img
+
+    def draw(self, r, q, rect):
+        r.draw_cropped(q, rect, lambda lp, rc: lp.drawImage(rc, self.img), smooth=False)
 
 
 def asset_rect(q, bw, bh):

@@ -2,7 +2,7 @@
 layer (kiasecut/ui/canvas.py, WALLS.md #4, #8).
 
 The pictures come from a StaticFrameSource: the artboard drawn with the core's CPU renderer at the size the canvas shows
-it, synchronously, at `session.frame_us` (KiaseDesign is static: time-varying effects are frozen there), the artboard's
+it (zoomed in far, only the part the screen shows, at the screen's own px: as sharp as Lunacy at any zoom), synchronously, at `session.frame_us` (KiaseDesign is static: time-varying effects are frozen there), the artboard's
 own fill under it and its 剪輯內容 clip (KiaseDesign's keys on the compound). SessionCanvas keeps the Preview in step with
 the session (scene, selection, drags, typed words). Lunacy's way round the canvas is the layer's Navigation.
 """
@@ -13,6 +13,7 @@ from kiasecut.ui.preview import Preview
 
 ARTBOARD_FILL = "#ffffff"
 MARGIN = 0.25            # how much of what lies round the artboard is drawn (a fraction of it on every side)
+PIXEL_GRID = 500.0       # 像素格線: shown from this zoom % on (Lunacy's)
 
 Navigator = Navigation   # (the skeleton's name for it)
 
@@ -24,7 +25,7 @@ class Canvas(SessionCanvas):
         pv = Preview(interactive=True)
         pv.accept_media = True                             # (a static compound's layers: what MainWindow._update_layers sets)
         source = StaticFrameSource(session.shown_view, lambda: session.frame_us, MARGIN, under=lambda p, board: self._under(p, board),
-                                   moving=session.live_ids)
+                                   moving=session.live_ids, sharp=True)      # (zoomed in: what the screen shows, at its own px)
         super().__init__(session, pv, source)
         source.setParent(self)
 

@@ -97,6 +97,19 @@ class SessionTests(unittest.TestCase):
         s.apply("文字", lambda lvl: edit.add_text(lvl, 30 * S, "hi", duration_us=5 * S))
         self.assertGreaterEqual(p["compounds"][kid]["duration_us"], 35 * S)
 
+    def test_an_edit_that_removes_the_open_compound_is_an_edit_done(self):
+        """The compound open in its own tab deleted from the list: the step is made and the level goes back up - a KeyError
+        from looking for the compound afterwards read 刪除複合片段失敗（專案沒有改變） with the compound gone."""
+        p = proj()
+        kid = edit.add_compound(p)
+        s, told = Session(p, [OPEN_PREFIX + kid]), []
+        s.edited.connect(told.append)
+        s.run("刪除複合片段", lambda root: edit.delete_compound(root, kid, True))
+        self.assertNotIn(kid, p["compounds"])
+        self.assertEqual(told, ["刪除複合片段"])
+        self.assertTrue(s.keep_level())
+        self.assertEqual(s.path_ids, [])
+
     def test_selected_clips_primary_first_and_prune(self):
         p = proj()
         s = Session(p)

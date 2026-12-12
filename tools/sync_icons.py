@@ -5,11 +5,13 @@
 start_kiasecut.sh / .bat run this before the program starts (and packaging/kiasecut.spec before a build), so an icon drawn and exported into icon/ is in the program the next
 time it is opened. A file is written only when it differs. The map is `plan()`:
 
-  icon/<name>.svg                         -> kiasecut/look/glyphs/<name>.svg   (add: plus, outSide: outside, next 2: end, prev 2: start)
-  icon/{arrow-*,check,partial}.svg        -> kiasecut/look/<name>.svg          (the board's black square dropped)
+  icon/other/<name>.svg                   -> kiasecut/look/glyphs/<name>.svg   (add: plus, outSide: outside, next 2: end, prev 2: start)
+  icon/other/{arrow-*,check,partial}.svg  -> kiasecut/look/<name>.svg          (a board's black square, if it has one, dropped)
   icon/project-manager/folder_card*.svg   -> kiasecut/look/glyphs/folder-card*.svg
   icon/media-library-kinds/<kind>.svg     -> kiasecut/look/glyphs/kind-<kind>.svg   (shap: shape)
   icon/drop-cross/<name>.svg              -> kiasecut/look/glyphs/drop-cross-<name>.svg
+
+icon/app-icon/ (the programs' logos) is read where it is (kiasecut/logo.py), not copied.
 
 --check writes nothing and exits 1 when something would change.
 """
@@ -36,11 +38,12 @@ def plan(root=ROOT):
     icon, look = os.path.join(root, "icon"), os.path.join(root, "kiasecut", "look")
     glyphs = os.path.join(look, "glyphs")
     out = []
-    for name in _svgs(icon):
+    other = os.path.join(icon, "other")
+    for name in _svgs(other):
         if name in BARE:
-            out.append((os.path.join(icon, name + ".svg"), os.path.join(look, name + ".svg"), True))
+            out.append((os.path.join(other, name + ".svg"), os.path.join(look, name + ".svg"), True))
         else:
-            out.append((os.path.join(icon, name + ".svg"), os.path.join(glyphs, RENAMES.get(name, name) + ".svg"), False))
+            out.append((os.path.join(other, name + ".svg"), os.path.join(glyphs, RENAMES.get(name, name) + ".svg"), False))
     for name in _svgs(os.path.join(icon, "project-manager")):
         out.append((os.path.join(icon, "project-manager", name + ".svg"),
                     os.path.join(glyphs, name.replace("_", "-") + ".svg"), False))

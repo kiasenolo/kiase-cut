@@ -48,6 +48,7 @@ app = Analysis([os.path.join(SPECPATH, "entry.py")], pathex=[ROOT],
                       (os.path.join(ROOT, "kiasecut", "look"), "kiasecut/look"),
                       (os.path.join(ROOT, "kiasecut", "wikishots"), "kiasecut/wikishots"),     # (the help's screenshots)
                       (os.path.join(ROOT, "images"), "images"),
+                      (os.path.join(ROOT, "icon", "app-icon"), "icon/app-icon"),     # (the programs' logos: kiasecut/logo.py)
                       (commit_stamp, "kiasecut"),
                       (os.path.join(ROOT, "LICENSE"), "."),
                       (os.path.join(ROOT, "THIRD-PARTY-NOTICES.md"), "."),

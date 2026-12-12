@@ -10338,12 +10338,12 @@ def run(argv):
     menuanim.install()                              # menus open from big and blurred to what they are
     winmenu.install()                               # menus are drawn in the window (winmenu.py): the bar's titles, the system's own menus
     mousebind.install()                             # 按鍵行為: side buttons as other buttons, commands on buttons (mousemap.py); last: first in line
-    # the logo (images/app-Icon.svg beside the package; images.free is its Lunacy source) on every window;
+    # the logo (logo.py: icon/app-icon/kiase-cut/ beside the package) on every window;
     # Wayland desktops take the icon from kiasecut.desktop instead, found by this name
     app.setDesktopFileName("kiasecut")
-    logo = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "images", "app-Icon.svg")
-    if os.path.exists(logo):
-        app.setWindowIcon(QIcon(logo))
+    from .. import logo
+    if logo.path("kiase-cut"):
+        app.setWindowIcon(QIcon(logo.path("kiase-cut")))
     startup_window = len(argv) > 1
     win = MainWindow()
     inputstate.install(win)                          # Ctrl+Alt+Shift+R: lets go of what holds the mouse (inputstate.py)

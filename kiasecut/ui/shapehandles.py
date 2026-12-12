@@ -31,7 +31,8 @@ PRESSED = "#5881fe"                   # (a handle held: as the preview's 圓角 
 FAMILIES = ("ellipse", "star", "polygon", "rect")
 INSET_PX = 12                         # screen px a handle on the outline sits inside it
 FLOOR_PX = 14                         # screen px a radius / ratio handle keeps from its corner / the centre at 0
-MIN_PX = 40                           # a shape smaller than this on screen (its short side) shows none
+MIN_PX = 100                          # a shape smaller than this on screen (its short side) shows none: a press in it moves it
+                                      # (at 45 px a third of a circle's inside started a drag of a handle)
 FIELDS = {"sweep": "arc_sweep", "start": "arc_start", "ratio": "ratio", "inner": "inner", "count": "points",
           "sides": "sides", "sradius": "radius", "radius0": "radius", "radius1": "radius", "radius2": "radius",
           "radius3": "radius"}

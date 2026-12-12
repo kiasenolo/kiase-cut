@@ -335,6 +335,18 @@ class Star(Handles):
         self.near(self.handles()["sradius"], a + u * 30)                # (the handle stays under the mouse)
 
 
+class Small(Handles):
+    def test_a_small_shape_shows_none_and_a_press_in_it_moves_it(self):
+        """Under 100 px on screen a shape has no handles of its parameters (at 45 px a third of a circle's inside started
+        a drag of one in place of moving it)."""
+        self.use(scene(shape("e", "shape.circle", w=150, h=150)), "e")           # (75 px on this preview)
+        b = self.box()
+        self.assertEqual(self.pv.shape_handles(unlift(b), b.local_k(self.pv._k())), [])
+        mouse(self.pv, "press", self.ellipse_pt(0, 0.7))
+        self.assertNotEqual((self.pv.drag or {}).get("kind"), "shapeparam")
+        mouse(self.pv, "release", self.ellipse_pt(0, 0.7))
+
+
 class Polygon(Handles):
     def setUp(self):
         super().setUp()

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
   <g>
-    <rect width="128" height="128" fill="#000000" fill-rule="evenodd" fill-opacity="0.188" />
     <g transform="translate(21 31)">
       <rect width="86" height="66" />
       <path d="M86 0L0 0L0 66L86 66L86 0ZM7 59L7 7L79 7L79 59L7 59Z" fill="#FFFFFF" fill-rule="evenodd" />

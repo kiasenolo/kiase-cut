@@ -210,12 +210,15 @@ class Fps(unittest.TestCase):
         return w
 
     def test_wheel_steps_one(self):
+        """Through the program's own wheel (ctrlwheel.py, as in the app: Ctrl + the wheel over a value), not 0.01."""
+        from kiasecut.ui import ctrlwheel
+        ctrlwheel.install()
         w = self.make()
         for dy, want in ((120, 30.97), (-120, 29.97), (-120, 28.97)):
-            pos = QPointF(w.custom.rect().center())
-            e = QWheelEvent(pos, QPointF(w.custom.mapToGlobal(pos.toPoint())), QPoint(0, 0), QPoint(0, dy), Qt.NoButton, NONE,
-                            Qt.NoScrollPhase, False)
-            QApplication.sendEvent(w.custom, e)
+            pos = QPointF(w.custom.lineEdit().rect().center())
+            e = QWheelEvent(pos, QPointF(w.custom.lineEdit().mapToGlobal(pos.toPoint())), QPoint(0, 0), QPoint(0, dy), Qt.NoButton,
+                            Qt.ControlModifier, Qt.NoScrollPhase, False)
+            QApplication.sendEvent(w.custom.lineEdit(), e)
             self.assertAlmostEqual(w.value(), want)
 
     def drag(self, w, dx, dy):

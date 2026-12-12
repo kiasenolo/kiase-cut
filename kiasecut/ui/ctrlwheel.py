@@ -26,6 +26,9 @@ def target(w):
 
 
 def step_of(spin):
+    own = getattr(spin, "wheel_step", None)                 # (a box that says its own: the frame rate's, a whole fps)
+    if own:
+        return float(own)
     if isinstance(spin, QDoubleSpinBox):
         return max(STEP, 10.0 ** -spin.decimals()) if spin.decimals() > 0 else 1.0
     return float(spin.singleStep()) if isinstance(spin, QSpinBox) else 1.0

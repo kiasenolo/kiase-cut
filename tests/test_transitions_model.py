@@ -69,6 +69,11 @@ class Compound(unittest.TestCase):
             self.assertEqual((c["asset"]["w"], c["asset"]["h"]), (comp["width"], comp["height"]))
         self.assertNotEqual(slots["a"]["id"], slots["b"]["id"])
 
+    def test_it_is_left_out_of_the_compound_lists(self):
+        p, _h, kid = history()
+        self.assertIn(kid, project.group_compounds(p))
+        self.assertNotIn(p["active_timeline"], project.group_compounds(p))
+
     def test_a_plain_compound_is_no_transition(self):
         p, h, _kid = history()
         with self.assertRaises(edit.EditError):

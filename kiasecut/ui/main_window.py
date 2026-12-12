@@ -959,6 +959,9 @@ class MainWindow(QMainWindow):
         tl.compoundDropped.connect(self.place_compound)
         tl.replaceDropped.connect(self.replace_source)
         tl.filterDropped.connect(self.on_filter_dropped)
+        tl.transitionDropped.connect(self.on_transition_dropped)
+        tl.transitionAction.connect(self.on_transition_action)
+        tl.transitionPicked.connect(lambda _cid: self.refresh_inspector())
         tl.soundFxDropped.connect(self.on_sound_fx_dropped)
         tl.filesDropped.connect(lambda paths, tid, start, across: self.drop_files(
             paths, self.library.current_folder(), (tid, start, across)))
@@ -3638,6 +3641,9 @@ class MainWindow(QMainWindow):
             a.setText(tr(text))
 
     def _delete(self, ripple):
+        if self.timeline.picked_transition:                  # 轉場: its block is picked - it goes, the clips stay
+            self.apply("移除轉場", edit.remove_transition, self.timeline.picked_transition)
+            return
         if ripple and self.timeline.selected_clips():
             ids = [c["id"] for c in self.timeline.selected_clips()]
             self.timeline.selected_id = None
@@ -6755,6 +6761,37 @@ class MainWindow(QMainWindow):
             view = self.sync.holds.rack_root(view, self.playhead_us())
         return pathfollow.resolved(view)
 
+    # -- 轉場 (transitions.py) ---------------------------------------------------------------------
+    def on_transition_dropped(self, ref, cid):
+        """A transition of the Library dropped on the junction clip cid starts at."""
+        if self.apply("加入轉場", edit.add_transition, cid, ref) is not None:
+            self.timeline.pick_transition(cid)
+
+    def on_transition_action(self, action, cid, value):
+        if action == "duration":
+            self.apply("轉場長度", edit.set_transition_duration, cid, int(value), merge=f"transition:length:{cid}")
+        elif action == "align":
+            self.apply("轉場對齊", edit.set_transition_align, cid, value)
+        elif action == "sound":
+            self.apply("轉場的聲音", edit.set_transition_sound, cid, value)
+        elif action == "param":
+            self.apply("轉場參數", edit.set_transition_param, cid, value[0], value[1], merge=f"transition:param:{cid}:{value[0]}")
+        elif action == "remove":
+            self.apply("移除轉場", edit.remove_transition, cid)
+
+    def show_transition_props(self):
+        """The inspector shows the transition whose block is picked on the timeline, in place of the clips' form."""
+        got = self.timeline.picked_join() if self.proj else None
+        j = got[1] if got else None
+        comp = (self.proj.get("compounds") or {}).get(j.tr.get("id")) if j else None
+        panel = self.inspector.show_transition(j, comp, self.fps)
+        if panel is not None and not getattr(panel, "wired", False):
+            panel.wired = True
+            panel.lengthChosen.connect(lambda cid, us: self.on_transition_action("duration", cid, us))
+            panel.alignChosen.connect(lambda cid, align: self.on_transition_action("align", cid, align))
+            panel.fadeChosen.connect(lambda cid, fade: self.on_transition_action("sound", cid, fade))
+            panel.paramChosen.connect(lambda cid, pid, v: self.on_transition_action("param", cid, (pid, v)))
+
     def refresh_inspector(self):
         sel = self.timeline.selected
         shown = frozenset(c["id"] for c in self.timeline.selected_clips() if (c.get("asset") or {}).get("family") == "empty") \
@@ -6763,6 +6800,7 @@ class MainWindow(QMainWindow):
             self._empties_shown = shown
             self.rebuild()
         self.show_selection_props()
+        self.show_transition_props()
         shown_sel = self.sync.holds.clip(sel, self.clip_time(sel["id"])) if sel else None
         self.curves.set_clip(shown_sel, self.clip_time(sel["id"]) if sel else 0, self.fps)
         links = self.curve_links(sel)

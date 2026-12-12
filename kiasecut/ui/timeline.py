@@ -34,6 +34,13 @@ below the bottom row, puts it on a new track. Holding Alt while dragging clips l
 where they are and drops copies there instead (dupMoveRequested). Media dropped on a clip with Alt held replaces
 that clip's source (the clip lights up while it would).
 
+Transitions (轉場, transitions.py): a transition between two clips that meet shows as a block over their junction, as wide as
+its overlap, in the upper part of the clips (under it their edges are grabbed as ever). A click picks it (the inspector
+shows it; Delete removes it), dragging an edge changes its length - both sides with a centred one, the free side with one
+that ends or starts at the junction - and its right-click menu sets the alignment and the sound's cross-fade or removes it.
+Where a clip has no more material and its last / first frame is held, that part of the block is hatched. A transition
+dragged in from the Library's 轉場 tab goes onto the junction nearest the pointer (shown dashed), or nowhere.
+
 Markers (時間線標記, edit.markers_of): flags on the ruler in their own colour, with a faint line
 down the tracks; M (or the ruler's right-click menu) adds one at the playhead. Hovering one
 shows its name, a click goes to it, dragging moves it (snapping like the playhead), a
@@ -106,7 +113,7 @@ from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEdit, QPlainTextEdit, QScrollBar, QTextEdit, QToolTip, QWidget
 
-from .. import build, components, curves, edit, project, shortcuts, waveform
+from .. import build, components, curves, edit, project, shortcuts, transitions, waveform
 from ..session import Selection
 from ..i18n import tr
 from .. import theme
@@ -120,6 +127,9 @@ GLIDE_SCALE = 0.5             # how far the view glides on after a middle-button
 MEDIA_MIME = "application/x-kiasecut-media"
 SFXLIB_MIME = "application/x-kiasecut-sfxlib"     # an effect or preset of the 聲音效果預設 panel (sound_library.py)
 FX_MIME = "application/x-kiasecut-fx"                # a filter dragged from the VFX tab: its ref
+TRANSITION_MIME = "application/x-kiasecut-transition"   # a transition dragged from the Library's 轉場 tab: what main_window.transition_id reads (utf-8)
+TX_MIN_W = 12                                        # px: a transition's block is never drawn (or grabbed) narrower
+TX_DROP_PX = 48                                      # a transition dropped this near a junction goes onto it
 COLORS = {"video": "#3f6585", "image": "#3f6585", "compound": "#5d5488",    # by type, muted as in
           "text": "#7c5574", "audio": "#3e7055", "filter": "#8a6f2e", "static": "#3f7378", "group": "#7a5c96",
           "component": "#4d5fa8"}                              # DaVinci Resolve
@@ -343,6 +353,9 @@ class Timeline(QWidget):
     assetDropped = Signal(str, str, int)             # built-in asset ("asset:…"), track id or "", start us
     soundFxDropped = Signal(str, str)                # what SFXLIB_MIME carries (JSON), the clip with sound it was dropped on
     filterDropped = Signal(str, str, str, int)       # filter ref, clip id or "", track id or "", start us
+    transitionDropped = Signal(str, str)             # what TRANSITION_MIME carries, the clip whose junction (its start) it was dropped on
+    transitionPicked = Signal(str)                   # the clip whose transition's block is picked ("": none)
+    transitionAction = Signal(str, str, object)      # "duration" (us) | "align" | "sound" | "remove", that clip, the value
     filesDropped = Signal(list, str, int, bool)      # file manager paths, track id or "", start us, across (Alt)
     replaceDropped = Signal(str, str)                # media id (library item, "cmp:<id>" or "asset:…"), clip id: Alt + drop
     newTrackRequested = Signal(str, int, bool)       # clip id, start us, on top (else bottom)
@@ -393,6 +406,9 @@ class Timeline(QWidget):
         self.zoom_habit = None                          # (使用習慣's own state for the settings page's preview; None: the program's)
         self.hscroll_habit = None                       # (the same for the 橫向捲軸: True / False, None: the program's)
         self.drop_at = None                        # (row, us) while library media hovers
+        self.picked_transition = None              # 轉場: the clip (its id) whose transition's block is picked
+        self.drop_join = None                      # (row, clip) of the junction a transition being dragged in would go onto
+        self.selection.changed.connect(self._clips_picked)
         self.hover_playhead = False                # the mouse is on the playhead line (it can be dragged)
         self.paint_span = (-math.inf, math.inf)    # x range being painted (paintEvent)
         self.drop_clip = None                      # clip a filter from the VFX tab would go onto
@@ -446,6 +462,7 @@ class Timeline(QWidget):
         self.proj = proj
         if proj is None:                                    # (the project was closed)
             self.rows, self.drag, self.selected_id, self.scroll_y, self.scroll_s = [], None, None, 0, 0
+            self.picked_transition = None
             self.selected_tracks.clear()
             self._layout()
             self.update()
@@ -455,6 +472,8 @@ class Timeline(QWidget):
         audio = [t for t in proj["tracks"] if t["kind"] == "audio"]
         self.rows = list(reversed(visual)) + audio
         self.selected_tracks &= {t["id"] for t in self.rows}
+        if self.picked_transition and self.picked_join() is None:      # (its transition went with an edit)
+            self.transitionPicked.emit("")
         self._layout()
         if not (keep_view and self.drag and self.drag["mode"] in ("seek", "pan", "paint")):
             self.drag = None                            # (dragging the playhead goes on past an edit: M adds markers)
@@ -1037,6 +1056,135 @@ class Timeline(QWidget):
                     return row, c, "body"
         return row, None, None
 
+    # -- 轉場 (transitions.py): the block on a junction ---------------------------------------------
+    def _clips_picked(self):
+        if self.picked_transition and self.selection.ids:      # (a clip was picked: the block no longer is)
+            self.pick_transition(None)
+
+    def pick_transition(self, cid):
+        """Pick the block of the transition clip cid starts with (None: none); the clips are let go."""
+        cid = cid or None
+        if cid and self.selected_ids:
+            self.picked_transition = None                      # (so that letting the clips go tells no one it went)
+            self.set_selection(set())
+        if cid != self.picked_transition:
+            self.picked_transition = cid
+            self.transitionPicked.emit(cid or "")
+            self.update()
+
+    def picked_join(self):
+        """(row, Join) of the picked transition, or None (and nothing picked any more) when it is gone."""
+        if self.picked_transition:
+            for row, track in enumerate(self.rows):
+                if transitions.FLAG in track:
+                    for j in transitions.joins(track):
+                        if j.b["id"] == self.picked_transition:
+                            return row, j
+            self.picked_transition = None
+        return None
+
+    def transition_rect(self, row, lo, hi):
+        """The block of an overlap lo - hi (us) on a row: over the junction, in the upper part of the clips."""
+        y, h = self.tops[row] + 3, self.base_h(row) - 8
+        x0, x1 = self._x(lo / US), self._x(hi / US)
+        if x1 - x0 < TX_MIN_W:
+            mid = (x0 + x1) / 2
+            x0, x1 = mid - TX_MIN_W / 2, mid + TX_MIN_W / 2
+        return QRectF(x0, y + 1, x1 - x0, max(8.0, min(h - 2.0, round(h * 0.6))))
+
+    def _tx_hit(self, pos):
+        """(row, Join, zone) of the transition block under pos - zone "start" / "end" (its edges: they change its length)
+        or "body" - or None."""
+        row = self._row_at(pos.y())
+        if row is None or transitions.FLAG not in self.rows[row] or pos.x() < self.header_w or project.locked(self.rows[row]):
+            return None
+        edge = EDGE_PX * touch.scale()
+        for j in transitions.joins(self.rows[row]):
+            r = self.transition_rect(row, j.lo, j.hi)
+            if r.adjusted(-edge / 2, 0, edge / 2, 0).contains(pos):
+                align = j.tr.get("align", "center")
+                if r.width() <= 3 * edge:                    # (a narrow one: each half is the edge on its side)
+                    zone = "start" if pos.x() < r.center().x() else "end"
+                else:
+                    zone = "start" if pos.x() <= r.left() + edge else "end" if pos.x() >= r.right() - edge else "body"
+                if (zone == "start" and align == "start") or (zone == "end" and align == "end"):
+                    zone = "body"                            # (that edge is the junction itself)
+                return row, j, zone
+        return None
+
+    def _junction_at(self, pos):
+        """(row, clip) of the junction nearest pos on its row a transition can go onto (the clip that starts there), or None."""
+        row = self._drop_row(pos.y())
+        if row is None or self.rows[row]["kind"] == "audio":
+            return None
+        track, best = self.rows[row], None
+        for b in track["clips"]:
+            a = transitions.before(track, b)
+            if a is None or not transitions.can_join(a) or not transitions.can_join(b):
+                continue
+            dx = abs(pos.x() - self._x(b["start_us"] / US))
+            if dx <= TX_DROP_PX * touch.scale() and (best is None or dx < best[0]):
+                best = (dx, b)
+        return (row, best[1]) if best else None
+
+    def _draw_transitions(self, p, row):
+        d = self.drag if self.drag and self.drag["mode"] == "transition" and self.drag["moved"] else None
+        comps = self.proj.get("compounds") or {}
+        w = self.width()
+        p.save()
+        p.setClipRect(QRectF(self.header_w, RULER_H, w - self.header_w, self.height() - RULER_H), Qt.IntersectClip)
+        for j in transitions.joins(self.rows[row]):
+            lo, hi = (d["lo"], d["hi"]) if d and d["id"] == j.b["id"] else (j.lo, j.hi)
+            r = self.transition_rect(row, lo, hi)
+            if r.right() < max(self.header_w, self.paint_span[0] - 4) or r.left() > min(w, self.paint_span[1] + 4):
+                continue
+            picked = j.b["id"] == self.picked_transition
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(236, 236, 240, 150 if picked else 105))
+            p.drawRect(r)
+            if r.width() >= 14:                              # the lower right half darker: one picture giving way to the next
+                p.setBrush(QColor(20, 20, 24, 110))
+                p.drawPolygon(QPolygonF([r.bottomLeft(), r.topRight(), r.bottomRight()]))
+            a_held, b_held = transitions.held(j) if not d or d["id"] != j.b["id"] else (0, 0)
+            marks = ([(self._x((hi - a_held) / US), r.right())] if a_held else []) + ([(r.left(), self._x((lo + b_held) / US))] if b_held else [])
+            for x0, x1 in marks:                             # 停格: where a clip has no more material, its frame is held
+                x0, x1 = max(x0, r.left()), min(x1, r.right())
+                if x1 - x0 >= 1:
+                    p.fillRect(QRectF(x0, r.top(), x1 - x0, r.height()), QBrush(theme.q("warning"), Qt.BDiagPattern))
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor("#ffffff") if picked else QColor(236, 236, 240, 220), 1.5 if picked else 1))
+            p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
+            name = (comps.get(j.tr.get("id")) or {}).get("name") or ""
+            if name and r.width() >= 56 and r.height() >= 12:
+                f0 = p.font()
+                f = QFont(f0)
+                f.setPointSizeF(max(6.5, f0.pointSizeF() - 1))
+                p.setFont(f)
+                p.setPen(QColor("#ffffff"))
+                p.drawText(r.adjusted(4, 0, -4, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                           p.fontMetrics().elidedText(tr(name, "transition"), Qt.ElideRight, int(r.width() - 8)))
+                p.setFont(f0)
+        p.restore()
+
+    def _tx_menu(self, j, global_pos):
+        cid, tr_ = j.b["id"], j.tr
+        self.pick_transition(cid)
+        menu = Menu(self)
+        for key, text in (("center", tr("以接點為中心")), ("end", tr("在接點前結束")), ("start", tr("從接點開始"))):
+            a = menu.addAction(text, lambda key=key: self.transitionAction.emit("align", cid, key))
+            a.setCheckable(True)
+            a.setChecked(tr_.get("align", "center") == key)
+        menu.addSeparator()
+        sound = menu.addMenu(tr("聲音交叉淡化"))
+        now = (tr_.get("sound") or {}).get("fade", "power")
+        for key, text in (("power", tr("等功率")), ("linear", tr("線性")), ("off", tr("關閉", "transition"))):
+            a = sound.addAction(text, lambda key=key: self.transitionAction.emit("sound", cid, key))
+            a.setCheckable(True)
+            a.setChecked(now == key)
+        menu.addSeparator()
+        menu.addAction(tr("移除轉場"), lambda: self.transitionAction.emit("remove", cid, None))
+        menu.exec(global_pos)
+
     def markers(self):
         """The open level's markers, in time order."""
         return edit.markers_of(self.proj) if self.proj else []
@@ -1321,6 +1469,8 @@ class Timeline(QWidget):
                 if copying or (c is not dragged and c["id"] not in group and c["id"] not in trims):
                     self._draw_clip(p, c, y, c["start_us"], c["duration_us"], track=track, h=self.base_h(i), dim=dim)
             self._draw_lanes(p, i, dim)
+            if transitions.FLAG in track:                      # 轉場: the blocks on its junctions
+                self._draw_transitions(p, i)
             if track.get("reference"):                         # 參考: dashed lines along its row
                 p.save()
                 p.setClipRect(QRectF(self.header_w, RULER_H, w - self.header_w, self.height() - RULER_H))
@@ -1394,6 +1544,12 @@ class Timeline(QWidget):
                     p.setPen(theme.q("marker"))
                     p.drawText(shown.adjusted(6, 0, -8, 0), Qt.AlignVCenter | Qt.AlignRight,
                                tr("替換素材（{n} 個）").format(n=len(lit)) if len(lit) > 1 else tr("替換素材"))
+        if self.drop_join is not None:                   # a transition dragged in: the junction it would go onto
+            row, b = self.drop_join
+            lo, hi = transitions.span(b["start_us"], {"duration_us": transitions.DEFAULT_US})
+            p.setPen(QPen(theme.q("tl_guide"), 2, Qt.DashLine))
+            p.setBrush(QColor(255, 255, 255, 40))
+            p.drawRect(self.transition_rect(row, lo, hi))
         if self.drop_at is not None:
             row, t = self.drop_at
             dx = self._x(t / US)
@@ -2055,6 +2211,16 @@ class Timeline(QWidget):
             self.update()
             return
         mods = e.modifiers()
+        tx = self._tx_hit(pos) if not mods else None
+        if tx is not None:                                       # 轉場: its block - a click picks it, its edges change its length
+            row, j, zone = tx
+            self.pick_transition(j.b["id"])
+            self.drag = {"clip": None, "mode": "transition", "moved": False, "x0": pos.x(), "row": row, "id": j.b["id"],
+                         "zone": zone, "cut": j.b["start_us"], "align": j.tr.get("align", "center"), "length": j.hi - j.lo,
+                         "length0": j.hi - j.lo, "lo": j.lo, "hi": j.hi, "most": transitions.longest(self.rows[row], j.b)}
+            return
+        if self.picked_transition:                               # (a press anywhere else lets the block go)
+            self.pick_transition(None)
         vh = self._vol_hit(pos, alt=mods == Qt.AltModifier) if mods in (Qt.NoModifier, Qt.AltModifier) else None
         if vh is not None:
             kind, c, row, i = vh
@@ -2186,6 +2352,10 @@ class Timeline(QWidget):
             if self.proj and self._key_hit(pos)[0] is not None:
                 self.setCursor(Qt.SizeHorCursor)
                 return
+            tx = self._tx_hit(pos) if self.proj else None
+            if tx is not None:
+                self.setCursor(Qt.SizeHorCursor if tx[2] != "body" else Qt.ArrowCursor)
+                return
             vh = self._vol_hit(pos, alt=bool(e.modifiers() & Qt.AltModifier)) if self.proj else None
             if vh is not None:
                 self.setCursor(Qt.SizeAllCursor if vh[0] == "volkey" else Qt.SizeVerCursor)
@@ -2194,6 +2364,17 @@ class Timeline(QWidget):
             if self.proj and c is None:                     # (a clip of an open group)
                 zone = self._lane_hit(pos)[2]
             self.setCursor(Qt.SizeHorCursor if zone in ("start", "end") else Qt.ArrowCursor)
+            return
+        if d["mode"] == "transition":                           # 轉場: an edge of its block - its length
+            if d["zone"] == "body" or (not d["moved"] and abs(pos.x() - d["x0"]) < DRAG_PX):
+                return
+            d["moved"] = True
+            t = self.on_frame(self._snap(max(0.0, self._sec(pos.x())) * US, None))
+            length = d["cut"] - t if d["align"] == "end" else t - d["cut"] if d["align"] == "start" else 2 * abs(t - d["cut"])
+            d["length"] = int(round(min(max(length, self.frame_us(), transitions.MIN_US), d["most"])))
+            d["lo"], d["hi"] = transitions.span(d["cut"], {"duration_us": d["length"], "align": d["align"]})
+            self.setCursor(Qt.SizeHorCursor)
+            self.update()
             return
         if d["mode"].startswith("lane_"):                       # a clip of an open group
             if not d["moved"] and abs(pos.x() - d["x0"]) < DRAG_PX:
@@ -2451,6 +2632,11 @@ class Timeline(QWidget):
             self.intoGroupRequested.emit(ids, into["group"]["id"], into["track"]["id"], int(round(max(0, start))))
             self.update()
             return
+        if d and d["mode"] == "transition":
+            if d["moved"] and d["length"] != d["length0"]:
+                self.transitionAction.emit("duration", d["id"], int(d["length"]))
+            self.update()
+            return
         if d and d["mode"].startswith("lane_"):
             c = d["clip"]
             if d["moved"] and d["mode"] == "lane_body":
@@ -2553,7 +2739,8 @@ class Timeline(QWidget):
 
     # -- drops from the media library -----------------------------------------------------------
     def _accepts(self, md):
-        return (bool(self.proj) and (md.hasFormat(MEDIA_MIME) or md.hasFormat(FX_MIME) or md.hasFormat(SFXLIB_MIME))) or md.hasUrls()
+        return (bool(self.proj) and (md.hasFormat(MEDIA_MIME) or md.hasFormat(FX_MIME) or md.hasFormat(SFXLIB_MIME)
+                                     or md.hasFormat(TRANSITION_MIME))) or md.hasUrls()
 
     def dragEnterEvent(self, e):
         if self._accepts(e.mimeData()):
@@ -2564,6 +2751,12 @@ class Timeline(QWidget):
         if not self._accepts(e.mimeData()):
             return
         pos = e.position()
+        if self.proj and e.mimeData().hasFormat(TRANSITION_MIME):     # 轉場: onto the junction nearest the pointer, or nowhere
+            self.drop_join = self._junction_at(pos)
+            e.setDropAction(Qt.CopyAction if self.drop_join else Qt.IgnoreAction)
+            e.setAccepted(self.drop_join is not None)
+            self.update()
+            return
         if self.proj:
             self.drop_at = (self._drop_row(pos.y()), max(0.0, self._sec(pos.x())) * US)
             md = e.mimeData()
@@ -2644,7 +2837,7 @@ class Timeline(QWidget):
             self.update()
 
     def dragLeaveEvent(self, e):
-        self.into_lane = None
+        self.into_lane = self.drop_join = None
         self.drop_at = self.drop_clip = self.drop_many = None
         self.drop_replace = False
         self.update()
@@ -2655,6 +2848,14 @@ class Timeline(QWidget):
         self.drop_replace = False
         self.into_lane = None
         pos = e.position()
+        if e.mimeData().hasFormat(TRANSITION_MIME):          # 轉場 from the Library: onto a junction
+            at, self.drop_join = self.drop_join or (self._junction_at(pos) if self.proj else None), None
+            if at is not None:
+                self.transitionDropped.emit(bytes(e.mimeData().data(TRANSITION_MIME)).decode("utf-8"), at[1]["id"])
+                e.setDropAction(Qt.CopyAction)
+                e.accept()
+            self.update()
+            return
         many = self._media_ids(e.mimeData())
         many = many if len(many) > 1 else None             # (with several, Alt lines them up instead)
         target = self._replace_target(pos) if self.proj and self._alt(e) and not many else None
@@ -2736,6 +2937,10 @@ class Timeline(QWidget):
             return
         if pos.y() < RULER_H and pos.x() >= self.header_w:      # the ruler: markers
             self._marker_menu(self._marker_at(QPointF(pos)), global_pos)
+            return
+        tx = self._tx_hit(QPointF(pos))
+        if tx is not None:                               # 轉場: its block's own menu
+            self._tx_menu(tx[1], global_pos)
             return
         row, c, _ = self._hit(QPointF(pos))
         if row is None:

@@ -6469,11 +6469,12 @@ def new_transition(root, name=None):
 
 
 def add_transition(level, clip_id, kid, duration_us=None, align="center"):
-    """Put transition compound kid on the junction clip clip_id starts at (the clip before it on its track is the other
-    side), in place of the one there: duration_us long (None: the usual length), as much of it as fits. The values
+    """Put transition kid (a transition compound's id, or "builtin:<key>": transitions.ensure) on the junction clip clip_id
+    starts at (the clip before it on its track is the other side), in place of the one there: duration_us long (None: the usual length), as much of it as fits. The values
     of parameters the two transitions share (by id) are kept. Returns the clip."""
     root = _root(level)
-    if not transitions.is_transition((root.get("compounds") or {}).get(kid)):
+    kid = transitions.ensure(root, kid, new_clip_id)
+    if kid is None:
         raise EditError(tr("找不到這個轉場"))
     if align not in transitions.ALIGNS:
         raise EditError(f"unknown alignment {align}")

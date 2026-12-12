@@ -1518,8 +1518,10 @@ def static_groups(p):
 def group_compounds(p):
     """The ids of the groups' compounds (Ctrl+G, canvas "parent": no canvas of their own, they draw on the one of the level they
     are on): not in the compound lists (the 複合片段 tab, a blank tab's picker, a compound mask's) - shown by a compound clip,
-    used as a mask or saved to the Library, one would have no canvas to draw on. The static groups (static_groups) are among them."""
-    return {k for k, comp in (p.get("compounds") or {}).items() if comp.get("canvas") == "parent"}
+    used as a mask or saved to the Library, one would have no canvas to draw on. The static groups (static_groups) are among them.
+    The transitions (轉場, kind "transition": transitions.py) are left out of those lists with them: they go on junctions, from
+    the Library's 轉場 tab."""
+    return {k for k, comp in (p.get("compounds") or {}).items() if comp.get("canvas") == "parent" or comp.get("kind") == "transition"}
 
 
 def holders_of(p, inner_id):

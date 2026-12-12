@@ -182,7 +182,9 @@ def held(j):
     """(us of A's last frame held, us of B's first frame held) in the overlap of Join j: what the clips lack in spare
     material (0, 0: none held)."""
     cut = j.b["start_us"]
-    return max(0, round(j.hi - cut - room(j.a)[1])), max(0, round(cut - j.lo - room(j.b)[0]))
+    after, before = j.hi - cut, cut - j.lo
+    tail, head = room(j.a)[1], room(j.b)[0]
+    return (round(after - tail) if tail < after else 0), (round(before - head) if head < before else 0)
 
 
 def used(p):
@@ -247,6 +249,35 @@ def blank(name, new_id):
             "params": [],
             "tracks": [{"id": "txa", "kind": "video", "name": "A", "clips": [_slot("a", new_id())]},
                        {"id": "txb", "kind": "video", "name": "B", "clips": [_slot("b", new_id())]}]}
+
+
+BUILTIN = "builtin:"              # a reference to a built-in transition: "builtin:<key>" (BUILTINS)
+BUILTINS = {}                     # key -> (name, make(comp, new_id)): the built-in transitions, each made from blank()
+
+
+def builtin(key, new_id):
+    """The compound of built-in transition key, made afresh."""
+    name, make = BUILTINS[key]
+    comp = blank(name, new_id)
+    comp["builtin"] = key
+    make(comp, new_id)
+    return comp
+
+
+def ensure(root, ref, new_id):
+    """The id of the project's compound for transition reference ref: a transition compound's own id, or "builtin:<key>" -
+    that built-in's compound, put into the project the first time it is used (as "tx_<key>": every junction that uses it
+    shares it). None when there is no such transition."""
+    comps = root.setdefault("compounds", {})
+    if isinstance(ref, str) and ref.startswith(BUILTIN):
+        key = ref[len(BUILTIN):]
+        if key not in BUILTINS:
+            return None
+        kid = "tx_" + key
+        if not is_transition(comps.get(kid)):
+            comps[kid] = builtin(key, new_id)
+        return kid
+    return ref if is_transition(comps.get(ref)) else None
 
 
 def slots(comp):

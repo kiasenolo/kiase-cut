@@ -33,11 +33,12 @@ through the inverse into the clip's own frame. With the selection inside a group
 """
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QCursor
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
-from .. import assets, curves, masks, vector
+from .. import assets, curves, masks, shortcuts, vector
 from ..i18n import N_, tr
 
 PEN_COLOR = "#00eeff"
@@ -588,6 +589,10 @@ class PenMixin:
         k = self._k()
         m = QPointF(*self._to_canvas(e.position()))
         mods = e.modifiers()
+        if pen["drag"] is not None and pen["drag"].get("modal"):    # G: a click keeps where the points are, the right button puts them back
+            if e.button() in (Qt.LeftButton, Qt.RightButton):
+                self._pen_grab_end(e.button() == Qt.LeftButton)
+            return
         if e.button() == Qt.RightButton:
             if pen["cur"] is not None:
                 self._pen_finish()
@@ -714,14 +719,73 @@ class PenMixin:
                 dx, dy = r * math.cos(ang), r * math.sin(ang)
             set_handle(n, d["which"], dx, dy, d["mirror"] and not alt)
         if pen["edit"] is not None:                                 # the clip is drawn as it will be (not an edit yet)
-            got = self._pen_values()
-            if got:
-                d["live"] = True
-                self.paramsLive.emit(pen["box"].clip["id"], *got)
+            self._pen_live()
+        self.update()
+
+    # (the points and their outline are drawn by the tool at every move; the clip itself follows at most every LIVE_MS:
+    # with hundreds of points - a text made a path - working the clip out and drawing it at each move lagged the drag)
+    LIVE_MS = 40
+
+    def _pen_live(self):
+        pen = self.pen
+        if pen.get("live_timer") is None:
+            pen["live_timer"] = t = QTimer(self, singleShot=True)
+            t.timeout.connect(lambda: self._pen_live_due())
+            pen["live_clock"] = QElapsedTimer()
+        clock = pen["live_clock"]
+        if not clock.isValid() or clock.elapsed() >= self.LIVE_MS:
+            self._pen_live_now()
+        elif not pen["live_timer"].isActive():
+            pen["live_timer"].start(max(1, self.LIVE_MS - clock.elapsed()))
+
+    def _pen_live_due(self):
+        if self.pen is not None and self.pen["drag"] is not None:
+            self._pen_live_now()
+
+    def _pen_live_now(self):
+        pen = self.pen
+        pen["live_clock"].start()
+        got = self._pen_values()
+        if got and pen["drag"] is not None:
+            pen["drag"]["live"] = True
+            self.paramsLive.emit(pen["box"].clip["id"], *got)
+
+    def _pen_live_stop(self):
+        if self.pen is not None and self.pen.get("live_timer") is not None:
+            self.pen["live_timer"].stop()
+            self.pen["live_clock"].invalidate()
+
+    # -- G: the selected points follow the mouse until a click (the right button / Esc: put back) ---------------------------
+    def _pen_grab_begin(self):
+        pen = self.pen
+        paths = pen["paths"]
+        m = QPointF(*self._to_canvas(QPointF(self.mapFromGlobal(QCursor.pos()))))
+        pi, ni = min(pen["sel"])
+        pen["drag"] = {"kind": "node", "p": pi, "i": ni, "m0": m, "moved": True, "modal": True,
+                       "p0": {sel: (paths[sel[0]]["nodes"][sel[1]][0], paths[sel[0]]["nodes"][sel[1]][1]) for sel in pen["sel"]}}
+        self.setCursor(Qt.SizeAllCursor)
+
+    def _pen_grab_end(self, keep):
+        pen = self.pen
+        d, pen["drag"] = pen["drag"], None
+        self.guides = []
+        self._pen_live_stop()
+        self.unsetCursor()
+        if keep:
+            self._pen_commit()
+        else:
+            for (sp, sn), (x0, y0) in d["p0"].items():
+                node = pen["paths"][sp]["nodes"][sn]
+                node[0], node[1] = x0, y0
+            if d.get("live"):
+                self.grabCancelled.emit()
         self.update()
 
     def pen_release(self, e):
         pen = self.pen
+        if pen["drag"] is not None and pen["drag"].get("modal"):    # (G: the click that ends it ended it on the press)
+            return
+        self._pen_live_stop()
         d, pen["drag"] = pen["drag"], None
         self.guides = []
         if d is not None and d["kind"] == "marquee":
@@ -779,6 +843,13 @@ class PenMixin:
         pen = self.pen
         k, mods = e.key(), e.modifiers()
         editing = pen["edit"] is not None
+        if pen["drag"] is not None and pen["drag"].get("modal"):    # G going on: Enter keeps, Esc puts back
+            if k in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
+                return lambda: self._pen_grab_end(k != Qt.Key_Escape)
+            return lambda: None
+        if (shortcuts.matches("preview.grab_move", k, mods) and editing and pen["sel"] and pen["cur"] is None
+                and pen["drag"] is None):
+            return self._pen_grab_begin
         if k in (Qt.Key_Return, Qt.Key_Enter):
             return self._pen_finish if pen["cur"] is not None else (self.pen_end if editing else self._pen_finish)
         if k == Qt.Key_Escape:

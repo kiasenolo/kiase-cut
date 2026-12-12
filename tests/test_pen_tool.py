@@ -210,6 +210,58 @@ class MultiSelect(unittest.TestCase):
         self.assertIsNone(pv.pen["cur"])
         self.assertEqual(len(pv.pen["paths"]), 1)
 
+    def key(self, k, mods=Qt.NoModifier):
+        act = self.pv.pen_key(QKeyEvent(QEvent.KeyPress, k, mods))
+        self.assertIsNotNone(act)
+        act()
+
+    def test_g_grabs_the_selected_points_until_a_click(self):
+        pv = self.pv
+        pv.pen["sel"] = {(0, 0), (0, 1)}
+        self.key(Qt.Key_G)
+        self.assertTrue(pv.pen["drag"]["modal"])
+        mouse(pv, "move", (500, 100), button=Qt.NoButton)
+        mouse(pv, "move", (560, 140), button=Qt.NoButton)
+        a, b = (pv.pen["paths"][0]["nodes"][i][:2] for i in (0, 1))
+        mouse(pv, "move", (600, 160), button=Qt.NoButton)          # (+40, +20 from the last one)
+        self.assertAlmostEqual(pv.pen["paths"][0]["nodes"][0][0] - a[0], 40, delta=1)
+        self.assertAlmostEqual(pv.pen["paths"][0]["nodes"][1][1] - b[1], 20, delta=1)
+        self.assertEqual([round(v, 3) for v in pv.pen["paths"][0]["nodes"][2][:2]], [800, 600])     # (not selected: stays)
+        n = len(self.got)
+        mouse(pv, "press", (600, 160))
+        mouse(pv, "release", (600, 160))
+        self.assertIsNone(pv.pen["drag"])
+        self.assertEqual(len(self.got), n + 1)                         # (one edit)
+
+    def test_g_then_esc_or_the_right_button_puts_them_back(self):
+        pv = self.pv
+        pv.pen["sel"] = {(0, 0)}
+        for end in ("esc", "right"):
+            self.key(Qt.Key_G)
+            mouse(pv, "move", (500, 100), button=Qt.NoButton)
+            mouse(pv, "move", (700, 300), button=Qt.NoButton)
+            if end == "esc":
+                self.key(Qt.Key_Escape)
+            else:
+                mouse(pv, "press", (700, 300), button=Qt.RightButton)
+            self.assertIsNone(pv.pen["drag"])
+            self.assertEqual([round(v, 3) for v in pv.pen["paths"][0]["nodes"][0][:2]], [400, 300])
+            self.assertIsNotNone(pv.pen)                               # (the tool stays on)
+
+    def test_a_drag_of_many_points_updates_the_clip_at_most_every_few_frames(self):
+        pv = self.pv
+        live = []
+        pv.paramsLive.connect(lambda *a: live.append(a))
+        pv.pen["sel"] = {(0, i) for i in range(4)}
+        mouse(pv, "press", (400, 300))
+        for i in range(30):                                            # (30 moves at once, far quicker than LIVE_MS each)
+            mouse(pv, "move", (402 + 3 * i, 300))
+        self.assertLess(len(live), 5)
+        n = len(self.got)
+        mouse(pv, "release", (489, 300))
+        self.assertEqual(len(self.got), n + 1)
+        self.assertAlmostEqual(pv.pen["paths"][0]["nodes"][0][0], 489, delta=1)
+
     def test_delete_selected_and_click_empty_clears(self):
         pv = self.pv
         pv.pen["sel"] = {(0, 0)}

@@ -189,7 +189,7 @@ class SharpZoomTests(unittest.TestCase):
         self.addCleanup(lambda: setattr(src.renderer, "render", real))
         was = dict(inertia.state)
         self.addCleanup(lambda: inertia.state.update(was))
-        for glide in (0, 100):                                 # (平滑縮放 off and on)
+        for glide in (0, 100, 400):                            # (平滑縮放 / 慣性 off, on, at its most)
             inertia.state.update({"separate": False, "all": glide})
             for ctrl in (True, False):
                 renders.clear()
@@ -205,6 +205,12 @@ class SharpZoomTests(unittest.TestCase):
                     QTest.qWait(30)                            # (a quick spin of the wheel: under SETTLE_MS apart)
                 self.assertEqual(renders, [], "nothing drawn while the wheel turns (glide {g}, ctrl {c})".format(g=glide, c=ctrl))
                 self.assertLess(worst, 0.05, "a notch: the picture moved and scaled, no more")
+                frames = 0
+                while getattr(pv, "_zoom_glide", None) is not None and pv._zoom_glide.timer.isActive():
+                    QTest.qWait(8)                             # (the glide's frames: each one moves and scales the picture)
+                    frames += 1
+                    self.assertEqual(renders, [], "nothing drawn while the zoom glides")
+                    self.assertLess(frames, 1000)
                 QTest.qWait(canvas.SETTLE_MS + 300)
                 shots.settle()
                 self.assertLessEqual(len(renders), 2, "once it rests: the part (and the whole, smaller, under it)")

@@ -123,6 +123,9 @@ class TopBar(QWidget):
         self.act(m, tr("加入文字"), w.add_text)
         m = self.menus.addMenu(tr("檢視"))
         self.zoom_menu(m)
+        m.addSeparator()
+        self.pixel_grid = self.act(m, tr("像素格線"), w.set_pixel_grid, checkable=True)
+        self.pixel_grid.setChecked(w.pixel_grid_on())
         m = self.menus.addMenu(tr("說明"))
         self.act(m, tr("關於 KiaseDesign（實驗：見 WALLS.md）"), lambda: None, enabled=False)
         # 更多選項

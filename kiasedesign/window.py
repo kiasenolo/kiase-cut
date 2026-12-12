@@ -36,7 +36,7 @@ from kiasecut.ui.node_editor import NodeEditor
 from . import document, prefs
 from kiasecut.ui.canvas import Navigation, Tools
 
-from .canvas import Canvas
+from .canvas import PIXEL_GRID, Canvas
 from .cards import GAP
 from .context import ContextBar
 from .props import DesignPanel
@@ -216,6 +216,7 @@ class DesignWindow(QMainWindow):
         pv.shapeDrawn.connect(lambda key, rect: self.add_shape(key, rect))
         self.canvas_tools.watch(pv)                      # (a shape / a path done, V over the canvas: back to 選取)
         pv.surround = self._surround()
+        pv.pixel_grid = PIXEL_GRID if self.pixel_grid_on() else 0.0
         pv.penFinished.connect(self.on_pen_finished)
         pv.regionChanged.connect(lambda _r, d=doc: d is self.doc and self.place_label())          # (the view moved or zoomed)
 
@@ -483,6 +484,16 @@ class DesignWindow(QMainWindow):
 
     def zoom_by(self, k):
         self.preview.zoom_to(self.preview.zoom * k, self.visible_rect().center())
+
+    def pixel_grid_on(self):
+        return getattr(self, "_pixel_grid", True)
+
+    def set_pixel_grid(self, on):
+        """像素格線: a line along every artboard px from PIXEL_GRID % on, on every tab's canvas."""
+        self._pixel_grid = bool(on)
+        for d in self.docs:
+            d.canvas.preview.pixel_grid = PIXEL_GRID if on else 0.0
+            d.canvas.preview.update()
 
     def set_view(self, what, on):
         pv = self.preview

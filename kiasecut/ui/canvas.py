@@ -22,6 +22,7 @@ The Preview's view itself has public calls now (zoom_percent / set_zoom_percent 
 canvas_rect / to_canvas, and `surround`, the colour round the canvas, its own).
 """
 import io
+import math
 import pickle
 
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
@@ -30,22 +31,41 @@ from PySide6.QtGui import QImage, QPainter
 from .. import camera, edit, fonts, fx, gpu, lights, project, render
 
 MARGIN = 0.25            # how much of what lies round the canvas a StaticFrameSource draws (a fraction of it on every side)
+WHOLE_PX = 4096          # the widest the whole canvas is drawn; a sharp source draws only what the screen shows past it
+PART_PAD = 64            # (sharp) device px drawn round what the screen shows: a small pan needs no picture at once
+SETTLE_MS = 60           # (sharp) a part is drawn once the zoom / pan rests this long; the last picture, moved and scaled, till then
+BACK_PX = 2048           # (sharp) the width of the whole picture shown under the part (what a pan or a zoom out uncovers)
+BACK_MS = 300            # ... drawn this long after the content last changed
 
 
 class FrameSource(QObject):
     """Draws the pictures one Preview shows: at the width the Preview asks for (renderWidth), again on request().
-    A subclass gives picture(width) -> QImage (with its "margin" text: how much round the canvas it holds)."""
+    A subclass gives picture(width) -> QImage (with its "margin" text: how much round the canvas it holds).
 
-    def __init__(self, parent=None):
+    sharp (a design app's, as Lunacy / Figma stay sharp however far they zoom in): past WHOLE_PX, only the part of the
+    canvas the screen shows (and PART_PAD round it) is drawn, at the screen's own device px - picture(width, part):
+    part = (left, top, right, bottom) as fractions of the canvas, width / height the canvas's device px (floats) - laid
+    on the screen pixel for pixel (its text "screen"); a zoom or a pan draws it again once it rests (SETTLE_MS), the
+    last picture moved and scaled till then, and back(width) under it (whole, smaller) where the part does not reach."""
+
+    def __init__(self, parent=None, sharp=False):
         super().__init__(parent)
         self.preview = None
         self.width = 0                                  # device px the canvas is shown at (renderWidth)
+        self.sharp = sharp
         self.timer = QTimer(self, singleShot=True, interval=0)
         self.timer.timeout.connect(self.draw)
+        self.settle = QTimer(self, singleShot=True, interval=SETTLE_MS)
+        self.settle.timeout.connect(self.draw)
+        self.back_timer = QTimer(self, singleShot=True, interval=BACK_MS)
+        self.back_timer.timeout.connect(self._draw_back)
+        self.drawn_part = None                          # (sharp) the part the picture shown holds, or None (the whole)
 
     def attach(self, preview):
         self.preview = preview
         preview.renderWidth.connect(self._render_width)
+        if self.sharp:
+            preview.regionChanged.connect(self._region)
         self.request()
 
     def request(self):
@@ -54,18 +74,70 @@ class FrameSource(QObject):
 
     def _render_width(self, w):
         if w != self.width:
+            far = self.sharp and max(w, self.width) > WHOLE_PX
             self.width = w
-            self.request()
+            self.settle.start() if far else self.request()
 
-    def picture(self, width):
+    def _region(self, _region):
+        if self.width > WHOLE_PX:                      # (the part to draw follows the view)
+            self.settle.start()
+
+    def picture(self, width, part=None):
         raise NotImplementedError
+
+    def back(self, width):
+        """(sharp) the whole picture at width, shown under a part: picture(width) unless a subclass knows better."""
+        return self.picture(width)
+
+    def part(self):
+        """(sharp) (part, width, height): what the screen shows of the canvas and PART_PAD round it, as fractions of the
+        canvas, its edges on whole device px of the screen, within the margin; None when nothing of it is on the screen."""
+        pv = self.preview
+        dpr = pv.devicePixelRatioF()
+        r = pv.canvas_rect()
+        width, height = r.width() * dpr, r.height() * dpr
+        ox, oy = r.x() * dpr, r.y() * dpr               # (where the canvas's top left is, device px of the widget)
+        m = getattr(self, "margin", 0.0)
+        x0 = max(math.floor(-PART_PAD), math.ceil(ox - m * width))
+        y0 = max(math.floor(-PART_PAD), math.ceil(oy - m * height))
+        x1 = min(math.ceil(pv.width() * dpr + PART_PAD), math.floor(ox + (1 + m) * width))
+        y1 = min(math.ceil(pv.height() * dpr + PART_PAD), math.floor(oy + (1 + m) * height))
+        if x1 <= x0 or y1 <= y0 or width <= 0 or height <= 0:
+            return None
+        return ((x0 - ox) / width, (y0 - oy) / height, (x1 - ox) / width, (y1 - oy) / height), width, height
 
     def draw(self):
         if self.preview is None:
             return
-        img = self.picture(max(64, min(4096, self.width or self.preview.width())))
+        self.timer.stop()
+        self.settle.stop()
+        width = self.width or self.preview.width()
+        if self.sharp and width > WHOLE_PX:
+            got = self.part()
+            if got is None:
+                return
+            part, w, h = got
+            img = self.picture(w, part, h)
+            if img is not None:
+                img.setText("screen", "1")
+                if self.drawn_part is None or self.preview.backdrop is None:
+                    self.back_timer.start(0)            # (just zoomed in this far: something under the part soon)
+                else:
+                    self.back_timer.start()
+                self.drawn_part = part
+                self.preview.show_image(img)
+            return
+        img = self.picture(max(64, min(WHOLE_PX, width)))
         if img is not None:
+            if self.drawn_part is not None:
+                self.back_timer.stop()
+                self.drawn_part = None
+                self.preview.set_backdrop(None)
             self.preview.show_image(img)
+
+    def _draw_back(self):
+        if self.preview is not None and self.drawn_part is not None:
+            self.preview.set_backdrop(self.back(BACK_PX))
 
 
 def separable(view):
@@ -115,17 +187,19 @@ class StaticFrameSource(FrameSource):
     clip (what lies outside not drawn); what it paints must come from the view (the picture is drawn again only when the
     view, the width, the time, the fonts or the filters' files change; forget() for anything else)."""
 
-    def __init__(self, view, t_us=lambda: 0, margin=MARGIN, under=None, moving=None, parent=None):
-        super().__init__(parent)
+    def __init__(self, view, t_us=lambda: 0, margin=MARGIN, under=None, moving=None, parent=None, sharp=False):
+        super().__init__(parent, sharp)
         self.view, self.t_us, self.margin, self.under, self.moving = view, t_us, margin, under, moving
         self.renderer = render.Renderer()
         self._last = None                               # (what the last picture was drawn from, the picture)
         self._parts = {}                                # "below" / "above" -> (what it was drawn from, its picture): split()
+        self._back = None                               # (sharp) (what the whole picture under a part was drawn from, it)
 
     def forget(self):
         """Draw the next picture even if nothing it is drawn from changed (a file it shows changed on disk, say)."""
         self._last = None
         self._parts = {}
+        self._back = None
 
     @staticmethod
     def _key(*what):
@@ -138,33 +212,50 @@ class StaticFrameSource(FrameSource):
             return None
         return out.getvalue()
 
-    def picture(self, width):
-        """The picture at width; the last one again when what it is drawn from has not changed - a pick, a panel
-        opened, a refresh after an edit that changed nothing drawn (each drew the whole canvas again: 100 ms for a
-        thousand layers)."""
+    def picture(self, width, part=None, height=None):
+        """The picture at width (with part: only that part of the canvas, the canvas height px high); the last one again
+        when what it is drawn from has not changed - a pick, a panel opened, a refresh after an edit that changed nothing
+        drawn (each drew the whole canvas again: 100 ms for a thousand layers)."""
         v = self.view()
         t = self.t_us()
-        key = self._key(v, width, t, self.margin, fonts.map_key(), fx.generation)
+        geo = (width, part, height) if part else width
+        key = self._key(v, geo, t, self.margin, fonts.map_key(), fx.generation)
         if key is not None and self._last is not None and self._last[0] == key:
             return self._last[1]
         ids = self.moving() if self.moving is not None else None
-        img = self._split(v, width, t, ids) if ids else None
+        img = self._split(v, geo, t, ids) if ids else None
         if img is None:
-            img = self._render(v, width, t)
-        img = self._finish(img)
+            img = self._render(v, geo, t)
+        img = self._finish(img, geo)
         self._last = (key, img) if key is not None else None
         return img
 
-    def _render(self, v, width, t_us):
-        h = max(36, round(width * v["height"] / v["width"]))
+    def back(self, width):
+        """(sharp) the whole picture under a part, drawn again only when what it is drawn from changed."""
+        v = self.view()
+        t = self.t_us()
+        key = self._key(v, width, t, self.margin, fonts.map_key(), fx.generation)
+        if key is None or self._back is None or self._back[0] != key:
+            self._back = (key, self._finish(self._render(v, width, t), width))
+        return self._back[1]
+
+    def _render(self, v, geo, t_us):
+        """The view drawn at geo: a width, or (width, part, height) - only that part (render.Renderer.sharp)."""
+        width, part, height = geo if isinstance(geo, tuple) else (geo, None, None)
+        h = height if part else max(36, round(width * v["height"] / v["width"]))
         was = gpu.enabled
         gpu.enabled = False                             # (the CPU renderer: the frame's GPU path wants a player's context)
+        self.renderer.sharp = bool(part)
+        self.renderer.square = self.sharp               # (a design app's: a picture's pixels as squares past its own size)
         try:
+            if part:
+                return self.renderer.render(v, round(t_us * v["fps"] / 1_000_000), width, h, alpha=True, region=part)
             return self.renderer.render(v, round(t_us * v["fps"] / 1_000_000), width, h, alpha=True, margin=self.margin)
         finally:
             gpu.enabled = was
+            self.renderer.sharp = self.renderer.square = False
 
-    def _split(self, v, width, t_us, ids):
+    def _split(self, v, geo, t_us, ids):
         """While clips are being dragged (moving(): their ids): the tracks below the ones that hold them and those above
         are drawn once and kept, and only the tracks in between (the dragged clips') are drawn for each mouse move, the
         three laid on each other. None when the level's layers do not stay apart (separable()): drawn whole then.
@@ -178,42 +269,50 @@ class StaticFrameSource(FrameSource):
         if not held:
             return None
         lo, hi = held[0], held[-1] + 1
-        common = self._key(width, t_us, self.margin, fonts.map_key(), fx.generation, {k: x for k, x in v.items() if k != "tracks"})
+        common = self._key(geo, t_us, self.margin, fonts.map_key(), fx.generation, {k: x for k, x in v.items() if k != "tracks"})
         if common is None:
             return None
-        out = self._render(dict(v, tracks=tracks[lo:hi]), width, t_us)
+        out = self._render(dict(v, tracks=tracks[lo:hi]), geo, t_us)
         p = QPainter(out)
         p.setCompositionMode(QPainter.CompositionMode_DestinationOver)
-        below = self._part("below", dict(v, tracks=tracks[:lo]), width, t_us, common) if lo else None
+        below = self._part("below", dict(v, tracks=tracks[:lo]), geo, t_us, common) if lo else None
         if below is not None:
             p.drawImage(0, 0, below)
         p.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        above = self._part("above", dict(v, tracks=tracks[hi:]), width, t_us, common) if hi < len(tracks) else None
+        above = self._part("above", dict(v, tracks=tracks[hi:]), geo, t_us, common) if hi < len(tracks) else None
         if above is not None:
             p.drawImage(0, 0, above)
         p.end()
         return out
 
-    def _part(self, name, v, width, t_us, common):
+    def _part(self, name, v, geo, t_us, common):
         key = self._key(v["tracks"], common)
         got = self._parts.get(name)
         if key is not None and got is not None and got[0] == key:
             return got[1]
-        img = self._render(v, width, t_us)
+        img = self._render(v, geo, t_us)
         self._parts[name] = (key, img)
         return img
 
-    def _finish(self, img):
+    def _finish(self, img, geo):
+        rect = img.text("rect")
         if self.under is not None:
             out = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
             out.fill(Qt.transparent)
             p = QPainter(out)
-            k = self.margin / (1 + 2 * self.margin)
-            mx, my = img.width() * k, img.height() * k
-            self.under(p, QRectF(mx, my, img.width() - 2 * mx, img.height() - 2 * my))
+            if isinstance(geo, tuple):                  # (a part: where the canvas is in it)
+                width, (x0, y0, _x1, _y1), height = geo
+                board = QRectF(-x0 * width, -y0 * height, width, height)
+            else:
+                k = self.margin / (1 + 2 * self.margin)
+                mx, my = img.width() * k, img.height() * k
+                board = QRectF(mx, my, img.width() - 2 * mx, img.height() - 2 * my)
+            self.under(p, board)
             p.drawImage(0, 0, img)
             p.end()
             img = out
+            if rect:
+                img.setText("rect", rect)
         img.setText("margin", repr(self.margin))
         return img
 

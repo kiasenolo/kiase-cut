@@ -127,7 +127,7 @@ import os
 import sys
 import types
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLineF, QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPolygonF, QTextCursor, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QFrame, QInputDialog, QLineEdit,
@@ -372,6 +372,8 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         self.margin = 0.0                  # (the fraction of the canvas that self.img holds on every side of it)
         self.frame_rect = None             # (left, top, right, bottom) of the part of the canvas the frame holds, as fractions of it, when it is a part (a canvas too big to be drawn whole)
         self._region = None
+        self.backdrop = None               # (a design app's sharp canvas, ui/canvas.py) the whole canvas, smaller, shown under a part where it does not reach
+        self.pixel_grid = 0.0              # a grid along every canvas px from this zoom_percent() on (KiaseDesign's 像素格線); 0: none
         self.W, self.H = 1920, 1080
         self.view = None
         self.t_us = 0
@@ -454,6 +456,12 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
                     if c1 > c0 and d1 > d0:
                         self.img = img.copy(round((c0 - x0) * sx), round((d0 - y0) * sy), round((c1 - c0) * sx), round((d1 - d0) * sy))
                         self.frame_rect = (c0, d0, c1, d1)
+        self.update()
+
+    def set_backdrop(self, img):
+        """img: the whole canvas (with its "margin" text), shown under a picture of a part of it (show_image with a "rect")
+        where that does not reach - what a pan or a zoom out uncovers before the part is drawn again; None: none."""
+        self.backdrop = img
         self.update()
 
     def show_texture(self, frame):
@@ -1744,6 +1752,40 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         return self.mask_group != "mask" or box.clip["type"] in edit.MASKABLE
 
     # -- painting ---------------------------------------------------------------------------------
+    def _draw_screen_px(self, p, dest):
+        """A picture drawn at the screen's own device px (its text "screen") laid on the screen pixel for pixel when it is
+        the size of dest there; scaled into dest (a zoom not drawn yet) otherwise."""
+        dpr = self.devicePixelRatioF()
+        img = self.img
+        if abs(img.width() - dest.width() * dpr) < 1.0 and abs(img.height() - dest.height() * dpr) < 1.0:
+            img = QImage(img)                            # (a shallow copy: its device pixel ratio set for this widget)
+            img.setDevicePixelRatio(dpr)
+            p.drawImage(QPointF(round(dest.x() * dpr) / dpr, round(dest.y() * dpr) / dpr), img)
+        else:
+            p.drawImage(dest, img)
+
+    def _paint_pixel_grid(self, p, r):
+        """(pixel_grid) a thin line along every canvas px over the whole view, from pixel_grid % on."""
+        if not self.pixel_grid or self.zoom_percent() < self.pixel_grid:
+            return
+        dpr = self.devicePixelRatioF()
+        s = r.width() / max(1, self.W)                  # widget px per canvas px
+        w, h = self.width(), self.height()
+        lines = []
+        for i in range(math.floor(-r.x() / s), math.ceil((w - r.x()) / s) + 1):
+            x = round((r.x() + i * s) * dpr) / dpr
+            lines.append(QLineF(x, 0, x, h))
+        s = r.height() / max(1, self.H)
+        for i in range(math.floor(-r.y() / s), math.ceil((h - r.y()) / s) + 1):
+            y = round((r.y() + i * s) * dpr) / dpr
+            lines.append(QLineF(0, y, w, y))
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, False)
+        pen = QPen(QColor(128, 128, 128, 64), 0)        # (cosmetic: one device px)
+        p.setPen(pen)
+        p.drawLines(lines)
+        p.restore()
+
     def _draw_picture(self, p, dest):
         if self.frame is None:
             p.drawImage(dest, self.img)
@@ -1786,8 +1828,28 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         if shown and self.frame_rect:   # (a part of a canvas too big to be drawn whole: where it is, what lies outside the canvas dimmed)
             x0, y0, x1, y1 = self.frame_rect
             m = QRectF(r.x() + r.width() * x0, r.y() + r.height() * y0, r.width() * (x1 - x0), r.height() * (y1 - y0))
-            self._draw_picture(p, m)
             outside = QPainterPath()
+            outside.setFillRule(Qt.WindingFill)          # (the backdrop's rect and the part's: their union)
+            back = self.backdrop if self.img is not None and self.img.text("screen") else None
+            if back is not None:                         # (the whole canvas, smaller, where the part does not reach)
+                try:
+                    bm = max(0.0, float(back.text("margin") or 0.0))
+                except ValueError:
+                    bm = 0.0
+                b = QRectF(r.x() - r.width() * bm, r.y() - r.height() * bm, r.width() * (1 + 2 * bm), r.height() * (1 + 2 * bm))
+                around, part = QPainterPath(), QPainterPath()
+                around.addRect(b)
+                part.addRect(m)
+                p.save()
+                p.setClipPath(around.subtracted(part))   # (not under the part: what it holds see-through would show twice)
+                p.setRenderHint(QPainter.SmoothPixmapTransform)
+                p.drawImage(b, back)
+                p.restore()
+                outside.addRect(b)
+            if self.img is not None and self.img.text("screen") and self.frame is None:
+                self._draw_screen_px(p, m)
+            else:
+                self._draw_picture(p, m)
             outside.addRect(m)
             canvas = QPainterPath()
             canvas.addRect(r)
@@ -1804,6 +1866,8 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
                 p.fillPath(outside, QColor(42, 42, 47, 150))
         elif shown:
             self._draw_picture(p, r)                   # (no smoothing: zoomed in, the pixels stay square)
+        if self.interactive and not free and shown:
+            self._paint_pixel_grid(p, r)
         if self.interactive and not free:              # (a hair line round the canvas: where it ends, even where the picture is as dark as the surround)
             p.setPen(QPen(QColor(CANVAS_EDGE), 1))
             p.setBrush(Qt.NoBrush)

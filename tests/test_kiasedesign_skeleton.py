@@ -21,7 +21,7 @@ import shiboken6  # noqa: E402
 from PySide6.QtWidgets import QLabel  # noqa: E402
 
 from kiasecut import edit, fx, project  # noqa: E402
-from kiasedesign import shots  # noqa: E402
+from kiasedesign import document, shots  # noqa: E402
 from kiasedesign.window import DesignWindow  # noqa: E402
 
 
@@ -44,7 +44,7 @@ def layer_ids(w):
 
 class SkeletonTests(unittest.TestCase):
     def setUp(self):
-        self.w = DesignWindow()
+        self.w = DesignWindow(*document.demo())
         self.w.show()
         shots.settle(10)
         self.w.fit_all()
@@ -282,7 +282,7 @@ class SkeletonTests(unittest.TestCase):
         w.cycle_tab(1)                                                 # (Ctrl+Tab)
         self.assertEqual(w.session.selected_ids, {star})
         self.assertEqual(layer_ids(w), [star])
-        w.close_document(1)
+        w.close_document(1, ask=False)                                 # (its star is not saved: test_kdesign_window asks)
         self.assertEqual(len(w.docs), 1)
         self.assertEqual(w.session.selected_ids, {rect["id"]})
 

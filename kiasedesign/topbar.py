@@ -16,6 +16,7 @@ class TopBar(QWidget):
     tabChosen = Signal(int)
     tabClosed = Signal(int)
     newRequested = Signal()
+    homeRequested = Signal()
 
     def __init__(self, win):
         super().__init__()
@@ -30,11 +31,9 @@ class TopBar(QWidget):
         self.home = QToolButton()
         self.home.setIcon(glyph_icon("⌂"))
         self.home.setAutoRaise(True)
-        self.home.setToolTip(tr("首頁：最近的檔案"))
-        self.home.setPopupMode(QToolButton.InstantPopup)
-        recent = QMenu(self.home)
-        recent.addAction(tr("（沒有最近的檔案：還沒有檔案格式）")).setEnabled(False)
-        self.home.setMenu(recent)
+        self.home.setToolTip(tr("首頁"))
+        self.home.setCheckable(True)
+        self.home.clicked.connect(self.homeRequested)
         lay.addWidget(self.home)
         self.tabs = QTabBar()
         self.tabs.setTabsClosable(True)
@@ -80,9 +79,15 @@ class TopBar(QWidget):
         lay.addWidget(self.theme_btn)
         self._build_menus()
 
-    def act(self, menu, text, slot, keys=None, checkable=False, enabled=True):
+    def sync_home(self, home):
+        """The home tab in front or not: its button held down, what works on a document off."""
+        self.home.setChecked(home)
+        for b in (self.preview_btn, self.options, self.zoom):
+            b.setEnabled(not home)
+
+    def act(self, menu, text, slot, keys=None, checkable=False, enabled=True, doc=True):
         """A menu entry; keys: a command id of prefs.COMMANDS ("design.…": its keys are the user's 快速鍵, kept in step by
-        shortcuts.bind) or a key sequence."""
+        shortcuts.bind) or a key sequence. doc: it works on the document in front (off while the home tab shows)."""
         a = QAction(text, self.win)
         if isinstance(keys, str) and keys.startswith("design."):
             from kiasecut import shortcuts
@@ -96,15 +101,23 @@ class TopBar(QWidget):
         a.triggered.connect(slot)
         menu.addAction(a)
         self.win.addAction(a)                   # (its key works with the menu closed)
+        if doc and enabled:
+            self.win.doc_actions.append(a)
         return a
 
     def _build_menus(self):
         w = self.win
         m = self.menus.addMenu(tr("檔案"))
-        self.act(m, tr("新增文件"), w.new_document, "design.new")
+        self.act(m, tr("新增"), w.new_document, "design.new", doc=False)
+        self.act(m, tr("開啟…"), lambda: w.open_file(), "design.open", doc=False)
+        self.recent = m.addMenu(tr("最近開啟"))
+        self.recent.aboutToShow.connect(self._fill_recent)
+        m.addSeparator()
+        self.act(m, tr("儲存"), lambda: w.save(), "design.save")
+        self.act(m, tr("另存新檔…"), lambda: w.save_as(), "design.save_as")
         self.act(m, tr("關閉分頁"), lambda: w.close_document(w.current), "design.close_tab")
         m.addSeparator()
-        self.act(m, tr("偏好設定…（使用習慣、快速鍵、按鍵行為）"), w.open_settings, "design.settings")
+        self.act(m, tr("偏好設定…（使用習慣、快速鍵、按鍵行為）"), w.open_settings, "design.settings", doc=False)
         m.addSeparator()
         self.act(m, tr("匯出…"), lambda: w.design.tabs.setCurrentIndex(1))
         m = self.menus.addMenu(tr("編輯"))
@@ -124,7 +137,7 @@ class TopBar(QWidget):
         m = self.menus.addMenu(tr("檢視"))
         self.zoom_menu(m)
         m.addSeparator()
-        self.pixel_grid = self.act(m, tr("像素格線"), w.set_pixel_grid, checkable=True)
+        self.pixel_grid = self.act(m, tr("像素格線"), w.set_pixel_grid, checkable=True, doc=False)
         self.pixel_grid.setChecked(w.pixel_grid_on())
         m = self.menus.addMenu(tr("說明"))
         self.act(m, tr("關於 KiaseDesign（實驗：見 WALLS.md）"), lambda: None, enabled=False)
@@ -138,6 +151,17 @@ class TopBar(QWidget):
         z = QMenu(self.zoom)
         self.zoom_menu(z, keys=False)
         self.zoom.setMenu(z)
+
+    def _fill_recent(self):
+        """最近開啟: the recent files that are still there (prefs.recent), the latest first."""
+        import os
+
+        from . import prefs
+        self.recent.clear()
+        for path in prefs.recent():
+            if os.path.isfile(path):
+                self.recent.addAction(os.path.basename(path), lambda p=path: self.win.open_file(p)).setToolTip(path)
+        self.recent.setEnabled(True)
 
     def zoom_menu(self, m, keys=True):
         """The zoom entries (the same actions in the 檢視 menu and the zoom % button's)."""
@@ -156,9 +180,9 @@ class TopBar(QWidget):
             acts.append(self.act(holder, tr("符合寬度"), lambda: w.fit_side("w"), "design.fit_width"))
             acts.append(self.act(holder, tr("符合高度"), lambda: w.fit_side("h"), "design.fit_height"))
             acts.append(None)
-            self.right_pan = self.act(holder, tr("右鍵平移"), lambda on: setattr(w.nav, "right_pan", on), checkable=True)
+            self.right_pan = self.act(holder, tr("右鍵平移"), lambda on: setattr(w.nav, "right_pan", on), checkable=True, doc=False)
             self.right_pan.setChecked(w.nav.right_pan)
-            self.wheel_zoom = self.act(holder, tr("滾輪縮放"), lambda on: setattr(w.nav, "wheel_zoom", on), checkable=True)
+            self.wheel_zoom = self.act(holder, tr("滾輪縮放"), lambda on: setattr(w.nav, "wheel_zoom", on), checkable=True, doc=False)
             self.wheel_zoom.setChecked(w.nav.wheel_zoom)
             acts += [self.right_pan, self.wheel_zoom]
             self.zoom_actions = acts

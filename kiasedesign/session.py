@@ -12,6 +12,8 @@ from PySide6.QtCore import Signal
 from kiasecut import edit
 from kiasecut.session import OPEN_PREFIX, Session
 
+from . import document
+
 
 class DesignSession(Session):
     changed = Signal()                       # the document changed (an edit, an undo, a redo, another page)
@@ -21,20 +23,23 @@ class DesignSession(Session):
         super().__init__(root, [OPEN_PREFIX + kid])
         self.selection.changed.connect(self.selectionChanged)
         self.artboard_selected = False       # the artboard itself picked (its label): the right panel shows its values
-        self.frame_us = 0                    # the frame time-varying effects are frozen at (KiaseDesign is static). Only 0 works
-        #                                     today: a static compound's layers last one frame from 0 (WALLS.md #7)
+        self.frame_us = 0                    # the time drawn (KiaseDesign is static). Only 0 works today: a static compound's
+        #                                     layers last one frame from 0 (WALLS.md #7); the chosen frame is stored (frame)
 
     root = property(lambda self: self.proj)                                   # the document
     kid = property(lambda self: self.path_ids[0][len(OPEN_PREFIX):])          # the open page's artboard (a compound id)
     selected_ids = property(lambda self: self.selection.ids)
     primary = property(lambda self: self.selection.primary)
 
-    # -- pages (KiaseCut has none: each page here is a static compound, root["pages"] lists them; WALLS.md #10) ---------
+    # -- pages (KiaseCut has none: document.py - each artboard is a static compound, root["pages"] lists them; WALLS.md #10) --
     def pages(self):
-        """[(artboard compound id, page name)]."""
-        comps = self.root.get("compounds", {})
-        pages = self.root.setdefault("pages", [{"kid": self.kid, "name": "頁面 1"}])
-        return [(p["kid"], p["name"]) for p in pages if p["kid"] in comps]
+        """[(the page's first artboard's compound id, page name)] (the window shows one artboard of a page)."""
+        out = []
+        for pg in document.pages(self.root):
+            kid = document.first_artboard(self.root, pg)
+            if kid:
+                out.append((kid, pg["name"]))
+        return out
 
     def set_page(self, kid):
         if kid != self.kid and kid in self.root.get("compounds", {}):
@@ -49,14 +54,16 @@ class DesignSession(Session):
         lvl = self.level()
 
         def fn(root, _lvl):
-            kid = edit.add_compound(root, static=True, size=(lvl["width"], lvl["height"]))
-            root["compounds"][kid]["name"] = "畫板 1"
-            root["pages"].append({"kid": kid, "name": "頁面 {n}".format(n=len(root["pages"]) + 1)})
-            return kid
+            return document.add_page(root, size=(lvl["width"], lvl["height"]))["artboards"][0]["kid"]
         kid = self.apply_root("新增頁面", fn)
         if kid:
             self.set_page(kid)
         return kid
+
+    @property
+    def frame(self):
+        """The frame time-varying effects are frozen at, as the file stores it (document.frame)."""
+        return document.frame(self.root)
 
     # -- the open level (Session.container / view) ---------------------------------------------------
     def level(self, root=None):
@@ -91,7 +98,7 @@ class DesignSession(Session):
     def _page_gone(self):
         """An undo took the open page away: the first one."""
         if self.kid not in self.root.get("compounds", {}):
-            self.path_ids = [OPEN_PREFIX + self.root["pages"][0]["kid"]]
+            self.path_ids = [OPEN_PREFIX + document.first_artboard(self.root)]
 
     def undo(self):
         label = super().undo()

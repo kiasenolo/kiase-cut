@@ -39,7 +39,7 @@ from .. import keysets, liveedit, mousemap, shortcuts, theme
 from ..client import EngineClient
 from ..session import OPEN_PREFIX, Session, container_of, is_static_level, level_view, open_kid_of, walk_path  # noqa: F401  (re-exported)
 from ..i18n import N_, tr
-from ..importers import jianying, lunacy
+from ..importers import jianying, kdesign, lunacy
 from .audio_page import AudioPage
 from .clip_sound import ClipSound, EffectsHost
 from .assets_panel import AssetsPanel
@@ -466,6 +466,8 @@ class MainWindow(QMainWindow):
         self.compounds.cloneRequested.connect(self.clone_compound_item)
         self.compounds.thumbnailRequested.connect(lambda _kid: self.apply_thumbnail_compound())
         self.compounds.exportRequested.connect(self.export_compound_stills)
+        self.compounds.designRequested.connect(self.design_link_action)
+        self._design_links = None                      # (designlink.DesignLinks, made once the project holds a .kdesign link)
         self.ulpanel = UserLibraryPanel()
         self.ulpanel.settingsRequested.connect(self.open_settings)
         self.ulpanel.saveShapeRequested.connect(self.save_selected_shape)
@@ -1376,6 +1378,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         add(m, N_("匯入剪映草稿…"), self.import_draft)
         add(m, N_("匯入 Lunacy 設計檔…"), self.import_lunacy)
+        add(m, N_("匯入 KiaseDesign 設計檔…"), lambda: self.design_links().import_dialog())
         add(m, N_("匯入素材…"), lambda: self.import_media(self.library.current_folder()))
         add(m, N_("匯出影片…"), self.export)
         add(m, N_("匯出目前畫面…"), self.export_still)
@@ -2846,6 +2849,18 @@ class MainWindow(QMainWindow):
         if warnings:
             QMessageBox.information(self, tr("匯入完成"), tr("部分內容無法匯入：\n") + "\n".join(sorted(set(warnings))))
 
+    def design_links(self):
+        """The window's link to KiaseDesign files (designlink.DesignLinks), made when first needed."""
+        if self._design_links is None:
+            from .designlink import DesignLinks
+            self._design_links = DesignLinks(self)
+        return self._design_links
+
+    def design_link_action(self, kid, action):
+        """A linked compound's 在 KiaseDesign 中編輯 ("edit"), 重新連結 ("relink") or 中斷連結 ("unlink")."""
+        links = self.design_links()
+        {"edit": links.edit_in_design, "relink": links.relink, "unlink": links.unlink}[action](kid)
+
     def open_project(self):
         if not self.maybe_save():
             return False
@@ -3080,6 +3095,10 @@ class MainWindow(QMainWindow):
         self.watch_media()
         self.request_sync(0)
         self.check_fonts(auto=True)
+        if self._design_links is not None:
+            self._design_links.reset()
+        if kdesign.has_links(proj):                      # (linked .kdesign files that changed while it was closed)
+            self.design_links().schedule(0)
         relinked, self._relinked = self._relinked, None
         if relinked:
             self.finish_relink(*relinked)
@@ -3260,6 +3279,8 @@ class MainWindow(QMainWindow):
         if e.type() == QEvent.ActivationChange and self.isActiveWindow():
             self.request_sync(300)
             self.request_ul_sync(300)
+            if getattr(self, "proj", None) and kdesign.has_links(self.proj):     # (linked .kdesign files changed meanwhile)
+                self.design_links().schedule(300)
             if getattr(self, "history", None) and not self.root:     # (with a folder, the sync looks)
                 self.recheck_missing()
         super().changeEvent(e)
@@ -5992,6 +6013,9 @@ class MainWindow(QMainWindow):
         if action == "relink":
             self.relink_media(clip=cid)
             return
+        if action == "edit_design":
+            self.design_link_action(edit.find(self.container(), cid)[1].get("compound_id"), "edit")
+            return
         if action == "paste":
             self.do_paste()
             return
@@ -6101,7 +6125,11 @@ class MainWindow(QMainWindow):
             return
         files, _ = QFileDialog.getOpenFileNames(self, tr("匯入素材"), "",
                                                 "Media (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.svg *.mp4 *.mov *.mkv "
-                                                "*.avi *.webm *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.obj *.gltf *.glb);;All files (*)")
+                                                "*.avi *.webm *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.obj *.gltf *.glb *.kdesign);;All files (*)")
+        designs = [f for f in files if kdesign.is_file(f)]
+        if designs:
+            self.design_links().import_files(designs)
+            files = [f for f in files if f not in designs]
         chosen = [f for f in files if models.is_model(f)]
         if chosen:
             self.import_models(chosen, None, self.edge_us())
@@ -6125,6 +6153,12 @@ class MainWindow(QMainWindow):
         (place = (track id, start us, across): stacked, or one after another with Alt)."""
         if place is not None:
             self.watch_added()
+        designs = [p for p in paths if kdesign.is_file(p) and os.path.isfile(p)]
+        if designs:                                   # KiaseDesign files: their artboards as linked static compounds
+            self.design_links().import_files(designs, place)
+            paths = [p for p in paths if p not in designs]
+            if not paths:
+                return
         saved = [p for p in paths if p.lower().endswith(userlib.COMPOUND_EXT) and os.path.isfile(p)]
         for p in saved if place is not None else ():    # compounds saved in a Library: onto the timeline
             self.place_library_compound(p, place[0], place[1])

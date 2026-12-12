@@ -31,6 +31,7 @@ QUESTIONS = {                                    # key: what it asks, as the set
     "variable_kind": N_("文字變數：換類型時清掉它的關鍵幀"),
     "paste_svg": N_("貼上 SVG：「是」貼成向量圖、「否」貼成純文字（Ctrl+Shift+V 貼另一種）"),
     "delete_rack": N_("刪除還有片段在用的全局參數"),
+    "kdesign_keep_layers": N_("KiaseDesign 刪掉的圖層在這裡有改動：「是」保留、「否」一起刪掉"),
 }
 ANSWERS = (("", N_("每次詢問")), ("yes", N_("一律「是」")), ("no", N_("一律「否」")))
 

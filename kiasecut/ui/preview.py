@@ -375,6 +375,13 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         self._region = None
         self.backdrop = None               # (a design app's sharp canvas, ui/canvas.py) the whole canvas, smaller, shown under a part where it does not reach
         self.pixel_grid = 0.0              # a grid along every canvas px from this zoom_percent() on (KiaseDesign's 像素格線); 0: none
+        # (an app that shows more than the one canvas - KiaseDesign's page of artboards, kiasedesign/canvas.py; as they are, KiaseCut's)
+        self.canvas_fill = "black"         # what the canvas is filled with under its picture; None: nothing (the surround shows through)
+        self.canvas_edge = True            # the hair line round the canvas
+        self.zoom_range = (ZOOM_MIN, ZOOM_MAX)     # what zoom_to keeps the zoom within (1 = the canvas fits the widget)
+        self.dim_outside = True            # what the picture holds outside the canvas is drawn dimmed
+        self.paint_under = None            # paint_under(painter): called once the surround is filled, before the canvas and its picture
+        self.paint_over = None             # paint_over(painter): called once the picture is drawn, before the frames and handles
         self.W, self.H = 1920, 1080
         self.view = None
         self.t_us = 0
@@ -751,7 +758,7 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
 
     def zoom_to(self, z, at=None):
         """Zoom the view to z, the canvas point under at (widget px; the middle) staying there."""
-        z = min(ZOOM_MAX, max(ZOOM_MIN, z))
+        z = min(self.zoom_range[1], max(self.zoom_range[0], z))
         at = QPointF(self.width() / 2, self.height() / 2) if at is None else QPointF(at)
         cx, cy = self._to_canvas(at)
         self.zoom = z
@@ -1824,7 +1831,12 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
         free = self.view3d_on and self.interactive          # (the 3D view has no canvas: no frame, no dimmed outside)
         p.fillRect(self.rect(), QColor("black" if free else (self.surround or SURROUND)))
         r = self._rect()
-        p.fillRect(r, QColor("black"))
+        if self.paint_under is not None and not free:
+            p.save()
+            self.paint_under(p)
+            p.restore()
+        if self.canvas_fill is not None or free:
+            p.fillRect(r, QColor(self.canvas_fill or "black"))
         shown = self.img is not None or self.frame is not None
         if shown and self.frame_rect:   # (a part of a canvas too big to be drawn whole: where it is, what lies outside the canvas dimmed)
             x0, y0, x1, y1 = self.frame_rect
@@ -1854,7 +1866,7 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
             outside.addRect(m)
             canvas = QPainterPath()
             canvas.addRect(r)
-            if self.interactive and not free:
+            if self.interactive and not free and self.dim_outside:
                 p.fillPath(outside.subtracted(canvas), QColor(42, 42, 47, 150))
         elif shown and self.margin:       # (what lies outside the canvas: drawn dimmed)
             m = QRectF(r.x() - r.width() * self.margin, r.y() - r.height() * self.margin,
@@ -1863,13 +1875,17 @@ class Preview(ShapeHandlesMixin, PenMixin, _Surface):
             outside = QPainterPath()
             outside.addRect(m)
             outside.addRect(r)
-            if self.interactive and not free:
+            if self.interactive and not free and self.dim_outside:
                 p.fillPath(outside, QColor(42, 42, 47, 150))
         elif shown:
             self._draw_picture(p, r)                   # (no smoothing: zoomed in, the pixels stay square)
         if self.interactive and not free and shown:
             self._paint_pixel_grid(p, r)
-        if self.interactive and not free:              # (a hair line round the canvas: where it ends, even where the picture is as dark as the surround)
+        if self.paint_over is not None and not free:
+            p.save()
+            self.paint_over(p)
+            p.restore()
+        if self.interactive and not free and self.canvas_edge:   # (a hair line round the canvas: where it ends, even where the picture is as dark as the surround)
             p.setPen(QPen(QColor(CANVAS_EDGE), 1))
             p.setBrush(Qt.NoBrush)
             p.drawRect(r.adjusted(-0.5, -0.5, 0.5, 0.5))

@@ -20,7 +20,7 @@ import wave
 
 from PySide6.QtGui import QImage
 
-from . import assets, audiomix, components, curves, dsp, formats, glrender, gpu, project, render, soundfx, soundmeter, sysmem, thumbnail, videoreader, workspace
+from . import assets, audiomix, components, curves, dsp, formats, glrender, gpu, project, render, soundfx, soundmeter, sysmem, thumbnail, transitions, videoreader, workspace
 from .build import find_ffmpeg
 from .i18n import tr
 
@@ -48,6 +48,8 @@ def needs_renderer(proj):
     if proj.get("missing"):
         return True
     if soundfx.used(proj):                      # processed sound: only audiomix makes it
+        return True
+    if transitions.used(proj):                  # 轉場: MLT would show plain cuts
         return True
     return any(c["type"] == "filter" or c.get("effects") or c.get("matte_only") or project.is_static(c) or _blend_or_mask_keys(c)
                or ((c.get("params") or c.get("places") or components.has_exprs(c.get("compound")))

@@ -60,7 +60,7 @@ import collections
 
 import numpy as np
 
-from . import project
+from . import curves, project
 
 KEY = "transition"               # the clip key (on the incoming clip)
 FLAG = "transitions"             # the track key (derived: settle)
@@ -277,9 +277,10 @@ def stand_in(j, comp, t_us, fps, W, H):
     compound comp, its placeholders showing A and B as they are at t_us."""
     length = max(comp.get("duration_us") or UNIT_US, 1)
     rate = (j.hi - j.lo) / length                           # level time per transition time
-    subs = {"a": _level_of(outgoing(j.a, t_us, fps), W, H), "b": _level_of(incoming(j.b, t_us, fps), W, H)}
+    subs = {"a": outgoing(j.a, t_us, fps), "b": incoming(j.b, t_us, fps)}
+    at = (t_us, (t_us - j.lo) / rate, W, H)
     kx, ky = W / (comp.get("width") or W), H / (comp.get("height") or H)
-    view = dict(comp, width=W, height=H, tracks=_layers(comp["tracks"], subs, j.lo, rate, length, kx, ky))
+    view = dict(comp, width=W, height=H, tracks=_layers(comp["tracks"], subs, at, j.lo, rate, length, kx, ky))
     return {"id": j.b["id"] + ":transition", "type": "compound", "name": comp.get("name") or "", "start_us": j.lo,
             "duration_us": j.hi - j.lo, "source_start_us": 0, "speed": 1.0 / rate, "compound": view,
             "params": j.tr.get("params") or {}}
@@ -289,20 +290,31 @@ def _level_of(c, W, H):
     return {"width": W, "height": H, "duration_us": 1 << 60, "tracks": [{"id": "tx", "kind": "video", "clips": [c]}]}
 
 
-def _layers(tracks, subs, lo, rate, length, kx, ky):
-    """A transition compound's tracks as they are drawn at a junction: each placeholder a compound clip showing its
-    clip's level at the level's own time, the built-in assets stretched with the canvas, and what lasts to the end of
-    the transition lasting past it (the last frame of a long overlap is past the end at the transition's own rate)."""
+def _layers(tracks, subs, at, lo, rate, length, kx, ky):
+    """A transition compound's tracks as they are drawn at a junction (at: the level's time, the transition's time, the
+    level's canvas): each placeholder a compound clip showing its clip on a level of its own at the level's time, the
+    built-in assets stretched with the canvas, and what lasts to the end of the transition lasting past it (the last
+    frame of a long overlap is past the end at the transition's own rate).
+    A placeholder that is added to what is under it (blend "add": a cross-fade is A fading out with B added in) hands its
+    opacity to the clip it shows: Qt adds a faded picture wrongly where the sum passes 1 (white over white dips to grey,
+    the alpha never reaches 1), a picture faded beforehand it adds exactly, as the GPU does both ways."""
+    t_us, tau, W, H = at
     out = []
     for t in tracks:
         clips = []
         for c in t["clips"]:
             k = c
             if c.get(SLOT) in subs:
+                inner = subs[c[SLOT]]
                 k = {x: v for x, v in c.items() if x not in ("asset", "media", SLOT)}
-                k.update(type="compound", compound=subs[c[SLOT]], source_start_us=lo + c["start_us"] * rate, speed=rate)
+                if c.get("blend") == "add":
+                    tf, own = c.get("transform") or {}, inner.get("transform") or {}
+                    k["transform"] = dict(tf, opacity=1.0)
+                    inner = dict(inner, transform=dict(own, opacity=curves.value(own.get("opacity", 1.0), t_us - inner["start_us"])
+                                                       * min(1.0, max(0.0, curves.value(tf.get("opacity", 1.0), tau - c["start_us"])))))
+                k.update(type="compound", compound=_level_of(inner, W, H), source_start_us=lo + c["start_us"] * rate, speed=rate)
             elif project.is_group(c) and "tracks" in c:
-                k = dict(c, tracks=_layers(c["tracks"], subs, lo, rate, length, kx, ky))
+                k = dict(c, tracks=_layers(c["tracks"], subs, at, lo, rate, length, kx, ky))
                 if c.get("compound") is not None:
                     k["compound"] = dict(c["compound"], tracks=k["tracks"])
             elif c.get("asset") and (kx != 1 or ky != 1):

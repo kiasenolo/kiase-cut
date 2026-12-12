@@ -2999,6 +2999,8 @@ class Timeline(QWidget):
                     head.append((tr("轉為靜態元件") if comp else tr("轉為靜態複合片段"), "to_static"))
                 if c.get("compound_id"):                     # (not a nested timeline)
                     head.append((tr("存到 Library…"), "save_library"))
+                if "kdesign" in (c.get("compound") or {}):   # (linked to a KiaseDesign file: importers/kdesign.py)
+                    head.insert(1, (tr("在 KiaseDesign 中編輯"), "edit_design"))
                 items = head + [None] + items
             n = sum(map(project.is_static, self.selected_clips()))
             if n:                                            # 批量匯出: the selection's still clips, each as a picture

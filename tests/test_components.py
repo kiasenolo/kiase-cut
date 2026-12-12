@@ -488,7 +488,7 @@ class ComponentUiTests(unittest.TestCase):
         self.assertEqual(got, [(self.pr["id"], "stroke_color", ["c1"]), [("c1", "color")]])
         edit.unmake_component(self.p, self.kid)
         panel.set_layers(self.comp, set(), None)
-        self.assertFalse(panel.params_box.isHidden())            # (a plain compound can be given a parameter by hand: it becomes a component)
+        self.assertTrue(panel.params_box.isHidden())             # (a plain compound takes no parameters: 轉為元件 first)
         self.assertFalse(panel.to_component.isHidden())
 
     def placed_picture(self):

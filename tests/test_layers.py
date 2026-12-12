@@ -101,17 +101,15 @@ class LayerDropTests(unittest.TestCase):
         edit.set_layer_order(p, ["c4", "c1", "c2"])
         return p
 
-    def test_params_fold_unless_component(self):
-        """A plain compound shows only the 參數 title row (＋ 新增參數 still there); a component shows its list."""
+    def test_params_only_for_a_component(self):
+        """Only a component takes parameters: a plain compound has no 參數 box at all; a component shows its list."""
         from kiasecut.ui.layers import LayerPanel
         panel = LayerPanel()
         panel.resize(300, 500)
         panel.show()
         p = self.level()
         panel.set_layers(p, set(), None)
-        self.assertTrue(panel.params_box.isVisible())
-        self.assertFalse(panel.params.isVisible())
-        self.assertLess(panel.params_box.height(), 60)
+        self.assertFalse(panel.params_box.isVisible())
         p["params"] = []
         p["component"] = True
         panel.set_layers(p, set(), None)

@@ -51,6 +51,7 @@ BIG = 1e5
 IMAGE_FILES = 600
 IMAGE_CACHE_BYTES = sysmem.scaled(1 << 30, 160 << 20)      # (pictures and their mip levels, decoded)
 TEXT_CACHE_BYTES = sysmem.scaled(192 << 20, 48 << 20)
+TEXT_PART_PAD = 4            # px of empty room kept round the drawn part of a text picture (text_part): the soft edge reads into it
 SHARP_TEXT_PX = 16384           # (Renderer.sharp) the longest side of a text's picture
 # clip blend modes (edit.BLEND_MODES) as the painter's composition modes
 BLEND_OPS = {"normal": QPainter.CompositionMode_SourceOver, "multiply": QPainter.CompositionMode_Multiply,
@@ -144,7 +145,7 @@ class Renderer:
         """video_frame(path, source_us, w, h) -> QImage or None, for video clips."""
         self.video_frame = video_frame
         self.images = {}            # path -> Mips; (path or asset, size) -> QImage
-        self.texts = {}             # (spec json, scale) -> QImage
+        self.texts = {}             # (spec json, scale, ..., part) -> (QImage, the whole picture's size, where the QImage lies in it)
         self.text_bytes = 0         # what they hold: an animated text makes a new picture every frame
         self.texts_now = set()      # the keys of the texts the frame being drawn has used (begin): kept past TEXT_CACHE_BYTES
         self.frames = {}            # (spec json, canvas height) -> a 文字框's (w, h)
@@ -967,14 +968,30 @@ class Renderer:
 
     def text(self, spec, scale, canvas_h):
         """textlayout image at `scale` px per layout px; its centre is the text box centre."""
-        key = (json.dumps(spec, sort_keys=True, default=str), round(scale, 3), canvas_h, fonts.map_key())
-        im = self.texts.get(key)
+        return self._text(spec, scale, canvas_h, False)
+
+    def text_part(self, spec, scale, canvas_h):
+        """(picture, (w, h), (x, y)): the drawn part of text()'s image - what is not empty, TEXT_PART_PAD px more on every
+        side - the size of the whole image and where the part lies in it. The room textlayout leaves for a slant, the line
+        height and shadows is mostly empty (a big title: two thirds of 268 MB), and that much less is kept, converted
+        and sent to the card."""
+        return self._text(spec, scale, canvas_h, True)
+
+    def _text(self, spec, scale, canvas_h, part):
+        key = (json.dumps(spec, sort_keys=True, default=str), round(scale, 3), canvas_h, fonts.map_key(), part)
+        got = self.texts.get(key)
         self.texts_now.add(key)
-        if im is None:
-            im = QImage(ImageQt(textlayout.render(spec, scale, canvas_h))).convertToFormat(
-                QImage.Format_ARGB32_Premultiplied)
-            self.texts[key] = im
-            self.text_bytes += im.sizeInBytes()
+        if got is None:
+            im = textlayout.render(spec, scale, canvas_h)
+            whole, at = im.size, (0, 0)
+            if part:
+                box = im.getbbox() or (0, 0, 1, 1)
+                p = TEXT_PART_PAD
+                box = (max(0, box[0] - p), max(0, box[1] - p), min(im.width, box[2] + p), min(im.height, box[3] + p))
+                im, at = im.crop(box), box[:2]
+            pic = QImage(ImageQt(im)).convertToFormat(QImage.Format_ARGB32_Premultiplied)
+            got = self.texts[key] = (pic, whole, at)
+            self.text_bytes += pic.sizeInBytes()
             # the oldest goes first, but not one this frame has used: two big titles that together are over the
             # limit took turns pushing each other out, and both were drawn again every frame (a 5030 px wide
             # canvas with two 14000 x 4800 titles: ~4 s a frame instead of nothing)
@@ -983,8 +1000,17 @@ class Renderer:
                 gone = next(old, None)
                 if gone is None:
                     break
-                self.text_bytes -= self.texts.pop(gone).sizeInBytes()
-        return im
+                self.text_bytes -= self.texts.pop(gone)[0].sizeInBytes()
+        return got if part else got[0]
+
+    def text_rects(self, spec, rs, canvas_h, k_size):
+        """(picture, bw, bh, rect) of a text clip's words drawn at rs px per canvas px and shown k_size times as big: the
+        size of the whole text picture in clip units (what its effects and masks are placed in) and where the drawn part
+        (text_part) goes in the frame centred on the clip's origin."""
+        pic, (w, h), (x, y) = self.text_part(spec, rs, canvas_h)
+        k = k_size / rs
+        bw, bh = w * k, h * k
+        return pic, bw, bh, QRectF(-bw / 2 + x * k, -bh / 2 + y * k, pic.width() * k, pic.height() * k)
 
     def text_disp(self, spec, canvas_h, pic_size, k_size):
         """The size a text's mask and effect ranges are placed in at scale 1 (canvas px), as
@@ -1503,9 +1529,7 @@ class Renderer:
             rs = quantize(rs)                   # animated scales reuse a few renderings
             if self.sharp:                      # (zoomed in far: never a picture of the words past SHARP_TEXT_PX)
                 rs = min(rs, max(1.0 / em_unit, SHARP_TEXT_PX / max(*textlayout.picture_size(spec, H), 1.0)))
-            pic = self.text(spec, rs, H)
-            bw, bh = pic.width() / rs * k_size, pic.height() / rs * k_size
-            rect = QRectF(-bw / 2, -bh / 2, bw, bh)
+            pic, bw, bh, rect = self.text_rects(spec, rs, H, k_size)
             got = self.pathfx_text(c, spec, k_size, bw, bh, bw * abs(sx) * px_per_unit, t, fps, (W, H, px_per_unit))
             if got:
                 pic, rect = got

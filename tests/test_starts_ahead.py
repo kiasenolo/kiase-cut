@@ -181,8 +181,17 @@ class StreamCase(yuv.ExportCase):
         def init(stream, *a, **k):
             self.started.append((a[0], threading.get_ident() == self.main))
             real(stream, *a, **k)
-        for p in (mock.patch.object(videoreader.Stream, "__init__", init),
-                  mock.patch.object(sysmem, "low", lambda more=0: False)):               # (whatever this computer has free)
+        self.live, self.most, real_close = set(), 0, videoreader.Stream.close          # (the ffmpegs there are at one time, and the most there were)
+
+        def counted(stream, *a, **k):
+            init(stream, *a, **k)
+            self.live.add(stream)
+            self.most = max(self.most, len(self.live))
+
+        def close(stream):
+            real_close(stream)
+            self.live.discard(stream)
+        for p in (mock.patch.object(videoreader.Stream, "__init__", counted), mock.patch.object(videoreader.Stream, "close", close)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -210,6 +219,46 @@ class ExportTests(StreamCase):
             with self.subTest(frame=i):
                 np.testing.assert_array_equal(y, y2)
                 np.testing.assert_array_equal(c, c2)
+
+    def test_backwards_and_opened_ahead_stay_under_the_limit(self):
+        """Clips played backwards one after the other, in stretches, on two layers, with the next ones opened ahead: what is open at one
+        time is what is shown, what was just shown and what waits, never more than there may be."""
+        def back(i, k, n=16):                        # (each from a part of its file of its own, further back than the one before)
+            return self.clip(10 * k + i, self.colour if (i + k) % 2 else self.other, n * i, n, 66 - 22 * i, speed_curve=yuv.BACK)
+        p = self.project([back(i, 0) for i in range(4)], [back(i, 1) for i in range(4)])
+        wasted, early, real, begun = [], [], videoreader.Readers._leave, videoreader.Readers._begun
+
+        def leave(readers, key, gone=False):
+            wasted.append(key)
+            real(readers, key, gone)
+
+        def begin(readers, s):
+            if s.job.seen == readers.frame:
+                early.append(s.first)
+            begun(readers, s)
+        with mock.patch.object(yuv.tween.Frames, "back_count", lambda *a: 8):
+            with mock.patch.object(videoreader.Readers, "_leave", leave), mock.patch.object(videoreader.Readers, "_begun", begin):
+                self.export(p, 64)
+            self.assertLessEqual(self.most, 2 * 3 + videoreader.AHEAD_STREAMS)
+            self.assertEqual((wasted, len(self.started)), ([], 16))                     # (each clip is two stretches, and takes the one opened for it,
+            self.assertEqual(early, [])                                                 # not the second stretch that of a clip to come)
+            self.assertEqual(self.live, set())
+            for most in (6, 7):                          # (as many as there may be, reached)
+                self.most = 0
+                with mock.patch.object(videoreader, "MOST_STREAMS", most):
+                    self.export(p, 64)
+                self.assertLessEqual(self.most, most)
+
+    def test_many_layers_and_the_next_ones(self):
+        """Seven layers, and seven others after the cut, where there may be nine: those shown stay, two of the next are there before it."""
+        tr = lambda i: {"x": (i % 3 - 1) * 0.3, "y": (i // 3 - 1) * 0.3, "scale": 0.3, "rotation": 0.0, "opacity": 1.0}
+        p = self.project(*[[self.clip(i, self.colour if i % 2 else self.other, 0, 20, 50 + 3 * i, transform=tr(i)),
+                            self.clip(10 + i, self.other if i % 2 else self.colour, 20, 10, 6 * i, transform=tr(i))] for i in range(7)])
+        with mock.patch.object(videoreader, "MOST_STREAMS", 9):
+            self.export(p, 30)
+        self.assertLessEqual(self.most, 9)
+        self.assertEqual(len(self.started), 14)          # (none closed and opened again)
+        self.assertEqual(len(self.started) - len(self.late()), 2)
 
     def test_nothing_is_left(self):
         """No stream, no thread, once the export is done."""
@@ -272,12 +321,28 @@ class ReadersTests(StreamCase):
                 r.expect([(self.colour, 2 * S, W, H)])
             self.assertEqual((len(r.streams), len(r.opening), len(self.started)), (2, 0, 2))
 
-    def test_short_of_memory_only_the_next_one_is_opened(self):
-        r = self.readers()
-        r.next_frame()
-        with mock.patch.object(sysmem, "low", lambda more=0: True):
-            r.expect([self.at(0), self.at(1)])
-        self.assertEqual([j.path for j in r.opening.values()], [self.at(0)[0]])
+    def test_they_give_way_when_memory_runs_short(self):
+        """Four wait; short of memory the nearest one, the others are closed; with less than a gigabyte left none. And no more again for
+        five seconds, though what was closed made room."""
+        r, free, clock = self.readers(), [8.0], [100.0]
+        r.lean = True
+        coming = [self.at(k) for k in range(6)]
+
+        def after(gigabytes, seconds=0.1):
+            free[0], clock[0] = gigabytes, clock[0] + seconds
+            r.next_frame()
+            r.expect(coming)
+            self.wait(r)
+            return [(j.path, j.us) for j in r.opening.values()], len(self.live)
+        near = [c[:2] for c in coming]
+        with mock.patch.object(sysmem, "available", lambda: (int(free[0] * 2 ** 30), 16 << 30)), \
+                mock.patch.object(videoreader.time, "monotonic", lambda: clock[0]):
+            self.assertEqual(after(8.0), (near[:4], 4))
+            self.assertEqual(after(1.2), (near[:1], 1))
+            self.assertEqual(after(8.0), (near[:1], 1))              # (not at once)
+            self.assertEqual(after(0.9), ([], 0))
+            self.assertEqual(after(8.0, 4.0), ([], 0))
+            self.assertEqual(after(8.0, 2.0), (near[:4], 4))
 
     def test_two_clips_of_a_file_need_two_streams(self):
         """The clip showing now, four times as fast, comes by the very frame the next one begins with, whose stream is nearer to it than its

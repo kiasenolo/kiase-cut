@@ -153,7 +153,7 @@ class PlanTests(unittest.TestCase):
         """Half a second of the clock: an export three times as fast as playing looks three times as far."""
         view, far = made([clip(f"c{i}", "x", 15 * i, 15, 20 * i % 500) for i in range(20)]), []
         plan = startsahead.StartsAhead()
-        readers = mock.Mock(expect=lambda coming: far.append(len(coming)))
+        readers = mock.Mock(expect=lambda coming: far.append(len(coming)), lean=True)
         for pace in (1, 3):
             t = [0.0]
             with mock.patch.object(startsahead.time, "monotonic", lambda: t[0]):
@@ -165,6 +165,22 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(far[-1], 1)
         plan.look(readers, view, 59, 1.0, until=60, kept=lambda f: f == 60)           # (a picture of the RAM preview: no video is read)
         self.assertEqual(far[-1], 0)
+
+    def test_a_big_file_is_opened_earlier_when_played(self):
+        """4K: a second ahead, 1080p half a second; an export has half a second for both."""
+        view, said = made([clip("a", "x", 0, 60, 5), clip("b", "y", 60, 60, 9)], [clip("c", "z", 60, 60, 9)]), []
+        view["tracks"][1]["clips"][0]["media"].update(width=3840, height=2160)
+        for lean, want in ((False, {"z": 30, "y": 45}), (True, {"z": 45, "y": 45})):
+            plan, first, t = startsahead.StartsAhead(), {}, [0.0]
+            readers = mock.Mock(expect=lambda coming: [first.setdefault(c[0], f) for c in coming], lean=lean)
+            with mock.patch.object(startsahead.time, "monotonic", lambda: t[0]):
+                for f in range(60):
+                    t[0] += 1 / FPS
+                    plan.look(readers, view, f, 1.0)
+            with self.subTest(lean=lean):
+                self.assertEqual(set(first), set(want))
+                for path, at in want.items():
+                    self.assertLessEqual(abs(first[path] - at), 1)
 
     def test_a_clip_that_cannot_be_read_is_left_to_the_renderer(self):
         p = made([clip("a", "x", 0, 20, 5), clip("b", "y", 20, 10, 9), clip("c", "z", 30, 10, 9)])
@@ -309,6 +325,16 @@ class ReadersTests(StreamCase):
         for _ in range(videoreader.IDLE_FRAMES + 2):
             r.next_frame()
         self.assertEqual((r.streams, r.opening), ([], {}))
+
+    def test_the_preview_always_has_the_next_one(self):
+        """Playing, the RAM preview fills the memory until little is left, and lets go of its own when it runs short: with nothing opened
+        ahead then, a minute of cuts lost 54 frames. One is what the cut would open anyway."""
+        r = self.readers(preview=True)
+        for gigabytes, most in ((8.0, 4), (1.2, 1), (0.9, 1), (0.3, 1)):
+            with self.subTest(gigabytes), mock.patch.object(sysmem, "available", lambda: (int(gigabytes * 2 ** 30), 16 << 30)):
+                r.next_frame()
+                r.expect([self.at(k) for k in range(6)])
+                self.assertEqual(len(r.opening), most)
 
     def test_the_preview_keeps_the_streams_it_shows(self):
         """Six layers playing: none of them is closed for one to come."""

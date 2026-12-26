@@ -54,7 +54,7 @@ class Cuts:
         from kiasecut import startsahead, videoreader as v
         preview, me = a["what"] == "play", self
         if a["ahead"]:
-            startsahead.LEAD_S = a["ahead"]
+            startsahead.LEAD_S = startsahead.LEAD_BIG_S = a["ahead"]
         else:
             v.Readers.expect = lambda readers, coming: None
         self.starts = {round(c["start_us"] / mb.US * mb.FPS) for c in mb.cut_project(a["path"], a["seconds"], a["piece"])["tracks"][0]["clips"]}

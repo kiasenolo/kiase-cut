@@ -746,11 +746,12 @@ class Readers:
             self.todo.put(job)
 
     def _ahead_most(self):
-        """How many streams may wait for their clip: AHEAD_STREAMS; one in a system short of memory (sysmem.low); none with less than
-        ROOM_BYTES left - the cut opens it then, as if nothing had been known. Fewer at once, more again only after AHEAD_BACK_S:
-        what is given up makes room, and would be opened again right away."""
+        """How many streams may wait for their clip: AHEAD_STREAMS; one in a system short of memory (sysmem.low); of an export none with
+        less than ROOM_BYTES left - the cut opens it then, as if nothing had been known. (A preview has the one all the same: its RAM
+        preview takes the memory down to there and lets go of its own, and it never has more than MAX_STREAMS.) Fewer at once, more again
+        only after AHEAD_BACK_S: what is given up makes room, and would be opened again right away."""
         free, now = sysmem.available(), time.monotonic()
-        most = AHEAD_STREAMS if not sysmem.low() else 1 if free is None or free[0] >= ROOM_BYTES else 0
+        most = AHEAD_STREAMS if not sysmem.low() else 0 if self.lean and free is not None and free[0] < ROOM_BYTES else 1
         if most <= self.spared[0] or now - self.spared[1] > AHEAD_BACK_S:
             self.spared = most, now if most < AHEAD_STREAMS else 0.0
         return self.spared[0]

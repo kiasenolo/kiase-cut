@@ -20,11 +20,13 @@ from . import curves, project, render, transitions, upright, videoreader
 
 US = 1_000_000
 LEAD_S = 0.5                      # how long before it is wanted a stream is opened (of the clock)
+LEAD_BIG_S = 1.0                  # ... played, of a file of more than BIG_PX: its first picture takes longer than half a second beside the one playing (an
+BIG_PX = 1920 * 1088              # export is not done sooner by it: it waits for the decoding, not for the opening)
 MOST_S = 4.0                      # and never further ahead than this (of the timeline)
 PACE_FRAMES = 30                  # the pace is that of the last so many frames
 DEPTH = 6                         # groups inside groups that are looked into (as render.AHEAD_DEPTH)
 
-Start = collections.namedtuple("Start", "frame path us w h")
+Start = collections.namedtuple("Start", "frame path us w h big")            # big: a file of more than BIG_PX
 # a clip that begins: on frame, file, at source time us, w x h px at scale 1; t: its own time then; after: the size of the clip whose
 # stream comes to it, or None
 _Found = collections.namedtuple("_Found", "frame path us w h clip t after")
@@ -50,11 +52,11 @@ class StartsAhead:
         """Frame `frame` of view is about to be drawn, scale px for a px of its canvas: the readers are told what begins soon
         (until: the last frame that will be wanted; kept(frame): whether a frame is not drawn, its picture being there). tween: the
         renderer's."""
-        lead = LEAD_S * self._pace(time.monotonic(), frame / view["fps"])
-        n = math.ceil(min(MOST_S, lead) * view["fps"])
-        if until is not None:
-            n = min(n, until - frame)
-        readers.expect([(s.path, s.us, s.w, s.h) for s in self.coming(view, frame, n, scale, tween) if not (kept and kept(s.frame))])
+        pace, fps = self._pace(time.monotonic(), frame / view["fps"]), view["fps"]
+        n = math.ceil(min(MOST_S, LEAD_S * pace) * fps)
+        far = n if readers.lean else max(n, math.ceil(min(MOST_S, LEAD_BIG_S * pace) * fps))
+        found = self.coming(view, frame, far if until is None else min(far, until - frame), scale, tween)
+        readers.expect([(s.path, s.us, s.w, s.h) for s in found if (s.big or s.frame <= frame + n) and not (kept and kept(s.frame))])
 
     def _pace(self, now, at):
         """Seconds of the view that go by in one of the clock (never less than 1: played slowly, there is time enough)."""
@@ -79,7 +81,7 @@ class StartsAhead:
                 if f.after and videoreader.stream_size(*size, *(max(1, round(x * scale)) for x in f.after)) == videoreader.stream_size(*size, w, h):
                     continue
                 us = tween.begins(f.clip, f.path, f.us, f.t, w, h) if tween is not None else f.us
-                out.append(Start(f.frame, f.path, us, w, h))
+                out.append(Start(f.frame, f.path, us, w, h, size[0] * size[1] > BIG_PX))
         out.sort(key=lambda s: s.frame)
         return out
 

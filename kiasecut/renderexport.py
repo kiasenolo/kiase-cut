@@ -24,7 +24,7 @@ import wave
 
 from PySide6.QtGui import QImage
 
-from . import assets, audiomix, components, crashreport, curves, dsp, formats, glrender, gpu, layoutrun, mltlib, project, render, soundfx, soundmeter, stillspans, sysmem, textnodes, textvars, thumbnail, transitions, upright, videoreader, workspace
+from . import assets, audiomix, components, crashreport, curves, dsp, formats, glrender, gpu, layoutrun, mltlib, project, render, soundfx, soundmeter, startsahead, stillspans, sysmem, textnodes, textvars, thumbnail, transitions, upright, videoreader, workspace
 from .build import find_ffmpeg
 from .i18n import tr
 
@@ -475,6 +475,7 @@ def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progr
     renderer = glrender.make(video) if gpu.enabled else render.Renderer(video)
     renderer.cache_dir = cache                     # (the sound an Audio Visualizer looks at)
     readers.lean, readers.yuv = True, glrender.draws_yuv(renderer)
+    starts = startsahead.StartsAhead()
 
     inputs, maps = [], [] if fmt.kind == "gif" else ["-map", "0:v"]       # (GIF's filter graph names its output)
     audio = ["-an"]
@@ -522,6 +523,7 @@ def _pictures(view, out, fmt, alpha, size, fps, first, last, opts, sounds, progr
                 break                       # (ffmpeg's own message is below)
             t0 = time.time()
             readers.next_frame()
+            starts.look(readers, view, f, W / view["width"], renderer.tween, last)
             with textvars.clock_at(clock + i / fps):          # (系統時間 goes on evenly, however fast it is drawn)
                 img = renderer.render(view, f, W, H, alpha=alpha)
             if on_picture:

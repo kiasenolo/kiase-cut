@@ -46,7 +46,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QThread, Signa
 from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
-from .. import framecache, fx, glrender, gpu, gpuinfo, mltlib, project, proxies, render, sharedgl, stillspans, stretch, sysmem, upright, videoreader
+from .. import framecache, fx, glrender, gpu, gpuinfo, mltlib, project, proxies, render, sharedgl, startsahead, stillspans, stretch, sysmem, upright, videoreader
 from ..i18n import tr
 from . import habits
 from ..audiomix import CHANNELS, RATE, Mixer
@@ -192,6 +192,7 @@ class Worker(QObject):
         self.last_still = 0.0       # when the last stopped picture was asked for
         self.last_still_pos = 0     # and the frame it was at
         self.still_took = 0.0       # seconds the last stopped picture drawn at its size took
+        self.starts = startsahead.StartsAhead()          # the clips to come, whose streams are opened while playing
         self.asked = []             # video pictures the last stopped picture needed (path, us, w, h)
         self.prefetch = None        # those, to stream ahead once the playhead rests (seek prefetch)
         self.kept_limit = kept_share(cache_limit())             # the source pictures kept for dragging (scrub.py): a part of the RAM preview's share
@@ -863,6 +864,9 @@ class Worker(QObject):
         self.asked = []
         shown = img = took = None
         self.readers.next_frame()
+        if self.playing:
+            self.starts.look(self.readers, v, pos, w / v["width"], self.renderer.tween, self.loop[1] if self.loop else None,
+                             (lambda f: self.cache.has(f, key)) if key is not None else None)
         with gpu.ui_lock:                                # (the layer list renders thumbnails on the UI thread: never both at once)
             if kept is not None:
                 img = kept
@@ -931,8 +935,7 @@ class Worker(QObject):
     @staticmethod
     def _low_memory(more=0):
         """Whether the system is short of memory (with `more` bytes more taken): below 8 % of it, 768 MB to 2 GB."""
-        a = sysmem.available()
-        return a is not None and a[0] - more < min(max(a[1] * 0.08, 768 << 20), 2 << 30)
+        return sysmem.low(more)
 
     def _send_bar(self, force=False):
         """The timeline's bar of the frames kept (at most every CACHE_BAR_S)."""

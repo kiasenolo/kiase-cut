@@ -199,8 +199,8 @@ class StreamTests(ExportCase):
         """Cut after cut: the clip that is over keeps its stream for a moment only."""
         clips = [self.clip(i, self.colour if i % 2 else self.other, 20 * i, 20, (i * 37) % 60) for i in range(5)]
         counts, started = self.streams(self.project(clips), 100)
-        self.assertEqual((max(counts), started), (2, 5))
-        self.assertEqual(counts[19 + videoreader.IDLE_FRAMES + 1], 1)
+        self.assertEqual((started, counts[-1]), (5, 1))
+        self.assertLessEqual(max(counts), 2 + videoreader.AHEAD_STREAMS)         # (the one shown, the one before it, those of the clips to come)
 
     def test_taking_turns_starts_nothing_again(self):
         """Three videos shown in turn, 2 frames each, all running on: each keeps its stream."""

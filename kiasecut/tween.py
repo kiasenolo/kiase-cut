@@ -294,6 +294,18 @@ class Frames:
         one = self.frame_bytes.get((path, w, h)) or w * h * 4
         return max(2, KEEP_BYTES // 2 // max(1, one))
 
+    def begins(self, c, path, us, t, w, h):
+        """The source time video() reads first for clip c, when it begins to show source time us (at its clip time t) at w x h: us - or,
+        played backwards, that of the first of the frames before it that are kept."""
+        if not project.plays_backwards(c, t):
+            return us
+        fps = (videoreader.info(path) or {}).get("fps") or 0
+        lo = next((a for a, b in project.reverse_ranges(c) if a - US / 10 <= us <= b + US / 10), None)
+        if fps <= 0 or lo is None:
+            return us
+        j = math.floor(max(0.0, us * fps / US) + 1e-3)
+        return self.at(max(0, j - self.back_count(path, w, h) + 1, math.floor(lo * fps / US) - 1), fps)
+
     def _frame(self, path, j, fps, w, h, how="plain", lo=None):
         """Frame j of the file (kept here). how: "plain" - read it; "ahead" (forward play over what a backwards stretch
         shows) - with the frames after the one read last, so that every frame of the stretch is kept; "back" - when it

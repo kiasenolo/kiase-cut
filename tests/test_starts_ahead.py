@@ -193,7 +193,8 @@ class StreamCase(yuv.ExportCase):
 
 class ExportTests(StreamCase):
     def cuts(self, n=5, frames=20):
-        return self.project([self.clip(i, self.colour if i % 2 else self.other, frames * i, frames, (i * 37) % 60) for i in range(n)])
+        """Each clip from further back in its file than the one before: no stream can read on to it, however far ahead is looked."""
+        return self.project([self.clip(i, self.colour if i % 2 else self.other, frames * i, frames, 60 - 15 * i) for i in range(n)])
 
     def test_only_the_first_clip_waits(self):
         self.export(self.cuts(), 100)
@@ -296,7 +297,7 @@ class ReadersTests(StreamCase):
 class PlayTests(StreamCase):
     def test_playing_over_cuts_starts_none_at_the_cut(self):
         from kiasecut.ui import player
-        view = dict(self.project([self.clip(i, self.colour if i % 2 else self.other, 20 * i, 20, (i * 37) % 60) for i in range(4)]), shared_copy=True)
+        view = dict(self.project([self.clip(i, self.colour if i % 2 else self.other, 20 * i, 20, 60 - 15 * i) for i in range(4)]), shared_copy=True)
         devices = mock.Mock()
         devices.defaultAudioOutput = lambda: mock.Mock(isNull=lambda: True)          # (silent: the clock alone)
         with mock.patch.object(player, "QMediaDevices", devices):

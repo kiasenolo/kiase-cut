@@ -197,7 +197,7 @@ class StreamTests(ExportCase):
 
     def test_those_no_longer_read_are_closed(self):
         """Cut after cut: the clip that is over keeps its stream for a moment only."""
-        clips = [self.clip(i, self.colour if i % 2 else self.other, 20 * i, 20, (i * 37) % 60) for i in range(5)]
+        clips = [self.clip(i, self.colour if i % 2 else self.other, 20 * i, 20, 60 - 15 * i) for i in range(5)]       # (each from further back: no stream reads on to it)
         counts, started = self.streams(self.project(clips), 100)
         self.assertEqual((started, counts[-1]), (5, 1))
         self.assertLessEqual(max(counts), 2 + videoreader.AHEAD_STREAMS)         # (the one shown, the one before it, those of the clips to come)

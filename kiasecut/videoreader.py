@@ -21,19 +21,22 @@ dragging forward); get() returns None for a jump, and when ffmpeg cannot read th
 the caller then asks the engine for that one picture (where there is no engine - Android,
 KIASECUT_NO_MLT=1 - a jump starts a stream as well).
 
+The next clips (Readers.expect): what plays or exports says which videos begin soon (startsahead.py), and their streams are opened on a
+thread before the cut, which waited 0.2 - 0.5 s for each.
+
 Seek prefetch (Readers.prefetch): when the playhead stops after a jump, the player starts the
 streams it will need right there and decodes the next half second into memory, so pressing
 play does not wait for ffmpeg to start (the first play after a jump stuttered).
 
-YUV pictures (Readers.yuv, the preview on the GL renderer): ffmpeg turning every picture into RGBA and sending 4 bytes a pixel
+YUV pictures (Readers.yuv, the preview and exports on the GL renderer): ffmpeg turning every picture into RGBA and sending 4 bytes a pixel
 was most of what a stream cost (a 1080p picture: 8 MB). A 4:2:0 file's pictures are sent as they are decoded instead - NV12,
 1.5 bytes a pixel - as a YuvImage, and the renderer's shader makes the colours (glrender.py). A 10-bit file's too, made 8-bit
 where they are decoded, as its RGBA pictures are (sent as P010, 16 bits a value, a 4K HEVC picture took 10.5 ms where RGBA takes
 10.9 and NV12 6.8, for a difference of 1 in 255 on layers that are 8-bit anyway). At the file's own size an 8-bit file's picture
-is the one RGBA gives (within 2 of 255); read smaller, and for a 10-bit file, colour has half the picture's detail, as in a
+is the one RGBA gives (TO_RGB); read smaller, and for a 10-bit file, colour has half the picture's detail, as in a
 preview proxy, and coloured edges are a little softer.
-Exports, the CPU renderer, files that are not 4:2:0 (a 4:4:4 screen recording would lose colour detail) and transparent ones
-get RGBA pictures as before.
+The CPU renderer, files that are not 4:2:0 (a 4:4:4 screen recording would lose colour detail) and transparent ones
+get RGBA pictures.
 
 Dragging (Readers.scrub, scrub.py): while the playhead is dragged the preview takes the key frame before the frame asked for -
 one picture decoded by an ffmpeg that goes on to the key frames round it in the background (KeyRun; where a card decodes, by one of
@@ -43,7 +46,8 @@ After the last picture (a recording whose sound is longer; a clip is as long as 
 is found out once a stream started there gives nothing, or one that ended is asked for more than AHEAD_S after it (_picture_end, once a
 file), and from then on every place after it is that picture's (Readers._inside).
 
-Readers belong to one thread (the player's worker, or an export): each makes its own.
+Readers belong to one thread (the player's worker, or an export): each makes its own. Only the streams of expect() are opened on another
+one, and handed over (_arrive).
 """
 import bisect
 import collections
@@ -69,20 +73,22 @@ AHEAD_S = 2.0                 # a request this far after the stream's position r
 FOLLOW_S = 0.5                # a request this soon after an earlier one (same file) starts a stream
 MAX_STREAMS = 6
 MOST_STREAMS = 24             # an export opens as many as there are videos on top of each other, up to this
-ROOM_BYTES = 1 << 30          # ... and no more than MAX_STREAMS with less memory than this left in the system
+ROOM_BYTES = 1 << 30          # ... and no more than MAX_STREAMS with less memory than this left in the system, none of them for a clip to come
 ENGINE = mltlib.ENABLED                 # (without the MLT engine a jump starts a stream too)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PIPE_SIZE = 1031 if sys.platform.startswith(("linux", "android")) else 0          # (fcntl's F_SETPIPE_SZ)
 WIN_PIPE_MAX = 36 << 20       # the largest pipe asked of Windows (a 4K RGBA picture is 32 MB)
 PUMP_AHEAD = 3                # frames a stream's thread reads ahead of the renderer
 PART_AHEAD_S = 0.5            # this long before the end of a part of a proxy, the next part's stream is started
+AHEAD_STREAMS = 4             # clips to come whose streams are opened before they begin (Readers.expect): the nearest so many
+AHEAD_BACK_S = 5.0            # after some were given up for want of memory, no more are opened for so long
 IDLE_FRAMES = 15              # an export's stream not read for this many frames is closed (two clips taking turns keep theirs)
 # RGBA as MLT makes it, to the value: rounded (without the last two it is cut to whole values, half a step too dark), and a colour value
 # copied to the pixels it is for (bicubic goes gradually from one to the next). The place said is the middle of those pixels: H.264 files
 # say its left edge, as near to the next one, which ffmpeg 9.1 then took for every other pixel
 TO_RGB = "flags=neighbor+accurate_rnd+full_chroma_int:in_h_chr_pos=128:in_v_chr_pos=128"
 KEYS_ON = 12                  # a key frame decoded for a drag: this many from it on are decoded by the same ffmpeg, then as many before it
-SCRUB_READ_ON = 12            # while dragging, a stream this few frames before the one asked for reads on to it
+SCRUB_READ_ON = 12            # while dragging, or for a clip to come (Readers.expect), a stream this few frames before the one asked for reads on to it
 CHECK_S = 1.0                 # info() looks whether a file is still the one it knows no more often than this (it is asked for every frame)
 
 _info = {}                    # path -> [what info() says, the file's size and time then, when that was looked at last]
@@ -344,6 +350,8 @@ class Stream:
         self.ahead = collections.deque()     # pictures read ahead of index, not looked at yet
         self.read_in = -1                    # the frame (Readers.frame) it was last read for
         self.held = -1                       # the frame at which it was last known that its clip will read on, though it read nothing (showing)
+        self.kept = -1                       # ... that a clip to come will read on from here (Readers._waits_there)
+        self.job = None                      # the _Opening it was opened for, until its first picture is read
         self.ended = False                   # ffmpeg sent its last frame (what it sent may still be in ahead)
         self.stalled = False                 # ffmpeg sent nothing for STALL_S
         self.depth = PUMP_AHEAD              # how many the thread keeps waiting
@@ -443,7 +451,7 @@ class Stream:
 
     def wanted(self):
         """The last frame (Readers.frame) that had a use for it."""
-        return max(self.read_in, self.held)
+        return max(self.read_in, self.held, self.kept)
 
     def index_of(self, us):
         return math.floor(us * self.fps / US + 1e-3) - self.first
@@ -636,6 +644,19 @@ class KeyRun:
                 self.proc.kill()
 
 
+class _Opening:
+    """A stream opened for a clip that begins soon (Readers.expect): of file path from source time us on, for pictures of w x h."""
+    __slots__ = ("path", "us", "w", "h", "seen", "stream", "begun", "done", "left")
+
+    def __init__(self, path, us, w, h, seen):
+        self.path, self.us, self.w, self.h = path, us, w, h
+        self.seen = seen                     # the frame (Readers.frame) at which the clip was last said to be to come
+        self.stream = None
+        self.begun = False                   # the thread is at it
+        self.done = threading.Event()        # it is open, or it could not be
+        self.left = False                    # not wanted any more: closed as soon as it is open
+
+
 class Readers:
     def __init__(self, proxy_dir=None, preview=False):
         self.preview = preview               # the preview's: pictures read smaller than the file may be scaled by the card's decoder
@@ -652,6 +673,11 @@ class Readers:
         self.frame = 0                       # counts the frames drawn (next_frame); 0: not counted
         self.keys = None                     # the KeyRun of the file dragged over last
         self.no_keys = set()                 # files whose KeyRun stalled: a key frame at a time from then on (_one)
+        self.opening = {}                    # (path, us, w, h) -> _Opening: clips that begin soon, until their first picture is read
+        self.todo = None                     # what the thread opens next (queue.SimpleQueue)
+        self.opener = None                   # that thread (None: not needed yet)
+        self.lock = threading.Lock()         # (an _Opening's stream, begun and left)
+        self.spared = (AHEAD_STREAMS, 0.0)   # (how many may wait for their clip, since when: time.monotonic; _ahead_most)
 
     def through_proxy(self, path, w, h, us=0):
         """(the file to read, whether it is a proxy, the source time in microseconds its first frame is at): the preview proxy of
@@ -678,8 +704,12 @@ class Readers:
         of the same file (two clips of one video a second apart took turns pulling one stream forward and starting
         another - the first frames took 250 - 500 ms)."""
         self.frame += 1
+        for key, job in list(self.opening.items()):
+            if self.frame - job.seen > IDLE_FRAMES:          # (it began and drew nothing, or the playhead went elsewhere)
+                self._leave(key)
+        self._arrive()
         if self.lean:
-            for s in [s for s in self.streams if self.frame - s.wanted() > IDLE_FRAMES]:
+            for s in [s for s in self.streams if s.job is None and self.frame - s.wanted() > IDLE_FRAMES]:
                 self._drop(s)
 
     def showing(self, path, us):
@@ -688,6 +718,111 @@ class Readers:
         for s in self.streams:
             if s.path == path and 0 <= s.index - s.index_of(us) <= 1:            # (at that picture, or at the one it is mixed with)
                 s.held = self.frame
+
+    def expect(self, coming):
+        """[(path, source us, w, h)] of the videos whose first picture will be asked for soon, the next one first (startsahead.py), as it is
+        known at this frame: a stream is opened for each on a thread of its own, and reads its first pictures. No more than
+        _ahead_most() wait so, and those there are too many of are closed again; none is opened where one that is open will soon be there
+        reading on, or in place of one that is being shown. One not named any more begins now (get takes it), or is closed."""
+        most = self._ahead_most()
+        for key in [k for k, job in self.opening.items() if self.frame - job.seen <= 1][most:]:      # (the furthest: they are opened in order)
+            self._leave(key)
+        for path, us, w, h in coming:
+            key = (path, round(us), w, h)
+            job = self.opening.get(key)
+            if job is not None:
+                job.seen = self.frame
+                continue
+            if len(self.opening) >= most or self._waits_there(path, us, w, h):
+                continue
+            if len(self.opening) + sum(s.job is None and self.frame - s.wanted() <= 1 for s in self.streams) >= self._most():
+                continue
+            self._room()
+            job = self.opening[key] = _Opening(path, us, w, h, self.frame)
+            if self.opener is None:
+                self.todo = queue.SimpleQueue()
+                self.opener = threading.Thread(target=self._open_ahead, args=(self.todo,), name="streams-ahead", daemon=True)
+                self.opener.start()
+            self.todo.put(job)
+
+    def _ahead_most(self):
+        """How many streams may wait for their clip: AHEAD_STREAMS; one in a system short of memory (sysmem.low); of an export none with
+        less than ROOM_BYTES left - the cut opens it then, as if nothing had been known. (A preview has the one all the same: its RAM
+        preview takes the memory down to there and lets go of its own, and it never has more than MAX_STREAMS.) Fewer at once, more again
+        only after AHEAD_BACK_S: what is given up makes room, and would be opened again right away."""
+        free, now = sysmem.available(), time.monotonic()
+        most = AHEAD_STREAMS if not sysmem.low() else 0 if self.lean and free is not None and free[0] < ROOM_BYTES else 1
+        if most <= self.spared[0] or now - self.spared[1] > AHEAD_BACK_S:
+            self.spared = most, now if most < AHEAD_STREAMS else 0.0
+        return self.spared[0]
+
+    def _waits_there(self, path, us, w, h):
+        """Whether a stream that nothing shows now can be read on to source time us of the file (it is kept for that)."""
+        rest = [s for s in self.streams if s.job is None and s.path == path and self.frame - max(s.read_in, s.held) > 1]
+        inf = info(path) if rest else None                   # (known: a stream of it is open)
+        if inf is None:
+            return False
+        size, yuv = stream_size(inf["w"], inf["h"], w, h), yuv_format(inf) if self.yuv else None
+        for s in rest:
+            if ((s.w, s.h) == size and s.yuv == yuv
+                    and 0 <= s.index <= s.index_of(us) <= s.index + SCRUB_READ_ON):
+                s.kept = self.frame
+                return True
+        return False
+
+    def _open_ahead(self, todo):
+        """The thread that opens them, one after the other (looking at a file, starting ffmpeg: 30 ms and more each)."""
+        while (job := todo.get()) is not None:
+            s = None
+            with self.lock:
+                job.begun = not job.left
+            if job.begun:
+                try:
+                    path, _proxy, first = self.through_proxy(job.path, job.w, job.h, job.us)
+                    inf = info(path)
+                    if inf is not None and find_ffmpeg():
+                        us = self._inside(path, max(0, job.us - first - US / inf["fps"]))       # (a frame early: no rounding asks for one before it)
+                        s = self._new(path, us, *stream_size(inf["w"], inf["h"], job.w, job.h), inf, yuv_format(inf) if self.yuv else None)
+                except OSError:                              # (ffmpeg could not be started: get() tries it itself, and says so)
+                    pass
+            with self.lock:
+                job.stream, left = s, job.left
+            job.done.set()
+            if left and s is not None:
+                s.close()
+
+    def _arrive(self):
+        """The streams opened meanwhile are put to the others (there is room for them: expect)."""
+        for job in self.opening.values():
+            if job.stream is not None and job.stream.job is None:
+                job.stream.job, job.stream.used = job, self.clock
+                self.streams.append(job.stream)
+
+    def _leave(self, key, gone=False):
+        """What was opened (or is being) for a clip to come is not wanted. gone: it is to be closed when this returns."""
+        job = self.opening.pop(key)
+        with self.lock:
+            job.left, s = not (gone and job.begun), job.stream
+        if not job.left:                                     # (just being opened: that is waited for, 30 ms)
+            job.done.wait(STALL_S)
+            with self.lock:
+                job.left, s = True, job.stream
+        if s is not None:
+            if s in self.streams:
+                self.streams.remove(s)
+            s.close()
+
+    def _begun(self, s):
+        """The clip stream s was opened for has begun: it is a stream like the others."""
+        self.opening = {k: j for k, j in self.opening.items() if j is not s.job}
+        s.job = None
+
+    def _take(self, src, us):
+        """A picture of src at source time us is asked for: when a stream for it is just being opened, that one is waited for."""
+        for job in self.opening.values():
+            if job.path == src and job.seen != self.frame and -US / 10 <= us - job.us <= AHEAD_S * US:
+                job.done.wait(STALL_S)
+        self._arrive()
 
     @staticmethod
     def _inside(path, us, look=False):
@@ -698,6 +833,8 @@ class Readers:
     def get(self, path, us, w, h):
         """QImage of video `path` at source time us, at least w x h (or the source size)."""
         src, src_us = path, us
+        if self.opening:
+            self._take(path, us)
         path, proxy, first = self.through_proxy(path, w, h, us)
         us = self._inside(path, us - first)
         inf = info(path)
@@ -719,11 +856,15 @@ class Readers:
             if self.frame and s.read_in == self.frame and i > s.index + 1:
                 continue                             # (another clip's, this frame. The very next picture is not: a clip played backwards reads
                 #                                      a stretch forwards at once, and 補格 two pictures)
+            if s.job is not None and s.job.seen == self.frame:
+                continue                             # (of a clip that is still to come: one played backwards came by it with its next stretch)
             if s.index <= i <= s.index + AHEAD_S * s.fps and (s.index >= 0 or i >= 0):
                 if best is None or i - s.index < best[1] - best[0].index:
                     best = (s, i)
         if best is not None:
             s, i = best
+            if s.job is not None:
+                self._begun(s)
             img = s.read_to(i) if i > s.index else s.image
             if s.hw and s.index < i and s.died():          # (the card gave up part way: the CPU from there on, for this file)
                 self.no_gpu.add(path)
@@ -915,15 +1056,26 @@ class Readers:
         s.close()
         self.streams.remove(s)
 
+    def _most(self):
+        """How many streams there may be: a preview's few, an export's as many as it needs (in a system short of memory it goes on with
+        few, slowly)."""
+        if not self.lean:
+            return MAX_STREAMS
+        free = sysmem.available()
+        return MOST_STREAMS if free is None or free[0] >= ROOM_BYTES else MAX_STREAMS
+
     def _room(self):
-        """Room for one more stream: those used longest ago go, but when lean none that this frame or the last one was made with, unless
-        there are MOST_STREAMS or the system is short of memory (the export goes on, slowly)."""
-        while len(self.streams) >= MAX_STREAMS:
-            idle = [s for s in self.streams if self.frame - s.wanted() > 1] if self.lean else self.streams
+        """Room for one more stream: of MAX_STREAMS and more those go that nothing was read from for this frame or the last one, the one
+        used longest ago first. Then, once there are as many as there may be, those of clips to come, the furthest first, and only then
+        one that is being shown."""
+        while (n := len(self.streams) + sum(j.stream is None or j.stream.job is None for j in self.opening.values())) >= MAX_STREAMS:
+            idle = [s for s in self.streams if s.job is None and self.frame - s.wanted() > 1]        # (n: with those just being opened)
             if not idle:
-                free = sysmem.available()
-                if len(self.streams) < MOST_STREAMS and (free is None or free[0] >= ROOM_BYTES):
+                if n < self._most():
                     return
+                if self.opening:
+                    self._leave(next(reversed(self.opening)), gone=True)
+                    continue
                 idle = self.streams
             self._drop(min(idle, key=lambda s: s.used))
 
@@ -947,12 +1099,16 @@ class Readers:
             return self._start(path, us, w, h, inf, yuv)
         return None
 
-    def _stream(self, path, start_us, us, w, h, inf, yuv, last=False):
-        """The picture at source time us (last: the file's last one) from a stream started at start_us, which stays; None when nothing came."""
+    def _new(self, path, us, w, h, inf, yuv):
+        """A stream of the file from source time us on."""
         decoder = alpha_decoder(inf)
         hw = not decoder and self._card(path, inf, w)
+        return Stream(path, us, w, h, inf["fps"], hw, inf["matrix"], decoder, inf["codec"], yuv)
+
+    def _stream(self, path, start_us, us, w, h, inf, yuv, last=False):
+        """The picture at source time us (last: the file's last one) from a stream started at start_us, which stays; None when nothing came."""
         self._room()
-        s = Stream(path, start_us, w, h, inf["fps"], hw, inf["matrix"], decoder, inf["codec"], yuv)
+        s = self._new(path, start_us, w, h, inf, yuv)
         img = s.read_last(us) if last else s.read_to(max(0, s.index_of(us)))
         if img is None or (last and s.hw and s.died()):            # (the card gave up before it got to the last one)
             s.close()
@@ -963,6 +1119,12 @@ class Readers:
         return img
 
     def close(self):
+        for key in list(self.opening):
+            self._leave(key)
+        if self.opener is not None:
+            self.todo.put(None)
+            self.opener.join(STALL_S)
+            self.opener = None
         if self.keys is not None:
             self.keys.close()
             self.keys = None

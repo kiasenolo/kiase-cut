@@ -201,6 +201,12 @@ def available():
     return None
 
 
+def low(more=0):
+    """Whether the system is short of memory (with `more` bytes more taken): below 8 % of it, 768 MB to 2 GB."""
+    a = available()
+    return a is not None and a[0] - more < min(max(a[1] * 0.08, 768 << 20), 2 << 30)
+
+
 PHONE_FLOOR = 256 * 2 ** 20      # Android: free memory under this ...
 PHONE_WAIT_S = 5.0               # ... for this long is too low
 

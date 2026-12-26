@@ -292,7 +292,7 @@ while True:
 
         class Dead:
             path, w, h, yuv, fps, hw, index, read_in, used, image = self.path, sw, sh, None, 30.0, "vaapi", 5, -1, 0, old
-            closed = False
+            closed, job = False, None
 
             def index_of(self, us):
                 return round(us * self.fps / S)

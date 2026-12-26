@@ -57,7 +57,8 @@ class ExportCase(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
-        for target, name, value in ((videoreader, "ENGINE", cls.MLT), (renderexport.mltlib, "ENABLED", cls.MLT), (gpu, "nvenc_for", lambda *a, **k: False)):
+        for target, name, value in ((videoreader, "ENGINE", cls.MLT), (renderexport.mltlib, "ENABLED", cls.MLT), (gpu, "nvenc_for", lambda *a, **k: False),
+                                    (sysmem, "available", lambda: (8 << 30, 16 << 30))):             # (whatever this computer has free)
             p = mock.patch.object(target, name, value)
             p.start()
             cls.addClassCleanup(p.stop)
@@ -200,9 +201,9 @@ class WithMltTests(ExportCase):
         return len(asked)
 
     def test_cuts(self):
-        """The engine is asked for each clip's first picture (the third's is far from where the first one ended)."""
+        """The engine is asked for the first picture; the next clips' streams are open before they begin (startsahead.py)."""
         n = self.both(self.project([self.clip(0, self.colour, 0, 12, 60), self.clip(1, self.other, 12, 12, 40), self.clip(2, self.colour, 24, 12, 5)]), 36)
-        self.assertEqual(n, 3)
+        self.assertEqual(n, 1)
 
     def test_effects_and_layers(self):
         small = dict(transform={"x": 0.2, "y": -0.1, "scale": 0.5, "rotation": 20.0, "opacity": 0.8})
@@ -267,10 +268,10 @@ class StreamTests(ExportCase):
 
     def test_those_no_longer_read_are_closed(self):
         """Cut after cut: the clip that is over keeps its stream for a moment only."""
-        clips = [self.clip(i, self.colour if i % 2 else self.other, 20 * i, 20, (i * 37) % 60) for i in range(5)]
+        clips = [self.clip(i, self.colour if i % 2 else self.other, 20 * i, 20, 60 - 15 * i) for i in range(5)]       # (each from further back: no stream reads on to it)
         counts, started = self.streams(self.project(clips), 100)
-        self.assertEqual((max(counts), started), (2, 5))
-        self.assertEqual(counts[19 + videoreader.IDLE_FRAMES + 1], 1)
+        self.assertEqual((started, counts[-1]), (5, 1))
+        self.assertLessEqual(max(counts), 2 + videoreader.AHEAD_STREAMS)         # (the one shown, the one before it, those of the clips to come)
 
     def test_backwards_a_stretch_is_read_by_one_stream(self):
         """The frames of a stretch are read forwards, all for the first frame shown of it: each had a stream of its own, all open at once

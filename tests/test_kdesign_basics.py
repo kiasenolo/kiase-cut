@@ -77,7 +77,7 @@ class KeyTests(Base):
         self.assertIsNotNone(s.live)
         for kind in (QEvent.MouseMove, QEvent.MouseButtonRelease):
             send(kind, 40, Qt.AltModifier)
-            self.assertIsNone(s.live)
+            self.assertNotIn(cid, s.live_ids())             # (a copy is dragged: test_kdesign_alt_copy.py)
         self.assertEqual(s.clip(cid)["transform"], was)
 
     def test_copy_paste_and_cut(self):

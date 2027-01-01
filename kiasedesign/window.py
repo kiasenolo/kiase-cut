@@ -362,6 +362,7 @@ class DesignWindow(QMainWindow):
         if options.get("remember_view"):                 # (尺規 / 格線 as they were last left)
             pv.show_rulers, pv.show_grid = options.get("show_rulers"), options.get("show_grid")
         pv.grab_keys = self._grab_free                   # (G / S grab as in KiaseCut; R is 矩形 here: never a key a KiaseDesign command has)
+        pv.dupCommitted.connect(self.copy_dragged)
         pv.penFinished.connect(self.on_pen_finished)
         pv.pencilFinished.connect(lambda parts: self.on_pen_finished(parts, "鉛筆"))
         pv.penFinishedIn.connect(lambda parts, gid: self.on_pen_finished_in(parts, gid))
@@ -2241,6 +2242,26 @@ class DesignWindow(QMainWindow):
                 s.rehome(root, [c["id"] for c in made])
             return made
         made = s.root_edit("複製", fn)
+        if made:
+            s.select({c["id"] for c in made}, made[0]["id"])
+            self._dup_made("layers", [c["id"] for c in made], was)
+        return made
+
+    def copy_dragged(self, moves):
+        """Alt and a drag on the canvas: copies of the layers where they were let go, the layers staying; 再製 goes on from there."""
+        if not moves:                                        # (layers that only slide along a path)
+            return []
+        s, ids = self.session, list(moves)
+        was = self._dup_place("layers", ids[0])
+
+        def fn(root):
+            lvl = s.container(root)
+            made = edit.duplicate_moved(root, lvl, ids, moves=moves, t_of=lambda _cid: s.frame_us, own=True, local=True)
+            edit.flatten_static(lvl, root["fps"])
+            s.rehome(root, [c["id"] for c in made])
+            return made
+        made = s.root_edit("複製並移動", fn)
+        s.set_live(None)
         if made:
             s.select({c["id"] for c in made}, made[0]["id"])
             self._dup_made("layers", [c["id"] for c in made], was)

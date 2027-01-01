@@ -36,7 +36,7 @@ import threading
 
 import numpy as np
 
-from . import curves, dsp, project, soundfx, soundnodes
+from . import curves, dsp, project, propexpr, soundfx, soundnodes
 from .i18n import tr
 
 RATE = 48000
@@ -298,6 +298,11 @@ def _copy_clip(root, c, entries, depth):
     out = {k: copy.deepcopy(c[k]) for k in CLIP_KEYS if k in c}
     entries += _entries(out.get("sound_effects"))
     if c["type"] in ("audio", "video") and c.get("media"):
+        follows = propexpr.exprs_of(c).get(propexpr.VOLUME)
+        if follows:
+            out["expr"] = {propexpr.VOLUME: copy.deepcopy(follows)}
+            out.update({k: {propexpr.VOLUME: list(c[k][propexpr.VOLUME])} for k in ("expr_clock",) if propexpr.VOLUME in (c.get(k) or {})})
+            entries.append(out)
         out["media"] = copy.deepcopy(c["media"])
         return out
     if not (project.is_group(c) or (c["type"] == "compound" and not project.is_static(c))) or depth > 16:

@@ -43,7 +43,7 @@ from . import mapping
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 
-from . import audiomix, normalize
+from . import audiomix, normalize, propexpr, rack
 
 US = 1_000_000
 RATE = audiomix.RATE
@@ -193,6 +193,19 @@ def clean(v):
 
 
 # -- the sound ----------------------------------------------------------------------------------------
+class Heard(list):
+    """Sources, decoded: what of their clips and tracks has a say in the sound (stamp), and the global parameters their volumes read."""
+
+    def __init__(self, srcs):
+        super().__init__(srcs)
+        self.stamp = hash(tuple((s.start_us, s.win, s.gain, s.rate, repr(s.xfade), repr([s.clip.get(k) for k in SAYS])) for s in srcs))
+        self.reads = sorted({n for s in srcs for n in rack._names(propexpr.exprs_of(s.clip).get(propexpr.VOLUME) or "")})
+
+
+SAYS = ("media", "source_start_us", "duration_us", "volume", "expr", "expr_clock", "fade_in_us", "fade_out_us", "speed", "speed_curve", "keep_pitch",
+        "normalize", "normalize_mode", "audio_stream")
+
+
 class Probe:
     """The sound a visualizer looks at: windows of PCM around a moment, mixed as the clips sound, and
     the pictures' numbers worked out from them kept for a while."""
@@ -216,7 +229,7 @@ class Probe:
                     pcm, offset = np.zeros((0, audiomix.CHANNELS), np.int16), 0
                 self.decoded[dk] = (pcm, offset)
             s.pcm, s.offset = self.decoded[dk]
-        return srcs
+        return Heard(srcs)
 
     def sources(self, c, source, compounds, tracks):
         """([audiomix.Source], mixed time of the clip's start in us) for a visualizer clip's source."""
@@ -252,13 +265,18 @@ class Probe:
             return self.srcs[key], c["start_us"]
         return [], 0
 
-    def window(self, c, spec, t_us, n, compounds, tracks):
+    def window(self, c, spec, t_us, n, compounds, tracks, names=None):
         """float32 [n, 2] (-1 .. 1) of the sound centred on clip time t_us."""
         srcs, base = self.sources(c, spec["source"], compounds, tracks)
         if not srcs:
             return np.zeros((n, 2), np.float32)
         start = base + t_us - n / 2 / RATE * US
-        return audiomix.mix_window(srcs, n, start) / 32768.0
+        return audiomix.mix_window(srcs, n, start, names=names and (lambda _t: names)) / 32768.0
+
+    def state(self, c, spec, compounds, tracks, names):
+        """What the numbers kept of a visualizer clip's sound hold for: another volume, or another value of a parameter it follows, is another sound."""
+        srcs, _base = self.sources(c, spec["source"], compounds, tracks)
+        return (srcs.stamp, tuple(repr((names or {}).get(n)) for n in srcs.reads)) if srcs else None
 
     def cached(self, key, make):
         got = self.raw.get(key)
@@ -353,20 +371,21 @@ def _fill(spec, y0, y1):
     return QBrush(g)
 
 
-def paint(spec, probe, c, t_us, w, h, design_h, compounds=None, tracks=None):
-    """The visualizer clip c at clip time t_us as a w x h picture."""
+def paint(spec, probe, c, t_us, w, h, design_h, compounds=None, tracks=None, names=None):
+    """The visualizer clip c at clip time t_us as a w x h picture. names: what the global parameters read."""
     img = QImage(max(1, w), max(1, h), QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
     spec = clean(spec)
     p = QPainter(img)
     p.setRenderHints(QPainter.Antialiasing)
     u = h / max(spec["h"], 1.0)                         # (the object's own pixels: design_h is its size when it was made)
-    sig = (repr(spec["source"]), c["start_us"], c.get("source_start_us", 0), spec["channel"])
+    sig = (repr(spec["source"]), c["start_us"], c.get("source_start_us", 0), spec["channel"],
+           probe and probe.state(c, spec, compounds, tracks, names))
 
     def window(tt, n):
         if probe is None:
             return np.zeros((n, 2), np.float32)
-        return probe.window(c, spec, tt, n, compounds, tracks)
+        return probe.window(c, spec, tt, n, compounds, tracks, names)
 
     def memo(name, tt, extra, make):
         if probe is None:

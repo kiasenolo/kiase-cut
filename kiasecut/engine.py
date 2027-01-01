@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 
 from . import mltlib
+mltlib.no_boxes()
 mltlib.preload_openssl()        # Windows: before shared_memory pulls in hashlib (see there)
 
 from multiprocessing import shared_memory  # noqa: E402

@@ -755,13 +755,24 @@ def sounding(track):
         a, b = swap.get(id(j.a), j.a), j.b
         tail = 0 if a.get("speed_curve") else int(min(j.hi - cut, room(j.a)[1]))
         head = 0 if b.get("speed_curve") else int(min(cut - j.lo, room(j.b)[0]))
-        swap[id(j.a)] = dict(a, duration_us=a["duration_us"] + tail, fade_out_us=0,
+        swap[id(j.a)] = dict(_clocked(a, 0, a["duration_us"]), duration_us=a["duration_us"] + tail, fade_out_us=0,
                              xfade=tuple(a.get("xfade") or ()) + (("out", j.lo - a["start_us"], j.hi - a["start_us"], curve),))
         start = b["start_us"] - head
-        swap[id(j.b)] = dict(b, start_us=start, duration_us=b["duration_us"] + head, fade_in_us=0,
+        swap[id(j.b)] = dict(_clocked(b, -head, b["duration_us"]), start_us=start, duration_us=b["duration_us"] + head, fade_in_us=0,
                              source_start_us=max(0, round(b.get("source_start_us", 0) - head * project.speed(b))),
                              volume=_later(b.get("volume", 1.0), head), xfade=(("in", j.lo - start, j.hi - start, curve),))
     return [swap.get(id(c), c) for c in track["clips"]]
+
+
+def _clocked(c, d, long):
+    """Clip c, which is heard longer than it is, with the clock of what its volume follows as it was: d us further on, in a clip long us
+    long (project.expr_time)."""
+    prop = "clip.volume"
+    if not (c.get("expr") or {}).get(prop):
+        return c
+    clock = c.get("expr_clock") or {}
+    off, had = clock.get(prop) or (0, 0)
+    return dict(c, expr_clock={**clock, prop: [off + d, had or max(1, long + off)]})
 
 
 def _later(value, d):

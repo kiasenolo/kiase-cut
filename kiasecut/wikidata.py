@@ -832,7 +832,7 @@ GUIDES = {
 <tr><td>{{key:node.duplicate|Shift+D}}</td><td>複製選取的節點</td></tr>
 <tr><td>{{key:node.copy|Ctrl+C}}、{{key:node.paste|Ctrl+V}}</td><td>複製、貼上</td></tr>
 <tr><td>{{key:node.grab|G}}</td><td>抓取：選取的節點跟著游標走，點一下或 Enter 放下，Esc 取消</td></tr>
-<tr><td>{{key:node.mute|M}}</td><td>靜音（只對效果節點）：這個節點不運算，主要輸入的圖原樣通過</td></tr>
+<tr><td>{{key:node.mute|M}}</td><td>停用（效果節點和路徑節點）：這個節點不運算，主要輸入的圖或輪廓原樣通過</td></tr>
 <tr><td>{{key:node.collapse|H}}</td><td>摺疊／展開：節點只留下輸出、主要的輸入（圖像、聲音、文字、A 和 B…）和有連線的輸入，其他參數收起來；點標題前面的三角形也可以（▸ 摺疊、▾ 展開）；存在專案裡</td></tr>
 <tr><td>{{key:node.frame|Ctrl+J}}</td><td>把選取的節點框起來，做成框架／註解</td></tr>
 <tr><td>{{key:node.group|Ctrl+G}}、{{key:node.ungroup|Ctrl+Alt+G}}</td><td>群組、解散群組</td></tr>

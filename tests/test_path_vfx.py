@@ -407,6 +407,32 @@ class EffectsPanelTests(unittest.TestCase):
         self.assertNotIn("存成 VFX Node…", self.buttons(panel))
         self.assertEqual(panel.widgets[("on", e["id"])].text(), "路徑效果：波")
 
+    def test_merged_they_draw_what_they_drew(self):
+        """Also with one that is switched off, which its node then is - and it can be switched on again there."""
+        from kiasecut import render
+        for off in (None, 0, 1):
+            p = make()
+            ids = [edit.add_effect(p, "s1", fx.PATHFX + ":" + op)["id"] for op in ("array", "wave")]
+            if off is not None:
+                edit.set_effect_enabled(p, "s1", ids[off], False)
+            shot = lambda: render.Renderer().render(p, 0, p["width"], p["height"])
+            was = shot()
+            e = edit.merge_effects(p, "s1", ids)
+            self.assertTrue(shot() == was, off)
+            if off is not None:
+                nid = next(k for k, n in e["graph"]["nodes"].items() if n.get("mute"))
+                edit.mute_graph_node(p, "s1", e["id"], nid, False)
+                self.assertFalse(shot() == was, off)
+
+    def test_a_graph_that_was_worked_on_stays_one(self):
+        p = make()
+        e = edit.add_effect(p, "s1", WAVE)
+        more = edit.add_graph_node(p, "s1", edit.merge_effects(p, "s1", [e["id"]])["id"], VEC("round"))
+        e = fx_of(p, "s1")
+        e["name"] = "波浪"                                      # (as one of an older project has it)
+        edit.remove_graph_node(p, "s1", e["id"], more)
+        self.assertEqual(edit.graph_effects(edit.find(p, "s1")[1]), [e])
+
     def test_the_question_which_ones_to_merge(self):
         from PySide6.QtWidgets import QCheckBox, QDialog, QLineEdit
         from kiasecut.ui import merge_dialog

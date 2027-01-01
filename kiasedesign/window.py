@@ -29,7 +29,7 @@ from PySide6.QtGui import QAction, QColor, QCursor, QGuiApplication, QPainter, Q
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QFileDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QStackedWidget, QTextEdit, QWidget)
 
-from kiasecut import assets, autolayout, edit, fonts, fx, gpu, grouppivot, library, project, recovery, shortcuts, theme
+from kiasecut import assets, autolayout, edit, fonts, gpu, grouppivot, library, project, recovery, shortcuts, theme
 from kiasecut.i18n import N_, tr
 from kiasecut.ui import look, merge_dialog, pentool
 from kiasecut.ui.docks import Panels, Spec
@@ -1137,7 +1137,7 @@ class DesignWindow(QMainWindow):
         self.design.refresh()
         self.context.sync(clips)
         sel = clips[0] if clips else None
-        graph = len(clips) == 1 and any(e.get("filter") in fx.GRAPHS for e in sel.get("effects") or [])
+        graph = len(clips) == 1 and bool(edit.graph_effects(sel))
         if getattr(self, "panels", None) is not None:
             self.panels.set_usable("nodes", bool(graph))
             self._nodes_follow(sel, graph)

@@ -14,7 +14,7 @@ class MergeEffects(unittest.TestCase):
         a = edit.add_effect(p, "c1", "builtin:invert")
         b = edit.add_effect(p, "c1", "builtin:blur")
         c = edit.add_effect(p, "c1", "builtin:invert")
-        b["enabled"] = False
+        edit.set_effect_enabled(p, "c1", b["id"], False)
         merged = edit.merge_effects(p, "c1", [a["id"], b["id"]])
         effects = edit.find(p, "c1")[1]["effects"]
         self.assertEqual([e["id"] for e in effects], [merged["id"], c["id"]])      # (where the first was; the other stays)
@@ -37,7 +37,7 @@ class MergeEffects(unittest.TestCase):
         c["effects"] = [*made[:2], fx.new_effect("builtin:invert", "v"), made[2]]
         made[0]["params"]["expose.amplitude"] = {"keys": [[0, 3.0, 0, 0, 0, 0], [1000, 7.0, 0, 0, 0, 0]]}
         made[2]["params"]["expose.amplitude"] = 42.0
-        made[1]["enabled"] = False
+        edit.set_effect_enabled(p, "c1", "e1", False)
         merged = edit.merge_effects(p, "c1", ["e0", "e1", "e2"])
         self.assertEqual([e["id"] for e in c["effects"]], [merged["id"], "v"])
         g = merged["graph"]
@@ -52,9 +52,20 @@ class MergeEffects(unittest.TestCase):
             c["effects"].append(fx.new_effect(f"{fx.PATHFX}:wave", "w"))
             edit.merge_effects(p, "c1", ["v", "w"])
 
+    def test_one_whose_switch_has_keyframes_is_not_merged(self):
+        p = proj()
+        for e in (edit.add_effect(p, "c1", "builtin:invert"), fx.new_effect(f"{fx.PATHFX}:wave", "e")):
+            self.assertIsNone(edit.merge_problem(e))
+            e["on"] = {"keys": [[0, False], [1000, True]]}
+            self.assertIsNotNone(edit.merge_problem(e))
+
     def test_which_path_effects_are_one_node_by_itself(self):
         one = lambda: fx.new_effect(f"{fx.PATHFX}:wave", "e")
         self.assertEqual(nodegraph.single_op(one())[0], "wave1")
+        lace = next(k for k, _n, chain in fx.PATH_PRESETS if len(chain) == 1 and chain[0][0] not in nodegraph.HANDLED)
+        self.assertIsNotNone(nodegraph.single_op(fx.new_effect(f"{fx.PATHFX}:@{lace}", "e")))           # (a preset of one node too)
+        for broken in ({"graph": None}, {"graph": {}}, {"graph": {"nodes": {"a": {}}, "links": None}}):
+            self.assertIsNone(nodegraph.single_op(dict(one(), **broken)))
         for op in ("movepoints", "freedistort", "@sketch"):                       # (handles in the preview, or more than one node)
             self.assertIsNone(nodegraph.single_op(fx.new_effect(f"{fx.PATHFX}:{op}", "e")), op)
         e = one()

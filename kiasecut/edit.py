@@ -5144,6 +5144,8 @@ def _graph(c, effect_id):
         raise EditError(tr("這不是節點效果"))
     if e["filter"] == fx.TEXTFX:                         # (its parameters are the text's variables, as they are now)
         e["graph"]["exposed"] = textnodes.exposed_of(c["text"])
+    if e["filter"] == fx.PATHFX and not e.get("vfx") and nodegraph.single_op(e) is None:
+        e["wired"] = True                                # (one that is worked on as a graph stays one, whatever is taken out of it)
     return e, e["graph"]
 
 
@@ -5727,6 +5729,8 @@ def unshare_vfx(proj, clip_id, effect_id):
         raise EditError(tr("這不是 VFX Node"))
     e["graph"], e["sources"] = copy.deepcopy(e["graph"]), copy.deepcopy(e.get("sources") or {})
     del e["vfx"]
+    if e["filter"] == fx.PATHFX:
+        e["wired"] = True
 
 
 def rename_vfx_node(proj, vid, name):
@@ -6157,11 +6161,11 @@ def set_graph_viewer(proj, clip_id, effect_id, nid, out=""):
 
 
 def mute_graph_node(proj, clip_id, effect_id, nid, on):
-    """Mute a filter node: the picture goes through it unchanged."""
+    """Mute a filter or a path node: the picture (the outlines) goes through it unchanged."""
     _, c = find(proj, clip_id)
     node = _graph(c, effect_id)[1]["nodes"].get(nid)
-    if node is None or node["type"] != nodegraph.FILTER:
-        raise EditError(tr("只有效果節點可以停用"))
+    if node is None or not nodegraph.can_mute(node):
+        raise EditError(tr("這種節點不能停用"))
     if on:
         node["mute"] = True
     else:
@@ -6228,6 +6232,8 @@ def merge_problem(e):
         return tr("有遮罩")
     if e.get("sources"):
         return tr("有圖片來源")
+    if "on" in e:
+        return tr("開關有關鍵幀")
     if "mix" in e and e["mix"] != 1.0:
         return tr("混合程度不是 100%")
     return None
@@ -6266,12 +6272,13 @@ def _merged_paths(chosen):
     g = merged["graph"]
     for nid, e, (op, given) in zip([n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])], chosen, ops):
         g["nodes"][nid].update(copy.deepcopy({k: v for k, v in e["graph"]["nodes"][op].items() if k not in ("x", "y")}))
-        if not e.get("enabled", True) or e.get("disabled"):
+        if not project.effect_on(e):
             g["nodes"][nid]["mute"] = True
+        own = {nodegraph.expose_key(x["name"]): nodegraph.exposed_default(x) for x in nodegraph.exposed(e["graph"])}
         for l in g["links"]:
             name = l["socket"][len(nodegraph.PARAM):] if l["to"] == nid and l.get("out") else None
-            if name in given and given[name] in e["params"]:
-                merged["params"][nodegraph.expose_key(l["out"])] = copy.deepcopy(e["params"][given[name]])
+            if name in given:
+                merged["params"][nodegraph.expose_key(l["out"])] = copy.deepcopy(e["params"].get(given[name], own.get(given[name])))
     return merged
 
 
@@ -6284,7 +6291,7 @@ def _merged_pictures(chosen):
     for e in chosen:
         x += 260.0
         nid = nodegraph.add_node(g, {"type": nodegraph.FILTER, "ref": e["filter"]}, x, 0.0)
-        if not e.get("enabled", True):
+        if not project.effect_on(e):
             g["nodes"][nid]["mute"] = True
         nodegraph.connect(g, prev, nid, "src")
         params.update({nodegraph.param_key(nid, k): copy.deepcopy(v) for k, v in e["params"].items()})

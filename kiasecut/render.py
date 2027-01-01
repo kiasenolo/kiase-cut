@@ -1301,6 +1301,8 @@ class Renderer:
         vals = self.values(e, graph, t, disp, fps)
         if nodegraph.is_vecop(node):
             links = self.vector_links(graph, nid)
+            if node.get("mute") and nodegraph.can_mute(node):                              # (停用: the outlines go through as they are)
+                return self.vector_layers(e, graph, links["v1"], t, disp, fps, seen) if "v1" in links else []
             if node.get("op") in ("loop_in", "for_in"):
                 if nid in self.loop_over:                                                  # (inside its zone: what the last round made / this piece)
                     return list(self.loop_over[nid])

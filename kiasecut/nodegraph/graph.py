@@ -1238,17 +1238,35 @@ def exposed_default(x):
 HANDLED = ("movepoints", "freedistort")        # path nodes worked on in the preview while they are picked in the node editor
 
 
+ZONES = ("iteration", "loop_in", "loop_out", "for_in", "for_out")
+
+
+def can_mute(node):
+    """Whether node can be switched off (停用): what goes in comes out as it is - a filter's picture, a path node's outlines."""
+    return node["type"] == FILTER or is_vecop(node) and not is_number_node(node) and node.get("op") not in ZONES and "v1" in vecop_sockets(node)
+
+
 def single_op(e):
     """The path node that 路徑效果 e is, picked by itself in 新增效果 (fx.new_effect): (its id, {its parameter: the effect's}), else None.
-    Such a one is an effect like any other - its numbers, no graph to show -, as long as nothing else was put into it."""
-    if e.get("filter") != fx.PATHFX or e.get("vfx"):
+    Such a one is an effect like any other - its numbers, no graph to show -, as long as nothing was done to it as a graph (e["wired"])."""
+    if e.get("filter") != fx.PATHFX or e.get("vfx") or e.get("wired"):
         return None
+    try:
+        return _single_op(e)
+    except (KeyError, TypeError, AttributeError, IndexError, fx.FilterError, GraphError):        # (a damaged graph: shown as one)
+        return None
+
+
+def _single_op(e):
     g = e["graph"]
     ops = [k for k, n in g["nodes"].items() if is_vecop(n)]
-    if len(ops) != 1 or g["nodes"][ops[0]].get("mute") or e.get("name") != dict(VECOPS).get(g["nodes"][ops[0]].get("op")):
+    if len(ops) != 1 or g["nodes"][ops[0]].get("mute"):
         return None
     op = ops[0]
-    if g["nodes"][op]["op"] in HANDLED:
+    what = g["nodes"][op]["op"]
+    if e.get("name") not in {dict(VECOPS).get(what, what)} | {name for _key, name, chain in fx.PATH_PRESETS if [o for o, _v in chain] == [what]}:
+        return None
+    if what in HANDLED:
         return None
     givers = {k for k, n in g["nodes"].items() if n["type"] == PARAMS}
     if set(g["nodes"]) - givers != {"input", "output", op}:

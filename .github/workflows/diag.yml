@@ -1,0 +1,24 @@
+name: diag installer
+on: {push: {branches: ["diag/**"]}}
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install pefile
+      - shell: pwsh
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          foreach ($t in "v0.6.1b1","v0.7.0b1") { gh release download $t -p "*Setup*.exe" -D dl_$t }
+          function Inst($t, $dir) { $p = Start-Process (Get-ChildItem dl_$t\*.exe).FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir" -PassThru; $p.WaitForExit(300000); "$t -> $dir exit $($p.ExitCode)" }
+          Inst v0.7.0b1 C:\kc_new
+          Inst v0.6.1b1 C:\kc_over
+          Inst v0.7.0b1 C:\kc_over
+          foreach ($d in "C:\kc_new","C:\kc_over") { "==== $d"; python diag/pe.py $d; python -m diag.engine $d; Get-ChildItem $d\mlt\bin\Qt6*.dll | Format-Table Name,Length,LastWriteTime; Get-ChildItem $d\engine | Format-Table Name }
+          "==== only in the one put over the old"
+          $n = Get-ChildItem C:\kc_new -Recurse -File | % { $_.FullName.Substring(10) }; $o = Get-ChildItem C:\kc_over -Recurse -File | % { $_.FullName.Substring(11) }
+          Compare-Object $n $o | Select-Object -First 80 | Format-Table -AutoSize

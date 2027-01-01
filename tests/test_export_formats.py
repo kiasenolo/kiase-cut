@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -186,6 +187,10 @@ class ExportFormatTests(unittest.TestCase):
         self.assertEqual(mix.sources[0].clip["id"], "a1")
 
     def test_uses_mlt(self):
+        self.assertFalse(renderexport.uses_mlt({"format": "mp4_h264"}))           # (switched on in 設定 only)
+        patch = mock.patch.object(renderexport.mltlib, "ENABLED", True)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.assertTrue(renderexport.uses_mlt({"format": "mp4_h264"}))
         self.assertTrue(renderexport.uses_mlt({"format": "mp4_h264", "stems": "wav"}))
         self.assertFalse(renderexport.uses_mlt({"format": "mp4_h264", "audio": False}))

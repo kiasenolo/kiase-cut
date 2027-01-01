@@ -29,7 +29,7 @@ import numpy as np
 from PIL import Image
 
 from . import assets, curves, fonts, masks, normalize, project, svgimage, textlayout, textvars, unread, upright
-from .framecount import unlisted
+from .framecount import seek, unlisted
 from .i18n import tr
 
 US = 1_000_000
@@ -151,25 +151,25 @@ _sounds = {}
 
 
 def sound_info(p, stream=0, cancelled=None):
-    """{start, began, channels, timed, read} of the file's stream-th sound, in seconds, cached. began: the time the file itself begins at,
+    """{start, began, channels, timed, read, container} of the file's stream-th sound, in seconds, cached. began: the time the file itself begins at,
     which source times are counted from, as they are for its pictures (videoreader.info's start) - an MPEG-PS begins at half a second or
     at any time at all. 0 for a file of sound alone, whose own time is what counts: an MP3's sound begins after its encoder delay. start: when
     the sound begins, counted from there. timed: it is read by the file's own times (sound_input). read: ffprobe found something in the file, sound or not. cancelled: run()'s."""
     key = (p, stream)
     if key not in _sounds:
-        got = {"start": 0.0, "began": 0.0, "channels": 0, "timed": False, "read": False}
+        got = {"start": 0.0, "began": 0.0, "channels": 0, "timed": False, "read": False, "container": None}
         try:
             _code, out, _err = run([find_ffprobe(), "-v", "error", "-show_entries", "stream=codec_type,channels,start_time:"
                                     "stream_disposition=attached_pic:format=start_time,format_name", "-of", "json", p], cancelled, 30)
             said = json.loads(out.decode("utf-8", "replace") or "{}")
             file, streams = said.get("format") or {}, said.get("streams") or []
-            got["read"] = bool(streams)
+            got["read"], got["container"] = bool(streams), file.get("format_name")
             odd = unlisted(file.get("format_name"))
             pictures = any(s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic") for s in streams)
             if pictures or odd:
                 got["began"] = _number(file.get("start_time")) or 0.0
             # (an MKV or WebM of Vorbis says it begins at 0, and its sound read from there comes 12 ms early all the same)
-            got["timed"] = odd or got["began"] != 0 or pictures and "matroska" in (file.get("format_name") or "")
+            got["timed"] = odd or got["began"] != 0 or pictures and (got["container"] == "flv" or "matroska" in (got["container"] or ""))
             sounds = [s for s in streams if s.get("codec_type") == "audio"]
             if stream < len(sounds):
                 s = sounds[stream]
@@ -233,14 +233,14 @@ def sound_input(p, stream=0, start=None, seconds=None, rate=48000, folded=False,
     inf = sound_info(p, stream, cancelled)
     fold = f"aformat=sample_fmts=flt:channel_layouts=stereo,volume={1 / FOLDED}:precision=float" if folded and inf["channels"] > 2 else ""
     if not inf["timed"]:
-        return [*(["-ss", f"{start:.6f}"] if start is not None else []), *(["-t", f"{seconds:.6f}"] if seconds is not None else []),
+        return [*(seek(round(start * 1_000_000), inf["container"], True) if start is not None else []), *(["-t", f"{seconds:.6f}"] if seconds is not None else []),
                 "-i", p, "-map", f"0:a:{stream}", "-vn", *(["-af", fold] if fold else [])]
     first = inf["start"] if start is None else start
     at = first - SOUND_BEFORE_S
     # (first_pts counts samples at the rate that comes in: the rate is changed before)
     timed = f"aresample={rate},aresample={rate}:async=1:min_hard_comp={SOUND_APART_S}:first_pts={round((inf['began'] + first) * rate)}"
     end = f",atrim=end_sample={round(seconds * rate)}" if seconds is not None else ""
-    return ["-noaccurate_seek", "-copyts", *(["-ss", f"{at:.6f}"] if at > 0 else []), "-i", p, "-map", f"0:a:{stream}", "-vn", "-af", (fold and fold + ",") + timed + end]
+    return ["-noaccurate_seek", "-copyts", *(seek(round(at * 1_000_000), inf["container"]) if at > 0 else []), "-i", p, "-map", f"0:a:{stream}", "-vn", "-af", (fold and fold + ",") + timed + end]
 
 
 def sound_scale(p, stream=0):

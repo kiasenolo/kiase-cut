@@ -16,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["KIASECUT_NO_MLT"] = "0"                  # (the MLT engine too, which 設定 can switch on)
 
 import tests  # noqa: E402,F401
 import numpy as np  # noqa: E402
@@ -431,9 +432,12 @@ class Exported(Folder):
         errors, seen = self.export(p)
         self.assertEqual((errors, seen[5:]), (["讀不到畫面：v.mp4（0.50 – 1.00 秒）"], [(0, 0, 0, 0)] * 5))
         asked, real = [], videoreader.Readers.get
-        with mock.patch.object(videoreader.Readers, "get", lambda r, *a: asked.append(a[1]) or real(r, *a)):
-            self.export(p)
-        self.assertLessEqual(len(asked), 2, "tried again for every frame")
+        for with_mlt in (True, False):
+            with mock.patch.object(videoreader.Readers, "get", lambda r, *a: asked.append(a[1]) or real(r, *a)), \
+                    mock.patch.object(renderexport.mltlib, "ENABLED", with_mlt):
+                self.assertEqual(self.export(p)[0], errors)
+            self.assertLessEqual(len(asked), 2, ("tried again for every frame", with_mlt))
+            asked.clear()
         self.assertEqual(renderexport.still(p, 6 * S // 10, (W, H), f"{self.tmp}/o.png", strict=True), ["讀不到畫面：v.mp4"])
         self.assertEqual(Image.open(f"{self.tmp}/o.png").getpixel((W // 2, H // 2)), (0, 0, 0, 0))
 

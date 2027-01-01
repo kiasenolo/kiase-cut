@@ -302,9 +302,7 @@ CHILDREN = {"jump": child_jump, "drag": child_drag, "play": child_play, "export"
 def child(kind, off, **args):
     """What child_<kind> says, in a process of its own with the engine (off: without)."""
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    env.pop("KIASECUT_NO_MLT", None)
-    if off:
-        env["KIASECUT_NO_MLT"] = "1"
+    env["KIASECUT_NO_MLT"] = "1" if off else "0"
     cache = tempfile.mkdtemp(prefix="cache-", dir=args.pop("work"))
     try:
         r = subprocess.run([sys.executable, os.path.abspath(__file__), "--child", kind, json.dumps(dict(args, cache=cache))], env=env, cwd=ROOT,

@@ -491,7 +491,8 @@ class _Video:
         # picture MLT's reader is asked - but that gives a grey chequered one for what cannot be read, and says nothing: only past the end of a
         # file that has pictures is it still the one that is shown)
         strict = self.readers.lean or (upright.strict() and not self.streams(path, us, w, h))
-        if not mltlib.ENABLED or (strict and not self.past_end(path, us, w, h)):
+        past = not strict or self.past_end(path, us, w, h)                   # (asked without MLT too: it remembers what need not be tried again)
+        if not mltlib.ENABLED or not past:
             raise upright.NotRead(path, tr("讀不到影片畫面：{v}").format(v=os.path.basename(upright.path_of(path))))
         if self.engine is None:
             from .client import EngineClient

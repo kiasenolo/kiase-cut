@@ -2,7 +2,7 @@
 # Build KiaseCut into one file on Linux: app-build-exec/KiaseCut-<version>-x86_64.AppImage.
 # It runs ./build_exec.sh first (unless --no-build: use the folder it made before), puts
 # that folder into an AppDir and packs it with appimagetool.
-# MLT 7 and ffmpeg are not inside: the machine running it needs them (as for the folder).
+# ffmpeg is not inside: the machine running it needs it (as for the folder).
 # appimagetool: found on PATH, or named in $APPIMAGETOOL; get it from
 #   https://github.com/AppImage/appimagetool/releases  (AUR: appimagetool-bin)
 # With no appimagetool the AppDir is still made (app-build-exec/KiaseCut.AppDir) and tested by hand.

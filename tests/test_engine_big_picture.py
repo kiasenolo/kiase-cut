@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["KIASECUT_NO_MLT"] = "0"                  # (the MLT engine too, which 設定 can switch on)
 
 from kiasecut.build import find_ffmpeg  # noqa: E402
 from kiasecut.client import EngineClient  # noqa: E402

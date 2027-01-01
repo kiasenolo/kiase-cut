@@ -2,8 +2,8 @@
 # Build KiaseCut into an executable on Linux: app-build-exec/kiasecut/kiasecut (a folder
 # with the program and its Python, Qt, numpy... beside it, and the render engine in
 # engine/; copy the whole folder). What goes in: packaging/kiasecut.spec.
-# MLT 7 and ffmpeg are not built in: the machine running it needs them installed
-# (sudo apt install libmlt7 melt ffmpeg), as when run from source.
+# ffmpeg is not built in: the machine running it needs it installed (sudo apt install ffmpeg), as when run from
+# source. MLT 7 (melt) only for who switches back to it in the settings.
 #   ./build_exec.sh
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
@@ -29,5 +29,4 @@ rm -rf "$OUT/kiasecut" "$OUT/kiasecut-engine" "$WORK"
 mv "$OUT/kiasecut-engine" "$OUT/kiasecut/engine"
 
 command -v ffmpeg >/dev/null 2>&1 || echo "Warning: ffmpeg not found here (needed to run it)"
-ldconfig -p 2>/dev/null | grep -q "libmlt-7" || echo "Warning: MLT 7 not found here (needed to run it)"
 echo "Built: $PWD/$OUT/kiasecut/kiasecut"

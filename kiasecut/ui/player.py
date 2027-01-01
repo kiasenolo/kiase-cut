@@ -1,7 +1,7 @@
 """Preview playback on a worker thread, drawn by the live renderer (render.py).
 
 The preview never builds MLT documents: it renders frames straight from a snapshot of
-the project, so an edit or a drag shows on the next frame. Exports still go through MLT.
+the project, so an edit or a drag shows on the next frame. Exports draw the same way (renderexport.py).
 Scrubbing coalesces requests (only the newest position is drawn). While playing, audio
 from the mixer goes to a QAudioSink, queued a little ahead of the pictures, and the clock the
 pictures follow is put back to the sound whenever the sound falls behind it, so audio is the clock.

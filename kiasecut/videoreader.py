@@ -19,8 +19,8 @@ The card's decoder halves it (160 ms; inside a 5 s GOP 510 -> 395 ms, HEVC 4K 19
 Starting a stream takes 100-250 ms, more than the engine needs for one picture, so a
 stream is only started for a request that follows on from a recent one (playing, exporting,
 dragging forward); get() returns None for a jump, and when ffmpeg cannot read the file, and
-the caller then asks the engine for that one picture (where there is no engine - Android,
-KIASECUT_NO_MLT=1 - and in an export a jump starts a stream as well).
+the caller then asks the MLT engine for that one picture (without it, as KiaseCut is unless
+設定 says otherwise, and in an export a jump starts a stream as well).
 
 The next clips (Readers.expect): what plays or exports says which videos begin soon (startsahead.py), and their streams are opened on a
 thread before the cut, which waited 0.2 - 0.5 s for each.
@@ -67,7 +67,7 @@ from PySide6.QtGui import QImage
 
 from . import fieldflags, gpu, mltlib, proxies, scrub, sysmem, upright
 from .build import find_ffmpeg, find_ffprobe
-from .framecount import (CARD, INPUT, INPUT_UNLISTED, LOOKED_AT, before_middle, combed, counted, early_us, interlaced, irregular, mixed, uncomb, uneven,
+from .framecount import (CARD, INPUT, INPUT_UNLISTED, LOOKED_AT, before_middle, combed, counted, early_us, interlaced, irregular, mixed, seek, uncomb, uneven,
                          unlisted)
 
 US = 1_000_000
@@ -77,7 +77,7 @@ FOLLOW_S = 0.5                # a request this soon after an earlier one (same f
 MAX_STREAMS = 6
 MOST_STREAMS = 24             # an export opens as many as there are videos on top of each other, up to this
 ROOM_BYTES = 1 << 30          # ... and no more than MAX_STREAMS with less memory than this left in the system, none of them for a clip to come
-ENGINE = mltlib.ENABLED                 # (without the MLT engine a jump starts a stream too)
+ENGINE = None                           # whether there is an engine to leave a jump to; None: as mltlib says (without one a jump starts a stream too)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PIPE_SIZE = 1031 if sys.platform.startswith(("linux", "android")) else 0          # (fcntl's F_SETPIPE_SZ)
 WIN_PIPE_MAX = 36 << 20       # the largest pipe asked of Windows (a 4K RGBA picture is 32 MB)
@@ -293,7 +293,7 @@ def _probe(path):
                "pix": s.get("pix_fmt", ""), "space": s.get("color_space") if tagged else "",
                "full": s.get("color_range") == "pc" or str(s.get("pix_fmt", "")).startswith("yuvj"), "matrix": matrix, "alpha": (s.get("tags") or {}).get("alpha_mode") == "1",
                "interlaced": interlaced(s) and not turn,         # (turned, its fields would be columns)
-               "unlisted": unlisted(file.get("format_name")), "start": round(start * US), "late": max(0, round((number(s.get("start_time"), start) - start) * US)),
+               "container": file.get("format_name"), "unlisted": unlisted(file.get("format_name")), "start": round(start * US), "late": max(0, round((number(s.get("start_time"), start) - start) * US)),
                "uneven": (uneven(average, base, number(s.get("duration"), file.get("duration")))
                           or irregular([float(p["pts_time"]) for p in said.get("packets") or [] if p.get("pts_time") not in (None, "N/A")], fps))}
         res["mixed"] = mixed(s, file.get("format_name")) and not turn
@@ -557,7 +557,7 @@ class Stream:
             at = scrub.begin(file, max(0, start_us) if first is None else max(0, before_middle(fps, first) - early), begins)
             cmd += [*INPUT_UNLISTED, *(["-ss", f"{at / US:.6f}"] if at > 0 else [])]
         else:
-            cmd += [*(INPUT if first is not None else []), *little_probing(path, codec), "-ss", f"{max(0, start_us - early) / US:.6f}"]
+            cmd += [*(INPUT if first is not None else []), *little_probing(path, codec), *seek(max(0, start_us - early), inf.get("container"), first is None)]
         cmd += ["-i", file, "-an", "-sn", "-dn"]
         rate = ["-fps_mode", "passthrough"]
         if first is not None:
@@ -1084,7 +1084,7 @@ class Readers:
                 if proxy and path not in self.proxied.get(src, ()):
                     self._part_ahead(src, src_us, w, h, yuv)
                 return img
-        if not follows and ENGINE and not proxy and not self.lean and upright.mlt_can(path, inf.get("turn"), True) \
+        if not follows and (mltlib.ENABLED if ENGINE is None else ENGINE) and not proxy and not self.lean and upright.mlt_can(path, inf.get("turn"), True) \
                 and not inf.get("unlisted") and not inf.get("interlaced") and not inf.get("fields") and self._even(path):
             # a jump: the engine is quicker for one picture (a proxy starts in 50 ms). Not where the rate varies, or may: it takes another
             # picture than the stream (in_engine). Nor in an export: the next one starts a stream anyway, and the engine has other colours for

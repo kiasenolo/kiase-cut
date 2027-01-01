@@ -45,7 +45,7 @@ import time
 
 from . import gpu, upright
 from .build import find_ffmpeg, find_ffprobe
-from .framecount import CARD, INPUT, INPUT_UNLISTED, before_middle, combed, counted, early_us, uncomb
+from .framecount import CARD, INPUT, INPUT_UNLISTED, before_middle, combed, counted, early_us, seek, uncomb
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LOW_PRIORITY = getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
@@ -195,14 +195,14 @@ def recipes(inf):
     return ways
 
 
-def command(path, out, fps, lines, matrix, start=None, frames=None, way=(None, "libx264"), size=None, codec="h264", parts=None, unlisted=None, early=0, comb=""):
+def command(path, out, fps, lines, matrix, start=None, frames=None, way=(None, "libx264"), size=None, codec="h264", parts=None, unlisted=None, early=0, comb="", container=None):
     """The ffmpeg command making the proxy: same frame rate and times, each frame the picture the file itself shows there
     (framecount.py), a key frame every GOP_FRAMES frames. start (seconds),
     frames: only that many frames of it, from the frame at `start` on; way: one of recipes(); size: the proxy's (w, h), needed
     with a card; codec: the file's (Quick Sync's decoder wants it named). parts (a part's frames, the first one's number, the
     file listing the finished ones): written as parts, `out` being their pattern (%d: the number), each with times from 0.
     unlisted: of a file without a list of its key frames (framecount.unlisted), the time it begins at, in microseconds. early, comb: of
-    one with interlaced pictures, framecount.early_us and uncomb (not where a card decodes)."""
+    one with interlaced pictures, framecount.early_us and uncomb (not where a card decodes). container: ffprobe's name of the file's."""
     kind, enc = way
     cmd = [find_ffmpeg(), "-v", "error", "-nostdin", "-y"]
     to709 = f"in_color_matrix={matrix}:out_color_matrix=bt709:out_range=tv"
@@ -230,7 +230,7 @@ def command(path, out, fps, lines, matrix, start=None, frames=None, way=(None, "
         at = scrub.begin(path, max(0, before_middle(fps, first) - early), unlisted)
         cmd += ["-ss", f"{at / 1e6:.6f}"] if at > 0 else []
     elif start is not None:
-        cmd += ["-ss", f"{max(0.0, first / fps - 0.000002 - early / 1e6):.6f}"]
+        cmd += seek(round(max(0.0, first / fps * 1e6 - 2 - early)), container)
     vf = f"{'' if kind else comb}{counted(fps, first, unlisted or 0)},setpts=N,{vf}"          # (its times are from 0 on, a part's too)
     cmd += ["-i", path, "-map", "0:v:0", "-an", "-sn", "-dn"]
     if frames is not None:
@@ -437,7 +437,7 @@ def _make_whole(job):
     while True:
         way = job.ways[0]
         cmd = command(job.path, part, job.fps, job.lines, job.inf["matrix"], way=way, size=job.size, codec=job.inf.get("codec", "h264"),
-                      unlisted=job.unlisted, early=job.early, comb=uncomb(job.inf))
+                      unlisted=job.unlisted, early=job.early, comb=uncomb(job.inf), container=job.inf.get("container"))
         try:
             ok = _run(cmd) and os.path.getsize(part) > 0
         except (OSError, subprocess.SubprocessError):
@@ -508,7 +508,7 @@ def _make_parts(job, first):
         _remove(old)
     frames = (last - first + 1) * job.frames             # (the file's last picture may be there for a frame more than its length says: no part of its own)
     cmd = command(job.path, pattern, job.fps, job.lines, job.inf["matrix"], job.start(first), frames, way, job.size,
-                  job.inf.get("codec", "h264"), (job.frames, first, listing), job.unlisted, job.early, uncomb(job.inf))
+                  job.inf.get("codec", "h264"), (job.frames, first, listing), job.unlisted, job.early, uncomb(job.inf), job.inf.get("container"))
     try:
         _run(cmd, watch)
     except (OSError, subprocess.SubprocessError):

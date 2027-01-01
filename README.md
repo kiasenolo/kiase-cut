@@ -175,12 +175,11 @@ AI來了也沒輒 claude直接說 沒辦法 但可以嘗試換軟體或者直接
 ## 執行
 
 需要 Python 3.13（啟動腳本會自己準備：已經裝了就用 沒裝就問你要不要下載一份 KiaseCut 自己用的）、`pip install PySide6 numpy Pillow moderngl pyclipper`（moderngl 負責跑效果器 預覽和匯出都用它；pyclipper 讓路徑運算很複雜的路徑也一下就算好 沒有它就退回 Qt 的算法）、`pip install onnxruntime`（AI 去背用，啟動腳本會自己裝；沒有它其他功能照常）、
-PATH 裡有 ffmpeg 還有 MLT 7：  
-Windows 用 Kdenlive 或 Shotcut 裡面那份（會自動找 找不到就把 `KIASECUT_MLT` 設成它的安裝資料夾）  
-Linux 用系統套件（`mlt` / `libmlt7`）  
+PATH 裡有 ffmpeg（Windows 裝了 Kdenlive 或 Shotcut 的話 用它們裡面那份也可以）  
+MLT 7 不再需要 想在設定裡切回用它時才要裝  
 
 或者直接用 `start_kiasecut.bat`（Windows）／`./start_kiasecut.sh`（Linux）：第一次會用 Python 3.13 建一個 `.venv` 把套件裝進去（已經有能用的 `.venv` 就照用 不會亂刪）  
-ffmpeg 或 MLT 沒裝會問你要不要裝 Windows 用 winget 裝完馬上就能用 不用重開視窗 後面的參數會原封不動傳進去  
+ffmpeg 沒裝會問你要不要裝 Windows 用 winget 裝完馬上就能用 不用重開視窗 後面的參數會原封不動傳進去  
 Windows 的 `start_kiasecut.bat` 準備好之後就會自己關掉終端機視窗 並在旁邊做一個 `KiaseCut.lnk` 捷徑（可以複製到桌面）：從捷徑開完全不會出現終端機。程式印出的訊息在 `.cache\console.log` 想留著視窗看就先 `set KIASECUT_CONSOLE=1`  
 `update.bat` / `./update.sh` 會把最新版拉進 git 資料夾（只做 fast-forward 你在資料夾裡改的東西不會被蓋掉）下次啟動會補裝缺的套件  
 

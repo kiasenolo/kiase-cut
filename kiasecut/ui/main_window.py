@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpin
                                QProgressDialog, QSpinBox, QMenu, QToolButton, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStackedWidget,
                                QTabBar, QTextEdit, QToolBar, QVBoxLayout, QWidget)
 
-from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gpu, i18n, layoutrun, layouts, library, parenting, prewarm, project,
+from .. import (androidfs, assets, build, soundmeter, camera, components, curves, edit, fonts, fx, gpu, i18n, layoutrun, layouts, library, mltlib, parenting, prewarm, project,
                 recovery, mapping, nodegraph, rack, relink, render, textlayout, textvars, thumbnail, toolsdata, userlib, viz, waveform, workspace)
 from .. import features, keysets, liveedit, mousemap, shortcuts, theme, transitions
 from ..session import OPEN_PREFIX, Session, container_of, is_static_level, level_view, open_kid_of, walk_path  # noqa: F401  (re-exported)
@@ -4746,6 +4746,7 @@ class MainWindow(NodesWindow, CompoundsWindow, LayersWindow, PathsWindow, MediaW
                              preview_gl=str(self.settings().value("preview_gl", PREVIEW_GL_DEFAULT)).lower() not in ("false", "0"),
                              timeline_gl=str(self.settings().value("timeline_gl", TIMELINE_GL_DEFAULT)).lower() not in ("false", "0"),
                              preview_direct=str(self.settings().value("preview_direct", True)).lower() not in ("false", "0"),
+                             use_mlt=str(self.settings().value(mltlib.SETTING, False)).lower() in ("true", "1"),
                              menu_anim=menuanim.enabled, splash_extra=splash.extra_seconds(), preview_proxy=proxies.enabled,
                              language=str(self.settings().value("language", i18n.SOURCE)), new_size=default_format()[:2],
                              new_fps=default_format()[2], export_dir=self.default_export_dir(), snap_on=self.snap_default(),
@@ -4774,6 +4775,7 @@ class MainWindow(NodesWindow, CompoundsWindow, LayersWindow, PathsWindow, MediaW
         s.setValue("preview_gl", v["preview_gl"])
         s.setValue("timeline_gl", v["timeline_gl"])
         s.setValue("preview_direct", v["preview_direct"])
+        s.setValue(mltlib.SETTING, v["use_mlt"])
         s.setValue("menu_anim", v["menu_anim"])
         s.setValue(splash.SETTING, v["splash_extra"])
         menuanim.enabled = v["menu_anim"]
@@ -4946,6 +4948,7 @@ def run(argv, window=None):
         QApplication.setAttribute(Qt.AA_DontUseNativeMenuBar)       # the menus in the window, not behind the system's "..."
     direct = False
     gpuselect.apply_saved(str(QSettings(*MainWindow.SETTINGS).value(gpuselect.SETTING, "") or ""))     # 顯卡 (設定): before any GL context
+    mltlib.use(str(QSettings(*MainWindow.SETTINGS).value(mltlib.SETTING, False)).lower() in ("true", "1"))     # 改用 MLT (設定)
     proxies.enabled = str(QSettings(*MainWindow.SETTINGS).value("preview_proxy", True)).lower() not in ("false", "0")     # 預覽代理檔 (設定)
     menuanim.enabled = str(QSettings(*MainWindow.SETTINGS).value("menu_anim", True)).lower() not in ("false", "0")     # 選單動畫 (設定)
     if sys.platform != "android":                               # 預覽直接用 GPU 貼圖 (sharedgl.py): Qt's GL contexts share one group

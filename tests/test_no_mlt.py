@@ -374,23 +374,56 @@ class GuardTests(unittest.TestCase):
     def test_android_has_none(self):
         """The same switch: a plain MP4 export and the layers' small pictures went to an engine Android does not have."""
         spec = importlib.util.spec_from_file_location("mltlib_on_android", mltlib.__file__)
-        for platform, want in (("android", False), ("linux", True)):
+        for platform, want in (("android", False), ("linux", True)):         # (asked for)
             there = importlib.util.module_from_spec(spec)
             with mock.patch.dict(os.environ), mock.patch.object(sys, "platform", platform):
-                os.environ.pop("KIASECUT_NO_MLT")
+                os.environ["KIASECUT_NO_MLT"] = "0"
                 spec.loader.exec_module(there)
             self.assertEqual(there.ENABLED, want, platform)
 
     def test_the_switch(self):
-        code = "from kiasecut import mltlib, renderexport as r, videoreader as v; print(mltlib.ENABLED, v.ENGINE, r.uses_mlt({}))"
-        for value, want in ((None, "True True True"), ("", "True True True"), ("0", "True True True"),
-                            ("1", "False False False"), ("true", "False False False"), ("yes", "False False False")):
+        """Off unless 設定 or the environment switches it on; the environment's word goes first."""
+        code = ("import sys; from kiasecut import mltlib, renderexport as r; mltlib.available = lambda: True; "
+                "mltlib.use(sys.argv[1] == '1') if sys.argv[1] else None; print(mltlib.ENABLED, r.uses_mlt({}))")
+        for value, setting, want in ((None, "", False), ("", "", False), ("0", "", True), ("1", "", False), ("true", "", False),
+                                     (None, "1", True), (None, "0", False), ("0", "0", True), ("1", "1", False)):
             env = {k: v for k, v in os.environ.items() if k != "KIASECUT_NO_MLT"}
             if value is not None:
                 env["KIASECUT_NO_MLT"] = value
-            r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, env=env,
+            r = subprocess.run([sys.executable, "-c", code, setting], capture_output=True, text=True, timeout=60, env=env,
                                cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            self.assertEqual(r.stdout.strip(), want, (value, r.stderr[-500:]))
+            self.assertEqual(r.stdout.strip(), f"{want} {want}", (value, setting, r.stderr[-500:]))
+
+    def test_in_the_settings(self):
+        """Offered where there is an MLT; not offered, what was set stays."""
+        from kiasecut.ui.settings_dialog import SettingsDialog
+        d = tempfile.mkdtemp(dir=HOME)
+        for there in (True, False):
+            for on in (True, False):
+                with mock.patch.object(mltlib, "available", lambda: there):          # (a page is made when it is first asked for)
+                    dlg = SettingsDialog(None, d, d, d, 7, root_dir=d, autosave_dir=d, export_dir=d, use_mlt=on)
+                    self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.row.isHidden()), (on, not there))
+                dlg.deleteLater()
+
+    @unittest.skipUnless(mltlib.available(), "no MLT")
+    def test_the_engine_starts_when_the_setting_says_so(self):
+        """It is a process of its own, which knows nothing of the setting."""
+        code = ("from kiasecut import mltlib; mltlib.use(True); from kiasecut.client import EngineClient; e = EngineClient(64, 36); "
+                "import numpy, sys; px, w, h = e.media_frame(sys.argv[1], 0, 10, 64, 36); print(w, h); e.close()")
+        env = {k: v for k, v in os.environ.items() if k != "KIASECUT_NO_MLT"}
+        png = os.path.join(HOME, "a.png")
+        img = QImage(64, 36, QImage.Format_RGB32)
+        img.fill(0x808080)
+        img.save(png)
+        r = subprocess.run([sys.executable, "-c", code, png], capture_output=True, text=True, timeout=90, env=env,
+                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.assertEqual(r.stdout.strip(), "64 36", r.stderr[-1500:])
+
+    def test_wanted_but_not_there(self):
+        with mock.patch.object(mltlib, "ENABLED", False), mock.patch.object(mltlib, "locate", side_effect=FileNotFoundError), mock.patch.dict(os.environ):
+            del os.environ["KIASECUT_NO_MLT"]
+            mltlib.use(True)
+            self.assertFalse(mltlib.ENABLED)
 
 
 if __name__ == "__main__":

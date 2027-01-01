@@ -13,12 +13,12 @@
 專案（JSON dict，project.py）
   └ 每個改動：edit.py 的函式(level, 片段 id, …) ← Session.run（session.py，存復原）← MainWindow.apply
 預覽：ui/player.py 的執行緒 → glrender.GLRenderer（沒有顯示卡：render.Renderer）→ ui/preview.py
-匯出：ui/window_export.py → renderexport.export（同一個渲染器）；簡單的專案才走 MLT（build.py → client.py → engine.py）
+匯出：ui/window_export.py → renderexport.export（同一個渲染器）
 聲音：audiomix.Mixer → audiomix.mix_window；用了聲音效果時改走 soundgraph.py
 影片檔：videoreader.Readers 開 ffmpeg 讀畫面；代理檔 proxies.py；聲音 build.sound_input
 ```
 
-- 走不走 MLT：`renderexport.beyond_mlt`、`renderexport.uses_mlt`。**走 MLT 時聲音也是 MLT 做的**（`kiasecut/build.py` 的 `audio`），改 `kiasecut/audiomix.py` 不會改到那條路。
+- MLT 預設不用，只有在設定裡勾回去（`mltlib.use`）才會：那時跳格和簡單專案的匯出走 `kiasecut/build.py` → `kiasecut/client.py` → `kiasecut/engine.py`（`renderexport.beyond_mlt`、`renderexport.uses_mlt`），**聲音也是 MLT 做的**（`kiasecut/build.py` 的 `audio`），改 `kiasecut/audiomix.py` 不會改到那條路。
 - 時間一律是整數微秒；格 → 微秒是 `round(格 * 1000000 / fps)`，所以片段開頭可能比那一格晚不到 1 微秒，比較時要留餘地。
 - 片段在 t 放到素材的哪裡：`project.source_time`。含速度、曲線變速、停格。
 - 「時間線」也是複合片段（`fit`）。群組是 `canvas: "parent"` 的複合片段。走過一層裡的所有軌道（含群組）用 `project.all_tracks`，整個專案用 `project.all_clips`。

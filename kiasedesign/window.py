@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, 
                                QPlainTextEdit, QStackedWidget, QTextEdit, QWidget)
 
 from kiasecut import assets, autolayout, edit, fonts, gpu, grouppivot, library, project, recovery, shortcuts, theme
+from kiasecut.canvasgeo import layer_box
 from kiasecut.i18n import N_, tr
 from kiasecut.ui import look, merge_dialog, pentool
 from kiasecut.ui.docks import Panels, Spec
@@ -44,6 +45,7 @@ from .canvas import PIXEL_GRID, Canvas
 from .cards import GAP
 from .context import ContextBar
 from .home import Home
+from .imagedrop import ImageDrop
 from .props import DesignPanel
 from .rail import IconRail, SidePanel
 from .session import DesignSession
@@ -274,6 +276,8 @@ class DesignWindow(QMainWindow):
         self.layers_page.pageAdded.connect(lambda: self.session.add_page())
         self.layers_page.pageDuplicated.connect(lambda: self.session.duplicate_page())
 
+        self.image_drop = ImageDrop(self)                  # (files dragged onto the canvas and the list, 取代圖片)
+
         # -- node editor (KiaseCut's; its own window, dockable back) ------------------------------------
         self.nodes = nd = NodeEditor()
         nd.moveRequested.connect(lambda eid, pos: self.node_edit("移動節點", edit.move_graph_nodes, eid, pos))
@@ -363,6 +367,7 @@ class DesignWindow(QMainWindow):
             pv.show_rulers, pv.show_grid = options.get("show_rulers"), options.get("show_grid")
         pv.grab_keys = self._grab_free                   # (G / S grab as in KiaseCut; R is 矩形 here: never a key a KiaseDesign command has)
         pv.dupCommitted.connect(self.copy_dragged)
+        self.image_drop.watch(pv)
         pv.penFinished.connect(self.on_pen_finished)
         pv.pencilFinished.connect(lambda parts: self.on_pen_finished(parts, "鉛筆"))
         pv.penFinishedIn.connect(lambda parts, gid: self.on_pen_finished_in(parts, gid))
@@ -1298,7 +1303,7 @@ class DesignWindow(QMainWindow):
             s.root_edit("移動圖層", fn)
         self.refresh()
 
-    def layers_dropped(self, ids, parent, order):
+    def layers_dropped(self, ids, parent, order, merge=None):
         """Rows dragged in the list and dropped where its line showed: parent is an artboard's row (AB + its id), a group
         or "" (the list's own level: the artboards' order, and the pasteboard's layers); order is parent's rows then, top
         first. A layer goes out of its group, to another artboard (in place on the page), into a group, as it must to get
@@ -1347,7 +1352,7 @@ class DesignWindow(QMainWindow):
             edit.flatten_static(lvl, root["fps"])
             if dst != s.kid:
                 s._moved_to = dst
-        s.root_edit("移動圖層", fn)
+        s.root_edit("移動圖層", fn, merge=merge)
         self.refresh()                                           # (refused: the list back as the document is)
 
     GRABS = {"move": "preview.grab_move", "rotate": "preview.grab_rotate", "gscale": "preview.grab_scale"}
@@ -1910,6 +1915,8 @@ class DesignWindow(QMainWindow):
             self.boolean(op, next(n for n, o in pentool.OPS if o == op))
         elif action == "text":
             self.add_text()
+        elif action == "replace":
+            self.image_drop.choose()
         elif action == "delete" and self.picked_slice() is not None:
             self.remove_slice()
         elif s.artboard_selected and action in ("delete", "copy", "up", "down"):
@@ -2025,15 +2032,17 @@ class DesignWindow(QMainWindow):
             self.toast(tr("沒辦法貼在這裡"))
         return made
 
-    def _put_layers(self, clips, at, outside, label):
+    def _put_layers(self, clips, at, outside, label, into=None, fit=False, merge=None):
         """The layers of payloads clips put in and picked (paste_layers' placing): at a page point (on top of the artboard
-        under it), else into the group picked / above the layer picked (outside: another program's - in the middle of what
-        is seen). The layers made."""
+        under it, or into group into of the open level), else into the group picked / above the layer picked (outside: another
+        program's - in the middle of what is seen). fit: one bigger than the level it lands on is made to fit in it. The layers made."""
         s = self.session
         pid = s.page["id"]
         mid = self.canvas.to_page(self.visible_rect().center()) if outside else None
-        if at is not None and not s.editing():
-            kid, into, above = document.artboard_at(s.root, s.page, *at), None, None
+        if into is not None:
+            kid, above = s.kid, None
+        elif at is not None and not s.editing():
+            kid, above = document.artboard_at(s.root, s.page, *at), None
         else:
             kid = s.kid
             into, above = (None, None) if at is not None else clipboard.target_of(s.level(), s.selected_clips())
@@ -2050,9 +2059,16 @@ class DesignWindow(QMainWindow):
                     point = mid if seen else (ox + w / 2, oy + h / 2)
                 made += clipboard.paste_layers(root, clip, home, into, above, None if point is None else (point[0] - ox, point[1] - oy),
                                                same=clip.get("doc") == self.doc.uid and clip.get("level") == home)
+            if fit:
+                lvl = root["compounds"][home]
+                for c in made:
+                    ext = document.extents([layer_box(c, lvl["width"], lvl["height"], 0, root["fps"])])
+                    k = min(1.0, lvl["width"] / max(1e-6, ext[2] - ext[0]), lvl["height"] / max(1e-6, ext[3] - ext[1])) if ext else 1.0
+                    if k < 0.999:
+                        edit.set_param(lvl, c["id"], "transform", "scale", (c.get("transform") or {}).get("scale", 1.0) * k, 0)
             s._moved_to = home
             return made
-        made = s.root_edit(label, fn)
+        made = s.root_edit(label, fn, merge=merge)
         if made:
             s.select({c["id"] for c in made}, made[0]["id"])
         return made
@@ -2065,8 +2081,9 @@ class DesignWindow(QMainWindow):
         self.pending_images = list(paths)
         return bool(paths)
 
-    def place_images(self, paths, at=None):
-        """The pictures files paths as layers, their middle at page point at (None: the middle of what is seen); picked.
+    def place_images(self, paths, at=None, into=None, merge=None):
+        """The pictures files paths as layers, their middle at page point at (None: the middle of what is seen), into group into of
+        the open level; picked.
         A picture bigger than the artboard it lands on is made to fit in it. The layers made."""
         clips, bad = [], 0
         for path in paths:
@@ -2082,20 +2099,7 @@ class DesignWindow(QMainWindow):
             self.toast(tr("略過 {n} 個不能放入的檔案").format(n=bad))
         if not clips:
             return []
-        made = self._put_layers(clips, at, True, "放入圖片")
-        s = self.session
-        lvl = s.level()
-        W, H = lvl["width"], lvl["height"]
-        fits = []
-        for c in made or ():
-            b = self.design.box_of(c)
-            k = min(1.0, W / max(1e-6, b.w), H / max(1e-6, b.h))
-            if k < 0.999:
-                fits.append((c["id"], (c.get("transform") or {}).get("scale", 1.0) * k))
-        if fits:
-            s.apply("放入圖片", lambda level: [edit.set_param(level, cid, "transform", "scale", v, 0) for cid, v in fits],
-                    merge=("place_images",))
-        return made
+        return self._put_layers(clips, at, True, "放入圖片", into=into, fit=True, merge=merge)
 
     def on_tool_click(self, tool, pos):
         """A click on the canvas with 圖片 (the chosen pictures placed there) or 滴管 (the colour there taken)."""

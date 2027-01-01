@@ -683,6 +683,7 @@ class LayerPanel(QWidget):
     menu_keys = {"rename": "edit.rename", "group": "edit.group", "delete": "edit.delete", "hidden": "play.hide_track",
                  "locked": "play.lock_track"}
     lays_out = False                             # 加入自動排版 is in the menu (the window does it: "auto_layout")
+    replaces = None                              # 取代圖片… is in the menu of the layers it says yes to (the window does it: "replace")
     expands_svg = False                          # 展開 SVG is in the menu (the window does it: "expand_svg")
     inner_flags = False                          # the keys of hidden / locked work on a layer inside a group too (else: on the group's row)
 
@@ -716,6 +717,8 @@ class LayerPanel(QWidget):
                 act.setChecked(now == {op})
         if booleans:
             shortcuts.hint(menu.addAction(tr("轉成路徑"), lambda: self.actionRequested.emit("flatten")), keys.get("flatten"))
+        if self.replaces is not None and any(self.replaces(c) for c in picked):
+            menu.addAction(tr("取代圖片…"), lambda: self.actionRequested.emit("replace"))
         if self.expands_svg and any(svgfile.can_expand(c) for c in picked):
             menu.addAction(tr("展開 SVG"), lambda: self.actionRequested.emit("expand_svg"))
         if level is not None:                               # 移入群組: one of the picture's groups

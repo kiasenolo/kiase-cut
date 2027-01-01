@@ -1,5 +1,5 @@
 """A click on the canvas picks what is seen there, also when a selected clip lies under it (a press drags the selected one all the
-same)."""""
+same); and Shift keeps a shape's proportions from its edges as from its corners."""
 import os
 import sys
 import unittest
@@ -97,6 +97,39 @@ class InKiaseDesign(Base):
         shots.settle()
         click(self.w.preview, self.at(118, 98))
         self.assertEqual(self.s.selection.ids, {top})
+
+    def sized(self, side, by, mods):
+        b = self.box(self.rect)
+        a = self.at(b.cx + side[0] * b.w / 2, b.cy + side[1] * b.h / 2)
+        drag(self.w.preview, a, a + by, mods | Qt.ControlModifier)          # (Ctrl: nothing is snapped to)
+        shots.settle()
+        return self.box(self.rect)
+
+    def test_shift_on_an_edge_keeps_the_proportions(self):
+        was = self.box(self.rect)
+        now = self.sized((1, 0), QPointF(40, 0), SHIFT)
+        self.assertGreater(now.w, was.w + 10)
+        self.assertAlmostEqual(now.w / now.h, was.w / was.h, delta=0.03)
+        self.assertAlmostEqual(now.cx - now.w / 2, was.cx - was.w / 2, delta=1)       # (the other edge stays)
+        self.assertAlmostEqual(now.cy, was.cy, delta=1)
+
+    def test_an_edge_alone_goes_its_own_way(self):
+        was = self.box(self.rect)
+        now = self.sized((0, 1), QPointF(0, 30), Qt.NoModifier)
+        self.assertGreater(now.h, was.h + 10)
+        self.assertAlmostEqual(now.w, was.w, delta=0.6)
+
+    def test_shift_on_an_artboards_edge(self):
+        self.s.select_artboard(self.b)
+        shots.settle()
+        was = self.s.root["compounds"][self.b]
+        w, h = was["width"], was["height"]
+        r = self.w.canvas.board_rect(self.b)
+        a = QPointF(r.right(), r.center().y())
+        drag(self.w.preview, a, a + QPointF(50, 0), SHIFT)
+        now = self.s.root["compounds"][self.b]
+        self.assertGreater(now["width"], w + 10)
+        self.assertAlmostEqual(now["width"] / now["height"], w / h, delta=0.01)
 
 
 if __name__ == "__main__":

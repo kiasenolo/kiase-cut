@@ -1451,11 +1451,11 @@ class Canvas(SessionCanvas):
                     t = min(b - 1, t + dy)
                 elif sy > 0:
                     b = max(t + 1, b + dy)
-                if e.modifiers() & Qt.ShiftModifier and sx and sy:      # (Shift on a corner: its proportions)
-                    f = max((r - l) / w, (b - t) / h)
+                if e.modifiers() & Qt.ShiftModifier:                    # (Shift: its proportions; an edge, the other way about its middle)
+                    f = max((r - l) / w if sx else 0, (b - t) / h if sy else 0)
                     nw, nh = w * f, h * f
-                    l, r = (r - nw, r) if sx < 0 else (l, l + nw)
-                    t, b = (b - nh, b) if sy < 0 else (t, t + nh)
+                    l, r = (r - nw, r) if sx < 0 else (l, l + nw) if sx else (l + (w - nw) / 2, l + (w + nw) / 2)
+                    t, b = (b - nh, b) if sy < 0 else (t, t + nh) if sy else (t + (h - nh) / 2, t + (h + nh) / 2)
                 d["rect"] = (round(l), round(t), max(1, round(r - l)), max(1, round(b - t)))
         pv.update()
         return True

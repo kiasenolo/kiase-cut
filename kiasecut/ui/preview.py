@@ -106,6 +106,7 @@ A selected shape (a built-in asset: 橢圓, 星形, 多邊形, 矩形) also has 
 內徑, 角數, 邊數, 圓角 - with its value in a blue label beside the one under the pointer (shapehandles.py).
 
 A press on the selected clip drags it whatever lies on it; let go without a drag it was a click, and picks what is seen there (_over).
+Shift keeps the proportions, from a corner and from an edge (not an edge of a text's 文字框).
 
 Every drag shows live (paramsLive) and becomes one edit on release (paramsCommitted), in
 the project's units: transform x / y in half-canvas units (y up), scale, clockwise degrees;
@@ -3438,7 +3439,7 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         tf = box.clip.get("transform") or {}
         sized = "asset" if box.clip.get("asset") else "viz" if box.clip.get("viz") else None   # (has a w / h of its own)
         framed = box.clip["type"] == "text" and textlayout.boxed(box.clip["text"])     # (its 文字框 is resized)
-        tied = bool((edit.linked(tf) and not (sized or framed)) or (sx and sy and mods & Qt.ShiftModifier))
+        tied = bool((edit.linked(tf) and not (sized or framed)) or (mods & Qt.ShiftModifier and (sx and sy or not framed)))
         ax, ay = box.scales_about()                            # what stays put
         least = (0.0, 0.0)                                     # (as near to the handle, there is no ratio to scale by)
         if getattr(box, "group", False):

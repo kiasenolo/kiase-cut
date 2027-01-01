@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from kiasecut import mltlib  # noqa: E402
 
-FOLDERS = ("mlt", "engine", "_internal")
+FOLDERS = ("mlt", "engine", os.path.join("_internal", "PySide6"))
 W, H = 64, 48
 
 
@@ -37,6 +37,8 @@ def png(path):
 def main(installed, built):
     have, want = files(installed), files(built)
     bad = [f"left behind by an older version: {f}" for f in sorted(have - want)] + [f"missing: {f}" for f in sorted(want - have)]
+    if not os.path.exists(os.path.join(installed, "_internal", "tools", "whisper-cli.exe")):        # (put there by the workflow)
+        bad.append("a program the user had put in the tools folder is gone")
     os.environ["KIASECUT_MLT"] = os.path.join(installed, "mlt")
     path, shm = os.path.join(tempfile.mkdtemp(), "a.png"), shared_memory.SharedMemory(create=True, size=W * H * 4)
     png(path)

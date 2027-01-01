@@ -63,6 +63,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           foreach ($t in "v0.5.0b1", "v0.6.1b1") { gh release download $t -p "*Setup*.exe" -D ".cache/older/$t" }
+          New-Item -ItemType Directory -Force C:\kc-installed\_internal\tools | Out-Null     # (自動字幕 tells users to put theirs there)
+          Set-Content C:\kc-installed\_internal\tools\whisper-cli.exe "the user's"
           foreach ($exe in (Get-ChildItem .cache\older\v0.5.0b1\*.exe), (Get-ChildItem .cache\older\v0.6.1b1\*.exe), (Get-ChildItem out\KiaseCut-Setup-*.exe)) {
             $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=C:\kc-installed" -PassThru
             if (-not $p.WaitForExit(300000) -or $p.ExitCode -ne 0) { throw "$($exe.Name) was not installed" }

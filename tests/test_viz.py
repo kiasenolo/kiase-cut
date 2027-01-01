@@ -166,6 +166,20 @@ class VizTests(unittest.TestCase):
         c["viz"]["source"] = {"type": "track", "id": "nope"}
         self.assertEqual(alpha_sum(viz.paint(c["viz"], probe, c, S // 2, W, H, H, {}, p["tracks"])), 0)
 
+    def test_another_volume_is_drawn(self):
+        """... by the same renderer at the same moment, though it keeps the numbers of the sound: the clip's volume, or a parameter it follows."""
+        def track(**more):
+            return [{"id": "ta", "kind": "audio", "name": "a", "clips": [{"id": "a1", "type": "audio", "name": "a", "start_us": 0, "duration_us": 2 * S,
+                     "source_start_us": 0, "media": {"path": self.both, "duration_us": 2 * S}, "volume": 1.0, **more}]}]
+        c, probe = self.clip(self.both), viz.Probe(self.dir)
+        c["viz"]["source"] = {"type": "track", "id": "ta"}
+        c["viz"].update(attack=0.0, decay=0.0)
+        drawn = lambda tracks, names=None: alpha_sum(viz.paint(c["viz"], probe, c, S // 2, W, H, H, {}, tracks, names))
+        loud, quiet, follows = track(), track(volume=0.02), track(expr={"clip.volume": "free * 100"})
+        full = drawn(loud)
+        self.assertLess(drawn(quiet), full)
+        self.assertEqual([drawn(follows, {"free": v, "other": o}) == full for v, o in ((1.0, 0), (1.0, 5), (0.02, 5), (1.0, 7))], [True, True, False, True])
+
     def test_white_and_square_by_default(self):
         for kind in viz.KINDS:
             self.assertEqual(viz.make(kind, {"type": "track", "id": ""})["color"], [1.0, 1.0, 1.0, 1.0], kind)

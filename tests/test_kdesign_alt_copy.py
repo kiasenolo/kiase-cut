@@ -100,6 +100,30 @@ class AltCopyTests(Base):
         shots.settle()
         self.assertEqual(self.ids(self.b), [self.one])
 
+    def test_a_layer_with_a_parent(self):
+        """Its numbers are its parent's space's, as the canvas gives them: the copy goes as far as the layer itself would."""
+        self.w.add_shape("shape.circle", QRectF(200, 300, 100, 100))
+        shots.settle()
+        up = next(i for i in self.ids(self.b) if i != self.one)
+        def bind(lvl):
+            edit.set_param(lvl, up, "transform", "rotation", 30.0)
+            edit.set_parent(lvl, self.one, up)
+        self.s.apply("綁", bind)
+        self.s.select({self.one}, self.one)
+        shots.settle()
+        was, a = on_page(self.root, self.b, self.one), self.middle(self.b, self.one)
+        self.copied(a, a + QPointF(20, 50), Qt.ControlModifier)
+        went = [n - w for n, w in zip(on_page(self.root, self.b, self.one), was)]
+        self.w.undo()
+        self.s.select({self.one}, self.one)
+        shots.settle()
+        self.copied(a, a + QPointF(20, 50), ALT | Qt.ControlModifier)
+        new = next(i for i in self.ids(self.b) if i not in (self.one, up))
+        for n, w, d in zip(on_page(self.root, self.b, new), was, went):
+            self.assertAlmostEqual(n - w, d, delta=0.5)
+        self.assertGreater(went[1], 50)
+        self.assertEqual(self.w.copy_dragged({}), [])
+
     def test_several_and_in_a_group(self):
         self.w.add_shape("shape.circle", QRectF(50, 300, 120, 120))
         shots.settle()

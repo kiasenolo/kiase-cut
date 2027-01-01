@@ -1001,12 +1001,13 @@ def duplicate_clips(root, level, clip_ids, own=False):
                        max(i["clip"]["start_us"] + i["clip"]["duration_us"] for i in payload["items"]), own)
 
 
-def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=None, own=False):
+def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=None, own=False, local=False):
     """Alt+drag: copies of the clips, the originals staying where they are. On the timeline
     the copies go d_us later and d_rows rows down (negative: up) - onto that row when it is
     of their kind and free there, else wherever paste_clips finds room. On the preview
     (d_us 0) each copy goes just above its original (the free row above, else a new one) and
-    gets moves[original id] ({x, y}) at clip time t_of(original id). own: see paste_clips.
+    gets moves[original id] ({x, y}) at clip time t_of(original id): where it is on the canvas, or with local its own
+    numbers as they are (of a clip with a parent: in the parent's space). own: see paste_clips.
     Returns the new clips."""
     payload = copy_clips(level, clip_ids, root)
     held = {}                                            # a group's clips are copied inside it, among its tracks
@@ -1050,7 +1051,7 @@ def duplicate_moved(root, level, clip_ids, d_us=0, d_rows=0, moves=None, t_of=No
         old = item["clip"]["id"]
         vals = (moves or {}).get(old) or {}
         t = t_of(old) if t_of else None
-        if vals and c.get("parent"):                     # (moved to where it was dragged: its own numbers are its parent's space)
+        if vals and c.get("parent") and not local:       # (moved to where it was dragged: its own numbers are its parent's space)
             vals = parenting.to_local(level["tracks"], c["id"], t or 0, vals, *_canvas(level))
         for key, v in vals.items():
             set_param(level, c["id"], "transform", key, v, t)

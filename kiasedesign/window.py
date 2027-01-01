@@ -2249,12 +2249,14 @@ class DesignWindow(QMainWindow):
 
     def copy_dragged(self, moves):
         """Alt and a drag on the canvas: copies of the layers where they were let go, the layers staying; 再製 goes on from there."""
+        if not moves:                                        # (layers that only slide along a path)
+            return []
         s, ids = self.session, list(moves)
         was = self._dup_place("layers", ids[0])
 
         def fn(root):
             lvl = s.container(root)
-            made = edit.duplicate_moved(root, lvl, ids, moves=moves, t_of=lambda _cid: s.frame_us, own=True)
+            made = edit.duplicate_moved(root, lvl, ids, moves=moves, t_of=lambda _cid: s.frame_us, own=True, local=True)
             edit.flatten_static(lvl, root["fps"])
             s.rehome(root, [c["id"] for c in made])
             return made

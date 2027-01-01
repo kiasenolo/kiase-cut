@@ -11,6 +11,8 @@ opacity. A broken expression, or one that gives no number, leaves the number as 
 renderers draw the clip given by at() (a static compound's layer reads the moment it was made at: clip["expr_clock"],
 project.expr_time); the editor's boxes and handles keep to the clip's own numbers.
 """
+import math
+
 from . import components, curves, expr, lfo, mapping, project, rack, racklinks
 
 
@@ -30,22 +32,41 @@ def at(c, t_us, names=None):
     e = exprs_of(c)
     if not e:
         return c
-    length = max(c.get("duration_us") or 1, 1)
     out = c
     for prop, text in e.items():
-        t, dur = project.expr_time(c, prop, t_us, length)
-        base = {"time": t / curves.US, "progress": min(1.0, max(0.0, t / dur)), "duration": dur / curves.US, **(names or {})}
-        try:
-            cur = components.number_at(c, prop, t_us)
-        except (KeyError, ValueError, TypeError, StopIteration):
-            continue                                         # (a prop the clip has not got any more)
-        start = None
-        if lfo.is_lfo(text) and lfo.names(text) and names is not None:
-            start = getattr(names, "t_us", t_us) - t             # (where the timeline is when the LFO's clock starts; the clip's own
-            if abs(start - (c["start_us"] + t_us - t)) < curves.US / 10:   # start, near it: a blurred frame is drawn at moments beside
-                start = c["start_us"] + t_us - t                  # the one the names were read at)
-        out = components._put(out, prop, follow(text, cur, base, names, t / curves.US, dur / curves.US, start))
+        v = _followed(c, prop, text, t_us, names)
+        if v is not None:
+            out = components._put(out, prop, v)
     return out
+
+
+def _followed(c, prop, text, t_us, names):
+    """What number prop of clip c is t_us into it under text; None: the clip has not got it any more."""
+    t, dur = project.expr_time(c, prop, t_us, max(c.get("duration_us") or 1, 1))
+    base = {"time": t / curves.US, "progress": min(1.0, max(0.0, t / dur)), "duration": dur / curves.US, **(names or {})}
+    try:
+        cur = components.number_at(c, prop, t_us)
+    except (KeyError, ValueError, TypeError, StopIteration):
+        return None
+    start = None
+    if lfo.is_lfo(text) and lfo.names(text) and names is not None:
+        start = getattr(names, "t_us", t_us) - t             # (where the timeline is when the LFO's clock starts; the clip's own
+        if abs(start - (c["start_us"] + t_us - t)) < curves.US / 10:   # start, near it: a blurred frame is drawn at moments beside
+            start = c["start_us"] + t_us - t                  # the one the names were read at)
+    return follow(text, cur, base, names, t / curves.US, dur / curves.US, start)
+
+
+VOLUME = "clip.volume"
+
+
+def volume(c, t_us, names=None):
+    """The 音量 of clip c t_us into it (1: as recorded), as the mixers hear it: its keyframes, and what it follows."""
+    text = exprs_of(c).get(VOLUME)
+    if text:
+        v = _followed(c, VOLUME, text, t_us, names)
+        if v is not None and math.isfinite(v):
+            return max(0.0, v / 100)
+    return curves.value(c.get("volume", 1.0), t_us)
 
 
 def follow(text, cur, env, names, seconds, duration, start=None):

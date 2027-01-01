@@ -1,5 +1,8 @@
 # 版本紀錄
 
+## 還沒發佈
+- KiaseDesign：按住 Alt 拖圖層會複製一份，原本的留在原地，拖的時候就看得到；放到別的畫板上就進那個畫板。接著按 Ctrl+D 會照同樣的距離再複製
+
 ## Beta 0.7.0b1 （2027 01 01）
 ### 整理過的說明請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.7.0b1)，下面是比較細的紀錄
 - 面板跟著頁走，不跟著打開的片段種類走：

@@ -92,6 +92,21 @@ def copy_through(holder, ids):
     return out
 
 
+COPY = "~copy"                  # (what the id of a copy being dragged ends with)
+
+
+def put_copies(holder, ids):
+    """(holder made by copy_through) A copy of each clip of ids on a track of its own right over it, where edit.duplicate_moved puts it."""
+    tracks = holder["tracks"]
+    for i in range(len(tracks) - 1, -1, -1):
+        for c in tracks[i]["clips"]:
+            if project.is_group(c):
+                put_copies(c, ids)
+        mine = [dict(c, id=c["id"] + COPY, transform=dict(c.get("transform") or {})) for c in tracks[i]["clips"] if c["id"] in ids]
+        if mine:
+            tracks.insert(i + 1, dict(tracks[i], id=tracks[i]["id"] + COPY, clips=mine))
+
+
 def is_static_level(proj, path):
     """Whether the open level is a static compound (edited as layers)."""
     try:
@@ -182,6 +197,7 @@ class Session(QObject):
         self._path_ids = list(path_ids or [])
         self.selection = selection if selection is not None else Selection()
         self.live = None                 # values being dragged on a canvas (set_live), drawn by shown_view(); an edit ends them
+        self.copying = False             # ... of copies being dragged (set_copies)
 
     # -- the project ------------------------------------------------------------------------------
     @property
@@ -299,13 +315,20 @@ class Session(QObject):
     def set_live(self, live):
         """Values a canvas is dragging, not in the project yet: (clip id, group, {key: value}) as Preview.paramsLive
         says them (group "multi": {group: {key: value}}), ({clip id: {x, y}},) as movesLive does, or None."""
-        self.live = live
+        self.live, self.copying = live, False
+        self.liveChanged.emit()
+
+    def set_copies(self, moves):
+        """Copies being dragged (Alt) off the clips of moves {clip id: {x, y}}, which stay where they are."""
+        self.live, self.copying = (moves,), True
         self.liveChanged.emit()
 
     def live_ids(self):
-        """The ids of the clips whose values are being dragged (set_live), or an empty set."""
+        """The ids of the clips whose values are being dragged (set_live; copies have ids of their own), or an empty set."""
         if not self.live:
             return set()
+        if self.copying:
+            return {cid + COPY for cid in self.live[0]}
         return set(self.live[0]) if len(self.live) == 1 else {self.live[0]}
 
     def shown_view(self, t_us=0):
@@ -313,12 +336,14 @@ class Session(QObject):
         v = self.view()
         if not self.live:
             return v
-        lvl = copy_through(self.container(), self.live_ids())
+        lvl = copy_through(self.container(), set(self.live[0]) if self.copying else self.live_ids())
+        if self.copying:
+            put_copies(lvl, set(self.live[0]))
         try:
             if len(self.live) == 1:
                 for cid, vals in self.live[0].items():
                     for k, val in vals.items():
-                        edit.set_param(lvl, cid, "transform", k, val, t_us)
+                        edit.set_param(lvl, cid + COPY if self.copying else cid, "transform", k, val, t_us)
             else:
                 cid, group, vals = self.live
                 for g, gv in (vals.items() if group == "multi" else [(group, vals)]):

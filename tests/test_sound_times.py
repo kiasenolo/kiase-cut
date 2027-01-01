@@ -27,6 +27,7 @@ BEEPS = ["-f", "lavfi", "-i", f"aevalsrc=0.5*sin(2*PI*(500+100*floor(t))*t)*lt(m
 H264 = ["-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"]
 MPEG2 = ["-c:v", "mpeg2video", "-b:v", "1M", "-g", "12", "-c:a", "ac3", "-b:a", "192k"]
 KINDS = {"plain.mp4": H264, "plain.mkv": H264, "from100.mkv": [*H264, "-output_ts_offset", "100"], "from100.mp4": [*H264, "-output_ts_offset", "100"],
+         "vorbis.webm": ["-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "1M", "-g", "25", "-c:a", "libvorbis"],
          "plain.mpg": MPEG2, "plain.vob": MPEG2, "from100.vob": [*MPEG2, "-output_ts_offset", "100"],
          "at44100.ts": [*H264, "-ar", "44100"], "plain.ts": H264, "plain.m2ts": H264, "wrapped.ts": [*H264, "-output_ts_offset", "95440"]}
 
@@ -113,9 +114,11 @@ class SoundTimesTests(SoundFiles):
 
     def test_a_clip_from_the_beginning_and_a_cut_agree(self):
         """An MKV's AAC begins before 0 (the encoder's delay): read from the beginning its sound was 21 ms early, cut from the middle it was not."""
-        path = self.path("plain.mkv")
-        whole, cut = beeps(self.mixed(path, [(0, 0, 5)])), beeps(self.mixed(path, [(0, 2.5, 2)]))
-        self.assertEqual([round(t, 3) for k, t in whole if k in (3, 4)], [round(t + 2.5, 3) for _k, t in cut])
+        for name in ("plain.mkv", "vorbis.webm"):              # (Vorbis in a WebM: 12 ms, though the file says it begins at 0)
+            path = self.path(name)
+            whole, cut = beeps(self.mixed(path, [(0, 0, 5)])), beeps(self.mixed(path, [(0, 2.5, 2)]))
+            for a, b in zip([t for k, t in whole if k in (3, 4)], [t + 2.5 for _k, t in cut], strict=True):
+                self.assertAlmostEqual(a, b, delta=0.0015, msg=name)
 
     def test_waveform_and_subtitles_agree(self):
         """What the timeline draws, and the times 自動字幕 goes by, are where the sound is heard."""
@@ -196,6 +199,33 @@ class SwitchTests(unittest.TestCase):
             got = self.heard([0, 2 * S], 30.0, 60, **more)
             self.assertLessEqual(int(np.abs(np.diff(got)).max()), 1, more)
             self.assertEqual((int(got[0]), int(got[RATE // 2]), int(got[RATE])), (0, 500, 1000), more)
+
+    def test_every_sample_once(self):
+        """Where a clip begins on no whole sample, too: each sample of its sound is heard, and once."""
+        for fps in (30000 / 1001, 60000 / 1001, 24000 / 1001, 30.0):
+            for f in (0, 1, 7, 323676):
+                start = round(f * S / fps)
+                c = {"id": "c", "start_us": start, "duration_us": S, "source_start_us": 0, "volume": 1.0}
+                s = audiomix.Source(c, start, (start, start + S))
+                s.pcm = np.repeat(np.arange(RATE, dtype=np.int32).astype(np.int16)[:, None], 2, 1)
+                mix = audiomix.Mixer(tempfile.gettempdir())
+                mix.sources = [s]
+                got = np.concatenate([np.frombuffer(mix.mix(f + i, fps), np.int16).reshape(-1, 2)[:, 0] for i in range(round(0.9 * fps))])
+                self.assertEqual(set(np.diff(got).tolist()) - {1, -65535}, set(), (fps, f))
+
+    def test_a_volume_that_jumps(self):
+        """... does so at its key, not evenly over the frame before it; at the seam of a loop too, and a peak within a frame is heard."""
+        keys = lambda *ks: {"keys": [[t, v, 0, 0, 0, 0] for t, v in ks]}
+        for fps in (30.0, 10.0):
+            mute = self.heard([0, 2 * S], fps, int(2 * fps), volume=keys((0, 1.0), (S - 1, 1.0), (S, 0.0)))
+            self.assertEqual((mute[:RATE - 1].min(), mute[RATE:].max()), (1000, 0), fps)
+            loop = self.heard([0, 2 * S], fps, int(2 * fps), volume=dict(keys((0, 0.0), (S // 2, 1.0)), extrap="loop"))
+            at = [RATE // 2 * k for k in (1, 2, 3)]
+            self.assertTrue(all(loop[i - 2] > 990 and loop[i + 1] < 10 for i in at), fps)
+            peak = self.heard([0, 2 * S], fps, int(2 * fps), volume=keys((0, 0.0), (S + 1000, 0.0), (S + 15000, 1.0), (S + 29000, 0.0)))
+            self.assertEqual((int(peak.max()), int(np.argmax(peak)) // 48), (1000, 1015), fps)
+        short = self.heard([0, 20000], 30.0, 2, fade_in_us=10000, fade_out_us=10000)
+        self.assertEqual(int(short.max()), 1000)
 
     def test_in_the_middle_of_a_frame(self):
         got = self.heard([0, 250_250, 600_010], 30.0, 30)

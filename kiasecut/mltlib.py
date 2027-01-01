@@ -64,6 +64,14 @@ def locate():
     return {"lib": lib, "bin": None, "repository": repo, "data": data}
 
 
+def no_boxes():
+    """Windows engine only: a library that cannot be loaded (a plug-in left behind by an older version, made for another Qt) is an error
+    MLT is given, and goes on without, not a box of Windows' that the engine waits behind until somebody presses OK."""
+    if sys.platform == "win32":
+        kernel = C.windll.kernel32
+        kernel.SetErrorMode(kernel.GetErrorMode() | 0x0001)             # SEM_FAILCRITICALERRORS
+
+
 def preload_openssl():
     """Windows engine only: load Kdenlive's/Shotcut's OpenSSL before Python's own can load.
 

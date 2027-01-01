@@ -111,14 +111,14 @@ class EngineImportOrderTest(unittest.TestCase):
         self.assertEqual(out.stdout.strip(), "Engine")
 
     def test_built_engine_entry_preloads_before_multiprocessing(self):
-        """packaging/engine_entry.py (the frozen kiasecut-engine.exe): the preload is its first statement after
-        importing mltlib, before multiprocessing / runpy."""
+        """packaging/engine_entry.py (the frozen kiasecut-engine.exe): the preload comes right after
+        importing mltlib (and the loader's boxes switched off), before multiprocessing / runpy."""
         with open(os.path.join(ROOT, "packaging", "engine_entry.py"), encoding="utf-8") as f:
             body = [n for n in ast.parse(f.read()).body if not isinstance(n, ast.Expr) or not isinstance(
                 n.value, ast.Constant)]
         self.assertIsInstance(body[0], ast.ImportFrom)
-        self.assertEqual(ast.unparse(body[1]), "mltlib.preload_openssl()")
-        later = {a.name for n in body[2:] if isinstance(n, ast.Import) for a in n.names}
+        self.assertEqual([ast.unparse(n) for n in body[1:3]], ["mltlib.no_boxes()", "mltlib.preload_openssl()"])
+        later = {a.name for n in body[3:] if isinstance(n, ast.Import) for a in n.names}
         self.assertLessEqual({"multiprocessing", "runpy"}, later)
 
 

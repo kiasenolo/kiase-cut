@@ -227,6 +227,27 @@ class SwitchTests(unittest.TestCase):
         short = self.heard([0, 20000], 30.0, 2, fade_in_us=10000, fade_out_us=10000)
         self.assertEqual(int(short.max()), 1000)
 
+    def test_a_volume_below_nothing(self):
+        """A fade that goes on past its last key is silent from 0 on, not loud again the other way round."""
+        got = self.heard([0, 2 * S], 30.0, 60, volume={"keys": [[0, 1.0, 0, 0, 0, 0], [S // 2, 0.0, 0, 0, 0, 0]], "extrap": "linear"})
+        self.assertEqual((int(got.min()), int(np.abs(got[RATE // 2 + 1:]).max())), (0, 0))
+
+    def test_a_volume_of_many_keys(self):
+        """... is looked at where it is heard only, loops too: every key of it is no matter of each frame."""
+        seen = []
+
+        class Key(list):
+            def __getitem__(self, i):
+                seen.append(i)
+                return list.__getitem__(self, i)
+        for more in ({}, {"extrap": "loop"}, {"extrap": "pingpong"}):
+            keys = [Key([k * 1000, k % 2 / 2, 0, 0, 0, 0]) for k in range(5001)]
+            s = audiomix.Source({"id": "c", "start_us": 0, "duration_us": 60 * S, "source_start_us": 0, "volume": {"keys": keys, **more}}, 0, (0, 60 * S))
+            seen.clear()
+            found = audiomix._bends(s, 12 * S, 12 * S + 10_000)
+            self.assertEqual(sorted(found), [12 * S + k * 1000 for k in range(11)] if more else [])
+            self.assertLess(len(seen), 300)
+
     def test_in_the_middle_of_a_frame(self):
         got = self.heard([0, 250_250, 600_010], 30.0, 30)
         self.assertEqual(list(np.flatnonzero(np.diff(got)) + 1), [round(0.25025 * RATE), round(0.60001 * RATE)])

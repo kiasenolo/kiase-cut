@@ -11,6 +11,7 @@ silent until they are.
 A project that processes its sound (soundfx.used: effects, buses, sends, pans) is mixed by
 soundgraph.Engine, which takes each clip's sound from mix_window here and sends it through.
 """
+import bisect
 import errno
 import hashlib
 import math
@@ -756,7 +757,7 @@ def mix_window(srcs, n, t_us, master=1.0, plain=False, first=None):
 def _gain(s, t):
     """What the sound of source s is multiplied by at clip time t: its volume and its fades."""
     c = s.clip
-    g = curves.value(c.get("volume", 1.0), t) * s.gain
+    g = max(0.0, curves.value(c.get("volume", 1.0), t)) * s.gain        # (a curve that goes on below 0 is silence, not the sound upside down)
     fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
     if fi and t < fi:
         g *= max(0.0, t / fi)
@@ -773,13 +774,17 @@ def _bends(s, t, end):
     at = {x for x in (fi, dur - fo) if 0 < x < dur}
     v = c.get("volume", 1.0)
     if curves.is_animated(v):
-        keys = [k[0] for k in v["keys"]]
-        long = keys[-1] - keys[0]
+        keys = v["keys"]
+        first, long = keys[0][0], keys[-1][0] - keys[0][0]
         again = v.get("extrap") in ("loop", "pingpong") and long > (end - t) / 100         # (a round of next to nothing is no volume to follow)
-        rounds = range(math.floor((t - keys[0]) / long) - 1, math.floor((end - keys[0]) / long) + 1) if again else (0,)
-        for r in rounds:
+        rounds = range(math.floor((t - first) / long) - 1, math.floor((end - first) / long) + 1) if again else (0,)
+        for r in rounds:                            # (only the keys heard now are looked at: a recorded volume has thousands)
+            a, b = t - r * long, end - r * long
             back = v.get("extrap") == "pingpong" and r % 2
-            at.update(r * long + (keys[0] + keys[-1] - k if back else k) for k in keys)
+            if back:
+                a, b = 2 * first + long - b, 2 * first + long - a
+            for k in keys[bisect.bisect_left(keys, a - 1, key=curves._key_time):bisect.bisect_right(keys, b + 1, key=curves._key_time)]:
+                at.add(r * long + (2 * first + long - k[0] if back else k[0]))
     return [x for x in at if t <= x <= end]
 
 
@@ -787,7 +792,7 @@ def _gains(s, t, n):
     """The gain of the n samples of source s from clip time t on: a number, or float32 [n, 1]. It goes evenly from one moment it is worked
     out at to the next (a step at every frame is heard), and those are the ends and every corner between: what jumps, jumps there."""
     step = s.rate * US / RATE                       # clip time per sample
-    end = min(t + n * step, s.clip["duration_us"])
+    end = max(t, min(t + n * step, s.clip["duration_us"]))      # (a 音訊視覺化 may look past its end)
     at = [t, end]
     for x in _bends(s, t, end):
         at += [x - 0.001, x, x + 0.001]             # (on both sides of it: two keys at one time, or the seam of a loop)

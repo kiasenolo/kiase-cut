@@ -45,6 +45,14 @@ chinesesimplified.DeleteSettings=要一起删除 KiaseCut 的设置吗？（项�
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+; What an older version put there and this one does not have: MLT loads every plug-in it finds in its folder, and those of 0.5.0b1 and
+; before (all of Kdenlive) do not fit another Qt - "entry point not found" each time the engine started. Only the folders this installer
+; fills itself, and only where KiaseCut is.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\mlt"; Check: IsKiaseCutThere
+Type: filesandordirs; Name: "{app}\engine"; Check: IsKiaseCutThere
+Type: filesandordirs; Name: "{app}\_internal"; Check: IsKiaseCutThere
+
 [Files]
 Source: "{#Root}\app-build-exec\kiasecut\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -59,6 +67,11 @@ Name: "{autodesktop}\KiaseCut"; Filename: "{app}\kiasecut.exe"; Tasks: desktopic
 Filename: "{app}\kiasecut.exe"; Description: "{cm:LaunchProgram,KiaseCut}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function IsKiaseCutThere: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\kiasecut.exe'));
+end;
+
 // The settings (QSettings) live in the registry, not in the program's folder: uninstalling leaves them, and a later
 // install starts with the old projects folder and the old panel layouts. Ask whether to delete them too
 // (never in a silent uninstall; Documents\KiaseCut, with the user's projects and Library, is never touched).

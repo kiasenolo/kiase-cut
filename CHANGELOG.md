@@ -1,5 +1,8 @@
 # 版本紀錄
 
+## 還沒發佈
+- Windows：從 0.5.0b1 或更早的版本一路更新上來，不會再跳出「kiasecut-engine.exe - 無法找到輸入點」。安裝時會先清掉舊版留在程式資料夾裡的檔案；設定、專案和 Library 不受影響
+
 ## Beta 0.7.0b1 （2027 01 01）
 ### 整理過的說明請看這個[Release](https://github.com/kiasenolo/kiase-cut/releases/tag/v0.7.0b1)，下面是比較細的紀錄
 - 面板跟著頁走，不跟著打開的片段種類走：

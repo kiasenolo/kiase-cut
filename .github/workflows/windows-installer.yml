@@ -56,6 +56,20 @@ jobs:
         env:
           KIASECUT_NOPAUSE: "1"
 
+      # as users do it: over an old one (0.5.0b1 had all of Kdenlive in it), then over the last before this
+      - name: Put it over older versions and start its engine
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($t in "v0.5.0b1", "v0.6.1b1") { gh release download $t -p "*Setup*.exe" -D ".cache/older/$t" }
+          foreach ($exe in (Get-ChildItem .cache\older\v0.5.0b1\*.exe), (Get-ChildItem .cache\older\v0.6.1b1\*.exe), (Get-ChildItem out\KiaseCut-Setup-*.exe)) {
+            $p = Start-Process $exe.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=C:\kc-installed" -PassThru
+            if (-not $p.WaitForExit(300000) -or $p.ExitCode -ne 0) { throw "$($exe.Name) was not installed" }
+          }
+          python tools/check_installed.py C:\kc-installed app-build-exec\kiasecut
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: KiaseCut-Setup

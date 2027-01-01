@@ -198,6 +198,7 @@ class Session(QObject):
         self.selection = selection if selection is not None else Selection()
         self.live = None                 # values being dragged on a canvas (set_live), drawn by shown_view(); an edit ends them
         self.copying = False             # ... of copies being dragged (set_copies)
+        self.typing = None               # words being typed on a canvas (set_typing), drawn by shown_view()
 
     # -- the project ------------------------------------------------------------------------------
     @property
@@ -323,6 +324,12 @@ class Session(QObject):
         self.live, self.copying = (moves,), True
         self.liveChanged.emit()
 
+    def set_typing(self, typing):
+        """Words being typed on a canvas, not in the project yet: (clip id, write) - write(view) puts them (the caret and the
+        selection too) into that clip of a view's private copy, shown_view - or None."""
+        self.typing = typing
+        self.liveChanged.emit()
+
     def live_ids(self):
         """The ids of the clips whose values are being dragged (set_live; copies have ids of their own), or an empty set."""
         if not self.live:
@@ -332,11 +339,17 @@ class Session(QObject):
         return set(self.live[0]) if len(self.live) == 1 else {self.live[0]}
 
     def shown_view(self, t_us=0):
-        """view() with the values being dragged in place (on a private copy of the open level then), to be drawn."""
-        v = self.view()
+        """view() with the values being dragged and the words being typed in place (on a private copy of the open level
+        then), to be drawn."""
+        v, lvl = self.view(), self.container()
+        if self.typing is not None:
+            cid, write = self.typing
+            lvl = copy_through(lvl, {cid})
+            v = dict(v, tracks=lvl["tracks"])
+            write(v)
         if not self.live:
             return v
-        lvl = copy_through(self.container(), set(self.live[0]) if self.copying else self.live_ids())
+        lvl = copy_through(lvl, set(self.live[0]) if self.copying else self.live_ids())
         if self.copying:
             put_copies(lvl, set(self.live[0]))
         try:

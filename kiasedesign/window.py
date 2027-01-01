@@ -29,7 +29,8 @@ from PySide6.QtGui import QAction, QColor, QCursor, QGuiApplication, QPainter, Q
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QFileDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QStackedWidget, QTextEdit, QWidget)
 
-from kiasecut import assets, autolayout, edit, fonts, gpu, grouppivot, library, project, recovery, shortcuts, theme
+from kiasecut import assets, autolayout, curves, edit, fonts, gpu, grouppivot, library, project, recovery, shortcuts, theme
+from kiasecut.canvasgeo import layer_box
 from kiasecut.i18n import N_, tr
 from kiasecut.ui import look, merge_dialog, pentool
 from kiasecut.ui.docks import Panels, Spec
@@ -43,7 +44,9 @@ from kiasecut.ui.canvas import Navigation, Tools
 from .canvas import PIXEL_GRID, Canvas
 from .cards import GAP
 from .context import ContextBar
+from .exporter import Exporter
 from .home import Home
+from .imagedrop import ImageDrop
 from .props import DesignPanel
 from .rail import IconRail, SidePanel
 from .session import DesignSession
@@ -70,7 +73,6 @@ ABT = "@abt:"              # ... on a track of its own, ABT + its compound id
 FRAME_US = 10 ** 9
 
 
-EXPORT_PX = 200_000_000          # a PNG / JPG / WEBP export bigger than this (pixels) is not made (told: 太大)
 
 
 def _file_name(name):
@@ -93,6 +95,18 @@ def _alone(tracks, c):
             return [dict(t, clips=[*got, *(dict(x, matte_only=True) for x in t["clips"] if x is not k)] if t is tr_ else
                          [dict(x, matte_only=True) for x in t.get("clips") or []]) for t in tracks]
     return None
+
+
+def _groups_round(tracks, ids):
+    """The ids of the groups in tracks that hold one of the clips ids, however deep."""
+    out = set()
+    for t in tracks:
+        for c in t["clips"]:
+            if project.is_group(c):
+                inner = _groups_round(c["tracks"], ids)
+                if inner or any(k["id"] in ids for kt in c["tracks"] for k in kt["clips"]):
+                    out |= inner | {c["id"]}
+    return out
 
 
 UNSAVED = " ●"             # after a tab's name: the document has changes its file does not
@@ -274,6 +288,8 @@ class DesignWindow(QMainWindow):
         self.layers_page.pageAdded.connect(lambda: self.session.add_page())
         self.layers_page.pageDuplicated.connect(lambda: self.session.duplicate_page())
 
+        self.image_drop = ImageDrop(self)                  # (files dragged onto the canvas and the list, 取代圖片)
+
         # -- node editor (KiaseCut's; its own window, dockable back) ------------------------------------
         self.nodes = nd = NodeEditor()
         nd.moveRequested.connect(lambda eid, pos: self.node_edit("移動節點", edit.move_graph_nodes, eid, pos))
@@ -363,6 +379,7 @@ class DesignWindow(QMainWindow):
             pv.show_rulers, pv.show_grid = options.get("show_rulers"), options.get("show_grid")
         pv.grab_keys = self._grab_free                   # (G / S grab as in KiaseCut; R is 矩形 here: never a key a KiaseDesign command has)
         pv.dupCommitted.connect(self.copy_dragged)
+        self.image_drop.watch(pv)
         pv.penFinished.connect(self.on_pen_finished)
         pv.pencilFinished.connect(lambda parts: self.on_pen_finished(parts, "鉛筆"))
         pv.penFinishedIn.connect(lambda parts, gid: self.on_pen_finished_in(parts, gid))
@@ -1115,11 +1132,7 @@ class DesignWindow(QMainWindow):
             return
         s = self.session
         level = s.level()
-        for cid in s.selected_ids:                               # a layer picked inside groups: its groups open in the list
-            g = edit.layer_parent(level, cid)
-            while g:
-                self.layers.opened.add(g)
-                g = edit.layer_parent(level, g)
+        self.layers.opened |= _groups_round(level["tracks"], set(s.selected_ids))     # (a layer picked inside groups: they open in the list)
         seen = getattr(self.doc, "boards_seen", None)
         if seen is None:
             seen = self.doc.boards_seen = set()
@@ -1298,7 +1311,7 @@ class DesignWindow(QMainWindow):
             s.root_edit("移動圖層", fn)
         self.refresh()
 
-    def layers_dropped(self, ids, parent, order):
+    def layers_dropped(self, ids, parent, order, merge=None):
         """Rows dragged in the list and dropped where its line showed: parent is an artboard's row (AB + its id), a group
         or "" (the list's own level: the artboards' order, and the pasteboard's layers); order is parent's rows then, top
         first. A layer goes out of its group, to another artboard (in place on the page), into a group, as it must to get
@@ -1347,7 +1360,7 @@ class DesignWindow(QMainWindow):
             edit.flatten_static(lvl, root["fps"])
             if dst != s.kid:
                 s._moved_to = dst
-        s.root_edit("移動圖層", fn)
+        s.root_edit("移動圖層", fn, merge=merge)
         self.refresh()                                           # (refused: the list back as the document is)
 
     GRABS = {"move": "preview.grab_move", "rotate": "preview.grab_rotate", "gscale": "preview.grab_scale"}
@@ -1806,20 +1819,24 @@ class DesignWindow(QMainWindow):
             self.pick_slice(kid, made["id"])
         return made
 
-    def set_slice(self, key, v):
-        """The picked slice's name / x / y / w / h."""
-        got = self.picked_slice()
-        if got is None:
+    def set_slice(self, key, v, session=None, kid=None, sid=None):
+        """The picked slice's name / x / y / w / h (or slice sid's, of artboard kid of a document's session)."""
+        if session is None:
+            got = self.picked_slice()
+            if got is None:
+                return
+            session, kid, sid = self.session, got[0], got[1]["id"]
+        if kid not in session.root["compounds"] or not any(x["id"] == sid for x in document.slices(session.root["compounds"][kid])):
+            return                                           # (gone since)
+        if key == "name" and not str(v).strip():             # (a slice has a name)
             return
-        kid, sl = got
-        sid = sl["id"]
 
         def fn(root):
             for x in document.slices(root["compounds"][kid]):
                 if x["id"] == sid:
-                    x[key] = str(v).strip() or x[key] if key == "name" else max(1 if key in ("w", "h") else -10 ** 6, int(round(v)))
+                    x[key] = str(v).strip() if key == "name" else max(1 if key in ("w", "h") else -10 ** 6, int(round(v)))
             return True
-        self.session.root_edit("切圖", fn, merge=("slice", kid, sid, key))
+        session.root_edit("切圖", fn, merge=("slice", kid, sid, key))
 
     def remove_slice(self):
         got = self.picked_slice()
@@ -1910,6 +1927,8 @@ class DesignWindow(QMainWindow):
             self.boolean(op, next(n for n, o in pentool.OPS if o == op))
         elif action == "text":
             self.add_text()
+        elif action == "replace":
+            self.image_drop.choose()
         elif action == "delete" and self.picked_slice() is not None:
             self.remove_slice()
         elif s.artboard_selected and action in ("delete", "copy", "up", "down"):
@@ -2025,15 +2044,17 @@ class DesignWindow(QMainWindow):
             self.toast(tr("沒辦法貼在這裡"))
         return made
 
-    def _put_layers(self, clips, at, outside, label):
+    def _put_layers(self, clips, at, outside, label, into=None, fit=False, merge=None):
         """The layers of payloads clips put in and picked (paste_layers' placing): at a page point (on top of the artboard
-        under it), else into the group picked / above the layer picked (outside: another program's - in the middle of what
-        is seen). The layers made."""
+        under it, or into group into of the open level), else into the group picked / above the layer picked (outside: another
+        program's - in the middle of what is seen). fit: one bigger than the level it lands on is made to fit in it. The layers made."""
         s = self.session
         pid = s.page["id"]
         mid = self.canvas.to_page(self.visible_rect().center()) if outside else None
-        if at is not None and not s.editing():
-            kid, into, above = document.artboard_at(s.root, s.page, *at), None, None
+        if into is not None:
+            kid, above = s.kid, None
+        elif at is not None and not s.editing():
+            kid, above = document.artboard_at(s.root, s.page, *at), None
         else:
             kid = s.kid
             into, above = (None, None) if at is not None else clipboard.target_of(s.level(), s.selected_clips())
@@ -2050,9 +2071,16 @@ class DesignWindow(QMainWindow):
                     point = mid if seen else (ox + w / 2, oy + h / 2)
                 made += clipboard.paste_layers(root, clip, home, into, above, None if point is None else (point[0] - ox, point[1] - oy),
                                                same=clip.get("doc") == self.doc.uid and clip.get("level") == home)
+            if fit:
+                lvl = root["compounds"][home]
+                for c in made:
+                    ext = document.extents([layer_box(c, lvl["width"], lvl["height"], 0, root["fps"])])
+                    k = min(1.0, lvl["width"] / max(1e-6, ext[2] - ext[0]), lvl["height"] / max(1e-6, ext[3] - ext[1])) if ext else 1.0
+                    if k < 0.999:
+                        edit.set_param(lvl, c["id"], "transform", "scale", (c.get("transform") or {}).get("scale", 1.0) * k, 0)
             s._moved_to = home
             return made
-        made = s.root_edit(label, fn)
+        made = s.root_edit(label, fn, merge=merge)
         if made:
             s.select({c["id"] for c in made}, made[0]["id"])
         return made
@@ -2065,8 +2093,9 @@ class DesignWindow(QMainWindow):
         self.pending_images = list(paths)
         return bool(paths)
 
-    def place_images(self, paths, at=None):
-        """The pictures files paths as layers, their middle at page point at (None: the middle of what is seen); picked.
+    def place_images(self, paths, at=None, into=None, merge=None):
+        """The pictures files paths as layers, their middle at page point at (None: the middle of what is seen), into group into of
+        the open level; picked.
         A picture bigger than the artboard it lands on is made to fit in it. The layers made."""
         clips, bad = [], 0
         for path in paths:
@@ -2082,20 +2111,7 @@ class DesignWindow(QMainWindow):
             self.toast(tr("略過 {n} 個不能放入的檔案").format(n=bad))
         if not clips:
             return []
-        made = self._put_layers(clips, at, True, "放入圖片")
-        s = self.session
-        lvl = s.level()
-        W, H = lvl["width"], lvl["height"]
-        fits = []
-        for c in made or ():
-            b = self.design.box_of(c)
-            k = min(1.0, W / max(1e-6, b.w), H / max(1e-6, b.h))
-            if k < 0.999:
-                fits.append((c["id"], (c.get("transform") or {}).get("scale", 1.0) * k))
-        if fits:
-            s.apply("放入圖片", lambda level: [edit.set_param(level, cid, "transform", "scale", v, 0) for cid, v in fits],
-                    merge=("place_images",))
-        return made
+        return self._put_layers(clips, at, True, "放入圖片", into=into, fit=True, merge=merge)
 
     def on_tool_click(self, tool, pos):
         """A click on the canvas with 圖片 (the chosen pictures placed there) or 滴管 (the colour there taken)."""
@@ -2205,21 +2221,28 @@ class DesignWindow(QMainWindow):
             if not moved:
                 return None
         now = self._dup_place(kind, mem["made"][0])
-        if now is None:
+        if now is None or now[2] != mem["from"][2]:          # (into or out of a group since)
             return None
         dx, dy = round(now[0] - mem["from"][0]), round(now[1] - mem["from"][1])
         return (dx, dy) if dx or dy else None
 
     def _dup_place(self, kind, one):
-        """Where artboard one (its corner) or layer one of the open level (its middle) is on the page; None: a layer in a group."""
+        """(x, y, None) of artboard one (its corner) or layer one of the open level (its middle) on the page; of a layer in a group:
+        where its own x / y put it there, and that group's id; None: not known."""
         s = self.session
         if kind == "boards":
-            return s.origin(one)
-        ext = document.extents(document.boxes(s.level(), s.frame_us, only={one}))
+            return (*s.origin(one), None)
+        lvl = s.level()
+        group = edit.layer_parent(lvl, one)
+        if group is not None:                                # (what 再製 moves its copy by is in the group's own px too: shift_layers)
+            tf = (s.clip(one) or {}).get("transform") or {}
+            x, y = (curves.value(tf.get(k, 0.0), s.frame_us) for k in ("x", "y"))
+            return x * lvl["width"] / 2, -y * lvl["height"] / 2, group
+        ext = document.extents(document.boxes(lvl, s.frame_us, only={one}))
         if ext is None:
             return None
         ox, oy = s.origin()
-        return ox + (ext[0] + ext[2]) / 2, oy + (ext[1] + ext[3]) / 2
+        return ox + (ext[0] + ext[2]) / 2, oy + (ext[1] + ext[3]) / 2, None
 
     def _dup_made(self, kind, made, was):
         h = self.session.history
@@ -2235,7 +2258,11 @@ class DesignWindow(QMainWindow):
 
         def fn(root):
             lvl = s.container(root)
-            made = edit.duplicate_clips(root, lvl, ids, own=True)
+            if any(edit.layer_parent(lvl, cid) for cid in ids):          # (in a group: the copy beside it there, where it looks the same)
+                made = edit.duplicate_moved(root, lvl, ids, own=True, local=True)
+                edit.flatten_static(lvl, root["fps"])
+            else:
+                made = edit.duplicate_clips(root, lvl, ids, own=True)
             if off:
                 edit.flatten_static(lvl, root["fps"])
                 document.shift_layers(made, off[0], off[1], lvl["width"], lvl["height"])
@@ -2270,7 +2297,7 @@ class DesignWindow(QMainWindow):
     def duplicate_boards(self, picked):
         s = self.session
         off = self._dup_offset("boards", picked)
-        was = s.origin(picked[0])
+        was = self._dup_place("boards", picked[0])
         if off:
             if s.editing():
                 return []
@@ -2293,7 +2320,8 @@ class DesignWindow(QMainWindow):
             return
         s = self.session
         lvl = s.level()
-        ids = [c["id"] for c in edit.layers(lvl) if not project.locked(edit.find(lvl, c["id"])[0])]
+        ids = [c["id"] for c in edit.layers(lvl)]
+        ids = [cid for cid, (t, _c) in zip(ids, edit.find_all(lvl, ids)) if not project.locked(t)]
         if ids:
             s.select(set(ids), ids[0])
 
@@ -2488,14 +2516,19 @@ class DesignWindow(QMainWindow):
         elif action == "delete":
             self._comp_edit("刪除參數", edit.delete_param, pid)
 
-    def set_instance_param(self, pid, value):
-        """The picked instance's own value of parameter pid (None: back to the component's)."""
-        clips = self.session.selected_clips()
-        if len(clips) != 1:
-            return
-        cid = clips[0]["id"]
+    def set_instance_param(self, pid, value, session=None, kid=None, cid=None):
+        """The picked instance's own value of parameter pid (None: back to the component's) - or that of instance cid of level kid of
+        a document's session."""
+        if session is None:
+            clips = self.session.selected_clips()
+            if len(clips) != 1:
+                return
+            session, kid, cid = self.session, self.session.kid, clips[0]["id"]
 
-        def fn(lvl):
+        def fn(root):
+            lvl = root["compounds"].get(kid)
+            if lvl is None:
+                raise edit.EditError("no level")             # (gone since)
             c = edit.find(lvl, cid)[1]
             if value is None:
                 (c.get("params") or {}).pop(pid, None)
@@ -2503,7 +2536,7 @@ class DesignWindow(QMainWindow):
                     del c["params"]
                 return c
             return edit.set_param(lvl, cid, "params", pid, value)
-        self.session.apply("元件參數", fn, merge=f"inst:{cid}:{pid}")     # (a colour picked, a number spun: one step)
+        session.root_edit("元件參數", fn, merge=f"inst:{cid}:{pid}")       # (a colour picked, a number spun: one step)
 
     # -- 文字 card and 段落樣式 ------------------------------------------------------------------------------------------
     def set_text(self, key, v):
@@ -2819,6 +2852,9 @@ class DesignWindow(QMainWindow):
             ox, oy = document.origin(root, home)
             c = make(lvl, *((at[0] - ox, at[1] - oy) if at is not None else (lvl["width"] / 2, lvl["height"] / 2)))
             edit.flatten_static(lvl, root["fps"])
+            order = [k["id"] for k in edit.layers(lvl)]
+            if c["id"] in order[1:]:                             # (not one drawn into a group; a text fills an empty track that is there, under the others)
+                edit.set_layer_order(lvl, [c["id"]] + [i for i in order if i != c["id"]])
             s._moved_to = home
             return c
         c = s.root_edit(label, fn)
@@ -2939,7 +2975,6 @@ class DesignWindow(QMainWindow):
                                                                       lambda lvl, cid: edit.set_effect_shape(lvl, cid, eid, nid, shape, col)))
         ef.paramEdited.connect(lambda ids, group, key, value: each("調整效果", ids,
                                                                    lambda lvl, cid: edit.set_param(lvl, cid, group, key, value, 0)))
-        ef.keyToggled.connect(lambda *_a: self.toast(tr("KiaseDesign 是靜態的：沒有關鍵幀")))
         ef.liveEdited.connect(lambda ids, group, key, value: ids and ids[0] != ARTBOARD and s().set_live((ids[0], group, {key: value})))
         ef.liveCancelled.connect(lambda: s().set_live(None))
         ef.backdropChosen.connect(self.on_backdrop)
@@ -3001,14 +3036,15 @@ class DesignWindow(QMainWindow):
             out.append((named(c.get("name") or c["id"]), dict(base, tracks=tracks), crop, c, None))
         return out
 
-    def _vector_plan(self, c, board, dpi, draw=True):
-        """(vectorout.Plan, crop) of an export target: an artboard (on its fill) or one layer of the open level."""
+    def _vector_plan(self, c, board, dpi, draw=True, renderer=None):
+        """(vectorout.Plan, crop) of an export target: an artboard (on its fill) or one layer of the open level. renderer: what draws its
+        pictures (None: one of its own)."""
         from . import vectorout
         s = self.session
         if board is not None:
-            return vectorout.plan(s.root, board, None, s.frame_us, board, dpi, draw), None
+            return vectorout.plan(s.root, board, None, s.frame_us, board, dpi, draw, renderer), None
         lvl = s.level()
-        return vectorout.plan(s.root, dict(lvl, tracks=_alone(lvl["tracks"], c) or []), None, s.frame_us, None, dpi, draw), None
+        return vectorout.plan(s.root, dict(lvl, tracks=_alone(lvl["tracks"], c) or []), None, s.frame_us, None, dpi, draw, renderer), None
 
     def ask_rasters(self, rasters):
         """SVG / PDF with layers that cannot stay vectors: they are listed (a double-click picks one and stops), with the dpi
@@ -3039,6 +3075,30 @@ class DesignWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is yes
 
+    def may_export_unwired(self, targets):
+        """Whether to go on exporting targets (export_targets): asked when a node effect in them shows something in its 預覽 while nothing is
+        wired to its 輸出 - the file would lack it. 打開節點圖 picks that layer and opens its nodes."""
+        from kiasecut import unwired
+        from kiasecut.ui import unwired_output
+        comps = dict(self.session.root["compounds"])
+        kids = []
+        shown = lambda tracks: [dict(t, clips=[dict(k, tracks=shown(k["tracks"])) if project.is_group(k) else k
+                                               for k in t["clips"] if not k.get("matte_only")]) for t in tracks]
+        for i, (_name, view, _crop, clip, _board) in enumerate(targets):       # (each as it is drawn: one layer alone - _alone -, or an
+            kids.append(f"@export{i}")                       # artboard with its own effects)
+            comps[kids[-1]] = view if clip is None else dict(view, tracks=shown(view["tracks"]))
+        rows = unwired.found({"compounds": comps}, kids)
+        if not rows:
+            return True
+        names = list(dict.fromkeys(project.clip_name(c) for _kid, c, _e in rows))
+        said = unwired_output.ask(self, tr("這些圖層的節點圖，「預覽」有接東西，「輸出」沒有。匯出只看「輸出」，會和現在看到的不一樣。"), names)
+        if said == "see":
+            _kid, c, e = rows[0]
+            self.pick_layer(c["id"])
+            if self.session.primary == c["id"]:
+                self.open_nodes(e["id"])
+        return said == "anyway"
+
     def export_files(self, folder, rows, every=False, failed=None):
         """Every target (export_targets) in every row's scale / suffix / format into folder; the paths written. SVG and PDF
         stay vectors (vectorout: the layers that cannot are pictures - asked about first, ask_rasters: None stops it). An
@@ -3046,9 +3106,6 @@ class DesignWindow(QMainWindow):
         Names a file cannot have (a "/" in a layer's name...) are made fit; two rows making one file get -2, -3...; files
         there already are asked about first (ask_overwrite: no stops it). failed: a list given what could not be written
         (its name and why) - the others are written all the same."""
-        from kiasecut import render
-
-        from . import vectorout
         written = []
         failed = [] if failed is None else failed
         targets = self.export_targets(every)
@@ -3062,6 +3119,8 @@ class DesignWindow(QMainWindow):
                     path, n = os.path.join(folder, f"{stem}-{n}.{fmt}"), n + 1
                 taken.add(os.path.normcase(path))
                 jobs.append((target, r, fmt, path))
+        if not self.may_export_unwired(targets):
+            return written
         there = [p for *_x, p in jobs if os.path.exists(p)]
         if there and not self.ask_overwrite(there):
             return written
@@ -3072,48 +3131,7 @@ class DesignWindow(QMainWindow):
                 dpi = self.ask_rasters(rasters)
                 if dpi is None:
                     return written
-        plans = {}
-        for (name, view, crop, c, board), r, fmt, path in jobs:
-            if fmt in ("svg", "pdf"):
-                key = id(c) if board is None else id(board)
-                try:
-                    if key not in plans:
-                        plans[key] = self._vector_plan(c, board, dpi)[0]
-                    (vectorout.write_svg if fmt == "svg" else vectorout.write_pdf)(path, plans[key], crop)
-                except OSError as exc:
-                    failed.append((os.path.basename(path), exc.strerror or str(exc)))
-                    continue
-                written.append(path)
-                continue
-            k = float(r["scale"])
-            if view["width"] * k * view["height"] * k > EXPORT_PX or max(view["width"], view["height"]) * k > 16384:
-                failed.append((os.path.basename(path), tr("太大")))
-                continue
-            was = gpu.enabled
-            gpu.enabled = False
-            try:
-                img = render.Renderer().render(view, 0, round(view["width"] * k), round(view["height"] * k), alpha=True)
-            finally:
-                gpu.enabled = was
-            if board is not None:
-                from . import boardpaint
-                img = boardpaint.picture(board, img)
-            if fmt == "jpg":
-                from PySide6.QtGui import QImage
-                under = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
-                under.fill(Qt.white)
-                p = QPainter(under)
-                p.drawImage(0, 0, img)
-                p.end()
-                img = under
-            if crop is not None:
-                img = img.copy(round(crop.x() * k), round(crop.y() * k), max(1, round(crop.width() * k)),
-                               max(1, round(crop.height() * k)))
-            if img.save(path):
-                written.append(path)
-            else:
-                failed.append((os.path.basename(path), tr("無法寫入")))
-        return written
+        return Exporter(self, dpi, failed).run(jobs)
 
     def export_selected(self, rows, every=False):
         from PySide6.QtWidgets import QFileDialog

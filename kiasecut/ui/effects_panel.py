@@ -169,11 +169,12 @@ class EffectsPanel(QWidget):
     effectsDropped = Signal(list, str)              # clip ids whose effects are not alike, what FX_MIME carries
     effectSwapped = Signal(list, str, str)          # clip ids, effect id, what FX_MIME carries (Alt-drop on it)
 
-    def __init__(self, parent=None, sharing=True):
+    def __init__(self, parent=None, sharing=True, keys=True, first=()):
         """sharing: the window has the project's VFX Nodes, the Library's 效果預設 and effect files (KiaseDesign has none of them: nothing of
-        them is offered)."""
+        them is offered). keys: values can have keyframes (a still design's have none: no ◆ buttons). first: the filter refs 新增效果 has at
+        its very top, before the categories they are in."""
         super().__init__(parent)
-        self.sharing = sharing
+        self.sharing, self.keys, self.first = sharing, keys, tuple(first)
         self.setMinimumWidth(300)
         self.user_filters = []                      # [(name, path)] from the user's Library
         self.vfx_nodes = []                         # [(id, name)] of the project's VFX Nodes
@@ -324,6 +325,10 @@ class EffectsPanel(QWidget):
         elif self.sharing:
             menu.addAction(tr("節點效果（用節點編輯器組合）"), lambda: self._add_vfx("")).setToolTip(fx.words(fx.GRAPH_DEF, fx.GRAPH_DEF.description))
         menu.addSeparator()
+        for ref in self.first:
+            menu.addAction(fx.words(fx.get(ref), fx.get(ref).name), lambda _=False, ref=ref: self._add(ref))
+        if self.first:
+            menu.addSeparator()
         cats = {}
         for ref in fx.builtin_refs():
             d = fx.get(ref)
@@ -419,7 +424,7 @@ class EffectsPanel(QWidget):
             lay.addWidget(err)
         shown = [(i, e) for i, e in enumerate(effects) if self._shown(e)]
         if not shown:
-            lay.addWidget(self._note(tr("沒有效果。按「新增效果」加一個；\n"
+            lay.addWidget(self._note(tr("沒有效果") if not self.sharing else tr("沒有效果。按「新增效果」加一個；\n"
                                         "也可以在 Library 的「效果」頁雙擊，放成獨立的效果片段，"
                                         "它會作用在下面所有的軌道。") if c["type"] != "filter"
                                      else tr("這個效果片段沒有效果了，按「新增效果」加一個。")))
@@ -812,6 +817,8 @@ class EffectsPanel(QWidget):
 
     def _key_button(self, group, key):
         b = key_button(lambda: self._now(self.keyToggled, group, key))
+        if not self.keys:
+            b.hide()
         self.widgets[("key", group, key)] = b
         return b
 

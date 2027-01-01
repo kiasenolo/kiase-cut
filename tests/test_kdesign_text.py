@@ -59,6 +59,40 @@ class CardTests(unittest.TestCase):
     def spec(self):
         return edit.find(self.w.session.level(), self.t["id"])[1]["text"]
 
+    def test_the_cards_of_a_kind_are_kept(self):
+        """A text and a shape picked by turns: each time the same cards, holding what is picked now, and the one 效果 panel in them."""
+        w, s = self.w, self.w.session
+        shape = w.add_shape("shape.rect")["id"]
+        other = w.add_shape("shape.rect")["id"]
+        s.apply("x", lambda lvl: edit.set_param(lvl, other, "transform", "opacity", 0.4))
+        seen = {}
+        for cid in (shape, self.t["id"], other, self.t["id"], shape):
+            s.select({cid}, cid)
+            shots.settle()
+            kind = "text" if cid == self.t["id"] else "shape"
+            self.assertIs(seen.setdefault(kind, w.design.column), w.design.column)
+            self.assertTrue(w.design.column.isVisible())
+            self.assertTrue(w.design.column.isAncestorOf(w.design.effects))
+            self.assertTrue(w.design.column.isAncestorOf(w.design.effects.add_btn))
+            self.assertEqual("text_section" in w.design.fields, kind == "text")
+            self.assertEqual(round(w.design.fields["opacity"].value()), 40 if cid == other else 100)
+        self.assertFalse(seen["text"].isVisible())
+        for cid, click in ((shape, True), (self.t["id"], False), (shape, True), (self.t["id"], False), (shape, False)):
+            s.select({cid}, cid)                             # (鎖定長寬比 is one for all of them: the cards kept show it as it is now)
+            shots.settle()
+            lock = w.design.fields["aspect"]
+            self.assertEqual(lock.isChecked(), w.design.aspect_locked)
+            if click:
+                lock.click()
+        for _ in range(3):                                   # (the cards that are not kept go, the panel stays)
+            s.select((), None)
+            s.select_artboard(s.kid)
+            shots.settle()
+            s.select({shape}, shape)
+            shots.settle()
+        self.assertEqual(w.design.holder.layout().count(), len(w.design.kept))
+        self.assertTrue(w.design.column.isAncestorOf(w.design.effects))
+
     def test_the_card_sets_the_text(self):
         w, H = self.w, self.w.session.level()["height"]
         self.assertIn("text_section", w.design.fields)

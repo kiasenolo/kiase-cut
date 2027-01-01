@@ -105,6 +105,9 @@ box, scales its 字號; a double click types its words (sourceTextEdited) unless
 A selected shape (a built-in asset: 橢圓, 星形, 多邊形, 矩形) also has Lunacy's blue handles on itself - 弧掃, 開始, 比例,
 內徑, 角數, 邊數, 圓角 - with its value in a blue label beside the one under the pointer (shapehandles.py).
 
+A press on the selected clip drags it whatever lies on it; let go without a drag it was a click, and picks what is seen there (_over).
+Shift keeps the proportions, from a corner and from an edge (not an edge of a text's 文字框).
+
 Every drag shows live (paramsLive) and becomes one edit on release (paramsCommitted), in
 the project's units: transform x / y in half-canvas units (y up), scale, clockwise degrees;
 mask cx / cy in half-material units (y up), w / h as fractions of the material, feather.
@@ -374,7 +377,7 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
     regionChanged = Signal(object)              # (left, top, right, bottom) of what the widget shows, as fractions of the canvas
     renderWidth = Signal(int)                   # width of the canvas on screen, device px
     mediaDropped = Signal(list, list, float, float, str)  # idents, file paths, transform x / y there, group id or ""
-    replaceDropped = Signal(str, str)           # media ident, clip it was Alt-dropped on (替換素材)
+    replaceDropped = Signal(str, str)           # media ident (or a file: replace_files), clip it was Alt-dropped on (替換素材)
     textureFailed = Signal(str)                 # the GpuFrame could not be drawn: the player sends pictures from now on
     contextRequested = Signal(object, object)   # (global QPoint, id of the clip under the right click or None): the right-click menu is the window's
     penToggled = Signal(bool)                   # the pen tool started or ended
@@ -486,6 +489,7 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
             touch.enable(self, hold_left=self._holds, lit=self._light_box, grip=self._grip)
         else:
             touch.enable(self)                  # (fingers: pinch zooms, two fingers move the view)
+        self.replace_files = None               # a file dropped with Alt replaces a clip's source too (KiaseDesign): says for which clips
         self.accept_media = False               # media may be dropped on it (a static compound is open)
         self.drop_at = None                     # canvas point a drag from elsewhere is over
         self.drop_replace = []                  # boxes an Alt-drop there would give its media to
@@ -1822,9 +1826,15 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         from PySide6.QtWidgets import QApplication
         from .timeline import MEDIA_MIME
         alt = (e.modifiers() | QApplication.queryKeyboardModifiers()) & Qt.AltModifier
+        x, y = self._to_canvas(e.position())
+        if alt and self.replace_files is not None and self._local_files(e.mimeData()):
+            hit = self._pick_at(x, y, True)
+            if hit is None or not self.replace_files(hit.clip):
+                return []
+            return [hit] + [b for b in self.visible_boxes() if hit.clip["id"] in self.selected_ids and b.clip["id"] in self.selected_ids
+                            and b.clip["id"] != hit.clip["id"] and self.replace_files(b.clip)]
         if not alt or not e.mimeData().hasFormat(MEDIA_MIME):
             return []
-        x, y = self._to_canvas(e.position())
         boxes = [b for b in self.visible_boxes() if not b.locked]
         hit = next((b for b in boxes if b.clip["type"] in edit.REPLACEABLE and b.contains(x, y)), None)
         if hit is None:
@@ -1833,6 +1843,10 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
             return [hit]
         return [hit] + [b for b in boxes if b is not hit and b.clip["id"] in self.selected_ids
                         and b.clip["type"] in edit.REPLACEABLE]
+
+    @staticmethod
+    def _local_files(md):
+        return [u.toLocalFile() for u in md.urls() if u.isLocalFile()]
 
     def dropEvent(self, e):
         from .timeline import MEDIA_MIME
@@ -1845,7 +1859,8 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         if not self._takes(md):
             return
         if lit:                                          # Alt: the clip's (clips') source
-            self.replaceDropped.emit(bytes(md.data(MEDIA_MIME)).decode("utf-8").split(",")[0], lit[0].clip["id"])
+            what = bytes(md.data(MEDIA_MIME)).decode("utf-8").split(",") if md.hasFormat(MEDIA_MIME) else self._local_files(md)
+            self.replaceDropped.emit(what[0], lit[0].clip["id"])
             e.setDropAction(Qt.CopyAction)
             e.accept()
             return
@@ -1857,7 +1872,7 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
             ids = [i for i in bytes(md.data(MEDIA_MIME)).decode("utf-8").split(",") if i]
             self.mediaDropped.emit(ids, [], tx, ty, gid)
         else:
-            self.mediaDropped.emit([], [u.toLocalFile() for u in md.urls() if u.isLocalFile()], tx, ty, gid)
+            self.mediaDropped.emit([], self._local_files(md), tx, ty, gid)
         e.setDropAction(Qt.CopyAction)
         e.accept()
 
@@ -3010,10 +3025,10 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
                 self.drag = {"kind": "rotate", "box": box, "m0": bm, "moved": False, **lx}
                 return
             if self._grabs_anchor(box, bm, bk, e.modifiers()):
-                self.drag = {"kind": "anchor", "box": box, "m0": bm, "a0": box.anchor, "moved": False, **lx}
+                self.drag = {"kind": "anchor", "box": box, "m0": bm, "a0": box.anchor, "moved": False, "over": self._over(lifted, x, y), **lx}
                 return
             if self._grabs_pivot(box, bm, bk, e.modifiers()):
-                self.drag = {"kind": "pivot", "box": box, "m0": bm, "moved": False, **lx}
+                self.drag = {"kind": "pivot", "box": box, "m0": bm, "moved": False, "over": self._over(lifted, x, y), **lx}
                 if getattr(box, "group", False) and e.modifiers() & Qt.ControlModifier:
                     self.drag["deep"] = m                # (Ctrl+click, not dragged: the clip in the group there, as anywhere on it)
                 return
@@ -3045,6 +3060,9 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         adding = bool(mods & (Qt.ShiftModifier | Qt.ControlModifier)) and not self.mask_mode and not deep
         pickable = [b for b in boxes if not b.locked]          # clips on locked tracks are not picked
         sel = None if deep else next((b for b in pickable if b.clip["id"] in self.selected_ids and grabs(b, x, y)), None)
+        over = self._over(sel, x, y) if sel is not None else None      # (a clip lying on the selected one there)
+        if adding and over is not None:
+            sel, over = None, None                             # (in or out: the one that is seen)
         hit = sel or self._pick_at(x, y, deep)
         if hit is None and (g := self._guide_at(m, k)) is not None:      # a reference line in the open: move it
             self.drag = {"kind": "guide", "axis": g[0], "idx": g[1], "m0": m, "moved": False}
@@ -3071,8 +3089,22 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
             hit = next((b for b in boxes if b.clip["id"] == cid), hit)
         moving = [b for b in boxes if b.clip["id"] in self.selected_ids]
         others = snap_others(boxes, {b.clip["id"] for b in moving})
-        self.drag = {"kind": "move", "box": hit, "boxes": moving, "x0": x, "y0": y, "moved": False, "others": others}
+        self.drag = {"kind": "move", "box": hit, "boxes": moving, "x0": x, "y0": y, "moved": False, "others": others, "over": over}
         self.update()
+
+    def _over(self, sel, x, y):
+        """The box a click at canvas point (x, y) would pick that lies on the selected box sel there, or None. (A press on the
+        selected clip drags it, whatever lies on it; let go without a drag it was a click, and a click picks what is seen.)"""
+        if self.mask_mode:
+            return None
+        top = self._pick_at(x, y)
+        if top is None or top.clip["id"] == sel.clip["id"] or top.clip["id"] in self.selected_ids:
+            return None
+        if sel.contains(x, y):                           # (_pick_at takes the topmost: another than it is above it)
+            return top
+        order = [b.clip["id"] for b in self.visible_boxes() if not b.lifted]       # (the empty part of a group's box)
+        ids = top.clip["id"], sel.clip["id"]
+        return top if all(i in order for i in ids) and order.index(ids[0]) < order.index(ids[1]) else None
 
     def _pick(self, hit):
         """The clip of box hit is selected, alone."""
@@ -3419,7 +3451,7 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         tf = box.clip.get("transform") or {}
         sized = "asset" if box.clip.get("asset") else "viz" if box.clip.get("viz") else None   # (has a w / h of its own)
         framed = box.clip["type"] == "text" and textlayout.boxed(box.clip["text"])     # (its 文字框 is resized)
-        tied = bool((edit.linked(tf) and not (sized or framed)) or (sx and sy and mods & Qt.ShiftModifier))
+        tied = bool((edit.linked(tf) and not (sized or framed)) or (mods & Qt.ShiftModifier and (sx and sy or not framed)))
         ax, ay = box.scales_about()                            # what stays put
         least = (0.0, 0.0)                                     # (as near to the handle, there is no ratio to scale by)
         if getattr(box, "group", False):
@@ -3870,6 +3902,8 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
             self._commit(d, live)
         elif d and "deep" in d and (hit := self._pick_at(d["deep"].x(), d["deep"].y(), True)) is not None:
             self._pick(hit)
+        elif d and not d["moved"] and d.get("over") is not None:
+            self._pick(d["over"])
         self.update()
 
     def mouseDoubleClickEvent(self, e):

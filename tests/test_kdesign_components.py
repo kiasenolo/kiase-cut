@@ -175,8 +175,9 @@ class EditTests(Base):
         self.w.activateWindow()
         return self.w.design, components.params(s.root["compounds"][kid])[0], one, two
 
-    def test_a_text_half_typed_stays_off_the_next_instance(self):
-        """An instance's text typed without Enter, then another instance of the same component picked: that one keeps - and shows - its own."""
+    def test_a_text_typed_without_enter_is_the_one_s_it_was_typed_for(self):
+        """An instance's text typed without Enter, then another instance of the same component picked: the first has it, the other keeps - and
+        shows - its own."""
         design, p, one, two = self.two_instances()
         s = self.s
         field = design.fields["inst:" + p["id"]]
@@ -191,7 +192,21 @@ class EditTests(Base):
         design.fields["inst:" + p["id"]].setFocus()
         self.w.preview.setFocus()
         shots.settle()
-        self.assertEqual([components.value(edit.find(s.level(), i)[1], p, 0) for i in (one, two)], ["KiaseDesign", "KiaseDesign"])
+        self.assertEqual([components.value(edit.find(s.level(), i)[1], p, 0) for i in (one, two)], ["typed", "KiaseDesign"])
+
+    def test_esc_drops_a_text_half_typed(self):
+        design, p, one, two = self.two_instances()
+        field, steps = design.fields["inst:" + p["id"]], len(self.s.history.undo_stack)
+        field.setFocus()
+        shots.settle()
+        field.selectAll()
+        QTest.keyClicks(field, "typed")
+        QTest.keyClick(field, Qt.Key_Escape)
+        self.assertEqual((field.text(), field.hasFocus()), ("KiaseDesign", False))
+        self.s.select({two}, two)
+        shots.settle()
+        self.assertEqual(components.value(edit.find(self.s.level(), one)[1], p, 0), "KiaseDesign")
+        self.assertEqual(len(self.s.history.undo_stack), steps)
 
     def test_a_text_typed_stays_while_the_same_instance_is_picked(self):
         design, p, one, _two = self.two_instances()

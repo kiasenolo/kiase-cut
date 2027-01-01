@@ -30,6 +30,7 @@ from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPainter
 
 from .. import camera, edit, fonts, fx, gpu, grouppivot, lights, project, render
+from . import typecaret
 
 MARGIN = 0.25            # how much of what lies round the canvas a StaticFrameSource draws (a fraction of it on every side)
 WHOLE_PX = 4096          # the widest the whole canvas is drawn; a sharp source draws only what the screen shows past it
@@ -572,6 +573,7 @@ class SessionCanvas(QObject):
         pv.paramsCommitted.connect(self.on_params)
         pv.movesCommitted.connect(self.on_moves)
         pv.textEdited.connect(self.on_text)
+        pv.typingChanged.connect(self.on_typing)
         pv.grabCancelled.connect(lambda: session.set_live(None))
         for sig in (("changed",) if hasattr(session, "changed") else ("edited", "levelChanged", "projectChanged")):
             getattr(session, sig).connect(self.refresh)      # (an app's session may say it once for all: changed)
@@ -590,7 +592,7 @@ class SessionCanvas(QObject):
 
     def schedule(self):
         s, sel = self.session, self.session.selection
-        if s.live and self.preview.drag is None:      # (during a drag the preview draws the handles from its own state)
+        if (s.live or s.typing) and self.preview.drag is None:      # (during a drag the preview draws the handles from its own state)
             self.preview.set_scene(s.shown_view(self.t_us()), self.t_us(), sel.primary, sel.ids)
         if self.source is not None:
             self.source.request()
@@ -611,6 +613,16 @@ class SessionCanvas(QObject):
 
     def on_text(self, cid, words):
         self._apply("編輯文字", lambda lvl: edit.set_text(lvl, cid, content=words), merge="type:" + cid)
+
+    def on_typing(self):
+        """Words typed in the picture: drawn as they are now, with the caret and the selection (they become an edit - on_text -
+        only once the typing pauses)."""
+        tb = self.preview.text_box
+        if tb is None or not tb.inline:
+            self.session.set_typing(None)
+            return
+        cid, source, (words, caret) = tb.clip_id, tb.source, tb.caret.state()
+        self.session.set_typing((cid, lambda view: typecaret.apply(view, cid, source, words, caret, self.t_us())))
 
     def _apply(self, label, fn, merge=None):
         try:

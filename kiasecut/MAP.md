@@ -59,7 +59,7 @@
 | 快速鍵、滑鼠按鍵 | `kiasecut/shortcuts.py`、`kiasecut/mousemap.py` | `kiasecut/ui/shortcut_editor.py`、`kiasecut/ui/mousebind.py` | |
 | 說明 Wiki | `kiasecut/wikidata.py`（中）、`kiasecut/wikidata_en.py`（英） | `kiasecut/ui/wiki_window.py` | `tests/test_wiki.py` |
 | Android | `kiasecut/gles.py`、`packaging/android/` | `kiasecut/ui/touch.py`、`kiasecut/ui/softkeyboard.py` | `tests/test_gpusync_android.py` |
-| KiaseDesign | `kiasedesign/`，畫布和渲染都用 `kiasecut/` 的 | `kiasedesign/window.py` | `tests/test_kdesign_board_fx.py` |
+| KiaseDesign | `kiasedesign/`，畫布和渲染都用 `kiasecut/` 的 | `kiasedesign/window.py`，拖圖片進來、取代圖片是 `kiasedesign/imagedrop.py`，匯出檔案是 `kiasedesign/exporter.py` | `tests/test_kdesign_board_fx.py`、`tests/test_kdesign_image_drop.py` |
 | KiaseLive（OBS） | `kiaselive/`，先看 `kiaselive/README.md` | | `tests/test_kiaselive.py` |
 
 ## 常做的事要動哪些檔

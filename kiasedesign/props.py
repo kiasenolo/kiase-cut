@@ -32,6 +32,7 @@ from kiasecut.canvasgeo import layer_box
 
 from . import boardpaint, document, fontlist, options
 from .cards import GAP, Card, drawn_icon
+from .keptfield import KeptField
 
 BLENDS = [(m, m.replace("_", " ").title()) for m in edit.BLEND_MODES]
 ALIGN_H = (("left", N_("靠左")), ("hcenter", N_("水平置中")), ("right", N_("靠右")))
@@ -247,11 +248,19 @@ class DesignPanel(QWidget):
         self.scroll.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lay.addWidget(self.scroll, 1)
+        self.holder = QWidget()                             # the columns of cards, the one shown and those kept (_rebuild)
+        self.holder.setAttribute(Qt.WA_TranslucentBackground)
+        hl = QVBoxLayout(self.holder)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(0)
+        self.scroll.setWidget(self.holder)
+        self.kept = {}                                      # what a column was made for -> (it, its fields, its 效果 card), the last used last
         # KiaseCut's 效果 panel, made once and moved into each new 效果 card
-        self.effects = EffectsPanel(sharing=False)
+        self.effects = EffectsPanel(sharing=False, keys=False, first=("builtin:frosted_glass",))
         self.effects.setMinimumWidth(0)                     # (it asks for KiaseCut's side panel's width)
         self.effects.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.column = None
+        self.effects_card = None                            # the 效果 card of the column being made
 
     # -- how tall it wants to be -----------------------------------------------------------------------
     def content_height(self):
@@ -310,7 +319,9 @@ class DesignPanel(QWidget):
         self.clip_ids = ids
         if key != self._key:
             self._key = key
-            self._rebuild()
+            # (the cards of plain layers depend on no more than this: kept, and shown again for the next layer like it)
+            plain = self.kind == "layer" and self.tabs.currentIndex() == 0 and inst is None and not laid[1] and not laid[2]
+            self._rebuild((which, laid[0], c["type"], self.show_all_colours) if plain else None)
         self._fill()
         if self.kind == "layer" and self.tabs.currentIndex() == 0:
             self.effects.show_clips(clips, s.frame_us, s.root["fps"])
@@ -319,22 +330,64 @@ class DesignPanel(QWidget):
         QTimer.singleShot(0, self.heightChanged.emit)          # (measured again once the cards have laid out)
 
     def _leave_field(self):
-        """Another thing was picked while a field was being typed in: what is half typed is let go of. Leaving the field later would
-        give it to that other thing, and until then the field would not show that one's own."""
+        """Another thing was picked while a field was being typed in: words go to what they were typed for (KeptField), a half typed
+        number is let go of. Leaving the field later would give it to that other thing, and until then the field would not show that one's own."""
         typed = self.column.focusWidget() if self.column is not None else None
         if typed is None or not typed.hasFocus() or self.effects.isAncestorOf(typed):      # (the 效果 panel minds its own)
             return
+        if isinstance(typed, KeptField):
+            typed.leave()
         was = typed.blockSignals(True)
         typed.clearFocus()
         typed.blockSignals(was)
         if isinstance(typed, SpinBox):
             typed.let_go()
 
-    def _rebuild(self):
+    COLUMNS_KEPT = 6
+
+    def _rebuild(self, keep=None):
+        """The column of cards for what is picked now. keep: what it is made for, when it can be shown again for another pick (making one,
+        and giving each of its widgets its look, took 50 ms: picking a text and a shape by turns did it every time)."""
+        self._leave_field()
+        old, was_kept = self.column, any(k[0] is self.column for k in self.kept.values())
+        got = self.kept.pop(keep, None) if keep is not None else None
+        if got is not None:
+            col, self.fields, card = got
+            self._hold_effects(card)
+            self.fields["aspect"].setChecked(self.aspect_locked)         # (one for all layers: it may have been switched in other cards since)
+        else:
+            self.effects_card = None
+            col = self._make_column()
+            card = self.effects_card
+            self.holder.layout().addWidget(col)
+        if keep is not None:
+            self.kept[keep] = (col, self.fields, card)
+        gone = [] if old is None or was_kept or old is col else [old]
+        while len(self.kept) > self.COLUMNS_KEPT:
+            gone.append(self.kept.pop(next(iter(self.kept)))[0])
+        if old is not None and old is not col:
+            old.hide()
+        for c in gone:                                       # (not deleted at once: a choice in one of its combo boxes makes the column again, and
+            for w in (self.effects, self.effects.add_btn, self.effects.cat_bar):     # the box is asked for the rest of its event after that:
+                if c.isAncestorOf(w):                        #  the program ended there)
+                    w.setParent(None)                        # (kept: they go into the next 效果 card)
+            self.holder.layout().removeWidget(c)
+            c.deleteLater()
+        self.column = col
+        col.show()
+        self.heightChanged.emit()
+
+    def _hold_effects(self, card):
+        """KiaseCut's 效果 panel, made once, moved into the 效果 card shown."""
+        ef = self.effects
+        card.head.addWidget(ef.add_btn)
+        card.form.addWidget(ef.cat_bar)                        # (視覺 / 路徑: shown by EffectsPanel for an outline)
+        card.form.addWidget(ef)
+        ef.add_btn.show()
+        ef.show()
+
+    def _make_column(self):
         self.fields = {}
-        for w in (self.effects, self.effects.add_btn, self.effects.cat_bar):
-            if w.parent() is not None:
-                w.setParent(None)                            # (kept: they go into the new 效果 card)
         col = QWidget()
         col.setAttribute(Qt.WA_TranslucentBackground)
         self.form = QVBoxLayout(col)
@@ -356,14 +409,7 @@ class DesignPanel(QWidget):
         for box in col.findChildren(QComboBox):             # (a combo's longest item must not set the column's width)
             box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             box.setMinimumContentsLength(4)
-        self._leave_field()
-        old = self.scroll.takeWidget()                      # (not deleted at once: a choice in one of its combo boxes makes the column again, and
-        if old is not None:                                 #  the box is asked for the rest of its event after that: the program ended there)
-            old.hide()
-            old.deleteLater()
-        self.scroll.setWidget(col)
-        self.column = col
-        self.heightChanged.emit()
+        return col
 
     def add(self, section):
         self.form.addWidget(section)
@@ -566,10 +612,8 @@ class DesignPanel(QWidget):
         ef.add_btn.setAutoRaise(True)
         ef.add_btn.setToolTip(tr("新增效果（KiaseCut 的全部內建效果、路徑效果）"))
         ef.add_btn.setEnabled(True)
-        fx = self.add(Section(tr("效果"), [ef.add_btn]))
-        fx.form.addWidget(ef.cat_bar)                          # (視覺 / 路徑: shown by EffectsPanel for an outline)
-        fx.form.addWidget(ef)
-        ef.show()
+        self.effects_card = self.add(Section(tr("效果")))
+        self._hold_effects(self.effects_card)
         if art:
             self._build_grids()
 
@@ -582,8 +626,7 @@ class DesignPanel(QWidget):
         """A slice picked: its name and where it is on its artboard (px), and a way to delete it."""
         win = self.win
         sec = self.add(Section(tr("切圖"), [icon_button("trash", tr("刪除切圖"), win.remove_slice)]))
-        name = QLineEdit()
-        name.editingFinished.connect(lambda e=name: win.set_slice("name", e.text()))
+        name = KeptField(lambda owner, words: win.set_slice("name", words, *owner))
         self.fields["sl:name"] = name
         sec.form.addWidget(name)
         g = QGridLayout()
@@ -907,8 +950,7 @@ class DesignPanel(QWidget):
             row.addWidget(lab)
             kind = p["kind"]
             if kind == "text":
-                ed = QLineEdit()
-                ed.editingFinished.connect(lambda k=key, e=ed: self.set_value(k, e.text()))
+                ed = KeptField(lambda owner, words, pid=p["id"]: self.win.set_instance_param(pid, words, *owner))
                 self.fields[key] = ed
                 row.addWidget(ed, 1)
             elif kind == "color":
@@ -948,8 +990,8 @@ class DesignPanel(QWidget):
                 continue
             v = components.value(c, p, 0)
             w.blockSignals(True)
-            if p["kind"] == "text" and not w.hasFocus():
-                w.setText(str(v))
+            if p["kind"] == "text":
+                w.show_words((self.win.session, self.win.session.kid, c["id"]), str(v))
             elif p["kind"] == "color":
                 w.set(hexof(v))
             elif p["kind"] == "visible":
@@ -1140,8 +1182,7 @@ class DesignPanel(QWidget):
             got = self.win.picked_slice()
             if got is not None:
                 sl = got[1]
-                if not f["sl:name"].hasFocus():
-                    f["sl:name"].setText(sl.get("name", ""))
+                f["sl:name"].show_words((self.win.session, got[0], sl["id"]), sl.get("name", ""))
                 for k in ("x", "y", "w", "h"):
                     if not f["sl:" + k].hasFocus():
                         f["sl:" + k].show_value(sl[k])

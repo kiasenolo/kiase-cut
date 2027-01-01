@@ -12,11 +12,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_kdesign_artboards import Base, click, drag, named  # noqa: E402
 
-from PySide6.QtCore import QPointF  # noqa: E402
+from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QGuiApplication, QImage  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
-from kiasecut import assets  # noqa: E402
+from kiasecut import assets, edit  # noqa: E402
 from kiasedesign import document, kdesign, shots  # noqa: E402
 from kiasedesign.toolcard import TOOLS  # noqa: E402
 
@@ -124,6 +124,39 @@ class ToolTests(Base):
         shots.settle()
         self.assertEqual(w.picked_slice()[1]["id"], first["id"])
         self.assertEqual(document.slices(self.root["compounds"][self.a])[0]["name"], "one")
+
+    def test_a_slice_s_name_is_kept_without_enter(self):
+        w, s = self.w, self.s
+        s.set_level(self.a)
+        w.add_slice((10, 10, 60, 40))
+        shots.settle()
+        w.activateWindow()
+        names = lambda: [x["name"] for x in document.slices(self.root["compounds"][self.a])]
+        was = names()[-1]
+        for typed, key, kept in (("icon", None, "icon"), ("other", Qt.Key_Escape, "icon"), ("   ", None, "icon")):
+            kid, sid = w.picked_slice()[0], w.picked_slice()[1]["id"]
+            f = w.design.fields["sl:name"]
+            f.setFocus()
+            shots.settle()
+            f.selectAll()
+            QTest.keyClicks(f, typed)
+            if key:
+                QTest.keyClick(f, key)
+            click(w.preview, w.canvas.board_rect(self.b).center())        # (somewhere else)
+            shots.settle()
+            self.assertEqual(names()[-1], kept, typed)
+            w.pick_slice(kid, sid)
+            shots.settle()
+        self.assertNotEqual(was, "icon")
+
+
+class NewTextTests(Base):
+    def test_a_first_text_lies_on_the_shapes(self):
+        self.s.add_artboard((400, 300), at=(4000, 0))
+        self.w.add_shape("shape.rect", QRectF(20, 20, 200, 200))
+        shape = self.s.primary
+        self.w.add_text()
+        self.assertEqual([c["id"] for c in edit.layers(self.s.level())], [self.s.primary, shape])
 
 
 if __name__ == "__main__":

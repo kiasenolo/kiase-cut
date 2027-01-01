@@ -400,9 +400,9 @@ class GuardTests(unittest.TestCase):
         d = tempfile.mkdtemp(dir=HOME)
         for there in (True, False):
             for on in (True, False):
-                with mock.patch.object(mltlib, "available", lambda: there):
+                with mock.patch.object(mltlib, "available", lambda: there):          # (a page is made when it is first asked for)
                     dlg = SettingsDialog(None, d, d, d, 7, root_dir=d, autosave_dir=d, export_dir=d, use_mlt=on)
-                self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.parentWidget().parentWidget() is dlg), (on, not there))       # (not on the page)
+                    self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.row.isHidden()), (on, not there))
                 dlg.deleteLater()
 
     def test_wanted_but_not_there(self):

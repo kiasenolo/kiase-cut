@@ -237,13 +237,14 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <h3>How to use it</h3>
 <ol>
 <li>Select a shape (or text, SVG) clip and open the Effects panel. It has two buttons: Visual (the usual filters) and Path (path effects).</li>
-<li>Switch to Path, press Add effect ▸ Path effect, then Open node editor.</li>
+<li>Switch to Path, press Add effect and pick one (Wave, Round…): it has its parameters right there, as the visual effects do.</li>
+<li>To wire nodes yourself, pick "Path effect (built in the node editor)" and press Open node editor; effects you already added become one node graph with "Merge into nodes…".</li>
 <li>In the editor the Input gives the clip's own outline and what goes into the Output replaces it. Put path nodes in between (Wave, Round, Iterate, Loop…) and the shape changes.</li>
 </ol>
 <h3>Sharing one between shapes</h3>
 <ul>
-<li>Press Save as VFX Node… on the path effect's card and it becomes a VFX Node of the project, listed in the VFX panel ▸ Project ▸ Path. Edit one and every clip that uses it changes, while each clip keeps its own parameter values; to give a clip its own copy, press "Make local" in the node editor.</li>
-<li>To put it on another clip, drag it there from the panel, press "Apply to the selected clips", or use Add effect ▸ Path effect (VFX Node) on the Path side of the Effects panel.</li>
+<li>On the card of a path effect made of nodes, press Save as Path Node… (one added by itself: "Merge into nodes…" first, where it can be saved too) and it becomes a VFX Node of the project, listed in the VFX panel ▸ Project ▸ Path. Edit one and every clip that uses it changes, while each clip keeps its own parameter values; to give a clip its own copy, press "Make local" in the node editor.</li>
+<li>To put it on another clip, drag it there from the panel, press "Apply to the selected clips", or use Add effect ▸ Path effect (Path Node) on the Path side of the Effects panel.</li>
 <li>Videos, photos and empty places on the timeline cannot have one. With several clips selected, those with an outline get it and the status bar says how many did not.</li>
 <li>A group made inside a path effect is a path VFX Node too. The node editor's Add menu ▸ VFX Node lists only the groups that work in that kind of graph.</li>
 </ul>
@@ -395,7 +396,7 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 <tr><td>{{key:node.duplicate|Shift+D}}</td><td>Duplicate the selected nodes</td></tr>
 <tr><td>{{key:node.copy|Ctrl+C}}, {{key:node.paste|Ctrl+V}}</td><td>Copy, paste</td></tr>
 <tr><td>{{key:node.grab|G}}</td><td>Grab: the selected nodes follow the cursor; click or Enter to drop, Esc to cancel</td></tr>
-<tr><td>{{key:node.mute|M}}</td><td>Mute (filter nodes only): the node is not computed, and the picture on its main input passes through</td></tr>
+<tr><td>{{key:node.mute|M}}</td><td>Mute (filter and path nodes): the node is not computed, and the picture or outline on its main input passes through</td></tr>
 <tr><td>{{key:node.collapse|H}}</td><td>Collapse / expand: the node keeps only its outputs, its main inputs (picture, sound, text, A and B…) and linked inputs, the other parameters fold away; or click the triangle before the title (▸ collapsed, ▾ expanded); saved in the project</td></tr>
 <tr><td>{{key:node.frame|Ctrl+J}}</td><td>Put a frame / note around the selected nodes</td></tr>
 <tr><td>{{key:node.group|Ctrl+G}}, {{key:node.ungroup|Ctrl+Alt+G}}</td><td>Group, ungroup</td></tr>

@@ -1419,7 +1419,7 @@ class NodeEditor(QWidget):
             self.removeRequested.emit(self.eid, ids)
 
     def mute_selected(self):
-        ids = [i for i in self.selected() if self.graph["nodes"][i]["type"] == ng.FILTER]
+        ids = [i for i in self.selected() if ng.can_mute(self.graph["nodes"][i])]
         if ids and self.eid:
             self.muteRequested.emit(self.eid, ids, not all(self.graph["nodes"][i].get("mute") for i in ids))
 
@@ -1842,7 +1842,7 @@ class NodeEditor(QWidget):
         if kinds - {ng.OUTPUT, ng.GROUP}:
             acts.append((tr("建立副本"), self.duplicate_selected, "node.duplicate"))
             acts.append((tr("複製"), self.copy_selected, "node.copy"))
-        filters = [i for i in ids if nodes[i]["type"] == ng.FILTER]
+        filters = [i for i in ids if ng.can_mute(nodes[i])]
         if filters:
             off = all(nodes[i].get("mute") for i in filters)
             acts.append((tr("取消停用") if off else tr("停用"), self.mute_selected, "node.mute"))

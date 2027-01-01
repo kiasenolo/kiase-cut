@@ -73,6 +73,7 @@ from .text_nodes import TextNodes
 from .track_control import TrackControl
 from .unfinished_copies import UnfinishedCopies
 from .uprights import UprightControl
+from .olderproject import OlderProject
 from .recorder import RecordControl, inputs as recorder_inputs
 from .track_panel import TrackPanel
 from .beat_panel import BeatPanel
@@ -1273,6 +1274,7 @@ class MainWindow(NodesWindow, CompoundsWindow, LayersWindow, PathsWindow, MediaW
         self.track_control = TrackControl(self, self.track_panel, self.preview)
         self.motion_trail = MotionTrail(self, self.preview)
         self.uprights = UprightControl(self)
+        self.older = OlderProject(self)
         self.auto_subtitles = AutoSubtitles(self)
         self.stabilizing = Stabilizing(self)
         self.text_nodes = TextNodes(self, self.inspector)
@@ -1532,6 +1534,9 @@ class MainWindow(NodesWindow, CompoundsWindow, LayersWindow, PathsWindow, MediaW
         add(m, N_("沒轉正的片段…"), self.uprights.show_kept)
         kept = m.actions()[-1]
         m.aboutToShow.connect(lambda: kept.setVisible(bool(self.proj and upright.kept(self.proj))))
+        add(m, N_("舊專案會變的地方…"), self.older.show)
+        older = m.actions()[-1]
+        m.aboutToShow.connect(lambda: older.setVisible(bool(self.older.rows)))
         add(m, N_("字體對應…"), lambda: self.check_fonts(auto=False))
         add(m, N_("重新掃描字體"), self.rescan_fonts)
         m = keyed(self.menuBar().addMenu(tr("效果(&T)")))
@@ -2696,6 +2701,7 @@ class MainWindow(NodesWindow, CompoundsWindow, LayersWindow, PathsWindow, MediaW
             self.finish_relink(*relinked)
         self.uprights.changed()
         self.uprights.say(tr("已重新連結 {fixed} 個素材").format(fixed=len(relinked[0])) if relinked else "")
+        self.older.opened()
         redo, self._raw_redo = getattr(self, "_raw_redo", []), []
         if redo:
             self.redevelop_raw(redo)
@@ -2873,6 +2879,7 @@ class MainWindow(NodesWindow, CompoundsWindow, LayersWindow, PathsWindow, MediaW
         self.refresh_inspector()
         self.show_rack()
         self.uprights.changed()
+        self.older.changed()
         if self.audio_page_open():
             self.audio_page.refresh()
         if getattr(self, "beat_editor", None) is not None and not self.beat_editor.show_clip(self.container()):

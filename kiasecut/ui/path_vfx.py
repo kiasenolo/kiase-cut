@@ -1,4 +1,4 @@
-"""PathVfx: the window's part for the VFX Nodes that are 路徑效果, the cards of path effects that are dragged and the 效果預設 that hold some.
+"""PathVfx: the window's part for the VFX Nodes that are 路徑效果 (Path Nodes, as they are called where only those are meant), the cards of path effects that are dragged and the 效果預設 that hold some.
 A 路徑效果 works on outlines, so it goes on shapes, texts and SVG pictures only (edit.takes_path_effect): what else is selected is left
 out, and the status bar says so."""
 from PySide6.QtWidgets import QInputDialog
@@ -15,6 +15,10 @@ class PathVfx:
     def owns(self, vid):
         """Whether VFX Node vid is a 路徑效果."""
         return vfxtree.is_path((self.win.proj.get("vfx_nodes") or {}).get(vid)) if self.win.proj else False
+
+    def new_name(self):
+        """What a new one is called unless it is named."""
+        return f"Path Node {sum(map(vfxtree.is_path, (self.win.proj.get('vfx_nodes') or {}).values())) + 1}"
 
     def say(self, words):
         self.win.statusBar().showMessage(words, 6000)
@@ -62,11 +66,11 @@ class PathVfx:
         return True
 
     def add_new(self, ids):
-        """新增效果 ▸ 新增 VFX Node of the 路徑 tab: a use of a new blank one, named first."""
+        """新增效果 ▸ 新增 Path Node of the 路徑 tab: a use of a new blank one, named first."""
         w = self.win
         if not w.proj or w.page_rules.refuse():
             return
-        name, ok = QInputDialog.getText(w, tr("新增 VFX Node"), tr("名稱"), text=f"VFX Node {len(w.proj.get('vfx_nodes') or {}) + 1}")
+        name, ok = QInputDialog.getText(w, tr("新增 Path Node"), tr("名稱"), text=self.new_name())
         if ok and name.strip():
             made = []
 

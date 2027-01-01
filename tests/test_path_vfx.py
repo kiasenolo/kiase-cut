@@ -370,7 +370,7 @@ class EffectsPanelTests(unittest.TestCase):
         sub.actions()[-1].trigger()
         panel._set_category("path")
         sub = submenu(panel, "路徑效果")
-        self.assertEqual([a.text() for a in sub.actions() if a.text()], ["新增 VFX Node", "波"])
+        self.assertEqual([a.text() for a in sub.actions() if a.text()], ["新增 Path Node", "波"])
         sub.actions()[-1].trigger()
         sub.actions()[0].trigger()
         self.assertEqual(got, [(["s1"], light), (["s1"], vid), (["s1"], "new path")])
@@ -390,16 +390,68 @@ class EffectsPanelTests(unittest.TestCase):
         e = h.do("add", edit.add_effect, "s1", WAVE)
         panel = self.panel(p)
         panel._set_category("path")
-        self.assertIn("存成 VFX Node…", self.buttons(panel))
+        self.assertEqual([b for b in self.buttons(panel) if len(b) > 1], [])             # (picked by itself: an effect as any other)
+        self.assertIn(("fx:" + e["id"], "expose.amplitude"), panel.widgets)
+        self.assertEqual(edit.graph_effects(edit.find(p, "s1")[1]), [])                  # (and nothing of it in the node editor)
+        e = h.do("merge", edit.merge_effects, "s1", [e["id"]])
+        self.assertEqual(edit.graph_effects(edit.find(p, "s1")[1]), [e])
+        panel.show_clips([edit.find(p, "s1")[1]], 0, 30)
+        self.assertIn("存成 Path Node…", self.buttons(panel))
         got = []
         panel.vfxSaveRequested.connect(got.append)
-        next(b for b in panel.boxes[0].findChildren(QPushButton) if b.text() == "存成 VFX Node…").click()
+        next(b for b in panel.boxes[0].findChildren(QPushButton) if b.text() == "存成 Path Node…").click()
         self.assertEqual(got, [e["id"]])
         vid = h.do("share", edit.vfx_from_effect, "s1", e["id"], "波")
         panel.set_vfx_nodes([(vid, "波")], {vid})
         panel.show_clips([edit.find(p, "s1")[1]], 0, 30)
         self.assertNotIn("存成 VFX Node…", self.buttons(panel))
         self.assertEqual(panel.widgets[("on", e["id"])].text(), "路徑效果：波")
+
+    def test_merged_they_draw_what_they_drew(self):
+        """Also with one that is switched off, which its node then is - and it can be switched on again there."""
+        from kiasecut import render
+        for off in (None, 0, 1):
+            p = make()
+            ids = [edit.add_effect(p, "s1", fx.PATHFX + ":" + op)["id"] for op in ("array", "wave")]
+            if off is not None:
+                edit.set_effect_enabled(p, "s1", ids[off], False)
+            shot = lambda: render.Renderer().render(p, 0, p["width"], p["height"])
+            was = shot()
+            e = edit.merge_effects(p, "s1", ids)
+            self.assertTrue(shot() == was, off)
+            if off is not None:
+                nid = next(k for k, n in e["graph"]["nodes"].items() if n.get("mute"))
+                edit.mute_graph_node(p, "s1", e["id"], nid, False)
+                self.assertFalse(shot() == was, off)
+
+    def test_a_graph_that_was_worked_on_stays_one(self):
+        p = make()
+        e = edit.add_effect(p, "s1", WAVE)
+        more = edit.add_graph_node(p, "s1", edit.merge_effects(p, "s1", [e["id"]])["id"], VEC("round"))
+        e = fx_of(p, "s1")
+        e["name"] = "波浪"                                      # (as one of an older project has it)
+        edit.remove_graph_node(p, "s1", e["id"], more)
+        self.assertEqual(edit.graph_effects(edit.find(p, "s1")[1]), [e])
+
+    def test_the_question_which_ones_to_merge(self):
+        from PySide6.QtWidgets import QCheckBox, QDialog, QLineEdit
+        from kiasecut.ui import merge_dialog
+        made = [fx.new_effect(WAVE, "a"), fx.new_effect(fx.PATHFX + ":round", "b"), fx.new_effect(fx.PATHFX + ":@sketch", "c")]
+        seen = []
+
+        def answer(dlg):
+            boxes = dlg.findChildren(QCheckBox)
+            seen.append([(b.text(), b.isEnabled()) for b in boxes])
+            boxes[1].setChecked(False)
+            if len(boxes) > 3:
+                boxes[3].setChecked(True)
+                seen.append(dlg.findChild(QLineEdit).text())
+            return QDialog.Accepted
+        with mock.patch.object(QDialog, "exec", answer):
+            self.assertEqual(merge_dialog.ask(None, made, "Path Node 1"), (["a"], "Path Node 1"))
+            self.assertEqual(merge_dialog.ask(None, made), (["a"], None))
+        self.assertEqual([on for _t, on in seen[0]], [True, True, False, True])           # (the preset is a node graph already)
+        self.assertEqual((seen[0][0][0], seen[1], len(seen[2])), ("波浪", "Path Node 1", 3))
 
     def test_the_rows_follow_the_shared_graph(self):
         """Another clip whose path effect is another graph, or a parameter more in the one shared: other rows."""

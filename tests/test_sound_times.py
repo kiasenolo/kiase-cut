@@ -30,9 +30,6 @@ KINDS = {"plain.mp4": H264, "plain.mkv": H264, "from100.mkv": [*H264, "-output_t
          "plain.mpg": MPEG2, "plain.vob": MPEG2, "from100.vob": [*MPEG2, "-output_ts_offset", "100"],
          "at44100.ts": [*H264, "-ar", "44100"], "plain.ts": H264, "plain.m2ts": H264, "wrapped.ts": [*H264, "-output_ts_offset", "95440"]}
 
-# (these say that their AAC begins 21 ms before it is heard - the encoder's delay, which ffmpeg leaves out - and that is not made up for: half a picture)
-NEAR = {"plain.mkv": 0.024, "from100.mkv": 0.024, "from100.mp4": 0.024}
-
 
 def beeps(pcm, rate=RATE):
     """[(which second's beep, the time in seconds it begins)] in sound [n, channels]."""
@@ -92,8 +89,7 @@ class SoundFiles(unittest.TestCase):
             mix.thread.join(0.05)
         return np.concatenate([np.frombuffer(mix.mix(f, float(FPS)), np.int16).reshape(-1, 2) for f in range(round(proj["duration_us"] * FPS / S))])
 
-    def assertBeeps(self, got, want, name=""):
-        near = NEAR.get(name, 0.012)
+    def assertBeeps(self, got, want, name="", near=0.012):
         self.assertEqual([k for k, _t in got], [k for k, _t in want], got)
         self.assertEqual([(k, round(t, 3), round(w, 3)) for (k, t), (_k, w) in zip(got, want) if abs(t - w) > near], [], "heard at, should be at")
 
@@ -115,6 +111,12 @@ class SoundTimesTests(SoundFiles):
                 self.assertBeeps(beeps(self.mixed(path, [(0, 4.5, 2), (2, 1.5, 2)])),
                                  [(5, 0.5 + late), (6, 1.5 + late), (2, 2.5 + late), (3, 3.5 + late)], name)
 
+    def test_a_clip_from_the_beginning_and_a_cut_agree(self):
+        """An MKV's AAC begins before 0 (the encoder's delay): read from the beginning its sound was 21 ms early, cut from the middle it was not."""
+        path = self.path("plain.mkv")
+        whole, cut = beeps(self.mixed(path, [(0, 0, 5)])), beeps(self.mixed(path, [(0, 2.5, 2)]))
+        self.assertEqual([round(t, 3) for k, t in whole if k in (3, 4)], [round(t + 2.5, 3) for _k, t in cut])
+
     def test_waveform_and_subtitles_agree(self):
         """What the timeline draws, and the times 自動字幕 goes by, are where the sound is heard."""
         for name in KINDS:
@@ -124,13 +126,14 @@ class SoundTimesTests(SoundFiles):
                 peaks, start = waveform.Peaks(self.dir)._decode(path)
                 top, _low = waveform.columns(peaks, start, 0, LONG, LONG * 1000)
                 at = [i / 1000 for i in np.flatnonzero(np.diff((top > 0.06).astype(int), prepend=0) == 1) if not (top[max(0, i - 100):i] > 0.06).any()]
-                self.assertEqual([round(t - w, 3) for t, (_k, w) in zip(at, want) if abs(t - w) > NEAR.get(name, 0.012)], [])
+                self.assertEqual([round(t - w, 3) for t, (_k, w) in zip(at, want) if abs(t - w) > 0.012], [])
                 self.assertEqual(len(at), LONG)
                 pcm, start = autosub._decode(path, 0)
                 self.assertBeeps([(k, t + start) for k, t in beeps(np.asarray(pcm)[:, None], autosub.RATE)], want, name)
 
     def test_sound_a_little_before_the_picture(self):
-        """... in a file whose times are not from 0 on: what comes before the first picture is not lost, and the rest is not moved up."""
+        """... in a file whose times are not from 0 on: what comes before the first picture is not lost, and the rest is not moved up.
+        (The picture is put at a whole frame: it may be up to half a one from `early`.)"""
         for name in ("before.mkv", "before.ts"):
             for early in (0.063, 0.6):
                 with self.subTest(name, early=early):
@@ -138,8 +141,8 @@ class SoundTimesTests(SoundFiles):
                     self.ffmpeg("-itsoffset", str(early), *PICTURE, *BEEPS, *H264, "-output_ts_offset", "5", path)
                     late = self.late(path)
                     self.assertGreater(late, early - 0.03)
-                    self.assertBeeps(beeps(self.mixed(path, [(0, 0, 5)])), [(k, k + late - early) for k in range(5)], "from100.mkv")
-                    self.assertBeeps(beeps(self.mixed(path, [(0, 2.5, 2)])), [(k, k - 2.5 + late - early) for k in (3, 4)], "from100.mkv")
+                    self.assertBeeps(beeps(self.mixed(path, [(0, 0, 5)])), [(k, k + late - early) for k in range(5)], near=0.02)
+                    self.assertBeeps(beeps(self.mixed(path, [(0, 2.5, 2)])), [(k, k - 2.5 + late - early) for k in (3, 4)], near=0.02)
 
     def test_an_mp3s_delay_is_as_it_was(self):
         """A file of sound alone counts from its own time: the encoder delay an MP3 says stays."""

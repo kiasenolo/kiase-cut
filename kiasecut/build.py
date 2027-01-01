@@ -168,7 +168,7 @@ def sound_info(p, stream=0, cancelled=None):
             pictures = any(s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic") for s in streams)
             if pictures or odd:
                 got["began"] = _number(file.get("start_time")) or 0.0
-            got["timed"] = odd or got["began"] > 0
+            got["timed"] = odd or got["began"] != 0
             sounds = [s for s in streams if s.get("codec_type") == "audio"]
             if stream < len(sounds):
                 s = sounds[stream]

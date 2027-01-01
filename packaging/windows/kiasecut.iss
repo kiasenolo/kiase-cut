@@ -27,6 +27,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
+; (stopped halfway, the old files are gone and the new ones not there)
+AllowCancelDuringInstall=no
 
 ; (Windows' display language picks one; zh-HK/MO fall to 繁體中文, the first Chinese one listed. The language files are Inno
 ; Setup's own translations, kept here because its installed copy has British English and older ones the Chinese only unofficially.)
@@ -45,6 +47,14 @@ chinesesimplified.DeleteSettings=要一起删除 KiaseCut 的设置吗？（项�
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+; What an older version put there and this one does not have: MLT loads every plug-in it finds in its folder, and those of 0.5.0b1 and
+; before (all of Kdenlive) do not fit another Qt - "entry point not found" each time the engine started. Only folders this installer alone
+; fills, each told by a file of its own. Not all of _internal: the user may have put a whisper-cli of their own in its tools folder.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\mlt"; Check: HasFile('mlt\bin\libmlt-7.dll')
+Type: filesandordirs; Name: "{app}\engine"; Check: HasFile('engine\kiasecut-engine.exe')
+Type: filesandordirs; Name: "{app}\_internal\PySide6"; Check: HasFile('_internal\PySide6\Qt6Core.dll')
+
 [Files]
 Source: "{#Root}\app-build-exec\kiasecut\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -59,6 +69,11 @@ Name: "{autodesktop}\KiaseCut"; Filename: "{app}\kiasecut.exe"; Tasks: desktopic
 Filename: "{app}\kiasecut.exe"; Description: "{cm:LaunchProgram,KiaseCut}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function HasFile(Name: String): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\') + Name);
+end;
+
 // The settings (QSettings) live in the registry, not in the program's folder: uninstalling leaves them, and a later
 // install starts with the old projects folder and the old panel layouts. Ask whether to delete them too
 // (never in a silent uninstall; Documents\KiaseCut, with the user's projects and Library, is never touched).

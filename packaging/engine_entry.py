@@ -2,6 +2,7 @@
 editor (client.py) with the environment mltlib.env() gives it."""
 from kiasecut import mltlib
 
+mltlib.no_boxes()
 mltlib.preload_openssl()        # Windows: Kdenlive's OpenSSL before Python's (mltlib.preload_openssl)
 
 import multiprocessing  # noqa: E402

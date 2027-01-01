@@ -7188,13 +7188,17 @@ def detach_audio(proj, clip_id, streams=None):
         raise EditError("only video clips have sound to detach")
     m = c["media"]
     fades = {k: c.pop(k) for k in ("fade_in_us", "fade_out_us") if c.get(k)}
+    follows = {held: {"clip.volume": c[held].pop("clip.volume")} for held in ("expr", "expr_clock") if "clip.volume" in (c.get(held) or {})}
+    for held in follows:                            # (what its volume follows goes with the sound: the picture is to be silent)
+        if not c[held]:
+            del c[held]
     out = []
     for n in [c.get("audio_stream", 0)] if streams is None else streams:
         a = {"id": new_clip_id(proj), "type": "audio", "name": c.get("name") or "audio",
              "start_us": c["start_us"], "duration_us": c["duration_us"],
              "source_start_us": c.get("source_start_us", 0),
              "media": {"path": m["path"], "duration_us": m.get("duration_us")},
-             "volume": copy.deepcopy(c.get("volume", 1.0)), **copy.deepcopy(fades)}
+             "volume": copy.deepcopy(c.get("volume", 1.0)), **copy.deepcopy(fades), **copy.deepcopy(follows)}
         if n:
             a["audio_stream"] = int(n)
         if c.get("speed"):
@@ -8157,6 +8161,9 @@ def set_prop_expr(proj, clip_id, prop, text):
         why = expr.check(text) if text else None
         if why:
             raise EditError(tr("表達式有問題：{why}").format(why=why))
+    root = _root(proj)
+    heard = soundmeter.loops(root) if prop == "clip.volume" and text else None
+    had = copy.deepcopy({k: c[k] for k in ("expr", "expr_clock") if k in c})
     (c.get("expr_clock") or {}).pop(prop, None)              # (the new one reads the layer's own time)
     if not c.get("expr_clock"):
         c.pop("expr_clock", None)
@@ -8166,6 +8173,14 @@ def set_prop_expr(proj, clip_id, prop, text):
         (c.get("expr") or {}).pop(prop, None)
         if not c.get("expr"):
             c.pop("expr", None)
+    if heard is not None:                                    # (a parameter that listens to this very sound)
+        try:
+            soundmeter.refuse_new_loops(root, heard)
+        except soundmeter.MeterError as exc:
+            for k in ("expr", "expr_clock"):
+                c.pop(k, None)
+            c.update(had)
+            raise EditError(str(exc)) from None
     return c
 
 

@@ -11,6 +11,7 @@ silent until they are.
 A project that processes its sound (soundfx.used: effects, buses, sends, pans) is mixed by
 soundgraph.Engine, which takes each clip's sound from mix_window here and sends it through.
 """
+import bisect
 import errno
 import hashlib
 import math
@@ -23,7 +24,7 @@ import time
 
 import numpy as np
 
-from . import cachelimit, curves, normalize, project, propexpr, rack, soundfx, soundgraph, stretch, transitions
+from . import cachelimit, curves, normalize, project, propexpr, rack, soundfx, soundgraph, stillspans, stretch, transitions
 from .build import audio_stream, audio_streams, find_ffmpeg, media_start, sound_between, sound_info, sound_input, sound_scale
 
 RATE, CHANNELS = 48000, 2
@@ -500,7 +501,7 @@ class Mixer:
         self.stamps = {}                      # key -> its file's stamp when it was read
         self.failed = {}                      # key -> (its file's stamp, when) of the sources whose file has no sound (a silent video)
         self.unheard = {}                     # path -> why the sound of a file that has some could not be read (it is silent)
-        self.view = {}
+        self.names = soundgraph.Names({})
         self.sources = []
         self.by_key = {}                      # dkey -> the sources of self.sources with it (one decoded sound feeds them all)
         self.lock = threading.Lock()
@@ -536,7 +537,7 @@ class Mixer:
                         s.pcm, s.offset = np.zeros((0, CHANNELS), np.int16), 0
                     else:
                         del self.failed[k]
-            self.sources, self.by_key, self.view = srcs, by_key, view
+            self.sources, self.by_key, self.names = srcs, by_key, soundgraph.Names(view)
             self.queue = [s for s in srcs if s.pcm is None]
         if self.queue and (self.thread is None or not self.thread.is_alive()):
             self.thread = threading.Thread(target=self._decode_all, daemon=True)
@@ -721,8 +722,8 @@ class Mixer:
             if self.engine is not None:
                 acc = self.engine.render(a, b) * (32768.0 * self.master)
                 return np.clip(acc, -32768, 32767).astype(np.int16).tobytes()
-            view = self.view
-        acc = mix_window(srcs, b - a, frame / fps * US, self.master, first=a, names=lambda t: rack.values(view, max(0.0, t)))
+            names = self.names
+        acc = mix_window(srcs, b - a, frame / fps * US, self.master, first=a, names=names)
         return np.clip(acc, -32768, 32767).astype(np.int16).tobytes()
 
 
@@ -759,7 +760,7 @@ def mix_window(srcs, n, t_us, master=1.0, plain=False, first=None, names=None):
 def _gain(s, t, names):
     """What the sound of source s is multiplied by at clip time t: its volume and its fades. names: the global parameters then."""
     c = s.clip
-    g = propexpr.volume(c, t, names) * s.gain
+    g = max(0.0, propexpr.volume(c, t, names)) * s.gain         # (a curve that goes on below 0 is silence, not the sound upside down)
     fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
     if fi and t < fi:
         g *= max(0.0, t / fi)
@@ -776,13 +777,17 @@ def _bends(s, t, end):
     at = {x for x in (fi, dur - fo) if 0 < x < dur}
     v = c.get("volume", 1.0)
     if curves.is_animated(v):
-        keys = [k[0] for k in v["keys"]]
-        long = keys[-1] - keys[0]
+        keys = v["keys"]
+        first, long = keys[0][0], keys[-1][0] - keys[0][0]
         again = v.get("extrap") in ("loop", "pingpong") and long > (end - t) / 100         # (a round of next to nothing is no volume to follow)
-        rounds = range(math.floor((t - keys[0]) / long) - 1, math.floor((end - keys[0]) / long) + 1) if again else (0,)
-        for r in rounds:
+        rounds = range(math.floor((t - first) / long) - 1, math.floor((end - first) / long) + 1) if again else (0,)
+        for r in rounds:                            # (only the keys heard now are looked at: a recorded volume has thousands)
+            a, b = t - r * long, end - r * long
             back = v.get("extrap") == "pingpong" and r % 2
-            at.update(r * long + (keys[0] + keys[-1] - k if back else k) for k in keys)
+            if back:
+                a, b = 2 * first + long - b, 2 * first + long - a
+            for k in keys[bisect.bisect_left(keys, a - 1, key=curves._key_time):bisect.bisect_right(keys, b + 1, key=curves._key_time)]:
+                at.add(r * long + (2 * first + long - k[0] if back else k[0]))
     return [x for x in at if t <= x <= end]
 
 
@@ -793,16 +798,17 @@ def _gains(s, t, n, names):
     """The gain of the n samples of source s from clip time t on: a number, or float32 [n, 1]. It goes evenly from one moment it is worked
     out at to the next (a step at every frame is heard), and those are the ends and every corner between: what jumps, jumps there."""
     step = s.rate * US / RATE                       # clip time per sample
-    end = min(t + n * step, s.clip["duration_us"])
+    end = max(t, min(t + n * step, s.clip["duration_us"]))      # (a 音訊視覺化 may look past its end)
     at = [t, end]
     for x in _bends(s, t, end):
         at += [x - 0.001, x, x + 0.001]             # (on both sides of it: two keys at one time, or the seam of a loop)
-    follows = propexpr.VOLUME in propexpr.exprs_of(s.clip)
-    if follows:
-        parts = math.ceil((end - t) / (FOLLOW_US * s.rate)) or 1
-        at += [t + (end - t) * k / parts for k in range(1, parts)]
+    text = propexpr.exprs_of(s.clip).get(propexpr.VOLUME)
+    reads = bool(text and names and rack._names(text) - stillspans.OWN_NAMES)           # (the global parameters are worked out only for who reads them)
+    if text:                                        # (at the same moments of the mix for every clip: what is read then is read once)
+        a, b = s.start_us + t / s.rate, s.start_us + end / s.rate
+        at += [(k * FOLLOW_US - s.start_us) * s.rate for k in range(math.floor(a / FOLLOW_US) + 1, math.ceil(b / FOLLOW_US))]
     at = sorted(x for x in set(at) if t <= x <= end)
-    g = [_gain(s, x, names(s.start_us + x / s.rate) if follows and names else None) for x in at]
+    g = [_gain(s, x, names(s.start_us + x / s.rate) if reads else None) for x in at]
     if min(g) == max(g):
         return g[0]
     return np.interp(t + np.arange(n) * step, at, g).astype(np.float32)[:, None]

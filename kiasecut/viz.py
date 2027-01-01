@@ -252,13 +252,13 @@ class Probe:
             return self.srcs[key], c["start_us"]
         return [], 0
 
-    def window(self, c, spec, t_us, n, compounds, tracks):
+    def window(self, c, spec, t_us, n, compounds, tracks, names=None):
         """float32 [n, 2] (-1 .. 1) of the sound centred on clip time t_us."""
         srcs, base = self.sources(c, spec["source"], compounds, tracks)
         if not srcs:
             return np.zeros((n, 2), np.float32)
         start = base + t_us - n / 2 / RATE * US
-        return audiomix.mix_window(srcs, n, start) / 32768.0
+        return audiomix.mix_window(srcs, n, start, names=names and (lambda _t: names)) / 32768.0
 
     def cached(self, key, make):
         got = self.raw.get(key)
@@ -353,8 +353,8 @@ def _fill(spec, y0, y1):
     return QBrush(g)
 
 
-def paint(spec, probe, c, t_us, w, h, design_h, compounds=None, tracks=None):
-    """The visualizer clip c at clip time t_us as a w x h picture."""
+def paint(spec, probe, c, t_us, w, h, design_h, compounds=None, tracks=None, names=None):
+    """The visualizer clip c at clip time t_us as a w x h picture. names: what the global parameters read."""
     img = QImage(max(1, w), max(1, h), QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
     spec = clean(spec)
@@ -366,7 +366,7 @@ def paint(spec, probe, c, t_us, w, h, design_h, compounds=None, tracks=None):
     def window(tt, n):
         if probe is None:
             return np.zeros((n, 2), np.float32)
-        return probe.window(c, spec, tt, n, compounds, tracks)
+        return probe.window(c, spec, tt, n, compounds, tracks, names)
 
     def memo(name, tt, extra, make):
         if probe is None:

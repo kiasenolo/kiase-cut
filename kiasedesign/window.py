@@ -2946,7 +2946,6 @@ class DesignWindow(QMainWindow):
                                                                       lambda lvl, cid: edit.set_effect_shape(lvl, cid, eid, nid, shape, col)))
         ef.paramEdited.connect(lambda ids, group, key, value: each("調整效果", ids,
                                                                    lambda lvl, cid: edit.set_param(lvl, cid, group, key, value, 0)))
-        ef.keyToggled.connect(lambda *_a: self.toast(tr("KiaseDesign 是靜態的：沒有關鍵幀")))
         ef.liveEdited.connect(lambda ids, group, key, value: ids and ids[0] != ARTBOARD and s().set_live((ids[0], group, {key: value})))
         ef.liveCancelled.connect(lambda: s().set_live(None))
         ef.backdropChosen.connect(self.on_backdrop)

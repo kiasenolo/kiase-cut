@@ -146,6 +146,22 @@ class BoardFxPanelTests(unittest.TestCase):
                 self.assertIn("開啟節點編輯器", said)
                 self.assertEqual([t for t in said if "VFX Node" in t or "Path Node" in t or t.startswith(("存成預設", "我的預設", "節點效果", "選擇效果檔案"))], [])
 
+    def test_no_keyframes_and_frosted_glass_first(self):
+        w = self.w
+        w.add_shape("shape.rect")
+        cid = w.session.primary
+        w.session.apply("效果", lambda lvl: edit.put_effect(lvl, cid, "builtin:blur"))
+        shots.settle()
+        ef = w.design.effects
+        keys = [b for k, b in ef.widgets.items() if k[0] == "key"]
+        self.assertGreater(len(keys), 4)
+        self.assertEqual([b for b in keys if b.isVisible()], [])
+        ef._fill_menu()
+        names = [a.text() for a in ef.add_btn.menu().actions() if a.text()]
+        self.assertEqual(names[0], "毛玻璃")
+        ef.add_btn.menu().actions()[[a.text() for a in ef.add_btn.menu().actions()].index("毛玻璃")].trigger()
+        self.assertEqual([e["filter"] for e in w.session.clip(cid)["effects"]], ["builtin:blur", "builtin:frosted_glass"])
+
     def test_effects_become_nodes_here_too(self):
         from unittest import mock
         w = self.w

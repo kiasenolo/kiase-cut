@@ -248,7 +248,7 @@ class DesignPanel(QWidget):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lay.addWidget(self.scroll, 1)
         # KiaseCut's 效果 panel, made once and moved into each new 效果 card
-        self.effects = EffectsPanel(sharing=False)
+        self.effects = EffectsPanel(sharing=False, keys=False, first=("builtin:frosted_glass",))
         self.effects.setMinimumWidth(0)                     # (it asks for KiaseCut's side panel's width)
         self.effects.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.column = None

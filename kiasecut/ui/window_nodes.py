@@ -246,9 +246,12 @@ class NodesWindow:
         if len(sel) != 1 or not self.proj:
             return
         cid = sel[0]["id"]
-        name, ok = QInputDialog.getText(self, tr("存成 VFX Node"), tr("名稱"), text=f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
+        path = any(e["id"] == eid and e["filter"] == fx.PATHFX for e in sel[0].get("effects") or ())
+        label = N_("存成 Path Node") if path else N_("存成 VFX Node")
+        name, ok = QInputDialog.getText(self, tr(label), tr("名稱"),
+                                        text=self.path_vfx.new_name() if path else f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
         if ok and name.strip():
-            vid = self.apply_root("存成 VFX Node", lambda root: edit.vfx_from_effect(root, cid, eid, name, level=self.container(root)))
+            vid = self.apply_root(label, lambda root: edit.vfx_from_effect(root, cid, eid, name, level=self.container(root)))
             if vid:
                 self.vfxnodes.show_node(vid)
 

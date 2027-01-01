@@ -242,8 +242,8 @@ The color of a dot tells you what kind of data it is (see "[[types|Data types]]"
 </ol>
 <h3>Sharing one between shapes</h3>
 <ul>
-<li>Press Save as VFX Node… on the path effect's card and it becomes a VFX Node of the project, listed in the VFX panel ▸ Project ▸ Path. Edit one and every clip that uses it changes, while each clip keeps its own parameter values; to give a clip its own copy, press "Make local" in the node editor.</li>
-<li>To put it on another clip, drag it there from the panel, press "Apply to the selected clips", or use Add effect ▸ Path effect (VFX Node) on the Path side of the Effects panel.</li>
+<li>Press Save as Path Node… on the path effect's card and it becomes a VFX Node of the project, listed in the VFX panel ▸ Project ▸ Path. Edit one and every clip that uses it changes, while each clip keeps its own parameter values; to give a clip its own copy, press "Make local" in the node editor.</li>
+<li>To put it on another clip, drag it there from the panel, press "Apply to the selected clips", or use Add effect ▸ Path effect (Path Node) on the Path side of the Effects panel.</li>
 <li>Videos, photos and empty places on the timeline cannot have one. With several clips selected, those with an outline get it and the status bar says how many did not.</li>
 <li>A group made inside a path effect is a path VFX Node too. The node editor's Add menu ▸ VFX Node lists only the groups that work in that kind of graph.</li>
 </ul>

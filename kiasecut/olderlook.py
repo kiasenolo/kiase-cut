@@ -71,7 +71,7 @@ def _placed(e):
     """Whether effect e draws by where a pixel is in the frame, not only by what is round it."""
     try:
         refs = [n["ref"] for n in e["graph"]["nodes"].values() if n.get("type") == "filter"] if e.get("graph") else [e["filter"]]
-        return any("uv" in _SAME.sub("", fx.get(r).code or "") for r in refs)
+        return any(re.search(r"\buv\b|\bresolution\b", _SAME.sub("", fx.get(r).code or "")) for r in refs)
     except (KeyError, fx.FilterError):
         return True
 

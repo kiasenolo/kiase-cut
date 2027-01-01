@@ -61,10 +61,11 @@ class Found(unittest.TestCase):
         self.assertEqual(kinds(p, project.VERSION), [])
 
     def test_a_compound_with_effects_as_a_source_of_a_graph_that_reaches(self):
-        for effect, reach, want in ((True, 50, [("a", "source")]), (False, 50, []), (True, 0, [])):
+        for effect, reach, want in (("vignette", 50, [("a", "source")]), ("bokeh_lights", 50, [("a", "source")]), ("particle_system", 50, [("a", "source")]),
+                                    ("invert", 50, []), ("", 50, []), ("vignette", 0, [])):
             inside = level(picture("in"))
             if effect:
-                edit.add_effect(inside, "in", "builtin:vignette")
+                edit.add_effect(inside, "in", "builtin:" + effect)
             p = level(picture("a"))
             p["compounds"]["cc"] = {"id": "cc", "name": "cc", "width": W, "height": H, "fps": 30, "duration_us": 4 * S, "tracks": inside["tracks"]}
             e = edit.add_effect(p, "a", fx.GRAPH)

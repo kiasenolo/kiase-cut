@@ -508,7 +508,7 @@ class ExportWindow:
 
     def export_still(self):
         """截取並匯出當下幀: the frame at the playhead (of the open level) as a picture file."""
-        if not self.proj or not self.unwired_output.may_export([self.open_kid()]):
+        if not self.proj or not self.unwired_output.may_export([self.open_kid()], self.playhead_us()):
             return
         view = json.loads(json.dumps(self.view()))
         view["fps"] = self.proj["fps"]

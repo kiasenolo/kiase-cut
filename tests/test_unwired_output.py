@@ -71,6 +71,50 @@ class FoundTests(unittest.TestCase):
         edit.duplicate_clips(p, p, [inst["id"]])
         self.assertEqual(self.found(p), [("a", eid)])
 
+    def test_a_still_asks_only_what_is_on_it(self):
+        p = project.link(scene())
+        eid = cut_off(p)
+        edit.move(p, "a", 2_000_000, "t")
+        kid = [p["active_timeline"]]
+        self.assertEqual([len(unwired.found(p, kid, t)) for t in (0, 2_000_000, 5_999_999, 6_000_000)], [0, 1, 1, 0])
+        edit.make_compound(p, p, ["a"], 0)                        # (inside one: by the time inside it)
+        self.assertEqual([len(unwired.found(p, kid, t)) for t in (0, 2_000_000, 5_999_999, 6_000_000)], [0, 1, 1, 0])
+        self.assertEqual(self.found(p), [("a", eid)])
+
+    def test_a_mask_and_a_source(self):
+        """A compound that only cuts a clip, or is only read by a node effect."""
+        for way in ("mask", "source"):
+            p = project.link(scene())
+            eid = cut_off(p)
+            inst = edit.make_compound(p, p, ["a"], 0)
+            kid = inst["compound_id"]
+            c = edit.find(p, inst["id"])[1]
+            plain = scene()["tracks"][-1]["clips"][0]
+            for k in ("compound", "compound_id", "tracks"):
+                c.pop(k, None)
+            c.update(type="image", media=plain["media"])
+            if way == "mask":
+                c["mask"] = {"kind": "compound", "compound_id": kid, "enabled": True}
+            else:
+                other = edit.add_effect(p, c["id"], fx.GRAPH)["id"]
+                next(e for e in c["effects"] if e["id"] == other)["sources"] = {"n": {"kind": "compound", "compound_id": kid}}
+            self.assertEqual(self.found(p), [("a", eid)], way)
+            if way == "mask":
+                c["mask"]["enabled"] = False
+                self.assertEqual(self.found(p), [])
+
+    def test_the_nodes_of_a_text(self):
+        p = project.link(scene())
+        t = edit.add_text(p, 0)
+        edit.set_text_nodes(p, t["id"], True)
+        g = edit.find(p, t["id"])[1]["text"]["nodes"]["graph"]
+        src, out = next(l["from"] for l in g["links"]), next(n for n, d in g["nodes"].items() if d["type"] == ng.OUTPUT)
+        g["nodes"]["v"] = {"type": ng.VIEWER, "x": 0.0, "y": 0.0}
+        g["links"][:] = [dict(l, to="v") if l["to"] == out else l for l in g["links"]]
+        self.assertEqual([x[0] for x in self.found(p)], [t["id"]], src)
+        edit.set_text_nodes(p, t["id"], False)
+        self.assertEqual(self.found(p), [])
+
 
 class WindowTests(unittest.TestCase):
     def setUp(self):

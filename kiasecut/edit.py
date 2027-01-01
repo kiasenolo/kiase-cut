@@ -5148,9 +5148,9 @@ def _graph(c, effect_id):
 
 
 def graph_effects(c, t=0):
-    """What of clip c the node editor can show: its node effects, and - a text whose 文字節點 are on - those (at clip time t)."""
+    """What of clip c the node editor can show: its node effects (not a path effect picked by itself: nodegraph.single_op), and - a text whose 文字節點 are on - those (at clip time t)."""
     own = [textnodes.effect_of(c["text"], t)] if textnodes.is_on(c.get("text")) else []
-    return own + [e for e in c.get("effects") or [] if e.get("filter") in fx.GRAPHS]
+    return own + [e for e in c.get("effects") or [] if e.get("filter") in fx.GRAPHS and nodegraph.single_op(e) is None]
 
 
 def _of_text(e):
@@ -6222,7 +6222,7 @@ def put_effect(proj, clip_id, what, index=None):
 
 def merge_problem(e):
     """Why effect e cannot be one of the nodes of a merged node effect (merge_effects), else None."""
-    if e.get("filter") == fx.GRAPH:
+    if e.get("filter") in fx.GRAPHS and nodegraph.single_op(e) is None:
         return tr("已經是節點效果")
     if e.get("mask"):
         return tr("有遮罩")
@@ -6236,7 +6236,7 @@ def merge_problem(e):
 def merge_effects(proj, clip_id, effect_ids):
     """合併成節點效果: the effects of the clip with effect_ids (the ones merge_problem lets through) become the nodes of one node
     effect, in the order they were in (輸入 → each → 輸出), where the first of them was; their parameters (keyframes too) go with
-    them, a disabled one is a muted node. Returns the new effect."""
+    them, a disabled one is a muted node. Path effects become one 路徑效果; they do not mix with the others. Returns the new effect."""
     _, c = find(proj, clip_id)
     effects = c.get("effects") or []
     chosen = [e for e in effects if e["id"] in set(effect_ids)]
@@ -6246,6 +6246,37 @@ def merge_effects(proj, clip_id, effect_ids):
         why = merge_problem(e)
         if why:
             raise EditError(tr("「{v}」不能合併：{why}").format(v=fx.label(e['filter']), why=why))
+    kinds = {e["filter"] == fx.PATHFX for e in chosen}
+    if len(kinds) > 1:
+        raise EditError(tr("路徑效果和其他效果不能合併在一起"))
+    merged = _merged_paths(chosen) if kinds.pop() else _merged_pictures(chosen)
+    at = effects.index(chosen[0])
+    ids = {e["id"] for e in chosen}
+    c["effects"] = [e for e in effects if e["id"] not in ids]
+    c["effects"].insert(at, merged)
+    for i in ids:
+        _let_go(c, i)
+    return merged
+
+
+def _merged_paths(chosen):
+    """One 路徑效果 of the path effects chosen, each the one node it is."""
+    ops = [nodegraph.single_op(e) for e in chosen]
+    merged = fx.path_effect([(e["graph"]["nodes"][op]["op"], {}) for e, (op, _given) in zip(chosen, ops)], new_effect_id())
+    g = merged["graph"]
+    for nid, e, (op, given) in zip([n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])], chosen, ops):
+        g["nodes"][nid].update(copy.deepcopy({k: v for k, v in e["graph"]["nodes"][op].items() if k not in ("x", "y")}))
+        if not e.get("enabled", True) or e.get("disabled"):
+            g["nodes"][nid]["mute"] = True
+        for l in g["links"]:
+            name = l["socket"][len(nodegraph.PARAM):] if l["to"] == nid and l.get("out") else None
+            if name in given and given[name] in e["params"]:
+                merged["params"][nodegraph.expose_key(l["out"])] = copy.deepcopy(e["params"][given[name]])
+    return merged
+
+
+def _merged_pictures(chosen):
+    """One node effect of the picture effects chosen, each a node."""
     g = nodegraph.new_graph()
     params = {}
     prev, x = "input", -240.0
@@ -6262,12 +6293,6 @@ def merge_effects(proj, clip_id, effect_ids):
     nodegraph.connect(g, prev, "output", "src")
     merged = nodegraph.new_effect(new_effect_id(), g)
     merged["params"].update(params)
-    at = effects.index(chosen[0])
-    ids = {e["id"] for e in chosen}
-    c["effects"] = [e for e in effects if e["id"] not in ids]
-    c["effects"].insert(at, merged)
-    for i in ids:
-        _let_go(c, i)
     return merged
 
 

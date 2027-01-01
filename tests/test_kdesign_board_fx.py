@@ -134,7 +134,7 @@ class BoardFxPanelTests(unittest.TestCase):
         w = self.w
         s = w.session
         star = next(c for c in project.walk_clips(s.level()["tracks"]) if assets.has_outline(c) and not project.is_group(c))
-        s.apply("fx", lambda lvl: [edit.put_effect(lvl, star["id"], ref) for ref in (fx.GRAPH, fx.PATHFX + ":wave")])
+        s.apply("fx", lambda lvl: [edit.put_effect(lvl, star["id"], ref) for ref in (fx.GRAPH, fx.PATHFX + ":@sketch")])
         s.select([star["id"]])
         shots.settle(10)
         ef = w.design.effects
@@ -144,7 +144,24 @@ class BoardFxPanelTests(unittest.TestCase):
                 ef._fill_menu()
                 said = [a.text() for a in ef.add_btn.menu().actions()] + [b.text() for box in ef.boxes for b in box.findChildren(QPushButton)]
                 self.assertIn("開啟節點編輯器", said)
-                self.assertEqual([t for t in said if "VFX Node" in t or t.startswith(("存成預設", "我的預設", "節點效果", "選擇效果檔案"))], [])
+                self.assertEqual([t for t in said if "VFX Node" in t or "Path Node" in t or t.startswith(("存成預設", "我的預設", "節點效果", "選擇效果檔案"))], [])
+
+    def test_effects_become_nodes_here_too(self):
+        from unittest import mock
+        w = self.w
+        s = w.session
+        star = next(c for c in project.walk_clips(s.level()["tracks"]) if assets.has_outline(c) and not project.is_group(c))
+        s.apply("fx", lambda lvl: [edit.put_effect(lvl, star["id"], fx.PATHFX + ":" + op) for op in ("wave", "round")])
+        s.select([star["id"]])
+        shots.settle(10)
+        ef = w.design.effects
+        ef._set_category("path")
+        path = lambda: [e for e in s.clip(star["id"])["effects"] if e["filter"] == fx.PATHFX]
+        ids = [e["id"] for e in path()[-2:]]
+        with mock.patch("kiasecut.ui.merge_dialog.ask", return_value=(ids, None)) as asked:
+            ef.merge_btn.click()
+        self.assertEqual([e["id"] for e in asked.call_args[0][1]][-2:], ids)
+        self.assertEqual(len([n for n in path()[-1]["graph"]["nodes"].values() if n.get("kind") == "vector"]), 2)
 
     def test_another_artboard_with_effects_is_drawn_on_the_canvas(self):
         w = self.w

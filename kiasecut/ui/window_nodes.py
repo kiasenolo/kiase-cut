@@ -6,13 +6,13 @@ import re
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QCursor, QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QMessageBox, QPushButton, QTextBrowser, QVBoxLayout)
+from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMessageBox, QPushButton, QTextBrowser,
+                               QVBoxLayout)
 
 from .. import (assets, edit, fx, gizmos, gpu, library, nodegraph, project, render, soundmeter, textpresets, userlib,
                 vfxtree, workspace)
 from ..i18n import N_, tr
-from . import ask as questions, inplace, node_editor, pentool, searchbox
+from . import ask as questions, inplace, merge_dialog, node_editor, pentool, searchbox
 from .menukeys import Menu
 from .timeline import US
 from .vfx_panel import dropped_fx
@@ -259,46 +259,23 @@ class NodesWindow:
         """合併成節點: ask which of the selected clip's effects become one node effect."""
         sel = self.timeline.selected_clips_primary_first()
         c = sel[0] if len(sel) == 1 else None
-        effects = (c or {}).get("effects") or []
+        effects = self.effects.shown((c or {}).get("effects") or ())
         if not effects:
             self.statusBar().showMessage(tr("先選一個有效果的片段"), 4000)
             return
-        dlg = QDialog(self)
-        dlg.setWindowTitle(tr("合併成節點效果"))
-        lay = QVBoxLayout(dlg)
-        lay.addWidget(QLabel(tr("選要合併的效果：照它們現在的順序接成一個節點效果（輸入 → … → 輸出），放在第一個被選的效果的位置。")))
-        boxes = []
-        for e in effects:
-            why = edit.merge_problem(e)
-            box = QCheckBox(fx.words(fx.get(e["filter"]), fx.label(e["filter"])) + (tr("　（不能合併：{why}）").format(why=why) if why else ""))
-            box.setEnabled(why is None)
-            box.setChecked(why is None)
-            lay.addWidget(box)
-            boxes.append((box, e["id"]))
-        share = QCheckBox(tr("同時存成 VFX Node（專案裡共用，之後可以直接拖到別的片段上）"))
-        name = QLineEdit(f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
-        name.setEnabled(False)
-        share.toggled.connect(name.setEnabled)
-        lay.addWidget(share)
-        lay.addWidget(name)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(dlg.accept)
-        bb.rejected.connect(dlg.reject)
-        lay.addWidget(bb)
-        if dlg.exec() != QDialog.Accepted:
-            return
-        ids = [eid for box, eid in boxes if box.isChecked()]
+        path = effects[0]["filter"] == fx.PATHFX
+        ids, name = merge_dialog.ask(self, effects, self.path_vfx.new_name() if path else f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
         if not ids:
             return
         cid = c["id"]
-        if not share.isChecked():
+        if name is None:
             self.apply("合併成節點效果", lambda lvl: edit.merge_effects(lvl, cid, ids))
             return
 
         def fn(root):
             level = self.container(root)
             e = edit.merge_effects(level, cid, ids)
-            edit.vfx_from_effect(root, cid, e["id"], name.text(), level=level)
+            edit.vfx_from_effect(root, cid, e["id"], name, level=level)
         self.apply_root("合併成節點效果", fn)
 
     def selected_visual_ids(self):

@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, 
 
 from kiasecut import assets, autolayout, edit, fonts, fx, gpu, grouppivot, library, project, recovery, shortcuts, theme
 from kiasecut.i18n import N_, tr
-from kiasecut.ui import look, pentool
+from kiasecut.ui import look, merge_dialog, pentool
 from kiasecut.ui.docks import Panels, Spec
 from kiasecut.ui.dockmodel import Group, Split
 from kiasecut.ui.layers import THUMB_H
@@ -2923,6 +2923,14 @@ class DesignWindow(QMainWindow):
         ef.liveCancelled.connect(lambda: s().set_live(None))
         ef.backdropChosen.connect(self.on_backdrop)
         ef.nodesRequested.connect(self.open_nodes)
+
+        def merge():
+            ids = ef.targets()
+            effects = ef.shown(ef.clips[0].get("effects") or ()) if len(ids) == 1 and len(ef.clips) == 1 else []
+            chosen = merge_dialog.ask(self, effects)[0] if effects else []
+            if chosen:
+                each("合併成節點效果", ids, lambda lvl, cid: edit.merge_effects(lvl, cid, chosen))
+        ef.mergeRequested.connect(merge)
 
     def on_backdrop(self, ids, on, hide):
         """套用至背景 / 隱藏本體 (MainWindow.on_backdrop_chosen): edit.set_backdrop on the picture layers of ids."""

@@ -30,6 +30,39 @@ class MergeEffects(unittest.TestCase):
             self.assertEqual(merged["params"][nodegraph.param_key(nid, k)], v)
         self.assertFalse(nodegraph.has_loop(g))
 
+    def test_path_effects_become_one(self):
+        p = proj()
+        c = edit.find(p, "c1")[1]
+        made = [fx.new_effect(f"{fx.PATHFX}:{op}", f"e{i}") for i, op in enumerate(("wave", "round", "wave"))]
+        c["effects"] = [*made[:2], fx.new_effect("builtin:invert", "v"), made[2]]
+        made[0]["params"]["expose.amplitude"] = {"keys": [[0, 3.0, 0, 0, 0, 0], [1000, 7.0, 0, 0, 0, 0]]}
+        made[2]["params"]["expose.amplitude"] = 42.0
+        made[1]["enabled"] = False
+        merged = edit.merge_effects(p, "c1", ["e0", "e1", "e2"])
+        self.assertEqual([e["id"] for e in c["effects"]], [merged["id"], "v"])
+        g = merged["graph"]
+        ops = [k for k in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][k])]
+        self.assertEqual([(g["nodes"][k]["op"], bool(g["nodes"][k].get("mute"))) for k in ops], [("wave", False), ("round", True), ("wave", False)])
+        given = {(l["to"], l["socket"]): merged["params"][nodegraph.expose_key(l["out"])] for l in g["links"] if l.get("out")}
+        self.assertEqual(given[ops[0], "param:amplitude"]["keys"][1][1], 7.0)
+        self.assertEqual(given[ops[2], "param:amplitude"], 42.0)
+        self.assertIsNone(nodegraph.single_op(merged))
+        self.assertIsNotNone(edit.merge_problem(merged))
+        with self.assertRaises(edit.EditError):
+            c["effects"].append(fx.new_effect(f"{fx.PATHFX}:wave", "w"))
+            edit.merge_effects(p, "c1", ["v", "w"])
+
+    def test_which_path_effects_are_one_node_by_itself(self):
+        one = lambda: fx.new_effect(f"{fx.PATHFX}:wave", "e")
+        self.assertEqual(nodegraph.single_op(one())[0], "wave1")
+        for op in ("movepoints", "freedistort", "@sketch"):                       # (handles in the preview, or more than one node)
+            self.assertIsNone(nodegraph.single_op(fx.new_effect(f"{fx.PATHFX}:{op}", "e")), op)
+        e = one()
+        nodegraph.add_node(e["graph"], {"type": "source", "kind": "vector", "op": "round"}, 0, 0)        # (something was put into it)
+        self.assertIsNone(nodegraph.single_op(e))
+        self.assertIsNone(nodegraph.single_op(fx.new_effect(fx.PATHFX, "e")))
+        self.assertIsNone(nodegraph.single_op(fx.new_effect("builtin:invert", "e")))
+
     def test_what_cannot_be_merged(self):
         p = proj()
         a = edit.add_effect(p, "c1", "builtin:invert")

@@ -273,6 +273,8 @@ TEXTS = {
     "節點效果（VFX Node）": "Node effect (VFX Node)",
     "路徑效果（Path Node）": "Path effect (Path Node)",
     "新增 Path Node": "New Path Node",
+    "同時存成 Path Node（專案裡共用，之後可以直接拖到別的片段上）": "Also save as a Path Node (shared in the project, and can be dragged onto other clips later)",
+    "路徑效果和其他效果不能合併在一起": "Path effects cannot be merged with other effects",
     "存成 Path Node": "Save as Path Node",
     "存成 Path Node…": "Save as Path Node…",
     "把這個路徑效果變成專案的 Path Node：之後可以從 VFX Node 面板拖到別的片段上共用": "Makes this path effect a Path Node of the project: drag it from the VFX Node panel onto other clips to share it",

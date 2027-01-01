@@ -390,6 +390,12 @@ class EffectsPanelTests(unittest.TestCase):
         e = h.do("add", edit.add_effect, "s1", WAVE)
         panel = self.panel(p)
         panel._set_category("path")
+        self.assertEqual([b for b in self.buttons(panel) if len(b) > 1], [])             # (picked by itself: an effect as any other)
+        self.assertIn(("fx:" + e["id"], "expose.amplitude"), panel.widgets)
+        self.assertEqual(edit.graph_effects(edit.find(p, "s1")[1]), [])                  # (and nothing of it in the node editor)
+        e = h.do("merge", edit.merge_effects, "s1", [e["id"]])
+        self.assertEqual(edit.graph_effects(edit.find(p, "s1")[1]), [e])
+        panel.show_clips([edit.find(p, "s1")[1]], 0, 30)
         self.assertIn("存成 Path Node…", self.buttons(panel))
         got = []
         panel.vfxSaveRequested.connect(got.append)
@@ -400,6 +406,26 @@ class EffectsPanelTests(unittest.TestCase):
         panel.show_clips([edit.find(p, "s1")[1]], 0, 30)
         self.assertNotIn("存成 VFX Node…", self.buttons(panel))
         self.assertEqual(panel.widgets[("on", e["id"])].text(), "路徑效果：波")
+
+    def test_the_question_which_ones_to_merge(self):
+        from PySide6.QtWidgets import QCheckBox, QDialog, QLineEdit
+        from kiasecut.ui import merge_dialog
+        made = [fx.new_effect(WAVE, "a"), fx.new_effect(fx.PATHFX + ":round", "b"), fx.new_effect(fx.PATHFX + ":@sketch", "c")]
+        seen = []
+
+        def answer(dlg):
+            boxes = dlg.findChildren(QCheckBox)
+            seen.append([(b.text(), b.isEnabled()) for b in boxes])
+            boxes[1].setChecked(False)
+            if len(boxes) > 3:
+                boxes[3].setChecked(True)
+                seen.append(dlg.findChild(QLineEdit).text())
+            return QDialog.Accepted
+        with mock.patch.object(QDialog, "exec", answer):
+            self.assertEqual(merge_dialog.ask(None, made, "Path Node 1"), (["a"], "Path Node 1"))
+            self.assertEqual(merge_dialog.ask(None, made), (["a"], None))
+        self.assertEqual([on for _t, on in seen[0]], [True, True, False, True])           # (the preset is a node graph already)
+        self.assertEqual((seen[0][0][0], seen[1], len(seen[2])), ("波浪", "Path Node 1", 3))
 
     def test_the_rows_follow_the_shared_graph(self):
         """Another clip whose path effect is another graph, or a parameter more in the one shared: other rows."""

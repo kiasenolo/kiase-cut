@@ -269,6 +269,10 @@ class EffectsPanel(QWidget):
         else:
             self.category = key                     # (show_clips takes it back when they have but one kind)
 
+    def shown(self, effects):
+        """Those of effects that are listed in the category the form shows."""
+        return [e for e in effects if self._shown(e)]
+
     def _shown(self, e):
         """Whether effect e is listed in the category the form shows (a clip with only one kind lists them all)."""
         return not self.outline or (e["filter"] == fx.PATHFX) == (self.category == "path")
@@ -390,7 +394,7 @@ class EffectsPanel(QWidget):
         lay = QVBoxLayout(self.body)
         lay.setContentsMargins(0, 0, 0, 0)
         self.add_btn.setEnabled(bool(self.ids))
-        self.merge_btn.setEnabled(bool(c and c.get("effects")) and count == 1)
+        self.merge_btn.setEnabled(bool(c and self.shown(c.get("effects") or ())) and count == 1)
         n = len(self.ids)
         if not count:
             lay.addWidget(self._note(tr("在時間軸上選一個片段")))
@@ -515,6 +519,9 @@ class EffectsPanel(QWidget):
             err.setWordWrap(True)
             err.setStyleSheet("color: #e0605a;")
             lay.addWidget(err)
+        if nodegraph.single_op(e) is not None:                  # (one path node by itself: its numbers, as any other effect)
+            self._path_params(lay, e)
+            return box
         if e["filter"] == fx.PATHFX:                            # (nothing but its nodes: no mix, no range)
             open_nodes = QPushButton(tr("開啟節點編輯器"))
             open_nodes.setToolTip(tr("在節點編輯器裡接路徑節點，改這個片段的輪廓"))
@@ -665,7 +672,7 @@ class EffectsPanel(QWidget):
         """What tells the rows of a 路徑效果 from another's (fx.def_of knows only that it is one)."""
         if e["filter"] != fx.PATHFX:
             return None
-        return tuple((x["name"], x["type"], x.get("label"), json.dumps([x.get(k) for k in ("lo", "hi", "items")])) for x in nodegraph.exposed(e["graph"]))
+        return nodegraph.single_op(e) is None, *((x["name"], x["type"], x.get("label"), json.dumps([x.get(k) for k in ("lo", "hi", "items")])) for x in nodegraph.exposed(e["graph"]))
 
     def _share_button(self, lay, e):
         """存成 VFX Node… (of a 路徑效果: Path Node) of an effect made of nodes, when it is not one yet."""

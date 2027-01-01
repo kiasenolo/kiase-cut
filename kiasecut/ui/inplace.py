@@ -105,13 +105,25 @@ class Overlay(QFrame):
     def _inside(self, obj):
         return isinstance(obj, QWidget) and (obj is self or self.isAncestorOf(obj))
 
+    def _on_a_menu(self, gp):
+        """Whether the global point gp is on a menu or a list opened from in here: they are laid in the window and may reach out of this."""
+        from .dropdown import Dropdown                   # (they are made with this module)
+        from .winmenu import MenuPanel
+        host = self.parentWidget()
+        w = host.childAt(host.mapFromGlobal(gp))
+        while w is not None and w is not host:
+            if isinstance(w, (Dropdown, MenuPanel)):
+                return True
+            w = w.parentWidget()
+        return False
+
     def eventFilter(self, obj, e):
         t = e.type()
         if self._done:
             return False
         if t in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.Wheel):
             gp = e.globalPosition().toPoint()
-            if not QRect(self.mapToGlobal(QPoint(0, 0)), self.size()).contains(gp):
+            if not QRect(self.mapToGlobal(QPoint(0, 0)), self.size()).contains(gp) and not self._on_a_menu(gp):
                 self.finish(True)                        # (the click only closes it)
                 return True
         elif t == QEvent.ShortcutOverride and self._inside(obj):

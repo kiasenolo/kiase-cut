@@ -397,12 +397,12 @@ class GuardTests(unittest.TestCase):
     def test_in_the_settings(self):
         """Offered where there is an MLT; not offered, what was set stays."""
         from kiasecut.ui.settings_dialog import SettingsDialog
-        d = self.folder
+        d = tempfile.mkdtemp(dir=HOME)
         for there in (True, False):
             for on in (True, False):
                 with mock.patch.object(mltlib, "available", lambda: there):
                     dlg = SettingsDialog(None, d, d, d, 7, root_dir=d, autosave_dir=d, export_dir=d, use_mlt=on)
-                self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.isVisibleTo(dlg.use_mlt.parentWidget().parentWidget())), (on, there))
+                self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.parentWidget().isHidden()), (on, not there))
                 dlg.deleteLater()
 
     def test_wanted_but_not_there(self):

@@ -1811,20 +1811,24 @@ class DesignWindow(QMainWindow):
             self.pick_slice(kid, made["id"])
         return made
 
-    def set_slice(self, key, v):
-        """The picked slice's name / x / y / w / h."""
-        got = self.picked_slice()
-        if got is None:
+    def set_slice(self, key, v, session=None, kid=None, sid=None):
+        """The picked slice's name / x / y / w / h (or slice sid's, of artboard kid of a document's session)."""
+        if session is None:
+            got = self.picked_slice()
+            if got is None:
+                return
+            session, kid, sid = self.session, got[0], got[1]["id"]
+        if kid not in session.root["compounds"] or not any(x["id"] == sid for x in document.slices(session.root["compounds"][kid])):
+            return                                           # (gone since)
+        if key == "name" and not str(v).strip():             # (a slice has a name)
             return
-        kid, sl = got
-        sid = sl["id"]
 
         def fn(root):
             for x in document.slices(root["compounds"][kid]):
                 if x["id"] == sid:
-                    x[key] = str(v).strip() or x[key] if key == "name" else max(1 if key in ("w", "h") else -10 ** 6, int(round(v)))
+                    x[key] = str(v).strip() if key == "name" else max(1 if key in ("w", "h") else -10 ** 6, int(round(v)))
             return True
-        self.session.root_edit("切圖", fn, merge=("slice", kid, sid, key))
+        session.root_edit("切圖", fn, merge=("slice", kid, sid, key))
 
     def remove_slice(self):
         got = self.picked_slice()
@@ -2503,14 +2507,19 @@ class DesignWindow(QMainWindow):
         elif action == "delete":
             self._comp_edit("刪除參數", edit.delete_param, pid)
 
-    def set_instance_param(self, pid, value):
-        """The picked instance's own value of parameter pid (None: back to the component's)."""
-        clips = self.session.selected_clips()
-        if len(clips) != 1:
-            return
-        cid = clips[0]["id"]
+    def set_instance_param(self, pid, value, session=None, kid=None, cid=None):
+        """The picked instance's own value of parameter pid (None: back to the component's) - or that of instance cid of level kid of
+        a document's session."""
+        if session is None:
+            clips = self.session.selected_clips()
+            if len(clips) != 1:
+                return
+            session, kid, cid = self.session, self.session.kid, clips[0]["id"]
 
-        def fn(lvl):
+        def fn(root):
+            lvl = root["compounds"].get(kid)
+            if lvl is None:
+                raise edit.EditError("no level")             # (gone since)
             c = edit.find(lvl, cid)[1]
             if value is None:
                 (c.get("params") or {}).pop(pid, None)
@@ -2518,7 +2527,7 @@ class DesignWindow(QMainWindow):
                     del c["params"]
                 return c
             return edit.set_param(lvl, cid, "params", pid, value)
-        self.session.apply("元件參數", fn, merge=f"inst:{cid}:{pid}")     # (a colour picked, a number spun: one step)
+        session.root_edit("元件參數", fn, merge=f"inst:{cid}:{pid}")       # (a colour picked, a number spun: one step)
 
     # -- 文字 card and 段落樣式 ------------------------------------------------------------------------------------------
     def set_text(self, key, v):

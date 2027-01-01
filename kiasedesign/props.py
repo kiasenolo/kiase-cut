@@ -32,6 +32,7 @@ from kiasecut.canvasgeo import layer_box
 
 from . import boardpaint, document, fontlist, options
 from .cards import GAP, Card, drawn_icon
+from .keptfield import KeptField
 
 BLENDS = [(m, m.replace("_", " ").title()) for m in edit.BLEND_MODES]
 ALIGN_H = (("left", N_("靠左")), ("hcenter", N_("水平置中")), ("right", N_("靠右")))
@@ -319,11 +320,13 @@ class DesignPanel(QWidget):
         QTimer.singleShot(0, self.heightChanged.emit)          # (measured again once the cards have laid out)
 
     def _leave_field(self):
-        """Another thing was picked while a field was being typed in: what is half typed is let go of. Leaving the field later would
-        give it to that other thing, and until then the field would not show that one's own."""
+        """Another thing was picked while a field was being typed in: words go to what they were typed for (KeptField), a half typed
+        number is let go of. Leaving the field later would give it to that other thing, and until then the field would not show that one's own."""
         typed = self.column.focusWidget() if self.column is not None else None
         if typed is None or not typed.hasFocus() or self.effects.isAncestorOf(typed):      # (the 效果 panel minds its own)
             return
+        if isinstance(typed, KeptField):
+            typed.leave()
         was = typed.blockSignals(True)
         typed.clearFocus()
         typed.blockSignals(was)
@@ -582,8 +585,7 @@ class DesignPanel(QWidget):
         """A slice picked: its name and where it is on its artboard (px), and a way to delete it."""
         win = self.win
         sec = self.add(Section(tr("切圖"), [icon_button("trash", tr("刪除切圖"), win.remove_slice)]))
-        name = QLineEdit()
-        name.editingFinished.connect(lambda e=name: win.set_slice("name", e.text()))
+        name = KeptField(lambda owner, words: win.set_slice("name", words, *owner))
         self.fields["sl:name"] = name
         sec.form.addWidget(name)
         g = QGridLayout()
@@ -907,8 +909,7 @@ class DesignPanel(QWidget):
             row.addWidget(lab)
             kind = p["kind"]
             if kind == "text":
-                ed = QLineEdit()
-                ed.editingFinished.connect(lambda k=key, e=ed: self.set_value(k, e.text()))
+                ed = KeptField(lambda owner, words, pid=p["id"]: self.win.set_instance_param(pid, words, *owner))
                 self.fields[key] = ed
                 row.addWidget(ed, 1)
             elif kind == "color":
@@ -948,8 +949,8 @@ class DesignPanel(QWidget):
                 continue
             v = components.value(c, p, 0)
             w.blockSignals(True)
-            if p["kind"] == "text" and not w.hasFocus():
-                w.setText(str(v))
+            if p["kind"] == "text":
+                w.show_words((self.win.session, self.win.session.kid, c["id"]), str(v))
             elif p["kind"] == "color":
                 w.set(hexof(v))
             elif p["kind"] == "visible":
@@ -1140,8 +1141,7 @@ class DesignPanel(QWidget):
             got = self.win.picked_slice()
             if got is not None:
                 sl = got[1]
-                if not f["sl:name"].hasFocus():
-                    f["sl:name"].setText(sl.get("name", ""))
+                f["sl:name"].show_words((self.win.session, got[0], sl["id"]), sl.get("name", ""))
                 for k in ("x", "y", "w", "h"):
                     if not f["sl:" + k].hasFocus():
                         f["sl:" + k].show_value(sl[k])

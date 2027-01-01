@@ -2,6 +2,7 @@
 
 KiaseCut 是疊在 MLT 上的 PySide6 剪輯器；同一個 repo 裡還有 KiaseDesign 和 KiaseLive，都重用 `kiasecut/` 的核心。
 
+- 要改什麼先看哪些檔在 `kiasecut/MAP.md`（程式地圖）：先看它再用 `grep` 定位，不要為了找路整檔讀大檔。檔案改名、搬走時一起改，`tests/test_map.py` 會檢查。
 - 分層規則在 `kiasecut/LIB.md`：核心（`kiasecut/ui/` 以外）不得 import 介面層，`tests/test_lib_boundary.py` 會擋。
 - 濾鏡檔的格式在 `kiasecut/filters/FORMAT.md`。
 - `design/` 不在 repo 裡（只在作者的機器上）。註解引用的 `design/*.md` 如果找不到，先問，不要猜內容。

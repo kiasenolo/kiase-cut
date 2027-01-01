@@ -103,7 +103,7 @@ class ExportWindow:
         level = comp or self.proj
         width, height = (comp.get("width") or self.proj["width"], comp.get("height") or self.proj["height"]) if comp else \
             (self.proj["width"], self.proj["height"])
-        if not self.export_despite_missing():
+        if not self.export_despite_missing() or not self.unwired_output.may_export([kid]):
             return
         out_tracks = [t for t in level["tracks"] if project.present(t)]     # (參考 tracks are not exported)
         total = max(round(project.end_us(out_tracks or level["tracks"]) / US * self.fps), 1)
@@ -381,6 +381,8 @@ class ExportWindow:
     def export_compound_stills(self, picks):
         """匯出圖片 in the compound list. picks: [(compound id, the clip showing it, or None: the compound itself)]."""
         comps = self.proj.get("compounds", {}) if self.proj else {}
+        if comps and not self.unwired_output.may_export([k for k, _c in picks if k in comps]):
+            return
         self.export_stills([((c or {}).get("name") or comps[k].get("name"), comps[k], c) for k, c in picks if k in comps])
 
     def export_stills(self, items):
@@ -506,7 +508,7 @@ class ExportWindow:
 
     def export_still(self):
         """截取並匯出當下幀: the frame at the playhead (of the open level) as a picture file."""
-        if not self.proj:
+        if not self.proj or not self.unwired_output.may_export([self.open_kid()]):
             return
         view = json.loads(json.dumps(self.view()))
         view["fps"] = self.proj["fps"]

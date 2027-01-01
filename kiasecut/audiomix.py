@@ -23,7 +23,7 @@ import time
 
 import numpy as np
 
-from . import cachelimit, curves, normalize, project, soundfx, soundgraph, stretch, transitions
+from . import cachelimit, curves, normalize, project, propexpr, rack, soundfx, soundgraph, stretch, transitions
 from .build import audio_stream, audio_streams, find_ffmpeg, media_start, sound_between, sound_info, sound_input, sound_scale
 
 RATE, CHANNELS = 48000, 2
@@ -472,7 +472,7 @@ def sources(tracks, offset_us=0, win=(0, float("inf")), gain=1.0, only=None, rat
 def _heard(s):
     """Whether source s can be heard at all: its volume is not 0 all along."""
     v = s.clip.get("volume", 1.0)
-    return curves.is_animated(v) or v > 0
+    return curves.is_animated(v) or v > 0 or propexpr.VOLUME in propexpr.exprs_of(s.clip)
 
 
 def _stamp(path):
@@ -500,6 +500,7 @@ class Mixer:
         self.stamps = {}                      # key -> its file's stamp when it was read
         self.failed = {}                      # key -> (its file's stamp, when) of the sources whose file has no sound (a silent video)
         self.unheard = {}                     # path -> why the sound of a file that has some could not be read (it is silent)
+        self.view = {}
         self.sources = []
         self.by_key = {}                      # dkey -> the sources of self.sources with it (one decoded sound feeds them all)
         self.lock = threading.Lock()
@@ -535,7 +536,7 @@ class Mixer:
                         s.pcm, s.offset = np.zeros((0, CHANNELS), np.int16), 0
                     else:
                         del self.failed[k]
-            self.sources, self.by_key = srcs, by_key
+            self.sources, self.by_key, self.view = srcs, by_key, view
             self.queue = [s for s in srcs if s.pcm is None]
         if self.queue and (self.thread is None or not self.thread.is_alive()):
             self.thread = threading.Thread(target=self._decode_all, daemon=True)
@@ -720,7 +721,8 @@ class Mixer:
             if self.engine is not None:
                 acc = self.engine.render(a, b) * (32768.0 * self.master)
                 return np.clip(acc, -32768, 32767).astype(np.int16).tobytes()
-        acc = mix_window(srcs, b - a, frame / fps * US, self.master)
+            view = self.view
+        acc = mix_window(srcs, b - a, frame / fps * US, self.master, names=lambda t: rack.values(view, max(0.0, t)))
         return np.clip(acc, -32768, 32767).astype(np.int16).tobytes()
 
 
@@ -735,9 +737,10 @@ def at_own_pitch(c, pcm, offset):
     return stretch.stretch_curve(pcm, math.ceil(c["duration_us"] * RATE / US) + 1, place, lambda k: project.curve_speed(c, k * US / RATE)), 0
 
 
-def mix_window(srcs, n, t_us, master=1.0, plain=False):
+def mix_window(srcs, n, t_us, master=1.0, plain=False, names=None):
     """n samples (float32 [n, 2], not clipped) of the decoded sources srcs starting at mixed
-    time t_us: volumes, fades, speeds and 標準化 as the clips sound. plain: without the fades of transitions."""
+    time t_us: volumes, fades, speeds and 標準化 as the clips sound. plain: without the fades of transitions.
+    names: what the global parameters read at a mixed time (a function of it), for volumes that follow them."""
     acc = np.zeros((n, CHANNELS), np.float32)
     first = round(t_us * RATE / US)
     for s in srcs:
@@ -748,14 +751,14 @@ def mix_window(srcs, n, t_us, master=1.0, plain=False):
         lo = max(0, round(s.win[0] * RATE / US) - first)
         hi = n if s.win[1] == float("inf") else min(n, round(s.win[1] * RATE / US) - first)
         if lo < hi:
-            _mix_one(acc[lo:hi], s, hi - lo, t_us + lo * US / RATE, plain)
+            _mix_one(acc[lo:hi], s, hi - lo, t_us + lo * US / RATE, plain, names)
     return acc * master
 
 
-def _gain(s, t):
-    """What the sound of source s is multiplied by at clip time t: its volume and its fades."""
+def _gain(s, t, names):
+    """What the sound of source s is multiplied by at clip time t: its volume and its fades. names: the global parameters then."""
     c = s.clip
-    g = curves.value(c.get("volume", 1.0), t) * s.gain
+    g = propexpr.volume(c, t, names) * s.gain
     fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
     if fi and t < fi:
         g *= max(0.0, t / fi)
@@ -764,22 +767,35 @@ def _gain(s, t):
     return g
 
 
-def _mix_one(acc, s, n, t_us, plain):
+FOLLOW_N = RATE // 200                            # a volume that follows something is worked out every so many samples (5 ms: an LFO may be quick)
+
+
+def _gains(s, t, n, t_us, names):
+    """The gain of the n samples of source s from clip time t (mixed time t_us) on: a number, or float32 [n, 1]. It goes evenly
+    between the moments it is worked out at: a step at every frame is heard."""
+    follows = propexpr.VOLUME in propexpr.exprs_of(s.clip)
+    parts = -(-n // FOLLOW_N) if follows else 1
+    at = [n * k / parts for k in range(parts + 1)]
+    g = [_gain(s, min(t + i * s.rate * US / RATE, s.clip["duration_us"]), names(t_us + i * US / RATE) if follows and names else None) for i in at]
+    if min(g) == max(g):
+        return g[0]
+    return np.interp(np.arange(n), at, g).astype(np.float32)[:, None]
+
+
+def _mix_one(acc, s, n, t_us, plain, names):
     """Source s, heard for n samples from mixed time t_us on, added to acc."""
     if s.xfade is not None and not plain:           # 轉場: its sound as ever, under the fade's gain sample by sample
         under = np.zeros_like(acc)
-        _mix_one(under, s, n, t_us, True)
+        _mix_one(under, s, n, t_us, True, names)
         acc += under * transitions.ramp(s.xfade, t_us, n, RATE)[:, None]
         return
     if not len(s.pcm):
         return
     c = s.clip
     t = max(0.0, (t_us - s.start_us) * s.rate)      # time into the clip (its first sample may be a hair before its start)
-    g, last = _gain(s, t), _gain(s, min(t + n * s.rate * US / RATE, c["duration_us"]))
-    if g <= 0 and last <= 0:
+    g = _gains(s, t, n, t_us, names)
+    if np.isscalar(g) and g <= 0:
         return
-    if g != last:                                   # (it goes there evenly: a step at every frame is heard)
-        g = np.linspace(g, last, n, endpoint=False, dtype=np.float32)[:, None]
     g = g * scale_of(c)
     if normalize.target(c) is not None:             # 標準化: on top of 音量
         g = g * normalize.clip_gain(c, s.key(), s.pcm)

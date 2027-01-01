@@ -580,7 +580,7 @@ class Engine:
             if hi > lo and s.pcm is not None:
                 from .audiomix import mix_window
                 t = max(lo * US / RATE, s.win[0])
-                x[lo - pos:hi - pos] = mix_window([s], hi - lo, t) / 32768.0
+                x[lo - pos:hi - pos] = mix_window([s], hi - lo, t, names=self.names) / 32768.0
         else:
             x = self._level(n.sub, pos, None)
             if n.fades is not None:

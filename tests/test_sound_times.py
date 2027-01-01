@@ -18,7 +18,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import tests  # noqa: E402,F401
 import numpy as np  # noqa: E402
 
-from kiasecut import audiomix, autosub, build, cli, project, renderexport, waveform  # noqa: E402
+from kiasecut import audiomix, autosub, build, cli, lfo, mapping, project, propexpr, renderexport, soundmeter, transitions, waveform  # noqa: E402
 from kiasecut.build import find_ffmpeg, find_ffprobe  # noqa: E402
 
 S, RATE, FPS, LONG = 1_000_000, audiomix.RATE, 25, 8
@@ -201,6 +201,80 @@ class SwitchTests(unittest.TestCase):
         got = self.heard([0, 250_250, 600_010], 30.0, 30)
         self.assertEqual(list(np.flatnonzero(np.diff(got)) + 1), [round(0.25025 * RATE), round(0.60001 * RATE)])
         self.assertEqual(sorted(set(got.tolist())), [0, 1000, 2000])
+
+
+class FollowingVolumeTests(unittest.TestCase):
+    """音量 that follows something (an expression, a 映射, an LFO) is heard as it is then, in both mixers."""
+    LONG = 2 * S
+
+    def view(self, follows, **more):
+        clip = {"id": "c", "type": "audio", "start_us": 0, "duration_us": self.LONG, "source_start_us": 0, "volume": 1.0,
+                "media": {"path": "steady.wav", "duration_us": self.LONG}, "expr": {"clip.volume": follows}, **more}
+        return {"width": 160, "height": 90, "fps": 30.0, "duration_us": self.LONG, "compounds": {},
+                "rack": [{"id": "p", "name": "loud", "kind": "number", "value": 0.0, "expr": "time / 2"}],
+                "tracks": [{"id": "t", "kind": "audio", "name": "", "clips": [clip]}]}
+
+    def heard(self, view):
+        """The sound of view, whose clips are all the steady level 10000."""
+        mix = audiomix.Mixer(tempfile.gettempdir())
+        with mock.patch.object(audiomix.Mixer, "_decode_all"), mock.patch.object(audiomix, "scale_of", lambda _c: 1.0), \
+                mock.patch.object(audiomix, "audio_stream", lambda _c: 0), mock.patch.object(audiomix, "_stamp", lambda _p: 1):
+            mix.set_view(view)
+            for s in mix.sources:
+                s.pcm = np.full((RATE * 3, 2), 10000, np.int16)
+            return np.concatenate([np.frombuffer(mix.mix(f, 30.0), np.int16).reshape(-1, 2)[:, 0] for f in range(60)]).astype(float)
+
+    def both(self, view):
+        """... by the plain mixer and by the engine."""
+        yield self.heard(view)
+        yield self.heard(dict(view, meter_channels=True))
+
+    def test_an_expression(self):
+        for got in self.both(self.view("value * time / 2")):
+            want = 10000 * np.arange(len(got)) / RATE / 2
+            self.assertLess(np.abs(got - want).max(), 120)
+            self.assertLess(np.abs(np.diff(got)).max(), 3)               # (evenly, not a step a frame)
+
+    def test_a_global_parameter(self):
+        for follows in ("loud * 100", mapping.make("linear", "loud", (0.0, 1.0), (0.0, 100.0))):
+            for got in self.both(self.view(follows)):
+                want = 10000 * np.arange(len(got)) / RATE / 2
+                self.assertLess(np.abs(got - want).max(), 120, follows)
+
+    def test_a_quick_lfo(self):
+        """10 times a second, which a value a frame would not show."""
+        for got in self.both(self.view(lfo.make(rate=10.0, amp=50.0, offset=50.0, phase=0.0))):
+            t = np.arange(len(got)) / RATE
+            self.assertGreater(got.max(), 9900)
+            self.assertLess(got.min(), 100)
+            self.assertLess(np.abs(got - 5000 * (1 + np.sin(2 * np.pi * 10 * t))).max(), 250)
+
+    def test_from_silence(self):
+        """A clip with volume 0 that an expression brings up; and one a broken expression leaves as it is."""
+        for got in self.both(self.view("50", volume=0.0)):
+            self.assertAlmostEqual(got[RATE], 5000, delta=2)
+        for got in self.both(self.view("nothing here", volume=0.5)):
+            self.assertAlmostEqual(got[RATE], 5000, delta=2)
+
+    def test_under_a_transition(self):
+        """The clip after the cut is heard from before it: what its volume follows keeps the clip's own clock."""
+        a = {"id": "a", "type": "audio", "start_us": 0, "duration_us": S, "source_start_us": 0, "volume": 1.0,
+             "media": {"path": "x.wav", "duration_us": 9 * S}, "expr": {"clip.volume": "progress * 100"}}
+        b = dict(a, id="b", start_us=S, source_start_us=S)
+        for clip, off in ((a, 0), (b, -200_000)):
+            longer = dict(transitions._clocked(clip, off, S), duration_us=S + 200_000)
+            self.assertAlmostEqual(propexpr.volume(longer, 500_000 - off), 0.5, places=6)
+            self.assertAlmostEqual(propexpr.volume(longer, 250_000 - off), 0.25, places=6)
+
+    def test_a_meter_hears_it(self):
+        """聲音轉數值 listens to the sound with it, and is measured again when it is another."""
+        def key(follows):
+            v = self.view(follows)
+            root = {**v, "compounds": {"k": {"tracks": v["tracks"]}}}
+            snap = soundmeter.snapshot(root, "k", "t")
+            self.assertEqual(snap.reads(), {"loud"} if "loud" in follows else set())
+            return soundmeter.signature(snap)
+        self.assertNotEqual(key("50"), key("loud * 100"))
 
 
 class InterruptedTests(SoundFiles):

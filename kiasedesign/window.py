@@ -2853,7 +2853,7 @@ class DesignWindow(QMainWindow):
             c = make(lvl, *((at[0] - ox, at[1] - oy) if at is not None else (lvl["width"] / 2, lvl["height"] / 2)))
             edit.flatten_static(lvl, root["fps"])
             order = [k["id"] for k in edit.layers(lvl)]
-            if order[0] != c["id"]:                              # (a text fills an empty track that is there, under the others)
+            if c["id"] in order[1:]:                             # (not one drawn into a group; a text fills an empty track that is there, under the others)
                 edit.set_layer_order(lvl, [c["id"]] + [i for i in order if i != c["id"]])
             s._moved_to = home
             return c

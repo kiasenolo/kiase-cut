@@ -118,8 +118,8 @@ class LayerDropTests(unittest.TestCase):
 
     def test_list_reports_where(self):
         from PySide6.QtCore import QMimeData, QPointF, Qt
-        from PySide6.QtGui import QDropEvent
-        from kiasecut.ui.layers import LayerPanel
+        from PySide6.QtGui import QDragMoveEvent, QDropEvent
+        from kiasecut.ui.layers import ROLE, LayerPanel
         from kiasecut.ui.timeline import FX_MIME, MEDIA_MIME
         panel = LayerPanel()
         panel.resize(300, 300)
@@ -128,7 +128,7 @@ class LayerDropTests(unittest.TestCase):
         panel.set_layers(p, set(), None)
         got = []
         panel.mediaDropped.connect(lambda ids, paths, at, g: got.append((ids, paths, at)))
-        panel.fxDropped.connect(lambda ref, cid, at: got.append((ref, cid, at)))
+        panel.fxDropped.connect(lambda ref, cid, at, g: got.append((ref, cid, at, g)))
         lst = panel.list
 
         def drop(md, row, low):
@@ -141,13 +141,27 @@ class LayerDropTests(unittest.TestCase):
         fx = QMimeData()
         fx.setData(FX_MIME, "builtin:blur".encode())
         drop(fx, 2, low=False)
-        self.assertEqual(got, [(["m1", "m2"], [], 1), ("builtin:blur", "c2", 2)])
+        self.assertEqual(got, [(["m1", "m2"], [], 1), ("builtin:blur", "", 2, "")])      # (at a row's edge: between the layers)
         got.clear()
         fx2 = QMimeData()
         fx2.setData(FX_MIME, "builtin:blur".encode())
         low = lst.visualItemRect(lst.item(lst.count() - 1)).bottom()
         lst.dropEvent(QDropEvent(QPointF(20, low + 40), Qt.CopyAction, fx2, Qt.LeftButton, Qt.NoModifier))
-        self.assertEqual(got, [("builtin:blur", "", 0)])                  # under the list: on top, where it works on the layers
+        self.assertEqual(got, [("builtin:blur", "", 0, "")])              # under the list: on top, where it works on the layers
+        for nested in (False, True):
+            lst.nested = nested
+            for row, where, cid, at in ((1, 0.5, "x", None), (1, 0.05, "", 1), (1, 0.95, "", 2), (0, 0.05, "", 0), (lst.count() - 1, 0.95, "x", None)):
+                got.clear()
+                fx3 = QMimeData()
+                fx3.setData(FX_MIME, "builtin:blur".encode())
+                r = lst.visualItemRect(lst.item(row))
+                pos = QPointF(r.center().x(), r.top() + r.height() * where)
+                lst.dragMoveEvent(QDragMoveEvent(pos.toPoint(), Qt.CopyAction, fx3, Qt.LeftButton, Qt.NoModifier))
+                self.assertEqual(lst.hint and lst.hint[0], "box" if cid else "line" if nested else None)     # (what is drawn is what it does)
+                lst.dropEvent(QDropEvent(pos, Qt.CopyAction, fx3, Qt.LeftButton, Qt.NoModifier))
+                self.assertEqual(got[0][1], lst.item(row).data(ROLE) if cid else "", (nested, row, where))
+                if not cid:
+                    self.assertEqual(got[0][2:], (at, ""))
 
     def test_new_layers_go_where_dropped(self):
         from types import SimpleNamespace
@@ -194,6 +208,22 @@ class LayerDropTests(unittest.TestCase):
         order = edit.layers(p)
         self.assertEqual([c["type"] for c in order][1], "filter")              # under the top layer
         self.assertIsNone(win.layer_drop_at)
+
+    def test_filter_layer_dropped_between_a_groups_layers(self):
+        from types import SimpleNamespace
+        from kiasecut.ui.main_window import MainWindow
+        p = self.level()
+        h = edit.History(p)
+        ids = [c["id"] for c in edit.layers(p)][:2]
+        g = edit.make_group(p, p, ids)["id"]
+        win = SimpleNamespace(proj=p, layer_drop_at=None, container=lambda *_: p, editing_static=lambda: True, layers=SimpleNamespace(opened=set()))
+
+        def add_filter_clip(ref, track_id="", start_us=None, effect=None):
+            h.do("新增效果片段", lambda q: edit.add_filter_clip(q, ref, 0, own_track=True))
+            MainWindow._place_dropped_layers(win)
+        win.add_filter_clip = add_filter_clip
+        MainWindow.layer_fx_drop(win, "builtin:invert", "", 1, g)
+        self.assertEqual([c["type"] == "filter" for c in edit.layers(edit.find(p, g)[1])], [False, True, False])
 
     def test_one_frame(self):
         """A static compound is one frame: every layer at 0 for that frame, a second clip of a

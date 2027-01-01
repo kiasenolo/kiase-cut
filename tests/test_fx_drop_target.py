@@ -93,7 +93,7 @@ class FxDropTargetTests(unittest.TestCase):
 
 
 class LayerStackTests(unittest.TestCase):
-    def test_second_effect_on_top_stacks_in_the_filter_layer(self):
+    def test_second_effect_on_top_is_a_layer_of_its_own(self):
         p = proj()
         first = edit.add_filter_clip(p, "builtin:blur", 0)
         calls = []
@@ -101,11 +101,13 @@ class LayerStackTests(unittest.TestCase):
                                      add_filter_clip=lambda *a: calls.append(("new",) + a), layer_drop_at=None)
         top = edit.layers(p)[0]
         self.assertEqual(top["id"], first["id"])
-        MainWindow.layer_fx_drop(host, "builtin:invert", "", 0)
-        self.assertEqual(calls, [("stack", "builtin:invert", first["id"], "", 0)])
+        for above in (0, 2):
+            calls.clear()
+            MainWindow.layer_fx_drop(host, "builtin:invert", "", above)
+            self.assertEqual([c[0] for c in calls], ["new"])
         calls.clear()
-        MainWindow.layer_fx_drop(host, "builtin:invert", "", 2)               # (between layers lower down: a layer of its own)
-        self.assertEqual(calls[0][0], "new")
+        MainWindow.layer_fx_drop(host, "builtin:invert", first["id"], 0)      # (onto it: in it)
+        self.assertEqual(calls, [("stack", "builtin:invert", first["id"], "", 0)])
 
 
 class StaticFilterLayerTests(unittest.TestCase):

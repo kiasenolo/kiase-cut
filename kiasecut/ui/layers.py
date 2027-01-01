@@ -20,7 +20,8 @@ that group (移入群組, as the menu's 移入群組 does), the same on the canv
 the list (from the media library, the Library tab, 內建素材, the compound list or the file
 manager) become new layers where they are dropped (inside an open group there, or on a
 group's row: in that group); an effect from the VFX
-tab dropped on a layer goes onto it (between layers or below them: a filter layer there).
+tab dropped on the middle of a layer goes onto it (between layers - the upper or lower quarter of a row, where the line
+shows - a filter layer there; below them all: one on top).
 With Alt held, media dropped on a picture layer replace its source (替換素材); dropped on one of
 several selected layers, every selected picture layer gets them (批量替換), one undo step.
 
@@ -73,7 +74,7 @@ class LayerList(QListWidget):
     movedInto = Signal(list, str, list)          # layer ids, the group they go into, its layers' ids then (top first)
     movedOut = Signal(list, list)                # layer ids taken out of their groups, the level's layers' ids then (top first)
     mediaDropped = Signal(list, list, int, str)  # idents, file paths, layers above, group id or ""
-    fxDropped = Signal(str, str, int)            # effect ref, the layer it was dropped on ("": between), layers above
+    fxDropped = Signal(str, str, int, str)       # effect ref, the layer it was dropped on ("": between), layers above, group id or ""
     menuRequested = Signal(object)               # global position of a right-click on the selection
     replaceDropped = Signal(str, str)            # media ident, layer it was Alt-dropped on: 替換素材
     refused = Signal()                           # (read_only) a drag of layers, or of something over the list
@@ -157,6 +158,21 @@ class LayerList(QListWidget):
         parent = self._parent_below(self.item(row - 1) if row > 0 else None)
         return parent, sum(1 for i in range(row) if (self.item(i).data(PARENT) or "") == parent)
 
+    def _fx_place(self, pos):
+        """(the row an effect dropped at pos goes onto or None, layers above, group id or "", what is drawn) - None: a filter
+        layer of its own there. At the bottom of the layers it would work on nothing: the lower edge of the last row is that
+        row, and the empty part under the list puts it on top, as an adjustment layer."""
+        it = self.itemAt(pos.toPoint())
+        if it is None and (not self.count() or pos.y() > self.visualItemRect(self.item(self.count() - 1)).bottom()):
+            return None, 0, "", ("line", self.visualItemRect(self.item(0)).top() if self.count() else 1, 0)
+        group, at = self.drop_target(pos)
+        if it is not None:
+            r = self.visualItemRect(it)
+            if abs(pos.y() - r.center().y()) < r.height() / 4 or at >= len(self.orders().get(group, ())):
+                return it, at, "", ("box", r)
+        t = self.nested_target(pos, [""]) if self.nested else None
+        return None, at, group, t and t["hint"]
+
     def _gap_row(self, pos):
         """The row a drop at pos goes in front of (count(): after the last): the gap nearest to it."""
         return next((i for i in range(self.count()) if pos.y() <= self.visualItemRect(self.item(i)).center().y()), self.count())
@@ -209,7 +225,9 @@ class LayerList(QListWidget):
             e.accept()
             lit = self._replace_rows(e)
             hint = None
-            if self.nested and not lit:
+            if e.mimeData().hasFormat(FX_MIME):
+                hint = self._fx_place(e.position())[3]
+            elif self.nested and not lit:
                 t = self.nested_target(e.position(), [""])
                 hint = t and t["hint"]
             if lit != self.replacing or hint != self.hint:
@@ -280,11 +298,8 @@ class LayerList(QListWidget):
             ident = bytes(md.data(MEDIA_MIME)).decode("utf-8").split(",")[0]
             self.replaceDropped.emit(ident, lit[0].data(ROLE))
         elif md.hasFormat(FX_MIME):
-            it = self.itemAt(pos.toPoint())
-            if it is None and (not self.count() or pos.y() > self.visualItemRect(self.item(self.count() - 1)).bottom()):
-                at = 0                                  # the empty part under the list: a filter layer on top (at the bottom
-                                                        # it would work on nothing), as an adjustment layer
-            self.fxDropped.emit(bytes(md.data(FX_MIME)).decode("utf-8"), it.data(ROLE) if it else "", at)
+            it, at, group, _hint = self._fx_place(pos)
+            self.fxDropped.emit(bytes(md.data(FX_MIME)).decode("utf-8"), it.data(ROLE) if it else "", at, group)
         elif md.hasFormat(MEDIA_MIME):
             ids = [i for i in bytes(md.data(MEDIA_MIME)).decode("utf-8").split(",") if i]
             self.mediaDropped.emit(ids, [], at, group)
@@ -544,7 +559,7 @@ class LayerPanel(QWidget):
     movedInto = Signal(list, str, list)            # layer ids, group id, that group's layers then (top first)
     movedOut = Signal(list, list)                  # layer ids taken out of their groups, the level's layers then (top first)
     dropped = Signal(list, str, list)              # (list.nested) layer ids, the group they go into or "", its layers then
-    fxDropped = Signal(str, str, int)              # effect ref, layer it landed on or "", layers above
+    fxDropped = Signal(str, str, int, str)         # effect ref, layer it landed on or "", layers above, group id or ""
     replaceDropped = Signal(str, str)              # media ident, layer it was Alt-dropped on (替換素材)
     paramBind = Signal(str, str, list)             # parameter id ("": a new one), prop, layer ids
     paramUnbind = Signal(list)                     # [(layer id, prop)] no parameter sets any more

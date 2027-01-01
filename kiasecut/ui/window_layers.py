@@ -517,19 +517,15 @@ class LayersWindow:
             edit.set_layer_order(level, inner[:j] + new + inner[j:], group)
             self.layers.opened.add(group)
 
-    def layer_fx_drop(self, payload, cid, above):
-        """An effect dropped on the layer list: onto the layer it landed on, or a filter layer
-        between layers."""
+    def layer_fx_drop(self, payload, cid, above, group=""):
+        """An effect dropped on the layer list: onto the layer it landed on, or a filter layer of its own
+        between layers (of a group)."""
         if cid:
             self.on_filter_dropped(payload, cid, "", 0)
             return
-        top = edit.layers(self.container())[:1]
-        if above == 0 and top and top[0]["type"] == "filter":      # on top of a filter layer already: stacked in it
-            self.on_filter_dropped(payload, top[0]["id"], "", 0)
-            return
         vid = dropped_vfx(payload)
         ref, effect, _src = ("", None, None) if vid else dropped_fx(payload)
-        self.layer_drop_at = (above, {c["id"] for c in edit.layers(self.container())}, time.monotonic(), None, None)
+        self.layer_drop_at = (above, {c["id"] for c in edit.layers(self.container())}, time.monotonic(), None, group or None)
         if vid:
             self.add_vfx_filter_clip(vid, "", 0)
         else:

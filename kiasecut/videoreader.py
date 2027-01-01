@@ -19,8 +19,8 @@ The card's decoder halves it (160 ms; inside a 5 s GOP 510 -> 395 ms, HEVC 4K 19
 Starting a stream takes 100-250 ms, more than the engine needs for one picture, so a
 stream is only started for a request that follows on from a recent one (playing, exporting,
 dragging forward); get() returns None for a jump, and when ffmpeg cannot read the file, and
-the caller then asks the engine for that one picture (where there is no engine - Android,
-KIASECUT_NO_MLT=1 - and in an export a jump starts a stream as well).
+the caller then asks the MLT engine for that one picture (without it, as KiaseCut is unless
+設定 says otherwise, and in an export a jump starts a stream as well).
 
 The next clips (Readers.expect): what plays or exports says which videos begin soon (startsahead.py), and their streams are opened on a
 thread before the cut, which waited 0.2 - 0.5 s for each.
@@ -77,7 +77,7 @@ FOLLOW_S = 0.5                # a request this soon after an earlier one (same f
 MAX_STREAMS = 6
 MOST_STREAMS = 24             # an export opens as many as there are videos on top of each other, up to this
 ROOM_BYTES = 1 << 30          # ... and no more than MAX_STREAMS with less memory than this left in the system, none of them for a clip to come
-ENGINE = mltlib.ENABLED                 # (without the MLT engine a jump starts a stream too)
+ENGINE = None                           # whether there is an engine to leave a jump to; None: as mltlib says (without one a jump starts a stream too)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PIPE_SIZE = 1031 if sys.platform.startswith(("linux", "android")) else 0          # (fcntl's F_SETPIPE_SZ)
 WIN_PIPE_MAX = 36 << 20       # the largest pipe asked of Windows (a 4K RGBA picture is 32 MB)
@@ -1084,7 +1084,7 @@ class Readers:
                 if proxy and path not in self.proxied.get(src, ()):
                     self._part_ahead(src, src_us, w, h, yuv)
                 return img
-        if not follows and ENGINE and not proxy and not self.lean and upright.mlt_can(path, inf.get("turn"), True) \
+        if not follows and (mltlib.ENABLED if ENGINE is None else ENGINE) and not proxy and not self.lean and upright.mlt_can(path, inf.get("turn"), True) \
                 and not inf.get("unlisted") and not inf.get("interlaced") and not inf.get("fields") and self._even(path):
             # a jump: the engine is quicker for one picture (a proxy starts in 50 ms). Not where the rate varies, or may: it takes another
             # picture than the stream (in_engine). Nor in an export: the next one starts a stream anyway, and the engine has other colours for

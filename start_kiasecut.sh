@@ -83,36 +83,30 @@ if ! "$VPY" -c "import rawpy" 2>/dev/null; then
     "$VPY" -m pip install -q --retries 1 --timeout 15 rawpy || echo "Warning: rawpy did not install; RAW photos cannot be imported"
 fi
 
-# ffmpeg and MLT 7 are needed for export and video previews: install what is missing (asks first)
-need=""
-command -v ffmpeg >/dev/null 2>&1 || need="$need ffmpeg"
-if [ -z "$KIASECUT_MLT" ] && ! ldconfig -p 2>/dev/null | grep -q "libmlt-7"; then need="$need mlt"; fi
-if [ -n "$need" ]; then
-    echo "Missing:$need"
+# ffmpeg reads and writes every video: install it if it is missing (asks first)
+if ! command -v ffmpeg >/dev/null 2>&1; then
+    echo "Missing: ffmpeg"
     SUDO=""; [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
     if command -v apt-get >/dev/null 2>&1; then
-        INST="$SUDO apt-get install -y"; PKG_FFMPEG="ffmpeg"; PKG_MLT="melt"
+        INST="$SUDO apt-get install -y ffmpeg"
     elif command -v pacman >/dev/null 2>&1; then
-        INST="$SUDO pacman -S --needed --noconfirm"; PKG_FFMPEG="ffmpeg"; PKG_MLT="mlt"
+        INST="$SUDO pacman -S --needed --noconfirm ffmpeg"
     elif command -v dnf >/dev/null 2>&1; then
-        INST="$SUDO dnf install -y"; PKG_FFMPEG="ffmpeg-free"; PKG_MLT="mlt"
+        INST="$SUDO dnf install -y ffmpeg-free"
     elif command -v zypper >/dev/null 2>&1; then
-        INST="$SUDO zypper install -y"; PKG_FFMPEG="ffmpeg"; PKG_MLT="libmlt-7"
+        INST="$SUDO zypper install -y ffmpeg"
     else
         INST=""
     fi
-    pkgs=""
-    case "$need" in *ffmpeg*) pkgs="$pkgs $PKG_FFMPEG";; esac
-    case "$need" in *mlt*) pkgs="$pkgs $PKG_MLT";; esac
     if [ -n "$INST" ]; then
-        printf 'Install%s now? [Y/n] ' "$pkgs"
+        printf 'Install ffmpeg now? [Y/n] '
         read -r ans
         case "$ans" in
-            n|N) echo "Skipped: export and video previews will not work without them." ;;
-            *) $INST $pkgs || echo "Warning: install failed; export and video previews need ffmpeg and MLT 7 (or set KIASECUT_MLT)" ;;
+            n|N) echo "Skipped: export and video previews will not work without it." ;;
+            *) $INST || echo "Warning: install failed; export and video previews need ffmpeg" ;;
         esac
     else
-        echo "Warning: please install$need yourself (or set KIASECUT_MLT)"
+        echo "Warning: please install ffmpeg yourself"
     fi
 fi
 

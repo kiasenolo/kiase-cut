@@ -24,7 +24,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:] = [ROOT] + [p for p in sys.path if os.path.abspath(p or ".") != os.path.join(ROOT, "tools")]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.pop("KIASECUT_NO_MLT", None)                  # (both are measured here)
+os.environ["KIASECUT_NO_MLT"] = "0"                       # (both are measured here)
 
 import tests  # noqa: E402,F401  (settings and caches of its own)
 from PySide6.QtCore import QUrl  # noqa: E402

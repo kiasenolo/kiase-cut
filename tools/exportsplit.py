@@ -304,9 +304,7 @@ CHILDREN = {"frames": child_frames, "parts": child_parts, "memory": child_memory
 
 def child(kind, off, work, **args):
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    env.pop("KIASECUT_NO_MLT", None)
-    if off:
-        env["KIASECUT_NO_MLT"] = "1"
+    env["KIASECUT_NO_MLT"] = "1" if off else "0"
     with tempfile.TemporaryDirectory(dir=work, ignore_cleanup_errors=True) as cache:
         r = subprocess.run([sys.executable, os.path.abspath(__file__), "--child", kind, json.dumps(dict(args, cache=cache, out=os.path.join(work, "split.mp4")))],
                            env=env, cwd=mb.ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", timeout=1800)

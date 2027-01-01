@@ -8,8 +8,9 @@ Two Windows quirks found while wiring this up:
   * MLT and Qt read the environment through their own C runtime, so PATH / QT_* / MLT_DATA
     must be in place before the process starts; engine.py is always spawned with env().
 
-KIASECUT_NO_MLT=1 (anything but nothing and 0), and Android, (ENABLED) do without MLT: a jump is read by videoreader.py, every export is drawn by renderexport.py, and the
-engine is never started - whoever still tries is refused (require) and written down in `refused`.
+KiaseCut does without MLT (ENABLED is off): a jump is read by videoreader.py, every export is drawn by renderexport.py, and the engine is
+never started - whoever still tries is refused (require) and written down in `refused`. 設定 can switch it on again (use), and so does
+KIASECUT_NO_MLT=0, for a command or a test; any other value keeps it off whatever 設定 says. Android has none.
 """
 import collections
 import ctypes as C
@@ -23,7 +24,8 @@ P = C.c_void_p
 # the system when it registers (1.6 s of the engine's 1.8 s start here, and 6 s with the CPU busy, the first time a jump
 # needs a picture from it - the preview waited that long). Its file name without the extension, as MLT_REPOSITORY_DENY wants
 DENY = ("libmltladspa",)
-ENABLED = sys.platform != "android" and os.environ.get("KIASECUT_NO_MLT", "").strip() in ("", "0")      # whether there is an MLT engine to ask (Android has none)
+ENABLED = sys.platform != "android" and os.environ.get("KIASECUT_NO_MLT", "").strip() == "0"            # whether there is an MLT engine to ask
+SETTING = "use_mlt"                                      # 設定: the MLT engine for jumps and plain exports, as up to 0.7.0
 refused = collections.deque(maxlen=50)                   # with MLT off: the stack of everyone who tried to start it all the same
 
 
@@ -38,8 +40,8 @@ def require():
         return
     where = "".join(traceback.format_stack(limit=12)[:-1])
     refused.append(where)
-    print(f"kiasecut: there is no MLT here (KIASECUT_NO_MLT=1, Android), yet this tried to start it:\n{where}", file=sys.stderr)
-    raise Disabled("there is no MLT here (KIASECUT_NO_MLT=1, Android), yet something tried to start it")
+    print(f"kiasecut: MLT is not used here, yet this tried to start it:\n{where}", file=sys.stderr)
+    raise Disabled("MLT is not used here, yet something tried to start it")
 
 
 def locate():
@@ -62,6 +64,24 @@ def locate():
                  + glob.glob("/usr/local/lib*/mlt-7") if os.path.isdir(d)), None)
     data = next((d for d in ("/usr/share/mlt-7", "/usr/local/share/mlt-7") if os.path.isdir(d)), None)
     return {"lib": lib, "bin": None, "repository": repo, "data": data}
+
+
+def available():
+    """Whether an MLT is installed here, or came with the program."""
+    if sys.platform == "android":
+        return False
+    try:
+        found = locate()
+    except FileNotFoundError:
+        return False
+    return bool(found["repository"] and os.path.isdir(found["repository"]))
+
+
+def use(wanted):
+    """設定's word on the engine, at the program's start; the environment's goes before it."""
+    global ENABLED
+    if not os.environ.get("KIASECUT_NO_MLT", "").strip():
+        ENABLED = bool(wanted) and available()
 
 
 def no_boxes():

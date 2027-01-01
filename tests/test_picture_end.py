@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["KIASECUT_NO_MLT"] = "0"                  # (the MLT engine too, which 設定 can switch on)
 
 from PySide6.QtGui import QGuiApplication, QImage  # noqa: E402
 

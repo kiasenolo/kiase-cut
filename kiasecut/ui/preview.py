@@ -105,6 +105,8 @@ box, scales its 字號; a double click types its words (sourceTextEdited) unless
 A selected shape (a built-in asset: 橢圓, 星形, 多邊形, 矩形) also has Lunacy's blue handles on itself - 弧掃, 開始, 比例,
 內徑, 角數, 邊數, 圓角 - with its value in a blue label beside the one under the pointer (shapehandles.py).
 
+A press on the selected clip drags it whatever lies on it; let go without a drag it was a click, and picks what is seen there (_over).
+
 Every drag shows live (paramsLive) and becomes one edit on release (paramsCommitted), in
 the project's units: transform x / y in half-canvas units (y up), scale, clockwise degrees;
 mask cx / cy in half-material units (y up), w / h as fractions of the material, feather.
@@ -3010,10 +3012,10 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
                 self.drag = {"kind": "rotate", "box": box, "m0": bm, "moved": False, **lx}
                 return
             if self._grabs_anchor(box, bm, bk, e.modifiers()):
-                self.drag = {"kind": "anchor", "box": box, "m0": bm, "a0": box.anchor, "moved": False, **lx}
+                self.drag = {"kind": "anchor", "box": box, "m0": bm, "a0": box.anchor, "moved": False, "over": self._over(lifted, x, y), **lx}
                 return
             if self._grabs_pivot(box, bm, bk, e.modifiers()):
-                self.drag = {"kind": "pivot", "box": box, "m0": bm, "moved": False, **lx}
+                self.drag = {"kind": "pivot", "box": box, "m0": bm, "moved": False, "over": self._over(lifted, x, y), **lx}
                 if getattr(box, "group", False) and e.modifiers() & Qt.ControlModifier:
                     self.drag["deep"] = m                # (Ctrl+click, not dragged: the clip in the group there, as anywhere on it)
                 return
@@ -3045,6 +3047,9 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         adding = bool(mods & (Qt.ShiftModifier | Qt.ControlModifier)) and not self.mask_mode and not deep
         pickable = [b for b in boxes if not b.locked]          # clips on locked tracks are not picked
         sel = None if deep else next((b for b in pickable if b.clip["id"] in self.selected_ids and grabs(b, x, y)), None)
+        over = self._over(sel, x, y) if sel is not None else None      # (a clip lying on the selected one there)
+        if adding and over is not None:
+            sel, over = None, None                             # (in or out: the one that is seen)
         hit = sel or self._pick_at(x, y, deep)
         if hit is None and (g := self._guide_at(m, k)) is not None:      # a reference line in the open: move it
             self.drag = {"kind": "guide", "axis": g[0], "idx": g[1], "m0": m, "moved": False}
@@ -3071,8 +3076,22 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
             hit = next((b for b in boxes if b.clip["id"] == cid), hit)
         moving = [b for b in boxes if b.clip["id"] in self.selected_ids]
         others = snap_others(boxes, {b.clip["id"] for b in moving})
-        self.drag = {"kind": "move", "box": hit, "boxes": moving, "x0": x, "y0": y, "moved": False, "others": others}
+        self.drag = {"kind": "move", "box": hit, "boxes": moving, "x0": x, "y0": y, "moved": False, "others": others, "over": over}
         self.update()
+
+    def _over(self, sel, x, y):
+        """The box a click at canvas point (x, y) would pick that lies on the selected box sel there, or None. (A press on the
+        selected clip drags it, whatever lies on it; let go without a drag it was a click, and a click picks what is seen.)"""
+        if self.mask_mode:
+            return None
+        top = self._pick_at(x, y)
+        if top is None or top.clip["id"] == sel.clip["id"] or top.clip["id"] in self.selected_ids:
+            return None
+        if sel.contains(x, y):                           # (_pick_at takes the topmost: another than it is above it)
+            return top
+        order = [b.clip["id"] for b in self.visible_boxes() if not b.lifted]       # (the empty part of a group's box)
+        ids = top.clip["id"], sel.clip["id"]
+        return top if all(i in order for i in ids) and order.index(ids[0]) < order.index(ids[1]) else None
 
     def _pick(self, hit):
         """The clip of box hit is selected, alone."""
@@ -3870,6 +3889,8 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
             self._commit(d, live)
         elif d and "deep" in d and (hit := self._pick_at(d["deep"].x(), d["deep"].y(), True)) is not None:
             self._pick(hit)
+        elif d and not d["moved"] and d.get("over") is not None:
+            self._pick(d["over"])
         self.update()
 
     def mouseDoubleClickEvent(self, e):

@@ -739,49 +739,67 @@ def mix_window(srcs, n, t_us, master=1.0, plain=False):
     """n samples (float32 [n, 2], not clipped) of the decoded sources srcs starting at mixed
     time t_us: volumes, fades, speeds and 標準化 as the clips sound. plain: without the fades of transitions."""
     acc = np.zeros((n, CHANNELS), np.float32)
-    t_frame = t_us
+    first = round(t_us * RATE / US)
     for s in srcs:
-        if s.pcm is None or not (s.win[0] <= t_frame < s.win[1]):
+        if s.pcm is None:
             continue
-        if s.xfade is not None and not plain:       # 轉場: its sound as ever, under the fade's gain sample by sample
-            acc += mix_window([s], n, t_us, plain=True) * transitions.ramp(s.xfade, t_us, n, RATE)[:, None]
-            continue
-        c = s.clip
-        t = (t_frame - s.start_us) * s.rate         # time into the clip
-        if not len(s.pcm):
-            continue
-        g = curves.value(c.get("volume", 1.0), t) * s.gain * scale_of(c)
-        if normalize.target(c) is not None:         # 標準化: on top of 音量
-            g *= normalize.clip_gain(c, s.key(), s.pcm)
-        fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
-        if fi and t < fi:
-            g *= max(0.0, t / fi)
-        if fo and t > dur - fo:
-            g *= max(0.0, (dur - t) / fo)
-        if g <= 0:
-            continue
-        sp = 1.0 if s.pitched else project.speed(c)    # (保持音高: decoded at the clip's pace already)
-        step = s.rate * sp                          # source samples per mixed sample
-        if c.get("speed_curve") and not s.pitched:  # 曲線變速: each sample where the curve has got to
-            pos = project.curve_source_offsets(c, t + np.arange(n) * s.rate * US / RATE) / US * RATE - s.offset
-            ok = (pos >= 0) & (pos < len(s.pcm) - 1)
-            if ok.any():
-                i = pos[ok].astype(np.int64)
-                f = (pos[ok] - i)[:, None]
-                acc[ok] += (s.pcm[i] * (1 - f) + s.pcm[i + 1] * f) * g
-        elif abs(step - 1.0) < 1e-9:
-            i0 = round(t * sp / US * RATE) - s.offset    # sample index into the decoded range
-            lo, hi = max(i0, 0), min(i0 + n, len(s.pcm))
-            if hi > lo:
-                acc[lo - i0:hi - i0] += s.pcm[lo:hi] * g
-        else:                                       # faster / slower: resampled (pitch follows)
-            pos = t * sp / US * RATE - s.offset + np.arange(n) * step
-            ok = (pos >= 0) & (pos < len(s.pcm) - 1)
-            if ok.any():
-                i = pos[ok].astype(np.int64)
-                f = (pos[ok] - i)[:, None]
-                acc[ok] += (s.pcm[i] * (1 - f) + s.pcm[i + 1] * f) * g
+        # from the very sample it begins at to the one the next clip has: in the middle of a frame too, and a start kept as whole microseconds
+        # may be a little after its frame's time (that clip was heard a frame late, and the one before it a frame too long)
+        lo = max(0, round(s.win[0] * RATE / US) - first)
+        hi = n if s.win[1] == float("inf") else min(n, round(s.win[1] * RATE / US) - first)
+        if lo < hi:
+            _mix_one(acc[lo:hi], s, hi - lo, t_us + lo * US / RATE, plain)
     return acc * master
+
+
+def _gain(s, t):
+    """What the sound of source s is multiplied by at clip time t: its volume and its fades."""
+    c = s.clip
+    g = curves.value(c.get("volume", 1.0), t) * s.gain
+    fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
+    if fi and t < fi:
+        g *= max(0.0, t / fi)
+    if fo and t > dur - fo:
+        g *= max(0.0, (dur - t) / fo)
+    return g
+
+
+def _mix_one(acc, s, n, t_us, plain):
+    """Source s, heard for n samples from mixed time t_us on, added to acc."""
+    if s.xfade is not None and not plain:           # 轉場: its sound as ever, under the fade's gain sample by sample
+        under = np.zeros_like(acc)
+        _mix_one(under, s, n, t_us, True)
+        acc += under * transitions.ramp(s.xfade, t_us, n, RATE)[:, None]
+        return
+    if not len(s.pcm):
+        return
+    c = s.clip
+    t = max(0.0, (t_us - s.start_us) * s.rate)      # time into the clip (its first sample may be a hair before its start)
+    g, last = _gain(s, t), _gain(s, min(t + n * s.rate * US / RATE, c["duration_us"]))
+    if g <= 0 and last <= 0:
+        return
+    if g != last:                                   # (it goes there evenly: a step at every frame is heard)
+        g = np.linspace(g, last, n, endpoint=False, dtype=np.float32)[:, None]
+    g = g * scale_of(c)
+    if normalize.target(c) is not None:             # 標準化: on top of 音量
+        g = g * normalize.clip_gain(c, s.key(), s.pcm)
+    sp = 1.0 if s.pitched else project.speed(c)     # (保持音高: decoded at the clip's pace already)
+    step = s.rate * sp                              # source samples per mixed sample
+    if abs(step - 1.0) < 1e-9 and (s.pitched or not c.get("speed_curve")):
+        i0 = round(t * sp / US * RATE) - s.offset   # sample index into the decoded range
+        lo, hi = max(i0, 0), min(i0 + n, len(s.pcm))
+        if hi > lo:
+            acc[lo - i0:hi - i0] += s.pcm[lo:hi] * (g if np.isscalar(g) else g[lo - i0:hi - i0])
+        return
+    if c.get("speed_curve") and not s.pitched:      # 曲線變速: each sample where the curve has got to
+        pos = project.curve_source_offsets(c, t + np.arange(n) * s.rate * US / RATE) / US * RATE - s.offset
+    else:                                           # faster / slower: resampled (pitch follows)
+        pos = t * sp / US * RATE - s.offset + np.arange(n) * step
+    ok = (pos >= 0) & (pos < len(s.pcm) - 1)
+    if ok.any():
+        i = pos[ok].astype(np.int64)
+        f = (pos[ok] - i)[:, None]
+        acc[ok] += (s.pcm[i] * (1 - f) + s.pcm[i + 1] * f) * (g if np.isscalar(g) else g[ok])
 
 
 def stem_tracks(view):

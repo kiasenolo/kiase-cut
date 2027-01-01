@@ -167,6 +167,42 @@ class SoundTimesTests(SoundFiles):
                 self.assertEqual(bool((audiomix.decode(folder, key)[0] == 7).all()), used)
 
 
+class SwitchTests(unittest.TestCase):
+    """Where one clip's sound ends and the next one's begins: at the very sample, wherever in a frame that is."""
+    def heard(self, cuts, fps, frames, **more):
+        """What is heard of clips that begin at cuts (microseconds), the k-th of them the steady level 1000 * (k + 1)."""
+        srcs = []
+        for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
+            c = {"id": f"c{k}", "start_us": a, "duration_us": b - a, "source_start_us": 0, "volume": 1.0, **more}
+            s = audiomix.Source(c, a, (a, b))
+            s.pcm = np.full((RATE * 4, 2), 1000 * (k + 1), np.int16)
+            srcs.append(s)
+        mix = audiomix.Mixer(tempfile.gettempdir())
+        mix.sources = srcs
+        return np.concatenate([np.frombuffer(mix.mix(f, fps), np.int16).reshape(-1, 2)[:, 0] for f in range(frames)])
+
+    def test_at_every_cut(self):
+        for fps in (24.0, 30000 / 1001, 30.0, 60.0):
+            cuts = [round(f * S / fps) for f in (0, 5, 7, 20, 31, 47, 50)]       # (a third of them a little after their frame)
+            for more in ({}, {"speed": 1.5}, {"speed_curve": {"points": [[0.0, 1.0], [1.0, 2.0]]}}):
+                got = self.heard(cuts, fps, 50, **more)
+                at = [0, *(np.flatnonzero(np.diff(got)) + 1)]
+                self.assertEqual(at, [round(f * RATE / fps) for f in (0, 5, 7, 20, 31, 47)], (fps, more))
+                self.assertEqual([int(got[i]) for i in at], [1000 * k for k in range(1, 7)], (fps, more))
+
+    def test_a_fade_goes_evenly(self):
+        """... not in a step a frame."""
+        for more in ({"fade_in_us": S}, {"volume": {"keys": [[0, 0.0, 0, 0, 0, 0], [S, 1.0, 0, 0, 0, 0]]}}):
+            got = self.heard([0, 2 * S], 30.0, 60, **more)
+            self.assertLessEqual(int(np.abs(np.diff(got)).max()), 1, more)
+            self.assertEqual((int(got[0]), int(got[RATE // 2]), int(got[RATE])), (0, 500, 1000), more)
+
+    def test_in_the_middle_of_a_frame(self):
+        got = self.heard([0, 250_250, 600_010], 30.0, 30)
+        self.assertEqual(list(np.flatnonzero(np.diff(got)) + 1), [round(0.25025 * RATE), round(0.60001 * RATE)])
+        self.assertEqual(sorted(set(got.tolist())), [0, 1000, 2000])
+
+
 class InterruptedTests(SoundFiles):
     """Recordings (.ts) with a hole in them: what comes after it is heard at the time the file gives it, as its pictures are shown."""
 

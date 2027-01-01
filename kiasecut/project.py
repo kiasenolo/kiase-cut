@@ -230,8 +230,8 @@ DEFAULT_FONT = next((f for f in (r"C:\Windows\Fonts\msjh.ttc",
 
 
 def new(width=1920, height=1080, fps=60.0):
-    global turned
-    turned = None                              # (it is of the one last loaded)
+    global turned, loaded_from
+    turned = loaded_from = None                # (they are of the one last loaded)
     p = {"format": FORMAT, "version": VERSION, "min_reader": MIN_READER, "width": width, "height": height,
          "fps": fps, "duration_us": 0, "compounds": {},
          "active_timeline": "tl1"}
@@ -310,7 +310,8 @@ def _load(path, keep_original, put_upright=True, stands_for=None):
         raise ValueError(f"{path}: compound {loop} shows itself (the file is damaged)")
     if todo and keep_original:
         kept = kept or _keep(path, was, stands_for)
-    global turned
+    global turned, loaded_from
+    loaded_from = id(p), was
     turned = Turned(p, *((todo.leave(), True) if todo and keep_original and not kept else (todo.apply(), False)))
     return p
 
@@ -325,6 +326,14 @@ class Turned:
 
 
 turned = None
+loaded_from = None                             # (id of the project last loaded, the version its file had: it is brought up to this one)
+
+
+def loaded_version(p):
+    """The version of the file that project p was just loaded from; None when it is not the one last loaded, or was asked for before."""
+    global loaded_from
+    was, loaded_from = loaded_from, None
+    return was[1] if was is not None and was[0] == id(p) else None
 
 
 def _damage(p):

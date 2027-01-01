@@ -2356,6 +2356,18 @@ TEXTS = {
     "照原檔方向修正": "Turn as the file says",
     "照檔案方向轉正": "Turn as the file says",
     "全部修正": "Turn all",
+    # 舊專案會變的地方 (olderlook.py, ui/olderproject.py)
+    "舊專案會變的地方": "What changes in this older project",
+    "舊專案會變的地方…": "What changes in this older project…",
+    "會變的地方": "What changes",
+    "多聲道的聲音變大": "Surround sound is louder",
+    "可變幀率：畫面可能差幾格": "Variable frame rate: the picture may be a few frames off",
+    "效果會畫出畫布外的內容，邊緣不一樣": "The effect brings in what lies off the canvas, so the edges differ",
+    "節點圖裡的複合片段，效果的位置改正了": "Effects inside the node graph's compound clip are now in the right place",
+    "LFO 淡出在結尾停頓前就結束": "The LFO's fade-out is over before the hold at the end",
+    "保持以前預覽的音量": "Keep the volume the preview had",
+    "只影響多聲道的片段。用 MLT 匯出時以前就是大聲的，勾了會比以前小聲": "Only clips with surround sound. Exports by MLT were already this loud: with this on they come out quieter than before",
+    "{n} 個檔案找不到，沒有檢查": "{n} file(s) not found, so not checked",
     # 沒複製完的檔案 (ui/unfinished_copies.py)
     "沒複製完的檔案": "Unfinished copies",
     "沒複製完的檔案（{n} 個，{size}）…": "Unfinished copies ({n}, {size})…",

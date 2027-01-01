@@ -97,6 +97,18 @@ def _alone(tracks, c):
     return None
 
 
+def _groups_round(tracks, ids):
+    """The ids of the groups in tracks that hold one of the clips ids, however deep."""
+    out = set()
+    for t in tracks:
+        for c in t["clips"]:
+            if project.is_group(c):
+                inner = _groups_round(c["tracks"], ids)
+                if inner or any(k["id"] in ids for kt in c["tracks"] for k in kt["clips"]):
+                    out |= inner | {c["id"]}
+    return out
+
+
 UNSAVED = " ●"             # after a tab's name: the document has changes its file does not
 
 
@@ -1120,11 +1132,7 @@ class DesignWindow(QMainWindow):
             return
         s = self.session
         level = s.level()
-        for cid in s.selected_ids:                               # a layer picked inside groups: its groups open in the list
-            g = edit.layer_parent(level, cid)
-            while g:
-                self.layers.opened.add(g)
-                g = edit.layer_parent(level, g)
+        self.layers.opened |= _groups_round(level["tracks"], set(s.selected_ids))     # (a layer picked inside groups: they open in the list)
         seen = getattr(self.doc, "boards_seen", None)
         if seen is None:
             seen = self.doc.boards_seen = set()
@@ -2312,7 +2320,8 @@ class DesignWindow(QMainWindow):
             return
         s = self.session
         lvl = s.level()
-        ids = [c["id"] for c in edit.layers(lvl) if not project.locked(edit.find(lvl, c["id"])[0])]
+        ids = [c["id"] for c in edit.layers(lvl)]
+        ids = [cid for cid, (t, _c) in zip(ids, edit.find_all(lvl, ids)) if not project.locked(t)]
         if ids:
             s.select(set(ids), ids[0])
 

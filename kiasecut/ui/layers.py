@@ -36,7 +36,7 @@ import io
 import math
 import pickle
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QItemSelectionRange, QModelIndex, QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QSplitter, QVBoxLayout, QWidget)
@@ -899,14 +899,17 @@ class LayerPanel(QWidget):
 
     def _pick(self, selected_ids, primary):
         """Select these rows of the list as it is."""
-        current = None
+        current, off, on = None, QItemSelection(), QItemSelection()      # (told at once: a thousand rows one by one took 80 ms)
         for i, e in enumerate(self._entries):
             it = self.list.item(i)
-            on = e[0]["id"] in selected_ids
-            if it.isSelected() != on:
-                it.setSelected(on)
+            if it.isSelected() != (e[0]["id"] in selected_ids):
+                at = self.list.indexFromItem(it)
+                (off if it.isSelected() else on).append(QItemSelectionRange(at))
             if e[0]["id"] == primary:
                 current = it
+        for rows, how in ((off, QItemSelectionModel.Deselect), (on, QItemSelectionModel.Select)):
+            if not rows.isEmpty():
+                self.list.selectionModel().select(rows, how)
         if current is not None:
             self.list.setCurrentItem(current, QItemSelectionModel.NoUpdate)
         else:

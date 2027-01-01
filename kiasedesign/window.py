@@ -44,6 +44,7 @@ from kiasecut.ui.canvas import Navigation, Tools
 from .canvas import PIXEL_GRID, Canvas
 from .cards import GAP
 from .context import ContextBar
+from .exporter import Exporter
 from .home import Home
 from .imagedrop import ImageDrop
 from .props import DesignPanel
@@ -72,7 +73,6 @@ ABT = "@abt:"              # ... on a track of its own, ABT + its compound id
 FRAME_US = 10 ** 9
 
 
-EXPORT_PX = 200_000_000          # a PNG / JPG / WEBP export bigger than this (pixels) is not made (told: 太大)
 
 
 def _file_name(name):
@@ -3036,14 +3036,15 @@ class DesignWindow(QMainWindow):
             out.append((named(c.get("name") or c["id"]), dict(base, tracks=tracks), crop, c, None))
         return out
 
-    def _vector_plan(self, c, board, dpi, draw=True):
-        """(vectorout.Plan, crop) of an export target: an artboard (on its fill) or one layer of the open level."""
+    def _vector_plan(self, c, board, dpi, draw=True, renderer=None):
+        """(vectorout.Plan, crop) of an export target: an artboard (on its fill) or one layer of the open level. renderer: what draws its
+        pictures (None: one of its own)."""
         from . import vectorout
         s = self.session
         if board is not None:
-            return vectorout.plan(s.root, board, None, s.frame_us, board, dpi, draw), None
+            return vectorout.plan(s.root, board, None, s.frame_us, board, dpi, draw, renderer), None
         lvl = s.level()
-        return vectorout.plan(s.root, dict(lvl, tracks=_alone(lvl["tracks"], c) or []), None, s.frame_us, None, dpi, draw), None
+        return vectorout.plan(s.root, dict(lvl, tracks=_alone(lvl["tracks"], c) or []), None, s.frame_us, None, dpi, draw, renderer), None
 
     def ask_rasters(self, rasters):
         """SVG / PDF with layers that cannot stay vectors: they are listed (a double-click picks one and stops), with the dpi
@@ -3105,9 +3106,6 @@ class DesignWindow(QMainWindow):
         Names a file cannot have (a "/" in a layer's name...) are made fit; two rows making one file get -2, -3...; files
         there already are asked about first (ask_overwrite: no stops it). failed: a list given what could not be written
         (its name and why) - the others are written all the same."""
-        from kiasecut import render
-
-        from . import vectorout
         written = []
         failed = [] if failed is None else failed
         targets = self.export_targets(every)
@@ -3133,48 +3131,7 @@ class DesignWindow(QMainWindow):
                 dpi = self.ask_rasters(rasters)
                 if dpi is None:
                     return written
-        plans = {}
-        for (name, view, crop, c, board), r, fmt, path in jobs:
-            if fmt in ("svg", "pdf"):
-                key = id(c) if board is None else id(board)
-                try:
-                    if key not in plans:
-                        plans[key] = self._vector_plan(c, board, dpi)[0]
-                    (vectorout.write_svg if fmt == "svg" else vectorout.write_pdf)(path, plans[key], crop)
-                except OSError as exc:
-                    failed.append((os.path.basename(path), exc.strerror or str(exc)))
-                    continue
-                written.append(path)
-                continue
-            k = float(r["scale"])
-            if view["width"] * k * view["height"] * k > EXPORT_PX or max(view["width"], view["height"]) * k > 16384:
-                failed.append((os.path.basename(path), tr("太大")))
-                continue
-            was = gpu.enabled
-            gpu.enabled = False
-            try:
-                img = render.Renderer().render(view, 0, round(view["width"] * k), round(view["height"] * k), alpha=True)
-            finally:
-                gpu.enabled = was
-            if board is not None:
-                from . import boardpaint
-                img = boardpaint.picture(board, img)
-            if fmt == "jpg":
-                from PySide6.QtGui import QImage
-                under = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
-                under.fill(Qt.white)
-                p = QPainter(under)
-                p.drawImage(0, 0, img)
-                p.end()
-                img = under
-            if crop is not None:
-                img = img.copy(round(crop.x() * k), round(crop.y() * k), max(1, round(crop.width() * k)),
-                               max(1, round(crop.height() * k)))
-            if img.save(path):
-                written.append(path)
-            else:
-                failed.append((os.path.basename(path), tr("無法寫入")))
-        return written
+        return Exporter(self, dpi, failed).run(jobs)
 
     def export_selected(self, rows, every=False):
         from PySide6.QtWidgets import QFileDialog

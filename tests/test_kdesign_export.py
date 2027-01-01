@@ -159,6 +159,46 @@ class WindowTests(unittest.TestCase):
         shots.settle(5)
         self.addCleanup(lambda: (self.w.shutdown(), self.w.close(), self.w.deleteLater(), shots.settle()))
 
+    def test_the_window_goes_on_while_files_are_drawn(self):
+        from unittest import mock
+
+        from PySide6.QtCore import QThread, QTimer
+        from PySide6.QtWidgets import QProgressDialog, QPushButton
+
+        from kiasedesign import exporter
+        seen, ticks, here = [], [], QThread.currentThread()
+        real = exporter.Exporter.one
+
+        def slow(this, target, row, fmt, path):
+            seen.append(QThread.currentThread() is not here)
+            QThread.msleep(150)
+            real(this, target, row, fmt, path)
+        tick = QTimer(interval=10)
+        tick.timeout.connect(lambda: ticks.append(1))
+        tick.start()
+        rows = [{"scale": 1.0, "suffix": f"-{i}", "format": "PNG"} for i in range(4)]
+        with mock.patch.object(exporter.Exporter, "one", slow), mock.patch.object(exporter, "PATIENCE_MS", 50):
+            self.assertEqual(len(self.w.export_files(self.dir, rows)), 4)
+            self.assertEqual(seen, [True] * 4)
+            self.assertGreater(len(ticks), 15)
+            shots.settle()
+            self.assertEqual([d for d in self.w.findChildren(QProgressDialog) if d.isVisible()], [])
+            # 停止: the file being drawn is finished, the rest are not begun
+            tick.timeout.connect(lambda: [b.click() for d in self.w.findChildren(QProgressDialog) if d.isVisible() for b in d.findChildren(QPushButton)])
+            out = os.path.join(self.dir, "stopped")
+            os.makedirs(out)
+            done = self.w.export_files(out, rows)
+        self.assertLess(len(done), 4)
+        self.assertEqual(sorted(os.listdir(out)), sorted(os.path.basename(p) for p in done))
+
+    def test_what_goes_wrong_on_the_thread_is_not_lost(self):
+        from unittest import mock
+
+        from kiasedesign import exporter
+        with mock.patch.object(exporter.Exporter, "picture", side_effect=RuntimeError("drawn wrong")):
+            with self.assertRaisesRegex(RuntimeError, "drawn wrong"):
+                self.w.export_files(self.dir, [{"scale": 1.0, "suffix": "", "format": "PNG"}])
+
     def test_an_output_not_wired_is_asked_about_first(self):
         from unittest import mock
 

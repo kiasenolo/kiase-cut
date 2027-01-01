@@ -30,6 +30,7 @@ class Plan:
     def __init__(self, width, height, fill=None):
         self.width, self.height, self.fill = width, height, fill    # fill: the artboard's colour (a QColor), the artboard
         #                                                           itself (its compound: its own paint - boardpaint) or None
+        self.renderer = None     # what draws the layers that become pictures, while the plan is made
         self.items = []
         self.rasters = []        # [(layer id, its name, why, "group" / "text" / its type)] of the layers that become pictures
         #                          (a photo is no news)
@@ -88,22 +89,24 @@ def _opacity(c, t):
     return max(0.0, min(1.0, float(curves.value((c.get("transform") or {}).get("opacity", 1.0), t))))
 
 
-def plan(root, level, clips=None, t_us=0, fill=None, dpi=144, draw=True):
+def plan(root, level, clips=None, t_us=0, fill=None, dpi=144, draw=True, renderer=None):
     """The plan of level (a compound: an artboard, a component) - or of only those of its own layers - at time t_us. draw
-    False: only what would become pictures is found (Plan.rasters), nothing is drawn."""
+    False: only what would become pictures is found (Plan.rasters), nothing is drawn. renderer: what draws them (None: a new one)."""
     from . import document
     if isinstance(fill, dict) and document.board_fx(fill) and clips is None:      # (an artboard with effects: one picture)
-        return _board_picture(root, level, t_us, dpi, draw)
+        return _board_picture(root, level, t_us, dpi, draw, renderer)
     out = Plan(level["width"], level["height"], fill)
+    out.renderer = renderer
     tracks = level["tracks"]
     if clips is not None:
         ids = {c["id"] for c in clips}
         tracks = [dict(tr_, clips=[c if c["id"] in ids else dict(c, matte_only=True) for c in tr_["clips"]]) for tr_ in tracks]
     _walk(root, out, tracks, level["width"], level["height"], t_us, QTransform(), 1.0, dpi if draw else 0)
+    out.renderer = None                                  # (the plan is kept longer than what drew it)
     return out
 
 
-def _board_picture(root, level, t_us, dpi, draw):
+def _board_picture(root, level, t_us, dpi, draw, renderer=None):
     """The plan of an artboard with effects of its own: all of it one picture (document.board_view) at dpi."""
     from . import boardpaint, document
     out = Plan(level["width"], level["height"], None)
@@ -116,7 +119,7 @@ def _board_picture(root, level, t_us, dpi, draw):
     was = gpu.enabled
     gpu.enabled = False
     try:
-        img = render.Renderer().render(document.board_view(root, kid), round(t_us * root.get("fps", 30) / 1_000_000),
+        img = (renderer or render.Renderer()).render(document.board_view(root, kid), round(t_us * root.get("fps", 30) / 1_000_000),
                                        max(1, round(W * k)), max(1, round(H * k)), alpha=True)
     finally:
         gpu.enabled = was
@@ -225,7 +228,9 @@ def _picture(root, out, c, tracks, W, H, t_us, xf, opacity, dpi, window=None):
     was = gpu.enabled
     gpu.enabled = False
     try:
-        got = svgout.draw_part(render.Renderer(), view, t_us, window, dpi / 96.0)
+        if out.renderer is None:                         # (one for all of them: each new one makes an OpenGL context and its filters again)
+            out.renderer = render.Renderer()
+        got = svgout.draw_part(out.renderer, view, t_us, window, dpi / 96.0)
     finally:
         gpu.enabled = was
     if got is not None:

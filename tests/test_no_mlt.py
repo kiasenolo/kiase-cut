@@ -402,7 +402,7 @@ class GuardTests(unittest.TestCase):
             for on in (True, False):
                 with mock.patch.object(mltlib, "available", lambda: there):
                     dlg = SettingsDialog(None, d, d, d, 7, root_dir=d, autosave_dir=d, export_dir=d, use_mlt=on)
-                self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.parentWidget().isHidden()), (on, not there))
+                self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.parentWidget().parentWidget() is dlg), (on, not there))       # (not on the page)
                 dlg.deleteLater()
 
     def test_wanted_but_not_there(self):

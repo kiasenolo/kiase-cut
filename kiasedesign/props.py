@@ -321,7 +321,7 @@ class DesignPanel(QWidget):
             self._key = key
             # (the cards of plain layers depend on no more than this: kept, and shown again for the next layer like it)
             plain = self.kind == "layer" and self.tabs.currentIndex() == 0 and inst is None and not laid[1] and not laid[2]
-            self._rebuild((which, laid[0], c["type"], self.show_all_colours, self.aspect_locked) if plain else None)
+            self._rebuild((which, laid[0], c["type"], self.show_all_colours) if plain else None)
         self._fill()
         if self.kind == "layer" and self.tabs.currentIndex() == 0:
             self.effects.show_clips(clips, s.frame_us, s.root["fps"])
@@ -354,6 +354,7 @@ class DesignPanel(QWidget):
         if got is not None:
             col, self.fields, card = got
             self._hold_effects(card)
+            self.fields["aspect"].setChecked(self.aspect_locked)         # (one for all layers: it may have been switched in other cards since)
         else:
             self.effects_card = None
             col = self._make_column()

@@ -77,6 +77,13 @@ class CardTests(unittest.TestCase):
             self.assertEqual("text_section" in w.design.fields, kind == "text")
             self.assertEqual(round(w.design.fields["opacity"].value()), 40 if cid == other else 100)
         self.assertFalse(seen["text"].isVisible())
+        for cid, click in ((shape, True), (self.t["id"], False), (shape, True), (self.t["id"], False), (shape, False)):
+            s.select({cid}, cid)                             # (鎖定長寬比 is one for all of them: the cards kept show it as it is now)
+            shots.settle()
+            lock = w.design.fields["aspect"]
+            self.assertEqual(lock.isChecked(), w.design.aspect_locked)
+            if click:
+                lock.click()
         for _ in range(3):                                   # (the cards that are not kept go, the panel stays)
             s.select((), None)
             s.select_artboard(s.kid)

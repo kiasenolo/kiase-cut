@@ -492,7 +492,9 @@ def save_preset(folder, name, effects, root=None):
     """A chain of effects (as clips keep them: filter, params, mask, mix, sources) as a .kcfx file
     in folder; files inside the Library (root) are stored as @library/… so it moves with it. One that uses a VFX Node is kept
     as an effect of its own: another project's VFX Node of that id is another one."""
-    effects = json.loads(json.dumps([{k: v for k, v in e.items() if k not in ("id", "vfx")} for e in effects]))
+    from . import fx
+    effects = json.loads(json.dumps([{**{k: v for k, v in e.items() if k not in ("id", "vfx")},
+                                      **({"wired": True} if e.get("vfx") and e["filter"] == fx.PATHFX else {})} for e in effects]))
     if root:
         root = library.norm(root)
         project._map_paths(_effect_holder(effects), lambda p: project.LIB_TAG + library.norm(p)[len(root) + 1:]

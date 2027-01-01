@@ -5,8 +5,8 @@ from .. import edit, fx
 from ..i18n import tr
 
 
-def ask(parent, effects, share_as=None):
-    """The ids of those of effects (all 路徑效果, or none) that are to be merged, and the name to share the result under (None: it is not):
+def ask(parent, effects, share_as=None, clip=None):
+    """The ids of those of effects of clip (all 路徑效果, or none) that are to be merged, and the name to share the result under (None: it is not):
     share_as, what that would be called, is offered when it is given. ([], None): nothing is to be done."""
     path = effects[0]["filter"] == fx.PATHFX
     dlg = QDialog(parent)
@@ -15,7 +15,7 @@ def ask(parent, effects, share_as=None):
     lay.addWidget(QLabel(tr("選要合併的效果：照它們現在的順序接成一個節點效果（輸入 → … → 輸出），放在第一個被選的效果的位置。")))
     boxes = []
     for e in effects:
-        why = edit.merge_problem(e)
+        why = edit.merge_problem(e, clip)
         said = tr(e["name"]) if path and e.get("name") else fx.words(fx.get(e["filter"]), fx.label(e["filter"]))
         box = QCheckBox(said + (tr("　（不能合併：{why}）").format(why=why) if why else ""))
         box.setEnabled(why is None)

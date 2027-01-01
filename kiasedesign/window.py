@@ -2927,7 +2927,7 @@ class DesignWindow(QMainWindow):
         def merge():
             ids = ef.targets()
             effects = ef.shown(ef.clips[0].get("effects") or ()) if len(ids) == 1 and len(ef.clips) == 1 else []
-            chosen = merge_dialog.ask(self, effects)[0] if effects else []
+            chosen = merge_dialog.ask(self, effects, clip=ef.clips[0])[0] if effects else []
             if chosen:
                 each("合併成節點效果", ids, lambda lvl, cid: edit.merge_effects(lvl, cid, chosen))
         ef.mergeRequested.connect(merge)

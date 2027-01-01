@@ -128,6 +128,7 @@ TEXTS = {
     "這個節點沒有這個輸出": "This node has no such output",
     "這種節點不能停用": "This kind of node cannot be disabled",
     "開關有關鍵幀": "its switch has keyframes",
+    "有表達式、LFO 或參數連結": "it has an expression, an LFO or a parameter link",
     "已經是節點效果": "already a node effect",
     "有遮罩": "has a mask",
     "有圖片來源": "has a picture source",

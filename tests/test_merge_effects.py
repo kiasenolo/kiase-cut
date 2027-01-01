@@ -1,10 +1,12 @@
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from kiasecut import edit, fx, nodegraph  # noqa: E402
+from kiasecut import edit, fx, nodegraph, userlib  # noqa: E402
 from tests.test_edit import proj  # noqa: E402
 
 
@@ -58,6 +60,27 @@ class MergeEffects(unittest.TestCase):
             self.assertIsNone(edit.merge_problem(e))
             e["on"] = {"keys": [[0, False], [1000, True]]}
             self.assertIsNotNone(edit.merge_problem(e))
+
+    def test_one_with_something_bound_to_it_is_not_merged(self):
+        p = proj()
+        a, b = (edit.add_effect(p, "c1", "builtin:invert") for _ in range(2))
+        c = edit.find(p, "c1")[1]
+        c["expr"] = {f"fx:{b['id']}.amount": "time"}
+        self.assertEqual([bool(edit.merge_problem(e, c)) for e in (a, b)], [False, True])
+        with self.assertRaises(edit.EditError):
+            edit.merge_effects(p, "c1", [a["id"], b["id"]])
+        self.assertEqual(len(c["expr"]), 1)
+
+    def test_a_shared_one_is_a_graph_when_it_is_not_shared_any_more(self):
+        p = proj()
+        c = edit.find(p, "c1")[1]
+        c["effects"] = [fx.new_effect(f"{fx.PATHFX}:wave", "e")]
+        vid = edit.vfx_from_effect(p, "c1", "e", "波")
+        with tempfile.TemporaryDirectory() as folder:                          # (so is its 預設)
+            with open(userlib.save_preset(folder, "波", c["effects"]), encoding="utf-8") as fh:
+                self.assertTrue(json.load(fh)["effects"][0]["wired"])
+        edit.delete_vfx_node(p, vid)
+        self.assertEqual(edit.graph_effects(c), c["effects"])
 
     def test_which_path_effects_are_one_node_by_itself(self):
         one = lambda: fx.new_effect(f"{fx.PATHFX}:wave", "e")

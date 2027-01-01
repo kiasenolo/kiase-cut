@@ -5768,6 +5768,8 @@ def delete_vfx_node(proj, vid):
     for c, e in project.vfx_uses(proj)[vid]:
         e["graph"], e["sources"] = copy.deepcopy(e["graph"]), copy.deepcopy(e.get("sources") or {})
         del e["vfx"]
+        if e["filter"] == fx.PATHFX:
+            e["wired"] = True
     del proj["vfx_nodes"][vid]
 
 
@@ -6224,8 +6226,8 @@ def put_effect(proj, clip_id, what, index=None):
     return e
 
 
-def merge_problem(e):
-    """Why effect e cannot be one of the nodes of a merged node effect (merge_effects), else None."""
+def merge_problem(e, c=None):
+    """Why effect e (of clip c) cannot be one of the nodes of a merged node effect (merge_effects), else None."""
     if e.get("filter") in fx.GRAPHS and nodegraph.single_op(e) is None:
         return tr("已經是節點效果")
     if e.get("mask"):
@@ -6234,6 +6236,8 @@ def merge_problem(e):
         return tr("有圖片來源")
     if "on" in e:
         return tr("開關有關鍵幀")
+    if c is not None and _binds_of(c, e["id"]):
+        return tr("有表達式、LFO 或參數連結")
     if "mix" in e and e["mix"] != 1.0:
         return tr("混合程度不是 100%")
     return None
@@ -6249,7 +6253,7 @@ def merge_effects(proj, clip_id, effect_ids):
     if not chosen:
         raise EditError(tr("沒有選要合併的效果"))
     for e in chosen:
-        why = merge_problem(e)
+        why = merge_problem(e, c)
         if why:
             raise EditError(tr("「{v}」不能合併：{why}").format(v=fx.label(e['filter']), why=why))
     kinds = {e["filter"] == fx.PATHFX for e in chosen}

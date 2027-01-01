@@ -264,7 +264,7 @@ class NodesWindow:
             self.statusBar().showMessage(tr("先選一個有效果的片段"), 4000)
             return
         path = effects[0]["filter"] == fx.PATHFX
-        ids, name = merge_dialog.ask(self, effects, self.path_vfx.new_name() if path else f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}")
+        ids, name = merge_dialog.ask(self, effects, self.path_vfx.new_name() if path else f"VFX Node {len(self.proj.get('vfx_nodes') or {}) + 1}", c)
         if not ids:
             return
         cid = c["id"]

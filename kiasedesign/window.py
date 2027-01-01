@@ -29,7 +29,7 @@ from PySide6.QtGui import QAction, QColor, QCursor, QGuiApplication, QPainter, Q
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QFileDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QStackedWidget, QTextEdit, QWidget)
 
-from kiasecut import assets, autolayout, edit, fonts, gpu, grouppivot, library, project, recovery, shortcuts, theme
+from kiasecut import assets, autolayout, curves, edit, fonts, gpu, grouppivot, library, project, recovery, shortcuts, theme
 from kiasecut.canvasgeo import layer_box
 from kiasecut.i18n import N_, tr
 from kiasecut.ui import look, merge_dialog, pentool
@@ -2209,21 +2209,28 @@ class DesignWindow(QMainWindow):
             if not moved:
                 return None
         now = self._dup_place(kind, mem["made"][0])
-        if now is None:
+        if now is None or now[2] != mem["from"][2]:          # (into or out of a group since)
             return None
         dx, dy = round(now[0] - mem["from"][0]), round(now[1] - mem["from"][1])
         return (dx, dy) if dx or dy else None
 
     def _dup_place(self, kind, one):
-        """Where artboard one (its corner) or layer one of the open level (its middle) is on the page; None: a layer in a group."""
+        """(x, y, None) of artboard one (its corner) or layer one of the open level (its middle) on the page; of a layer in a group:
+        where its own x / y put it there, and that group's id; None: not known."""
         s = self.session
         if kind == "boards":
-            return s.origin(one)
-        ext = document.extents(document.boxes(s.level(), s.frame_us, only={one}))
+            return (*s.origin(one), None)
+        lvl = s.level()
+        group = edit.layer_parent(lvl, one)
+        if group is not None:                                # (what 再製 moves its copy by is in the group's own px too: shift_layers)
+            tf = (s.clip(one) or {}).get("transform") or {}
+            x, y = (curves.value(tf.get(k, 0.0), s.frame_us) for k in ("x", "y"))
+            return x * lvl["width"] / 2, -y * lvl["height"] / 2, group
+        ext = document.extents(document.boxes(lvl, s.frame_us, only={one}))
         if ext is None:
             return None
         ox, oy = s.origin()
-        return ox + (ext[0] + ext[2]) / 2, oy + (ext[1] + ext[3]) / 2
+        return ox + (ext[0] + ext[2]) / 2, oy + (ext[1] + ext[3]) / 2, None
 
     def _dup_made(self, kind, made, was):
         h = self.session.history
@@ -2239,7 +2246,11 @@ class DesignWindow(QMainWindow):
 
         def fn(root):
             lvl = s.container(root)
-            made = edit.duplicate_clips(root, lvl, ids, own=True)
+            if any(edit.layer_parent(lvl, cid) for cid in ids):          # (in a group: the copy beside it there, where it looks the same)
+                made = edit.duplicate_moved(root, lvl, ids, own=True, local=True)
+                edit.flatten_static(lvl, root["fps"])
+            else:
+                made = edit.duplicate_clips(root, lvl, ids, own=True)
             if off:
                 edit.flatten_static(lvl, root["fps"])
                 document.shift_layers(made, off[0], off[1], lvl["width"], lvl["height"])
@@ -2274,7 +2285,7 @@ class DesignWindow(QMainWindow):
     def duplicate_boards(self, picked):
         s = self.session
         off = self._dup_offset("boards", picked)
-        was = s.origin(picked[0])
+        was = self._dup_place("boards", picked[0])
         if off:
             if s.editing():
                 return []

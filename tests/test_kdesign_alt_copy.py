@@ -67,6 +67,25 @@ class AltCopyTests(Base):
         self.assertEqual(len(self.ids(self.b)), 3)
         self.assertAlmostEqual(y[2] - y[1], y[1] - y[0], delta=1.01)
 
+    def test_again_inside_a_group(self):
+        self.w.add_shape("shape.rect", QRectF(200, 50, 60, 60))
+        other = self.s.primary
+        self.s.select({self.one, other}, self.one)
+        self.w.layer_action("group")
+        g = self.s.primary
+        self.s.apply("縮放", lambda lvl: edit.set_param(lvl, g, "transform", "scale", 0.5))
+        self.s.select({self.one}, self.one)
+        shots.settle()
+        x = lambda cid: self.s.clip(cid)["transform"]["x"]
+        first = self.w.copy_dragged({self.one: {"x": x(self.one) + 0.2, "y": self.s.clip(self.one)["transform"]["y"]}})[0]["id"]
+        self.w.layer_action("copy")
+        second = self.s.primary
+        self.w.layer_action("copy")
+        third = self.s.primary
+        self.assertEqual([edit.layer_parent(self.s.level(), c) for c in (first, second, third)], [g] * 3)
+        for a, b in ((self.one, first), (first, second), (second, third)):
+            self.assertAlmostEqual(x(b) - x(a), 0.2, delta=0.005)
+
     def test_onto_another_artboard(self):
         a = self.middle(self.b, self.one)
         self.copied(a, self.at(self.c, 0.5, 0.5))

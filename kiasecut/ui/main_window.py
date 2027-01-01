@@ -72,6 +72,7 @@ from .layout_control import LayoutControl
 from .text_nodes import TextNodes
 from .track_control import TrackControl
 from .unfinished_copies import UnfinishedCopies
+from .unwired_output import UnwiredOutput
 from .uprights import UprightControl
 from .olderproject import OlderProject
 from .recorder import RecordControl, inputs as recorder_inputs
@@ -1275,6 +1276,7 @@ class MainWindow(NodesWindow, CompoundsWindow, LayersWindow, PathsWindow, MediaW
         self.motion_trail = MotionTrail(self, self.preview)
         self.uprights = UprightControl(self)
         self.older = OlderProject(self)
+        self.unwired_output = UnwiredOutput(self)
         self.auto_subtitles = AutoSubtitles(self)
         self.stabilizing = Stabilizing(self)
         self.text_nodes = TextNodes(self, self.inspector)

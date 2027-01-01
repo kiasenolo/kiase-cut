@@ -1,4 +1,6 @@
 """What an older project may look or sound different in now (kiasecut/olderlook.py), and the list of it in the window (ui/olderproject.py)."""
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -43,7 +45,7 @@ def level(*clips):
 
 
 def kinds(p, was=13):
-    return sorted((r.cid, r.kind) for r in olderlook.found(p, was))
+    return sorted((r.cid, r.kind) for got in olderlook.found(p, was) for r in got)
 
 
 class Found(unittest.TestCase):
@@ -80,20 +82,39 @@ class Found(unittest.TestCase):
         self.assertEqual(kinds(p), [("both", "lfo")])
         self.assertEqual(kinds(p, 14), [])
 
+    def test_what_else_moves_a_clip_counts(self):
+        p = level(dict(picture("expr"), expr={"transform.scale": "2"}), dict(picture("other"), expr={"transform.opacity": "1", "clip.volume": "1"}),
+                  dict(picture("child"), parent="other"))
+        for cid in ("expr", "child"):
+            edit.add_effect(p, cid, "builtin:scale")["params"]["factor"] = [0.5, 0.5]
+        self.assertEqual(kinds(p), [("child", "reach"), ("expr", "reach")])
+
+    def test_a_clip_that_is_damaged_does_not_stop_the_others(self):
+        p = level(dict(picture("odd"), expr={"transform.x": lfo.make(fade_out=1.0, hold=0.5)}), dict(picture("both"), expr={"transform.x": lfo.make(fade_out=1.0, hold=0.5)}),
+                  picture("one"))
+        edit.find(p, "odd")[1]["expr"]["transform.x"]["fade_out"] = None
+        edit.add_effect(p, "one", "builtin:scale")["params"]["factor"] = 0.5
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(kinds(p), [("both", "lfo")])
+        self.assertEqual(said.getvalue().count("could not be found out"), 2)
+
+    def test_a_group_goes_by_the_canvas_it_is_on(self):
+        p = level(picture("a", 2 * S), picture("b", 3 * S))
+        edit.make_group(p, p, ["a", "b"])
+        kid, = (k for k, c in p["compounds"].items() if c.get("canvas") == "parent")
+        self.assertEqual({(k, c["id"]): (size, at + c["start_us"]) for k, c, size, at in olderlook.clips_of(p) if k == kid},
+                         {(kid, "a"): ((W, H), 2 * S), (kid, "b"): ((W, H), 3 * S)})
+        p["compounds"]["cc"] = {"id": "cc", "name": "cc", "width": 90, "height": 160, "fps": 30, "duration_us": 9 * S, "tracks": []}
+        top = p["compounds"][p["active_timeline"]]
+        p["compounds"]["cc"]["tracks"], top["tracks"][:] = list(top["tracks"]), []
+        self.assertEqual({size for k, _c, size, _at in olderlook.clips_of(p) if k == kid}, {(90, 160)})
+
     def test_the_volume_times_a_number(self):
-        c = {"type": "audio", "volume": {"keys": [[0, 1.0, 0, 0.0, 9, 0.5], [S, 2.0, -9, -0.5, 0, 0.0]]}}
-        v, follows = olderlook.quieter(olderlook.volume_of(c), 0.5)
-        self.assertIsNone(follows)
+        keys = {"keys": [[0, 1.0, 0, 0.0, 9, 0.5], [S, 2.0, -9, -0.5, 0, 0.0]]}
+        half = olderlook.quieter(keys, 0.5)
         for t in range(0, S + 1, S // 7):
-            self.assertAlmostEqual(curves.value(v, t), curves.value(c["volume"], t) / 2)
-        for rel in (False, True):
-            spec = lfo.make(amp=0.3, offset=0.8, rel=rel)
-            v, half = olderlook.quieter((1.0, spec), 0.5)
-            for t in (0.1, 0.3, 0.9):
-                self.assertAlmostEqual(lfo.value(half, t, v), lfo.value(spec, t, 1.0) / 2)
-        self.assertEqual(olderlook.quieter((1.0, "1 + time"), 0.5), (0.5, "(1 + time) * 0.500000"))
-        self.assertIsNone(olderlook.quieter((1.0, "value + time"), 0.5))
-        self.assertIsNone(olderlook.quieter((1.0, {"mode": "direct", "src": "a"}), 0.5))
+            self.assertAlmostEqual(curves.value(half, t), curves.value(keys, t) / 2)
+        self.assertEqual((olderlook.quieter(0.8, 0.5), keys["keys"][1][1]), (0.4, 2.0))
 
 
 @unittest.skipUnless(find_ffmpeg(), "needs ffmpeg")
@@ -121,7 +142,7 @@ class Files(unittest.TestCase):
     def test_the_files_are_looked_at(self):
         p = level(media("five", "audio", self.five), media("two", "audio", self.two), media("level", "audio", self.five, normalize=-1.0),
                   media("even", "video", self.even), media("odd", "video", self.odd), media("gone", "audio", "/nowhere/b.wav"))
-        rows, gone = olderlook.looked(olderlook.found(p, 13))
+        rows, gone = olderlook.looked([r for got in olderlook.found(p, 13) for r in got])
         self.assertEqual(sorted((r.cid, r.kind) for r in rows), [("five", "sound"), ("odd", "rate")])
         self.assertEqual(gone, 1)
 
@@ -165,7 +186,7 @@ class Files(unittest.TestCase):
         big = picture("big", 2 * S, scale=2.0)
         big["media"]["path"] = f"{self.dir}/a.png"
         self.make("-f", "lavfi", "-i", f"testsrc=s={W}x{H}:d=0.1", "-frames:v", "1", big["media"]["path"])
-        p = level(big, media("five", "audio", self.five))
+        p = level(big, media("five", "audio", self.five), media("silent", "audio", self.five, volume=0.0))
         edit.add_effect(p, "big", "builtin:scale")["params"]["factor"] = [0.5, 0.5]
         self.assertTrue(win.open_path(self.saved(p, "old")))
         control = win.older

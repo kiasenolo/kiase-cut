@@ -1,7 +1,9 @@
 """舊專案會變的地方: a project saved by an older KiaseCut is gone through when it is opened (kiasecut/olderlook.py), and what may look or
 sound different now is listed, each with where it is; a click goes there. The volume the sound had in the preview can be kept. A project
 with nothing of it says nothing. The files are looked at on a thread; the list comes when that is known."""
+import copy
 import threading
+import time
 
 import shiboken6
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -12,6 +14,7 @@ from ..i18n import N_, tr
 
 KEEP = N_("保持以前預覽的音量")
 LATER_MS = 300                                       # the list waits while a question is open: it is asked so often whether that is over
+AT_ONCE_S = 0.008                                    # a project is gone through so long at a time
 
 
 class OlderProject(QObject):
@@ -21,22 +24,36 @@ class OlderProject(QObject):
         super().__init__(win)
         self.win = win
         self.look = None                             # which project is looked at (its undo makes other objects of the same one)
-        self.rows, self.gone = [], 0
+        self.rows, self.gone, self.begins = [], 0, {}        # begins: compound id -> where it begins on the level it is seen in (a group's)
         self.volumes = {}                            # {(compound id, clip id): (as it was opened, as it sounded before)}
         self.dialog = None
         self._looked.connect(self._came)
 
     def opened(self):
         """Another project is open."""
-        self.rows, self.gone, self.volumes = [], 0, {}
+        self.rows, self.gone, self.volumes, self.begins = [], 0, {}, {}
         if self.dialog is not None:
             self.dialog.close()
-        look, was = object(), project.loaded_version(self.win.proj)
-        self.look = look
-        rows = olderlook.found(self.win.proj, was) if was is not None else []
+        was = project.loaded_version(self.win.proj)
+        self.look = object()
+        if was is not None and was < max(olderlook.UNTIL.values()):
+            clips = olderlook.clips_of(self.win.proj)
+            self.begins = {kid: at for kid, _c, _size, at in clips}
+            self._go(self.look, olderlook.found(self.win.proj, was, clips), [])
+
+    def _go(self, look, clips, rows):
+        """A little of the project gone through, and the rest after what the window has to do."""
+        if look is not self.look or self.win.proj is None:
+            return
+        end = time.monotonic() + AT_ONCE_S
+        for got in clips:
+            rows += got
+            if time.monotonic() > end:
+                QTimer.singleShot(0, self, lambda: self._go(look, clips, rows))
+                return
         if any(r.path for r in rows):
             threading.Thread(target=self._work, args=(look, rows), name="older project", daemon=True).start()
-        elif rows:
+        else:
             self._came(look, rows, 0)
 
     def _work(self, look, rows):
@@ -53,7 +70,7 @@ class OlderProject(QObject):
                 for c in t["clips"]}
 
     def _came(self, look, rows, gone):
-        if look is not self.look or not rows:
+        if look is not self.look or self.win.proj is None or not rows:
             return
         if QApplication.activeModalWidget() is not None:
             QTimer.singleShot(LATER_MS, self, lambda: self._came(look, rows, gone))
@@ -62,9 +79,8 @@ class OlderProject(QObject):
         self.rows, self.gone = [r for r in rows if (r.kid, r.cid) in clips], gone
         for r in self.rows:
             if r.kind == olderlook.SOUND:
-                was = olderlook.volume_of(clips[r.kid, r.cid])
-                quiet = olderlook.quieter(was, r.level)
-                if quiet is not None:
+                was = copy.deepcopy(clips[r.kid, r.cid].get("volume"))
+                if was is not None and (quiet := olderlook.quieter(was, r.level)) != was:
                     self.volumes[r.kid, r.cid] = was, quiet
         if self.rows:
             self.show()
@@ -73,15 +89,15 @@ class OlderProject(QObject):
     def kept(self):
         """The clips that have the volume they sounded with before."""
         clips = self._clips()
-        return [k for k, (_was, quiet) in self.volumes.items() if k in clips and olderlook.volume_of(clips[k]) == quiet]
+        return [k for k, (_was, quiet) in self.volumes.items() if k in clips and clips[k].get("volume") == quiet]
 
     def keep(self, on):
         """Turn the clips down to what they sounded like, or back; one whose volume was changed since stays."""
         clips = self._clips()
-        wanted = {k: v[on] for k, v in self.volumes.items() if k in clips and olderlook.volume_of(clips[k]) == v[not on]}
+        wanted = {k: v[on] for k, v in self.volumes.items() if k in clips and clips[k].get("volume") == v[not on]}
         if wanted:
             with self.win.page_rules.allowed():      # (clips all over the project)
-                self.win.apply_root(KEEP, lambda root: olderlook.put_volume(root, wanted) and None)
+                self.win.apply_root(KEEP, lambda root: olderlook.put_volume(root, wanted))
         self.changed()
 
     # -- the list -------------------------------------------------------------------------------------
@@ -131,7 +147,7 @@ class OlderDialog(QDialog):
         at = self.list.currentIndex().row()
         self.list.clear()
         for r, c in rows:
-            s = c["start_us"] / 1_000_000
+            s = max(0, c["start_us"] + control.begins.get(r.kid, 0)) / 1_000_000
             it = QTreeWidgetItem([project.clip_name(c), control.win.proj["compounds"][r.kid].get("name") or "", f"{int(s // 60)}:{s % 60:05.2f}",
                                   tr(olderlook.WHY[r.kind])])
             it.setData(0, Qt.UserRole, (r.kid, r.cid))

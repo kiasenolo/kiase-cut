@@ -487,6 +487,7 @@ def _stamp(path):
 
 class Mixer:
     engine = None                             # soundgraph.Engine while the view processes its sound
+    names = soundgraph.Names({})              # what the global parameters of the view read at a time
     next_frame = None                         # the frame mix() would be asked for if the playhead went on: another is a jump
     at_us = 0.0                               # where the playhead was last heard to be
     warming = None                            # the thread reading ahead of a jump (warm)
@@ -501,7 +502,6 @@ class Mixer:
         self.stamps = {}                      # key -> its file's stamp when it was read
         self.failed = {}                      # key -> (its file's stamp, when) of the sources whose file has no sound (a silent video)
         self.unheard = {}                     # path -> why the sound of a file that has some could not be read (it is silent)
-        self.names = soundgraph.Names({})
         self.sources = []
         self.by_key = {}                      # dkey -> the sources of self.sources with it (one decoded sound feeds them all)
         self.lock = threading.Lock()

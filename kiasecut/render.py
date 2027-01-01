@@ -2106,7 +2106,7 @@ class Renderer:
             self._probe = viz.Probe(self.cache_dir)
         tracks = self.track_ctx[0] if self.track_ctx else None
         return viz.paint(c["viz"], self._probe, c, t, max(1, round(tw)), max(1, round(th)), c["media"]["height"],
-                         self.compounds, tracks)
+                         self.compounds, tracks, self.names)
 
     def matte_compound(self, mask, t=0):
         """What a picture mask cuts with: the compound of a compound mask, or for an image mask

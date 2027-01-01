@@ -350,6 +350,23 @@ class Compiler:
 
 
 # -- the engine ------------------------------------------------------------------------------------
+class Names:
+    """What the global parameters of a view read at a time of the mix: worked out once for all that ask about the same one."""
+    KEPT = 64
+
+    def __init__(self, view):
+        self.view, self.kept = view, {}
+
+    def __call__(self, t_us):
+        key = round(t_us)
+        got = self.kept.get(key)
+        if got is None:
+            if len(self.kept) >= self.KEPT:
+                self.kept.clear()
+            got = self.kept[key] = rack.values(self.view, max(0.0, t_us))
+        return got
+
+
 class Engine:
     rate = RATE
 
@@ -361,7 +378,7 @@ class Engine:
         self.settle = 0.0
         self.view = {}
         self.only = None
-        self._names = (None, None)          # (time, what the global parameters read then)
+        self._names = Names({})
         self.procs = {}                     # key -> Processor
         self.state = {}                     # key -> Delay, or the fader gains last block ended at
         self.next_in = None                 # the input sample the next block starts at
@@ -385,7 +402,7 @@ class Engine:
         latency_was = self.latency
         self.root, self.only = root, only
         self.settle = self._settle(root)
-        self.view, self._names = view, (None, None)
+        self.view, self._names = view, Names(view)
         probe = view.get("sound_probe")
         if probe != self.probe:             # (what was made ahead came by the other way)
             self.probe = probe
@@ -431,9 +448,7 @@ class Engine:
 
     def names(self, t_us):
         """What the global parameters read at timeline time t_us."""
-        if self._names[0] != t_us:
-            self._names = (t_us, rack.values(self.view, max(0.0, t_us)))
-        return self._names[1]
+        return self._names(t_us)
 
     def reset(self):
         for p in self.procs.values():
@@ -580,7 +595,7 @@ class Engine:
             if hi > lo and s.pcm is not None:
                 from .audiomix import mix_window
                 t = max(lo * US / RATE, s.win[0])
-                x[lo - pos:hi - pos] = mix_window([s], hi - lo, t) / 32768.0
+                x[lo - pos:hi - pos] = mix_window([s], hi - lo, t, names=self.names) / 32768.0
         else:
             x = self._level(n.sub, pos, None)
             if n.fades is not None:

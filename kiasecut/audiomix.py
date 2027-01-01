@@ -11,6 +11,7 @@ silent until they are.
 A project that processes its sound (soundfx.used: effects, buses, sends, pans) is mixed by
 soundgraph.Engine, which takes each clip's sound from mix_window here and sends it through.
 """
+import bisect
 import errno
 import hashlib
 import math
@@ -23,7 +24,7 @@ import time
 
 import numpy as np
 
-from . import cachelimit, curves, normalize, project, soundfx, soundgraph, stretch, transitions
+from . import cachelimit, curves, normalize, project, propexpr, rack, soundfx, soundgraph, stillspans, stretch, transitions
 from .build import audio_stream, audio_streams, find_ffmpeg, media_start, sound_between, sound_info, sound_input, sound_scale
 
 RATE, CHANNELS = 48000, 2
@@ -472,7 +473,7 @@ def sources(tracks, offset_us=0, win=(0, float("inf")), gain=1.0, only=None, rat
 def _heard(s):
     """Whether source s can be heard at all: its volume is not 0 all along."""
     v = s.clip.get("volume", 1.0)
-    return curves.is_animated(v) or v > 0
+    return curves.is_animated(v) or v > 0 or propexpr.VOLUME in propexpr.exprs_of(s.clip)
 
 
 def _stamp(path):
@@ -486,6 +487,7 @@ def _stamp(path):
 
 class Mixer:
     engine = None                             # soundgraph.Engine while the view processes its sound
+    names = soundgraph.Names({})              # what the global parameters of the view read at a time
     next_frame = None                         # the frame mix() would be asked for if the playhead went on: another is a jump
     at_us = 0.0                               # where the playhead was last heard to be
     warming = None                            # the thread reading ahead of a jump (warm)
@@ -535,7 +537,7 @@ class Mixer:
                         s.pcm, s.offset = np.zeros((0, CHANNELS), np.int16), 0
                     else:
                         del self.failed[k]
-            self.sources, self.by_key = srcs, by_key
+            self.sources, self.by_key, self.names = srcs, by_key, soundgraph.Names(view)
             self.queue = [s for s in srcs if s.pcm is None]
         if self.queue and (self.thread is None or not self.thread.is_alive()):
             self.thread = threading.Thread(target=self._decode_all, daemon=True)
@@ -720,7 +722,8 @@ class Mixer:
             if self.engine is not None:
                 acc = self.engine.render(a, b) * (32768.0 * self.master)
                 return np.clip(acc, -32768, 32767).astype(np.int16).tobytes()
-        acc = mix_window(srcs, b - a, frame / fps * US, self.master)
+            names = self.names
+        acc = mix_window(srcs, b - a, frame / fps * US, self.master, first=a, names=names)
         return np.clip(acc, -32768, 32767).astype(np.int16).tobytes()
 
 
@@ -735,53 +738,118 @@ def at_own_pitch(c, pcm, offset):
     return stretch.stretch_curve(pcm, math.ceil(c["duration_us"] * RATE / US) + 1, place, lambda k: project.curve_speed(c, k * US / RATE)), 0
 
 
-def mix_window(srcs, n, t_us, master=1.0, plain=False):
+def mix_window(srcs, n, t_us, master=1.0, plain=False, first=None, names=None):
     """n samples (float32 [n, 2], not clipped) of the decoded sources srcs starting at mixed
-    time t_us: volumes, fades, speeds and 標準化 as the clips sound. plain: without the fades of transitions."""
+    time t_us: volumes, fades, speeds and 標準化 as the clips sound. plain: without the fades of transitions.
+    first: which sample of the mix t_us is, when that is known.
+    names: what the global parameters read at a mixed time (a function of it), for volumes that follow them."""
     acc = np.zeros((n, CHANNELS), np.float32)
-    t_frame = t_us
+    first = round(t_us * RATE / US) if first is None else first
     for s in srcs:
-        if s.pcm is None or not (s.win[0] <= t_frame < s.win[1]):
+        if s.pcm is None:
             continue
-        if s.xfade is not None and not plain:       # 轉場: its sound as ever, under the fade's gain sample by sample
-            acc += mix_window([s], n, t_us, plain=True) * transitions.ramp(s.xfade, t_us, n, RATE)[:, None]
-            continue
-        c = s.clip
-        t = (t_frame - s.start_us) * s.rate         # time into the clip
-        if not len(s.pcm):
-            continue
-        g = curves.value(c.get("volume", 1.0), t) * s.gain * scale_of(c)
-        if normalize.target(c) is not None:         # 標準化: on top of 音量
-            g *= normalize.clip_gain(c, s.key(), s.pcm)
-        fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
-        if fi and t < fi:
-            g *= max(0.0, t / fi)
-        if fo and t > dur - fo:
-            g *= max(0.0, (dur - t) / fo)
-        if g <= 0:
-            continue
-        sp = 1.0 if s.pitched else project.speed(c)    # (保持音高: decoded at the clip's pace already)
-        step = s.rate * sp                          # source samples per mixed sample
-        if c.get("speed_curve") and not s.pitched:  # 曲線變速: each sample where the curve has got to
-            pos = project.curve_source_offsets(c, t + np.arange(n) * s.rate * US / RATE) / US * RATE - s.offset
-            ok = (pos >= 0) & (pos < len(s.pcm) - 1)
-            if ok.any():
-                i = pos[ok].astype(np.int64)
-                f = (pos[ok] - i)[:, None]
-                acc[ok] += (s.pcm[i] * (1 - f) + s.pcm[i + 1] * f) * g
-        elif abs(step - 1.0) < 1e-9:
-            i0 = round(t * sp / US * RATE) - s.offset    # sample index into the decoded range
-            lo, hi = max(i0, 0), min(i0 + n, len(s.pcm))
-            if hi > lo:
-                acc[lo - i0:hi - i0] += s.pcm[lo:hi] * g
-        else:                                       # faster / slower: resampled (pitch follows)
-            pos = t * sp / US * RATE - s.offset + np.arange(n) * step
-            ok = (pos >= 0) & (pos < len(s.pcm) - 1)
-            if ok.any():
-                i = pos[ok].astype(np.int64)
-                f = (pos[ok] - i)[:, None]
-                acc[ok] += (s.pcm[i] * (1 - f) + s.pcm[i + 1] * f) * g
+        # from the very sample it begins at to the one the next clip has: in the middle of a frame too, and a start kept as whole microseconds
+        # may be a little after its frame's time (that clip was heard a frame late, and the one before it a frame too long)
+        lo = max(0, round(s.win[0] * RATE / US) - first)
+        hi = n if s.win[1] == float("inf") else min(n, round(s.win[1] * RATE / US) - first)
+        if lo < hi:
+            _mix_one(acc[lo:hi], s, hi - lo, first + lo, plain, names)
     return acc * master
+
+
+def _gain(s, t, names):
+    """What the sound of source s is multiplied by at clip time t: its volume and its fades. names: the global parameters then."""
+    c = s.clip
+    g = max(0.0, propexpr.volume(c, t, names)) * s.gain         # (a curve that goes on below 0 is silence, not the sound upside down)
+    fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
+    if fi and t < fi:
+        g *= max(0.0, t / fi)
+    if fo and t > dur - fo:
+        g *= max(0.0, (dur - t) / fo)
+    return g
+
+
+def _bends(s, t, end):
+    """The clip times between t and end at which the gain of source s turns a corner or jumps: its volume's keys (again at each round of a
+    loop) and the ends of its fades."""
+    c = s.clip
+    fi, fo, dur = c.get("fade_in_us", 0), c.get("fade_out_us", 0), c["duration_us"]
+    at = {x for x in (fi, dur - fo) if 0 < x < dur}
+    v = c.get("volume", 1.0)
+    if curves.is_animated(v):
+        keys = v["keys"]
+        first, long = keys[0][0], keys[-1][0] - keys[0][0]
+        again = v.get("extrap") in ("loop", "pingpong") and long > (end - t) / 100         # (a round of next to nothing is no volume to follow)
+        rounds = range(math.floor((t - first) / long) - 1, math.floor((end - first) / long) + 1) if again else (0,)
+        for r in rounds:                            # (only the keys heard now are looked at: a recorded volume has thousands)
+            a, b = t - r * long, end - r * long
+            back = v.get("extrap") == "pingpong" and r % 2
+            if back:
+                a, b = 2 * first + long - b, 2 * first + long - a
+            for k in keys[bisect.bisect_left(keys, a - 1, key=curves._key_time):bisect.bisect_right(keys, b + 1, key=curves._key_time)]:
+                at.add(r * long + (2 * first + long - k[0] if back else k[0]))
+    return [x for x in at if t <= x <= end]
+
+
+FOLLOW_US = 5000              # a volume that follows something is worked out this often at least (an LFO may be quick)
+
+
+def _gains(s, t, n, names):
+    """The gain of the n samples of source s from clip time t on: a number, or float32 [n, 1]. It goes evenly from one moment it is worked
+    out at to the next (a step at every frame is heard), and those are the ends and every corner between: what jumps, jumps there."""
+    step = s.rate * US / RATE                       # clip time per sample
+    end = max(t, min(t + n * step, s.clip["duration_us"]))      # (a 音訊視覺化 may look past its end)
+    at = [t, end]
+    for x in _bends(s, t, end):
+        at += [x - 0.001, x, x + 0.001]             # (on both sides of it: two keys at one time, or the seam of a loop)
+    text = propexpr.exprs_of(s.clip).get(propexpr.VOLUME)
+    reads = bool(text and names and rack._names(text) - stillspans.OWN_NAMES)           # (the global parameters are worked out only for who reads them)
+    if text:                                        # (at the same moments of the mix for every clip: what is read then is read once)
+        a, b = s.start_us + t / s.rate, s.start_us + end / s.rate
+        at += [(k * FOLLOW_US - s.start_us) * s.rate for k in range(math.floor(a / FOLLOW_US) + 1, math.ceil(b / FOLLOW_US))]
+    at = sorted(x for x in set(at) if t <= x <= end)
+    g = [_gain(s, x, names(s.start_us + x / s.rate) if reads else None) for x in at]
+    if min(g) == max(g):
+        return g[0]
+    return np.interp(t + np.arange(n) * step, at, g).astype(np.float32)[:, None]
+
+
+def _mix_one(acc, s, n, first, plain, names):
+    """Source s, heard for n samples from sample first of the mix on, added to acc."""
+    if s.xfade is not None and not plain:           # 轉場: its sound as ever, under the fade's gain sample by sample
+        under = np.zeros_like(acc)
+        _mix_one(under, s, n, first, True, names)
+        acc += under * transitions.ramp(s.xfade, first * US / RATE, n, RATE)[:, None]
+        return
+    if not len(s.pcm):
+        return
+    c = s.clip
+    # how many samples of the mix into the clip: whole ones, so that what one frame ends at is what the next begins at (a frame of 29.97 fps
+    # is 1601.6 samples: rounded again in the clip's own time, some were heard twice and others not at all)
+    k = first - round(s.start_us * RATE / US)
+    g = _gains(s, k * s.rate * US / RATE, n, names)
+    if np.isscalar(g) and g <= 0:
+        return
+    g = g * scale_of(c)
+    if normalize.target(c) is not None:             # 標準化: on top of 音量
+        g = g * normalize.clip_gain(c, s.key(), s.pcm)
+    sp = 1.0 if s.pitched else project.speed(c)     # (保持音高: decoded at the clip's pace already)
+    step = s.rate * sp                              # source samples per mixed sample
+    if abs(step - 1.0) < 1e-9 and (s.pitched or not c.get("speed_curve")):
+        i0 = k - s.offset                           # sample index into the decoded range
+        lo, hi = max(i0, 0), min(i0 + n, len(s.pcm))
+        if hi > lo:
+            acc[lo - i0:hi - i0] += s.pcm[lo:hi] * (g if np.isscalar(g) else g[lo - i0:hi - i0])
+        return
+    if c.get("speed_curve") and not s.pitched:      # 曲線變速: each sample where the curve has got to
+        pos = project.curve_source_offsets(c, (k + np.arange(n)) * s.rate * US / RATE) / US * RATE - s.offset
+    else:                                           # faster / slower: resampled (pitch follows)
+        pos = (k + np.arange(n)) * step - s.offset
+    ok = (pos >= 0) & (pos < len(s.pcm) - 1)
+    if ok.any():
+        i = pos[ok].astype(np.int64)
+        f = (pos[ok] - i)[:, None]
+        acc[ok] += (s.pcm[i] * (1 - f) + s.pcm[i + 1] * f) * (g if np.isscalar(g) else g[ok])
 
 
 def stem_tracks(view):

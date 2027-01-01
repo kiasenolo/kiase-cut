@@ -3065,6 +3065,30 @@ class DesignWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is yes
 
+    def may_export_unwired(self, targets):
+        """Whether to go on exporting targets (export_targets): asked when a node effect in them shows something in its 預覽 while nothing is
+        wired to its 輸出 - the file would lack it. 打開節點圖 picks that layer and opens its nodes."""
+        from kiasecut import unwired
+        from kiasecut.ui import unwired_output
+        comps = dict(self.session.root["compounds"])
+        kids = []
+        shown = lambda tracks: [dict(t, clips=[dict(k, tracks=shown(k["tracks"])) if project.is_group(k) else k
+                                               for k in t["clips"] if not k.get("matte_only")]) for t in tracks]
+        for i, (_name, view, _crop, clip, _board) in enumerate(targets):       # (each as it is drawn: one layer alone - _alone -, or an
+            kids.append(f"@export{i}")                       # artboard with its own effects)
+            comps[kids[-1]] = view if clip is None else dict(view, tracks=shown(view["tracks"]))
+        rows = unwired.found({"compounds": comps}, kids)
+        if not rows:
+            return True
+        names = list(dict.fromkeys(project.clip_name(c) for _kid, c, _e in rows))
+        said = unwired_output.ask(self, tr("這些圖層的節點圖，「預覽」有接東西，「輸出」沒有。匯出只看「輸出」，會和現在看到的不一樣。"), names)
+        if said == "see":
+            _kid, c, e = rows[0]
+            self.pick_layer(c["id"])
+            if self.session.primary == c["id"]:
+                self.open_nodes(e["id"])
+        return said == "anyway"
+
     def export_files(self, folder, rows, every=False, failed=None):
         """Every target (export_targets) in every row's scale / suffix / format into folder; the paths written. SVG and PDF
         stay vectors (vectorout: the layers that cannot are pictures - asked about first, ask_rasters: None stops it). An
@@ -3088,6 +3112,8 @@ class DesignWindow(QMainWindow):
                     path, n = os.path.join(folder, f"{stem}-{n}.{fmt}"), n + 1
                 taken.add(os.path.normcase(path))
                 jobs.append((target, r, fmt, path))
+        if not self.may_export_unwired(targets):
+            return written
         there = [p for *_x, p in jobs if os.path.exists(p)]
         if there and not self.ask_overwrite(there):
             return written

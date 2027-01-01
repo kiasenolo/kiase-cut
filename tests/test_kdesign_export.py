@@ -159,6 +159,38 @@ class WindowTests(unittest.TestCase):
         shots.settle(5)
         self.addCleanup(lambda: (self.w.shutdown(), self.w.close(), self.w.deleteLater(), shots.settle()))
 
+    def test_an_output_not_wired_is_asked_about_first(self):
+        from unittest import mock
+
+        from kiasecut import fx, nodegraph
+        from kiasecut.ui import unwired_output
+        w, s = self.w, self.w.session
+        cid = w.add_shape("shape.rect")["id"]
+        other = w.add_shape("shape.rect")["id"]
+
+        def unwired(lvl):
+            e = edit.add_effect(lvl, cid, fx.GRAPH)
+            g = e["graph"]
+            out = next(k for k, n in g["nodes"].items() if n["type"] == nodegraph.OUTPUT)
+            taken = next(k for k in g["nodes"] if k != out)
+            edit.disconnect_graph(lvl, cid, e["id"], out, "src")
+            shows = edit.add_graph_node(lvl, cid, e["id"], {"type": "viewer"}, 300, 0)
+            edit.connect_graph(lvl, cid, e["id"], taken, shows, "src")
+            return e["id"]
+        eid = s.apply("效果", unwired)
+        rows = [{"scale": 1.0, "suffix": "", "format": "PNG"}]
+        for ids, said, asked, written in (({cid}, "", 1, 0), ({cid}, "anyway", 1, 1), ({other}, "", 0, 1), (set(), "", 1, 0)):
+            with self.subTest(ids=ids, said=said), mock.patch.object(unwired_output, "ask", return_value=said) as ask:
+                s.select(ids, next(iter(ids), None))
+                out = os.path.join(self.dir, f"{len(ids)}{said}{asked}")
+                os.makedirs(out)
+                self.assertEqual(len(w.export_files(out, rows)), written)
+                self.assertEqual(ask.call_count, asked)
+        with mock.patch.object(unwired_output, "ask", return_value="see"), mock.patch.object(w, "open_nodes") as nodes:
+            s.select((), None)
+            self.assertEqual(w.export_files(self.dir, rows), [])
+            self.assertEqual((s.primary, nodes.call_args.args), (cid, (eid,)))
+
     def test_svg_and_pdf_ask_first_and_write(self):
         asked = []
         self.w.ask_rasters = lambda rasters: asked.append(rasters) or None

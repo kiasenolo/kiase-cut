@@ -25,9 +25,9 @@ from PIL import Image  # noqa: E402
 from PySide6.QtCore import QEventLoop, QObject, QTimer, Signal  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QProgressDialog  # noqa: E402
 
-from kiasecut import assets, autosub, edit, fonts, library, librarymove, matting, nodegraph, project, raw, upright  # noqa: E402
+from kiasecut import assets, autosub, edit, fonts, library, librarymove, matting, nodegraph, olderlook, project, raw, upright  # noqa: E402
 from kiasecut.ui import (ask, autosub_dialog, closedwindows, downloads, matting_dialog, project_manager, randomdialog, raw_dialog,  # noqa: E402
-                         settings_dialog, uprights)
+                         settings_dialog, olderproject, uprights)
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
@@ -302,6 +302,21 @@ class OpenTests(Flow):
         self.assertEqual(control.dialog.list.topLevelItemCount(), 1)
         control.dialog.close()
 
+    def test_what_changes_in_an_older_project(self):
+        """舊專案會變的地方 goes on beside the program: it still works after a while, and it opens again once closed."""
+        Image.new("RGB", (64, 32), (90, 90, 90)).save(f"{self.dir}/p.png")
+        cid = self.project_with("p.png", kind="image", width=64, height=32)["id"]
+        control = self.win.older
+        control.rows = [olderlook.Found(self.win.proj["active_timeline"], cid, olderlook.REACH)]
+        for _ in range(2):
+            control.show()
+            sweeps()
+            self.assertEqual(control.dialog.list.topLevelItemCount(), 1)
+            control.dialog.close()
+            sweeps()
+            self.assertIsNone(control.dialog)
+        self.assertEqual(self.dialogs(olderproject.OlderDialog), [])
+
     def bars(self):
         """This window's progress windows (those of the tests before may still be there: run_task holds what it was given)."""
         return [d for d in self.dialogs(QProgressDialog) if d.parent() is self.win]
@@ -362,6 +377,7 @@ TESTED = {
     "TextWindow.check_fonts": "OpenTests.test_the_stand_in_fonts",
     "SoundWindow.open_beat_editor": "OpenTests.test_the_beat_editor",
     "UprightControl.show_kept": "OpenTests.test_the_clips_not_put_upright",
+    "OlderProject.show": "OpenTests.test_what_changes_in_an_older_project",
     "ProjectWindow._project_manager_loop": "OpenTests.test_the_project_manager",
     "StabilizeDialog": "test_behind_dialogs.Steady.test_it_is_put_on_the_clip",
     "MediaWindow.copy_into_media": "OpenTests.test_media_copied_into_the_project",

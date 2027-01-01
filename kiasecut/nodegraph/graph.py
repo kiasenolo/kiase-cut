@@ -1235,6 +1235,50 @@ def exposed_default(x):
     return copy.deepcopy(x["default"])
 
 
+HANDLED = ("movepoints", "freedistort")        # path nodes worked on in the preview while they are picked in the node editor
+
+
+ZONES = ("iteration", "loop_in", "loop_out", "for_in", "for_out")
+
+
+def can_mute(node):
+    """Whether node can be switched off (停用): what goes in comes out as it is - a filter's picture, a path node's outlines."""
+    return node["type"] == FILTER or is_vecop(node) and not is_number_node(node) and node.get("op") not in ZONES and "v1" in vecop_sockets(node)
+
+
+def single_op(e):
+    """The path node that 路徑效果 e is, picked by itself in 新增效果 (fx.new_effect): (its id, {its parameter: the effect's}), else None.
+    Such a one is an effect like any other - its numbers, no graph to show -, as long as nothing was done to it as a graph (e["wired"])."""
+    if e.get("filter") != fx.PATHFX or e.get("vfx") or e.get("wired"):
+        return None
+    try:
+        return _single_op(e)
+    except (KeyError, TypeError, AttributeError, IndexError, fx.FilterError, GraphError):        # (a damaged graph: shown as one)
+        return None
+
+
+def _single_op(e):
+    g = e["graph"]
+    ops = [k for k, n in g["nodes"].items() if is_vecop(n)]
+    if len(ops) != 1 or g["nodes"][ops[0]].get("mute"):
+        return None
+    op = ops[0]
+    what = g["nodes"][op]["op"]
+    if e.get("name") not in {dict(VECOPS).get(what, what)} | {name for _key, name, chain in fx.PATH_PRESETS if [o for o, _v in chain] == [what]}:
+        return None
+    if what in HANDLED:
+        return None
+    givers = {k for k, n in g["nodes"].items() if n["type"] == PARAMS}
+    if set(g["nodes"]) - givers != {"input", "output", op}:
+        return None
+    wires = {(l["from"], l["to"], l["socket"]) for l in g["links"] if l["from"] not in givers}
+    if wires != {("input", op, vecop_sockets(g["nodes"][op])[0]), (op, "output", "src")}:
+        return None
+    given = {l["socket"][len(PARAM):]: expose_key(l.get("out", "")) for l in g["links"] if l["from"] in givers and l["to"] == op}
+    wants = {q.name for q in vecop_def(g["nodes"][op]).params}
+    return (op, given) if set(given) >= wants else None
+
+
 def is_cpu_only(node):
     """Whether node is a value node worked out on the CPU alone (valuenodes.py: the string nodes…): it draws no picture, what it
     gives goes into a filter as one value - as an effect parameter does."""

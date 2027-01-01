@@ -813,6 +813,34 @@ def default_params(d):
     return {p.name: (list(p.default) if isinstance(p.default, list) else p.default) for p in d.params}
 
 
+def path_effect(chain, effect_id):
+    """A 路徑效果 of path nodes one after another, chain: [(op, {parameter: value})]."""
+    from . import nodegraph
+    e = new_effect(PATHFX, effect_id)
+    g = e["graph"]
+    g["links"] = []
+    last, x = "input", -300.0
+    g["nodes"]["input"]["x"], g["nodes"]["output"]["x"] = x, 300.0 + 220.0 * (len(chain) - 1)
+    for i, (op, _set) in enumerate(chain):
+        nid = nodegraph.add_node(g, {"type": nodegraph.SOURCE, "kind": nodegraph.VECTOR, "op": op}, 220.0 * i - 60.0, 0.0, base=op)
+        nodegraph.connect(g, last, nid, nodegraph.vecop_sockets(g["nodes"][nid])[0])
+        last = nid
+    nodegraph.connect(g, last, "output", "src")
+    e["params"].update(nodegraph.default_params(g))
+    for (op, values), nid in zip(chain, [n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])]):
+        e["params"].update({nodegraph.param_key(nid, k): v for k, v in values.items()})
+    pid = nodegraph.add_node(g, {"type": nodegraph.PARAMS}, -60.0, -260.0, base="params")     # (the panel shows only what a 參數輸入 gives: these start with all their nodes' settings)
+    for nid in [n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])]:
+        for q in nodegraph.vecop_def(g["nodes"][nid]).params:
+            if q.name == "edits":
+                continue
+            try:
+                nodegraph.expose(g, e["params"], pid, nid, nodegraph.PARAM + q.name, e.get("sources"))
+            except nodegraph.GraphError:
+                pass
+    return e
+
+
 def new_effect(ref, effect_id):
     """A new effect entry for a clip: {id, filter, enabled, params}; an optional "mix" (0 - 1,
     may be keyframed: 混合程度) blends the result with the picture it was given, 1 when absent."""
@@ -821,29 +849,8 @@ def new_effect(ref, effect_id):
         what = ref.split(":", 2)[2]
         preset = next((p for p in PATH_PRESETS if "@" + p[0] == what), None)
         chain = preset[2] if preset else [(what, {})]
-        e = new_effect(PATHFX, effect_id)
-        g = e["graph"]
-        g["links"] = []
-        last, x = "input", -300.0
-        g["nodes"]["input"]["x"], g["nodes"]["output"]["x"] = x, 300.0 + 220.0 * (len(chain) - 1)
-        for i, (op, _set) in enumerate(chain):
-            nid = nodegraph.add_node(g, {"type": nodegraph.SOURCE, "kind": nodegraph.VECTOR, "op": op}, 220.0 * i - 60.0, 0.0, base=op)
-            nodegraph.connect(g, last, nid, nodegraph.vecop_sockets(g["nodes"][nid])[0])
-            last = nid
-        nodegraph.connect(g, last, "output", "src")
-        e["params"].update(nodegraph.default_params(g))
-        for (op, values), nid in zip(chain, [n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])]):
-            e["params"].update({nodegraph.param_key(nid, k): v for k, v in values.items()})
+        e = path_effect(chain, effect_id)
         e["name"] = preset[1] if preset else dict(nodegraph.VECOPS).get(what, what)
-        pid = nodegraph.add_node(g, {"type": nodegraph.PARAMS}, -60.0, -260.0, base="params")     # (the panel shows only what a 參數輸入 gives: these start with all their nodes' settings)
-        for nid in [n for n in nodegraph.ordered(g) if nodegraph.is_vecop(g["nodes"][n])]:
-            for q in nodegraph.vecop_def(g["nodes"][nid]).params:
-                if q.name == "edits":
-                    continue
-                try:
-                    nodegraph.expose(g, e["params"], pid, nid, nodegraph.PARAM + q.name, e.get("sources"))
-                except nodegraph.GraphError:
-                    pass
         return e
     d = get(ref)
     params = default_params(d)

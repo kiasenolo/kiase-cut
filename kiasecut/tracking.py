@@ -28,8 +28,9 @@ import subprocess
 
 import numpy as np
 
-from . import curves, edit, project, upright
+from . import curves, edit, project, upright, videoreader
 from .build import find_ffmpeg, find_ffprobe
+from .framecount import seek
 from .i18n import tr
 
 US = 1_000_000
@@ -198,7 +199,7 @@ class Frames:
         self.first = math.ceil(self.s0 / US * rate - 1e-6)      # (the number of the first frame ffmpeg sends)
         self.n = -1
         self.frame = None
-        self.proc = subprocess.Popen([exe, "-v", "error", "-ss", f"{self.s0 / US:.6f}", "-i", path, "-an", "-sn",
+        self.proc = subprocess.Popen([exe, "-v", "error", *seek(self.s0, (videoreader.info(path) or {}).get("container"), True), "-i", path, "-an", "-sn",
                                       "-vf", f"scale={self.w}:{self.h}:flags=area,format=gray", "-f", "rawvideo", "-"],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
 

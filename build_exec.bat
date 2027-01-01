@@ -2,9 +2,9 @@
 rem Build KiaseCut into an executable on Windows: app-build-exec\kiasecut\kiasecut.exe (a
 rem folder with the program and its Python, Qt, numpy... beside it, and the render engine in
 rem engine\; copy the whole folder). What goes in: packaging\kiasecut.spec.
-rem MLT and ffmpeg are not built in: the machine running it needs Kdenlive (or Shotcut)
-rem installed, as when run from source - unless built with --bundle-mlt, which copies what
-rem MLT and ffmpeg need from Kdenlive into app-build-exec\kiasecut\mlt (tools\mlt_bundle.py, ~160 MB).
+rem ffmpeg is not built in: the machine running it needs it on PATH (or Kdenlive, which has
+rem one), as when run from source - unless built with --bundle-mlt, which copies what
+rem ffmpeg and MLT need from Kdenlive into app-build-exec\kiasecut\mlt (tools\mlt_bundle.py, ~160 MB).
 rem   build_exec.bat [--bundle-mlt]      (set KIASECUT_NOPAUSE=1 to skip the pauses: build_installer.bat does)
 setlocal
 cd /d "%~dp0"
@@ -48,7 +48,7 @@ if /i "%~1"=="--bundle-mlt" (
   rem (only melt, ffmpeg, ffprobe, MLT's modules and the DLLs they load: tools\mlt_bundle.py - not Kdenlive's whole bin)
   python tools\mlt_bundle.py "%KDEN%" "%OUT%\kiasecut\mlt" || goto :fail
 ) else (
-  if not defined KDEN echo Warning: neither Kdenlive nor Shotcut found here ^(needed to run it^)
+  if not defined KDEN echo Warning: Kdenlive not found here ^(the machine running it needs ffmpeg^)
 )
 echo Built: %CD%\%OUT%\kiasecut\kiasecut.exe
 if not defined KIASECUT_NOPAUSE pause

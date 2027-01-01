@@ -12,7 +12,8 @@ import time
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QTimer, Signal
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
-from ..build import find_ffmpeg
+from ..build import find_ffmpeg, sound_info
+from ..framecount import seek
 from ..i18n import tr
 
 US = 1_000_000
@@ -76,7 +77,7 @@ class Preview(QObject):
 
         def work():
             try:
-                r = subprocess.run([find_ffmpeg(), "-v", "error", "-ss", f"{a / US:.6f}", "-t", f"{(b - a) / US:.6f}",
+                r = subprocess.run([find_ffmpeg(), "-v", "error", *seek(a, sound_info(path, stream)["container"], True), "-t", f"{(b - a) / US:.6f}",
                                     "-i", path, "-map", f"0:a:{stream}", "-vn", "-af", tempo_filter(k),
                                     "-ac", str(CHANNELS), "-ar", str(RATE), "-f", "s16le", "-"],
                                    capture_output=True, timeout=600,

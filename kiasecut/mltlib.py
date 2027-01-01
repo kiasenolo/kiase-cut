@@ -133,6 +133,7 @@ def env(base=None):
     if loc["bin"]:
         e["PATH"] = loc["bin"] + os.pathsep + e.get("PATH", "")
         e["QT_PLUGIN_PATH"] = loc["bin"]
+    e["KIASECUT_NO_MLT"] = "0"                  # (whoever starts it has asked whether there is to be one: 設定 is the program's to read, not the engine's)
     e["QT_QPA_PLATFORM"] = "offscreen"          # titles/qimage need Qt, but no window
     # Qt 6 does not read a picture that takes more than 256 MB, and MLT makes that 1 GB: 268 million pixels, 134 million of 16 bits. A
     # bigger one went to MLT's reader of videos (Engine.unread refuses that one). 0: any size (build.Builder.readable sees to the biggest)

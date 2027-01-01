@@ -14,6 +14,17 @@ UNLISTED = {"mpegts", "mpeg"}       # ffprobe's names of the containers (.ts, .m
 LOOKED_AT = 60                   # pictures at the beginning of a file whose container does not count them (irregular())
 
 
+FLV_BEGIN_US = 500_000            # so much of an FLV's beginning is read from its very beginning on (seek)
+
+
+def seek(us, name, exact=False):
+    """ffmpeg's -ss for source time us of a file of that container (ffprobe's format_name). None for the beginning of an FLV: its first key
+    frame is shown a few pictures after 0 (with B-frames), and sent to a place before that ffmpeg goes to the second one - a clip from the
+    beginning stood on that picture, and its sound was missing up to there. What goes by the file's own times finds its place from the
+    beginning on; exact: what comes first is taken for what is at us, so only the very beginning is read so."""
+    return [] if name == "flv" and us <= (0 if exact else FLV_BEGIN_US) else ["-ss", f"{us / 1_000_000:.6f}"]
+
+
 def unlisted(container):
     """Whether a file of that container (ffprobe's format_name) says nowhere where its key frames are. Sent to a place in one (-ss), ffmpeg goes
     to the packet there, whatever it is, and gives no picture (of HEVC: a broken one) before the next key frame. It has to be sent to a

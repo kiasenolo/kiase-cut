@@ -25,9 +25,10 @@ import urllib.request
 import numpy as np
 from PIL import Image
 
-from . import masks, ortc, project, upright
+from . import masks, ortc, project, upright, videoreader
 from .autosub import Cancelled
 from .build import find_ffmpeg
+from .framecount import seek
 from .i18n import tr
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -271,7 +272,7 @@ def read_frame(path, src_us=0, max_side=1024, still=False):
         # ffmpeg makes the picture small itself: a 4K frame sent whole as a PNG and made small here took 1.6 s, longer than
         # the network; this way 0.3 s
         small = f"scale=w='min(iw,{int(max_side)})':h='min(ih,{int(max_side)})':force_original_aspect_ratio=decrease:flags=lanczos"
-        proc = subprocess.run([exe, "-v", "error", "-ss", f"{max(src_us, 0) / 1_000_000:.6f}", "-i", path, "-frames:v", "1",
+        proc = subprocess.run([exe, "-v", "error", *seek(max(src_us, 0), (videoreader.info(path) or {}).get("container"), True), "-i", path, "-frames:v", "1",
                                "-vf", small, "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True, timeout=60,
                               creationflags=NO_WINDOW)
         if proc.returncode or not proc.stdout:

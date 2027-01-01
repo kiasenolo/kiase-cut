@@ -1,7 +1,7 @@
 # Builds app-build-exec/KiaseCut-<version>-x86_64.AppImage (build_appimage.sh: PyInstaller + appimagetool) on an
 # older Ubuntu, so it runs on distributions with an older glibc too. Start it by hand (Actions > Linux AppImage >
 # Run workflow); a pushed v* tag runs it too and, when a release of that tag exists, adds the AppImage to it.
-# MLT 7 and ffmpeg are not inside the AppImage: the machine running it needs them (start_kiasecut.sh says so).
+# ffmpeg is not inside the AppImage: the machine running it needs it.
 name: Linux AppImage
 
 on:

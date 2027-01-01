@@ -405,6 +405,20 @@ class GuardTests(unittest.TestCase):
                     self.assertEqual((dlg.values()["use_mlt"], dlg.use_mlt.row.isHidden()), (on, not there))
                 dlg.deleteLater()
 
+    @unittest.skipUnless(mltlib.available(), "no MLT")
+    def test_the_engine_starts_when_the_setting_says_so(self):
+        """It is a process of its own, which knows nothing of the setting."""
+        code = ("from kiasecut import mltlib; mltlib.use(True); from kiasecut.client import EngineClient; e = EngineClient(64, 36); "
+                "import numpy, sys; px, w, h = e.media_frame(sys.argv[1], 0, 10, 64, 36); print(w, h); e.close()")
+        env = {k: v for k, v in os.environ.items() if k != "KIASECUT_NO_MLT"}
+        png = os.path.join(HOME, "a.png")
+        img = QImage(64, 36, QImage.Format_RGB32)
+        img.fill(0x808080)
+        img.save(png)
+        r = subprocess.run([sys.executable, "-c", code, png], capture_output=True, text=True, timeout=90, env=env,
+                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.assertEqual(r.stdout.strip(), "64 36", r.stderr[-1500:])
+
     def test_wanted_but_not_there(self):
         with mock.patch.object(mltlib, "ENABLED", False), mock.patch.object(mltlib, "locate", side_effect=FileNotFoundError), mock.patch.dict(os.environ):
             del os.environ["KIASECUT_NO_MLT"]

@@ -67,7 +67,7 @@ from PySide6.QtGui import QImage
 
 from . import fieldflags, gpu, mltlib, proxies, scrub, sysmem, upright
 from .build import find_ffmpeg, find_ffprobe
-from .framecount import (CARD, INPUT, INPUT_UNLISTED, LOOKED_AT, before_middle, combed, counted, early_us, interlaced, irregular, mixed, uncomb, uneven,
+from .framecount import (CARD, INPUT, INPUT_UNLISTED, LOOKED_AT, before_middle, combed, counted, early_us, interlaced, irregular, mixed, seek, uncomb, uneven,
                          unlisted)
 
 US = 1_000_000
@@ -293,7 +293,7 @@ def _probe(path):
                "pix": s.get("pix_fmt", ""), "space": s.get("color_space") if tagged else "",
                "full": s.get("color_range") == "pc" or str(s.get("pix_fmt", "")).startswith("yuvj"), "matrix": matrix, "alpha": (s.get("tags") or {}).get("alpha_mode") == "1",
                "interlaced": interlaced(s) and not turn,         # (turned, its fields would be columns)
-               "unlisted": unlisted(file.get("format_name")), "start": round(start * US), "late": max(0, round((number(s.get("start_time"), start) - start) * US)),
+               "container": file.get("format_name"), "unlisted": unlisted(file.get("format_name")), "start": round(start * US), "late": max(0, round((number(s.get("start_time"), start) - start) * US)),
                "uneven": (uneven(average, base, number(s.get("duration"), file.get("duration")))
                           or irregular([float(p["pts_time"]) for p in said.get("packets") or [] if p.get("pts_time") not in (None, "N/A")], fps))}
         res["mixed"] = mixed(s, file.get("format_name")) and not turn
@@ -557,7 +557,7 @@ class Stream:
             at = scrub.begin(file, max(0, start_us) if first is None else max(0, before_middle(fps, first) - early), begins)
             cmd += [*INPUT_UNLISTED, *(["-ss", f"{at / US:.6f}"] if at > 0 else [])]
         else:
-            cmd += [*(INPUT if first is not None else []), *little_probing(path, codec), "-ss", f"{max(0, start_us - early) / US:.6f}"]
+            cmd += [*(INPUT if first is not None else []), *little_probing(path, codec), *seek(max(0, start_us - early), inf.get("container"), first is None)]
         cmd += ["-i", file, "-an", "-sn", "-dn"]
         rate = ["-fps_mode", "passthrough"]
         if first is not None:

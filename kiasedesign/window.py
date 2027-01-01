@@ -2819,6 +2819,9 @@ class DesignWindow(QMainWindow):
             ox, oy = document.origin(root, home)
             c = make(lvl, *((at[0] - ox, at[1] - oy) if at is not None else (lvl["width"] / 2, lvl["height"] / 2)))
             edit.flatten_static(lvl, root["fps"])
+            order = [k["id"] for k in edit.layers(lvl)]
+            if order[0] != c["id"]:                              # (a text fills an empty track that is there, under the others)
+                edit.set_layer_order(lvl, [c["id"]] + [i for i in order if i != c["id"]])
             s._moved_to = home
             return c
         c = s.root_edit(label, fn)

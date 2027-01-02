@@ -106,7 +106,7 @@ class Delegate(QStyledItemDelegate):
 class CharStrip(QWidget):
     """One line's characters where they are said: drag an edge to move it, click to go there, double-click to cut before it."""
     timesEdited = Signal(str, list)          # clip id, [[start, end]] per character (timeline us)
-    seek = Signal(int)
+    seek = Signal("qlonglong")               # timeline us
     cutAt = Signal(str, int)
 
     PAD = 8
@@ -201,7 +201,7 @@ class CharStrip(QWidget):
         self.moved = False
         if self.drag is None:
             i = self._char_at(e.position().x())
-            self.seek.emit(self.times[i][0] if i is not None else self.us_of(e.position().x()))
+            self.seek.emit(round(self.times[i][0]) if i is not None else self.us_of(e.position().x()))
 
     def mouseMoveEvent(self, e):
         x = e.position().x()
@@ -255,7 +255,7 @@ class RegroupDialog(QDialog):
 
 
 class SubtitleList(QWidget):
-    seekRequested = Signal(int)              # timeline us
+    seekRequested = Signal("qlonglong")      # timeline us
     clipPicked = Signal(str)
 
     def __init__(self, parent=None):
@@ -452,7 +452,7 @@ class SubtitleList(QWidget):
             return
         cid = self.current_id()
         if cid:
-            self.seekRequested.emit(self.clips[self.table.currentRow()]["start_us"])
+            self.seekRequested.emit(round(self.clips[self.table.currentRow()]["start_us"]))
             self.clipPicked.emit(cid)
 
     def set_playhead(self, us):

@@ -382,7 +382,7 @@ class WriteTests(WindowTest):
 
     def signals(self, obj):
         """[(name, emit with something of each kind it takes)] of every signal of obj that is not every widget's."""
-        some = {"QString": "svg", "int": 0, "bool": False, "double": 0.5, "QVariantList": ["svg"], "PyObject": None, "QPoint": QPoint(), "QRectF": QRectF(0, 0, 9, 9)}
+        some = {"QString": "svg", "int": 0, "qlonglong": 0, "bool": False, "double": 0.5, "QVariantList": ["svg"], "PyObject": None, "QPoint": QPoint(), "QRectF": QRectF(0, 0, 9, 9)}
         meta, out = obj.metaObject(), []
         for i in range(QWidget.staticMetaObject.methodCount(), meta.methodCount()):
             m = meta.method(i)

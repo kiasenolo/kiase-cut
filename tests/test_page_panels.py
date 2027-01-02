@@ -21,7 +21,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QInputDialog, QListWidget, QMenu, QMessageBox, QPushButton  # noqa: E402
 
 from kiasecut import assets, components, edit, layouts, project, proxies, userlib  # noqa: E402
-from kiasecut.ui import backtoclip  # noqa: E402
+from kiasecut.ui import backtoclip, dockmodel  # noqa: E402
 from kiasecut.ui.layers import MEDIA_MIME, NAME, ROLE, LayerPanel, LayerRow  # noqa: E402
 from kiasecut.ui.main_window import MainWindow  # noqa: E402
 
@@ -368,6 +368,26 @@ class BrowserTests(WindowTest):
 
 class LayoutTests(WindowTest):
     """No 圖層 panel on the 剪輯 page, whatever layout or project is put up there."""
+
+    def test_the_panels_left_by_a_version_of_before_the_tree(self):
+        """layout_live kept as QMainWindow.saveState() had it: nothing can be read from it, and the first start of a newer version had no
+        panels at all - whichever was opened then was the only one."""
+        win = self.window()
+        made = win.panels.layout.to_json()                                     # (window() arranged it as it is made)
+        old = json.dumps(layouts.pack(b"\x00\x00\x00\xff\x00\x00\x00\x00", []))
+        for key in ("builtin:edit", "builtin:design"):
+            with self.subTest(key):
+                self.addCleanup(win.settings().remove, "layout_live/" + key)
+                win.settings().setValue("layout_live/" + key, old)
+        win.panels.layout = type(win.panels.layout)()                          # (as the window starts: nothing arranged yet)
+        win.panels.rebuild()
+        win.settings().setValue("layout", "builtin:edit")
+        win.start_layout()
+        groups = lambda lay: [(g.panels, g.current) for g in lay.groups()]     # noqa: E731
+        self.assertEqual(groups(win.panels.layout), groups(dockmodel.from_json(made, None)))
+        win.set_page(DRAW)
+        self.assertIsNotNone(win.panels.layout.group_of("tools"))              # (that page's own arrangement, not the one it came from)
+        win.set_page(EDIT)
 
     def assert_edit_page(self, win):
         run_for()

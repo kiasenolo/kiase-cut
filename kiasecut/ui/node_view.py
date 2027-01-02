@@ -6,7 +6,7 @@ import sys
 import time
 import shiboken6
 from PySide6.QtCore import QLineF, QEvent, QPointF, QRectF, QSizeF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen, QTransform
+from PySide6.QtGui import QColor, QCursor, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen, QShowEvent, QTransform
 from PySide6.QtWidgets import QApplication, QScrollBar, QGraphicsItem, QGraphicsProxyWidget, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QPushButton
 
 from .. import gizmos, nodegraph as ng, shortcuts
@@ -1399,7 +1399,18 @@ class GraphView(QGraphicsView):
         if k is not None:
             self.zoom_by(k)
             return True
-        return super().viewportEvent(e)
+        done = super().viewportEvent(e)
+        if e.type() == QEvent.Resize and self.gl:
+            self._make_canvas()
+        return done
+
+    def _make_canvas(self):
+        """The GL viewport's framebuffer, when it has none though it is seen: Qt makes it when the widget is shown with a size, and as the
+        viewport of a view it is only made bigger or smaller after that. Shown while its panel was still 0 px high (a project being
+        opened), it had none for good, and the graph was black."""
+        w = self.viewport()
+        if w.isVisible() and not w.size().isEmpty() and not w.isValid():
+            QApplication.sendEvent(w, QShowEvent())
 
     def focusNextPrevChild(self, forward):
         return False                                       # (Tab goes into a group, not to the next widget)
@@ -1453,7 +1464,7 @@ class GraphView(QGraphicsView):
                         ("node.group", ed.group_selected), ("node.ungroup", ed.ungroup_selected),
                         ("node.rename", ed.rename_selected), ("node.tab", ed.tab),
                         ("node.panel", lambda: ed.set_panel(not ed.panel_btn.isChecked())),
-                        ("node.frame", ed.frame_selected), ("node.fit", self.link_fit),
+                        ("node.frame", ed.frame_selected), ("node.fit", self.fit),
                         ("node.backdrop_out", lambda: self.zoom_backdrop(1 / 1.2)),
                         ("node.backdrop_in", lambda: self.zoom_backdrop(1.2)), ("node.add_menu", self._add_menu_here)):
             if shortcuts.matches(cid, key, mods):

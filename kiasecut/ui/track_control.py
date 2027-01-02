@@ -23,7 +23,7 @@ WHY = {"lost": N_("跟丟了：把追蹤點拖到正確的位置再繼續追"), 
 
 
 class Task(QThread):
-    found = Signal(object, int, list)          # itself, clip time, [[u, v, score]]
+    found = Signal(object, "qlonglong", list)  # itself, clip time, [[u, v, score]]
     done = Signal(object, list, str, str)      # itself, samples, why it stopped, an error ("" none)
 
     def __init__(self, clip, data, t0, t1, fps):

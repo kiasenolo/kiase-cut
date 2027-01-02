@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QInputDialog, QMessageBox
 
 from .. import layouts
 from ..i18n import tr
-from . import ask as questions, inplace
+from . import ask as questions, dockmodel, inplace
 from .menukeys import Menu
 
 
@@ -53,8 +53,11 @@ class LayoutsWindow:
                 got = layouts.read(self.layout_dir(), rest)
             except ValueError as exc:
                 self.statusBar().showMessage(str(exc), 6000)
+        if got is not None and kind == "builtin" and dockmodel.of_qt(got[0]):
+            got = None                                   # (as an older version left it: nothing to put back. restore() keeps what is arranged, and a
+            #                                               window that starts has nothing yet - the first panel opened was then the only one)
         self.panels.hints = {}
-        if got is None or not self.panels.restore(*self.page_rules.layout_here(*got)):  # (straight to the kept one: arranging first moved every panel twice)
+        if got is None or dockmodel.of_qt(got[0]) or not self.panels.restore(*self.page_rules.layout_here(*got)):  # (straight to the kept one: arranging first moved every panel twice)
             self.panels.arrange(rest if kind == "builtin" else self.page_rules.page())
             if got is not None:
                 self.statusBar().showMessage(tr("佈局「{v}」用不了，面板照預設排").format(v=layouts.title(key)), 6000)

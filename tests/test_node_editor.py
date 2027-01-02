@@ -15,10 +15,10 @@ import tempfile  # noqa: E402
 QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, tempfile.mkdtemp())      # (the tests must not change the user's own settings)
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 
-from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent, QImage, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLineEdit, QTabBar  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QTabBar, QWidget  # noqa: E402
 
 from kiasecut import assets, fx, nodegraph as ng  # noqa: E402
 from kiasecut.ui import node_view  # noqa: E402
@@ -311,6 +311,47 @@ class NodeEditorTests(unittest.TestCase):
         ed.show_clip(clip_with(graph_fn))
         APP.processEvents()
         return ed
+
+    def test_a_gpu_viewport_shown_without_a_height_gets_its_canvas_once_it_has_one(self):
+        """The view was shown while its panel was still 0 px high (a project opened): Qt makes a QOpenGLWidget's framebuffer when it is
+        shown with a size, and as the viewport of a view it is not made when it grows - the graph stayed black, grid and all."""
+        class Canvas(QWidget):                             # (as Qt's: made when it is shown with a size, asked of isValid())
+            made = 0
+
+            def event(self, e):
+                if e.type() == QEvent.Show and not self.size().isEmpty():
+                    self.made += 1
+                return super().event(e)
+
+            def isValid(self):
+                return self.made > 0
+        v = self.make().view
+        v.hide()
+        canvas = Canvas()
+        v.setViewport(canvas)
+        v.gl = True
+        v.setMinimumHeight(0)
+        v.setMaximumHeight(0)
+        v.show()
+        APP.processEvents()
+        self.assertEqual((canvas.height(), canvas.isVisible(), canvas.made), (0, True, 0))
+        v.setMaximumHeight(16777215)
+        v.resize(600, 300)
+        APP.processEvents()
+        self.assertGreater(canvas.height(), 0)
+        self.assertEqual(canvas.made, 1)
+        v.resize(600, 320)
+        APP.processEvents()
+        self.assertEqual(canvas.made, 1)                   # (only once: it has it now)
+
+    def test_home_brings_every_node_into_view(self):
+        v = self.make().view
+        v.resetTransform()
+        v.centerOn(90000, 90000)
+        seen = lambda: v.viewport().rect().contains(v.mapFromScene(next(iter(v.items_by_id.values())).sceneBoundingRect().center()))      # noqa: E731
+        self.assertFalse(seen())
+        QTest.keyClick(v.viewport(), Qt.Key_Home)
+        self.assertTrue(seen())
 
     def test_moving_a_node_draws_only_its_own_links_again(self):
         def build(e):

@@ -1271,6 +1271,14 @@ vec4 %(n)s_at_() {
     float a = s.a + c.a * (1.0 - s.a);
     return a > 0.0 ? vec4((s.rgb + c.rgb * c.a * (1.0 - s.a)) / a, a) : vec4(0.0);
 }
+// for a filter that reads the picture somewhere else than under this pixel (#ifdef NAME_PICTURE_): NAME_where_(uv) is
+// where the layer's uv falls on it, NAME_pick_(p, level) what is there (premultiplied, see-through outside)
+#define %(n)s_PICTURE_ 1
+vec2 %(n)s_where_(vec2 uv) { return (%(n)s_map_ * vec3(uv, 1.0)).xy; }
+vec4 %(n)s_pick_(vec2 p, float level) {
+    return (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) ? vec4(0.0) : textureLod(%(n)s_tex_, p, level);
+}
+vec2 %(n)s_size_() { return vec2(textureSize(%(n)s_tex_, 0)); }
 vec4 %(n)s;"""
 # a number parameter fed by a picture (使用遮罩): from its minimum (black) to its maximum (white) by
 # the picture's brightness at this pixel (Rec. 709 weights, as a 明度 mask's) - 0 and the number

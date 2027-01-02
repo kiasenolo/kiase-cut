@@ -106,6 +106,26 @@ class DotPattern(unittest.TestCase):
         ground = self.rgba(color_grad="底色", size=0.0)
         self.assertGreater(ground[:, :10, 0].mean(), ground[:, -10:, 0].mean() + 100)
 
+    def test_a_picture_can_be_the_dot(self):
+        pic = np.zeros((64, 64, 4), np.uint8)
+        pic[:, :32] = (0, 255, 0, 255)                            # a green left half, see-through beside it
+        placed = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        over = {"shape": "圖片", "arrange": "方格", "size": 1.0, "spacing": [40.0, 40.0]}
+        a = self.rgba(sources={"dot_picture": (pic, placed)}, **over)
+        green = (a[..., 1] > 200) & (a[..., 0] < 60)
+        self.assertAlmostEqual(float(green.mean()), 0.5, delta=0.06)
+        self.assertGreater(np.abs(self.draw(**over) - green).mean(), 0.1)      # (none chosen: circles)
+
+    def test_a_picture_s_light_sizes_the_dots(self):
+        pic = np.zeros((H, W, 4), np.uint8)
+        pic[..., 3] = 255
+        pic[:, W // 2:, :3] = 255
+        placed = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        left, right = self.halves(self.draw(by_light="圖片", sources={"light_picture": (pic, placed)}))
+        self.assertLess(left, 0.01)
+        self.assertGreater(right, 0.1)
+        np.testing.assert_array_equal(self.draw(by_light="圖片"), self.draw())
+
 
 if __name__ == "__main__":
     unittest.main()

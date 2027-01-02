@@ -10,7 +10,9 @@
 // @param angle float 0 -360 360 "整片角度"
 // @param offset vec2 0,0 -10000 10000 "偏移"
 // @panel 點
-// @param shape menu 圓 "圓|方|菱形|圓環|十字|線條|多邊形|星形" "形狀"
+// @param shape menu 圓 "圓|方|菱形|圓環|十字|線條|多邊形|星形|圖片" "形狀"
+// @param dot_picture color #00000000 "點的圖片"
+// @enable dot_picture shape == 圖片
 // @param size float 0.6 0 3 "大小"
 // @param roundness float 0 0 1 "圓角"
 // @enable roundness shape == 方|菱形|十字|線條
@@ -39,7 +41,9 @@
 // @enable size_from grad != 無
 // @enable size_to grad != 無
 // @enable size_curve grad != 無
-// @param by_light menu 無 "無|圖層內容" "照亮度"
+// @param by_light menu 無 "無|圖層內容|圖片" "照亮度"
+// @param light_picture color #808080 "亮度圖片"
+// @enable light_picture by_light == 圖片
 // @param light_amount float 1 0 1 "亮度影響"
 // @param light_invert bool false "暗的地方大"
 // @enable light_amount by_light != 無
@@ -164,16 +168,28 @@ float along_gradient(vec2 at, int kind, float degrees_) {
     return clamp((turn_by(-degrees_) * from_).x / long_ + 0.5, 0.0, 1.0);
 }
 
+// how much the picture at the dot's centre (the clip's own pixel `at`) sizes it: 1 when no picture is read
+float light_at(vec2 at) {
+    if (by_light == 0) return 1.0;
+    vec2 there = frame_uv(at / obj_px() + 0.5);
+    vec4 c = vec4(0.0);
+    if (by_light == 1) c = src(there);
+    else {
+#ifdef light_picture_PICTURE_
+        c = light_picture_pick_(light_picture_where_(there), 0.0);
+#else
+        return 1.0;                                            // (no picture chosen yet: every dot as set)
+#endif
+    }
+    float light = dot(unpremultiply(c).rgb, vec3(0.2126, 0.7152, 0.0722));
+    if (light_invert) light = 1.0 - light;
+    return mix(1.0, clamp(light, 0.0, 1.0) * step(0.001, c.a), light_amount);
+}
+
 // the size of the dot whose centre is at the clip's own pixel `at`, as a part of the set size
 float size_at(vec2 at, ivec2 id) {
-    float m = 1.0;
-    if (grad != 0) m = mix(size_from, size_to, curve_ease(size_curve, along_gradient(at, grad, grad_angle)));
-    if (by_light == 1) {
-        vec4 c = src(frame_uv(at / obj_px() + 0.5));
-        float light = dot(unpremultiply(c).rgb, vec3(0.2126, 0.7152, 0.0722));
-        if (light_invert) light = 1.0 - light;
-        m *= mix(1.0, clamp(light, 0.0, 1.0) * step(0.001, c.a), light_amount);
-    }
+    float m = light_at(at);
+    if (grad != 0) m *= mix(size_from, size_to, curve_ease(size_curve, along_gradient(at, grad, grad_angle)));
     if (noise_amount != 0.0)
         m *= 1.0 - noise_amount * (1.0 - value_noise(vec3(at / max(noise_size, 1.0), time * noise_speed)));
     if (random_size != 0.0) m *= 1.0 - random_size * dot_hash(id, 1).x;
@@ -182,6 +198,21 @@ float size_at(vec2 at, ivec2 id) {
         m *= 1.0 - wave_amount * (0.5 - 0.5 * cos(2.0 * PI * (d - time * wave_speed)));
     }
     return m;
+}
+
+// the dot of half size r at q from its centre, as this pixel has it (premultiplied)
+vec4 dot_ink(vec2 q, float r, float aa, float turned, vec4 fore) {
+#ifdef dot_picture_PICTURE_
+    if (shape == 8) {
+        if (r <= 0.0) return vec4(0.0);
+        vec2 size_ = dot_picture_size_();                       // (the whole picture, its own colours, inside the dot's square)
+        vec2 half_ = r * size_ / max(size_.x, size_.y);
+        vec2 p = turn_by(-turned) * q / (2.0 * half_) + 0.5;
+        float level = log2(max(max(size_.x, size_.y) * aa / (2.0 * r), 1.0));
+        return dot_picture_pick_(p, level) * fore.a;
+    }
+#endif
+    return premultiply(fore) * cover(q, r, aa, turned);
 }
 
 vec4 effect(vec2 uv) {
@@ -207,7 +238,13 @@ vec4 effect(vec2 uv) {
     float stray = (arrange == 4 ? 0.4 : 0.0) + 0.5 * jitter_pos;
     ivec2 reach = ivec2(clamp(ceil((largest * 1.4143 + aa) / cell + stray), vec2(1.0), vec2(5.0)));
     int row0 = int(floor(p.y / cell.y));
-    float a = 0.0;
+    vec4 fore = dot_color, back = background;
+    if (color_grad != 0) {
+        float x = along_gradient(at, color_kind == 1 ? 2 : 1, color_angle);
+        vec4 ramp = gradient_eval(color_ramp_p, color_ramp_c, color_ramp_n, x, 2, 0, 0);
+        if (color_grad == 1) fore = ramp; else back = ramp;
+    }
+    vec4 ink = vec4(0.0);
     for (int j = -reach.y; j <= reach.y; j++) {
         int row = row0 + j;
         float along = fract(float(row) * shift) * cell.x;
@@ -219,19 +256,12 @@ vec4 effect(vec2 uv) {
             centre += (chance.xy - 0.5) * cell * 2.0 * stray;
             vec2 q = p - centre;
             if (max(abs(q.x), abs(q.y)) > largest * 1.4143 + aa) continue;
-            float c = cover(q, r * size_at(turn_by(whole) * (centre + moved), id), aa, turn + (chance.z - 0.5) * 360.0 * jitter_turn)
-                      * (1.0 - jitter_alpha * chance.w);
-            a += c * (1.0 - a);
+            vec4 c = dot_ink(q, r * size_at(turn_by(whole) * (centre + moved), id), aa,
+                             turn + (chance.z - 0.5) * 360.0 * jitter_turn, fore) * (1.0 - jitter_alpha * chance.w);
+            ink = c + ink * (1.0 - c.a);
         }
     }
 
-    vec4 fore = dot_color, back = background;
-    if (color_grad != 0) {
-        float x = along_gradient(at, color_kind == 1 ? 2 : 1, color_angle);
-        vec4 ramp = gradient_eval(color_ramp_p, color_ramp_c, color_ramp_n, x, 2, 0, 0);
-        if (color_grad == 1) fore = ramp; else back = ramp;
-    }
-    vec4 ink = premultiply(fore) * a;
     vec4 drawn = ink + premultiply(back) * (1.0 - ink.a);
     vec4 under = src(uv);
     if (range == 0) return drawn * under.a;

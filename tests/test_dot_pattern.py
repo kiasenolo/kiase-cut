@@ -87,6 +87,25 @@ class DotPattern(unittest.TestCase):
             self.assertLess((a - plain).max(), 0.02, over)
         self.assertGreater(np.abs(self.draw(wave_amount=1.0) - self.draw(wave_amount=1.0, t=0.25)).mean(), 0.01)
 
+    def test_speeds_move_it_and_jitter_changes_it(self):
+        plain = self.draw()
+        self.assertEqual(np.abs(plain - self.draw(t=0.5)).max(), 0.0)
+        for over in ({"speed_x": 20.0}, {"speed_y": 20.0}, {"spin": 30.0}):
+            self.assertGreater(np.abs(self.draw(t=0.5, **over) - plain).mean(), 0.02, over)
+        # (a speed goes across the picture, not along the turned pattern)
+        still = self.draw(angle=30.0)
+        gone = self.draw(angle=30.0, speed_x=20.0, t=0.5)
+        self.assertLess(np.abs(gone[:, 10:] - still[:, :-10]).mean(), 0.03)
+        for over in ({"jitter_pos": 1.0}, {"jitter_alpha": 1.0}):
+            self.assertGreater(np.abs(self.draw(**over) - plain).mean(), 0.02, over)
+        self.assertGreater(np.abs(self.draw(shape="方", jitter_turn=1.0) - self.draw(shape="方")).mean(), 0.01)
+
+    def test_the_colour_gradient_goes_on_the_dots_or_the_ground(self):
+        dots = self.rgba(color_grad="點", size=3.0)
+        self.assertGreater(dots[:, :10, 0].mean(), dots[:, -10:, 0].mean() + 100)
+        ground = self.rgba(color_grad="底色", size=0.0)
+        self.assertGreater(ground[:, :10, 0].mean(), ground[:, -10:, 0].mean() + 100)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -60,7 +60,26 @@
 // @panel 顏色
 // @param dot_color color #000000 "點的顏色"
 // @param background color #ffffff "底色"
-// @px spacing offset pixel noise_size wave_length
+// @param color_grad menu 無 "無|點|底色" "顏色漸變"
+// @param color_ramp gradient 0:#ff5f6d,1:#2193b0 "漸變色"
+// @param color_kind menu 線性 "線性|放射" "漸變類型"
+// @param color_angle float 0 -360 360 "顏色漸變角度"
+// @enable color_ramp color_grad != 無
+// @enable color_kind color_grad != 無
+// @enable color_angle color_kind == 線性
+// @enable color_angle color_grad != 無
+// @panel 抖動
+// @param jitter_pos float 0 0 1 "位置抖動"
+// @param jitter_turn float 0 0 1 "角度抖動"
+// @param jitter_alpha float 0 0 1 "透明度抖動"
+// @panel 動畫
+// @param speed_x float 0 -2000 2000 "向右捲動（每秒）"
+// @param speed_y float 0 -2000 2000 "向下捲動（每秒）"
+// @param spin float 0 -360 360 "每秒旋轉（度）"
+// @time speed_x != 0
+// @time speed_y != 0
+// @time spin != 0
+// @px spacing offset pixel noise_size wave_length speed_x speed_y
 // @step 1 spacing offset pixel noise_size wave_length
 
 const float PI = 3.14159265359;
@@ -115,9 +134,9 @@ float shape_sd(vec2 q, float r) {
 }
 
 // how much of this pixel (q from the centre, aa wide) the dot of half size r covers
-float cover(vec2 q, float r, float aa) {
+float cover(vec2 q, float r, float aa, float turned) {
     if (r <= 0.0) return 0.0;
-    float d = shape_sd(turn_by(-turn) * q, r);
+    float d = shape_sd(turn_by(-turned) * q, r);
     if (hard) return d <= 0.0 ? 1.0 : 0.0;
     float soft = max(softness * r, aa * 0.5);
     return (1.0 - smoothstep(-soft, soft, d)) * min(1.0, 2.0 * r / aa);     // (smaller than a pixel: fainter)
@@ -169,7 +188,9 @@ vec4 effect(vec2 uv) {
     // this pixel in the clip's own pixels, from its centre (the pattern goes where the clip goes)
     vec2 at = (obj_uv(uv) - 0.5) * obj_px();
     float aa = max(length(fwidth(at)) * 0.70710678, 0.001);
-    vec2 p = turn_by(-angle) * at - offset;
+    float whole = angle + spin * time;
+    vec2 moved = offset + turn_by(-whole) * (vec2(speed_x, speed_y) * time);   // (scrolls across the picture however the pattern is turned)
+    vec2 p = turn_by(-whole) * at - moved;
     if (hard) p = (floor(p / max(pixel, 1.0)) + 0.5) * max(pixel, 1.0);
 
     // every layout is rows of dots, each row moved along from the one before
@@ -182,7 +203,9 @@ vec4 effect(vec2 uv) {
     float r = 0.5 * min(spacing.x, spacing.y) * size;
     // how far round to look: a dot may reach past its own cell
     float largest = r * (grad != 0 ? max(size_from, size_to) : 1.0);
-    ivec2 reach = ivec2(clamp(ceil((largest * 1.4143 + aa) / cell), vec2(1.0), vec2(4.0)));
+    // how far a dot is moved from its place, in cells
+    float stray = (arrange == 4 ? 0.4 : 0.0) + 0.5 * jitter_pos;
+    ivec2 reach = ivec2(clamp(ceil((largest * 1.4143 + aa) / cell + stray), vec2(1.0), vec2(5.0)));
     int row0 = int(floor(p.y / cell.y));
     float a = 0.0;
     for (int j = -reach.y; j <= reach.y; j++) {
@@ -191,16 +214,25 @@ vec4 effect(vec2 uv) {
         int col0 = int(floor((p.x - along) / cell.x));
         for (int i = -reach.x; i <= reach.x; i++) {
             vec2 centre = vec2((float(col0 + i) + 0.5) * cell.x + along, (float(row) + 0.5) * cell.y);
-            if (arrange == 4) centre += (dot_hash(ivec2(col0 + i, row), 0).xy - 0.5) * cell * 0.8;
+            ivec2 id = ivec2(col0 + i, row);
+            vec4 chance = dot_hash(id, 0);
+            centre += (chance.xy - 0.5) * cell * 2.0 * stray;
             vec2 q = p - centre;
             if (max(abs(q.x), abs(q.y)) > largest * 1.4143 + aa) continue;
-            float c = cover(q, r * size_at(turn_by(angle) * (centre + offset), ivec2(col0 + i, row)), aa);
+            float c = cover(q, r * size_at(turn_by(whole) * (centre + moved), id), aa, turn + (chance.z - 0.5) * 360.0 * jitter_turn)
+                      * (1.0 - jitter_alpha * chance.w);
             a += c * (1.0 - a);
         }
     }
 
-    vec4 ink = premultiply(vec4(dot_color.rgb, dot_color.a)) * a;
-    vec4 drawn = ink + premultiply(background) * (1.0 - ink.a);
+    vec4 fore = dot_color, back = background;
+    if (color_grad != 0) {
+        float x = along_gradient(at, color_kind == 1 ? 2 : 1, color_angle);
+        vec4 ramp = gradient_eval(color_ramp_p, color_ramp_c, color_ramp_n, x, 2, 0, 0);
+        if (color_grad == 1) fore = ramp; else back = ramp;
+    }
+    vec4 ink = premultiply(fore) * a;
+    vec4 drawn = ink + premultiply(back) * (1.0 - ink.a);
     vec4 under = src(uv);
     if (range == 0) return drawn * under.a;
     if (range == 1) return drawn * under.a + under * (1.0 - drawn.a);

@@ -2959,12 +2959,12 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         self.glide.stop()
         nav = mousebind.pick(self.mouse_area(), e, ("pan", "zoom")) if self.interactive else None
         if nav == "pan" and self._drag_anchor() is not None:          # (the left button holds something: the view moves under it, it stays with the pointer)
-            self.nav_drag = {"button": e.button(), "pos": self.wrap.pos(e), "pan": QPointF(self.pan)}
+            self.nav_drag = {"button": e.button(), "pos": self.wrap.pos(e)}
             self.setCursor(Qt.ClosedHandCursor)
             return
         if nav is not None:                                           # (按鍵行為) the middle button: Ctrl: zoom, else move the view
             zoom = nav == "zoom"
-            self.drag = {"kind": "zoomdrag" if zoom else "pan", "pos": e.position(), "pan": QPointF(self.pan),
+            self.drag = {"kind": "zoomdrag" if zoom else "pan", "pos": e.position(),
                          "zoom": self.zoom, "moved": False}
             self.setCursor(Qt.SizeVerCursor if zoom else Qt.ClosedHandCursor)
             return
@@ -3694,11 +3694,13 @@ class Preview(TrackMixin, ShapeHandlesMixin, PenMixin, PencilMixin, _Surface):
         n = self.nav_drag
         if n is not None and d["kind"] not in ("pan", "zoomdrag", "zoombox"):    # (the view moved by the middle button meanwhile)
             anchor = self._drag_anchor()
-            self.pan = n["pan"] + pos - n["pos"]
+            self.pan = self.pan + pos - n["pos"]         # (by what the hand moved since the last move: a wheel turned in between moved the view too)
+            n["pos"] = pos
             self._drag_reanchor(anchor, pos)
             self._view_changed()
         if d["kind"] == "pan":
-            self.pan = d["pan"] + pos - d["pos"]
+            self.pan = self.pan + pos - d["pos"]
+            d["pos"] = pos
             self.glide.sample(pos.x(), pos.y())
             self._view_changed()
             return

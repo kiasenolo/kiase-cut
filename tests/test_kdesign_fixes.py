@@ -324,6 +324,68 @@ class BackgroundTests(Base):
         self.assertIn(other, cv.pictures.pics)
 
 
+class ZoomOutTests(BackgroundTests):
+    """A zoom out (or a pan) uncovers what of another level was not drawn: a small picture of all of it shows there till it is - there was
+    nothing but the artboard's fill, up to half of what was seen."""
+    test_the_threads_picture_is_the_one_drawn_here = test_a_level_changed_is_drawn_again_from_what_it_is_now = None
+    test_what_was_asked_for_a_size_left_is_not_drawn = None
+
+    def rest(self, cv):
+        """Until nothing more is drawn, here or on the thread."""
+        import time
+        self.wait(cv)
+        end = time.monotonic() + 20
+        while (cv.painting() or cv.worker.isActive()) and time.monotonic() < end:
+            QApplication.processEvents()
+
+    def blocks(self, pv):
+        import numpy as np
+        from kiasecut import render
+        a = render.image_to_array(pv.grab().toImage())[..., :3].astype(float)
+        h, w = a.shape[0] // 16 * 16, a.shape[1] // 16 * 16
+        return a[:h, :w].reshape(h // 16, 16, w // 16, 16, 3).mean((1, 3)), np
+
+    def zoomed_out(self, w, other, centre):
+        """(share of the view that is wrong right after a zoom out from a corner of other, before anything is drawn for it)"""
+        cv, pv = w.canvas, w.preview
+        w.zoom_percent(400)
+        r = cv.board_rect(other)
+        pv.pan += QPointF(pv.width() / 2, pv.height() / 2) - QPointF(r.x() + r.width() * centre, r.y() + r.height() * centre)
+        pv.view_changed()
+        self.rest(cv)
+        self.assertNotEqual(cv.pictures.pics[other]["region"], self.canvas.WHOLE)
+        pv.zoom_to(pv.zoom / 3, QPointF(pv.width() / 2, pv.height() / 2))
+        now, np = self.blocks(pv)
+        self.rest(cv)
+        then, _np = self.blocks(pv)
+        return (np.abs(now - then).max(2) > 45).mean()
+
+    def check(self):
+        w, other = self.two()
+        self.assertLess(self.zoomed_out(w, other, 0.3), 0.01)
+        w.session.root_edit("動", lambda root: edit.set_param(root["compounds"][other], next(
+            c for t in root["compounds"][other]["tracks"] for c in t["clips"] if c.get("asset"))["id"], "asset", "color", "#00ff00") or True)
+        shots.settle(3)
+        self.assertLess(self.zoomed_out(w, other, 0.6), 0.01)        # (it changed: the small picture is of what it is now)
+        # the artboard, with a click on the pasteboard: then it is one of the others, even as the only one
+        w.add_shape("shape.rect", QRectF(5000, 300, 200, 200))
+        self.assertTrue(w.session.on_pasteboard())
+        self.assertLess(self.zoomed_out(w, other, 0.4), 0.01)
+
+    def test_drawn_on_the_thread(self):
+        self.check()
+
+    def test_drawn_here(self):
+        self.canvas.BACKGROUND = False
+        self.check()
+
+    def test_a_small_level_needs_none(self):
+        w, other = self.two()
+        self.rest(w.canvas)
+        self.assertEqual(w.canvas.pictures.pics[other]["region"], self.canvas.WHOLE)
+        self.assertEqual(w.canvas.pictures.backs, {})
+
+
 def canvas_lock():
     from kiasecut import gpu
     return gpu.ui_lock

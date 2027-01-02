@@ -284,6 +284,11 @@ def as_flag(value):
     return bool(value)
 
 
+def of_qt(raw):
+    """Whether these bytes are one of Qt's own (QMainWindow.saveState), from before the panels were a tree: no arrangement can be read from it."""
+    return bytes(raw[:1]) in (b"\x00", b"\xff")
+
+
 def dumps(layout):
     return json.dumps(layout.to_json(), ensure_ascii=False).encode("utf-8")
 

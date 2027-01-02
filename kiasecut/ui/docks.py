@@ -1434,8 +1434,8 @@ class Panels(QObject):
     def restore(self, state, closed):
         """A saved layout (state(), closed()); False when the state could not be used (the panels stay as they were)."""
         raw = bytes(state)
-        if raw[:1] in (b"\x00", b"\xff"):
-            return True                           # (one of Qt's own, from before the panels were a tree: the panels stay as arranged)
+        if dockmodel.of_qt(raw):
+            return True                           # (from before the panels were a tree: they stay as arranged)
         try:
             lay = dockmodel.loads(raw, set(self.docks))
         except ValueError:

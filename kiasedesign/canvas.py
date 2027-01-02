@@ -26,7 +26,7 @@ import math
 import pickle
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen, QRegion
+from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QLineEdit
 
 from kiasecut import edit, fonts, fx, gpu, render, theme
@@ -46,9 +46,12 @@ PIXEL_GRID = 500.0       # 像素格線: shown from this zoom % on (Lunacy's)
 ZOOM_RANGE = (1.0, 25600.0)     # the zoom % the view stays within, whichever artboard is open
 WHOLE_PX = 2048          # a level other than the open one is drawn whole while it is no bigger than this on the screen (its
 #                          longer side, device px); past it only the part the screen shows
+WHOLE = (0.0, 0.0, 1.0, 1.0)     # (the region of a level that is all of it)
 PAD = 64                 # ... and this many device px round that part
 PICTURES_BYTES = 384 << 20      # the other levels' pictures kept; past it those out of view go
 BUDGET = 0.025           # seconds of drawing layers before the canvas shows what it has and goes on the next turn (layerpictures)
+BACK_PX = 1024           # the longer side (px) of the small picture of all of a level, shown where the part of it drawn does not reach
+BACK = "#back"           # ... asked of the thread under the level's id and this
 LABEL_GAP = 4            # between an artboard's name and its top edge (px)
 HANDLE = 7               # an artboard's resize handle (px)
 DRAG_PX = 3              # a press becomes a drag once the pointer has moved this far
@@ -469,11 +472,14 @@ class LevelPictures:
                    fractions of it, "size": (w, h) the picture's px, "full": (w, h) the whole level's px at that scale}
     picture(kid)   draws that now (when what it would be drawn from changed) and keeps it
     paint(p, kid)  the level's fill, its last picture where the level is now (scaled while the view moves), its edge
+    back           a level drawn only in part has a small picture of all of it too (back_plan): a zoom out or a pan uncovers what the
+                   part does not hold, and until that is drawn - once the view rests - there was nothing of it, only the fill
     """
 
     def __init__(self, canvas):
         self.canvas = canvas
         self.pics = {}                  # kid -> {"key", "img", "region"}
+        self.backs = {}                 # kid -> {"sig", "img", "region"}: the small pictures of all of a level (or its last whole one)
         self._sigs = {}                 # kid -> (generation, digest of what it is drawn from)
         self._snaps = {}                # kid -> (its signature, a copy of its view, fx): snapshot()
         self.generation = 0             # goes up when the document may have changed
@@ -538,6 +544,49 @@ class LevelPictures:
         x1, y1 = math.ceil((seen.right() - r.x()) * dpr), math.ceil((seen.bottom() - r.y()) * dpr)
         return {"region": (x0 / full[0], y0 / full[1], x1 / full[0], y1 / full[1]), "size": (x1 - x0, y1 - y0), "full": full}
 
+    def keep(self, kid, key, img, region):
+        """img (of region of level kid, drawn from key) is its picture now. A whole one that a part takes the place of stays as its back."""
+        was = self.pics.get(kid)
+        if was is not None and was["region"] == WHOLE and region != WHOLE and was["key"] and key and was["key"][0] == key[0] and self.clipped(kid):
+            self.backs[kid] = {"sig": key[0], "img": was["img"], "region": WHOLE}
+        self.pics[kid] = {"key": key, "img": img, "region": region}
+
+    def back_plan(self, kid):
+        """plan() of the small picture of all of level kid; None: it needs none now (it is drawn whole, or has the one of what it is)."""
+        got = self.pics.get(kid)
+        if got is None or got["region"] == WHOLE and self.clipped(kid):
+            return None
+        sig, back = self.signature(kid), self.backs.get(kid)
+        if sig is None or back is not None and back["sig"] == sig:
+            return None
+        r, seen = self.canvas.board_rect(kid), self.reach(kid)
+        if seen.isEmpty() or r.width() <= 0:
+            return None
+        x0, y0, x1, y1 = got["region"]
+        if QRectF(r.x() + r.width() * x0 - 1, r.y() + r.height() * y0 - 1, r.width() * (x1 - x0) + 2, r.height() * (y1 - y0) + 2).contains(seen):
+            return None                                 # (the part is all there is of it)
+        k = BACK_PX / max(seen.width(), seen.height())                     # (px of the picture per px of the widget)
+        full = (r.width() * k, r.height() * k)
+        if self.clipped(kid):
+            return {"region": WHOLE, "size": (max(1, round(full[0])), max(1, round(full[1]))), "full": full}
+        x0, y0 = math.floor((seen.left() - r.x()) * k), math.floor((seen.top() - r.y()) * k)
+        x1, y1 = math.ceil((seen.right() - r.x()) * k), math.ceil((seen.bottom() - r.y()) * k)
+        return {"region": (x0 / full[0], y0 / full[1], x1 / full[0], y1 / full[1]), "size": (x1 - x0, y1 - y0), "full": full}
+
+    def draw_back(self, kid):
+        """The small picture of all of level kid drawn here, when it needs one."""
+        plan = self.back_plan(kid)
+        if plan is None:
+            return
+        cv, fx_on = self.canvas, self.fx(kid)
+        view = document.board_view(cv.root, kid) if fx_on else document.artboard_view(cv.root, kid)
+        try:
+            with gpu.ui_lock:
+                img = draw_level(cv.source.renderer, cv.source.layered, view, plan, fx_on)
+        except Exception:                               # (as picture(): the canvas goes on without it)
+            img = None
+        self.backs[kid] = {"sig": self.signature(kid), "img": img, "region": plan["region"]}
+
     def signature(self, kid):
         got = self._sigs.get(kid)
         if got is None or got[0] != self.generation:
@@ -581,7 +630,7 @@ class LevelPictures:
             img = None
         self.drawn += 1
         if img is not None:
-            self.pics[kid] = {"key": key, "img": img, "region": plan["region"]}
+            self.keep(kid, key, img, plan["region"])
         return img
 
     def paint(self, p, kid):
@@ -615,9 +664,9 @@ class LevelPictures:
         if board:
             boardpaint.draw_fill(p, r, lvl)
         got = self.pics.get(kid)
+        at = lambda rg: QRectF(r.x() + r.width() * rg[0], r.y() + r.height() * rg[1], r.width() * (rg[2] - rg[0]), r.height() * (rg[3] - rg[1]))
         if got is not None:
-            x0, y0, x1, y1 = got["region"]
-            dest = QRectF(r.x() + r.width() * x0, r.y() + r.height() * y0, r.width() * (x1 - x0), r.height() * (y1 - y0))
+            dest = at(got["region"])
             img = got["img"]
             dpr = cv.preview.devicePixelRatioF()
             p.save()
@@ -626,6 +675,16 @@ class LevelPictures:
                     p.setClipPath(boardpaint.clip_path(r, lvl), Qt.IntersectClip)
                 else:
                     p.setClipRect(r, Qt.IntersectClip)
+            back = self.backs.get(kid)
+            if back is not None and back["img"] is not None and not dest.contains(at(back["region"]).intersected(QRectF(cv.preview.rect()))):
+                around, part = QPainterPath(), QPainterPath()      # (only where the part does not reach: what it holds see-through would show twice)
+                around.addRect(at(back["region"]))
+                part.addRect(dest)
+                p.save()
+                p.setClipPath(around.subtracted(part), Qt.IntersectClip)
+                p.setRenderHint(QPainter.SmoothPixmapTransform)
+                p.drawImage(at(back["region"]), back["img"])
+                p.restore()
             if abs(img.width() - dest.width() * dpr) < 1.0 and abs(img.height() - dest.height() * dpr) < 1.0:
                 if img.devicePixelRatio() != dpr:
                     img.setDevicePixelRatio(dpr)
@@ -644,11 +703,13 @@ class LevelPictures:
         for kid in [k for k in self.pics if k not in keep]:
             del self.pics[kid]
             self._sigs.pop(kid, None)
-        for kid in [k for k in self._snaps if k not in keep]:
-            del self._snaps[kid]
-        if sum(g["img"].sizeInBytes() for g in self.pics.values()) > PICTURES_BYTES:
+        for had in (self._snaps, self.backs):
+            for kid in [k for k in had if k not in keep]:
+                del had[kid]
+        if sum(g["img"].sizeInBytes() for had in (self.pics, self.backs) for g in had.values() if g["img"] is not None) > PICTURES_BYTES:
             for kid in [k for k in self.pics if self.plan(k) is None]:
                 del self.pics[kid]
+                self.backs.pop(kid, None)
 
 
 def laid_on(p, rect, lvl, dpr, draw):
@@ -886,7 +947,7 @@ class Canvas(SessionCanvas):
             self._read_view()
         self.settle.start()
         if not self._aim():
-            self._wanted.clear()                           # (what the thread has not begun: for a size already left)
+            self._want_no_sizes()                          # (what the thread has not begun: for a size already left)
         self._place_editor()
 
     def _aim(self):
@@ -901,9 +962,13 @@ class Canvas(SessionCanvas):
         was = self._aimed
         if was is None or abs(z / was[0] - 1.0) > 1e-3 or abs(pan.x() - was[1]) > 3 or abs(pan.y() - was[2]) > 3:
             self._aimed = (z, pan.x(), pan.y())
-            self._wanted.clear()
+            self._want_no_sizes()
             self.aim.start()                               # (once it has been the place for a while: a wheel still turning)
         return True
+
+    def _want_no_sizes(self):
+        """The pictures asked of the thread for the view as it was are not wanted any more (the small whole ones are for any view)."""
+        self._wanted = {k: v for k, v in self._wanted.items() if k.endswith(BACK)}
 
     def _ask_ahead(self):
         pv = self.preview
@@ -997,8 +1062,22 @@ class Canvas(SessionCanvas):
                 self.settle.start()                        #  drawn here: the thread busy with the others would keep it waiting)
                 return
             self.todo = self._ask(self.todo)               # (those the thread cannot be asked for: here, as before)
-        if self.todo:
+            for kid in under + over:
+                self._ask_back(kid)
+        if self.todo or not BACKGROUND and any(self.pictures.back_plan(kid) is not None for kid in under + over):
             self.worker.start()
+
+    def _ask_back(self, kid):
+        """Ask the thread for the small picture of all of level kid, when only a part of it is drawn."""
+        plan = self.pictures.back_plan(kid) if kid != self.session.kid else None
+        if plan is None or kid + BACK in self._wanted:
+            return
+        try:
+            view, fx_on = self.pictures.snapshot(kid)
+        except Exception:                                  # (one that cannot be copied has its part only, as before)
+            return
+        key = self._wanted[kid + BACK] = (self.pictures.signature(kid),)
+        painter().ask(self, kid + BACK, key, plan, view, fx_on)
 
     def _ask(self, kids):
         """Ask the thread (Painter) for the pictures of these levels as they are to be now; those it cannot draw."""
@@ -1024,12 +1103,17 @@ class Canvas(SessionCanvas):
         """The thread's picture of level kid (None: it could not be drawn), on the UI thread."""
         if self._wanted.get(kid) == key:
             del self._wanted[kid]
-        if self.preview is None or img is None or kid not in self.root.get("compounds", {}):
+        back, kid = kid.endswith(BACK), kid.removesuffix(BACK)
+        if self.preview is None or kid not in self.root.get("compounds", {}) or img is None and not back:
             return
         if self.pictures.signature(kid) != key[0]:         # (the level changed meanwhile: not what it is now)
             return
-        self.pictures.drawn += 1
-        self.pictures.pics[kid] = {"key": key, "img": img, "region": region}
+        if back:
+            self.pictures.backs[kid] = {"sig": key[0], "img": img, "region": region}
+        else:
+            self.pictures.drawn += 1
+            self.pictures.keep(kid, key, img, region)
+            self._ask_back(kid)
         self.preview.update()
 
     def painting(self):
@@ -1037,16 +1121,23 @@ class Canvas(SessionCanvas):
         return bool(self._wanted)
 
     def _draw_next(self):
-        if self.preview is None or not self.todo:
+        if self.preview is None:
             return
         if self.settle.isActive():                         # (the view is moving again - the wheel turned between two of them:
             self.todo = []                                 #  a picture for a size already left is 30 - 80 ms the next notch
             return                                         #  waits for; all of them once it rests, queue())
+        under, over = self.others()
+        if not self.todo:                                  # (all in view are drawn: the small whole ones, one a turn)
+            kid = next((k for k in under + over if self.pictures.back_plan(k) is not None), None)
+            if kid is not None:
+                self.pictures.draw_back(kid)
+                self.worker.start()
+            return
         kid = self.todo.pop(0)
         if kid in self.root.get("compounds", {}) and kid != self.session.kid:
             self.pictures.picture(kid)
             self.preview.update()
-        if self.todo:
+        if self.todo or any(self.pictures.back_plan(k) is not None for k in under + over):
             self.worker.start()
 
     def draw_all(self):

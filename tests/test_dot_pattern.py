@@ -60,6 +60,33 @@ class DotPattern(unittest.TestCase):
         self.assertEqual(inside[:, W // 2:, 3].max(), 0)
         self.assertEqual(self.rgba(base=base, range="鋪滿")[..., 3].min(), 255)
 
+    def halves(self, a):
+        return a[:, : W // 4].mean(), a[:, -W // 4:].mean()
+
+    def test_the_direction_gradient_changes_the_size_across(self):
+        left, right = self.halves(self.draw(grad="線性", spacing=[20.0, 20.0]))
+        self.assertLess(left * 4, right)
+        a = self.draw(grad="放射", size_from=1.0, size_to=0.0, spacing=[20.0, 20.0])
+        self.assertGreater(a[H // 2 - 20:H // 2 + 20, W // 2 - 20:W // 2 + 20].mean(), a[:40, :40].mean() * 4)
+
+    def test_the_layer_s_light_sizes_the_dots(self):
+        base = np.full((H, W, 4), 255, np.uint8)
+        base[:, : W // 2, :3] = 40
+        for invert in (False, True):
+            a = self.rgba(base=base, by_light="圖層內容", light_invert=invert, dot_color=[1.0, 0.0, 0.0, 1.0],
+                          spacing=[20.0, 20.0])
+            red = (a[..., 0] > 128) & (a[..., 1] < 128)
+            left, right = red[:, : W // 2].mean(), red[:, W // 2:].mean()
+            self.assertGreater(*((left, right) if invert else (right, left)))
+
+    def test_noise_randomness_and_waves_only_make_dots_smaller(self):
+        plain = self.draw()
+        for over in ({"noise_amount": 1.0}, {"random_size": 1.0}, {"wave_amount": 1.0}):
+            a = self.draw(**over)
+            self.assertLess(a.mean(), plain.mean() * 0.9, over)
+            self.assertLess((a - plain).max(), 0.02, over)
+        self.assertGreater(np.abs(self.draw(wave_amount=1.0) - self.draw(wave_amount=1.0, t=0.25)).mean(), 0.01)
+
 
 if __name__ == "__main__":
     unittest.main()

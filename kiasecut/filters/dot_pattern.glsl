@@ -26,11 +26,42 @@
 // @param pixel float 1 1 64 "像素大小"
 // @enable pixel hard
 // @param seed int 0 0 1000000 "Seed"
+// @panel 大小漸變
+// @param grad menu 無 "無|線性|放射" "方向漸變"
+// @param grad_angle float 0 -360 360 "漸變角度"
+// @param grad_center vec2 0.5,0.5 -2 3 "漸變中心"
+// @param grad_length float 1 0.01 4 "漸變範圍"
+// @param size_from float 0 0 3 "起點大小"
+// @param size_to float 1 0 3 "終點大小"
+// @param size_curve curve 0,0,1,1 "變化曲線"
+// @enable grad_angle grad == 線性
+// @enable grad_length grad != 無
+// @enable size_from grad != 無
+// @enable size_to grad != 無
+// @enable size_curve grad != 無
+// @param by_light menu 無 "無|圖層內容" "照亮度"
+// @param light_amount float 1 0 1 "亮度影響"
+// @param light_invert bool false "暗的地方大"
+// @enable light_amount by_light != 無
+// @enable light_invert by_light != 無
+// @param noise_amount float 0 0 1 "雜訊起伏"
+// @param noise_size float 200 2 4000 "雜訊大小"
+// @param noise_speed float 0 -10 10 "雜訊流動"
+// @enable noise_size noise_amount != 0
+// @enable noise_speed noise_amount != 0
+// @param random_size float 0 0 1 "每顆隨機"
+// @param wave_amount float 0 0 1 "波紋"
+// @param wave_length float 200 2 4000 "波長"
+// @param wave_speed float 1 -10 10 "波速"
+// @enable wave_length wave_amount != 0
+// @enable wave_speed wave_amount != 0
+// @time wave_amount != 0
+// @time noise_amount != 0
 // @panel 顏色
 // @param dot_color color #000000 "點的顏色"
 // @param background color #ffffff "底色"
-// @px spacing offset pixel
-// @step 1 spacing offset pixel
+// @px spacing offset pixel noise_size wave_length
+// @step 1 spacing offset pixel noise_size wave_length
 
 const float PI = 3.14159265359;
 
@@ -92,6 +123,48 @@ float cover(vec2 q, float r, float aa) {
     return (1.0 - smoothstep(-soft, soft, d)) * min(1.0, 2.0 * r / aa);     // (smaller than a pixel: fainter)
 }
 
+// smooth noise 0 - 1
+float value_noise(vec3 q) {
+    ivec3 i = ivec3(floor(q));
+    vec3 f = fract(q);
+    f = f * f * (3.0 - 2.0 * f);
+    float n[8];
+    for (int k = 0; k < 8; k++) {
+        ivec3 c = i + ivec3(k & 1, (k >> 1) & 1, k >> 2);
+        n[k] = dot_hash(c.xy, c.z * 7 + 11).x;
+    }
+    return mix(mix(mix(n[0], n[1], f.x), mix(n[2], n[3], f.x), f.y),
+               mix(mix(n[4], n[5], f.x), mix(n[6], n[7], f.x), f.y), f.z);
+}
+
+// how far along the direction gradient the clip's own pixel `at` is (0 - 1)
+float along_gradient(vec2 at, int kind, float degrees_) {
+    vec2 from_ = at - (grad_center - 0.5) * obj_px();
+    float long_ = max(obj_px().x, obj_px().y) * max(grad_length, 0.001);
+    if (kind == 2) return clamp(length(from_) / (long_ * 0.5), 0.0, 1.0);
+    return clamp((turn_by(-degrees_) * from_).x / long_ + 0.5, 0.0, 1.0);
+}
+
+// the size of the dot whose centre is at the clip's own pixel `at`, as a part of the set size
+float size_at(vec2 at, ivec2 id) {
+    float m = 1.0;
+    if (grad != 0) m = mix(size_from, size_to, curve_ease(size_curve, along_gradient(at, grad, grad_angle)));
+    if (by_light == 1) {
+        vec4 c = src(frame_uv(at / obj_px() + 0.5));
+        float light = dot(unpremultiply(c).rgb, vec3(0.2126, 0.7152, 0.0722));
+        if (light_invert) light = 1.0 - light;
+        m *= mix(1.0, clamp(light, 0.0, 1.0) * step(0.001, c.a), light_amount);
+    }
+    if (noise_amount != 0.0)
+        m *= 1.0 - noise_amount * (1.0 - value_noise(vec3(at / max(noise_size, 1.0), time * noise_speed)));
+    if (random_size != 0.0) m *= 1.0 - random_size * dot_hash(id, 1).x;
+    if (wave_amount != 0.0) {
+        float d = length(at - (grad_center - 0.5) * obj_px()) / max(wave_length, 1.0);
+        m *= 1.0 - wave_amount * (0.5 - 0.5 * cos(2.0 * PI * (d - time * wave_speed)));
+    }
+    return m;
+}
+
 vec4 effect(vec2 uv) {
     // this pixel in the clip's own pixels, from its centre (the pattern goes where the clip goes)
     vec2 at = (obj_uv(uv) - 0.5) * obj_px();
@@ -108,7 +181,8 @@ vec4 effect(vec2 uv) {
 
     float r = 0.5 * min(spacing.x, spacing.y) * size;
     // how far round to look: a dot may reach past its own cell
-    ivec2 reach = ivec2(clamp(ceil((r * 1.4143 + aa) / cell), vec2(1.0), vec2(4.0)));
+    float largest = r * (grad != 0 ? max(size_from, size_to) : 1.0);
+    ivec2 reach = ivec2(clamp(ceil((largest * 1.4143 + aa) / cell), vec2(1.0), vec2(4.0)));
     int row0 = int(floor(p.y / cell.y));
     float a = 0.0;
     for (int j = -reach.y; j <= reach.y; j++) {
@@ -118,7 +192,9 @@ vec4 effect(vec2 uv) {
         for (int i = -reach.x; i <= reach.x; i++) {
             vec2 centre = vec2((float(col0 + i) + 0.5) * cell.x + along, (float(row) + 0.5) * cell.y);
             if (arrange == 4) centre += (dot_hash(ivec2(col0 + i, row), 0).xy - 0.5) * cell * 0.8;
-            float c = cover(p - centre, r, aa);
+            vec2 q = p - centre;
+            if (max(abs(q.x), abs(q.y)) > largest * 1.4143 + aa) continue;
+            float c = cover(q, r * size_at(turn_by(angle) * (centre + offset), ivec2(col0 + i, row)), aa);
             a += c * (1.0 - a);
         }
     }

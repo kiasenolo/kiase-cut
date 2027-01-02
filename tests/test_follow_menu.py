@@ -1,6 +1,7 @@
 """One menu of what a number can follow (followmenu.py): a clip's number, an effect's, a sound effect's and a sound node's have the same
 items; sound numbers take LFOs; several clips get theirs on the alike effect of each; the 關鍵幀 panel's rows have it as well."""
 import copy
+import gc
 import os
 import sys
 import unittest
@@ -53,6 +54,34 @@ class FakePage:
 
     def level(self):
         return self.win.proj
+
+
+class Asked(followmenu.Follower):
+    def __init__(self, got):
+        self.got = got
+
+    def bind_new(self):
+        self.got.append("new")
+
+    def ask_expression(self):
+        self.got.append("expression")
+
+    def ask_lfo(self):
+        self.got.append("lfo")
+
+
+class OnItsOwnTest(unittest.TestCase):
+    def test_the_items_work_after_whoever_made_the_menu_is_gone(self):
+        """A project with no global parameters and a number that follows nothing - as every new one: the menu alone
+        holds the follower (a connected bound method does not keep it), and the items did nothing when clicked."""
+        got = []
+        menu = QMenu()
+        followmenu.add_items(menu, project.new(), Asked(got))
+        gc.collect()
+        sub, expression, curve = menu.actions()
+        for a in (sub.menu().actions()[0], expression, curve):
+            a.trigger()
+        self.assertEqual(got, ["new", "expression", "lfo"])
 
 
 def texts(menu):

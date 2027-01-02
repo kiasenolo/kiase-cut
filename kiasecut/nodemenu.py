@@ -124,7 +124,7 @@ KEYING = ["chroma_key", "value_key"]
 
 MASK = ["nodes/rounded_square_mask"]
 
-TEXTURE = [menu("圖樣", ["nodes/tex_brick", "nodes/tex_checker", "nodes/tex_gradient", "nodes/tex_magic", "nodes/tex_truchet", "nodes/tex_wave"]),
+TEXTURE = [menu("圖樣", ["dot_pattern", "nodes/tex_brick", "nodes/tex_checker", "nodes/tex_gradient", "nodes/tex_magic", "nodes/tex_truchet", "nodes/tex_wave"]),
            menu("連續雜訊", ["nodes/tex_ae_fractal", "nodes/tex_colored_noise", "nodes/tex_curl", "nodes/tex_domain_warp", "nodes/tex_fractal_noise",
                          "nodes/tex_gabor", "nodes/tex_loop_noise", "nodes/tex_noise", "nodes/tex_wavelet"]),
            menu("格子和細胞", ["nodes/tex_cells", "nodes/tex_hex", "nodes/tex_points", "nodes/tex_voronoi", "nodes/tex_voronoi_edge", "nodes/tex_worley"]),
@@ -305,6 +305,7 @@ ALIASES = {
     "oil_paint": "painting kuwahara 油畫 繪畫",
     "pixelate": "mosaic pixel 馬賽克 像素",
     "dot_matrix": "halftone dots 點陣 網點",
+    "dot_pattern": "dots polka screentone pattern texture stripes honeycomb 點點 圓點 網點 圖樣 材質 蜂巢 條紋",
     "posterize": "levels reduce colors 色調分離 色階",
     "chroma_key": "green screen blue screen keying remove background 綠幕 藍幕 去背 摳圖 色鍵",
     "value_key": "luma key luminance key brightness remove background 亮度 去背 摳圖 明度鍵",

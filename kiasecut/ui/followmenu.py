@@ -37,10 +37,11 @@ class Follower:
 
 
 def add_items(menu, proj, one):
-    """Add the items for Follower `one` of project proj to menu."""
+    """Add the items for Follower `one` of project proj to menu. (Each item calls through a lambda: the menu must keep `one`,
+    and a connected bound method does not.)"""
     have = one.have
     sub = menu.addMenu(tr("綁定全局參數"))
-    sub.addAction(tr("新增全局參數並綁定…"), one.bind_new)
+    sub.addAction(tr("新增全局參數並綁定…"), lambda: one.bind_new())
     names = [p["name"] for p in rack.params(proj) if rack.kind_of(p) in rack.NUMERIC]
     vectors = [p for p in rack.params(proj) if rack.kind_of(p) in rack.SIZES]
     if names or vectors:
@@ -54,11 +55,11 @@ def add_items(menu, proj, one):
             parts.addAction(tr("{axis}　{text}").format(axis=axis, text=text), lambda text=text: one.put(text))
     if mapping.is_mapping(have) and have.get("src"):
         menu.addAction(tr("映射…（{v}）").format(v=mapping.label(have)), lambda: one.bind(have["src"]))
-    menu.addAction(tr("自訂表達式…"), one.ask_expression)
-    menu.addAction(tr("LFO…（{v}）").format(v=lfo.label(have)) if lfo.is_lfo(have) else "LFO…", one.ask_lfo)
+    menu.addAction(tr("自訂表達式…"), lambda: one.ask_expression())
+    menu.addAction(tr("LFO…（{v}）").format(v=lfo.label(have)) if lfo.is_lfo(have) else "LFO…", lambda: one.ask_lfo())
     if lfo.is_lfo(have):
-        menu.addAction(tr("複製 LFO"), one.copy_lfo)
+        menu.addAction(tr("複製 LFO"), lambda: one.copy_lfo())
     if lfodialog.copied is not None:
-        menu.addAction(tr("貼上 LFO"), one.paste_lfo)
+        menu.addAction(tr("貼上 LFO"), lambda: one.paste_lfo())
     if have:
         menu.addAction(tr("解除綁定／清除表達式"), lambda: one.put("", N_("清除表達式")))

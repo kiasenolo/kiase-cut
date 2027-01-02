@@ -105,6 +105,7 @@ USAGE = {
     # -- creative
     "oil_paint": ("An oil painting look: details are smeared into patches of brush strokes while edges stay. Size is the stroke; anisotropy follows the edges, more like a real brush.", ["Picture → ＊ → Viewer"]),
     "pixelate": ("Mosaic. The block size is in pixels.", ["Picture → ＊ → Viewer"]),
+    "dot_pattern": ("draws a whole field of dots, with no picture under it. Layout: square, 45° staggered, honeycomb, bricks or random. Shape: circle, square, diamond, ring, cross, bar, polygon, star, or a picture of your own (chosen at \"Dot picture\"). The size can follow a directional gradient, brightness, noise, chance per dot or a ripple, all of which can be combined. Range says whether it is cut to what is already on the layer, laid over it or fills everything. The Materials of the built-in assets are a few ready settings.", ["Shape → ＊ → Viewer"]),
     "dot_matrix": ("Dot matrix: the frame is divided into cells with a round dot in each, colored like its cell (like an LED sign). Adjust the dots' spacing, size, soft edges and the background color; with \"Brightness affects size\" on, dots are smaller in dark places.", ["Picture → ＊ → Viewer"]),
     "posterize": ("Squeezes each channel into a few steps, for the flat look of posters and cartoons.", ["Picture → ＊ → Viewer"]),
     "blender_vignette": ("A vignette that darkens the corners. The Mask output is the area of the vignette (grayscale), which can control other effects, for example blurring only near the edges.",

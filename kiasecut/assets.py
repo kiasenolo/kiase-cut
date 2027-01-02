@@ -60,7 +60,7 @@ TEST_PICTURES = ("example-filter", "example-wiki-scene", "example-wiki-scene2", 
 TEST_SIZE = (3200, 1800)
 TEST_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images", "hq")
 NODE_CATS = ("shape", "solid", "gradient")     # what a node effect's shape node can be (dragged into the node editor: 基礎物件 > 內建)
-CATEGORIES = [("solid", "純色"), ("gradient", "漸變色"), ("shape", "基礎形狀"), ("empty", "空物體"), ("particle", "粒子")]
+CATEGORIES = [("solid", "純色"), ("gradient", "漸變色"), ("pattern", "材質"), ("shape", "基礎形狀"), ("empty", "空物體"), ("particle", "粒子")]
 DEFAULT_COLORS = ("#ffffff", "#000000")
 SHAPE_PX = 400                             # a new shape's size on a 1080-high canvas
 
@@ -184,13 +184,14 @@ NAMES = {"solid": "純色", "gradient": "漸變", "rect": "矩形", "ellipse": "
 class Asset:
     """A preset of the 內建素材 tab."""
 
-    def __init__(self, key, cat, name, family, colors=None, **params):
+    def __init__(self, key, cat, name, family, colors=None, look=None, **params):
         self.key = key
         self.cat = cat
         self.name = name
         self.family = family
         self.colors = colors               # fixed (c1, c2), or None: the tab's colours
         self.params = params               # family parameters; sizes in px of a 1080-high canvas
+        self.look = look                   # 材質: the 點點圖樣 settings the clip gets as an effect (lengths in px of a 1080-high canvas)
 
     @property
     def custom(self):
@@ -237,7 +238,45 @@ ASSETS = ([Asset(f"solid.{i}", "solid", name, "solid", (c, c)) for i, (name, c) 
           + [Asset(f"shape.{k}", "shape", name, fam, **p) for k, name, fam, p in _SHAPES]
           + [Asset("path.pen", "path", "路徑", "path")]               # (made by the pen tool, not listed in the tab)
           + [Asset(f"empty.{k}", "empty", name, "empty", (EMPTY_COLOR, EMPTY_COLOR), **p) for k, name, p in _EMPTIES])
+
+
+def _rgba(text):
+    return [int(text[i:i + 2], 16) / 255 for i in (1, 3, 5)] + [1.0]
+
+
+# -- 材質: a canvas-sized solid with the 點點圖樣 effect on it, set up ----------------------------------
+LOOK_FILE = "dot_pattern"
+_LOOKS = [
+    ("hive", "蜂巢圈圈", {"arrange": "蜂巢", "shape": "圓環", "spacing": [56, 56], "size": 0.96, "thickness": 0.1,
+                        "dot_color": _rgba("#52707c"), "background": _rgba("#46626e")}),
+    ("fine", "細像素網點", {"spacing": [36, 36], "size": 0.42, "hard": True, "pixel": 4}),
+    ("coarse", "粗像素網點", {"spacing": [60, 60], "size": 0.42, "hard": True, "pixel": 6}),
+    ("manga", "漸層網點", {"spacing": [28, 28], "grad": "線性", "grad_angle": 90, "size_from": 0.0, "size_to": 1.1, "size": 1.0}),
+    ("polka", "波卡圓點", {"arrange": "蜂巢", "spacing": [140, 140], "size": 0.5, "dot_color": _rgba("#ffffff"),
+                         "background": _rgba("#e5605a")}),
+    ("stars", "星星底", {"shape": "星形", "sides": 5, "spacing": [120, 120], "size": 0.55, "dot_color": _rgba("#ffffff"),
+                       "background": _rgba("#f2a7c3")}),
+    ("stripes", "斜條紋", {"arrange": "方格", "shape": "線條", "spacing": [48, 48], "size": 1.0, "thickness": 0.45, "angle": 45}),
+]
+ASSETS += [Asset(f"pattern.{k}", "pattern", name, "solid", ("#ffffff", "#000000"), look=look) for k, name, look in _LOOKS]
 _BY_KEY = {a.key: a for a in ASSETS}
+
+
+def look_effect(key, canvas_h, effect_id):
+    """The effect a new clip of preset `key` gets on a canvas canvas_h high, or None: it is its picture alone."""
+    a = get(key)
+    if a is None or a.look is None:
+        return None
+    e = fx.new_effect(fx.BUILTIN + LOOK_FILE, effect_id)
+    k = canvas_h / 1080
+    for p in fx.get(e["filter"]).params:
+        if p.name not in a.look:
+            continue
+        v = a.look[p.name]
+        if p.px:
+            v = [x * k for x in v] if isinstance(v, list) else max(1.0, v * k)
+        e["params"][p.name] = list(v) if isinstance(v, list) else v
+    return e
 
 
 OUTLINE_FAMILIES = ("rect", "line", "ellipse", "star", "polygon", "arrow", "parallelogram", "heart", "path")   # the shapes that are outlines (the ones path nodes work on)

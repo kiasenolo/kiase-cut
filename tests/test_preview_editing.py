@@ -82,6 +82,30 @@ class DragWhileViewMoves(unittest.TestCase):
         self.assertAlmostEqual(self.held_x() - x0, k, delta=0.003)
         self.send(E.MouseButtonRelease, p + self.QPointF(40, 0), L, Qt.NoButton)
 
+    def test_zooming_while_the_middle_button_moves_the_view(self):
+        """The view held with the middle button, the wheel turned meanwhile: the canvas point under the hand stays there - each move
+        after a zoom threw the view to where it would be without that zoom."""
+        E, Mi = self.QEvent, Qt.MiddleButton
+        for left_too in (False, True):
+            with self.subTest(left_too=left_too):
+                p = self.start_drag() if left_too else self.QPointF(480, 270)
+                held = Qt.LeftButton | Mi if left_too else Mi
+                self.send(E.MouseButtonPress, p, Mi, held)
+                for step in range(1, 5):
+                    p = p + self.QPointF(40, 15)
+                    self.send(E.MouseMove, p, Qt.NoButton, held)
+                    under = self.pv._to_canvas(p)
+                    self.wheel(p, 120 if step % 2 else -120)
+                    self.assertAlmostEqual(self.pv._to_canvas(p)[0], under[0], delta=2)
+                    p = p + self.QPointF(20, 5)
+                    self.send(E.MouseMove, p, Qt.NoButton, held)
+                    now = self.pv._to_canvas(p)
+                    self.assertAlmostEqual(now[0], under[0], delta=2)
+                    self.assertAlmostEqual(now[1], under[1], delta=2)
+                self.send(E.MouseButtonRelease, p, Mi, Qt.LeftButton if left_too else Qt.NoButton)
+                if left_too:
+                    self.send(E.MouseButtonRelease, p, Qt.LeftButton, Qt.NoButton)
+
     def test_the_middle_button_moving_the_view_meanwhile_keeps_the_clip_where_it_is(self):
         E, L, Mi = self.QEvent, Qt.LeftButton, Qt.MiddleButton
         p = self.start_drag()

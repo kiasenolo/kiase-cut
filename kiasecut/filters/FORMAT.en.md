@@ -165,6 +165,9 @@ Each parameter declared by `@param` grows a field in the Effects panel, and in t
   and the effect reads **the number × the brightness at that place** (white is the number itself, black is 0); where the source does not reach or is transparent, it reads the number itself.
 - Nothing changes in how you write an effect; just read them by name as usual. But in the shader they are `#define`s, so do not use a parameter's name for another variable,
   and since each pixel may differ, do not use a `float` where something fixed is needed, such as `#if` or an array size.
+- A filter that reads a colour parameter's picture somewhere other than under the pixel asks `#ifdef name_PICTURE_` (defined while a source is chosen):
+  `name_where_(uv)` is where the layer's uv falls on the picture, `name_pick_(p, level)` the premultiplied colour there (see-through outside),
+  `name_size_()` its size in px. Example: `dot_pattern.glsl`.
 
 ### Panels, unused parameters, steps
 

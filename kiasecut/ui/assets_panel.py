@@ -5,6 +5,7 @@ Drag one onto the timeline (hold Alt over a picture clip to replace its source),
 double-click to add it at the playhead. The two colours at the top paint the shapes and the
 自訂 solid / gradients; presets keep their own colours. Once placed, everything about it
 (size, colours, corners, outline…) is set in the inspector's 素材參數."""
+import logging
 import queue
 import time
 
@@ -71,6 +72,7 @@ def text_thumbnail(key):
 
 SCENE_CAT = ("scene3d", "3D")                   # (a 3D 場景: a compound with a camera)
 TEST_CAT = ("test", N_("測試用圖片"))             # (assets.TEST_PICTURES: drawn by hand, to try things on)
+log = logging.getLogger(__name__)
 VIZ_CAT = ("viz", "Audio Visualizer")           # (after the presets: drawn from sound, not from colours)
 
 
@@ -392,11 +394,22 @@ class ParticleThumbs(QThread):
             t = self.latest.pop(key, None)
             if t is None:                                  # (a newer ask of it has been drawn already)
                 continue
+            if key.startswith("pattern."):
+                try:
+                    e = assets.look_effect(key, 1080 * THUMB_SCALE // 5, "thumb")      # (a fifth of the canvas: the dots can be seen)
+                    d = fx.get(e["filter"])
+                    vals = {p.name: fx.uniform_value(p, e["params"].get(p.name), 0) for p in d.params}
+                    out = np.ascontiguousarray(eng.run(d, vals, np.full((h, w, 4), 255, np.uint8), unit=1.0))
+                except Exception:
+                    log.exception("no thumbnail of %s", key)
+                    continue
+                self.frame.emit(key, QImage(out.data, w, h, 4 * w, QImage.Format_RGBA8888).copy())
+                continue
             try:
-                a = assets.get("particle." + key)
+                a = assets.get(key)
                 e = assets.particle_effect(assets.make(a, "#ffffff", "#000000", w, h))
                 d = fx.get(e["filter"])
-                e["params"]["count"] = assets.particle_thumb_count(key)      # (the settings start with none: the thumbnail shows it as it looks)
+                e["params"]["count"] = assets.particle_thumb_count(key.split(".", 1)[1])      # (the settings start with none: the thumbnail shows it as it looks)
                 vals = {p.name: fx.uniform_value(p, e["params"].get(p.name), 0) for p in d.params}
                 out = np.ascontiguousarray(eng.run(d, vals, bg, time=t, unit=1.0))
             except Exception:
@@ -591,6 +604,7 @@ class AssetsPanel(QWidget):
         while the pointer is over one."""
         self.thumbs = ParticleThumbs(self)
         self.thumbs.frame.connect(self._thumb_frame)
+        self.pending_stills = [a.key for a in assets.ASSETS if a.cat in ("pattern", "particle")]
         lst = self.lists.get("particle")
         if lst is None:
             return
@@ -605,13 +619,11 @@ class AssetsPanel(QWidget):
         self.still_timer = QTimer(self)                      # (asked once the tab shows, one preset after another, not all at once)
         self.still_timer.setSingleShot(True)
         self.still_timer.timeout.connect(self._ask_stills)
-        self.pending_stills = []
 
     def showEvent(self, e):
         super().showEvent(e)
         if getattr(self, "pending_stills", None) is not None and not getattr(self, "stills_asked", False):
             self.stills_asked = True
-            self.pending_stills = [a.key.split(".", 1)[1] for a in assets.ASSETS if a.cat == "particle"]
             self.still_timer.start(200)
 
     def _ask_stills(self):
@@ -620,15 +632,15 @@ class AssetsPanel(QWidget):
             self.still_timer.start(40)
 
     def _thumb_frame(self, key, img):
-        lst = self.lists.get("particle")
+        lst = self.lists.get(key.split(".", 1)[0])
         for i in range(lst.count()) if lst else ():
             it = lst.item(i)
-            if it.data(ROLE_KEY) == "particle." + key:
+            if it.data(ROLE_KEY) == key:
                 it.setIcon(QIcon(QPixmap.fromImage(img)))
 
     def _hover_begin(self, it):
         key = it.data(ROLE_KEY)
-        self.hover = (key.split(".", 1)[1], time.monotonic()) if key and key.startswith("particle.") else None
+        self.hover = (key, time.monotonic()) if key and key.startswith("particle.") else None
         if self.hover:
             self.hover_timer.start()
 

@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 from PySide6.QtGui import QGuiApplication
 
-from kiasecut import fx
+from kiasecut import assets, fx
 
 W, H = 320, 240
 app = QGuiApplication.instance() or QGuiApplication([])
@@ -125,6 +125,19 @@ class DotPattern(unittest.TestCase):
         self.assertLess(left, 0.01)
         self.assertGreater(right, 0.1)
         np.testing.assert_array_equal(self.draw(by_light="圖片"), self.draw())
+
+    def test_every_material_sets_parameters_the_effect_has(self):
+        names = {p.name: p for p in self.d.params}
+        materials = [a for a in assets.ASSETS if a.cat == "pattern"]
+        self.assertTrue(materials)
+        for a in materials:
+            self.assertLessEqual(set(a.look), set(names), a.key)
+            for n, v in a.look.items():
+                if names[n].type == "menu":
+                    self.assertIn(v, names[n].items, (a.key, n))
+            half = assets.look_effect(a.key, 540, "e")
+            self.assertEqual(half["params"]["spacing"], [v / 2 for v in a.look["spacing"]], a.key)
+        self.assertIsNone(assets.look_effect("solid.0", 1080, "e"))
 
 
 if __name__ == "__main__":

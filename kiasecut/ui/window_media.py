@@ -664,6 +664,9 @@ class MediaWindow:
         def fn(level):
             c = library.place_item(level, assets.item(params, path), track_id or None, start_us)
             c["asset"] = params
+            look = assets.look_effect(params["key"], level.get("height") or self.proj["height"], edit.new_effect_id())
+            if look:                                       # (a 材質: its picture is drawn by this effect)
+                c["effects"] = [look]
             return c
         self.apply("加入內建素材", fn, select=lambda c: c["id"])
 
@@ -738,7 +741,11 @@ class MediaWindow:
             if made is None:
                 return
             params, path = made
-            one = lambda root, level, k: edit.replace_media(level, k, assets.item(params, path), params)
+            def one(root, level, k):
+                edit.replace_media(level, k, assets.item(params, path), params)
+                look = assets.look_effect(params["key"], level.get("height") or self.proj["height"], edit.new_effect_id())
+                if look:
+                    edit.find(level, k)[1].setdefault("effects", []).append(look)
         elif ident.startswith(assets.TEST_PREFIX):
             it = self.test_picture(ident)
             if it is None:

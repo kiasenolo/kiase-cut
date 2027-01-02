@@ -1453,7 +1453,7 @@ class GraphView(QGraphicsView):
                         ("node.group", ed.group_selected), ("node.ungroup", ed.ungroup_selected),
                         ("node.rename", ed.rename_selected), ("node.tab", ed.tab),
                         ("node.panel", lambda: ed.set_panel(not ed.panel_btn.isChecked())),
-                        ("node.frame", ed.frame_selected), ("node.fit", self.link_fit),
+                        ("node.frame", ed.frame_selected), ("node.fit", self.fit),
                         ("node.backdrop_out", lambda: self.zoom_backdrop(1 / 1.2)),
                         ("node.backdrop_in", lambda: self.zoom_backdrop(1.2)), ("node.add_menu", self._add_menu_here)):
             if shortcuts.matches(cid, key, mods):

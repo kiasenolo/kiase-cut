@@ -312,6 +312,15 @@ class NodeEditorTests(unittest.TestCase):
         APP.processEvents()
         return ed
 
+    def test_home_brings_every_node_into_view(self):
+        v = self.make().view
+        v.resetTransform()
+        v.centerOn(90000, 90000)
+        seen = lambda: v.viewport().rect().contains(v.mapFromScene(next(iter(v.items_by_id.values())).sceneBoundingRect().center()))      # noqa: E731
+        self.assertFalse(seen())
+        QTest.keyClick(v.viewport(), Qt.Key_Home)
+        self.assertTrue(seen())
+
     def test_moving_a_node_draws_only_its_own_links_again(self):
         def build(e):
             a = ng.add_node(e["graph"], {"type": ng.FILTER, "ref": "builtin:nodes/exposure"}, 0, 0, base="a")
